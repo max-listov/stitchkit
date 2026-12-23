@@ -227,12 +227,16 @@ export function buildClaudeSdkQueryOptions(input: {
     ...(config.hooks !== undefined && { hooks: config.hooks }),
     ...(config.tools !== undefined && { tools: config.tools }),
     ...(config.allowedTools !== undefined && { allowedTools: config.allowedTools }),
-    ...(config.disallowedTools !== undefined && { disallowedTools: config.disallowedTools }),
+    ...(config.disallowedTools !== undefined && {
+      disallowedTools: config.disallowedTools,
+    }),
     ...(config.mcpServers !== undefined && { mcpServers: config.mcpServers }),
     ...(config.mcpServersDelivery !== undefined && {
       mcpServersDelivery: config.mcpServersDelivery,
     }),
-    ...(config.strictMcpConfig !== undefined && { strictMcpConfig: config.strictMcpConfig }),
+    ...(config.strictMcpConfig !== undefined && {
+      strictMcpConfig: config.strictMcpConfig,
+    }),
     ...(config.plugins !== undefined && { plugins: config.plugins }),
     ...(config.agents !== undefined && { agents: config.agents }),
     ...(config.extraArgs !== undefined && { extraArgs: config.extraArgs }),

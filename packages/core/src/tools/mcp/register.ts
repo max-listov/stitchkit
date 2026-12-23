@@ -7,7 +7,10 @@ import {
 import { z } from 'zod';
 import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { AppError } from '../../contract/errors';
-import type { EndpointToolAnnotations, EndpointUiMeta } from '../../contract/tool-options';
+import type {
+  EndpointToolAnnotations,
+  EndpointUiMeta,
+} from '../../contract/tool-options';
 import { isRecord } from '../../internal/typed';
 import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import { inspectOnlyError } from '../access';

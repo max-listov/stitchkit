@@ -15,7 +15,10 @@ import type {
   DevicePresenceStateUpdatePayload,
 } from '../realtime/device-presence-contract';
 import type { DevicePresenceServerOptions } from './device-presence';
-import { DEFAULT_SERVER_SENDER, dispatchPresenceCommand } from './device-presence-command';
+import {
+  DEFAULT_SERVER_SENDER,
+  dispatchPresenceCommand,
+} from './device-presence-command';
 import {
   cleanupEmptyAccount,
   commandError,
@@ -162,8 +165,12 @@ export async function syncSocketAccount<TCaps extends DevicePresenceCapabilityMa
 ): Promise<string | null> {
   let resolved: string | null = null;
   try {
-    const candidate = await state.options.accountOf(entry.connection.raw.data, entry.socketId);
-    resolved = typeof candidate === 'string' && candidate.trim().length > 0 ? candidate : null;
+    const candidate = await state.options.accountOf(
+      entry.connection.raw.data,
+      entry.socketId,
+    );
+    resolved =
+      typeof candidate === 'string' && candidate.trim().length > 0 ? candidate : null;
   } catch (error) {
     state.options.logger?.warn('DevicePresenceServer accountOf threw', { error });
     resolved = null;
@@ -187,7 +194,10 @@ export async function syncSocketAccount<TCaps extends DevicePresenceCapabilityMa
   return resolved;
 }
 
-export async function handleAnnounceRequest<TCaps extends DevicePresenceCapabilityMap, TData>(
+export async function handleAnnounceRequest<
+  TCaps extends DevicePresenceCapabilityMap,
+  TData,
+>(
   state: PresenceRegistryState<TCaps, TData>,
   entry: SocketEntry<TData>,
   rawPayload: unknown,
@@ -197,7 +207,10 @@ export async function handleAnnounceRequest<TCaps extends DevicePresenceCapabili
   if (state.unbound || entry.disconnected) return;
   if (!accountId) {
     ack(
-      presenceError('FORBIDDEN', 'Connection is not authorized for account device presence'),
+      presenceError(
+        'FORBIDDEN',
+        'Connection is not authorized for account device presence',
+      ),
     );
     return;
   }
@@ -278,7 +291,10 @@ export async function handleAnnounceRequest<TCaps extends DevicePresenceCapabili
   ack({ schemaVersion: 1, outcome: 'ok', snapshot });
 }
 
-export async function handleSetStateRequest<TCaps extends DevicePresenceCapabilityMap, TData>(
+export async function handleSetStateRequest<
+  TCaps extends DevicePresenceCapabilityMap,
+  TData,
+>(
   state: PresenceRegistryState<TCaps, TData>,
   entry: SocketEntry<TData>,
   rawPayload: unknown,
@@ -288,7 +304,10 @@ export async function handleSetStateRequest<TCaps extends DevicePresenceCapabili
   if (state.unbound || entry.disconnected) return;
   if (!accountId) {
     ack(
-      presenceError('FORBIDDEN', 'Connection is not authorized for account device presence'),
+      presenceError(
+        'FORBIDDEN',
+        'Connection is not authorized for account device presence',
+      ),
     );
     return;
   }
@@ -319,7 +338,10 @@ export async function handleSetStateRequest<TCaps extends DevicePresenceCapabili
   ack({ schemaVersion: 1, outcome: 'ok', revision: snapshot.revision });
 }
 
-export async function handleCommandRequest<TCaps extends DevicePresenceCapabilityMap, TData>(
+export async function handleCommandRequest<
+  TCaps extends DevicePresenceCapabilityMap,
+  TData,
+>(
   state: PresenceRegistryState<TCaps, TData>,
   entry: SocketEntry<TData>,
   rawPayload: unknown,
@@ -349,10 +371,19 @@ export async function handleCommandRequest<TCaps extends DevicePresenceCapabilit
     return;
   }
 
-  dispatchPresenceCommand(state, accountId, payload, entry.deviceId ?? entry.socketId, ack);
+  dispatchPresenceCommand(
+    state,
+    accountId,
+    payload,
+    entry.deviceId ?? entry.socketId,
+    ack,
+  );
 }
 
-export function handleCommandResultFrame<TCaps extends DevicePresenceCapabilityMap, TData>(
+export function handleCommandResultFrame<
+  TCaps extends DevicePresenceCapabilityMap,
+  TData,
+>(
   state: PresenceRegistryState<TCaps, TData>,
   entry: SocketEntry<TData>,
   rawPayload: unknown,

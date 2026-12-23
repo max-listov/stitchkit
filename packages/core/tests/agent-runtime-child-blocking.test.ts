@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import type {
   AgentChildBlockingDecision,
   AgentChildBlockingSource,
@@ -10,6 +11,7 @@ import {
   type SqliteValue,
 } from '../src/agent-runtime/stores/sqlite-bun';
 import { createAgentChildManager } from '../src/entrypoints/agent-runtime';
+import { shaped } from './support/narrow';
 
 function sqlite(): SqliteDatabase {
   const raw = new Database(':memory:');
@@ -58,7 +60,10 @@ async function actionsOn(
   const page = await durable.store.readEvents({ conversationId, limit: 100 });
   return page.items
     .filter((event) => event.kind === 'child/state')
-    .map((event) => (event.payload as { action?: string }).action)
+    .map(
+      (event) =>
+        shaped(event.payload, z.looseObject({ action: z.string().optional() })).action,
+    )
     .filter((action): action is string => action !== undefined);
 }
 
@@ -101,7 +106,9 @@ describe('the parent owns a child blocking event', () => {
         approvalId: request.approvalId,
         value: { choice: 'blue' },
       });
-      expect(child.answered).toEqual([{ approvalId: 'question', value: { choice: 'blue' } }]);
+      expect(child.answered).toEqual([
+        { approvalId: 'question', value: { choice: 'blue' } },
+      ]);
       expect(await manager.listChildBlocking('parent')).toEqual({
         pending: [],
         unavailable: [],
@@ -349,7 +356,9 @@ describe('the parent owns a child blocking event', () => {
       unavailable: [],
     });
     expect(
-      (await actionsOn(durable, 'parent')).filter((action) => action === 'blocking-presented'),
+      (await actionsOn(durable, 'parent')).filter(
+        (action) => action === 'blocking-presented',
+      ),
     ).toEqual(['blocking-presented']);
     await durable.close();
   });

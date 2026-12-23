@@ -84,7 +84,9 @@ function makeReceipt(
   };
 }
 
-function searchToolMessage(...receipts: ReturnType<typeof makeReceipt>[]): AgentModelMessage {
+function searchToolMessage(
+  ...receipts: ReturnType<typeof makeReceipt>[]
+): AgentModelMessage {
   return {
     role: 'tool',
     content: receipts.map((value, index) => ({
@@ -256,7 +258,12 @@ describe('cumulative deferred Agent tool selection (ADR 0360)', () => {
     // Exact append-only prefix growth on wire: tool_alpha appends AFTER tool_zeta.
     expect(wireSurfaces[0]).toEqual(['tool_search', 'ask_user']);
     expect(wireSurfaces[1]).toEqual(['tool_search', 'ask_user', 'tool_zeta']);
-    expect(wireSurfaces[2]).toEqual(['tool_search', 'ask_user', 'tool_zeta', 'tool_alpha']);
+    expect(wireSurfaces[2]).toEqual([
+      'tool_search',
+      'ask_user',
+      'tool_zeta',
+      'tool_alpha',
+    ]);
     expect(calls).toEqual(['tool_zeta', 'tool_alpha']);
   });
 
@@ -427,7 +434,12 @@ describe('cumulative deferred Agent tool selection (ADR 0360)', () => {
         searchToolMessage(makeReceipt(['sel_2'])),
       ]),
     );
-    expect(withAlways?.activeTools).toEqual(['tool_search', 'always_tool', 'sel_1', 'sel_2']);
+    expect(withAlways?.activeTools).toEqual([
+      'tool_search',
+      'always_tool',
+      'sel_1',
+      'sel_2',
+    ]);
     // Empty responseMessages => recovery source is 'durable'.
     expect(events.at(-1)?.source).toBe('durable');
 
@@ -600,23 +612,28 @@ describe('cumulative deferred Agent tool selection (ADR 0360)', () => {
       'always_match',
     ]);
     expect(specResult.activeNames).toEqual(['deferred_match', 'always_match']);
-    expect(specResult.specs.map((s) => s.name)).toEqual(['deferred_match', 'always_match']);
+    expect(specResult.specs.map((s) => s.name)).toEqual([
+      'deferred_match',
+      'always_match',
+    ]);
 
     // 6. Isolated runId fencing (same surface, same known tool name) and surfaceKey fencing (same runId, shared tool name).
-    const multiSurface = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
-      surfaces: {
-        member: { runtimeTools: [makeTool('shared_tool'), makeTool('member_only')] },
-        broadcast: { runtimeTools: [makeTool('shared_tool')] },
+    const multiSurface = createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>(
+      {
+        surfaces: {
+          member: { runtimeTools: [makeTool('shared_tool'), makeTool('member_only')] },
+          broadcast: { runtimeTools: [makeTool('shared_tool')] },
+        },
+        selectSurface: ({ context }) => context.mode,
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 128,
+          maxResults: 2,
+          maxResultBytes: 2_048,
+        },
+        activation: { maxSelectedTools: 3, maxActiveTools: 5, maxSchemaBytes: 16_384 },
       },
-      selectSurface: ({ context }) => context.mode,
-      search: {
-        name: 'tool_search',
-        maxQueryBytes: 128,
-        maxResults: 2,
-        maxResultBytes: 2_048,
-      },
-      activation: { maxSelectedTools: 3, maxActiveTools: 5, maxSchemaBytes: 16_384 },
-    });
+    );
     const multiPrepare = multiSurface.prepareStep();
     const runIsolated = await multiPrepare(
       makeStepInput(

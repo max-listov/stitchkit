@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { type ApplicationSnapshotSink, createApplicationSnapshotSink } from './latest-sink';
+import {
+  type ApplicationSnapshotSink,
+  createApplicationSnapshotSink,
+} from './latest-sink';
 
 const BoundedOperationalIdSchema = z
   .string()
@@ -38,10 +41,10 @@ const ActivityTotalsSchema = z
 export const ActivitySnapshotSchema = z
   .object({
     id: ActivityIdSchema,
-    epoch: z.string().uuid(),
+    epoch: z.uuid(),
     revision: NonNegativeIntegerSchema,
-    capturedAt: z.string().datetime({ offset: true }),
-    changedAt: z.string().datetime({ offset: true }),
+    capturedAt: z.iso.datetime({ offset: true }),
+    changedAt: z.iso.datetime({ offset: true }),
     stages: z.array(ActivityStageSnapshotSchema).min(1).max(64).readonly(),
     totals: ActivityTotalsSchema,
   })
@@ -123,15 +126,16 @@ export function createActivityProjection<const TStages extends readonly string[]
   config: ActivityProjectionConfig<TStages>,
 ): ActivityProjection<TStages[number]> {
   const id = ActivityIdSchema.parse(config.id);
-  const declaredStages = z.array(ActivityStageIdSchema).min(1).max(64).parse(config.stages);
+  const declaredStages = z
+    .array(ActivityStageIdSchema)
+    .min(1)
+    .max(64)
+    .parse(config.stages);
   const uniqueStages = new Set(declaredStages);
   if (uniqueStages.size !== declaredStages.length) {
     throw new Error('[stitchkit] createActivityProjection: stage ids must be unique');
   }
-  const epoch = z
-    .string()
-    .uuid()
-    .parse(config.epoch ?? crypto.randomUUID());
+  const epoch = z.uuid().parse(config.epoch ?? crypto.randomUUID());
   const now = config.now ?? (() => new Date());
   const counters = new Map(declaredStages.map((stage) => [stage, emptyCounters()]));
   const activities = new WeakMap<ActivityToken, LiveActivity>();
@@ -142,7 +146,9 @@ export function createActivityProjection<const TStages extends readonly string[]
   const countersFor = (stage: string): MutableStageCounters => {
     const value = counters.get(stage);
     if (!value) {
-      throw new Error(`[stitchkit] createActivityProjection: undeclared stage "${stage}"`);
+      throw new Error(
+        `[stitchkit] createActivityProjection: undeclared stage "${stage}"`,
+      );
     }
     return value;
   };

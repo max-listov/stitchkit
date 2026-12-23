@@ -63,7 +63,8 @@ export async function assertServiceSurfacesClosed(
   ];
   for (const url of closed) {
     const response = await dial(url);
-    if (response.status !== 404) throw new Error(`GET ${url} returned ${response.status}`);
+    if (response.status !== 404)
+      throw new Error(`GET ${url} returned ${response.status}`);
   }
   const sitemap = await dial(publicUrl(webOrigin, SITEMAP_PATH));
   if ((await sitemap.text()).includes('/ui/')) {
@@ -192,7 +193,9 @@ export async function assertArtifactIsPlacementFree(
     }
     const body = await sitemap.text();
     if (!body.includes(`${expected}/en`)) {
-      throw new Error(`GET ${SITEMAP_PATH} as ${expected} did not answer with that address`);
+      throw new Error(
+        `GET ${SITEMAP_PATH} as ${expected} did not answer with that address`,
+      );
     }
     if (body.includes(new URL(webOrigin).host)) {
       throw new Error(

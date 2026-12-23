@@ -110,7 +110,11 @@ export function parseCliOptions(argv: readonly string[]): CliOptions {
 
 export type DirectProviderResolution =
   | { readonly mode: 'direct'; readonly apiKey: string; readonly modelId: string }
-  | { readonly mode: 'compat-openrouter'; readonly apiKey: string; readonly modelId: string }
+  | {
+      readonly mode: 'compat-openrouter';
+      readonly apiKey: string;
+      readonly modelId: string;
+    }
   | { readonly mode: 'unverified'; readonly missingEnv: string };
 
 export function resolveCompatProviderPlan(input: {
@@ -140,7 +144,10 @@ export function resolveCompatProviderPlan(input: {
       modelId: input.compatModelId,
     };
   }
-  return { mode: 'unverified', missingEnv: `${input.directEnvName} or OPENROUTER_API_KEY` };
+  return {
+    mode: 'unverified',
+    missingEnv: `${input.directEnvName} or OPENROUTER_API_KEY`,
+  };
 }
 
 function readEnvKey(name: string): string | undefined {
@@ -329,7 +336,10 @@ async function runAnthropicSuite(input: DirectSuiteInput): Promise<ProviderSuite
     isDirectAnthropic: true,
     compatOpenRouter,
     reasoningProviderOptions: {
-      anthropic: { thinking: { type: 'adaptive', display: 'summarized' }, effort: 'high' },
+      anthropic: {
+        thinking: { type: 'adaptive', display: 'summarized' },
+        effort: 'high',
+      },
     },
     reasoningMaxOutputTokens: ANTHROPIC_THINKING_MAX_TOKENS,
     cacheProviderOptions: () => undefined,
@@ -371,7 +381,9 @@ async function main(): Promise<void> {
     (value): value is string => value !== undefined,
   );
   const targets: ProviderTarget[] =
-    options.provider === 'all' ? ['openrouter', 'openai', 'anthropic'] : [options.provider];
+    options.provider === 'all'
+      ? ['openrouter', 'openai', 'anthropic']
+      : [options.provider];
 
   const startedAt = performance.now();
   const results: ScenarioResult[] = [];

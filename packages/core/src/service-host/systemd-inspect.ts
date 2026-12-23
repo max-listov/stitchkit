@@ -209,7 +209,9 @@ function parseMainPid(raw: string | undefined): number | null {
 function parseUnitPathDirs(stdout: string): string[] {
   const trimmed = stdout.trim();
   if (trimmed.length === 0) return [];
-  const raw = trimmed.startsWith('UnitPath=') ? trimmed.slice('UnitPath='.length) : trimmed;
+  const raw = trimmed.startsWith('UnitPath=')
+    ? trimmed.slice('UnitPath='.length)
+    : trimmed;
   return raw
     .split(/\s+/)
     .map((entry) => entry.trim())
@@ -288,7 +290,12 @@ async function collectForeignDropIns(
   extraSearchDirs: readonly string[] | undefined,
   adapter: SystemdHostAdapter,
 ): Promise<string[]> {
-  const searchDirs = await resolveUnitSearchDirs(unitPath, scope, extraSearchDirs, adapter);
+  const searchDirs = await resolveUnitSearchDirs(
+    unitPath,
+    scope,
+    extraSearchDirs,
+    adapter,
+  );
   const trustedSearchDirs = new Set(searchDirs.map(normalizePosixDir));
   const found = new Set<string>();
   if (dropInPathsProp) {
@@ -301,7 +308,9 @@ async function collectForeignDropIns(
 
   const templateUnitName = templateUnitNameOf(unitName);
   const dropInDirNames =
-    templateUnitName !== null ? [`${unitName}.d`, `${templateUnitName}.d`] : [`${unitName}.d`];
+    templateUnitName !== null
+      ? [`${unitName}.d`, `${templateUnitName}.d`]
+      : [`${unitName}.d`];
 
   for (const dir of searchDirs) {
     for (const dropInDirName of dropInDirNames) {
@@ -398,7 +407,8 @@ export async function checkSystemdUnit(
   // systemd may name the file with the links in its directories resolved: the same place in
   // another spelling is `unitPath`.
   const fragmentIsUnitPath =
-    fragmentPath !== null && (await sameHostPath(adapter, fragmentPath, options.unitPath));
+    fragmentPath !== null &&
+    (await sameHostPath(adapter, fragmentPath, options.unitPath));
   const activeState = props.get('ActiveState') || null;
   const mainPid = parseMainPid(props.get('MainPID'));
   const unitFileState = props.get('UnitFileState') || null;
@@ -418,8 +428,10 @@ export async function checkSystemdUnit(
   else if (loadState === 'masked') status = 'fragment-mismatch';
   else if (actualDigest === null) {
     status =
-      foreignUnitSource({ loadState, fragmentPath, fragmentIsUnitPath }, options.unitPath) ===
-      undefined
+      foreignUnitSource(
+        { loadState, fragmentPath, fragmentIsUnitPath },
+        options.unitPath,
+      ) === undefined
         ? 'missing'
         : 'fragment-mismatch';
   } else if (actualDigest !== expectedDigest) status = 'digest-mismatch';
@@ -444,7 +456,9 @@ export async function checkSystemdUnit(
 }
 
 /** Return `true` when `systemctl is-active` reports the unit is `active`. */
-export async function systemdUnitActive(options: SystemdUnitQueryOptions): Promise<boolean> {
+export async function systemdUnitActive(
+  options: SystemdUnitQueryOptions,
+): Promise<boolean> {
   assertValidSystemdUnitName(options.unitName);
   const adapter = options.adapter ?? createDefaultSystemdHostAdapter();
   const result = await adapter.runCommand(

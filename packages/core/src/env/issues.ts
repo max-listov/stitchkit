@@ -57,9 +57,11 @@ export class EnvError extends Error {
 
   /** Brand-backed `instanceof` for `EnvError`; subclasses keep ordinary prototype matching. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    // biome-ignore lint/complexity/noThisInStatic: subclasses inherit [Symbol.hasInstance] and must keep ordinary prototype matching
-    if (this !== EnvError) return Function.prototype[Symbol.hasInstance].call(this, value);
-    return EnvError.is(value);
+    // biome-ignore-start lint/complexity/noThisInStatic: subclasses inherit [Symbol.hasInstance] and must keep ordinary prototype matching
+    return this === EnvError
+      ? EnvError.is(value)
+      : Function.prototype[Symbol.hasInstance].call(this, value);
+    // biome-ignore-end lint/complexity/noThisInStatic: subclasses inherit [Symbol.hasInstance] and must keep ordinary prototype matching
   }
 }
 

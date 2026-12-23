@@ -39,9 +39,12 @@ const UPDATE_GOAL_DESCRIPTOR = defineAgentToolDescriptor({
       status: z.enum(['active', 'complete', 'blocked']).optional(),
     })
     .strict()
-    .refine((request) => request.objective !== undefined || request.status !== undefined, {
-      message: 'At least one goal field must be supplied',
-    }),
+    .refine(
+      (request) => request.objective !== undefined || request.status !== undefined,
+      {
+        message: 'At least one goal field must be supplied',
+      },
+    ),
   output: GoalSchema,
   expose: ['AGENT'],
 });

@@ -25,7 +25,11 @@ import type { ServiceDef } from '../server/types';
 import { type AgentMountConfig, type AgentToolSet, mountAgentTools } from './agent-tools';
 import type { CliCommandDefinition } from './cli/command';
 import { type CliConfig, createCli } from './cli/create-cli';
-import { createMcpHandler, type McpHandlerConfig, type McpHttpHandler } from './mcp/handler';
+import {
+  createMcpHandler,
+  type McpHandlerConfig,
+  type McpHttpHandler,
+} from './mcp/handler';
 import {
   buildMcpServer,
   type McpMountConfig,
@@ -49,7 +53,11 @@ type WithStaticContext<C, TContext extends Record<string, unknown>> = C extends 
   : never;
 
 /** Re-type a config's `(auth) => context` factory to the toolkit's `TContext`. */
-type WithAuthContext<C, TAuth, TContext extends Record<string, unknown>> = C extends unknown
+type WithAuthContext<
+  C,
+  TAuth,
+  TContext extends Record<string, unknown>,
+> = C extends unknown
   ? Omit<C, 'context'> & {
       context?: (auth: TAuth) => TContext;
     }

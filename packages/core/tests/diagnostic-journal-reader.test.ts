@@ -102,13 +102,21 @@ test('UTF-8, JSON, frame and event refusals are distinct from an intact frame wi
   await fixture(async (root) => {
     const cases = [
       { name: 'utf8', bytes: Buffer.from([0xe2, 0x82]), reason: 'invalid-utf8' },
-      { name: 'torn', bytes: Buffer.from('{"schemaVersion":1'), reason: 'unterminated-line' },
+      {
+        name: 'torn',
+        bytes: Buffer.from('{"schemaVersion":1'),
+        reason: 'unterminated-line',
+      },
       { name: 'json', bytes: Buffer.from('bad\n'), reason: 'invalid-json' },
       { name: 'frame', bytes: Buffer.from('{}\n'), reason: 'invalid-frame' },
       { name: 'event', bytes: Buffer.from(frame(42)), reason: 'invalid-event' },
       { name: 'blank', bytes: Buffer.from('\n'), reason: 'invalid-json' },
       { name: 'nul', bytes: Buffer.from('a\0b\n'), reason: 'nul-byte' },
-    ] satisfies { name: string; bytes: Buffer; reason: DiagnosticJournalAnomaly['reason'] }[];
+    ] satisfies {
+      name: string;
+      bytes: Buffer;
+      reason: DiagnosticJournalAnomaly['reason'];
+    }[];
     for (const { name, bytes, reason } of cases) {
       const path = join(root, name);
       await writeFile(path, bytes);
@@ -134,7 +142,10 @@ test('UTF-8, JSON, frame and event refusals are distinct from an intact frame wi
       type: 'anomaly',
       anomaly: { reason: 'unterminated-line', skippedBytes: 0 },
     });
-    expect(intact[1]).toMatchObject({ type: 'frame', frame: { event: { message: 'no-LF' } } });
+    expect(intact[1]).toMatchObject({
+      type: 'frame',
+      frame: { event: { message: 'no-LF' } },
+    });
     await writeFile(path, frame('CRLF').replace('\n', '\r\n'));
     expect(await collect([path])).toHaveLength(1);
     const transformed = await Array.fromAsync(
@@ -202,7 +213,9 @@ test('missing files, symlinks and non-regular paths throw rather than become row
     await writeFile(path, frame('valid'));
     await symlink(path, join(root, 'link'));
     await mkdir(join(root, 'directory'));
-    await expect(collect([join(root, 'missing')])).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(collect([join(root, 'missing')])).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
     await expect(collect([join(root, 'link')])).rejects.toThrow('regular file');
     await expect(collect([join(root, 'directory')])).rejects.toThrow('regular file');
     await expect(collect(['relative'])).rejects.toThrow('normalized and absolute');
@@ -236,7 +249,11 @@ test('a mid-read truncation is an I/O failure; cancellation and early return clo
       path,
       Buffer.concat([Buffer.from(frame('first')), Buffer.alloc(128 * 1024, 97)]),
     );
-    const reader = readDiagnosticJournal({ paths: [path], eventSchema, maxLineBytes: 1024 });
+    const reader = readDiagnosticJournal({
+      paths: [path],
+      eventSchema,
+      maxLineBytes: 1024,
+    });
     expect((await reader.next()).value).toMatchObject({ type: 'frame' });
     await writeFile(path, '');
     await expect(reader.next()).rejects.toThrow('truncated during read');
@@ -251,7 +268,11 @@ test('a mid-read truncation is an I/O failure; cancellation and early return clo
     await cancelled.next();
     signal.abort(new Error('cancelled read'));
     await expect(cancelled.next()).rejects.toThrow('cancelled read');
-    const early = readDiagnosticJournal({ paths: [path], eventSchema, maxLineBytes: 1024 });
+    const early = readDiagnosticJournal({
+      paths: [path],
+      eventSchema,
+      maxLineBytes: 1024,
+    });
     await early.next();
     await early.return();
     if (process.platform === 'linux') {
@@ -306,14 +327,22 @@ test('actual permission denial remains EACCES, with a readable positive control 
     if (!probe) throw new Error('expected the Node probe');
     const run = () => runUnprivilegedNodeBundle(probe.path, [path]);
     const allowed = run();
-    expect({ code: allowed.status, out: allowed.stdout.trim(), err: allowed.stderr }).toEqual({
+    expect({
+      code: allowed.status,
+      out: allowed.stdout.trim(),
+      err: allowed.stderr,
+    }).toEqual({
       code: 0,
       out: 'frames:1',
       err: '',
     });
     await chmod(path, 0);
     const denied = run();
-    expect({ code: denied.status, out: denied.stdout.trim(), err: denied.stderr }).toEqual({
+    expect({
+      code: denied.status,
+      out: denied.stdout.trim(),
+      err: denied.stderr,
+    }).toEqual({
       code: 13,
       out: 'EACCES',
       err: '',

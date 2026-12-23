@@ -27,7 +27,10 @@ export function compareCodeUnits(left: string, right: string): number {
  * `JSON.stringify` comes back unsorted exactly for them — and the agent store's
  * hashes and archives, which predate this module, were always sorted.
  */
-function canonicalText(value: unknown, cache?: WeakMap<object, string>): string | undefined {
+function canonicalText(
+  value: unknown,
+  cache?: WeakMap<object, string>,
+): string | undefined {
   if (Array.isArray(value)) {
     const cached = cache?.get(value);
     if (cached !== undefined) return cached;

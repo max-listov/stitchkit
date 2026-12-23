@@ -43,7 +43,10 @@ describe('no test binds a fixed port', () => {
     const scanned = new Map<string, number>();
     for (const root of ROOTS) {
       scanned.set(root, 0);
-      for (const file of new Glob('**/*.{ts,mjs}').scanSync({ cwd: root, absolute: true })) {
+      for (const file of new Glob('**/*.{ts,mjs}').scanSync({
+        cwd: root,
+        absolute: true,
+      })) {
         scanned.set(root, (scanned.get(root) ?? 0) + 1);
         if (file.endsWith('no-fixed-ports.test.ts')) continue;
         readFileSync(file, 'utf8')

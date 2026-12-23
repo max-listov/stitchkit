@@ -6,7 +6,9 @@
  */
 
 /** Standard HTTP redirect status codes (RFC 9110 §15.4). */
-export const HTTP_REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+export const HTTP_REDIRECT_STATUSES: ReadonlySet<number> = new Set([
+  301, 302, 303, 307, 308,
+]);
 
 const REDACTED_SCHEME_URL = /^(?!https?:)[a-z][a-z0-9+.-]*:\[redacted\]$/i;
 

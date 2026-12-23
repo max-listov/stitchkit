@@ -54,7 +54,10 @@ const syncContract = defineContract(
  * exact original global descriptor in `finally`.
  */
 async function withUrlSearchParamsWithoutSize<T>(run: () => Promise<T> | T): Promise<T> {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'URLSearchParams');
+  const originalDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'URLSearchParams',
+  );
   const NativeURLSearchParams = globalThis.URLSearchParams;
 
   class SizelessURLSearchParams {
@@ -249,7 +252,10 @@ describe('HTTP client query serialization without URLSearchParams.prototype.size
     const NativeURLSearchParams = globalThis.URLSearchParams;
 
     await withUrlSearchParamsWithoutSize(async () => {
-      for (const makeHttpClient of [httpEntry.createHttpClient, rootEntry.createHttpClient]) {
+      for (const makeHttpClient of [
+        httpEntry.createHttpClient,
+        rootEntry.createHttpClient,
+      ]) {
         const capture = createUrlCaptureFetch();
         const http = makeHttpClient({
           baseUrl: 'https://example.test',
@@ -257,7 +263,9 @@ describe('HTTP client query serialization without URLSearchParams.prototype.size
         });
 
         await http.get('api/sync/x/snapshot', { params: { limit: 100, token: 'tok_1' } });
-        await http.get('api/sync/x/changes', { params: { after: 518, history: 'documents' } });
+        await http.get('api/sync/x/changes', {
+          params: { after: 518, history: 'documents' },
+        });
         await http.get('api/sync/x/changes', { params: { tags: ['a', 'b'] } });
         await http.get('api/sync/x/changes', { params: { q: '' } });
         await http.get('api/sync/x/changes', {

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import {
@@ -176,17 +177,20 @@ export async function verifySharedUID(specifier, control = {}) {
     assert.equal(afterPreserve.mode & 0o777, 0o600);
     const readConfig = `import{readFileSync}from'node:fs';if(readFileSync(${JSON.stringify(config)},'utf8')!=='{"v":2}')throw Error('mismatch');`;
     assert.deepEqual(await reader(readConfig, 65534), { code: 0, stderr: '' });
-    writeFileAtomicSync(config, '{"v":3}', { mode: 0o600, owner: { uid: 65534, gid: 65534 } });
+    writeFileAtomicSync(config, '{"v":3}', {
+      mode: 0o600,
+      owner: { uid: 65534, gid: 65534 },
+    });
     const afterSync = await stat(config);
     assert.equal(afterSync.uid, 65534);
     assert.equal(afterSync.gid, 65534);
     assert.equal(afterSync.mode & 0o777, 0o600);
     const epermDir = join(root, 'eperm-dir');
-    await mkdir(epermDir, { mode: 0o755 });
+    await mkdir(epermDir);
     await chmod(epermDir, 0o755);
     await chown(epermDir, 65534, 65534);
     const epermTarget = join(epermDir, 'root.conf');
-    await writeFile(epermTarget, 'kept', { mode: 0o644 });
+    await writeFile(epermTarget, 'kept');
     await chmod(epermTarget, 0o644);
     await chown(epermTarget, 0, 0);
     const epermCheck = await reader(

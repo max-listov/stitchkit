@@ -63,10 +63,13 @@ describe('presentation schemas never execute contract effects', () => {
   });
 
   test('MCP keeps loose keys until the original contract parser handles them', async () => {
-    const { result, received } = await roundTrip(z.object({ value: z.string() }).loose(), {
-      value: 'x',
-      extra: 7,
-    });
+    const { result, received } = await roundTrip(
+      z.object({ value: z.string() }).loose(),
+      {
+        value: 'x',
+        extra: 7,
+      },
+    );
     expect(result.isError).not.toBe(true);
     expect(received).toEqual([{ value: 'x', extra: 7 }]);
   });
@@ -104,7 +107,8 @@ describe('presentation schemas never execute contract effects', () => {
     const validated = await asSchema(agentTool.inputSchema).validate?.({ value: 'x' });
     expect(validated).toEqual({ success: true, value: { value: 'x' } });
     expect(calls).toEqual([]);
-    if (typeof agentTool.execute !== 'function') throw new Error('expected executable tool');
+    if (typeof agentTool.execute !== 'function')
+      throw new Error('expected executable tool');
     await Reflect.apply(agentTool.execute, undefined, [
       { value: 'x' },
       { toolCallId: 'call', messages: [], abortSignal: undefined },

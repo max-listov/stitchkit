@@ -646,7 +646,7 @@ server. See [Testing & deployment](./testing-and-deployment.md).
 | `proxyOrigin` | Bun TCP ingress policy: `{ trustedPeer(socketIp) }` restores the external scheme before all composition; independent of client-IP `trustProxy` |
 | `socket` | full StitchKit Socket.IO handle; route, default WebSocket handler and shutdown are mounted once |
 | `websocket` | custom Bun WebSocket handler; with `socket`, this is the explicit composed handler |
-| `development` / `bun` | passthrough to `Bun.serve` |
+| `development` / `bun` | passthrough to `Bun.serve`. Its `idleTimeout`, ten seconds by default, also ends a slow answer: declare the `timeout` of a slow operation in the contract, and it does not. On a Unix socket there is no such limit unless you set one |
 
 Native Bun `routes` are intentionally not accepted: Bun matches them before
 `fetch`, so they could bypass shutdown admission. Use `rawRoutes`; they retain

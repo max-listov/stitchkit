@@ -19,7 +19,10 @@ export interface ScriptedModelDriverOptions {
   readonly provider?: string;
   readonly modelId?: string;
   readonly steps: readonly ScriptedModelStep[];
-  readonly onRequest?: (request: AgentModelRequest, stepIndex: number) => void | Promise<void>;
+  readonly onRequest?: (
+    request: AgentModelRequest,
+    stepIndex: number,
+  ) => void | Promise<void>;
 }
 
 export interface ScriptedModelDriver extends AgentModelDriver {
@@ -55,11 +58,10 @@ export function createScriptedModelDriver(
       if ('throw' in step) {
         throw step.throw;
       }
-      const list = step;
       return {
         parts: {
           async *[Symbol.asyncIterator]() {
-            for (const part of list) {
+            for (const part of step) {
               signal.throwIfAborted();
               yield part;
             }
@@ -95,7 +97,9 @@ export function createAgentRaceBarrier(timeoutMs = 5_000): AgentRaceBarrier {
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(
               () =>
-                reject(new Error(`Agent race barrier exceeded ${timeoutMs}ms teardown bound`)),
+                reject(
+                  new Error(`Agent race barrier exceeded ${timeoutMs}ms teardown bound`),
+                ),
               timeoutMs,
             );
           }),

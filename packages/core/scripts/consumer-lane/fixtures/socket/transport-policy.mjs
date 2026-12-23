@@ -26,7 +26,10 @@ for (const transports of [['websocket'], ['polling'], ['polling', 'websocket']])
         signal: AbortSignal.timeout(1000),
       });
       assert.ok(response.status >= 400, 'polling must not be admitted');
-      assert.equal(response.headers.get('access-control-allow-origin'), 'http://example.test');
+      assert.equal(
+        response.headers.get('access-control-allow-origin'),
+        'http://example.test',
+      );
       assert.equal(authorized, 0, 'transport denial must precede consumer authorization');
       assert.equal(socket.connections(), 0);
     }
@@ -45,7 +48,10 @@ for (const transports of [['websocket'], ['polling'], ['polling', 'websocket']])
         client.connect();
         assert.equal(await connected, transports.includes(transport));
         if (client.connected)
-          assert.equal(await client.timeout(1000).emitWithAck('echo', transport), transport);
+          assert.equal(
+            await client.timeout(1000).emitWithAck('echo', transport),
+            transport,
+          );
       } finally {
         client.disconnect();
       }

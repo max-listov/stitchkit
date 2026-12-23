@@ -47,7 +47,8 @@ const TraceOutputSchema = z
 
 const SEARCH_DESCRIPTOR = defineAgentToolDescriptor({
   name: AGENT_EVENT_SEARCH_TOOL_NAMES.search,
-  description: 'Search authorized durable conversation events and return exact addresses.',
+  description:
+    'Search authorized durable conversation events and return exact addresses.',
   identity: { serviceName: 'agent-events', action: 'search', method: 'POST' },
   input: SearchInputSchema,
   output: SearchOutputSchema,

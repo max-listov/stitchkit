@@ -66,7 +66,9 @@ export function resolveCliUpdateDeltaConfig(
     };
   }
   if (!isRecord(delta)) {
-    throw new TypeError('[stitchkit] update: delta must be a boolean or an options object');
+    throw new TypeError(
+      '[stitchkit] update: delta must be a boolean or an options object',
+    );
   }
   const rawTimeout = Object.hasOwn(delta, 'timeoutMs') ? delta.timeoutMs : undefined;
   if (rawTimeout !== undefined && typeof rawTimeout !== 'number') {
@@ -85,7 +87,9 @@ export function resolveCliUpdateDeltaConfig(
   const rawDeltaUrl = Object.hasOwn(delta, 'deltaUrl') ? delta.deltaUrl : undefined;
   if (rawDeltaUrl !== undefined) {
     if (typeof rawDeltaUrl !== 'string') {
-      throw new TypeError('[stitchkit] update: delta.deltaUrl must be an http(s) URL string');
+      throw new TypeError(
+        '[stitchkit] update: delta.deltaUrl must be an http(s) URL string',
+      );
     }
     let parsed: URL;
     try {
@@ -118,7 +122,8 @@ function parseDeltaHeaders(
   targetSha256: string,
   maxWindowLog: number,
 ): ParsedDeltaHeaders | undefined {
-  if (headers.get(ZSTD_DELTA_HEADER_FORMAT)?.trim() !== ZSTD_DELTA_FORMAT) return undefined;
+  if (headers.get(ZSTD_DELTA_HEADER_FORMAT)?.trim() !== ZSTD_DELTA_FORMAT)
+    return undefined;
   const windowLogRaw = headers.get(ZSTD_DELTA_HEADER_WINDOW_LOG)?.trim() ?? '';
   if (!/^\d+$/.test(windowLogRaw)) return undefined;
   const windowLog = Number(windowLogRaw);
@@ -136,7 +141,11 @@ function parseDeltaHeaders(
     return undefined;
   }
   const headerTarget = headers.get(ZSTD_DELTA_HEADER_TARGET_SHA256)?.trim();
-  if (headerTarget !== undefined && headerTarget.length > 0 && headerTarget !== targetSha256) {
+  if (
+    headerTarget !== undefined &&
+    headerTarget.length > 0 &&
+    headerTarget !== targetSha256
+  ) {
     return undefined;
   }
   return { windowLog, deltaSha256 };
@@ -213,7 +222,8 @@ export interface TryApplyCliUpdateDeltaOptions {
 export async function tryApplyCliUpdateDelta(
   options: TryApplyCliUpdateDeltaOptions,
 ): Promise<StagedCliBinary | undefined> {
-  const { target, asset, maxBytes, allowPrivateHosts, idleTimeoutMs, deltaConfig } = options;
+  const { target, asset, maxBytes, allowPrivateHosts, idleTimeoutMs, deltaConfig } =
+    options;
   if (asset.size <= 0 || asset.size > maxBytes || asset.size > ZSTD_MAX_PATCH_BYTES) {
     return undefined;
   }
@@ -234,7 +244,11 @@ export async function tryApplyCliUpdateDelta(
   } catch {
     return undefined;
   }
-  if (base.bytes <= 0 || base.bytes > ZSTD_MAX_PATCH_BYTES || base.sha256 === asset.sha256) {
+  if (
+    base.bytes <= 0 ||
+    base.bytes > ZSTD_MAX_PATCH_BYTES ||
+    base.sha256 === asset.sha256
+  ) {
     return undefined;
   }
 

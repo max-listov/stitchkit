@@ -31,7 +31,11 @@ import {
   PlanLimitsSchema,
 } from '../../src/entrypoints/agent-executor';
 import { runNativeCommand } from '../../src/entrypoints/process';
-import { reapAfterEachTest, trackGroupLeader, trackPidFile } from '../support/process-reaper';
+import {
+  reapAfterEachTest,
+  trackGroupLeader,
+  trackPidFile,
+} from '../support/process-reaper';
 
 reapAfterEachTest();
 
@@ -68,7 +72,10 @@ describe('the engine environment', () => {
     const seen = new TextDecoder().decode(result.stdout);
     for (const value of Object.values(sentinels)) expect(seen).not.toContain(value);
     expect(seen).not.toContain('SECRET_OTHER');
-    expect(JSON.parse(seen)).toMatchObject({ CLAUDE_CONFIG_DIR: '/profiles/p', LC_ALL: 'C' });
+    expect(JSON.parse(seen)).toMatchObject({
+      CLAUDE_CONFIG_DIR: '/profiles/p',
+      LC_ALL: 'C',
+    });
   });
 
   test('a hello of a profile whose home holds a token carries no token, no path and no value', async () => {
@@ -120,7 +127,11 @@ describe('plan limits', () => {
     expect(mergeRateLimitEvent({ windows: claudePlanWindows({}), now }).answer).toBe(
       'unpublished',
     );
-    const failed = planLimitsReadFailed({ previous: known, error: 'read timed out', now });
+    const failed = planLimitsReadFailed({
+      previous: known,
+      error: 'read timed out',
+      now,
+    });
     expect(failed).toMatchObject({
       answer: 'known',
       error: 'read timed out',
@@ -199,7 +210,11 @@ describe('plan limits', () => {
           seven_day: { utilization: null, resets_at: '2026-12-01T00:00:00Z' },
           seven_day_sonnet: { utilization: 105, resets_at: 'not-a-timestamp' },
           model_scoped: [
-            { display_name: 'Fable', utilization: 12, resets_at: '2026-12-01T00:00:00+00:00' },
+            {
+              display_name: 'Fable',
+              utilization: 12,
+              resets_at: '2026-12-01T00:00:00+00:00',
+            },
             { display_name: 'Fable', utilization: 25, resets_at: null },
             { display_name: 'NullModel', utilization: null, resets_at: null },
           ],
@@ -263,7 +278,9 @@ describe('plan limits', () => {
 
     expect(planLimitsDue({ now, maxAgeMs: 60_000 })).toBe(true);
     const fresh = mergeRateLimitEvent({
-      windows: [{ name: 'five_hour', usedPercent: 10, resetsAt: '2026-11-24T05:00:00.000Z' }],
+      windows: [
+        { name: 'five_hour', usedPercent: 10, resetsAt: '2026-11-24T05:00:00.000Z' },
+      ],
       now,
     });
     expect(
@@ -282,13 +299,22 @@ describe('plan limits', () => {
     ).toBe(true);
     expect(planLimitsDue({ limits: fresh, now, maxAgeMs: 0 })).toBe(true);
     const expired = mergeRateLimitEvent({
-      windows: [{ name: 'five_hour', usedPercent: 10, resetsAt: '2026-11-23T23:00:00.000Z' }],
+      windows: [
+        { name: 'five_hour', usedPercent: 10, resetsAt: '2026-11-23T23:00:00.000Z' },
+      ],
       now,
     });
     expect(planLimitsDue({ limits: expired, now, maxAgeMs: 3_600_000 })).toBe(true);
 
-    for (const bad of [Number.NaN, -1, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      expect(() => planLimitsDue({ limits: fresh, now, maxAgeMs: bad })).toThrow(RangeError);
+    for (const bad of [
+      Number.NaN,
+      -1,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(() => planLimitsDue({ limits: fresh, now, maxAgeMs: bad })).toThrow(
+        RangeError,
+      );
     }
   });
 
@@ -309,7 +335,9 @@ describe('plan limits', () => {
 
   test('out-of-range resetsAt (1e16) is omitted safely and loginExpiresAt is read only as the ISO time the CLI writes', async () => {
     expect(
-      claudePlanWindows({ unifiedWindows: { weekly: { utilization: 0.4, resetsAt: 1e16 } } }),
+      claudePlanWindows({
+        unifiedWindows: { weekly: { utilization: 0.4, resetsAt: 1e16 } },
+      }),
     ).toEqual([{ name: 'weekly', usedPercent: 40 }]);
     expect(codexPlanWindows({ primary: { usedPercent: 15, resetsAt: 1e16 } })).toEqual([
       { name: 'limit:primary', usedPercent: 15 },
@@ -352,7 +380,9 @@ describe('plan limits', () => {
       );
       expect(await state('none', null)).toBe('signed-in');
       // A form the CLI was not seen to write is not guessed at: epoch seconds or milliseconds.
-      expect(await state('seconds', Math.floor(Date.now() / 1000) + 3600)).toBe('unknown');
+      expect(await state('seconds', Math.floor(Date.now() / 1000) + 3600)).toBe(
+        'unknown',
+      );
       expect(await state('milliseconds', Date.now() + 3_600_000)).toBe('unknown');
       expect(await state('date-only', '2999-01-01')).toBe('unknown');
       expect(await state('invalid', 'invalid-date-string')).toBe('unknown');
@@ -368,7 +398,9 @@ describe('plan limits', () => {
       { rate_limits_available: false, subscription_type: null, rate_limits: null },
       now,
     );
-    expect(planLimitsDue({ limits: noLimit, now: pastDue, maxAgeMs: 60_000 })).toBe(false);
+    expect(planLimitsDue({ limits: noLimit, now: pastDue, maxAgeMs: 60_000 })).toBe(
+      false,
+    );
     const unpub = claudeUsagePlanLimits(
       { rate_limits_available: false, subscription_type: 'pro', rate_limits: null },
       now,
@@ -382,17 +414,23 @@ describe('plan limits', () => {
         maxAgeMs: 60_000,
       }),
     ).toBe(false);
-    expect(planLimitsDue({ limits: unpubErrored, now: pastDue, maxAgeMs: 60_000 })).toBe(true);
+    expect(planLimitsDue({ limits: unpubErrored, now: pastDue, maxAgeMs: 60_000 })).toBe(
+      true,
+    );
 
     // 2. planWindowDurationMins derives explicit, Claude named, and Codex :<N>m durations.
     expect(
       planWindowDurationMins({ name: 'custom', usedPercent: 10, windowDurationMins: 45 }),
     ).toBe(45);
     expect(planWindowDurationMins({ name: 'five_hour', usedPercent: 10 })).toBe(300);
-    expect(planWindowDurationMins({ name: 'seven_day_sonnet', usedPercent: 10 })).toBe(10_080);
+    expect(planWindowDurationMins({ name: 'seven_day_sonnet', usedPercent: 10 })).toBe(
+      10_080,
+    );
     expect(planWindowDurationMins({ name: 'weekly', usedPercent: 10 })).toBe(10_080);
     expect(planWindowDurationMins({ name: 'codex:15m', usedPercent: 10 })).toBe(15);
-    expect(planWindowDurationMins({ name: 'codex:300m:primary', usedPercent: 10 })).toBe(300);
+    expect(planWindowDurationMins({ name: 'codex:300m:primary', usedPercent: 10 })).toBe(
+      300,
+    );
     expect(
       planWindowDurationMins({ name: 'unknown_bucket', usedPercent: 10 }),
     ).toBeUndefined();
@@ -463,7 +501,9 @@ describe('plan limits', () => {
 
     const manyBuckets: Record<string, unknown> = {};
     for (let i = 0; i < 40; i += 1) {
-      manyBuckets[`${String(i).padStart(2, '0')}_${'k'.repeat(300)}`] = { utilization: i };
+      manyBuckets[`${String(i).padStart(2, '0')}_${'k'.repeat(300)}`] = {
+        utilization: i,
+      };
     }
     const capped = claudeUsagePlanLimits(manyBuckets, now);
     expect(capped.windows).toHaveLength(32);
@@ -531,7 +571,9 @@ describe('plan limits', () => {
       codexPlanWindows({
         primary: { usedPercent: 10, resetsAt: '2026-12-01T00:00:00Z' },
       }),
-    ).toEqual([{ name: 'limit:primary', usedPercent: 10, resetsAt: '2026-12-01T00:00:00Z' }]);
+    ).toEqual([
+      { name: 'limit:primary', usedPercent: 10, resetsAt: '2026-12-01T00:00:00Z' },
+    ]);
 
     // 6. JsonRpcValueSchema / JsonRpcRecordSchema & EXECUTOR_ENV_KEY_PATTERN.
     expect(JsonRpcValueSchema.safeParse({ a: [1, 'x', null, true] }).success).toBe(true);

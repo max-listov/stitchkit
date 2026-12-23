@@ -1,5 +1,8 @@
 import type { AgentToolInputPrompt } from '../../agent-parts/input';
-import type { AgentModelMessage, AgentModelToolContentPart } from '../../agent-parts/model';
+import type {
+  AgentModelMessage,
+  AgentModelToolContentPart,
+} from '../../agent-parts/model';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentStepToolCall,
@@ -94,7 +97,10 @@ export interface InputContinuationsOutcome {
  * before step 0, re-evaluating dynamic `toolApproval` policy (preventing TOCTOU bypass),
  * enforcing cancellation safety (I9), and passing validated `userInput` into `tool.execute`.
  */
-export async function executeInputContinuations<CONTEXT, TOOLS extends AgentToolSet>(input: {
+export async function executeInputContinuations<
+  CONTEXT,
+  TOOLS extends AgentToolSet,
+>(input: {
   readonly execution: RunExecution<CONTEXT, TOOLS>;
   readonly tools: TOOLS;
   readonly toolApproval: AgentToolApprovalConfiguration<TOOLS, CONTEXT> | undefined;

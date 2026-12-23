@@ -11,7 +11,12 @@ const widgets = defineContract(
 const health = defineContract(
   { prefix: 'health', scope: 'public' },
   {
-    check: { method: 'GET', path: '/', desc: 'Health', output: z.object({ ok: z.boolean() }) },
+    check: {
+      method: 'GET',
+      path: '/',
+      desc: 'Health',
+      output: z.object({ ok: z.boolean() }),
+    },
   },
 );
 

@@ -28,7 +28,8 @@ function transport() {
     on(event, handler) {
       const listeners = handlers.get(event) ?? new Set();
       // A test emitter erases the event↔payload correlation at its boundary.
-      const callback = handler as (value: unknown) => void;
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      const callback: (value: unknown) => void = handler;
       listeners.add(callback);
       handlers.set(event, listeners);
       return () => {
@@ -176,8 +177,9 @@ test('hub periodic reconciliation repairs a lost hint without reconnect and enfo
     state = 2;
     await until(() => values.includes(2));
     expect(
-      watcher.open(watchKey({ service: 'items', action: 'list' }, { other: 1 }), { other: 1 })
-        .accepted,
+      watcher.open(watchKey({ service: 'items', action: 'list' }, { other: 1 }), {
+        other: 1,
+      }).accepted,
     ).toBe(false);
   } finally {
     hub.close();

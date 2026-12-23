@@ -22,7 +22,8 @@ import {
 const dist = resolve(import.meta.dirname, '..', 'dist');
 
 const rewritten = rewriteDeclarationTree(dist, (specifier, file) => {
-  if (specifier.kind !== 'module' || !isRelativeSpecifier(specifier.text)) return undefined;
+  if (specifier.kind !== 'module' || !isRelativeSpecifier(specifier.text))
+    return undefined;
   // Data and native modules are named by their own files; no declaration stands for them.
   if (/\.(?:json|node)$/.test(specifier.text)) return undefined;
   const output = declarationOutputSpecifier(file, specifier.text);

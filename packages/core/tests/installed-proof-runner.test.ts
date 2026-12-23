@@ -34,7 +34,9 @@ test('the pool never exceeds its width and starts the longest proofs first', asy
     },
     verdict: () => undefined,
   });
-  expect(started).toHaveLength(runs - minimal.filter((proof) => proof.idle === true).length);
+  expect(started).toHaveLength(
+    runs - minimal.filter((proof) => proof.idle === true).length,
+  );
   expect(widest).toBe(3);
   const expected = started.map((proof) => proof.expectedMs ?? 0);
   expect(expected[0]).toBe(Math.max(...expected));

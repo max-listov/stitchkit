@@ -66,7 +66,9 @@ describe('json-rpc-peer', () => {
         { id: 'id-null', method: 'valid-null' },
       ];
       for (const entry of cases) {
-        peer.receive(JSON.stringify({ jsonrpc: '2.0', id: entry.id, method: entry.method }));
+        peer.receive(
+          JSON.stringify({ jsonrpc: '2.0', id: entry.id, method: entry.method }),
+        );
       }
       await flushMicrotasks();
 
@@ -135,7 +137,9 @@ describe('json-rpc-peer', () => {
       peer.receive(
         JSON.stringify({ jsonrpc: '2.0', id: 'e-circular', method: 'bad-circular-data' }),
       );
-      peer.receive(JSON.stringify({ jsonrpc: '2.0', id: 'e-valid', method: 'valid-data' }));
+      peer.receive(
+        JSON.stringify({ jsonrpc: '2.0', id: 'e-valid', method: 'valid-data' }),
+      );
       await flushMicrotasks();
 
       const responses = writes.map((line) => JSON.parse(line));
@@ -240,7 +244,9 @@ describe('json-rpc-peer', () => {
     expect(writes).toEqual([]);
     reply.resolve('approved');
     await flushMicrotasks();
-    expect(writes.map((line) => JSON.parse(line))).toEqual([{ id: 7, result: 'approved' }]);
+    expect(writes.map((line) => JSON.parse(line))).toEqual([
+      { id: 7, result: 'approved' },
+    ]);
     peer.close();
   });
 
@@ -310,7 +316,9 @@ describe('json-rpc-peer', () => {
       },
     });
     for (const bad of invalidTimeouts) {
-      await expect(peer.request('op', {}, { timeoutMs: bad })).rejects.toThrow(RangeError);
+      await expect(peer.request('op', {}, { timeoutMs: bad })).rejects.toThrow(
+        RangeError,
+      );
     }
     expect(writes).toEqual([]);
 
@@ -325,7 +333,9 @@ describe('json-rpc-peer', () => {
     const noTimeout = peer.request('long', {}, { timeoutMs: null });
     await Bun.sleep(45);
     const longReq = JSON.parse(writes[1] ?? '{}');
-    peer.receive(JSON.stringify({ jsonrpc: '2.0', id: longReq.id, result: { waited: true } }));
+    peer.receive(
+      JSON.stringify({ jsonrpc: '2.0', id: longReq.id, result: { waited: true } }),
+    );
     expect(await noTimeout).toEqual({ waited: true });
 
     // Real timeout rejects with JsonRpcError carrying exported JSON_RPC_LOCAL_TIMEOUT (-32099).
@@ -378,7 +388,10 @@ describe('json-rpc-peer', () => {
     expect(req).toMatchObject({ method: 'thread/start', params: { cwd: '/tmp' } });
     expect(parsed[1]).toEqual({ method: 'initialized', params: { ready: true } });
     expect(parsed[2]).toEqual({ id: 'srv-ok', result: { accepted: true } });
-    expect(parsed[3]).toEqual({ id: 'srv-err', error: { code: -32010, message: 'denied' } });
+    expect(parsed[3]).toEqual({
+      id: 'srv-err',
+      error: { code: -32010, message: 'denied' },
+    });
     expect(notifications).toEqual([{ method: 'turn/started', params: { turnId: 't1' } }]);
 
     peer.receive(JSON.stringify({ id: req?.id, result: { threadId: 'th-1' } }));
@@ -397,7 +410,9 @@ describe('json-rpc-peer', () => {
     const longCall = peer.request('session/prompt', { x: 1 }, { timeoutMs: null });
     await Bun.sleep(45);
     const request = JSON.parse(writes[0] ?? '{}');
-    peer.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { done: true } }));
+    peer.receive(
+      JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { done: true } }),
+    );
     expect(await longCall).toEqual({ done: true });
     peer.close(new Error('cleanup'));
   });
@@ -426,7 +441,9 @@ describe('json-rpc-peer', () => {
         return { ok: true };
       },
     });
-    peer.receive(JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping', params: {} }));
+    peer.receive(
+      JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping', params: {} }),
+    );
     peer.close(new Error('closed'));
     await Bun.sleep(25);
     expect(writes).toEqual([]);
@@ -439,7 +456,9 @@ describe('json-rpc-peer', () => {
       requestTimeoutMs: 25,
       send: (line) => writes.push(line),
     });
-    peer.receive(JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping', params: {} }));
+    peer.receive(
+      JSON.stringify({ jsonrpc: '2.0', id: 'srv-1', method: 'ping', params: {} }),
+    );
     // Synchronously, before any microtask: nothing is left for the other side to wait on.
     expect(writes.map((line) => JSON.parse(line))).toEqual([
       {
@@ -493,15 +512,19 @@ describe('json-rpc-peer', () => {
     const doneController = new AbortController();
     let listeners = 0;
     const origAdd = doneController.signal.addEventListener.bind(doneController.signal);
-    const origRemove = doneController.signal.removeEventListener.bind(doneController.signal);
-    doneController.signal.addEventListener = ((...args: Parameters<typeof origAdd>) => {
+    const origRemove = doneController.signal.removeEventListener.bind(
+      doneController.signal,
+    );
+    doneController.signal.addEventListener = (...args: Parameters<typeof origAdd>) => {
       listeners += 1;
       return origAdd(...args);
-    }) as typeof origAdd;
-    doneController.signal.removeEventListener = ((...args: Parameters<typeof origRemove>) => {
+    };
+    doneController.signal.removeEventListener = (
+      ...args: Parameters<typeof origRemove>
+    ) => {
       listeners -= 1;
       return origRemove(...args);
-    }) as typeof origRemove;
+    };
     const okCall = peer.request('fast/op', {}, { signal: doneController.signal });
     const okReq = JSON.parse(writes[2] ?? '{}');
     peer.receive(JSON.stringify({ jsonrpc: '2.0', id: okReq.id, result: { ok: 1 } }));

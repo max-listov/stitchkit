@@ -64,7 +64,11 @@ type LiveState = z.infer<typeof LiveStateSchema>;
 type LiveEvent = z.infer<typeof LiveEventSchema>;
 
 const ProgressStateSchema = z
-  .object({ revision: z.number().int().nonnegative(), scope: z.string(), percent: z.number() })
+  .object({
+    revision: z.number().int().nonnegative(),
+    scope: z.string(),
+    percent: z.number(),
+  })
   .strict();
 const ProgressEventSchema = ProgressStateSchema;
 const ProgressFrameSchema = z.discriminatedUnion('type', [
@@ -224,7 +228,8 @@ function progressSource(url: string): LiveStateSource<ProgressState, ProgressEve
         try {
           for await (const value of frames) {
             const frame = ProgressFrameSchema.parse(value);
-            if (frame.type !== 'event') throw new TypeError('duplicate progress snapshot');
+            if (frame.type !== 'event')
+              throw new TypeError('duplicate progress snapshot');
             onEvent(frame.event);
           }
           if (!request.signal.aborted) onUnavailable();
@@ -271,7 +276,10 @@ const frames: RawRoute = ndjsonRoute({
   source: threeFrames,
 });
 
-const liveFramesRoute: RawRoute = ndjsonRoute({ path: '/live-state', source: liveFrames });
+const liveFramesRoute: RawRoute = ndjsonRoute({
+  path: '/live-state',
+  source: liveFrames,
+});
 const progressFramesRoute: RawRoute = ndjsonRoute({
   path: '/progress-state',
   source: progressFrames,
@@ -353,7 +361,8 @@ while (Date.now() < deadline) {
     reader.read(),
     sleep(1_000).then(() => ({ done: true, value: undefined })),
   ]);
-  if (chunk.done) fail('the silent subscription was closed while it should have been idle');
+  if (chunk.done)
+    fail('the silent subscription was closed while it should have been idle');
   if (decoder.decode(chunk.value).trim() === '') pulses += 1;
 }
 if (pulses < 3) fail(`expected keep-alive frames while idle, saw ${pulses}`);
@@ -398,7 +407,8 @@ const typedClient = createClient(typedContract, { baseUrl: origin });
 const typed: AsyncIterableIterator<
   z.output<(typeof typedContract.endpoints.log.stream)['item']>
 > = await typedClient.log({ id: 'finite' });
-const typedValues: Array<z.output<(typeof typedContract.endpoints.log.stream)['item']>> = [];
+const typedValues: Array<z.output<(typeof typedContract.endpoints.log.stream)['item']>> =
+  [];
 for await (const value of typed) typedValues.push(value);
 if (
   JSON.stringify(typedValues) !==
@@ -421,7 +431,8 @@ const live = createLiveStateController({
 });
 await live.start();
 const liveDeadline = Date.now() + 1_000;
-while (live.getSnapshot().appliedEvents === 0 && Date.now() < liveDeadline) await sleep(5);
+while (live.getSnapshot().appliedEvents === 0 && Date.now() < liveDeadline)
+  await sleep(5);
 const liveSnapshot = live.getSnapshot();
 if (
   liveSnapshot.value?.revision !== 2 ||
@@ -481,7 +492,8 @@ if (
   fail(`progress resync leaked an old scope ${JSON.stringify(progressSnapshot)}`);
 }
 await progressApplication.shutdown();
-if (progress.getSnapshot().phase !== 'closed') fail('managed shutdown left progress open');
+if (progress.getSnapshot().phase !== 'closed')
+  fail('managed shutdown left progress open');
 
 // 10. The realtime refusal surface: the names resolve from the published
 //    entrypoint and the recogniser behaves. A refusal is recognised before any
@@ -494,7 +506,8 @@ const report: RealtimeRejectionReport = {
   issues: [{ path: '0.v', code: 'invalid_value', message: 'Invalid input: expected 2' }],
 };
 const recognised = asRealtimeRejection({ [REALTIME_REJECTION_KEY]: report });
-if (recognised?.reason !== 'invalid-arguments') fail('a refusal envelope was not recognised');
+if (recognised?.reason !== 'invalid-arguments')
+  fail('a refusal envelope was not recognised');
 const issues: RealtimeRejectionIssue[] = recognised.issues ?? [];
 if (issues[0]?.path !== '0.v') fail('the refused field did not survive the envelope');
 if (asRealtimeRejection({ stored: true }) !== null)
@@ -504,7 +517,8 @@ const rejection = new RealtimeRequestRejectedError(
   'invalid-arguments',
   'refused',
 );
-if (rejection.code !== 'REALTIME_REQUEST_REJECTED') fail('the rejection code is not stable');
+if (rejection.code !== 'REALTIME_REQUEST_REJECTED')
+  fail('the rejection code is not stable');
 
 await server.shutdown({ gracePeriodMs: 0 });
 console.log('streaming subscription: ok');

@@ -37,7 +37,10 @@ function propertyNameOf(prop: ts.ObjectLiteralElementLike): string | undefined {
   return undefined;
 }
 
-function findUnpinnedBunServeInSource(fileLabel: string, source: string): UnpinnedBunServe[] {
+function findUnpinnedBunServeInSource(
+  fileLabel: string,
+  source: string,
+): UnpinnedBunServe[] {
   if (!source.includes('Bun.serve')) return [];
   const sf = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true);
   const findings: UnpinnedBunServe[] = [];

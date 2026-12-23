@@ -73,7 +73,8 @@ export function mountWait(server: McpServer, config: WaitToolConfig): void {
             // is a number; otherwise the tick stands for itself and answers the
             // question the silence raised: is anything happening at all.
             const snapshot = isRecord(last) ? last : undefined;
-            const phase = typeof snapshot?.phase === 'string' ? snapshot.phase : undefined;
+            const phase =
+              typeof snapshot?.phase === 'string' ? snapshot.phase : undefined;
             const measured =
               typeof snapshot?.progress === 'number' && Number.isFinite(snapshot.progress)
                 ? snapshot.progress

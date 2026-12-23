@@ -26,7 +26,10 @@ import { z } from 'zod';
 const SRC = resolve(import.meta.dir, '../src');
 const REPOSITORY = resolve(import.meta.dir, '../../..');
 /** Tooling roots: the repository scripts and the core package's own scripts and fixtures. */
-const SCRIPT_ROOTS = [join(REPOSITORY, 'scripts'), join(REPOSITORY, 'packages/core/scripts')];
+const SCRIPT_ROOTS = [
+  join(REPOSITORY, 'scripts'),
+  join(REPOSITORY, 'packages/core/scripts'),
+];
 export const MAX_FUNCTION_LINES = 200;
 export const MAX_FILE_LINES = 500;
 
@@ -126,7 +129,8 @@ export function oversized(
   functions: Array<{ key: string; lines: number }>;
 } {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  const lineOf = (position: number) => source.getLineAndCharacterOfPosition(position).line;
+  const lineOf = (position: number) =>
+    source.getLineAndCharacterOfPosition(position).line;
   const functions: Array<{ key: string; lines: number }> = [];
   const visit = (node: ts.Node): void => {
     const name = functionName(node);
@@ -142,11 +146,19 @@ export function oversized(
 }
 
 const exceptions = ExceptionsSchema.parse(
-  JSON.parse(readFileSync(`${import.meta.dir}/fixtures/code-size-exceptions.json`, 'utf8')),
+  JSON.parse(
+    readFileSync(`${import.meta.dir}/fixtures/code-size-exceptions.json`, 'utf8'),
+  ),
 );
+interface Oversized {
+  key: string;
+  lines: number;
+}
+const files: Oversized[] = [];
+const functions: Oversized[] = [];
 const found = {
-  files: [] as Array<{ key: string; lines: number }>,
-  functions: [] as Array<{ key: string; lines: number }>,
+  files,
+  functions,
   scriptFiles: SCRIPT_ROOTS.flatMap((root) =>
     oversizedFiles(root, SCRIPT_SOURCE).map(({ key, lines }) => ({
       key: relative(REPOSITORY, join(root, key)),
@@ -155,7 +167,8 @@ const found = {
   ),
   scriptFunctions: SCRIPT_ROOTS.flatMap((root) =>
     [...sources(root, SCRIPT_SOURCE)].flatMap(
-      (file) => oversized(relative(REPOSITORY, file), readFileSync(file, 'utf8')).functions,
+      (file) =>
+        oversized(relative(REPOSITORY, file), readFileSync(file, 'utf8')).functions,
     ),
   ),
 };
@@ -222,7 +235,9 @@ describe('code size', () => {
   test('an exception one line over its ceiling is reported and one at it is not (negative control)', () => {
     const declared = { 'a.ts': { maxLines: 600, reason: 'a reviewed exception' } };
     expect(overCeiling([{ key: 'a.ts', lines: 600 }], declared)).toEqual([]);
-    expect(overCeiling([{ key: 'a.ts', lines: 601 }], declared)).toEqual(['a.ts (601 > 600)']);
+    expect(overCeiling([{ key: 'a.ts', lines: 601 }], declared)).toEqual([
+      'a.ts (601 > 600)',
+    ]);
     expect(overCeiling([{ key: 'b.ts', lines: 9_999 }], declared)).toEqual([]);
   });
 
@@ -268,8 +283,8 @@ describe('code size', () => {
       'synthetic.test.ts#describe(a suite)',
     ]);
     const unlabelled = ['items.forEach((item) => {', ...body, '});'].join('\n');
-    expect(oversized('synthetic.ts', unlabelled).functions.map(({ key }) => key)).toEqual([
-      'synthetic.ts#items.forEach(…)',
-    ]);
+    expect(oversized('synthetic.ts', unlabelled).functions.map(({ key }) => key)).toEqual(
+      ['synthetic.ts#items.forEach(…)'],
+    );
   });
 });

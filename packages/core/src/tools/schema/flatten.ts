@@ -19,7 +19,9 @@ function objectVariants(node: ToolPresentationSchema): ToolPresentationSchema[] 
   if (!Array.isArray(node.oneOf) || node.oneOf.length < 2) return null;
   const variants = node.oneOf.filter(isRecord);
   if (variants.length !== node.oneOf.length) return null;
-  if (variants.some((variant) => variant.type !== 'object' || !isRecord(variant.properties))) {
+  if (
+    variants.some((variant) => variant.type !== 'object' || !isRecord(variant.properties))
+  ) {
     return null;
   }
   return variants;
@@ -63,11 +65,17 @@ function findDiscriminator(variants: ToolPresentationSchema[]): Discriminator | 
 
 function requiredKeys(variant: ToolPresentationSchema): Set<string> {
   if (!Array.isArray(variant.required)) return new Set();
-  return new Set(variant.required.filter((key): key is string => typeof key === 'string'));
+  return new Set(
+    variant.required.filter((key): key is string => typeof key === 'string'),
+  );
 }
 
-function appendHint(schema: ToolPresentationSchema, hint: string): ToolPresentationSchema {
-  const description = typeof schema.description === 'string' ? schema.description : undefined;
+function appendHint(
+  schema: ToolPresentationSchema,
+  hint: string,
+): ToolPresentationSchema {
+  const description =
+    typeof schema.description === 'string' ? schema.description : undefined;
   return { ...schema, description: description ? `${description} ${hint}` : hint };
 }
 
@@ -139,7 +147,12 @@ function flattenNode(node: ToolPresentationSchema): ToolPresentationSchema {
 
   const result: ToolPresentationSchema = {};
   for (const [key, value] of Object.entries(node)) {
-    if (key !== 'oneOf' && key !== 'anyOf' && key !== 'properties' && key !== 'required') {
+    if (
+      key !== 'oneOf' &&
+      key !== 'anyOf' &&
+      key !== 'properties' &&
+      key !== 'required'
+    ) {
       setOwnMember(result, key, value);
     }
   }
@@ -159,12 +172,16 @@ function flattenNode(node: ToolPresentationSchema): ToolPresentationSchema {
  * discriminated object `oneOf` with one conservative object-shaped join.
  * Plain unions remain unions. The source document is never mutated.
  */
-export function flattenToolJsonSchema(schema: ToolPresentationSchema): ToolPresentationSchema {
+export function flattenToolJsonSchema(
+  schema: ToolPresentationSchema,
+): ToolPresentationSchema {
   return rebuild(schema);
 }
 
 /** Freeze every JSON object/array in a prepared presentation document. */
-export function freezeToolJsonSchema(schema: ToolPresentationSchema): ToolPresentationSchema {
+export function freezeToolJsonSchema(
+  schema: ToolPresentationSchema,
+): ToolPresentationSchema {
   for (const value of Object.values(schema)) freezeJsonValue(value);
   return Object.freeze(schema);
 }

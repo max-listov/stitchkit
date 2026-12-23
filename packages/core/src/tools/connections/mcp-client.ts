@@ -139,7 +139,11 @@ export class McpHttpClient {
     token: string | undefined,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    return this.dispatch({ jsonrpc: '2.0', id: this.nextId++, method, params }, token, signal);
+    return this.dispatch(
+      { jsonrpc: '2.0', id: this.nextId++, method, params },
+      token,
+      signal,
+    );
   }
 
   private async dispatch(
@@ -150,24 +154,29 @@ export class McpHttpClient {
     const context = connectionReadContext(mcpOperation(message.method), this.limits);
     const negotiate = message.method === 'initialize' && this.initialInitializePending;
     if (message.method === 'initialize') this.initialInitializePending = false;
-    return withConnectionDeadline(this.connectionName, context, signal, async (scoped) => {
-      if (this.mode === 'sse') return this.sseRequest(message, token, scoped);
-      try {
-        return await this.streamableRequest(message, token, scoped);
-      } catch (error) {
-        scoped.signal?.throwIfAborted();
-        if (
-          negotiate &&
-          error instanceof ConnectionRequestError &&
-          FALLBACK_STATUSES.has(error.status)
-        ) {
-          await this.openSse(token, scoped);
-          this.mode = 'sse';
-          return this.sseRequest(message, token, scoped);
+    return withConnectionDeadline(
+      this.connectionName,
+      context,
+      signal,
+      async (scoped) => {
+        if (this.mode === 'sse') return this.sseRequest(message, token, scoped);
+        try {
+          return await this.streamableRequest(message, token, scoped);
+        } catch (error) {
+          scoped.signal?.throwIfAborted();
+          if (
+            negotiate &&
+            error instanceof ConnectionRequestError &&
+            FALLBACK_STATUSES.has(error.status)
+          ) {
+            await this.openSse(token, scoped);
+            this.mode = 'sse';
+            return this.sseRequest(message, token, scoped);
+          }
+          throw error;
         }
-        throw error;
-      }
-    });
+      },
+    );
   }
 
   private async streamableRequest(

@@ -13,6 +13,7 @@ import { buildMcpServer, mountMcp, validateMcpSchemas } from '../src/tools/mcp/m
 import { collectTools, createToolRunner } from '../src/tools/mount';
 import { defineRuntimeTool } from '../src/tools/runtime-tool';
 import { createToolkit } from '../src/tools/toolkit';
+import { shaped } from './support/narrow';
 
 const notesContract = defineContract(
   { prefix: 'notes' },
@@ -113,11 +114,15 @@ describe('validateMcpSchemas', () => {
   });
 
   test('warn policy does not throw', () => {
-    expect(() => validateMcpSchemas({ services: [badService], policy: 'warn' })).not.toThrow();
+    expect(() =>
+      validateMcpSchemas({ services: [badService], policy: 'warn' }),
+    ).not.toThrow();
   });
 
   test('skip policy does not throw', () => {
-    expect(() => validateMcpSchemas({ services: [badService], policy: 'skip' })).not.toThrow();
+    expect(() =>
+      validateMcpSchemas({ services: [badService], policy: 'skip' }),
+    ).not.toThrow();
   });
 
   test('throws on a cross-service tool-name collision', () => {
@@ -141,9 +146,9 @@ describe('mountMcp', () => {
 
   test('throws (default policy) on an incompatible schema', () => {
     const server = new McpServer({ name: 't', version: '1' });
-    expect(() => mountMcp(server, badService, { access: { open: 'local-operator' } })).toThrow(
-      'JSON Schema',
-    );
+    expect(() =>
+      mountMcp(server, badService, { access: { open: 'local-operator' } }),
+    ).toThrow('JSON Schema');
   });
 
   test('throws (default policy) on a non-object input', () => {
@@ -287,14 +292,22 @@ describe('mountAgent', () => {
       content: [
         { type: 'text', text: 'Inspect these' },
         { type: 'file', data: { type: 'data', data: pngBytes }, mediaType: 'image/png' },
-        { type: 'file', data: { type: 'data', data: 'UklGRg==' }, mediaType: 'image/webp' },
+        {
+          type: 'file',
+          data: { type: 'data', data: 'UklGRg==' },
+          mediaType: 'image/webp',
+        },
         {
           type: 'file',
           data: { type: 'url', url: new URL('https://example.com/spec.pdf') },
           mediaType: 'application/pdf',
           filename: 'spec.pdf',
         },
-        { type: 'file', data: { type: 'data', data: 'aGVsbG8=' }, mediaType: 'text/plain' },
+        {
+          type: 'file',
+          data: { type: 'data', data: 'aGVsbG8=' },
+          mediaType: 'text/plain',
+        },
       ],
     });
     expect(adapted[1]).toMatchObject({
@@ -316,7 +329,11 @@ describe('mountAgent', () => {
             type: 'content',
             value: [
               { type: 'text', text: 'caption' },
-              { type: 'file', data: { type: 'data', data: 'AQID' }, mediaType: 'image/png' },
+              {
+                type: 'file',
+                data: { type: 'data', data: 'AQID' },
+                mediaType: 'image/png',
+              },
               {
                 type: 'file',
                 data: {
@@ -358,7 +375,9 @@ describe('mountAgent', () => {
 
     // Negative control: shared non-cyclic DAG references are NOT marked circular.
     const shared = { id: 7, tag: 'ok' };
-    expect(safeJsonValue({ first: shared, second: shared, list: [shared, shared] })).toEqual({
+    expect(
+      safeJsonValue({ first: shared, second: shared, list: [shared, shared] }),
+    ).toEqual({
       first: { id: 7, tag: 'ok' },
       second: { id: 7, tag: 'ok' },
       list: [
@@ -531,7 +550,9 @@ describe('mountAgent', () => {
         { toolCallId: 'c-mounted-spread', messages: [] },
       );
       expect(mountedOut).toEqual({ n: 170 });
-      expect(finalizeAgentToolOutput(spreadMounted, mountedOut, false)).toEqual({ n: 170 });
+      expect(finalizeAgentToolOutput(spreadMounted, mountedOut, false)).toEqual({
+        n: 170,
+      });
       expect(mountedOutputParses).toBe(1);
     }
 
@@ -557,7 +578,10 @@ describe('mountAgent', () => {
         }
       },
     });
-    const okStream = streaming.execute?.({ valid: true }, { toolCallId: 'c3', messages: [] });
+    const okStream = streaming.execute?.(
+      { valid: true },
+      { toolCallId: 'c3', messages: [] },
+    );
     expect(isAsyncIterable(okStream)).toBe(true);
     if (isAsyncIterable(okStream)) {
       const iter = okStream[Symbol.asyncIterator]();
@@ -596,7 +620,9 @@ describe('mountAgent', () => {
       outputSchema: z.object({ count: z.string().transform(Number) }),
       execute: () => ({ count: '9' }),
     };
-    expect(finalizeAgentToolOutput(handBuilt, { count: '9' }, false)).toEqual({ count: 9 });
+    expect(finalizeAgentToolOutput(handBuilt, { count: '9' }, false)).toEqual({
+      count: 9,
+    });
     expect(() => finalizeAgentToolOutput(handBuilt, { count: 9 }, false)).toThrow(
       'Tool output failed schema validation',
     );
@@ -697,20 +723,24 @@ describe('mountAgent', () => {
     expect(mountedFlat.send_msg?.inputSchema.type).toBe('object');
     expect(
       Object.keys(
-        (mountedFlat.create_note?.inputSchema.properties ?? {}) as Record<string, unknown>,
+        shaped(
+          mountedFlat.create_note?.inputSchema.properties ?? {},
+          z.record(z.string(), z.unknown()),
+        ),
       ),
     ).toContain('traceNote');
 
     // inputRecursionDepth strips $ref/defs and inputNestingDepth caps deep nesting.
     const deepJson = JSON.stringify(mountedFlat.inspect_tree?.inputSchema);
     expect(deepJson).not.toContain('"$ref"');
-    const nestedProp = (
-      mountedFlat.inspect_tree?.inputSchema.properties as Record<
-        string,
-        Record<string, unknown>
-      >
+    const nestedProp = shaped(
+      mountedFlat.inspect_tree?.inputSchema.properties,
+      z.record(z.string(), z.record(z.string(), z.unknown())),
     )?.nested;
-    const levelA = (nestedProp?.properties as Record<string, Record<string, unknown>>)?.a;
+    const levelA = shaped(
+      nestedProp?.properties,
+      z.record(z.string(), z.record(z.string(), z.unknown())),
+    )?.a;
     expect(levelA?.properties).toBeUndefined();
 
     // coerceJsonArgs: false refuses JSON-encoded array strings with VALIDATION_ERROR + errorHint.
@@ -723,7 +753,10 @@ describe('mountAgent', () => {
 
     // errorHint attaches to handler failures as well.
     await expect(
-      mountedFlat.tag_items?.execute?.({ tags: ['x'] }, { toolCallId: 'c-err', messages: [] }),
+      mountedFlat.tag_items?.execute?.(
+        { tags: ['x'] },
+        { toolCallId: 'c-err', messages: [] },
+      ),
     ).rejects.toThrow('Try fixing tag_items (NOT_FOUND)');
 
     // Default coerceJsonArgs: true coerces JSON-encoded array strings before handler execution.
@@ -761,7 +794,10 @@ describe('createToolRunner — the shared mount machinery', () => {
   test('static context cannot spoof source', async () => {
     let captured: unknown;
     const svc = implement(
-      defineContract({ prefix: 'ping' }, { ping: { method: 'GET', path: '/', desc: 'Ping' } }),
+      defineContract(
+        { prefix: 'ping' },
+        { ping: { method: 'GET', path: '/', desc: 'Ping' } },
+      ),
       {
         ping: (ctx) => {
           captured = ctx.source;

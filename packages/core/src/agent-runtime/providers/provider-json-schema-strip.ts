@@ -2,10 +2,14 @@ import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 
 export function isObjectSchemaType(typeValue: unknown): boolean {
-  return typeValue === 'object' || (Array.isArray(typeValue) && typeValue.includes('object'));
+  return (
+    typeValue === 'object' || (Array.isArray(typeValue) && typeValue.includes('object'))
+  );
 }
 
-export function unwrapSingletonAllOf(node: Record<string, unknown>): Record<string, unknown> {
+export function unwrapSingletonAllOf(
+  node: Record<string, unknown>,
+): Record<string, unknown> {
   if (Array.isArray(node.allOf) && node.allOf.length === 1 && isRecord(node.allOf[0])) {
     const { allOf: _dropped, ...rest } = node;
     return { ...node.allOf[0], ...rest };
@@ -104,7 +108,8 @@ function valueMatchesPrimitiveType(value: unknown, typeField: unknown): boolean 
   if (value === null || typeField === undefined) return true;
   const types = Array.isArray(typeField) ? typeField : [typeField];
   if (typeof value === 'string') return types.includes('string');
-  if (typeof value === 'number') return types.includes('number') || types.includes('integer');
+  if (typeof value === 'number')
+    return types.includes('number') || types.includes('integer');
   if (typeof value === 'boolean') return types.includes('boolean');
   if (Array.isArray(value)) return types.includes('array');
   return isRecord(value) ? types.includes('object') : true;
@@ -161,7 +166,9 @@ function selectBestObjectBranches(
     return { branch, missingReq, unrecognized, matched };
   });
   const cmp = (a: (typeof scored)[number], b: (typeof scored)[number]) =>
-    a.missingReq - b.missingReq || a.unrecognized - b.unrecognized || b.matched - a.matched;
+    a.missingReq - b.missingReq ||
+    a.unrecognized - b.unrecognized ||
+    b.matched - a.matched;
   scored.sort(cmp);
   const best = scored[0];
   return best ? scored.filter((s) => cmp(s, best) === 0).map((s) => s.branch) : [];
@@ -287,7 +294,11 @@ export function stripWithSchema(
     }
 
     const childSchema = propSchema ?? additionalSchema;
-    setOwnMember(out, key, childSchema ? stripWithSchema(entry, childSchema, root) : entry);
+    setOwnMember(
+      out,
+      key,
+      childSchema ? stripWithSchema(entry, childSchema, root) : entry,
+    );
   }
   return out;
 }

@@ -36,7 +36,10 @@ export interface TestElementInit {
 }
 
 /** An element as the stack and the zone read it. Also a zone's item: it counts the focus it gets. */
-export interface TestElement extends LayerScope<TestElement>, ZoneItemElement, EventTarget {
+export interface TestElement
+  extends LayerScope<TestElement>,
+    ZoneItemElement,
+    EventTarget {
   readonly parent: TestElement | null;
   isConnected: boolean;
   inert: boolean;
@@ -106,7 +109,8 @@ class FakeElement extends EventTarget implements TestElement {
   }
 
   contains(other: TestElement | null): boolean {
-    for (let node = other; node !== null; node = node.parent) if (node === this) return true;
+    for (let node = other; node !== null; node = node.parent)
+      if (node === this) return true;
     return false;
   }
 

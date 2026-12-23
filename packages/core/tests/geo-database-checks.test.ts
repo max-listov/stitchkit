@@ -41,7 +41,10 @@ function agedLoader(builtDaysAgo: Record<string, number>, current: { revision: s
 describe('GeoIP database freshness', () => {
   test('a database built more than freshness.maxAgeMs ago is refused and the last good one keeps serving', async () => {
     const current = { revision: 'fresh' };
-    const { loader, closed } = agedLoader({ fresh: 1, stale: 9, ahead: -1, old: 30 }, current);
+    const { loader, closed } = agedLoader(
+      { fresh: 1, stale: 9, ahead: -1, old: 30 },
+      current,
+    );
     const errors: unknown[] = [];
     const resolver = createGeoIpResolver({
       paths: {},
@@ -166,7 +169,11 @@ describe('GeoIP reload and identity', () => {
     const setIntervalSpy = spyOn(globalThis, 'setInterval');
     const loader = { revision: () => 'one', open: () => ({ lookup: () => null }) };
     const byDefault = createGeoIpResolver({ id: 'geo-default', paths: {}, loader });
-    const explicit = createGeoIpResolver({ paths: {}, loader, reload: { intervalMs: 5_000 } });
+    const explicit = createGeoIpResolver({
+      paths: {},
+      loader,
+      reload: { intervalMs: 5_000 },
+    });
     const never = createGeoIpResolver({ paths: {}, loader, reload: false });
     const resolvers = [byDefault, explicit, never];
     try {
@@ -195,7 +202,10 @@ describe('MaxMind database types', () => {
   async function open(types: { city: unknown; asn?: unknown }) {
     const directory = await mkdtemp(join(tmpdir(), 'stitchkit-geo-types-'));
     directories.push(directory);
-    const paths = { city: join(directory, 'city.mmdb'), asn: join(directory, 'asn.mmdb') };
+    const paths = {
+      city: join(directory, 'city.mmdb'),
+      asn: join(directory, 'asn.mmdb'),
+    };
     await Promise.all([writeFile(paths.city, 'city'), writeFile(paths.asn, 'asn')]);
     const closed: string[] = [];
     const builtAt = new Date(NOW - DAY_MS);
@@ -248,7 +258,9 @@ describe('MaxMind database types', () => {
     expect(wrongAsn.result).toEqual({
       error: expect.stringContaining('is GeoLite2-City, not an ASN database'),
     });
-    expect(wrongAsn.closed.sort()).toEqual([wrongAsn.paths.asn, wrongAsn.paths.city].sort());
+    expect(wrongAsn.closed.sort()).toEqual(
+      [wrongAsn.paths.asn, wrongAsn.paths.city].sort(),
+    );
     const unreadable = await open({ city: undefined });
     expect(unreadable.result).toEqual({
       error: expect.stringContaining('has no readable metadata'),

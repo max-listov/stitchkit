@@ -19,7 +19,10 @@ import type {
   TelegramUpdateStore,
 } from './update-store';
 
-type Rule = (store: TelegramUpdateStore, violated: (what: string) => void) => Promise<void>;
+type Rule = (
+  store: TelegramUpdateStore,
+  violated: (what: string) => void,
+) => Promise<void>;
 
 function same(actual: unknown, expected: unknown): boolean {
   return JSON.stringify(actual) === JSON.stringify(expected);
@@ -91,7 +94,8 @@ const RULES: Readonly<Record<string, Rule>> = {
       violated('an attempt whose lease expired settled the update');
     }
     await store.claim(1, { ...claim, now: 11, leaseUntil: 50 });
-    if (await store.renew(1, 1, 500)) violated('an attempt that lost its lease renewed it');
+    if (await store.renew(1, 1, 500))
+      violated('an attempt that lost its lease renewed it');
     if (!(await store.renew(1, 2, 60))) violated('the holding attempt could not renew');
     await store.settle(1, 1, { state: 'completed', at: 20 });
     if ((await store.due({ now: 61, pendingBefore: 0, limit: 10 })).length !== 1)
@@ -109,7 +113,9 @@ const RULES: Readonly<Record<string, Rule>> = {
     await store.claim(2, { ...claim, now: 0, leaseUntil: 10 });
     await store.settle(2, 1, { state: 'failed', at: 1, retryAt: 30, error: 'x' });
     if (!same(await store.due({ now: 29, pendingBefore: 0, limit: 10 }), []))
-      violated('a failed update was due before its retry, or a pending one before its grace');
+      violated(
+        'a failed update was due before its retry, or a pending one before its grace',
+      );
     const due = await store.due({ now: 30, pendingBefore: 5, limit: 10 });
     if (
       !same(
@@ -152,7 +158,8 @@ const RULES: Readonly<Record<string, Rule>> = {
     await store.claim(3, { ...claim, now: 0, leaseUntil: 100 });
     await store.settle(3, 1, { state: 'abandoned', at: 36, error: 'x' });
     await store.add({ updateId: 4, body: 'b', receivedAt: 0 });
-    if ((await store.prune(36)) !== 0) violated('prune forgot an update settled at its bound');
+    if ((await store.prune(36)) !== 0)
+      violated('prune forgot an update settled at its bound');
     if ((await store.prune(37)) !== 1)
       violated('prune did not forget exactly the settled update before its bound');
     if (!(await store.add({ updateId: 3, body: 'b', receivedAt: 40 })))
@@ -241,7 +248,8 @@ const RULES: Readonly<Record<string, Rule>> = {
       return;
     }
     if (await store.owns(first, 12)) violated('the old attempt adopted the later claim');
-    if (!(await store.owns(second, 12))) violated('the later attempt did not own its claim');
+    if (!(await store.owns(second, 12)))
+      violated('the later attempt did not own its claim');
     if (!(await store.settleOwned(second, { state: 'completed', at: 12 })))
       violated('the later attempt could not settle its claim');
     if ((await store.prune(13)) !== 1) {
@@ -325,7 +333,11 @@ const RULES: Readonly<Record<string, Rule>> = {
       violated('an acknowledged exhaustion could not be pruned');
 
     await store.add({ updateId: 12, body: 'terminal', receivedAt: 0 });
-    const terminal = await store.claimOwned(12, { now: 0, leaseUntil: 10, maxAttempts: 2 });
+    const terminal = await store.claimOwned(12, {
+      now: 0,
+      leaseUntil: 10,
+      maxAttempts: 2,
+    });
     if (!terminal) {
       violated('the terminal claim was not taken');
       return;
@@ -345,7 +357,11 @@ const RULES: Readonly<Record<string, Rule>> = {
       violated('the terminal exhaustion did not preserve its reason');
 
     await store.add({ updateId: 13, body: 'expired', receivedAt: 0 });
-    const expired = await store.claimOwned(13, { now: 0, leaseUntil: 10, maxAttempts: 2 });
+    const expired = await store.claimOwned(13, {
+      now: 0,
+      leaseUntil: 10,
+      maxAttempts: 2,
+    });
     if (!expired) {
       violated('the expiring claim was not taken');
       return;
@@ -354,7 +370,8 @@ const RULES: Readonly<Record<string, Rule>> = {
       violated('an expired attempt persisted a terminal exhaustion');
     }
     if (
-      (await store.claimOwned(13, { now: 11, leaseUntil: 20, maxAttempts: 2 }))?.attempt !== 2
+      (await store.claimOwned(13, { now: 11, leaseUntil: 20, maxAttempts: 2 }))
+        ?.attempt !== 2
     )
       violated('an expired terminal attempt prevented a later claim');
 

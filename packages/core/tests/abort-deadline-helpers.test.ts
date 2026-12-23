@@ -14,6 +14,7 @@ import { MAX_TIMER_MS, sleep } from '../src/internal/timers';
 import { ConnectionTimeoutError } from '../src/tools/connections/errors';
 import { withConnectionDeadline } from '../src/tools/connections/limits';
 import type { ConnectionReadContext } from '../src/tools/connections/operation-limits';
+import { instanceOf } from './support/narrow';
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
@@ -30,7 +31,9 @@ test('a value that arrives after the signal won is handed to the late-value disp
   const controller = new AbortController();
   const late = Promise.withResolvers<string>();
   const disposed: string[] = [];
-  const race = raceAbort(late.promise, controller.signal, (value) => disposed.push(value));
+  const race = raceAbort(late.promise, controller.signal, (value) =>
+    disposed.push(value),
+  );
   controller.abort(new Error('stop'));
   await expect(race).rejects.toThrow('stop');
   late.resolve('leaked handle');
@@ -149,18 +152,29 @@ test('a deadline outside the timer range is refused instead of firing at once', 
   await expect(
     withSignalDeadline(MAX_TIMER_MS + 1, undefined, () => new Error('x'), body),
   ).rejects.toThrow(RangeError);
-  await expect(withSignalDeadline(0, undefined, () => new Error('x'), body)).rejects.toThrow(
+  await expect(
+    withSignalDeadline(0, undefined, () => new Error('x'), body),
+  ).rejects.toThrow(
     'Deadline timeoutMs must be an integer from 1 to 2147483647 milliseconds, received 0',
   );
 });
 
 test('a timer duration is one rule: a number is a range, a non-number a type, absence a choice', () => {
   expect(() => assertTimerMs('wait', undefined)).not.toThrow();
-  expect(() => assertTimerMs('wait', undefined, { absent: 'refused' })).toThrow(TypeError);
+  expect(() => assertTimerMs('wait', undefined, { absent: 'refused' })).toThrow(
+    TypeError,
+  );
   expect(() => assertTimerMs('wait', 1)).not.toThrow();
   expect(() => assertTimerMs('wait', MAX_TIMER_MS)).not.toThrow();
   expect(() => assertTimerMs('wait', 0, { min: 0 })).not.toThrow();
-  for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_TIMER_MS + 1]) {
+  for (const bad of [
+    0,
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    MAX_TIMER_MS + 1,
+  ]) {
     expect(() => assertTimerMs('wait', bad), String(bad)).toThrow(RangeError);
   }
   expect(() => assertTimerMs('wait', -1, { min: 0 })).toThrow(RangeError);
@@ -180,12 +194,17 @@ function readContext(timeoutMs: number): ConnectionReadContext {
 test('a connection deadline gives the body a scoped context and leaves the caller context unchanged', async () => {
   const context = readContext(20);
   let scopedSignal: AbortSignal | undefined;
-  const error = await withConnectionDeadline('wire', context, undefined, async (scoped) => {
-    scopedSignal = scoped.signal;
-    expect(scoped).not.toBe(context);
-    scoped.observedReadBytes = 7;
-    return new Promise<never>(() => undefined);
-  }).catch((failure: unknown) => failure);
+  const error = await withConnectionDeadline(
+    'wire',
+    context,
+    undefined,
+    async (scoped) => {
+      scopedSignal = scoped.signal;
+      expect(scoped).not.toBe(context);
+      scoped.observedReadBytes = 7;
+      return new Promise<never>(() => undefined);
+    },
+  ).catch((failure: unknown) => failure);
   expect(error).toBeInstanceOf(ConnectionTimeoutError);
   expect(error).toMatchObject({
     observedReadBytes: 7,
@@ -216,7 +235,9 @@ test('the timer ceiling, the limit message and the abortable pause each have one
       .filter((path) => needle.test(readFileSync(path, 'utf8')))
       .map((path) => path.slice(path.indexOf('/src/') + 5));
   expect(holders(/2_147_483_647|2147483647/)).toEqual(['internal/timers.ts']);
-  expect(holders(/must be a positive safe integer/)).toEqual(['internal/positive-integer.ts']);
+  expect(holders(/must be a positive safe integer/)).toEqual([
+    'internal/positive-integer.ts',
+  ]);
   expect(holders(/milliseconds, received/)).toEqual(['internal/deadline.ts']);
   // A hand-written range check against the timer ceiling is a second copy of `assertTimerMs`.
   expect(holders(/[<>]=?\s*MAX_TIMER_MS\b/)).toEqual(['internal/deadline.ts']);
@@ -304,7 +325,9 @@ test('waiting for an abort and reading its reason each have one owner in the sou
     sources
       .filter((path) => needle.test(readFileSync(path, 'utf8')))
       .map((path) => path.slice(path.indexOf('/src/') + 5));
-  expect(holders(/addEventListener\(\s*'abort',\s*\(\)\s*=>\s*res(?:olve)?\(\)/)).toEqual([]);
+  expect(holders(/addEventListener\(\s*'abort',\s*\(\)\s*=>\s*res(?:olve)?\(\)/)).toEqual(
+    [],
+  );
   expect(holders(/\breason \?\? abortError\(/)).toEqual(['internal/abort-race.ts']);
   // Linking a caller's signal to one a component owns is `linkAbortSignals`; a second linker
   // forwards the reason its own way and keeps its listener on its own terms.
@@ -398,10 +421,11 @@ test('abortReason has one definition, falls back to AbortError, and withLinkedAb
     .map((path) => path.slice(path.indexOf('/src/') + 5));
   expect(abortReasonHolders).toEqual(['internal/abort-race.ts']);
 
-  const customSignal = { aborted: true, reason: undefined } as unknown as AbortSignal;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const customSignal: AbortSignal = { aborted: true, reason: undefined };
   const fallback = abortReason(customSignal);
   expect(fallback).toBeInstanceOf(Error);
-  expect((fallback as Error).name).toBe('AbortError');
+  expect(instanceOf(fallback, Error).name).toBe('AbortError');
   await expect(raceAbort(Promise.resolve('never'), customSignal)).rejects.toMatchObject({
     name: 'AbortError',
   });

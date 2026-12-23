@@ -101,7 +101,10 @@ async function runHermesVmProof() {
     if (echo?.echoed !== 'Žéñïçø 🚀') {
       throw new Error(`Unexpected echo response: ${JSON.stringify(echo)}`);
     }
-    if (globalThis.handlerSurface.length === 0 || globalThis.httpBridgeSurface.length === 0) {
+    if (
+      globalThis.handlerSurface.length === 0 ||
+      globalThis.httpBridgeSurface.length === 0
+    ) {
       throw new Error('Barrel surfaces unexpectedly empty');
     }
     print('HERMES_VM_ROUNDTRIP_OK');

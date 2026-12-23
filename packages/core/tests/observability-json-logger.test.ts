@@ -52,14 +52,19 @@ describe('createJsonLogger', () => {
     expect(record.level).toBe(50);
     expect(record.error).toMatchObject({ name: 'Error', message: 'startup failed' });
     expect(record.error.stack).toContain('startup failed');
-    expect(record.error.cause).toMatchObject({ name: 'TypeError', message: 'socket closed' });
+    expect(record.error.cause).toMatchObject({
+      name: 'TypeError',
+      message: 'socket closed',
+    });
     expect(record.nested.err).toMatchObject({ name: 'RangeError', message: 'bad port' });
   });
 
   test('a nested AggregateError keeps each failure and only marks ancestor cycles', () => {
     const { logger, records } = capture();
     const cause = Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' });
-    const aggregate = new AggregateError([cause, cause], 'all addresses failed', { cause });
+    const aggregate = new AggregateError([cause, cause], 'all addresses failed', {
+      cause,
+    });
     expect(Object.keys(aggregate)).not.toContain('errors');
     logger.error('failure', new Error('request failed', { cause: aggregate }));
     const [record] = records();
@@ -121,7 +126,11 @@ describe('createJsonLogger', () => {
   test('a call cannot rewrite the contract fields', () => {
     const { logger, records } = capture();
     logger.error('real', { level: 30, msg: 'fake', time: 1 });
-    expect(records()[0]).toMatchObject({ level: 50, msg: 'real', time: 1_700_000_000_000 });
+    expect(records()[0]).toMatchObject({
+      level: 50,
+      msg: 'real',
+      time: 1_700_000_000_000,
+    });
   });
 
   test('secrets are masked, including a pattern the application names', () => {
@@ -161,7 +170,10 @@ describe('createJsonLogger', () => {
     expect(failure.err).toMatchObject({ _type: 'error', name: 'Error' });
     expect(failure.err.message).toContain('failed');
     expect(failure.err.stack).toContain('failed');
-    expect(failure.err.cause).toMatchObject({ name: 'TypeError', message: 'socket closed' });
+    expect(failure.err.cause).toMatchObject({
+      name: 'TypeError',
+      message: 'socket closed',
+    });
     expect(lines[0]).not.toContain(token);
     expect(plain).toMatchObject({ level: 40, value: 'plain text' });
   });
@@ -189,7 +201,9 @@ describe('createJsonLogger', () => {
 
   test("format 'pretty' renders the same record: time, level label, message, fields and the error stack", () => {
     const { logger, lines } = capture({ format: 'pretty', fields: { service: 'bot' } });
-    const failure = new Error('startup failed', { cause: new TypeError('socket closed') });
+    const failure = new Error('startup failed', {
+      cause: new TypeError('socket closed'),
+    });
     logger.error('Application startup failed', failure);
     logger.info('polling started', { username: 'fixture_bot', password: 'hunter2' });
     const [error, info] = lines;

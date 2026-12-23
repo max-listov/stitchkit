@@ -132,7 +132,10 @@ export function createAgentSessionCoordinator(): AgentSessionCoordinator {
   const lanes = new Map<string, Lane>();
   let closed = false;
 
-  const waitWithin = async (settled: Promise<void>, timeoutMs: number): Promise<boolean> => {
+  const waitWithin = async (
+    settled: Promise<void>,
+    timeoutMs: number,
+  ): Promise<boolean> => {
     if (timeoutMs === 0) return false;
     return (await withDeadline(settled, timeoutMs)).settled;
   };

@@ -27,8 +27,14 @@ import {
   writeFileAtomic,
   writeFileAtomicSync,
 } from '../src/entrypoints/files';
-import { writeAtomicFileData, writeAtomicFileDataSync } from '../src/internal/atomic-file';
-import { publishAtomicFile, publishAtomicFileSync } from '../src/internal/atomic-publication';
+import {
+  writeAtomicFileData,
+  writeAtomicFileDataSync,
+} from '../src/internal/atomic-file';
+import {
+  publishAtomicFile,
+  publishAtomicFileSync,
+} from '../src/internal/atomic-publication';
 
 let dir: string;
 beforeEach(() => {
@@ -190,7 +196,10 @@ function recordSyncSeam(options: SeamOptions) {
 // Registered in option-effects.json for WriteFileAtomicOptions.owner
 test('writeFileAtomic owner option sets explicit uid and gid through fchown before fchmod, fsync, and publish', async () => {
   const expectedFlags =
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
+    constants.O_WRONLY |
+    constants.O_CREAT |
+    constants.O_EXCL |
+    (constants.O_NOFOLLOW ?? 0);
 
   const asyncTarget = join(dir, 'order-async.conf');
   const asyncProbe = recordAsyncSeam({
@@ -353,7 +362,13 @@ test('fchown EPERM/EACCES, lstat errors, unchangeable sentinel 0xffff_ffff, and 
     syncLstatThrown = error;
   }
   expect(syncLstatThrown).toBe(lstatErr);
-  expect(lstatSyncProbe.events).toEqual(['open:0o600', 'write', 'lstat', 'close', 'unlink']);
+  expect(lstatSyncProbe.events).toEqual([
+    'open:0o600',
+    'write',
+    'lstat',
+    'close',
+    'unlink',
+  ]);
 
   // POSIX (uid_t)-1 sentinel (0xffff_ffff) from lstat refuses silent no-op with RangeError on both async & sync for uid and gid.
   for (const lstatOwner of [

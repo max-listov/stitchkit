@@ -29,8 +29,12 @@ import {
 export function bindContractAsyncOperation<
   const TContract extends ContractDef,
   TId extends ZodType,
-  const TStart extends AdaptedContractAsyncOperationStartKey<ContractEndpointsOf<TContract>>,
-  const TStatus extends AdaptedContractAsyncOperationFollowKey<ContractEndpointsOf<TContract>>,
+  const TStart extends AdaptedContractAsyncOperationStartKey<
+    ContractEndpointsOf<TContract>
+  >,
+  const TStatus extends AdaptedContractAsyncOperationFollowKey<
+    ContractEndpointsOf<TContract>
+  >,
   const TWait extends AdaptedContractAsyncOperationWaitKey<
     ContractEndpointsOf<TContract>,
     TStatus
@@ -127,7 +131,9 @@ export function bindContractAsyncOperation<
   const status = endpoint(config.capabilities.status);
   const wait = endpoint(config.capabilities.wait);
   if (!start.output || !status.output || !wait.output) {
-    throw new Error('Contract async operation requires outputs for start, status and wait');
+    throw new Error(
+      'Contract async operation requires outputs for start, status and wait',
+    );
   }
   const startOutput = start.output;
   const statusOutput = status.output;
@@ -163,7 +169,10 @@ const OPTIONAL_CAPABILITIES: readonly ('cancel' | 'result' | 'artifacts')[] = [
 ];
 
 /** Direct binding: every follow-up input IS the start output, by schema identity. */
-function bindDirect<TEndpoints extends Record<string, EndpointDef>, TScope extends string>(
+function bindDirect<
+  TEndpoints extends Record<string, EndpointDef>,
+  TScope extends string,
+>(
   config: ContractAsyncOperationConfig<TEndpoints, TScope>,
   { endpoint, status, wait, startOutput, statusOutput }: ResolvedBinding<TEndpoints>,
 ): unknown {

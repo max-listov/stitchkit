@@ -57,7 +57,11 @@ function threadClosedAware(
     onNotification(method, params) {
       handlers.onNotification(method, params);
       const own = ownThreadId();
-      if (method === 'thread/closed' && own !== undefined && codexThreadIdOf(params) === own)
+      if (
+        method === 'thread/closed' &&
+        own !== undefined &&
+        codexThreadIdOf(params) === own
+      )
         onOwnThreadClosed(new Error(`Codex closed thread ${own}`));
     },
     onRequest: handlers.onRequest,
@@ -130,7 +134,9 @@ export async function openCodexSession(
         loseEngineTurn(
           turn,
           codexStopped,
-          abortedByCaller && input.signal !== undefined ? abortReason(input.signal) : error,
+          abortedByCaller && input.signal !== undefined
+            ? abortReason(input.signal)
+            : error,
         );
         linked.abort();
         if (shouldNotify)
@@ -150,7 +156,10 @@ export async function openCodexSession(
   const stop = async (primary?: { error: unknown }) => {
     liveness.markClosing();
     discardStartingTurn(current);
-    await releaseExternalCodexRequestsBeforeStop([externalPending], answersWhileClosing());
+    await releaseExternalCodexRequestsBeforeStop(
+      [externalPending],
+      answersWhileClosing(),
+    );
     try {
       await stopConnection(connected, primary);
     } finally {

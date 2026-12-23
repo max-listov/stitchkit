@@ -177,7 +177,8 @@ export function terminalBrailleChart(
   );
   const level = (value: number): number =>
     Math.round(
-      Math.min(1, Math.max(0, (value - scale.min) / (scale.max - scale.min))) * (dotsHigh - 1),
+      Math.min(1, Math.max(0, (value - scale.min) / (scale.max - scale.min))) *
+        (dotsHigh - 1),
     );
   const plot = (x: number, y: number, tone: TerminalTone): void => {
     const row = dotsHigh - 1 - y;
@@ -229,10 +230,13 @@ export function terminalTimeAxis(windowMs: number, width: number): string {
   const cells = z.int().nonnegative().parse(width);
   const left = `-${durationLabel(z.int().positive().parse(windowMs))}`;
   const right = 'now';
-  if (cells < left.length + right.length + 1) return right.padStart(cells).slice(0, cells);
+  if (cells < left.length + right.length + 1)
+    return right.padStart(cells).slice(0, cells);
   const middle = `-${durationLabel(windowMs / 2)}`;
   const gap = cells - left.length - right.length;
   if (gap < middle.length + 2) return left + ' '.repeat(gap) + right;
   const before = Math.floor((gap - middle.length) / 2);
-  return left + ' '.repeat(before) + middle + ' '.repeat(gap - middle.length - before) + right;
+  return (
+    left + ' '.repeat(before) + middle + ' '.repeat(gap - middle.length - before) + right
+  );
 }

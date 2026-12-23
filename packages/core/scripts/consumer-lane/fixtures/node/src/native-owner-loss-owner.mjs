@@ -5,7 +5,8 @@ import { runNativeCommand } from 'stitchkit/process';
 const [mode, phase, root, target] = process.argv.slice(2);
 if (!mode || !phase || !root || !target)
   throw new Error('owner fixture arguments are required');
-if (mode !== 'guarded' && mode !== 'unguarded') throw new Error(`Unknown owner mode ${mode}`);
+if (mode !== 'guarded' && mode !== 'unguarded')
+  throw new Error(`Unknown owner mode ${mode}`);
 
 await runNativeCommand({
   executable: process.execPath,

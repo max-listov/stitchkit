@@ -4,7 +4,10 @@ import { ManagedFileRefSchema } from '../../contract/file-ref';
 import type { ManagedFileBoundary } from '../../files/boundary';
 import { assertTimerMs } from '../../internal/deadline';
 import { assertNoLegacyTransports } from '../internal/expose';
-import { type ManagedNativeToolConfig, managedNativeIdentity } from '../native-definition';
+import {
+  type ManagedNativeToolConfig,
+  managedNativeIdentity,
+} from '../native-definition';
 import {
   defineRuntimeTool,
   type RuntimeToolDefinitionWithOutput,

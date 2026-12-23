@@ -81,7 +81,9 @@ export async function prepareInvocation(
   try {
     parsed = parseCliArgs(commandTokens, descriptor.argumentSchema, {
       allowUnknown: passthroughField !== undefined,
-      knownFields: jsonSchemaFields(descriptor.presentationSchema).map((field) => field.name),
+      knownFields: jsonSchemaFields(descriptor.presentationSchema).map(
+        (field) => field.name,
+      ),
       aliases: new Map([...descriptor.aliases].map(([field, alias]) => [alias, field])),
       positionals: descriptor.positionals,
       separatedBefore,
@@ -94,7 +96,8 @@ export async function prepareInvocation(
   const { toolArgs } = parsed;
   const options = cliRunOptions(framework);
   const firstUnset = jsonSchemaFields(descriptor.presentationSchema).find(
-    (field) => field.required && !(field.name in toolArgs) && field.schema.type !== 'boolean',
+    (field) =>
+      field.required && !(field.name in toolArgs) && field.schema.type !== 'boolean',
   );
   if (firstUnset) {
     const piped = await readStdin();
@@ -107,9 +110,15 @@ export async function prepareInvocation(
         // An explicit positional policy makes option-only fields obey the same
         // field-aware coercion as their equivalent `--field value` invocation,
         // without re-tokenising literal stdin text as shell flags.
-        const fieldInfo = describeSchemaFields(descriptor.argumentSchema).get(firstUnset.name);
+        const fieldInfo = describeSchemaFields(descriptor.argumentSchema).get(
+          firstUnset.name,
+        );
         try {
-          toolArgs[firstUnset.name] = coerceField(fieldInfo, [piped], `--${firstUnset.name}`);
+          toolArgs[firstUnset.name] = coerceField(
+            fieldInfo,
+            [piped],
+            `--${firstUnset.name}`,
+          );
         } catch (error) {
           if (!(error instanceof CliArgumentError)) throw error;
           return { ok: false, message: error.message };
@@ -119,7 +128,11 @@ export async function prepareInvocation(
   }
 
   if (passthroughField) {
-    collectPassthrough(toolArgs, passthroughField, objectShapeKeys(descriptor.argumentSchema));
+    collectPassthrough(
+      toolArgs,
+      passthroughField,
+      objectShapeKeys(descriptor.argumentSchema),
+    );
   }
   return { ok: true, toolArgs, options };
 }

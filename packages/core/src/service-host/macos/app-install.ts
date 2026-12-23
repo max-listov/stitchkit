@@ -10,7 +10,11 @@ import { MacosAppError } from './app-error';
 import { type MacosBundleSwapAdapter, replaceAppBundle } from './bundle-swap';
 import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
 import { forgetRegistration, registerBundle } from './launch-services';
-import { createDefaultMacosCommandRunner, type MacosCommandRunner, PS_PATH } from './runner';
+import {
+  createDefaultMacosCommandRunner,
+  type MacosCommandRunner,
+  PS_PATH,
+} from './runner';
 
 const PLUTIL = '/usr/bin/plutil';
 const DEFAULT_QUIT_TIMEOUT_MS = 10_000;
@@ -93,6 +97,7 @@ async function requireOwnApp(
     throw new MacosAppError(
       'FOREIGN_OWNER',
       `${bundlePath} belongs to ${owner || 'an unnamed app'}, not to ${bundleIdentifier}`,
+      owner ? { owner } : {},
     );
   }
   return true;
@@ -128,7 +133,10 @@ async function quit(
   const deadline = performance.now() + timeoutMs;
   while ((await pidsOf(app, runner)).length > 0) {
     if (performance.now() >= deadline)
-      throw new MacosAppError('STILL_RUNNING', `${app} did not quit within ${timeoutMs} ms`);
+      throw new MacosAppError(
+        'STILL_RUNNING',
+        `${app} did not quit within ${timeoutMs} ms`,
+      );
     await sleep(QUIT_POLL_MS);
   }
 }
@@ -183,7 +191,8 @@ export async function installMacosApp(
       // One that no longer verifies is not current, whatever its version says.
       const standing = await verify(options.bundlePath).catch(() => undefined);
       if (standing?.cdHash === offered.cdHash) {
-        if (options.open === true) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+        if (options.open === true)
+          await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
         return { state: 'current', bundlePath: options.bundlePath, signature: standing };
       }
     }

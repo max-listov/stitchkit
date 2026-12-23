@@ -48,7 +48,11 @@ function balance(entry: BucketEntry, config: RateLimitConfig, now: number): numb
 function observe(entry: BucketEntry, config: RateLimitConfig, now: number): number {
   // Reads and rejected attempts must not accumulate fractional rounding error.
   // A backward step preserves the balance already observed at the old clock.
-  if (now < entry.lastSeen || entry.max !== config.max || entry.window !== config.window) {
+  if (
+    now < entry.lastSeen ||
+    entry.max !== config.max ||
+    entry.window !== config.window
+  ) {
     entry.tokens = balance(entry, config, Math.max(entry.lastSeen, now));
     entry.lastRefill = now;
     entry.max = config.max;

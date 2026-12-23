@@ -8,7 +8,10 @@ import {
   type TelegramBroadcastFailure,
   TelegramBroadcastFailureSchema,
 } from './broadcast-failure';
-import type { TelegramBroadcastOutcome, TelegramBroadcastRecipient } from './broadcast-state';
+import type {
+  TelegramBroadcastOutcome,
+  TelegramBroadcastRecipient,
+} from './broadcast-state';
 
 export type RecipientOutcome =
   | {
@@ -78,7 +81,8 @@ export function broadcastDelivery(
   };
   return async (recipient: TelegramBroadcastRecipient): Promise<RecipientOutcome> => {
     for (let attempt = 1; ; attempt += 1) {
-      if (!(await wait(lastSendAt + limits.intervalMs - now()))) return { kind: 'stopped' };
+      if (!(await wait(lastSendAt + limits.intervalMs - now())))
+        return { kind: 'stopped' };
       await assertHeld();
       if (config.signal?.aborted) return { kind: 'stopped' };
       lastSendAt = now();
@@ -106,7 +110,10 @@ export function broadcastDelivery(
         // provider demands that exceeds the limit stops the broadcast. Our own
         // backoff between transient failures is ours to bound, so it is capped at
         // the limit instead.
-        if (failure.kind === 'retry-after' && failure.retryAfterMs > limits.maxRetryDelayMs)
+        if (
+          failure.kind === 'retry-after' &&
+          failure.retryAfterMs > limits.maxRetryDelayMs
+        )
           return { kind: 'halted', failure };
         const delay =
           failure.kind === 'retry-after'

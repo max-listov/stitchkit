@@ -44,7 +44,9 @@ export interface JournalCompressor {
  * removed only when its archive is on the disk under its own name, so a process that dies at any
  * point leaves the generation whole in one of the two forms.
  */
-export function createJournalCompressor(config: JournalCompressorConfig): JournalCompressor {
+export function createJournalCompressor(
+  config: JournalCompressorConfig,
+): JournalCompressor {
   const { path, slots, naming } = config;
   const unfinished = unfinishedArchive(path, config.epoch);
   const stopping = new AbortController();

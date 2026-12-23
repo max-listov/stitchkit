@@ -18,8 +18,10 @@
  * Single source of truth is `docs/guide` + `docs/api` — edit the docs, then
  * `bun run gen:llms` (the build runs it). Path-independent of cwd.
  */
+
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { GUIDE } from './llms-guide-pages';
 import { type FenceState, stepFence } from './markdown-fences';
 import { comparePreOneVersions } from './release-notes';
@@ -279,7 +281,8 @@ export function splitToFit(text: string, max: number): string[] {
   if (bytesOf(text) <= max) return [text];
   for (const level of [2, 3, 4]) {
     const sections = sectionsAt(text, level);
-    if (sections.length > 1) return sections.flatMap((section) => splitToFit(section, max));
+    if (sections.length > 1)
+      return sections.flatMap((section) => splitToFit(section, max));
   }
   const paragraphs = paragraphsOf(text);
   if (paragraphs.length > 1) {
@@ -328,10 +331,12 @@ function packUnits(
   budget: number,
 ): { body: string; sources: string[] }[] {
   const pieces = units.flatMap((unit) =>
-    splitToFit(unit.text, budget - bytesOf(banner(unit.source, true)) - 4).map((text) => ({
-      source: unit.source,
-      text,
-    })),
+    splitToFit(unit.text, budget - bytesOf(banner(unit.source, true)) - 4).map(
+      (text) => ({
+        source: unit.source,
+        text,
+      }),
+    ),
   );
   const parts: { body: string; sources: string[] }[] = [];
   let body = '';
@@ -377,7 +382,9 @@ function toSlices(
       ? `Contains: ${packed[0]?.sources.join(' · ') || 'pointers only'}`
       : [
           'Parts of this slice:',
-          ...packed.map((p, i) => `- \`${partFile(slug, i + 1)}\`: ${p.sources.join(' · ')}`),
+          ...packed.map(
+            (p, i) => `- \`${partFile(slug, i + 1)}\`: ${p.sources.join(' · ')}`,
+          ),
         ].join('\n');
   const seeAlso = pointers.length === 0 ? null : ['Also read:', ...pointers].join('\n');
   return packed.map(({ body, sources }, index) => {
@@ -408,7 +415,7 @@ function toSlices(
   });
 }
 
-export const entrypointName = (subpath: string): string =>
+const entrypointName = (subpath: string): string =>
   subpath === '.' ? 'stitchkit' : `stitchkit/${subpath.slice(2)}`;
 const entrypointSlug = (subpath: string): string =>
   subpath === '.' ? 'stitchkit' : subpath.slice(2).replaceAll('/', '-');
@@ -430,7 +437,10 @@ function referenceByEntrypoint(
       throw new Error(`[gen:llms] reference section \`${name}\` is not a package export`);
     }
     const units = byEntry.get(subpath) ?? [];
-    units.push({ source: `API reference: \`${name}\`  (docs/api/${API[0]})`, text: section });
+    units.push({
+      source: `API reference: \`${name}\`  (docs/api/${API[0]})`,
+      text: section,
+    });
     byEntry.set(subpath, units);
   }
   return byEntry;
@@ -464,7 +474,10 @@ function upgradingSlices(markdown: string): Slice[] {
   const ranges: { newest: string; oldest: string; texts: string[] }[] = [];
   for (const { version, text } of versioned) {
     const current = ranges[ranges.length - 1];
-    if (current !== undefined && bytesOf([...current.texts, text].join('\n\n')) <= budget) {
+    if (
+      current !== undefined &&
+      bytesOf([...current.texts, text].join('\n\n')) <= budget
+    ) {
       current.texts.push(text);
       current.oldest = version;
     } else ranges.push({ newest: version, oldest: version, texts: [text] });
@@ -498,7 +511,8 @@ export function buildSlices(): Slice[] {
   for (const file of onDisk.filter((f) => !listed.has(f))) {
     problems.push(`${file} is missing from GUIDE (reading order + title)`);
   }
-  if (problems.length > 0) throw new Error(`[gen:llms] guide map: ${problems.join('; ')}`);
+  if (problems.length > 0)
+    throw new Error(`[gen:llms] guide map: ${problems.join('; ')}`);
 
   const reference = referenceByEntrypoint(
     readFileSync(API_FILE, 'utf8'),
@@ -540,9 +554,9 @@ export function buildSlices(): Slice[] {
 
 /** The subpaths of `packages/core/package.json#exports`, in declaration order. */
 export function packageExports(): string[] {
-  const manifest: { exports: Record<string, unknown> } = JSON.parse(
-    readFileSync(PACKAGE_JSON, 'utf8'),
-  );
+  const manifest = z
+    .object({ exports: z.record(z.string(), z.unknown()) })
+    .parse(JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')));
   return Object.keys(manifest.exports).filter((key) => key !== './package.json');
 }
 
@@ -584,7 +598,9 @@ function renderIndex(slices: readonly Slice[]): string {
     ...upgrading.map(sliceLinks),
     '',
     '## Guide (web)',
-    ...GUIDE.map(([file, title, desc]) => `- [${title}](${REPO}/docs/guide/${file}): ${desc}`),
+    ...GUIDE.map(
+      ([file, title, desc]) => `- [${title}](${REPO}/docs/guide/${file}): ${desc}`,
+    ),
     '',
     '## Reference (web)',
     `- [${API[1]}](${REPO}/docs/api/${API[0]}): ${API[2]}`,

@@ -11,7 +11,14 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { z } from 'zod';
 import { safeJsonParse } from '../internal/safe-json';
@@ -205,7 +212,9 @@ async function install(input: ClientPackageProofInput): Promise<ProvenPackage['f
     packed.set(directory, filename);
     return filename;
   };
-  const packFromBuild = async (names: readonly string[]): Promise<Record<string, string>> => {
+  const packFromBuild = async (
+    names: readonly string[],
+  ): Promise<Record<string, string>> => {
     const entries: [string, string][] = [];
     for (const name of names) {
       const external = input.externals.get(name);
@@ -355,7 +364,8 @@ async function proveTypes(input: ClientPackageProofInput): Promise<string> {
     join(consumer, 'exports.ts'),
     Object.keys(options.entries)
       .map((subpath, index) => {
-        const specifier = subpath === '.' ? options.name : options.name + subpath.slice(1);
+        const specifier =
+          subpath === '.' ? options.name : options.name + subpath.slice(1);
         return `export * as E${index} from ${JSON.stringify(specifier)};\n`;
       })
       .concat(
@@ -391,7 +401,9 @@ async function proveTypes(input: ClientPackageProofInput): Promise<string> {
           module,
           moduleResolution: resolution,
           lib: ['ES2023', 'DOM'],
-          types: (options.proof?.types ?? []).map((name) => name.replace(/^@types\//, '')),
+          types: (options.proof?.types ?? []).map((name) =>
+            name.replace(/^@types\//, ''),
+          ),
           ...(json.length > 0 ? { resolveJsonModule: true } : {}),
         },
         files: sources,

@@ -15,7 +15,10 @@ import {
 const adapters = [
   {
     name: 'memory',
-    open: () => ({ store: createMemoryAgentRuntimeStore(), close: async () => undefined }),
+    open: () => ({
+      store: createMemoryAgentRuntimeStore(),
+      close: async () => undefined,
+    }),
   },
   {
     name: 'Bun SQLite',
@@ -41,13 +44,16 @@ for (const adapter of adapters) {
         );
         void checkpoint.catch(() => undefined);
         expect(
-          (await purgeAgentConversation(fixture.store, { conversationId: 'target' })).outcome,
+          (await purgeAgentConversation(fixture.store, { conversationId: 'target' }))
+            .outcome,
         ).toBe('active');
         expect(
-          (await fixture.store.commitRunTerminal({ ...terminal, reason: 'success' })).outcome,
+          (await fixture.store.commitRunTerminal({ ...terminal, reason: 'success' }))
+            .outcome,
         ).toBe('applied');
         expect(
-          (await purgeAgentConversation(fixture.store, { conversationId: 'target' })).outcome,
+          (await purgeAgentConversation(fixture.store, { conversationId: 'target' }))
+            .outcome,
         ).toBe('purged');
         release.resolve();
         await expect(checkpoint).rejects.toBeInstanceOf(AgentConversationPurgedError);
@@ -87,7 +93,10 @@ for (const adapter of adapters) {
           runs: [],
         });
         expect(
-          await fixture.store.loadRun({ conversationId: 'target', runId: admission.run.id }),
+          await fixture.store.loadRun({
+            conversationId: 'target',
+            runId: admission.run.id,
+          }),
         ).toBeUndefined();
         expect(await fixture.store.listActiveRuns('target')).toEqual([]);
         expect((await fixture.store.scanRecoverable({ limit: 10 })).items).toEqual([]);
@@ -98,9 +107,9 @@ for (const adapter of adapters) {
             expectedVersion: snapshot.version,
           }),
         ).toEqual({ outcome: 'already_purged' });
-        await expect(fixture.store.acceptInputAndAssignRun(admission)).rejects.toBeInstanceOf(
-          AgentConversationPurgedError,
-        );
+        await expect(
+          fixture.store.acceptInputAndAssignRun(admission),
+        ).rejects.toBeInstanceOf(AgentConversationPurgedError);
         await expect(
           fixture.store.acceptInputAndAssignRun(purgeAdmission('target', 'new')),
         ).rejects.toBeInstanceOf(AgentConversationPurgedError);
@@ -147,13 +156,22 @@ for (const adapter of adapters) {
       try {
         const { terminal, snapshot } = await completePurgeFixture(fixture.store);
         await purgeAgentConversation(fixture.store, { conversationId: 'target' });
-        const identity = { conversationId: 'target', runId: 'run-1', expectedRevision: 0 };
+        const identity = {
+          conversationId: 'target',
+          runId: 'run-1',
+          expectedRevision: 0,
+        };
         for (const mutation of [
           () => fixture.store.acquireRun({ ...identity, ownerId: 'stale-owner' }),
           () => fixture.store.checkpointRunAssistant(terminal),
           () => fixture.store.commitRunTerminal({ ...terminal, reason: 'success' }),
           () => fixture.store.requestRunInterrupt(identity),
-          () => fixture.store.recoverRun({ ...identity, action: 'requeue', replaySafe: true }),
+          () =>
+            fixture.store.recoverRun({
+              ...identity,
+              action: 'requeue',
+              replaySafe: true,
+            }),
           () =>
             fixture.store.replaceCompactedRange({
               conversationId: 'target',
@@ -180,8 +198,12 @@ for (const adapter of adapters) {
           }),
         ).toEqual({ outcome: 'conflict', actualVersion: completed.snapshot.version });
         expect(await fixture.store.loadSnapshot('target')).toEqual(completed.snapshot);
-        const accepted = fixture.store.acceptInputAndAssignRun(purgeAdmission('target', '2'));
-        const refused = purgeAgentConversation(fixture.store, { conversationId: 'target' });
+        const accepted = fixture.store.acceptInputAndAssignRun(
+          purgeAdmission('target', '2'),
+        );
+        const refused = purgeAgentConversation(fixture.store, {
+          conversationId: 'target',
+        });
         expect((await accepted).outcome).toBe('applied');
         expect(await refused).toEqual({ outcome: 'active', runIds: ['run-2'] });
         const removed = purgeAgentConversation(fixture.store, {

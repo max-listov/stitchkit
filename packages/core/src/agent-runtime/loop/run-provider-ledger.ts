@@ -127,7 +127,10 @@ export async function createRunProviderLedger(input: {
         await store.appendEvent({
           conversationId: state.run.conversationId,
           kind: 'provider/message',
-          payload: ProviderJournalMessageSchema.parse({ sha256, message: JSON.parse(body) }),
+          payload: ProviderJournalMessageSchema.parse({
+            sha256,
+            message: JSON.parse(body),
+          }),
         });
         knownMessageShas.add(sha256);
       }

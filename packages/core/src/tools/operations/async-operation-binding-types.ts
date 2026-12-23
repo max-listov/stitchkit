@@ -18,7 +18,9 @@ export type AdaptedContractAsyncOperationStartKey<
 }[keyof TEndpoints] &
   string;
 
-export type ContractAsyncOperationStartKey<TEndpoints extends Record<string, EndpointDef>> = {
+export type ContractAsyncOperationStartKey<
+  TEndpoints extends Record<string, EndpointDef>,
+> = {
   [TKey in AdaptedContractAsyncOperationStartKey<TEndpoints>]: EndpointOutputSchema<
     TEndpoints[TKey]
   > extends infer TOutput extends ZodType
@@ -77,7 +79,10 @@ export type ContractAsyncOperationWaitKey<
   TStart extends ContractAsyncOperationStartKey<TEndpoints>,
   TStatus extends ContractAsyncOperationFollowKey<TEndpoints, TStart>,
 > = {
-  [TKey in keyof TEndpoints]: TKey extends ContractAsyncOperationFollowKey<TEndpoints, TStart>
+  [TKey in keyof TEndpoints]: TKey extends ContractAsyncOperationFollowKey<
+    TEndpoints,
+    TStart
+  >
     ? EndpointOutputSchema<TEndpoints[TKey]> extends infer TOutput extends ZodType
       ? EndpointOutputSchema<TEndpoints[TStatus]> extends infer TSnapshot extends ZodType
         ? SchemasEquivalent<TOutput, TSnapshot> extends true
@@ -120,8 +125,12 @@ export interface AdaptedContractAsyncOperationConfig<
   TStart extends AdaptedContractAsyncOperationStartKey<TEndpoints>,
   TStatus extends AdaptedContractAsyncOperationFollowKey<TEndpoints>,
   TWait extends AdaptedContractAsyncOperationWaitKey<TEndpoints, TStatus>,
-  TCancel extends AdaptedContractAsyncOperationFollowKey<TEndpoints> | undefined = undefined,
-  TResult extends AdaptedContractAsyncOperationFollowKey<TEndpoints> | undefined = undefined,
+  TCancel extends
+    | AdaptedContractAsyncOperationFollowKey<TEndpoints>
+    | undefined = undefined,
+  TResult extends
+    | AdaptedContractAsyncOperationFollowKey<TEndpoints>
+    | undefined = undefined,
   TArtifacts extends
     | AdaptedContractAsyncOperationFollowKey<TEndpoints>
     | undefined = undefined,
@@ -153,14 +162,18 @@ export interface AdaptedContractAsyncOperationConfig<
       ? {
           cancel: (
             id: z.output<NoInfer<TId>>,
-          ) => z.input<EndpointInputSchema<TEndpoints[NoInfer<TCancel> & keyof TEndpoints]>>;
+          ) => z.input<
+            EndpointInputSchema<TEndpoints[NoInfer<TCancel> & keyof TEndpoints]>
+          >;
         }
       : object) &
       ([TResult] extends [string]
         ? {
             result: (
               id: z.output<NoInfer<TId>>,
-            ) => z.input<EndpointInputSchema<TEndpoints[NoInfer<TResult> & keyof TEndpoints]>>;
+            ) => z.input<
+              EndpointInputSchema<TEndpoints[NoInfer<TResult> & keyof TEndpoints]>
+            >;
           }
         : object) &
       ([TArtifacts] extends [string]
@@ -201,7 +214,9 @@ export interface BoundAdaptedContractAsyncOperation<
     snapshot: EndpointOutputSchema<TEndpoints[TStatus]>;
   };
   adapters: {
-    idFromStart: (output: z.output<EndpointOutputSchema<TEndpoints[TStart]>>) => z.output<TId>;
+    idFromStart: (
+      output: z.output<EndpointOutputSchema<TEndpoints[TStart]>>,
+    ) => z.output<TId>;
     inputFor: {
       status: (id: z.output<TId>) => z.output<EndpointInputSchema<TEndpoints[TStatus]>>;
       wait: (id: z.output<TId>) => z.output<EndpointInputSchema<TEndpoints[TWait]>>;
@@ -314,4 +329,6 @@ export type DirectContractAsyncOperationConstraint<
 
 export type ContractEndpointsOf<TContract extends ContractDef> = TContract['endpoints'];
 export type ContractScopeOf<TContract extends ContractDef> =
-  TContract extends ContractDef<Record<string, EndpointDef>, infer TScope> ? TScope : never;
+  TContract extends ContractDef<Record<string, EndpointDef>, infer TScope>
+    ? TScope
+    : never;

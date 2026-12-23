@@ -24,12 +24,18 @@ const WHATWG_FETCH_UMD = readFileSync(
 );
 
 const RN_ABORT_POLYFILL_SOURCE = readFileSync(
-  resolve(CORE_ROOT, 'scripts/consumer-lane/fixtures/minimal/src/handler-hermes-rn-abort.js'),
+  resolve(
+    CORE_ROOT,
+    'scripts/consumer-lane/fixtures/minimal/src/handler-hermes-rn-abort.js',
+  ),
   'utf8',
 );
 
 const RN_URL_POLYFILL_SOURCE = readFileSync(
-  resolve(CORE_ROOT, 'scripts/consumer-lane/fixtures/minimal/src/handler-hermes-rn-url.js'),
+  resolve(
+    CORE_ROOT,
+    'scripts/consumer-lane/fixtures/minimal/src/handler-hermes-rn-url.js',
+  ),
   'utf8',
 );
 
@@ -114,7 +120,9 @@ export function createRnRealm(options: RnRealmOptions = {}): RnRealm {
     context,
     { filename: 'rn-setup-globals.js' },
   );
-  vm.runInContext(RN_ABORT_POLYFILL_SOURCE, context, { filename: 'rn-abort-polyfill.js' });
+  vm.runInContext(RN_ABORT_POLYFILL_SOURCE, context, {
+    filename: 'rn-abort-polyfill.js',
+  });
   vm.runInContext(RN_URL_POLYFILL_SOURCE, context, { filename: 'rn-url-polyfill.js' });
 
   if (withWhatwgFetch) {
@@ -137,7 +145,7 @@ export function createRnRealm(options: RnRealmOptions = {}): RnRealm {
     warnings,
     errors,
     evaluate<T = unknown>(code: string, filename = 'rn-eval.js'): T {
-      return vm.runInContext(code, context, { filename }) as T;
+      return vm.runInContext(code, context, { filename });
     },
   };
 }

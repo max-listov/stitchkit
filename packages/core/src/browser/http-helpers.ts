@@ -32,7 +32,10 @@ export function normalizeClientRetryConfig(
   assertNonNegativeSafeInteger('HttpClientConfig.retry.limit', retry?.limit);
   const limit = retry?.limit ?? 2;
   const rawMethods = retry?.methods ?? DEFAULT_RETRY_METHODS;
-  if (!Array.isArray(rawMethods) || !rawMethods.every((entry) => typeof entry === 'string')) {
+  if (
+    !Array.isArray(rawMethods) ||
+    !rawMethods.every((entry) => typeof entry === 'string')
+  ) {
     throw new TypeError('HttpClientConfig.retry.methods must be an array of strings');
   }
   const methods = rawMethods.map((entry) => entry.toLowerCase());
@@ -41,7 +44,9 @@ export function normalizeClientRetryConfig(
     !Array.isArray(rawStatusCodes) ||
     !rawStatusCodes.every((code) => Number.isSafeInteger(code))
   ) {
-    throw new TypeError('HttpClientConfig.retry.statusCodes must be an array of integers');
+    throw new TypeError(
+      'HttpClientConfig.retry.statusCodes must be an array of integers',
+    );
   }
   return {
     limit,
@@ -90,13 +95,19 @@ export function assertTransportChoice(config: HttpClientConfig): void {
  * and emits nothing; anything else that is not already an `ApiError` is a
  * transport failure and emits `network_error`.
  */
-export function requestFailure(error: unknown, emit: (event: ApiEvent) => void): ApiError {
+export function requestFailure(
+  error: unknown,
+  emit: (event: ApiEvent) => void,
+): ApiError {
   if (error instanceof RequestCancellationError) {
-    return new ApiError(error.origin === 'caller' ? 'REQUEST_ABORTED' : 'REQUEST_TIMEOUT', {
-      status: 0,
-      message: error.message,
-      ...(error.cause !== undefined && { cause: error.cause }),
-    });
+    return new ApiError(
+      error.origin === 'caller' ? 'REQUEST_ABORTED' : 'REQUEST_TIMEOUT',
+      {
+        status: 0,
+        message: error.message,
+        ...(error.cause !== undefined && { cause: error.cause }),
+      },
+    );
   }
   if (ApiError.is(error)) return error;
   emit({ type: 'network_error' });

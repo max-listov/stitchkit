@@ -13,7 +13,11 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { AgentToolError, type AgentToolSet, defineAgentTool } from '../src/entrypoints/tools';
+import {
+  AgentToolError,
+  type AgentToolSet,
+  defineAgentTool,
+} from '../src/entrypoints/tools';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -103,7 +107,10 @@ describe('step barriers', () => {
       },
     });
     const { snapshot } = await run(
-      [round([call('a', 'counted'), call('b', 'counted'), finish('tool-calls')]), answer()],
+      [
+        round([call('a', 'counted'), call('b', 'counted'), finish('tool-calls')]),
+        answer(),
+      ],
       { counted },
       { maxToolCallsPerStep: 1 },
     );
@@ -223,8 +230,12 @@ describe('step barriers', () => {
     expect(scheduler.enter('search', {}).refused).toBe(true);
     // A misspelt mode from configuration is refused, not read as `immediate`.
     const misspelt: AgentStepBarriers = JSON.parse('{"stepText":"after-tool"}');
-    const badReasoningAction: AgentStepBarriers = JSON.parse('{"onMaxReasoningChars":"drop"}');
-    const badInterruptMode: AgentStepBarriers = JSON.parse('{"stepTextOnInterrupt":"keep"}');
+    const badReasoningAction: AgentStepBarriers = JSON.parse(
+      '{"onMaxReasoningChars":"drop"}',
+    );
+    const badInterruptMode: AgentStepBarriers = JSON.parse(
+      '{"stepTextOnInterrupt":"keep"}',
+    );
     for (const bad of [
       { maxToolCallsPerStep: 0 },
       { maxReasoningCharsPerStep: Number.NaN },
@@ -371,7 +382,10 @@ describe('step barriers', () => {
     const toolDependencies = createToolDependencyResolver({
       effects: { readDoc: 'read', writeDoc: 'write' },
       entityOf: (_toolName, inp) =>
-        typeof inp === 'object' && inp !== null && 'id' in inp && typeof inp.id === 'string'
+        typeof inp === 'object' &&
+        inp !== null &&
+        'id' in inp &&
+        typeof inp.id === 'string'
           ? `doc:${inp.id}`
           : undefined,
     });
@@ -452,7 +466,10 @@ describe('step barriers', () => {
     });
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -479,7 +496,10 @@ describe('step barriers', () => {
             if (entry.toolCallId === 'b-write-batch-refused') {
               refuse.set(
                 entry.toolCallId,
-                new AgentToolError({ code: 'BATCH_DENIED', message: 'Blocked by policy' }),
+                new AgentToolError({
+                  code: 'BATCH_DENIED',
+                  message: 'Blocked by policy',
+                }),
               );
             }
           }
@@ -538,7 +558,13 @@ describe('step barriers', () => {
       execute: async () => ({ ok: true }),
     });
     const approvalRes = await run(
-      [round([...text('Already completed!'), call('c1', 'gatedTool'), finish('tool-calls')])],
+      [
+        round([
+          ...text('Already completed!'),
+          call('c1', 'gatedTool'),
+          finish('tool-calls'),
+        ]),
+      ],
       { gatedTool },
       { stepText: 'after-tools' },
     );
@@ -610,7 +636,10 @@ describe('step barriers', () => {
         },
       };
       const runtime = createAgentRuntime({
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         store,
         models: {
           resolve: () => ({
@@ -641,7 +670,10 @@ describe('step barriers', () => {
       });
       await started.promise;
       const admission = await ticket.admission;
-      await runtime.interrupt({ conversationId: `c-int-${mode}`, runId: admission.runId });
+      await runtime.interrupt({
+        conversationId: `c-int-${mode}`,
+        runId: admission.runId,
+      });
       const res = await ticket.result;
       await runtime.close();
       expect(res.reason).toBe('interrupted');
@@ -686,7 +718,12 @@ describe('step barriers', () => {
           { type: 'text-start', id: 't1' },
           { type: 'text-delta', id: 't1', delta: '  checking value  ' },
           { type: 'text-end', id: 't1' },
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'okTool', input: '{"v":"hello"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'okTool',
+            input: '{"v":"hello"}',
+          },
           {
             type: 'finish',
             finishReason: 'tool-calls',
@@ -713,7 +750,10 @@ describe('step barriers', () => {
     });
     const store1 = createMemoryAgentRuntimeStore();
     const runtime1 = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: store1,
       models: {
         resolve: () => ({
@@ -788,9 +828,14 @@ describe('step barriers', () => {
     ]);
     expect(res1.message.parts[1]).toEqual({ type: 'text', text: 'CHECKING VALUE' });
     // Step 1's request must see the filtered text in Step 0's assistant message (NOT raw '  checking value  ').
-    const step1Assistant = driver1.requests[1]?.messages.find((m) => m.role === 'assistant');
+    const step1Assistant = driver1.requests[1]?.messages.find(
+      (m) => m.role === 'assistant',
+    );
     expect(step1Assistant?.role).toBe('assistant');
-    if (step1Assistant?.role === 'assistant' && typeof step1Assistant.content !== 'string') {
+    if (
+      step1Assistant?.role === 'assistant' &&
+      typeof step1Assistant.content !== 'string'
+    ) {
       const assistantTexts = step1Assistant.content
         .filter((p) => p.type === 'text')
         .map((p) => p.text);
@@ -830,7 +875,10 @@ describe('step barriers', () => {
       ],
     });
     const runtime2 = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -902,7 +950,10 @@ describe('step barriers', () => {
       },
     };
     const runtime3 = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1013,7 +1064,9 @@ describe('step barriers', () => {
     }).result;
     await runtime4.close();
     expect(res4.reason).toBe('success');
-    const step2RequestJson = JSON.stringify(reasonOverflowDriver.requests[1]?.messages ?? []);
+    const step2RequestJson = JSON.stringify(
+      reasonOverflowDriver.requests[1]?.messages ?? [],
+    );
     expect(step2RequestJson).toContain('12345');
     expect(step2RequestJson).not.toContain('OVERFLOW_SECRET_CHUNK_999');
   });
@@ -1043,7 +1096,12 @@ describe('step barriers', () => {
       modelId: 'm',
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'writeDoc', input: '{"id":"e1"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'writeDoc',
+            input: '{"id":"e1"}',
+          },
           {
             type: 'tool-call',
             toolCallId: 'c2',
@@ -1080,7 +1138,10 @@ describe('step barriers', () => {
     });
     const approvalStore = createMemoryAgentRuntimeStore();
     const approvalRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: approvalStore,
       models: {
         resolve: () => ({
@@ -1162,8 +1223,18 @@ describe('step barriers', () => {
       modelId: 'm',
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'n1', toolName: 'stepOne', input: '{"id":"e1"}' },
-          { type: 'tool-call', toolCallId: 'n2', toolName: 'stepTwo', input: '{"id":"e1"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'n1',
+            toolName: 'stepOne',
+            input: '{"id":"e1"}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'n2',
+            toolName: 'stepTwo',
+            input: '{"id":"e1"}',
+          },
           {
             type: 'finish',
             finishReason: 'tool-calls',
@@ -1187,7 +1258,10 @@ describe('step barriers', () => {
       ],
     });
     const nonExecRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1286,7 +1360,10 @@ describe('step barriers', () => {
       },
     });
     const limitRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1415,7 +1492,10 @@ describe('step barriers', () => {
     });
     const makeLimitRuntime = () =>
       createAgentRuntime({
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         store: storeLimit,
         models: {
           resolve: () => ({
@@ -1507,7 +1587,10 @@ describe('step barriers', () => {
       },
     });
     const streamAbortRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1578,18 +1661,30 @@ describe('step barriers', () => {
           {
             type: 'text-start',
             id: 't1',
-            provider: { provider: 'openrouter', schemaVersion: 1, data: { startKey: 's1' } },
+            provider: {
+              provider: 'openrouter',
+              schemaVersion: 1,
+              data: { startKey: 's1' },
+            },
           },
           {
             type: 'text-delta',
             id: 't1',
             delta: 'Held response.',
-            provider: { provider: 'openrouter', schemaVersion: 1, data: { deltaKey: 'd1' } },
+            provider: {
+              provider: 'openrouter',
+              schemaVersion: 1,
+              data: { deltaKey: 'd1' },
+            },
           },
           {
             type: 'text-end',
             id: 't1',
-            provider: { provider: 'openrouter', schemaVersion: 1, data: { endKey: 'e1' } },
+            provider: {
+              provider: 'openrouter',
+              schemaVersion: 1,
+              data: { endKey: 'e1' },
+            },
           },
           {
             type: 'finish',
@@ -1603,7 +1698,10 @@ describe('step barriers', () => {
       ],
     });
     const mergeRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1689,7 +1787,10 @@ describe('step barriers', () => {
     // 1. Both text segments rewritten: order [text-1', reasoning, text-2', tool-call] preserved in parts AND stepResponseMessages.
     const driver1 = makeMultiSegmentDriver();
     const runtime1 = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1746,9 +1847,14 @@ describe('step barriers', () => {
       provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 2 } },
     });
 
-    const step1Assistant = driver1.requests[1]?.messages.find((m) => m.role === 'assistant');
+    const step1Assistant = driver1.requests[1]?.messages.find(
+      (m) => m.role === 'assistant',
+    );
     expect(step1Assistant?.role).toBe('assistant');
-    if (step1Assistant?.role === 'assistant' && typeof step1Assistant.content !== 'string') {
+    if (
+      step1Assistant?.role === 'assistant' &&
+      typeof step1Assistant.content !== 'string'
+    ) {
       expect(step1Assistant.content.map((p) => p.type)).toEqual([
         'text',
         'reasoning',
@@ -1774,7 +1880,10 @@ describe('step barriers', () => {
     // 2. Dropping only the first segment keeps reasoning followed by the rewritten second segment.
     const driver2 = makeMultiSegmentDriver();
     const runtime2 = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -1798,7 +1907,11 @@ describe('step barriers', () => {
         stepBarriers: {
           stepText: 'after-tools',
           filterStepText: (raw, ctx) =>
-            ctx.step === 0 ? (raw.includes('first') ? undefined : raw.toUpperCase()) : raw,
+            ctx.step === 0
+              ? raw.includes('first')
+                ? undefined
+                : raw.toUpperCase()
+              : raw,
         },
       },
     });
@@ -1824,9 +1937,14 @@ describe('step barriers', () => {
       text: 'SECOND SEGMENT',
       provider: { provider: 'openrouter', schemaVersion: 1, data: { seg: 2 } },
     });
-    const step2Assistant = driver2.requests[1]?.messages.find((m) => m.role === 'assistant');
+    const step2Assistant = driver2.requests[1]?.messages.find(
+      (m) => m.role === 'assistant',
+    );
     expect(step2Assistant?.role).toBe('assistant');
-    if (step2Assistant?.role === 'assistant' && typeof step2Assistant.content !== 'string') {
+    if (
+      step2Assistant?.role === 'assistant' &&
+      typeof step2Assistant.content !== 'string'
+    ) {
       expect(step2Assistant.content.map((p) => p.type)).toEqual([
         'reasoning',
         'text',

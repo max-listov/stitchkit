@@ -17,7 +17,11 @@ import {
   defineAgentProtocol,
 } from '../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { type AgentTool, AgentToolError, defineAgentTool } from '../src/entrypoints/tools';
+import {
+  type AgentTool,
+  AgentToolError,
+  defineAgentTool,
+} from '../src/entrypoints/tools';
 import {
   describeJsonRefusal,
   projectJson,
@@ -120,7 +124,12 @@ describe('a tool output reaches the model as JSON.stringify writes it', () => {
 
   test('toJSON, a non-finite number and an undefined array item follow JSON.stringify', async () => {
     const at = new Date('2026-12-01T14:47:00.000Z');
-    const output = { at, ratio: Number.NaN, list: [1, undefined, () => 2], skip: () => 3 };
+    const output = {
+      at,
+      ratio: Number.NaN,
+      list: [1, undefined, () => 2],
+      skip: () => 3,
+    };
     const { sameRun, nextTurn } = await twoTurns(returning(() => output));
     for (const sent of [sameRun, nextTurn]) {
       expect(sent[0]).toContain(`"value":${JSON.stringify(output)}`);
@@ -231,7 +240,10 @@ describe('what the runtime only records is recorded, not substituted and not a f
       ],
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -365,7 +377,9 @@ describe('projectJson reads back exactly what JSON.stringify writes', () => {
     const input = JSON.parse('{"__proto__":{"isAdmin":true},"a":1}');
     const projected = projectJson(input);
     expect(projected).toEqual({ ok: true, value: z.json().parse(input) });
-    expect(projected.ok && Reflect.get(Object(projected.value), 'isAdmin')).toBeUndefined();
+    expect(
+      projected.ok && Reflect.get(Object(projected.value), 'isAdmin'),
+    ).toBeUndefined();
   });
 
   test('a tool input is persisted and signed as the stringify-and-parse round trip gave it', () => {
@@ -418,7 +432,10 @@ describe('projectJson reads back exactly what JSON.stringify writes', () => {
       ok: false,
       refusal: { reason: 'threw', path: 'a.boom' },
     });
-    expect(projectJson(2n)).toEqual({ ok: false, refusal: { reason: 'bigint', path: '' } });
+    expect(projectJson(2n)).toEqual({
+      ok: false,
+      refusal: { reason: 'bigint', path: '' },
+    });
     expect(projectJson({ boxed: Object(3n) })).toEqual({
       ok: false,
       refusal: { reason: 'bigint', path: 'boxed' },

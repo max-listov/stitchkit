@@ -22,7 +22,10 @@ export interface LifecycleTransitionDefinition<
 export interface LifecycleDefinition<
   TState extends string,
   TRole extends string,
-  TTransitions extends Record<string, LifecycleTransitionDefinition<TState, TRole, ZodType>>,
+  TTransitions extends Record<
+    string,
+    LifecycleTransitionDefinition<TState, TRole, ZodType>
+  >,
 > {
   readonly states: readonly TState[];
   readonly roles: readonly TRole[];
@@ -128,7 +131,9 @@ export function defineLifecycle<
     definition,
     state(value: TState): LifecycleState<TState> {
       if (!config.states.includes(value)) {
-        throw new Error(`[stitchkit] lifecycle "${config.name}" received an unknown state`);
+        throw new Error(
+          `[stitchkit] lifecycle "${config.name}" received an unknown state`,
+        );
       }
       return lifecycleState(value);
     },

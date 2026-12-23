@@ -16,7 +16,9 @@ import {
 } from '../src/entrypoints/contract';
 import { createServer, implement } from '../src/entrypoints/server';
 import { formatZodError, zodIssues } from '../src/internal/zod-issues';
+import { realtimeContractViolation } from '../src/realtime/rejection';
 import { toolErrorFromResult } from '../src/tools/execute-result';
+import { shaped } from './support/narrow';
 
 describe('stitch error registry', () => {
   test('STITCH_ERROR_STATUS maps codes → status (incl. METHOD_NOT_ALLOWED 405)', () => {
@@ -50,7 +52,13 @@ describe('stitch error registry', () => {
     expect(isStitchErrorCode('NOT_FOUND')).toBe(true);
     expect(isStitchErrorCode('METHOD_NOT_ALLOWED')).toBe(true);
     expect(isStitchErrorCode('BOT_NOT_FOUND')).toBe(false);
-    for (const code of ['toString', 'constructor', 'valueOf', '__proto__', 'hasOwnProperty']) {
+    for (const code of [
+      'toString',
+      'constructor',
+      'valueOf',
+      '__proto__',
+      'hasOwnProperty',
+    ]) {
       expect(isStitchErrorCode(code)).toBe(false);
     }
   });
@@ -153,7 +161,6 @@ describe('normalizeError', () => {
   });
 
   test('a realtime contract violation is scrubbed before it reaches the caller', async () => {
-    const { realtimeContractViolation } = await import('../src/realtime/rejection');
     const parsed = z.object({ roomId: z.string() }).safeParse({ roomId: 42 });
     if (parsed.success) throw new Error('fixture must fail validation');
     const { error } = realtimeContractViolation({
@@ -286,21 +293,21 @@ describe('the issue projection is reachable from the browser entry and equals th
         createHttpClient({ baseUrl: server.url, retry: { limit: 0 } }),
       );
       const bad = { name: 'ab', age: 'old' };
-      const settled = await (
-        api as unknown as Record<string, (a: unknown) => Promise<unknown>>
-      )
-        .create?.(bad)
-        .then(
-          () => undefined,
-          (error: unknown) => error,
-        );
+      // @ts-expect-error the type refuses it as well
+      const settled = await api.create?.(bad).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
       if (!ApiError.is(settled))
         throw new Error(`expected an ApiError, got ${String(settled)}`);
 
       // The denominator: a comparison of two empty lists would pass while proving nothing.
       // Typed through the exported type, which is half of what the export is for: a caller
       // reading `details.issues` had no public name for its element.
-      const wire = (settled.details as { issues: ZodIssueSummary[] }).issues;
+      const wire = shaped(
+        settled.details,
+        z.looseObject({ issues: z.array(z.custom<ZodIssueSummary>()) }),
+      ).issues;
       expect(wire.length).toBeGreaterThan(1);
 
       const parsed = contract.endpoints.create.input.safeParse(bad);
@@ -406,10 +413,13 @@ describe('a refused union names its branches', () => {
   test('the envelope a caller receives carries the branch detail', () => {
     const settled = invalidInput(refusal());
     expect(settled.code).toBe('VALIDATION_ERROR');
-    const wire = (settled.details as { issues: ZodIssueSummary[] }).issues;
-    expect(wire.some((issue) => issue.branch === 2 && issue.path === 'payload.actor')).toBe(
-      true,
-    );
+    const wire = shaped(
+      settled.details,
+      z.looseObject({ issues: z.array(z.custom<ZodIssueSummary>()) }),
+    ).issues;
+    expect(
+      wire.some((issue) => issue.branch === 2 && issue.path === 'payload.actor'),
+    ).toBe(true);
   });
 });
 
@@ -483,7 +493,10 @@ describe('the refusal presents the field it collected, not the first five lines 
     const all = zodIssues(refusal());
     const atUnionPath = all.filter((issue) => issue.path === '(root)');
     expect(atUnionPath.length).toBeGreaterThan(1);
-    const wire = (invalidInput(refusal()).details as { issues: ZodIssueSummary[] }).issues;
+    const wire = shaped(
+      invalidInput(refusal()).details,
+      z.looseObject({ issues: z.array(z.custom<ZodIssueSummary>()) }),
+    ).issues;
     expect(wire).toHaveLength(all.length);
   });
 

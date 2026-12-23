@@ -161,7 +161,9 @@ describe('framework runtime tools', () => {
           action: event.action,
           method: event.httpMethod,
         }))
-        .sort((left, right) => String(left.entityId).localeCompare(String(right.entityId))),
+        .sort((left, right) =>
+          String(left.entityId).localeCompare(String(right.entityId)),
+        ),
     ).toEqual([
       {
         entityId: 'fast',
@@ -361,7 +363,10 @@ describe('framework runtime tools', () => {
     });
 
     expect(() =>
-      mountAgent(service, { access: { open: 'local-operator' }, runtimeTools: [duplicate] }),
+      mountAgent(service, {
+        access: { open: 'local-operator' },
+        runtimeTools: [duplicate],
+      }),
     ).toThrow(/Duplicate agent tool name "duplicate_name"/);
     expect(() =>
       buildMcpServer(

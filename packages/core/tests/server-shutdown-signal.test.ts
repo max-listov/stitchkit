@@ -29,7 +29,8 @@ test('a second real SIGTERM forces the same Bun shutdown chain and exits natural
     child.kill('SIGTERM');
     while (!output.includes('SHUTTING_DOWN\n')) {
       const chunk = await reader.read();
-      if (chunk.done) throw new Error('Bun shutdown fixture exited before shutdown began');
+      if (chunk.done)
+        throw new Error('Bun shutdown fixture exited before shutdown began');
       output += decoder.decode(chunk.value);
     }
     child.kill('SIGTERM');
@@ -43,7 +44,9 @@ test('a second real SIGTERM forces the same Bun shutdown chain and exits natural
     expect(exitCode, stderr).toBe(0);
     const resultLine = output.split('\n').find((line) => line.startsWith('RESULT '));
     expect(resultLine).toBeDefined();
-    const result = ResultSchema.parse(JSON.parse(resultLine?.slice('RESULT '.length) ?? ''));
+    const result = ResultSchema.parse(
+      JSON.parse(resultLine?.slice('RESULT '.length) ?? ''),
+    );
     expect(result).toMatchObject({
       outcome: 'forced',
       reason: 'signal',

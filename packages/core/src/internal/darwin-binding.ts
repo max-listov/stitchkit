@@ -34,7 +34,10 @@ export interface DarwinBinding {
   processPath?(pid: number): string;
 }
 
-export type DarwinServiceHostMethodName = 'renameSwapAt' | 'responsiblePid' | 'processPath';
+export type DarwinServiceHostMethodName =
+  | 'renameSwapAt'
+  | 'responsiblePid'
+  | 'processPath';
 
 /**
  * Retrieve an optional macOS service-host method from a loaded Darwin binding,
@@ -92,6 +95,7 @@ export function loadDarwinBinding(): DarwinBinding {
     throw new DarwinBackendError('surface');
   }
   // Native Node-API is an untyped external boundary; every callable was checked above.
+  // biome-ignore lint/plugin/no-type-assertions: every callable of the native add-on was checked above.
   darwinBinding = loaded as DarwinBinding;
   return darwinBinding;
 }

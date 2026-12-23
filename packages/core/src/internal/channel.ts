@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RingQueue } from './ring-queue';
 
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = z.number().int().positive();
 
 export const BoundedChannelPolicySchema = z.enum(['ordered', 'latest']);
 export type BoundedChannelPolicy = z.infer<typeof BoundedChannelPolicySchema>;
@@ -269,6 +269,8 @@ export function createDrainableBoundedChannel<T>(
 }
 
 /** Finite process-local async delivery with explicit ordered/latest overflow policy. */
-export function createBoundedChannel<T>(config: BoundedChannelConfig<T>): BoundedChannel<T> {
+export function createBoundedChannel<T>(
+  config: BoundedChannelConfig<T>,
+): BoundedChannel<T> {
   return createDrainableBoundedChannel(config).channel;
 }

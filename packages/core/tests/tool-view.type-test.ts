@@ -16,7 +16,9 @@ import {
 import { implement } from '../src/entrypoints/server';
 
 const Full = z.object({
-  rows: z.array(z.object({ id: z.string(), tags: z.array(z.object({ label: z.string() })) })),
+  rows: z.array(
+    z.object({ id: z.string(), tags: z.array(z.object({ label: z.string() })) }),
+  ),
 });
 const Card = z.object({
   rows: z.array(z.object({ id: z.string(), tags: z.array(z.string()) })),
@@ -49,7 +51,10 @@ const contract = defineContract(
         // @ts-expect-error — the full result has no such field
         void full.missing;
         return {
-          rows: full.rows.map((row) => ({ id: row.id, tags: row.tags.map((t) => t.label) })),
+          rows: full.rows.map((row) => ({
+            id: row.id,
+            tags: row.tags.map((t) => t.label),
+          })),
         };
       },
     }),
@@ -79,12 +84,13 @@ withToolView(endpoint, {
 });
 
 // A default names a key of the endpoint's input…
+const none = () => ({ rows: [] });
 // @ts-expect-error
-withToolView(endpoint, { defaults: { nope: 1 }, output: Card, project: () => ({ rows: [] }) });
+withToolView(endpoint, { defaults: { nope: 1 }, output: Card, project: none });
 
 // …and carries a value that key accepts.
 // @ts-expect-error
-withToolView(endpoint, { defaults: { q: 42 }, output: Card, project: () => ({ rows: [] }) });
+withToolView(endpoint, { defaults: { q: 42 }, output: Card, project: none });
 
 // Defaults alone change the call and keep the full answer…
 withToolView(endpoint, { defaults: { include: [] } });
@@ -97,7 +103,9 @@ withToolView(endpoint, { defaults: { unknownKey: 1 } });
 withToolView(endpoint, { project: (full) => ({ rows: full.rows.slice(0, 1) }) });
 
 // A slice compiles when the full result fits the view…
-withToolView(endpoint, { output: z.object({ rows: z.array(z.object({ id: z.string() })) }) });
+withToolView(endpoint, {
+  output: z.object({ rows: z.array(z.object({ id: z.string() })) }),
+});
 
 // …and is refused as an endpoint when it does not.
 // @ts-expect-error

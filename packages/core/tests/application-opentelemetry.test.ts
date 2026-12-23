@@ -73,7 +73,10 @@ class FakeMeter implements ApplicationTelemetryMeter {
 }
 
 test('OpenTelemetry adapter pulls absolute bounded snapshots and removes exact callbacks', async () => {
-  const activity = createActivityProjection({ id: 'jobs', stages: ['queued', 'running'] });
+  const activity = createActivityProjection({
+    id: 'jobs',
+    stages: ['queued', 'running'],
+  });
   const schedule = createManagedSchedule({
     id: 'poll',
     everyMs: 60_000,
@@ -168,12 +171,12 @@ test('OpenTelemetry adapter reports wake-started runs and coalesced wakes beside
   expect(await meter.one('stitchkit.application.schedule.runs_woken').collect()).toEqual([
     { value: 1, attributes },
   ]);
-  expect(await meter.one('stitchkit.application.schedule.wakes_coalesced').collect()).toEqual([
-    { value: 2, attributes },
-  ]);
-  expect(await meter.one('stitchkit.application.schedule.runs_started').collect()).toEqual([
-    { value: 1, attributes },
-  ]);
+  expect(
+    await meter.one('stitchkit.application.schedule.wakes_coalesced').collect(),
+  ).toEqual([{ value: 2, attributes }]);
+  expect(
+    await meter.one('stitchkit.application.schedule.runs_started').collect(),
+  ).toEqual([{ value: 1, attributes }]);
 
   binding.close();
   release();
@@ -268,7 +271,9 @@ test('OpenTelemetry adapter pins declared source arrays and identities', async (
     activities: sources,
   });
   sources.push(second);
-  expect(await meter.one('stitchkit.application.activity.active').collect()).toHaveLength(1);
+  expect(await meter.one('stitchkit.application.activity.active').collect()).toHaveLength(
+    1,
+  );
   binding.close();
 
   const driftMeter = new FakeMeter();
@@ -281,7 +286,9 @@ test('OpenTelemetry adapter pins declared source arrays and identities', async (
     },
   });
   drift = true;
-  expect(await driftMeter.one('stitchkit.application.activity.active').collect()).toEqual([]);
+  expect(await driftMeter.one('stitchkit.application.activity.active').collect()).toEqual(
+    [],
+  );
   await Promise.resolve();
   await Promise.resolve();
   expect(failures).toEqual([

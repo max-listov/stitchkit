@@ -25,7 +25,11 @@ const MessageSchema = z.looseObject({
   params: JsonRpcValueSchema.optional(),
   result: JsonRpcValueSchema.optional(),
   error: z
-    .looseObject({ code: z.int(), message: z.string(), data: JsonRpcValueSchema.optional() })
+    .looseObject({
+      code: z.int(),
+      message: z.string(),
+      data: JsonRpcValueSchema.optional(),
+    })
     .optional(),
 });
 
@@ -117,7 +121,9 @@ export interface JsonRpcPeerConfig {
         id: string | number,
       ) => Promise<JsonRpcValue> | JsonRpcValue)
     | undefined;
-  onNotification?: ((method: string, params: JsonRpcValue | undefined) => void) | undefined;
+  onNotification?:
+    | ((method: string, params: JsonRpcValue | undefined) => void)
+    | undefined;
 }
 
 /**
@@ -255,7 +261,10 @@ export function createJsonRpcPeer(config: JsonRpcPeerConfig) {
         const onRequest = config.onRequest;
         if (onRequest === undefined) {
           answer(id, {
-            error: new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, `${method} is not handled`),
+            error: new JsonRpcError(
+              JSON_RPC_METHOD_NOT_FOUND,
+              `${method} is not handled`,
+            ),
           });
           return;
         }

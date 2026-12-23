@@ -2,7 +2,10 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runTelegramBroadcast, type TelegramBroadcastConfig } from '../src/telegram/broadcast';
+import {
+  runTelegramBroadcast,
+  type TelegramBroadcastConfig,
+} from '../src/telegram/broadcast';
 import { deferred } from './application-directory-inbox-fixture';
 
 const directories: string[] = [];

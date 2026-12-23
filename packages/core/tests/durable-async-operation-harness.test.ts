@@ -188,7 +188,10 @@ describe('durable async operation composition', () => {
       dispatchState: 'acknowledged',
       providerReceiptId: 'receipt-reconciled',
     });
-    expect({ submissions, reconciliations }).toEqual({ submissions: 1, reconciliations: 1 });
+    expect({ submissions, reconciliations }).toEqual({
+      submissions: 1,
+      reconciliations: 1,
+    });
     await restarted.application.shutdown();
   });
 

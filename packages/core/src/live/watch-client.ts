@@ -113,6 +113,7 @@ export function watchTransport(client: RealtimeClientLike): WatchTransport {
   // The one boundary cast this module makes, and the reason is above: two
   // generic signatures TypeScript declines to relate, over a client whose
   // runtime shape is exactly what `WatchTransport` describes. → ADR 0003.
+  // biome-ignore lint/plugin/no-type-assertions: two generic signatures TypeScript does not relate, see above.
   return client as unknown as WatchTransport;
 }
 
@@ -324,7 +325,10 @@ export function createWatchClient<T extends Record<string, EndpointDef>>(
     entry.release.unref?.();
   }
 
-  function handleFor(action: string, args: Record<string, unknown>): WatchHandle<unknown> {
+  function handleFor(
+    action: string,
+    args: Record<string, unknown>,
+  ): WatchHandle<unknown> {
     const mine = new Set<WatchListeners<unknown>>();
     // The key is computed here and now, synchronously, so the first
     // subscription of a question hands back a retained value in the same turn
@@ -348,6 +352,7 @@ export function createWatchClient<T extends Record<string, EndpointDef>>(
           throw new Error('Watch listener capacity exceeded');
         // Boundary: an entry is shared by every handle of one (service, action, args) key and
         // stores listeners of `unknown`; it only ever delivers that action's output, `TValue`.
+        // biome-ignore lint/plugin/no-type-assertions: an entry delivers only this action's output, see above.
         const registered = listeners as WatchListeners<unknown>;
         mine.add(registered);
         current.listeners.add(registered);
@@ -372,12 +377,14 @@ export function createWatchClient<T extends Record<string, EndpointDef>>(
     };
   }
 
-  const client: Record<string, (args?: Record<string, unknown>) => WatchHandle<unknown>> = {};
+  const client: Record<string, (args?: Record<string, unknown>) => WatchHandle<unknown>> =
+    {};
   for (const action of Object.keys(contract.endpoints)) {
     client[action] = (args = {}) => handleFor(action, args);
   }
   // The loose→typed bridge every generated client surface crosses: the methods
   // are built by walking the contract, so their per-endpoint types cannot be
   // expressed while building them. → ADR 0003.
+  // biome-ignore lint/plugin/no-type-assertions: the surface was built by walking this contract, see above.
   return client as unknown as TypedWatchClient<T>;
 }

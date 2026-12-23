@@ -101,9 +101,9 @@ describe('packing a waveform', () => {
 
   test('a quiet recording stays low: the scale never drops below the floor', () => {
     // Every peak 1000: the mean rule alone (1800) would draw it near the top; the floor keeps it at 12.
-    expect(unpackTelegramVoiceWaveform(packTelegramVoiceWaveform(peaks(() => 1000)))).toEqual(
-      peaks(() => 12),
-    );
+    expect(
+      unpackTelegramVoiceWaveform(packTelegramVoiceWaveform(peaks(() => 1000))),
+    ).toEqual(peaks(() => 12));
     // Above the floor the mean rule decides: one part at 30 000 among 5000s scales by 9450,
     // so the 5000s draw at 16 — where scaling by the loudest part would draw them at 5.
     const levels = unpackTelegramVoiceWaveform(
@@ -122,7 +122,9 @@ describe('packing a waveform', () => {
       expect(
         refusalOf(() => packTelegramVoiceWaveform(peaks((i) => (i === 7 ? bad : 0)))),
       ).toBe('peak-value');
-    expect(refusalOf(() => packTelegramVoiceWaveform(peaks(() => 32_768)))).toBeUndefined();
+    expect(
+      refusalOf(() => packTelegramVoiceWaveform(peaks(() => 32_768))),
+    ).toBeUndefined();
   });
 });
 
@@ -205,7 +207,9 @@ describe('the waveform of a PCM file', () => {
     samples[999] = -32_768;
     const waveform = await readTelegramVoiceWaveform(await pcmFile(samples));
     expect(waveform).toBe(
-      packTelegramVoiceWaveform(peaks((part) => (part === 99 ? 32_768 : (part + 1) * 300))),
+      packTelegramVoiceWaveform(
+        peaks((part) => (part === 99 ? 32_768 : (part + 1) * 300)),
+      ),
     );
   });
 
@@ -223,7 +227,9 @@ describe('the waveform of a PCM file', () => {
       [empty, 'empty-pcm'],
       [cut, 'truncated-pcm'],
     ] as const) {
-      const error = await readTelegramVoiceWaveform(path).catch((caught: unknown) => caught);
+      const error = await readTelegramVoiceWaveform(path).catch(
+        (caught: unknown) => caught,
+      );
       expect(error).toBeInstanceOf(TelegramVoiceWaveformError);
       expect(error).toMatchObject({ reason });
       expect(String(error)).not.toContain(path);

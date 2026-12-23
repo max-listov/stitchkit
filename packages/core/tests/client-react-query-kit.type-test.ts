@@ -82,7 +82,10 @@ function compileReactQueryKitCompatibility(): void {
   // @ts-expect-error no-argument endpoint options use withOptions
   void plain.ping({ signal });
 
-  const batch = createClients({ public: publicContract }, { baseUrl: 'https://example.com' });
+  const batch = createClients(
+    { public: publicContract },
+    { baseUrl: 'https://example.com' },
+  );
   createMutation({ mutationFn: batch.public.create });
   void batch.public.create.withOptions({ value: 'value' }, { signal });
 

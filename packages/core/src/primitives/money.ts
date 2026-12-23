@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { DecimalInputSchema, formatDecimal, parseDecimal } from './decimal';
-import { hasWholeSteps, multiplyAndRound, type RoundingPolicy, roundParts } from './rounding';
+import {
+  hasWholeSteps,
+  multiplyAndRound,
+  type RoundingPolicy,
+  roundParts,
+} from './rounding';
 
 const IntegerStringSchema = z.string().regex(/^-?(?:0|[1-9]\d*)$/);
 

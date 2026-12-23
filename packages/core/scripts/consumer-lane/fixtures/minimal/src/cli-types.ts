@@ -51,8 +51,11 @@ const command = defineCliCommand({
 const validHandler: typeof command.handler = ({ input }) => ({ size: input.repeat });
 // @ts-expect-error A declared numeric output rejects a string-returning handler.
 const invalidHandler: typeof command.handler = () => ({ size: 'wrong' });
-// @ts-expect-error A native command input rejects a number in a string field.
-const invalidInput: Parameters<typeof command.handler>[0]['input'] = { text: 1, repeat: 2 };
+const invalidInput: Parameters<typeof command.handler>[0]['input'] = {
+  // @ts-expect-error A native command input rejects a number in a string field.
+  text: 1,
+  repeat: 2,
+};
 // @ts-expect-error Presenters retain the inferred output schema.
 const invalidPresenter: typeof command.present = ({ result }) => result.size;
 void validHandler;
@@ -110,9 +113,14 @@ const managed = {
   handler: ({ input }) => ({ size: input.text.length }),
 } satisfies RuntimeToolDefinitionWithOutput<typeof managedInput, typeof output>;
 const extraInput = z.object({ text: z.string(), requiredExtra: z.string() });
-const tooNarrow: RuntimeToolDefinitionWithOutput<typeof extraInput, typeof output>['handler'] =
-  ({ input }) => ({ size: input.requiredExtra.length });
-const invalidManaged: RuntimeToolDefinitionWithOutput<typeof managedInput, typeof output> = {
+const tooNarrow: RuntimeToolDefinitionWithOutput<
+  typeof extraInput,
+  typeof output
+>['handler'] = ({ input }) => ({ size: input.requiredExtra.length });
+const invalidManaged: RuntimeToolDefinitionWithOutput<
+  typeof managedInput,
+  typeof output
+> = {
   ...managed,
   // @ts-expect-error Strict neutral construction rejects pretyped undeclared input fields.
   handler: tooNarrow,

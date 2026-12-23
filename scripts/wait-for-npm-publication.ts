@@ -44,7 +44,11 @@ export async function waitForNpmPublication(
   const deadline = performance.now() + timeoutMs;
   let attempts = 0;
   let lastFailure = 'the registry gave no answer';
-  for (let remaining = timeoutMs; remaining > 0; remaining = deadline - performance.now()) {
+  for (
+    let remaining = timeoutMs;
+    remaining > 0;
+    remaining = deadline - performance.now()
+  ) {
     attempts++;
     const failure = await readVersion(
       fetchPackage,

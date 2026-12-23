@@ -51,7 +51,8 @@ export function checkTelegramHtml(markup: string): TelegramHtmlCheck {
     else if (token.type === 'entity') {
       if (!token.telegram) return { problem: { kind: 'bare-character' }, text };
       text += token.text;
-    } else if (token.type === 'bare') return { problem: { kind: 'bare-character' }, text };
+    } else if (token.type === 'bare')
+      return { problem: { kind: 'bare-character' }, text };
     else if (!TAGS.has(token.name)) {
       return { problem: { kind: 'unsupported-tag', tag: token.name }, text };
     } else if (!token.closing) open.push(token.name);

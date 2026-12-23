@@ -41,7 +41,9 @@ export interface ModelScenarioSpec {
   readonly standardProviderOptions?: AgentModelProviderOptions;
   readonly reasoningProviderOptions: AgentModelProviderOptions;
   readonly reasoningMaxOutputTokens: number;
-  readonly cacheProviderOptions: (cacheKey: string) => AgentModelProviderOptions | undefined;
+  readonly cacheProviderOptions: (
+    cacheKey: string,
+  ) => AgentModelProviderOptions | undefined;
   readonly secretKeys: readonly string[];
 }
 
@@ -79,7 +81,9 @@ export function assertCondition(condition: unknown, message: string): asserts co
 export function pauseMs(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
-      reject(signal.reason instanceof Error ? signal.reason : new Error('Scenario aborted'));
+      reject(
+        signal.reason instanceof Error ? signal.reason : new Error('Scenario aborted'),
+      );
       return;
     }
     const timer = setTimeout(() => {
@@ -88,7 +92,9 @@ export function pauseMs(ms: number, signal: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal.reason instanceof Error ? signal.reason : new Error('Scenario aborted'));
+      reject(
+        signal.reason instanceof Error ? signal.reason : new Error('Scenario aborted'),
+      );
     };
     signal.addEventListener('abort', onAbort, { once: true });
   });
@@ -233,7 +239,9 @@ export function createSolidPng(
   const idat = pngChunk('IDAT', new Uint8Array(deflateSync(raw)));
   const iend = pngChunk('IEND', new Uint8Array(0));
   const ihdrChunk = pngChunk('IHDR', ihdr);
-  const out = new Uint8Array(signature.length + ihdrChunk.length + idat.length + iend.length);
+  const out = new Uint8Array(
+    signature.length + ihdrChunk.length + idat.length + iend.length,
+  );
   let cursor = 0;
   for (const part of [signature, ihdrChunk, idat, iend]) {
     out.set(part, cursor);
@@ -366,7 +374,8 @@ export function inspectReasoningArtifacts(
     };
   }
   const reasoningTokens =
-    readUsageInt(step.usage?.reasoningTokens) ?? readUsageInt(totalUsage?.reasoningTokens);
+    readUsageInt(step.usage?.reasoningTokens) ??
+    readUsageInt(totalUsage?.reasoningTokens);
   const hasRoundTripArtifacts = sawOpenRouterDetails || sawToolExtraContent;
   const tags: string[] = [];
   if (sawOpenRouterDetails) tags.push('reasoning_details=ok');

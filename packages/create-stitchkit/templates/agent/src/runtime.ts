@@ -27,14 +27,20 @@ async function persistentApprovalSecret(stateDirectory: string): Promise<string>
   try {
     return (await readFile(filename, 'utf8')).trim();
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      throw error;
   }
   const secret = crypto.randomUUID();
   try {
-    await writeFile(filename, `${secret}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await writeFile(filename, `${secret}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: 'wx',
+    });
     return secret;
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST'))
+      throw error;
     return (await readFile(filename, 'utf8')).trim();
   }
 }
@@ -53,7 +59,11 @@ export async function createStarterHarness(
   await mkdir(stateDirectory, { recursive: true });
   const resources = createAgentHarnessFileResources({
     roots: [
-      { id: 'instructions', path: path.join(workspace, 'instructions'), kind: 'instruction' },
+      {
+        id: 'instructions',
+        path: path.join(workspace, 'instructions'),
+        kind: 'instruction',
+      },
       { id: 'skills', path: path.join(workspace, 'skills'), kind: 'skill' },
     ],
   });

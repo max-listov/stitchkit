@@ -114,7 +114,9 @@ export function createAgentScheduleService(
          WHERE state = 'scheduled' ORDER BY eligible_at, id LIMIT 1`,
       );
       if (raw === undefined) return undefined;
-      return new Date(z.object({ eligible_at: z.string() }).parse(raw).eligible_at).getTime();
+      return new Date(
+        z.object({ eligible_at: z.string() }).parse(raw).eligible_at,
+      ).getTime();
     });
 
   const arm = async (): Promise<void> => {

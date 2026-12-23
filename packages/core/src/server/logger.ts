@@ -127,7 +127,8 @@ function statusColor(status: number): string {
 
 function ipLabel(ip: string | null | undefined): string {
   if (ip === null) return '';
-  if (!ip || ip === '::1' || ip === '127.0.0.1') return `${ANSI.magenta}local${ANSI.reset}`;
+  if (!ip || ip === '::1' || ip === '127.0.0.1')
+    return `${ANSI.magenta}local${ANSI.reset}`;
   return `${ANSI.dim}${ip}${ANSI.reset}`;
 }
 
@@ -137,7 +138,10 @@ export interface RequestLog {
 
 const SKIP_PREFIXES = ['/_bun/', '/_bundle', '/favicon'];
 
-export function requestLogPolicy(pathname: string, method: string): 'off' | 'errors' | 'all' {
+export function requestLogPolicy(
+  pathname: string,
+  method: string,
+): 'off' | 'errors' | 'all' {
   if (SKIP_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return 'off';
   return method === 'OPTIONS' ? 'errors' : 'all';
 }

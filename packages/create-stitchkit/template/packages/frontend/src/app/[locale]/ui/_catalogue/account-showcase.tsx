@@ -1,6 +1,11 @@
 'use client';
 
-import { IconBrandGithub, IconDeviceLaptop, IconMail, IconUser } from '@tabler/icons-react';
+import {
+  IconBrandGithub,
+  IconDeviceLaptop,
+  IconMail,
+  IconUser,
+} from '@tabler/icons-react';
 import { useState } from 'react';
 import {
   AdaptiveModal,
@@ -103,7 +108,11 @@ export function AccountShowcase() {
             <Input id='profile-modal-name' defaultValue='Product builder' />
           </Field>
           <Field label='Email' htmlFor='profile-modal-email'>
-            <Input id='profile-modal-email' type='email' defaultValue='builder@example.com' />
+            <Input
+              id='profile-modal-email'
+              type='email'
+              defaultValue='builder@example.com'
+            />
           </Field>
         </div>
       </AdaptiveModal>

@@ -59,7 +59,10 @@ function assertCookieConfig(name: string, options: CookieOptions): void {
       '[stitchkit] defineCookie: `path` must not contain semicolons or control characters',
     );
   }
-  if (options.domain !== undefined && hasCookieAttributeControlOrSemicolon(options.domain)) {
+  if (
+    options.domain !== undefined &&
+    hasCookieAttributeControlOrSemicolon(options.domain)
+  ) {
     throw new TypeError(
       '[stitchkit] defineCookie: `domain` must not contain semicolons or control characters',
     );
@@ -128,7 +131,10 @@ export interface CookieDef {
  */
 export function defineCookie(config: CookieOptions & { name: string }): CookieDef {
   const { name, duplicates = 'last', hostOnly, ...options } = config;
-  assertCookieConfig(name, { ...options, ...(hostOnly !== undefined ? { hostOnly } : {}) });
+  assertCookieConfig(name, {
+    ...options,
+    ...(hostOnly !== undefined ? { hostOnly } : {}),
+  });
   const getAll = (req: Request): string[] =>
     parseCookieHeader(req.headers.get('cookie')).flatMap(([key, value]) =>
       key === name ? [value] : [],

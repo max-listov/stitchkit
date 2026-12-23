@@ -164,7 +164,10 @@ const unavailable = {
   exitCodes: { UNREACHABLE: 69 },
 };
 assert.equal((await run(['local', '--help'], unavailable)).code, 0);
-assert.equal((await run(['local', '--references=alpha.md', '--json'], unavailable)).code, 0);
+assert.equal(
+  (await run(['local', '--references=alpha.md', '--json'], unavailable)).code,
+  0,
+);
 assert.equal(authCalls, 0);
 const offlineHelp = await run(['--help'], unavailable);
 assert.equal(offlineHelp.code, 0);

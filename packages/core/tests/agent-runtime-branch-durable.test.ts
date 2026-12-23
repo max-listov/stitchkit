@@ -19,10 +19,18 @@ test('process death after lineage insertion rolls back the entire branch, then r
     await seed.close();
     trackPidFile(pidFile);
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, 'fixtures/branch-crash.ts'), filename, pidFile],
+      [
+        process.execPath,
+        join(import.meta.dir, 'fixtures/branch-crash.ts'),
+        filename,
+        pidFile,
+      ],
       { stdout: 'pipe', stderr: 'pipe' },
     );
-    const [code, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+    const [code, error] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ]);
     expect({ code, error }).toEqual({ code: 77, error: '' });
     const recovered = createBunSqliteAgentRuntimeStore({ filename });
     const request = {

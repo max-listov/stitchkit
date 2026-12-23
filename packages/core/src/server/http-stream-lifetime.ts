@@ -15,7 +15,9 @@ export function isStreamCancellation(error: unknown, signal: AbortSignal): boole
   return (
     signal.aborted &&
     (error === signal.reason ||
-      (error instanceof Error && error.name === 'AbortError' && error.cause === signal.reason))
+      (error instanceof Error &&
+        error.name === 'AbortError' &&
+        error.cause === signal.reason))
   );
 }
 

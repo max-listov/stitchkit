@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
+import { createClient } from '../src/browser/client';
 import type { RuntimeContext } from '../src/entrypoints/contract';
 import { defineContract } from '../src/entrypoints/contract';
 import { createImplement, createServer, implement } from '../src/entrypoints/server';
+import { shaped } from './support/narrow';
 
 // ─── Gap 1: GET query params ────────────────────────
 
@@ -56,7 +58,9 @@ describe('GET query params', () => {
   });
 
   test('GET with query params parsed by inputSchema', async () => {
-    const res = await fetch(`http://localhost:${PORT}/items?status=active&page=2&limit=10`);
+    const res = await fetch(
+      `http://localhost:${PORT}/items?status=active&page=2&limit=10`,
+    );
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.status).toBe('active');
@@ -114,7 +118,9 @@ describe('route groups', () => {
   );
 
   const broadcastService = implement(broadcasts, {
-    list: (ctx) => ({ botId: (ctx as Record<string, unknown>).botId as string }),
+    list: (ctx) => ({
+      botId: shaped(shaped(ctx, z.record(z.string(), z.unknown())).botId, z.string()),
+    }),
   });
 
   const authService = implement(auth, {
@@ -178,7 +184,9 @@ describe('per-group hooks', () => {
   );
 
   const service = implement(contract, {
-    get: (ctx) => ({ enriched: (ctx as Record<string, unknown>).enriched === true }),
+    get: (ctx) => ({
+      enriched: shaped(ctx, z.record(z.string(), z.unknown())).enriched === true,
+    }),
   });
 
   let server: ReturnType<typeof createServer>;
@@ -191,7 +199,7 @@ describe('per-group hooks', () => {
           services: [service],
           hooks: {
             beforeHandle: (ctx) => {
-              (ctx as Record<string, unknown>).enriched = true;
+              Reflect.set(ctx, 'enriched', true);
             },
           },
         },
@@ -223,7 +231,12 @@ describe('createImplement factory', () => {
     const contract = defineContract(
       { prefix: 'test' },
       {
-        get: { method: 'GET', path: '/', desc: 'Test', output: z.object({ ok: z.boolean() }) },
+        get: {
+          method: 'GET',
+          path: '/',
+          desc: 'Test',
+          output: z.object({ ok: z.boolean() }),
+        },
       },
     );
 
@@ -269,8 +282,6 @@ describe('client GET query params (fetch path)', () => {
   });
 
   test('createClient sends query params on GET', async () => {
-    const { createClient } = await import('../src/browser/client');
-
     const api = createClient(contract, { baseUrl: `http://localhost:${PORT}` });
     const result = await api.find({ q: 'hello', page: 3 });
 

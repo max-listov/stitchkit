@@ -303,7 +303,9 @@ describe('agent history projection', () => {
       runId: 'run-tool',
       role: 'assistant',
       status: 'completed',
-      parts: [{ type: 'tool-call', callId: 'call-1', toolName: 'lookup', input: { q: 'x' } }],
+      parts: [
+        { type: 'tool-call', callId: 'call-1', toolName: 'lookup', input: { q: 'x' } },
+      ],
       createdAt: '2026-08-22T00:00:00.000Z',
       updatedAt: '2026-08-22T00:00:00.000Z',
     });
@@ -409,7 +411,10 @@ describe('an interrupted turn does not pass as a finished one', () => {
   test('the marker follows the status, not a control part that may not be there', async () => {
     // The abort path that closes the stream rather than throwing commits an
     // interrupted assistant with no control part at all.
-    const withoutControl = await projectAgentHistoryDetailed([user, cutOff('interrupted')]);
+    const withoutControl = await projectAgentHistoryDetailed([
+      user,
+      cutOff('interrupted'),
+    ]);
     const withControl = await projectAgentHistoryDetailed([
       user,
       cutOff('interrupted', [{ type: 'control', reason: 'run-interrupted' }]),
@@ -425,7 +430,9 @@ describe('an interrupted turn does not pass as a finished one', () => {
       [user, cutOff('interrupted'), followUp],
       { interruptedAssistant: 'system-note' },
     );
-    expect(projected.messages.filter((entry) => entry.role === 'assistant')).toHaveLength(0);
+    expect(projected.messages.filter((entry) => entry.role === 'assistant')).toHaveLength(
+      0,
+    );
     // Into the provider's instructions channel, never into `messages`: `ai`
     // refuses a system-role entry there, so putting it in the message list made
     // this mode fail the run outright rather than merely say nothing useful.
@@ -436,7 +443,9 @@ describe('an interrupted turn does not pass as a finished one', () => {
   });
 
   test('a system note survives the half-finished tool turn that drops an assistant one', async () => {
-    const dangling = [{ type: 'tool-call', callId: 'call-1', toolName: 'lookup', input: {} }];
+    const dangling = [
+      { type: 'tool-call', callId: 'call-1', toolName: 'lookup', input: {} },
+    ];
     const asAssistant = await projectAgentHistoryDetailed([
       user,
       cutOff('interrupted', dangling),
@@ -445,9 +454,12 @@ describe('an interrupted turn does not pass as a finished one', () => {
       action: 'omitted',
       reason: 'incomplete-tool-turn',
     });
-    const asNote = await projectAgentHistoryDetailed([user, cutOff('interrupted', dangling)], {
-      interruptedAssistant: 'system-note',
-    });
+    const asNote = await projectAgentHistoryDetailed(
+      [user, cutOff('interrupted', dangling)],
+      {
+        interruptedAssistant: 'system-note',
+      },
+    );
     expect(asNote.system[0]).toContain('[interrupted]');
     // The tool call it could not pair is named, not dropped quietly.
     expect(asNote.decisions[1]).toMatchObject({ omittedParts: ['tool-call'] });
@@ -467,7 +479,11 @@ describe('an interrupted turn does not pass as a finished one', () => {
   });
 
   test('a superseded turn is omitted under every setting, and says why', async () => {
-    for (const interruptedAssistant of ['assistant-marked', 'system-note', 'omit'] as const) {
+    for (const interruptedAssistant of [
+      'assistant-marked',
+      'system-note',
+      'omit',
+    ] as const) {
       const projected = await projectAgentHistoryDetailed(
         [user, cutOff('superseded'), followUp],
         { interruptedAssistant },
@@ -494,7 +510,10 @@ describe('an interrupted turn does not pass as a finished one', () => {
       ]),
     ]);
     expect(projected.decisions[1]).toMatchObject({ action: 'projected' });
-    expect(projected.decisions[1]?.omittedParts?.toSorted()).toEqual(['provider', 'source']);
+    expect(projected.decisions[1]?.omittedParts?.toSorted()).toEqual([
+      'provider',
+      'source',
+    ]);
     // A record whose parts all reached the projection carries no such list.
     expect(projected.decisions[0]).not.toHaveProperty('omittedParts');
   });
@@ -549,7 +568,10 @@ describe('assistant file parts and multimodal tool-result projection across turn
     });
 
     const resolved = await projectAgentHistoryDetailed([user, assistant], {
-      resolveFile: () => ({ type: 'url', url: new URL('https://cdn.example.com/chart.png') }),
+      resolveFile: () => ({
+        type: 'url',
+        url: new URL('https://cdn.example.com/chart.png'),
+      }),
     });
     expect(resolved.decisions[1]).toEqual({
       messageId: 'assistant-file-1',
@@ -640,7 +662,12 @@ describe('assistant file parts and multimodal tool-result projection across turn
             errors: [],
           },
         },
-        { type: 'tool-call', callId: 'c-1', toolName: 'custom_view', input: { id: 'item-7' } },
+        {
+          type: 'tool-call',
+          callId: 'c-1',
+          toolName: 'custom_view',
+          input: { id: 'item-7' },
+        },
         {
           type: 'tool-result',
           callId: 'c-1',

@@ -95,7 +95,11 @@ export async function handleAgentRpcRequest(input: {
   readonly request: DeviceRelayRpcRequest;
 }): Promise<void> {
   const { config, client, limits, inFlightRpcs, isClosed, request } = input;
-  const sendError = (code: DeviceRelayError['code'], message: string, retryable?: boolean) => {
+  const sendError = (
+    code: DeviceRelayError['code'],
+    message: string,
+    retryable?: boolean,
+  ) => {
     client.emit('stitchkit.relay.rpc-response', {
       schemaVersion: 1,
       requestId: request.requestId,
@@ -205,7 +209,11 @@ export function handleAgentStreamOpen(input: {
   if (activeStreams.has(request.streamId)) {
     return;
   }
-  const refuse = (code: DeviceRelayError['code'], message: string, retryable: boolean) => {
+  const refuse = (
+    code: DeviceRelayError['code'],
+    message: string,
+    retryable: boolean,
+  ) => {
     client.emit('stitchkit.relay.stream-open-ack', {
       schemaVersion: 1,
       streamId: request.streamId,
@@ -224,7 +232,11 @@ export function handleAgentStreamOpen(input: {
     return;
   }
   if (!config.openStream) {
-    refuse('STREAM_UNAVAILABLE', 'Local device agent has no stream handler configured', false);
+    refuse(
+      'STREAM_UNAVAILABLE',
+      'Local device agent has no stream handler configured',
+      false,
+    );
     return;
   }
   if (activeStreams.size >= limits.maxConcurrentStreams) {

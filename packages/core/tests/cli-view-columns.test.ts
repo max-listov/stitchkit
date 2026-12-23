@@ -77,14 +77,17 @@ describe('pre-execution view column validation', () => {
     [['--count-by', 'nope']],
     [['--top', '2', '--by', 'nope']],
     [['--table', 'meta.nope']],
-  ])('refuses unknown column (%j) before executing the handler', async (flags: string[]) => {
-    const result = await runManaged(flags, EnvelopeSchema, { items: SAMPLE, total: 2 });
-    expect(result.code).toBe(2);
-    expect(result.calls).toBe(0);
-    expect(result.out).toBe('');
-    expect(result.err).toContain('nope');
-    expect(result.err).toContain('available: id, meta, status');
-  });
+  ])(
+    'refuses unknown column (%j) before executing the handler',
+    async (flags: string[]) => {
+      const result = await runManaged(flags, EnvelopeSchema, { items: SAMPLE, total: 2 });
+      expect(result.code).toBe(2);
+      expect(result.calls).toBe(0);
+      expect(result.out).toBe('');
+      expect(result.err).toContain('nope');
+      expect(result.err).toContain('available: id, meta, status');
+    },
+  );
 
   test('accepts valid plain and nested paths and runs the handler once', async () => {
     const result = await runManaged(['--table', 'id,meta.x'], EnvelopeSchema, {
@@ -116,7 +119,11 @@ describe('pre-execution view column validation', () => {
     expect(bad.calls).toBe(0);
     expect(bad.err).toContain('available: id, meta, status');
 
-    const good = await runManaged(['--table', 'id,meta.x'], z.array(RecordSchema), SAMPLE);
+    const good = await runManaged(
+      ['--table', 'id,meta.x'],
+      z.array(RecordSchema),
+      SAMPLE,
+    );
     expect(good.code).toBe(0);
     expect(good.calls).toBe(1);
   });

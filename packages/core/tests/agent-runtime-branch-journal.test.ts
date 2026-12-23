@@ -68,7 +68,9 @@ test('schema v4 public 0.109.4 streaming archive retains exact tools, compacted 
       receipt: created.receipt,
     });
     const seen: string[] = [];
-    const runtime = branchRuntime(sqlite.store, (prompt) => seen.push(JSON.stringify(prompt)));
+    const runtime = branchRuntime(sqlite.store, (prompt) =>
+      seen.push(JSON.stringify(prompt)),
+    );
     try {
       await runtime.submit({
         conversationId: 'copy',
@@ -233,6 +235,8 @@ test('malformed companion and checkpoint payloads refuse before any destination 
       }),
     ).rejects.toThrow();
     expect((await store.loadSnapshot(id)).version).toBe(0);
-    expect((await store.readEvents({ conversationId: id, limit: 100 })).items).toHaveLength(0);
+    expect(
+      (await store.readEvents({ conversationId: id, limit: 100 })).items,
+    ).toHaveLength(0);
   }
 });

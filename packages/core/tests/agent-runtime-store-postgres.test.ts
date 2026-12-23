@@ -55,12 +55,10 @@ function prefix(): string {
   return `sk_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
 }
 
-type Tx = SQL;
-
 function bunConfig(
   database: SQL,
-  overrides: Partial<PostgresAgentRuntimeStoreConfig<Tx>> = {},
-): PostgresAgentRuntimeStoreConfig<Tx> & { transactions: () => number } {
+  overrides: Partial<PostgresAgentRuntimeStoreConfig<SQL>> = {},
+): PostgresAgentRuntimeStoreConfig<SQL> & { transactions: () => number } {
   let transactions = 0;
   return {
     transaction: (work) => {
@@ -84,7 +82,7 @@ function commitConflictConfig(database: SQL) {
   const config = bunConfig(database);
   const probe = `${config.prefix}_probe`;
   let armed = false;
-  const skew = async (tx: Tx) => {
+  const skew = async (tx: SQL) => {
     await tx.unsafe(`SELECT v FROM ${probe} WHERE id = 'b'`);
     await tx.unsafe(`UPDATE ${probe} SET v = v + 1 WHERE id = 'a'`);
     await database.begin(async (concurrent) => {
@@ -96,7 +94,7 @@ function commitConflictConfig(database: SQL) {
   return {
     config: {
       ...config,
-      transaction: <RESULT>(work: (tx: Tx) => Promise<RESULT>) =>
+      transaction: <RESULT>(work: (tx: SQL) => Promise<RESULT>) =>
         config.transaction(async (tx) => {
           const result = await work(tx);
           if (armed) {
@@ -188,7 +186,7 @@ async function coldStartUnderIsolation(
       releaseTx1 = resolve;
     });
 
-    const first = createPostgresAgentRuntimeStore<Tx>({
+    const first = createPostgresAgentRuntimeStore<SQL>({
       transaction: (work) => clientA.begin((tx) => work(tx)),
       query: async (tx, text, parameters) => {
         const rows = await tx.unsafe(text, [...parameters]);
@@ -203,7 +201,7 @@ async function coldStartUnderIsolation(
     }).store;
 
     const secondStatements: string[] = [];
-    const second = createPostgresAgentRuntimeStore<Tx>({
+    const second = createPostgresAgentRuntimeStore<SQL>({
       transaction: (work) => clientB.begin((tx) => work(tx)),
       query: async (tx, text, parameters) => {
         secondStatements.push(text);
@@ -277,15 +275,23 @@ describe('postgresAgentRuntimeStoreDdl', () => {
       postgresAgentRuntimeStoreDdl,
     );
     expect(
-      Object.keys(agentRuntimePostgresEntrypoint).filter((name) => name.endsWith('Schema')),
+      Object.keys(agentRuntimePostgresEntrypoint).filter((name) =>
+        name.endsWith('Schema'),
+      ),
     ).toEqual([]);
   });
 
   test('generates default and prefixed DDL statements and rejects invalid prefixes', () => {
     const defaultDdl = postgresAgentRuntimeStoreDdl();
-    expect(defaultDdl).toContain('CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_meta');
-    expect(defaultDdl).toContain('CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_runs');
-    expect(defaultDdl).toContain('CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_events');
+    expect(defaultDdl).toContain(
+      'CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_meta',
+    );
+    expect(defaultDdl).toContain(
+      'CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_runs',
+    );
+    expect(defaultDdl).toContain(
+      'CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_events',
+    );
     expect(defaultDdl).toContain(
       'CREATE INDEX IF NOT EXISTS stitchkit_agent_runtime_event_search_document ON stitchkit_agent_runtime_event_search USING GIN (document);',
     );
@@ -307,7 +313,9 @@ describe('postgresAgentRuntimeStoreDdl', () => {
     expect(customDdl).not.toContain('stitchkit_agent_runtime_');
 
     expect(() => postgresAgentRuntimeStoreDdl('UpperCase')).toThrow(TypeError);
-    expect(() => postgresAgentRuntimeStoreDdl('agent; DROP TABLE users')).toThrow(TypeError);
+    expect(() => postgresAgentRuntimeStoreDdl('agent; DROP TABLE users')).toThrow(
+      TypeError,
+    );
     expect(() => postgresAgentRuntimeStoreDdl('p'.repeat(45))).toThrow(TypeError);
   });
 
@@ -345,7 +353,9 @@ describe('createPostgresAgentRuntimeStore', () => {
     });
     for (const maxAttempts of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5]) {
       expect(() =>
-        agentRuntimePostgresEntrypoint.createPostgresAgentRuntimeStore(config(maxAttempts)),
+        agentRuntimePostgresEntrypoint.createPostgresAgentRuntimeStore(
+          config(maxAttempts),
+        ),
       ).toThrow(`maxAttempts must be a positive safe integer, received ${maxAttempts}`);
     }
     expect(transactions).toBe(0);
@@ -353,33 +363,50 @@ describe('createPostgresAgentRuntimeStore', () => {
 });
 
 describe.skipIf(!sql)('the Postgres agent store', () => {
-  const database = sql as SQL;
+  // Never reached without one: the suite is skipped then.
+  const database = sql ?? new SQL('postgres://skipped.invalid/none');
 
   test('passes the store conformance contract, a conflict at COMMIT included', async () => {
     const conflict = commitConflictConfig(database);
     const { store } = createPostgresAgentRuntimeStore(conflict.config);
     await runAgentStoreConformance({
       createStore: () => store,
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { arm: conflict.arm },
     });
   }, 60_000);
 
   test('maxAttempts bounds the retries of a conflicting transaction', async () => {
     const once = commitConflictConfig(database);
-    const bounded = createPostgresAgentRuntimeStore({ ...once.config, maxAttempts: 1 }).store;
+    const bounded = createPostgresAgentRuntimeStore({
+      ...once.config,
+      maxAttempts: 1,
+    }).store;
     await bounded.readEvents({ conversationId: 'warm', limit: 1 });
     await once.arm();
     await expect(
       bounded.appendEvent({ conversationId: 'bounded', kind: 'state/set', payload: {} }),
     ).rejects.toMatchObject({ errno: '40001' });
     const retried = commitConflictConfig(database);
-    const store = createPostgresAgentRuntimeStore({ ...retried.config, maxAttempts: 2 }).store;
+    const store = createPostgresAgentRuntimeStore({
+      ...retried.config,
+      maxAttempts: 2,
+    }).store;
     await store.readEvents({ conversationId: 'warm', limit: 1 });
     await retried.arm();
     expect(
-      (await store.appendEvent({ conversationId: 'retried', kind: 'state/set', payload: {} }))
-        .seq,
+      (
+        await store.appendEvent({
+          conversationId: 'retried',
+          kind: 'state/set',
+          payload: {},
+        })
+      ).seq,
     ).toBe(1);
   });
 
@@ -387,7 +414,11 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
     const { store } = createPostgresAgentRuntimeStore(bunConfig(database));
     const appended = await Promise.all(
       Array.from({ length: 20 }, (_, index) =>
-        store.appendEvent({ conversationId: 'crowd', kind: 'state/set', payload: { index } }),
+        store.appendEvent({
+          conversationId: 'crowd',
+          kind: 'state/set',
+          payload: { index },
+        }),
       ),
     );
     expect(appended.map((event) => event.seq).sort((a, b) => a - b)).toEqual(
@@ -506,7 +537,8 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
       const shared = prefix();
       const stores = Array.from(
         { length: 4 },
-        () => createPostgresAgentRuntimeStore(bunConfig(database, { prefix: shared })).store,
+        () =>
+          createPostgresAgentRuntimeStore(bunConfig(database, { prefix: shared })).store,
       );
       const results = await Promise.all(
         stores.map((store, index) =>
@@ -598,7 +630,9 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
             level,
             secondCreateTables,
           );
-          expect(secondStatements[0]).toBe('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+          expect(secondStatements[0]).toBe(
+            'SET TRANSACTION ISOLATION LEVEL READ COMMITTED',
+          );
           expect(secondStatements[1]).toContain('pg_advisory_xact_lock');
           expect(
             secondStatements.some((statement) => statement.includes('CREATE TABLE')),
@@ -693,7 +727,10 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
     });
     expect(repeat).toEqual({ purged: 0, freedBytes: 0, hasMore: false });
 
-    const remaining = await store.purgeExpiredPayloads?.({ before: futureCutoff, limit: 10 });
+    const remaining = await store.purgeExpiredPayloads?.({
+      before: futureCutoff,
+      limit: 10,
+    });
     expect(remaining?.purged).toBe(1);
   }, 30_000);
 
@@ -852,7 +889,9 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
 
       const snap = await proc2.harness.snapshot('pg-input-conv');
       const view = reduceAgentControlSnapshot(createAgentControlView(), snap);
-      expect(deriveAgentPendingInputs(view.conversations['pg-input-conv'])).toHaveLength(1);
+      expect(deriveAgentPendingInputs(view.conversations['pg-input-conv'])).toHaveLength(
+        1,
+      );
       expect(deriveAgentConversationActivity(view.conversations['pg-input-conv'])).toBe(
         'waiting-input',
       );

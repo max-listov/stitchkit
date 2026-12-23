@@ -82,7 +82,9 @@ const MACOS_COMMAND_KEYS = [
   'TOOLCHAINS',
 ] as const;
 
-function macosCommandEnv(extra: Record<string, string> | undefined): Record<string, string> {
+function macosCommandEnv(
+  extra: Record<string, string> | undefined,
+): Record<string, string> {
   const env: Record<string, string> = { PATH: MACOS_COMMAND_PATH };
   for (const key of MACOS_COMMAND_KEYS) {
     const value = process.env[key];
@@ -227,7 +229,9 @@ export async function canonicalizeMacosPath(
     try {
       const resolved = await realpathFn(current);
       const joined =
-        missingSegments.length > 0 ? join(resolved, ...missingSegments.reverse()) : resolved;
+        missingSegments.length > 0
+          ? join(resolved, ...missingSegments.reverse())
+          : resolved;
       return normalizeMacosSyntheticPath(joined);
     } catch (cause) {
       const code = errnoOf(cause);
@@ -280,9 +284,13 @@ const USER_HOME_ROOT_PATTERN = /^\/users\/[^/]+$/;
  */
 export function isProtectedMacosSystemPath(
   targetPath: string,
-  options: { applications: 'protected' | 'install-target' } = { applications: 'protected' },
+  options: { applications: 'protected' | 'install-target' } = {
+    applications: 'protected',
+  },
 ): boolean {
-  const normalized = (posix.normalize(targetPath).replace(/\/+$/, '') || '/').toLowerCase();
+  const normalized = (
+    posix.normalize(targetPath).replace(/\/+$/, '') || '/'
+  ).toLowerCase();
   const synthetic = macosPathKey(targetPath);
   return PROTECTED_SYSTEM_PREFIXES.some((prefix) => {
     if (prefix === APPLICATIONS_PREFIX && options.applications === 'install-target')
@@ -315,6 +323,7 @@ export function isMacosForbiddenBuildRoot(targetPath: string): boolean {
     ? syntheticLower.slice('/private'.length)
     : syntheticLower;
   return (
-    USER_HOME_ROOT_PATTERN.test(strippedRaw) || USER_HOME_ROOT_PATTERN.test(strippedSynthetic)
+    USER_HOME_ROOT_PATTERN.test(strippedRaw) ||
+    USER_HOME_ROOT_PATTERN.test(strippedSynthetic)
   );
 }

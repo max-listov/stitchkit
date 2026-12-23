@@ -55,7 +55,9 @@ const SETTLE_MS = 5;
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 function hasModifier(modifiers: TerminalTestModifiers): boolean {
-  return modifiers !== undefined && Object.values(modifiers).some((value) => value === true);
+  return (
+    modifiers !== undefined && Object.values(modifiers).some((value) => value === true)
+  );
 }
 
 /** Render a screen inside the kit's providers on a test terminal. */

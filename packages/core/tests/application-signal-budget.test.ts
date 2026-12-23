@@ -62,7 +62,8 @@ describe('the declared shutdown budget on the signal path', () => {
           stopAdmission: (context) => {
             const now = context.now();
             observedGraceMs = (context.deadlineAt ?? now) - now;
-            observedForceMs = (context.forceDeadlineAt ?? now) - (context.deadlineAt ?? now);
+            observedForceMs =
+              (context.forceDeadlineAt ?? now) - (context.deadlineAt ?? now);
           },
         }),
       ],
@@ -145,7 +146,8 @@ describe('the declared shutdown budget on the signal path', () => {
           start: () => undefined,
           stopAdmission: (context) => {
             const now = context.now();
-            observedForceMs = (context.forceDeadlineAt ?? now) - (context.deadlineAt ?? now);
+            observedForceMs =
+              (context.forceDeadlineAt ?? now) - (context.deadlineAt ?? now);
           },
         }),
       ],

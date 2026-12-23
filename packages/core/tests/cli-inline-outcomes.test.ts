@@ -6,7 +6,14 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { type CliConfig, defineCliResult } from '../src/entrypoints/cli';
 import { defineRuntimeTool } from '../src/tools/runtime-tool';
-import { AUDIO, IMAGE, IMAGE_BYTES, named, runMediaCli, savedLink } from './support/cli-media';
+import {
+  AUDIO,
+  IMAGE,
+  IMAGE_BYTES,
+  named,
+  runMediaCli,
+  savedLink,
+} from './support/cli-media';
 
 const NOTHING_SAVED = '--output-dir: the result carries no files to save\n';
 const Output = z.unknown();
@@ -78,7 +85,10 @@ test('a result without media answers as it does without the flag and says nothin
     runtimeTools: [tool(list)],
     commandSettings: {
       media: {
-        result: defineCliResult(Output, { present: () => 'PRESENTED\n', exitCode: () => 7 }),
+        result: defineCliResult(Output, {
+          present: () => 'PRESENTED\n',
+          exitCode: () => 7,
+        }),
       },
     },
   });
@@ -132,7 +142,9 @@ test('a part that only calls itself image stays the data of its result', async (
 
 test('a result policy judges the operation result while stdout links the saved file', async () => {
   const data = { content: [named(IMAGE, 'shot.png')] };
-  const link = { content: [savedLink(root, 'shot.png', 'image/png', IMAGE_BYTES.length)] };
+  const link = {
+    content: [savedLink(root, 'shot.png', 'image/png', IMAGE_BYTES.length)],
+  };
   const judged: unknown[] = [];
   const exitOnly = await runMediaCli(
     null,

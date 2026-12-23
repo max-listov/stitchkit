@@ -38,7 +38,8 @@ export async function verifyJwt(
   if (token.length > MAX_TOKEN_BYTES) throw unauthorized('Token too large');
 
   const [headerB64, payloadB64, signatureB64] = token.split('.');
-  if (!headerB64 || !payloadB64 || !signatureB64) throw unauthorized('Invalid token format');
+  if (!headerB64 || !payloadB64 || !signatureB64)
+    throw unauthorized('Invalid token format');
 
   // A malformed segment must be a clean 401, not an uncaught `atob` exception.
   // Header/payload are UTF-8 JSON (decoded via TextDecoder so non-ASCII claims
@@ -93,7 +94,9 @@ export async function verifyJwt(
   }
   if (options.audience !== undefined) {
     const aud = payload.aud;
-    const ok = Array.isArray(aud) ? aud.includes(options.audience) : aud === options.audience;
+    const ok = Array.isArray(aud)
+      ? aud.includes(options.audience)
+      : aud === options.audience;
     if (!ok) throw unauthorized('Token audience mismatch');
   }
 

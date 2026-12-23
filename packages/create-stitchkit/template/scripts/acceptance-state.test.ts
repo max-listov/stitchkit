@@ -24,7 +24,8 @@ function boardPath(stateDirectory: string, base: Record<string, string> = {}): s
     databaseUrl: 'postgres://a',
     stateDirectory,
   }).BOARD_STORE_PATH;
-  if (path === undefined) throw new Error('The acceptance environment names no board store');
+  if (path === undefined)
+    throw new Error('The acceptance environment names no board store');
   return path;
 }
 

@@ -112,7 +112,11 @@ export class ManagedSubprocessSupervisor {
       spec,
       forceSignal: gen.forceAbort.signal,
       onPid: (pid, attempt) => {
-        if (gen === this.activeGeneration && !gen.stopping && gen.activeAttempt === attempt) {
+        if (
+          gen === this.activeGeneration &&
+          !gen.stopping &&
+          gen.activeAttempt === attempt
+        ) {
           this.store.pid = pid;
           this.store.publish();
         }
@@ -139,7 +143,10 @@ export class ManagedSubprocessSupervisor {
     );
   }
 
-  private recordFailureAndCheckBreaker(gen: SupervisorGeneration, cause: unknown): boolean {
+  private recordFailureAndCheckBreaker(
+    gen: SupervisorGeneration,
+    cause: unknown,
+  ): boolean {
     const tripped = gen.crashTracker.recordFailure(gen.startContext.now());
     this.store.consecutiveFailures = gen.crashTracker.consecutiveFailures;
     if (tripped) this.openBreaker(gen, cause);
@@ -230,7 +237,9 @@ export class ManagedSubprocessSupervisor {
           id: this.config.id,
           generation: gen.generation,
           target: respawned,
-          ...(this.config.readiness !== undefined && { readiness: this.config.readiness }),
+          ...(this.config.readiness !== undefined && {
+            readiness: this.config.readiness,
+          }),
           signal: gen.supervisionAbort.signal,
           now: () => gen.startContext.now(),
         });
@@ -292,7 +301,10 @@ export class ManagedSubprocessSupervisor {
       forceAbort: new AbortController(),
       completion,
       backoff: createBackoff(this.config.backoff),
-      activity: new ManagedSubprocessActivityBridge(this.config.activity, this.config.onError),
+      activity: new ManagedSubprocessActivityBridge(
+        this.config.activity,
+        this.config.onError,
+      ),
       crashTracker: new ManagedSubprocessCrashTracker(this.config.crashLoop),
       attempt: 0,
       stopping: false,
@@ -357,12 +369,18 @@ export class ManagedSubprocessSupervisor {
           id: this.config.id,
           generation: gen.generation,
           target: initialAttempt,
-          ...(this.config.readiness !== undefined && { readiness: this.config.readiness }),
+          ...(this.config.readiness !== undefined && {
+            readiness: this.config.readiness,
+          }),
           signal: readyLink.signal,
           now: () => context.now(),
         });
         if (gen !== this.activeGeneration || gen.stopping || context.signal.aborted) {
-          await this.cleanupFailedAttempt(gen, initialAttempt, gen.forceAbort.signal.aborted);
+          await this.cleanupFailedAttempt(
+            gen,
+            initialAttempt,
+            gen.forceAbort.signal.aborted,
+          );
           this.finalizeAbortedStartup(gen);
           throw context.signal.aborted
             ? abortReason(context.signal)
@@ -433,7 +451,11 @@ export class ManagedSubprocessSupervisor {
       context.deadlineAt !== undefined
         ? Math.max(0, Math.floor(context.deadlineAt - context.now()))
         : undefined;
-    if (forceNow || context.signal.aborted || (remaining !== undefined && remaining <= 0)) {
+    if (
+      forceNow ||
+      context.signal.aborted ||
+      (remaining !== undefined && remaining <= 0)
+    ) {
       gen.forceAbort.abort();
     }
 

@@ -87,7 +87,9 @@ test('a settled middle remains branchable while the later source run has a live 
   });
   const message = {
     role: 'assistant',
-    content: [{ type: 'tool-call', toolCallId: 'live-call', toolName: 'example', input: {} }],
+    content: [
+      { type: 'tool-call', toolCallId: 'live-call', toolName: 'example', input: {} },
+    ],
   };
   await store.appendEvent({
     conversationId: 'source',

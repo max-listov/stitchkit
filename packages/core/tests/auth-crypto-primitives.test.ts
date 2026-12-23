@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { createCipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
-import { defineOpaqueToken, definePrefixedApiKey } from '../src/server/security/opaque-tokens';
+import {
+  defineOpaqueToken,
+  definePrefixedApiKey,
+} from '../src/server/security/opaque-tokens';
 import { createPasswordHasher } from '../src/server/security/password-hasher';
-import { createSecretCipher, SecretCipherError } from '../src/server/security/secret-cipher';
+import {
+  createSecretCipher,
+  SecretCipherError,
+} from '../src/server/security/secret-cipher';
+import { instanceOf } from './support/narrow';
 
 const SECRET_A = 'a'.repeat(32);
 const SECRET_B = 'b'.repeat(32);
@@ -199,11 +206,14 @@ describe('createSecretCipher', () => {
         throw new Error(`expected SecretCipherError(${code})`);
       } catch (err) {
         expect(err).toBeInstanceOf(SecretCipherError);
-        expect((err as SecretCipherError).code).toBe(code);
+        expect(instanceOf(err, SecretCipherError).code).toBe(code);
       }
     };
     const parts = sealed.split(':');
-    expectCipherError(() => v1Cipher.open(['v2', ...parts.slice(1)].join(':')), 'MALFORMED');
+    expectCipherError(
+      () => v1Cipher.open(['v2', ...parts.slice(1)].join(':')),
+      'MALFORMED',
+    );
     expectCipherError(
       () => v1Cipher.open([parts[0], 'k9', ...parts.slice(2)].join(':')),
       'UNKNOWN_KEY',
@@ -226,7 +236,9 @@ describe('createSecretCipher', () => {
       ),
     );
     const iv = randomBytes(12);
-    const rawCipher = createCipheriv('aes-256-gcm', derivedKey, iv, { authTagLength: 16 });
+    const rawCipher = createCipheriv('aes-256-gcm', derivedKey, iv, {
+      authTagLength: 16,
+    });
     const rawCt = Buffer.concat([
       rawCipher.update('forged-no-aad', 'utf8'),
       rawCipher.final(),
@@ -289,7 +301,9 @@ describe('createSecretCipher', () => {
 
     const binaryAad = new Uint8Array([1, 2, 3, 4]);
     const binSealed = v1Cipher.seal('bin-aad', { aad: binaryAad });
-    expect(v1Cipher.open(binSealed, { aad: new Uint8Array([1, 2, 3, 4]) })).toBe('bin-aad');
+    expect(v1Cipher.open(binSealed, { aad: new Uint8Array([1, 2, 3, 4]) })).toBe(
+      'bin-aad',
+    );
     expectCipherError(
       () => v1Cipher.open(binSealed, { aad: new Uint8Array([1, 2, 3, 5]) }),
       'DECRYPTION_FAILED',

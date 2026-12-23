@@ -69,9 +69,18 @@ describe('provider usage normalisation is usable without the runtime', () => {
       openrouter: { cost: 0.0042 },
     });
 
-    expect(normalized.inputTokens).toEqual({ value: 1_200, provenance: 'provider-reported' });
-    expect(normalized.outputTokens).toEqual({ value: 340, provenance: 'provider-reported' });
-    expect(normalized.reasoningTokens).toEqual({ value: 64, provenance: 'provider-reported' });
+    expect(normalized.inputTokens).toEqual({
+      value: 1_200,
+      provenance: 'provider-reported',
+    });
+    expect(normalized.outputTokens).toEqual({
+      value: 340,
+      provenance: 'provider-reported',
+    });
+    expect(normalized.reasoningTokens).toEqual({
+      value: 64,
+      provenance: 'provider-reported',
+    });
     expect(normalized.cacheReadTokens).toEqual({
       value: 800,
       provenance: 'provider-reported',
@@ -87,7 +96,9 @@ describe('provider usage normalisation is usable without the runtime', () => {
   });
 
   test('a cost the provider did not report is unavailable, never zero', () => {
-    expect(normalizeOpenRouterUsage(usage, {}).cost).toEqual({ provenance: 'unavailable' });
+    expect(normalizeOpenRouterUsage(usage, {}).cost).toEqual({
+      provenance: 'unavailable',
+    });
     expect(normalizeOpenRouterUsage(usage, undefined).cost).toEqual({
       provenance: 'unavailable',
     });
@@ -105,7 +116,11 @@ describe('provider usage normalisation is usable without the runtime', () => {
       id: 'resp-1',
       model: 'fixture/model',
       choices: [
-        { index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        {
+          index: 0,
+          message: { role: 'assistant', content: 'ok' },
+          finish_reason: 'stop',
+        },
       ],
       usage: { ...usage.raw, cost: 0.01 },
     });
@@ -124,7 +139,11 @@ describe('provider usage normalisation is usable without the runtime', () => {
       model: 'fixture/model',
       provider: 'DeepInfra',
       choices: [
-        { index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        {
+          index: 0,
+          message: { role: 'assistant', content: 'ok' },
+          finish_reason: 'stop',
+        },
       ],
     });
     expect(named.responseProvider).toBe('DeepInfra');
@@ -134,7 +153,11 @@ describe('provider usage normalisation is usable without the runtime', () => {
         model: 'fixture/model',
         ...(provider !== undefined && { provider }),
         choices: [
-          { index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+          {
+            index: 0,
+            message: { role: 'assistant', content: 'ok' },
+            finish_reason: 'stop',
+          },
         ],
       });
       expect(finish.responseProvider).toBeUndefined();

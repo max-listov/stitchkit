@@ -67,7 +67,10 @@ async function liveForeignProcess(): Promise<{ pid: number; stop(): Promise<void
 }
 
 /** The owner record the exclusive lock writes, for an arbitrary PID and process lifetime. */
-async function ownerRecord(pid: number, instance: ProcessInstance | null): Promise<string> {
+async function ownerRecord(
+  pid: number,
+  instance: ProcessInstance | null,
+): Promise<string> {
   const machine = await machineIdentity(undefined);
   return `${JSON.stringify({
     pid,
@@ -99,7 +102,9 @@ describe('a startup lock whose live PID belongs to another process lifetime', ()
         { ...live, bootId: `${live.bootId}-before-reboot` },
       ]) {
         const { sockPath, lockPath } = nextSocket();
-        writeFileSync(lockPath, await ownerRecord(foreign.pid, recorded), { mode: 0o600 });
+        writeFileSync(lockPath, await ownerRecord(foreign.pid, recorded), {
+          mode: 0o600,
+        });
         const server = createServer({ unix: sockPath, services: [pingService] });
         try {
           expect(existsSync(lockPath)).toBe(false);

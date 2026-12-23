@@ -15,7 +15,11 @@ import { probeLiveness } from '../src/internal/process-identity';
 import { observeProcessInstance } from '../src/internal/process-instance';
 import { runNativeCommand } from '../src/process/command';
 import { encodeWorkOrigin } from '../src/service-host/work/origin';
-import { reapAfterEachTest, trackGroupLeader, trackPidFile } from './support/process-reaper';
+import {
+  reapAfterEachTest,
+  trackGroupLeader,
+  trackPidFile,
+} from './support/process-reaper';
 import { until } from './support/until';
 import {
   createWorkDirectory,
@@ -52,7 +56,6 @@ describe.skipIf(!posix)('service-host/work process root on a real process table'
   });
 
   test('a process and its descendants launched under a process root belong to it, a process outside with the inherited variable does not', async () => {
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal text is the subject.
     const argument = '$HOME ${PATH} $$';
     const payload = await createWorkPayload(argument);
     const launch = await launchWork({
@@ -87,7 +90,9 @@ describe.skipIf(!posix)('service-host/work process root on a real process table'
         // It left the group; its parent chain still reaches the live root.
         detached: { state: 'member', via: 'ancestry' },
       });
-      expect(JSON.parse(await payload.text('inherited.json'))).toEqual(launch.origin.work);
+      expect(JSON.parse(await payload.text('inherited.json'))).toEqual(
+        launch.origin.work,
+      );
 
       const variable = { [WORK_ORIGIN_ENV]: encodeWorkOrigin(launch.origin) };
       const outside = Promise.withResolvers<number>();
@@ -144,7 +149,10 @@ describe.skipIf(!posix)('service-host/work process root on a real process table'
       await payload.pid('root');
       await launch.stop();
       for (const pid of [launch.root.pid, pids.child, pids.grandchild])
-        await until(async () => (await probeLiveness(pid)) === 'gone', `pid ${pid} to end`);
+        await until(
+          async () => (await probeLiveness(pid)) === 'gone',
+          `pid ${pid} to end`,
+        );
       expect(await checkWorkMembership({ pid: launch.root.pid, boundary })).toEqual({
         state: 'gone',
       });
@@ -165,7 +173,11 @@ describe.skipIf(!posix)('service-host/work process root on a real process table'
       placement: ROOT,
       command: {
         executable: 'sh',
-        args: ['-c', 'sleep 300 >/dev/null 2>&1 & echo $! > "$0/member.pid"; sleep 0.3', dir],
+        args: [
+          '-c',
+          'sleep 300 >/dev/null 2>&1 & echo $! > "$0/member.pid"; sleep 0.3',
+          dir,
+        ],
         env: { PATH: '/usr/bin:/bin' },
         timeoutMs: 30_000,
         descendants: 'leave',
@@ -236,7 +248,11 @@ if (!bootstrapPackageProcess()) await main();
 describe.skipIf(process.platform !== 'linux')(
   'service-host/work process root in a single-file bundle',
   () => {
-    async function bundle(dir: string, name: string, bootstrap: boolean): Promise<string> {
+    async function bundle(
+      dir: string,
+      name: string,
+      bootstrap: boolean,
+    ): Promise<string> {
       const entry = join(dir, `${name}.ts`);
       await writeFile(entry, APPLICATION(bootstrap));
       const built = await Bun.build({

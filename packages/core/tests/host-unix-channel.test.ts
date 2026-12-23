@@ -87,7 +87,9 @@ const services = [
   }),
 ];
 
-function createFakeSignalSource(): SignalSource & { emit(signal: ProcessSignalName): void } {
+function createFakeSignalSource(): SignalSource & {
+  emit(signal: ProcessSignalName): void;
+} {
   const listeners = new Map<ProcessSignalName, Set<() => void>>();
   return {
     on(signal, handler) {
@@ -160,12 +162,18 @@ async function expectUnixTransportError(
 
 describe('host with loopback TCP window channel and unix socket channel', () => {
   test('serves identical results over guarded loopback and unguarded 0600 unix socket with composite shutdown', async () => {
-    const guard = createLocalHostGuard({ secret: HOST_SECRET, origins: [ALLOWED_ORIGIN] });
+    const guard = createLocalHostGuard({
+      secret: HOST_SECRET,
+      origins: [ALLOWED_ORIGIN],
+    });
     const auditLog: Array<{ operation: string; client: string | null }> = [];
     const scopePrefixes = { public: '/api', owner: '/api' } as const;
 
     const requireOwnerScope = (ctx: AuthorizationContext, endpoint: MethodDef): void => {
-      if (endpoint.scope === 'owner' && !OwnerIdentitySchema.safeParse(ctx.owner).success) {
+      if (
+        endpoint.scope === 'owner' &&
+        !OwnerIdentitySchema.safeParse(ctx.owner).success
+      ) {
         unauthorized('Owner identity is required');
       }
     };
@@ -378,7 +386,9 @@ describe('unix socket directory and owner checks', () => {
     const wideDir = join(root, 'wide-no-retry');
     mkdirSync(wideDir);
     chmodSync(wideDir, 0o777);
-    const transport = createUnixClientTransport({ socketPath: join(wideDir, 'app.sock') });
+    const transport = createUnixClientTransport({
+      socketPath: join(wideDir, 'app.sock'),
+    });
     try {
       for (const mode of ['fetch', 'ky'] as const) {
         let attempts = 0;
@@ -388,7 +398,10 @@ describe('unix socket directory and owner checks', () => {
         };
         const client =
           mode === 'fetch'
-            ? createClient(itemsContract, { baseUrl: 'http://local-app', fetch: countedFetch })
+            ? createClient(itemsContract, {
+                baseUrl: 'http://local-app',
+                fetch: countedFetch,
+              })
             : createClient(
                 itemsContract,
                 createHttpClient({ baseUrl: 'http://local-app', fetch: countedFetch }),
@@ -425,9 +438,9 @@ describe('unix socket directory and owner checks', () => {
     symlinkSync(realDir, linkDir);
 
     const viaLink = join(linkDir, 'app.sock');
-    expect(() => createServer({ unix: { path: viaLink, mode: 0o600 }, services })).toThrow(
-      /symlink/i,
-    );
+    expect(() =>
+      createServer({ unix: { path: viaLink, mode: 0o600 }, services }),
+    ).toThrow(/symlink/i);
 
     const realSock = join(realDir, 'app.sock');
     const linkSock = join(realDir, 'link.sock');

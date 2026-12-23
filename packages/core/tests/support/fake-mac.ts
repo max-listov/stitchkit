@@ -34,7 +34,11 @@ export function fakeMac(options: { team?: string } = {}) {
   const calls: string[][] = [];
   const table = new Map<number, { command: string; signature?: Signature }>();
   const team = options.team ?? TEAM;
-  const answer = (stdout = '', stderr = '', exitCode = 0) => ({ stdout, stderr, exitCode });
+  const answer = (stdout = '', stderr = '', exitCode = 0) => ({
+    stdout,
+    stderr,
+    exitCode,
+  });
 
   const signatureOf = (
     target: string,
@@ -94,7 +98,9 @@ export function fakeMac(options: { team?: string } = {}) {
         requirement.includes(`= "${signature.team}"`) &&
         (!requirement.includes('identifier "') ||
           requirement.includes(`identifier "${signature.identifier}"`));
-      return holds ? answer() : answer('', 'does not satisfy its designated Requirement', 3);
+      return holds
+        ? answer()
+        : answer('', 'does not satisfy its designated Requirement', 3);
     }
     if (args.includes('--entitlements')) return answer();
     return answer(
@@ -121,10 +127,12 @@ export function fakeMac(options: { team?: string } = {}) {
           `  1) ${'0'.repeat(40)} "${IDENTITY(team)}"\n     1 valid identities found\n`,
         );
       case 'xcrun': {
-        const output = args[args.lastIndexOf(args[0] === 'lipo' ? '-output' : '-o') + 1] ?? '';
+        const output =
+          args[args.lastIndexOf(args[0] === 'lipo' ? '-output' : '-o') + 1] ?? '';
         const inputs = args.filter((arg) => arg.startsWith('/') && arg !== output);
         const text = inputs.map((path) => readFileSync(path, 'utf8')).join('');
-        if (text.includes('SYNTAX ERROR')) return answer('', 'error: expected expression', 1);
+        if (text.includes('SYNTAX ERROR'))
+          return answer('', 'error: expected expression', 1);
         writeFileSync(
           output,
           `${args.find((arg) => arg.includes('apple-macosx')) ?? 'fat'}:${text}`,
@@ -182,11 +190,15 @@ export function fakeMac(options: { team?: string } = {}) {
 export function fakeLaunchd() {
   let clock = 0;
   let next = 100;
-  const state = {
-    job: undefined as { program: string; path: string; pid: number | null } | undefined,
-    bootstraps: 0,
-  };
-  const answer = (stdout = '', stderr = '', exitCode = 0) => ({ stdout, stderr, exitCode });
+  const state: {
+    job: { program: string; path: string; pid: number | null } | undefined;
+    bootstraps: number;
+  } = { job: undefined, bootstraps: 0 };
+  const answer = (stdout = '', stderr = '', exitCode = 0) => ({
+    stdout,
+    stderr,
+    exitCode,
+  });
   const programOf = (path: string) =>
     /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]*)</.exec(
       readFileSync(path, 'utf8'),
@@ -196,9 +208,10 @@ export function fakeLaunchd() {
       if (executable.endsWith('plutil')) {
         if (args[0] === '-lint') return answer();
         const path = args.at(-1) ?? '';
-        const environment = /<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(
-          readFileSync(path, 'utf8'),
-        )?.[1];
+        const environment =
+          /<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(
+            readFileSync(path, 'utf8'),
+          )?.[1];
         const pairs = (environment ?? '').matchAll(
           /<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/g,
         );
@@ -237,7 +250,8 @@ export function fakeLaunchd() {
         ].join('\n'),
       );
     },
-    readFile: async (path) => (existsSync(path) ? new Uint8Array(readFileSync(path)) : null),
+    readFile: async (path) =>
+      existsSync(path) ? new Uint8Array(readFileSync(path)) : null,
     async writeFileAtomic(path, content, { mode = 0o644 } = {}) {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, content, { mode });

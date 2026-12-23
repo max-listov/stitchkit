@@ -414,9 +414,13 @@ describe('close() reports what it achieved', () => {
         runId: 'run-slow',
         execute: () =>
           new Promise<string>((resolve) => {
-            signal.addEventListener('abort', () => setTimeout(() => resolve('late'), 30), {
-              once: true,
-            });
+            signal.addEventListener(
+              'abort',
+              () => setTimeout(() => resolve('late'), 30),
+              {
+                once: true,
+              },
+            );
           }),
       }),
     });

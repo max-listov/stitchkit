@@ -158,7 +158,9 @@ export function serializeOpenRouterProviderRouting(
     ...(routing.order && { order: routing.order }),
     ...(routing.only && { only: routing.only }),
     ...(routing.ignore && { ignore: routing.ignore }),
-    ...(routing.allowFallbacks !== undefined && { allow_fallbacks: routing.allowFallbacks }),
+    ...(routing.allowFallbacks !== undefined && {
+      allow_fallbacks: routing.allowFallbacks,
+    }),
     ...(routing.requireParameters !== undefined && {
       require_parameters: routing.requireParameters,
     }),
@@ -204,8 +206,12 @@ export function resolveOpenRouterWirePolicy(
         ...(policy.reasoning.maxTokens !== undefined && {
           max_tokens: policy.reasoning.maxTokens,
         }),
-        ...(policy.reasoning.enabled !== undefined && { enabled: policy.reasoning.enabled }),
-        ...(policy.reasoning.exclude !== undefined && { exclude: policy.reasoning.exclude }),
+        ...(policy.reasoning.enabled !== undefined && {
+          enabled: policy.reasoning.enabled,
+        }),
+        ...(policy.reasoning.exclude !== undefined && {
+          exclude: policy.reasoning.exclude,
+        }),
       },
     }),
     ...(policy.sessionId !== undefined && { sessionId: policy.sessionId }),
@@ -273,14 +279,17 @@ export function mergeOpenRouterStepPolicy(
       stepWire.sessionId !== undefined && base.provider
         ? Object.fromEntries(Object.entries(base.provider).filter(([k]) => k !== 'order'))
         : base.provider;
-    const baseMaxPrice = isRecord(baseProvider?.max_price) ? baseProvider.max_price : null;
+    const baseMaxPrice = isRecord(baseProvider?.max_price)
+      ? baseProvider.max_price
+      : null;
     const stepMaxPrice = isRecord(stepWire.provider?.max_price)
       ? stepWire.provider.max_price
       : null;
     const combined: Record<string, unknown> = {
       ...baseProvider,
       ...stepWire.provider,
-      ...(baseMaxPrice && stepMaxPrice && { max_price: { ...baseMaxPrice, ...stepMaxPrice } }),
+      ...(baseMaxPrice &&
+        stepMaxPrice && { max_price: { ...baseMaxPrice, ...stepMaxPrice } }),
     };
     if (Object.keys(combined).length > 0) mergedProvider = combined;
   }
@@ -292,7 +301,8 @@ export function mergeOpenRouterStepPolicy(
     }),
     ...(stepWire.sessionId !== undefined && { stepSessionId: stepWire.sessionId }),
     ...(base.sessionId !== undefined && { baseSessionId: base.sessionId }),
-    looseTools: parsedStep.looseTools !== undefined ? stepWire.looseTools : base.looseTools,
+    looseTools:
+      parsedStep.looseTools !== undefined ? stepWire.looseTools : base.looseTools,
     ...(stepWire.cacheControl !== undefined && {
       explicitCacheControl: stepWire.cacheControl,
     }),

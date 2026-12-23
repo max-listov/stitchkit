@@ -10,7 +10,12 @@ import {
   createClaudeSdkDriver,
 } from '../../src/entrypoints/agent-executor/claude-sdk';
 import { probeLiveness } from '../../src/internal/process-identity';
-import { ambientIn, countedSignal, drain, inScratch } from '../support/engine-driver-harness';
+import {
+  ambientIn,
+  countedSignal,
+  drain,
+  inScratch,
+} from '../support/engine-driver-harness';
 import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
@@ -189,7 +194,9 @@ describe('Claude CLI turn respond, interrupt, and teardown liveness', () => {
         await turn.interrupt();
         const stdin = readJsonLines(join(root, 'stdin.jsonl'));
         expect(
-          stdin.filter((line) => Reflect.get(Object(line), 'type') === 'control_response'),
+          stdin.filter(
+            (line) => Reflect.get(Object(line), 'type') === 'control_response',
+          ),
         ).toEqual([]);
         expect(
           stdin.filter((line) => Reflect.get(Object(line), 'type') === 'control_request'),
@@ -205,7 +212,9 @@ describe('Claude CLI turn respond, interrupt, and teardown liveness', () => {
       const controller = new AbortController();
       let activeTurn:
         | Awaited<
-            ReturnType<Awaited<ReturnType<ReturnType<typeof cliDriver>['open']>>['startTurn']>
+            ReturnType<
+              Awaited<ReturnType<ReturnType<typeof cliDriver>['open']>>['startTurn']
+            >
           >
         | undefined;
       let syncListenerResult: Promise<unknown> | undefined;
@@ -330,7 +339,11 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
             const answer = await options?.canUseTool?.(
               'Bash',
               { command: 'ls' },
-              { signal: new AbortController().signal, toolUseID: 'tu-1', requestId: 'r-1' },
+              {
+                signal: new AbortController().signal,
+                toolUseID: 'tu-1',
+                requestId: 'r-1',
+              },
             );
             if (answer !== undefined && answer !== null) answers.push(answer);
             yield {
@@ -409,7 +422,11 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
             const pending = options?.canUseTool?.(
               'Bash',
               { command: 'ls' },
-              { signal: new AbortController().signal, toolUseID: 'tu-c', requestId: 'r-c' },
+              {
+                signal: new AbortController().signal,
+                toolUseID: 'tu-c',
+                requestId: 'r-c',
+              },
             );
             asked.resolve();
             const answer = await pending;
@@ -452,7 +469,8 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
       const iter = turn.deltas[Symbol.asyncIterator]();
       const first = await iter.next();
       expect(first.value?.type).toBe('request');
-      const interactionId = first.value?.type === 'request' ? first.value.interactionId : '';
+      const interactionId =
+        first.value?.type === 'request' ? first.value.interactionId : '';
 
       await session.close();
       releaseTail.resolve();
@@ -520,7 +538,11 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
             const answer = await options?.canUseTool?.(
               'Write',
               { path: 'a.ts' },
-              { signal: new AbortController().signal, toolUseID: 'tu-a', requestId: 'r-a' },
+              {
+                signal: new AbortController().signal,
+                toolUseID: 'tu-a',
+                requestId: 'r-a',
+              },
             );
             if (answer !== undefined && answer !== null) answers.push(answer);
             answered.resolve();
@@ -564,7 +586,9 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
       // Pre-open sync abort while current !== undefined proves `state.isClosed()` denies canUseTool immediately.
       expect((await syncCanUseToolDecision)?.behavior).toBe('deny');
       expect(permMetas).toHaveLength(1);
-      expect(await captureRejection(turn.respond(heldId, { kind: 'approve' }))).toBe(reason);
+      expect(await captureRejection(turn.respond(heldId, { kind: 'approve' }))).toBe(
+        reason,
+      );
       expect(await captureRejection(session.setModel('claude-opus'))).toBe(reason);
       await turn.interrupt();
       expect(interruptCalls).toBe(0);
@@ -610,7 +634,9 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
         let setModelCalls = 0;
         const raceAc = new AbortController();
         const handoffReason = new Error(`handoff-${mode}`);
-        let raceSession: Awaited<ReturnType<ReturnType<typeof createClaudeSdkDriver>['open']>>;
+        let raceSession: Awaited<
+          ReturnType<ReturnType<typeof createClaudeSdkDriver>['open']>
+        >;
         raceSession = await createClaudeSdkDriver({
           sdkVersion: '0.3.330',
           ambient: ambientIn(root),
@@ -681,7 +707,9 @@ describe('Claude SDK turn respond, interrupt, and teardown liveness', () => {
       await replaySession.applyFlagSettings({ effortLevel: 'high' });
       crashFirst.resolve();
       await firstQueryExited.promise;
-      const replayTurnErr = captureRejection(replaySession.startTurn(textTurn('t-replay')));
+      const replayTurnErr = captureRejection(
+        replaySession.startTurn(textTurn('t-replay')),
+      );
       await replayStarted.promise;
       const replayReason = new Error('abort-during-flag-replay');
       replayAc.abort(replayReason);

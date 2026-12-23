@@ -87,7 +87,8 @@ function midpoint(low: string, high: string | null): string {
   }
   const lowDigit = low === '' ? 0 : digit(low.charAt(0));
   const highDigit = high === null ? DIGITS.length : digit(high.charAt(0));
-  if (highDigit - lowDigit > 1) return DIGITS.charAt(Math.round((lowDigit + highDigit) / 2));
+  if (highDigit - lowDigit > 1)
+    return DIGITS.charAt(Math.round((lowDigit + highDigit) / 2));
   if (high !== null && high.length > 1) return high.slice(0, 1);
   return DIGITS.charAt(lowDigit) + midpoint(low.slice(1), null);
 }
@@ -175,4 +176,6 @@ function below(high: string): string {
 }
 
 /** An order key at a boundary — a row's position as stored and sent. */
-export const OrderKeySchema = z.string().refine(isOrderKey, { error: 'Not an order key' });
+export const OrderKeySchema = z
+  .string()
+  .refine(isOrderKey, { error: 'Not an order key' });

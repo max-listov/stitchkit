@@ -203,7 +203,8 @@ describe('authenticated socket registry', () => {
     const connected = server.connect(connection);
     await started.promise;
     // Three live frames against a bound of two: the first attempt is abandoned.
-    for (const value of [1, 2, 3]) registry.emitTo(registry.room('user:u1'), 'delta', value);
+    for (const value of [1, 2, 3])
+      registry.emitTo(registry.room('user:u1'), 'delta', value);
     started = Promise.withResolvers<void>();
     const firstRelease = release;
     release = Promise.withResolvers<void>();
@@ -299,7 +300,8 @@ describe('authenticated socket registry', () => {
     // A token the application kept stays valid; a foreign object does not.
     const kept = registry.room('user:u0');
     expect(registry.emitTo(kept, 'state', 'x')).toBe(0);
-    expect(() => registry.emitTo({ name: 'user:u0' } as never, 'state', 'x')).toThrow(
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => registry.emitTo({ name: 'user:u0' }, 'state', 'x')).toThrow(
       'not authorized',
     );
   });

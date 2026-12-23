@@ -123,7 +123,10 @@ const UNJUDGED: ExclusiveLockDiagnosis = {
  * A record that names this very process with matching kernel identity, which is the one case the
  * descriptor table decides.
  */
-function namesThisProcess(owner: ExclusiveLockOwner, evidence: ProcessOwnerEvidence): boolean {
+function namesThisProcess(
+  owner: ExclusiveLockOwner,
+  evidence: ProcessOwnerEvidence,
+): boolean {
   return evidence.identity === 'matched' && owner.pid === process.pid;
 }
 
@@ -155,7 +158,8 @@ export async function diagnose(
   const owner = lock?.owner;
   if (!lock || !owner) return UNJUDGED;
   const attribution = attribute(owner, await machineIdentity(declaredIdentity, signal));
-  if (attribution !== 'this-machine') return { attribution, liveness: 'not-probed', owner };
+  if (attribution !== 'this-machine')
+    return { attribution, liveness: 'not-probed', owner };
   const evidence = await probeProcessOwner(owner.pid, owner.process);
   const heldHere = namesThisProcess(owner, evidence)
     ? await holdsOpenDescriptor(lock.path, lock)
@@ -171,7 +175,8 @@ export function diagnoseSync(
   const owner = lock?.owner;
   if (!lock || !owner) return UNJUDGED;
   const attribution = attribute(owner, machineIdentitySync(declaredIdentity));
-  if (attribution !== 'this-machine') return { attribution, liveness: 'not-probed', owner };
+  if (attribution !== 'this-machine')
+    return { attribution, liveness: 'not-probed', owner };
   const evidence = probeProcessOwnerSync(owner.pid, owner.process);
   const heldHere = namesThisProcess(owner, evidence)
     ? holdsOpenDescriptorSync(lock.path, lock)
@@ -198,6 +203,8 @@ export function reclaimable(
 ): boolean {
   if (state.owner) return diagnosis.liveness === 'gone';
   return (
-    state.ownerless && typeof graceMs === 'number' && Date.now() - state.mtimeMs >= graceMs
+    state.ownerless &&
+    typeof graceMs === 'number' &&
+    Date.now() - state.mtimeMs >= graceMs
   );
 }

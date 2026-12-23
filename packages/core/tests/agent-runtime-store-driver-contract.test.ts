@@ -100,7 +100,12 @@ export function driverContractTypeChecks(valid: AgentRuntimeStoreDriver<unknown>
   void (() =>
     runAgentStoreConformance({
       createStore: () => createMemoryAgentRuntimeStore(),
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       // @ts-expect-error armCommitConflict was replaced by commitConflict
       armCommitConflict: () => undefined,
     }));
@@ -116,7 +121,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => withoutBranch,
-        capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
       }),
     ).rejects.toThrow(/capabilities\.branch/);
@@ -137,7 +147,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => withoutPlan,
-        capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
       }),
     ).rejects.toThrow(/capabilities\.planBranch/);
@@ -145,7 +160,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => base,
-        capabilities: { branch: true, planBranch: false, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: false,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
       }),
     ).rejects.toThrow(/capabilities\.planBranch/);
@@ -153,7 +173,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => withoutBoth,
-        capabilities: { branch: false, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: false,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
       }),
     ).rejects.toThrow(/capabilities\.planBranch/);
@@ -168,7 +193,12 @@ describe('store driver contract and conformance capabilities', () => {
     } = base;
     await runAgentStoreConformance({
       createStore: () => withoutBoth,
-      capabilities: { branch: false, planBranch: false, archive: true, historyRestore: true },
+      capabilities: {
+        branch: false,
+        planBranch: false,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { impossible: 'single-writer' },
     });
 
@@ -178,7 +208,12 @@ describe('store driver contract and conformance capabilities', () => {
     };
     await runAgentStoreConformance({
       createStore: () => withBranchOnly,
-      capabilities: { branch: true, planBranch: false, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: false,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { impossible: 'single-writer' },
     });
   });
@@ -192,7 +227,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => broken.store,
-        capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
         cleanup: () => broken.close(),
       }),
@@ -214,7 +254,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => broken.store,
-        capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
         cleanup: () => broken.close(),
       }),
@@ -230,7 +275,12 @@ describe('store driver contract and conformance capabilities', () => {
     await expect(
       runAgentStoreConformance({
         createStore: () => broken.store,
-        capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+        capabilities: {
+          branch: true,
+          planBranch: true,
+          archive: true,
+          historyRestore: true,
+        },
         commitConflict: { impossible: 'single-writer' },
         cleanup: () => broken.close(),
       }),

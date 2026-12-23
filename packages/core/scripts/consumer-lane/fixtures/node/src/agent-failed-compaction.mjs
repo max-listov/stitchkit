@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import {
   AgentMessageSchema,
@@ -63,7 +64,11 @@ function selectionControls() {
     output: { code: 'UNKNOWN' },
   };
   const request = { type: 'tool-approval-request', callId: 'c', approvalId: 'approve' };
-  const denied = { type: 'tool-approval-response', approvalId: 'approve', approved: false };
+  const denied = {
+    type: 'tool-approval-response',
+    approvalId: 'approve',
+    approved: false,
+  };
   for (const parts of [
     [call],
     [result],
@@ -79,11 +84,15 @@ function selectionControls() {
       { compactable: [], retained: messages },
     );
   }
-  for (const prefix of [[pair(1)[0]], pair(1, 'streaming', []), pair(1, 'superseded', [])]) {
+  for (const prefix of [
+    [pair(1)[0]],
+    pair(1, 'streaming', []),
+    pair(1, 'superseded', []),
+  ]) {
     const messages = [...prefix, ...later];
     assert.equal(
-      selectCompactableHistory({ messages, keepRecentTurns: 0, evidencePolicy }).compactable
-        .length,
+      selectCompactableHistory({ messages, keepRecentTurns: 0, evidencePolicy })
+        .compactable.length,
       0,
     );
   }
@@ -221,7 +230,8 @@ const compactInput = (store) => ({
   store,
   signal: new AbortController().signal,
 });
-const engine = (store) => createLocalStepDurability({ store, conversationId, runId: 'r1' });
+const engine = (store) =>
+  createLocalStepDurability({ store, conversationId, runId: 'r1' });
 const events = (bytes) => decodeAgentConversationArchive(bytes).events;
 
 async function storeControls(store, restored) {
@@ -346,7 +356,10 @@ async function conflictControls() {
   assert.equal(retried.outcome, 'applied');
   assert.equal(retried.attempts, 2);
   assert.equal(attempts, 2);
-  assert.match(JSON.parse(retried.snapshot.messages[0].parts[0].text).evidence, /question 4/);
+  assert.match(
+    JSON.parse(retried.snapshot.messages[0].parts[0].text).evidence,
+    /question 4/,
+  );
   assert.deepEqual(
     retried.snapshot.messages.slice(1).map((entry) => entry.id),
     ['u5', 'a5'],
@@ -354,7 +367,10 @@ async function conflictControls() {
   await appendTurn(store, 6);
   const merged = await compactor(summarize)(compactInput(store));
   assert.equal(merged.outcome, 'applied');
-  assert.equal(merged.snapshot.messages.filter((entry) => entry.role === 'summary').length, 1);
+  assert.equal(
+    merged.snapshot.messages.filter((entry) => entry.role === 'summary').length,
+    1,
+  );
   assert.deepEqual(JSON.parse(merged.snapshot.messages[0].parts[0].text).failed, ['a1']);
 }
 
@@ -364,7 +380,8 @@ await conflictControls();
 await storeControls(createMemoryAgentRuntimeStore(), createMemoryAgentRuntimeStore());
 const open = process.versions.bun
   ? (await import('stitchkit/agent-runtime/sqlite/bun')).createBunSqliteAgentRuntimeStore
-  : (await import('stitchkit/agent-runtime/sqlite/node')).createNodeSqliteAgentRuntimeStore;
+  : (await import('stitchkit/agent-runtime/sqlite/node'))
+      .createNodeSqliteAgentRuntimeStore;
 const sqlite = open({ filename: ':memory:' });
 const restored = open({ filename: ':memory:' });
 try {

@@ -59,7 +59,10 @@ function quoted(cursor: Cursor, start: string, quote: "'" | '"'): string {
       if (char === quote) {
         // Bun reads a backslash before the closing single quote as escaping it.
         if (quote === "'" && text[at - 1] === '\\') {
-          refuse(cursor.index + 1, 'a backslash before a single quote is read differently');
+          refuse(
+            cursor.index + 1,
+            'a backslash before a single quote is read differently',
+          );
         }
         if (!AFTER_QUOTE.test(text.slice(at + 1))) {
           refuse(cursor.index + 1, 'text follows the closing quote');
@@ -89,7 +92,10 @@ function quoted(cursor: Cursor, start: string, quote: "'" | '"'): string {
 
 function unquoted(line: number, rest: string): string {
   const comment = rest.search(/[ \t]#/);
-  const value = (comment === -1 ? rest : rest.slice(0, comment)).replace(TRAILING_BLANKS, '');
+  const value = (comment === -1 ? rest : rest.slice(0, comment)).replace(
+    TRAILING_BLANKS,
+    '',
+  );
   if (value.includes('#')) refuse(line, 'quote a value that contains #');
   return value;
 }
@@ -98,7 +104,8 @@ function assignedValue(cursor: Cursor, rest: string): string {
   const line = cursor.index + 1;
   const first = rest[0];
   if (first === "'" || first === '"') return quoted(cursor, rest.slice(1), first);
-  if (first === '`') refuse(line, 'backtick quotes are not read; use single or double quotes');
+  if (first === '`')
+    refuse(line, 'backtick quotes are not read; use single or double quotes');
   return unquoted(line, rest);
 }
 
@@ -136,7 +143,8 @@ export function parseAssignments(text: string): EnvFileParse {
       // One parser makes it a variable, another the object's prototype.
       if (name === '__proto__') refuse(line, '__proto__ is not a variable name');
       const earlier = firstLine.get(name);
-      if (earlier !== undefined) refuse(line, `${name} is already set on line ${earlier}`);
+      if (earlier !== undefined)
+        refuse(line, `${name} is already set on line ${earlier}`);
       firstLine.set(name, line);
       // Node takes the next line as the value of `NAME= ` and the name of `export NAME=` as `export NAME`.
       if (rest === '' && blanks !== '') refuse(line, 'an empty value has blanks after =');

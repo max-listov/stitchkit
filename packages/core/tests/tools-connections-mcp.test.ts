@@ -5,8 +5,10 @@
  * the legacy HTTP+SSE transport, so the narrow fallback rule is exercised
  * against a real socket rather than a stubbed `fetch`.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { ToolSet } from 'ai';
+import { z } from 'zod';
 import {
   ConnectionAuthorizationRequiredError,
   ConnectionBudgetExceededError,
@@ -21,6 +23,7 @@ import {
   ConnectionTimeoutError,
 } from '../src/tools/connections/errors';
 import type { RuntimeToolDefinition } from '../src/tools/runtime-tool';
+import { instanceOf, shaped } from './support/narrow';
 
 interface JsonRpcBody {
   jsonrpc: '2.0';
@@ -74,10 +77,11 @@ async function callTool(
   });
   const entry = tools[name];
   if (!entry?.execute) throw new Error(`tool ${name} was not mounted`);
-  const execute = entry.execute as unknown as (
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const execute: (
     input: Record<string, unknown>,
     options: { toolCallId: string; messages: unknown[] },
-  ) => Promise<unknown>;
+  ) => Promise<unknown> = entry.execute;
   return execute(input, { toolCallId: 'test', messages: [] });
 }
 
@@ -86,9 +90,9 @@ function callRaw(
   definition: RuntimeToolDefinition,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const handler = definition.handler as unknown as (
-    context: Record<string, unknown>,
-  ) => Promise<unknown>;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const handler: (context: Record<string, unknown>) => Promise<unknown> =
+    definition.handler;
   return handler({ input, params: undefined, source: 'agent' });
 }
 
@@ -124,7 +128,15 @@ function startJsonMcp(options: {
         sseOpens += 1;
         return new Response('', { status: 404 });
       }
-      const body = (await request.json()) as JsonRpcBody;
+      const body = shaped(
+        await request.json(),
+        z.looseObject({
+          jsonrpc: z.literal('2.0'),
+          id: z.number().optional(),
+          method: z.string(),
+          params: z.record(z.string(), z.unknown()).optional(),
+        }),
+      );
       if (options.failStatus !== undefined) {
         return new Response('failure', { status: options.failStatus });
       }
@@ -143,9 +155,15 @@ function startJsonMcp(options: {
           return jsonResult(body.id, { tools: DISCOVERED_TOOLS });
         case 'tools/call': {
           const name = String(body.params?.name ?? '');
-          const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+          const args = shaped(
+            body.params?.arguments ?? {},
+            z.record(z.string(), z.unknown()),
+          );
           const result = options.onCall?.(name, args, request) ?? { echoed: args };
-          return jsonResult(body.id, { content: [{ type: 'text', text: name }], ...result });
+          return jsonResult(body.id, {
+            content: [{ type: 'text', text: name }],
+            ...result,
+          });
         }
         default:
           return jsonResult(body.id, {});
@@ -211,7 +229,15 @@ function startSseMcp(
         return new Response('not streamable', { status: postStatus });
       }
       if (request.method === 'POST' && url.pathname === '/messages') {
-        const body = (await request.json()) as JsonRpcBody;
+        const body = shaped(
+          await request.json(),
+          z.looseObject({
+            jsonrpc: z.literal('2.0'),
+            id: z.number().optional(),
+            method: z.string(),
+            params: z.record(z.string(), z.unknown()).optional(),
+          }),
+        );
         if (body.id !== undefined) {
           const result =
             body.method === 'tools/list'
@@ -250,7 +276,15 @@ function startStreamableSseMcp() {
     port: 0,
     fetch: async (request) => {
       if (request.method === 'GET') return new Response('', { status: 404 });
-      const body = (await request.json()) as JsonRpcBody;
+      const body = shaped(
+        await request.json(),
+        z.looseObject({
+          jsonrpc: z.literal('2.0'),
+          id: z.number().optional(),
+          method: z.string(),
+          params: z.record(z.string(), z.unknown()).optional(),
+        }),
+      );
       if (body.id === undefined) return new Response(null, { status: 202 });
       const result =
         body.method === 'tools/list'
@@ -369,7 +403,15 @@ function startFlakySseMcp() {
         return new Response('not streamable', { status: 404 });
       }
       if (request.method === 'POST' && url.pathname === '/messages') {
-        const body = (await request.json()) as JsonRpcBody;
+        const body = shaped(
+          await request.json(),
+          z.looseObject({
+            jsonrpc: z.literal('2.0'),
+            id: z.number().optional(),
+            method: z.string(),
+            params: z.record(z.string(), z.unknown()).optional(),
+          }),
+        );
         if (body.method === 'tools/call') {
           calls += 1;
           return new Response('failure', { status: calls === 1 ? 500 : 401 });
@@ -510,14 +552,17 @@ describe('MCP connections over Streamable HTTP', () => {
       (error: unknown) => error,
     );
     expect(failure).toBeInstanceOf(ConnectionRequestError);
-    expect((failure as ConnectionRequestError).status).toBe(403);
+    expect(instanceOf(failure, ConnectionRequestError).status).toBe(403);
     await callRaw(requireTool(tools, 'echo'), { value: 'x' }).catch(() => undefined);
     expect(issued).toBe(3);
   });
 
   test('a non-http(s) connection URL is refused at definition', () => {
     expect(() =>
-      defineMcpClientConnection({ name: 'bad', transport: { url: 'ftp://example.com/mcp' } }),
+      defineMcpClientConnection({
+        name: 'bad',
+        transport: { url: 'ftp://example.com/mcp' },
+      }),
     ).toThrow(ConnectionUrlError);
   });
 
@@ -580,7 +625,10 @@ describe('MCP connections over Streamable HTTP', () => {
   test('a CRLF-framed Streamable HTTP SSE response still discovers and calls', async () => {
     const server = startStreamableSseMcp();
     const tools = await mountConnections([
-      defineMcpClientConnection({ name: 'crlf-streamable', transport: { url: server.url } }),
+      defineMcpClientConnection({
+        name: 'crlf-streamable',
+        transport: { url: server.url },
+      }),
     ]);
     expect(tools.map((tool) => tool.name).sort()).toEqual(['blocked', 'echo', 'sum']);
     const result = await callTool(tools, 'echo', { value: 'crlf' });

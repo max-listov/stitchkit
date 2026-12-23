@@ -60,7 +60,12 @@ function trackedHref(
 
 export function resolveTrackedClick(
   target: ClickTarget | null,
-  { origin, attributes = {}, isAction = () => true, hrefPolicy }: ResolveTrackedClickOptions,
+  {
+    origin,
+    attributes = {},
+    isAction = () => true,
+    hrefPolicy,
+  }: ResolveTrackedClickOptions,
 ): TrackedClick | null {
   if (!target) return null;
   const trackAttribute = attributes.track ?? 'data-track';

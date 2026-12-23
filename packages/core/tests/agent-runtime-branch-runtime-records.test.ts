@@ -76,7 +76,12 @@ function modelDriver(): AgentModelDriver {
 async function audited(store: AgentRuntimeStore) {
   const models = defineModelRegistry({
     models: {
-      model: { provider: 'mock', modelId: 'model', contextWindow: 8_000, capabilities: [] },
+      model: {
+        provider: 'mock',
+        modelId: 'model',
+        contextWindow: 8_000,
+        capabilities: [],
+      },
     },
     providers: { mock: { create: () => modelDriver() } },
   });
@@ -126,7 +131,10 @@ async function audited(store: AgentRuntimeStore) {
 }
 
 const adapters = [
-  ['memory', () => ({ store: createMemoryAgentRuntimeStore(), close: async () => undefined })],
+  [
+    'memory',
+    () => ({ store: createMemoryAgentRuntimeStore(), close: async () => undefined }),
+  ],
   [
     'sqlite',
     () => {
@@ -143,17 +151,24 @@ async function ledgerRecords(store: AgentRuntimeStore, conversationId: string) {
 }
 
 async function observations(store: AgentRuntimeStore, conversationId: string) {
-  return (await store.readEvents({ conversationId, limit: 500 })).items.flatMap((event) => {
-    if (event.kind !== 'runtime/branch-observation') return [];
-    const observed = ObservationSchema.parse(event.payload);
-    return LEDGER_KINDS.includes(observed.sourceKind) ? [observed] : [];
-  });
+  return (await store.readEvents({ conversationId, limit: 500 })).items.flatMap(
+    (event) => {
+      if (event.kind !== 'runtime/branch-observation') return [];
+      const observed = ObservationSchema.parse(event.payload);
+      return LEDGER_KINDS.includes(observed.sourceKind) ? [observed] : [];
+    },
+  );
 }
 
 /** The source's ledger records as a branch carries them: the same, without the body. */
 function asCarried(records: Awaited<ReturnType<typeof ledgerRecords>>) {
   return records.map((event) => {
-    const { iv: _iv, tag: _tag, ciphertext: _body, ...payload } = Payload.parse(event.payload);
+    const {
+      iv: _iv,
+      tag: _tag,
+      ciphertext: _body,
+      ...payload
+    } = Payload.parse(event.payload);
     return { sourceKind: event.kind, payload };
   });
 }
@@ -187,7 +202,9 @@ for (const [adapter, open] of adapters)
 
         // The receipt still addresses its body where it lives.
         const artifact = carried.find((entry) => entry.sourceKind === 'provider/payload');
-        const { artifactId } = z.object({ artifactId: z.string() }).parse(artifact?.payload);
+        const { artifactId } = z
+          .object({ artifactId: z.string() })
+          .parse(artifact?.payload);
         expect(
           await ledger.readPayload({ conversationId: 'source', artifactId }, {}),
         ).toMatchObject({ status: 'available', artifactId });
@@ -232,7 +249,10 @@ test('an invocation record of another conversation or of an unknown run refuses 
   }
 });
 
-type ToolOutput = Extract<AgentMessage['parts'][number], { type: 'tool-result' }>['output'];
+type ToolOutput = Extract<
+  AgentMessage['parts'][number],
+  { type: 'tool-result' }
+>['output'];
 
 function receiptFor(runId: string) {
   return {
@@ -250,7 +270,12 @@ function receiptFor(runId: string) {
 function searched(output: ToolOutput): AgentMessage['parts'] {
   return [
     // The search tool's name is the host's to choose; the receipt names itself.
-    { type: 'tool-call', callId: 'search', toolName: 'find_tools', input: { query: 'files' } },
+    {
+      type: 'tool-call',
+      callId: 'search',
+      toolName: 'find_tools',
+      input: { query: 'files' },
+    },
     {
       type: 'tool-result',
       callId: 'search',
@@ -261,11 +286,16 @@ function searched(output: ToolOutput): AgentMessage['parts'] {
   ];
 }
 
-async function resultOf(store: AgentRuntimeStore, conversationId: string, toolName: string) {
+async function resultOf(
+  store: AgentRuntimeStore,
+  conversationId: string,
+  toolName: string,
+) {
   const part = (await store.loadSnapshot(conversationId)).messages
     .flatMap((message) => message.parts)
     .find((entry) => entry.type === 'tool-result' && entry.toolName === toolName);
-  if (part?.type !== 'tool-result') throw new Error(`the branch lost the ${toolName} result`);
+  if (part?.type !== 'tool-result')
+    throw new Error(`the branch lost the ${toolName} result`);
   return part.output;
 }
 
@@ -287,7 +317,9 @@ test('a deferred tool search receipt follows its run into the branch without any
     'containing runId at runId; declare it in applicationKeys',
   );
   await branch(foreign, { ...request('copy'), applicationKeys: [{ key: 'runId' }] });
-  expect(await resultOf(foreign, 'copy', 'find_tools')).toEqual(receiptFor('elsewhere-run'));
+  expect(await resultOf(foreign, 'copy', 'find_tools')).toEqual(
+    receiptFor('elsewhere-run'),
+  );
 
   // Anything that only resembles a receipt is application data too.
   const lookalike = createMemoryAgentRuntimeStore();
@@ -327,7 +359,10 @@ test('what the event search tools were asked and answered crosses as the record 
     seq: 2,
     kind: 'runtime/transition',
     occurredAt: '2026-10-15T00:00:00.000Z',
-    payload: { type: 'accept', input: { run: { id: 'first' }, messageId: 'input-first' } },
+    payload: {
+      type: 'accept',
+      input: { run: { id: 'first' }, messageId: 'input-first' },
+    },
   };
   // What the model read about a payload artifact: its body never leaves the source.
   const receipt = {
@@ -393,7 +428,9 @@ test('what the event search tools were asked and answered crosses as the record 
     call('read', 'session_event', { id: 7 }),
     answer('read', 'session_event', { runId: 'first', title: 'a calendar session' }),
   ]);
-  await expect(branch(other, request('copy'))).rejects.toThrow('containing runId at runId');
+  await expect(branch(other, request('copy'))).rejects.toThrow(
+    'containing runId at runId',
+  );
 });
 
 test('a spill address the model read in an event stays an address in the source', async () => {

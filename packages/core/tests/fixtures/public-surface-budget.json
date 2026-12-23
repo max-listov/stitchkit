@@ -42,7 +42,7 @@
     "stitchkit/xlsx": 8,
     "stitchkit/google": 11,
     "stitchkit/live": 63,
-    "stitchkit/node": 225,
+    "stitchkit/node": 228,
     "stitchkit/oauth": 12,
     "stitchkit/voice": 6,
     "stitchkit/observability": 81,
@@ -52,7 +52,7 @@
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 370,
+    "stitchkit/server": 373,
     "stitchkit/telegram": 120,
     "stitchkit/telegram/grammy": 12,
     "stitchkit/telegram/html": 24,
@@ -83,7 +83,7 @@
     "stitchkit/env": 17,
     "stitchkit/env/file": 7,
     "stitchkit/service-host": 123,
-    "stitchkit/service-host/macos": 166,
+    "stitchkit/service-host/macos": 170,
     "stitchkit/service-host/work": 31,
     "stitchkit/apple": 14,
     "stitchkit/products": 42,
@@ -557,6 +557,8 @@
         "LogFormat",
         "LogOutcome",
         "LoggingConfig",
+        "LoopbackConnection",
+        "LoopbackPeer",
         "MAX_OPAQUE_TOKEN_BYTES",
         "MIN_OPAQUE_TOKEN_BYTES",
         "MIN_SECRET_BYTES",
@@ -708,6 +710,7 @@
         "implement",
         "implementRegistry",
         "isLoopbackAddress",
+        "loopbackPeerOf",
         "notFound",
         "parseCookies",
         "rateLimited",
@@ -1034,7 +1037,11 @@
     },
     {
       "entrypoint": "stitchkit/tools",
-      "names": ["AgentStoreEventEnvelope", "AppendAgentStoreEvent", "ReadAgentStoreEvents"],
+      "names": [
+        "AgentStoreEventEnvelope",
+        "AppendAgentStoreEvent",
+        "ReadAgentStoreEvents"
+      ],
       "reason": "The event-log vocabulary the durability engine speaks; it lives in the neutral durability part (ADR 0197) and a tools-only consumer of createLocalStepDurability names these types."
     },
     {
@@ -1586,7 +1593,11 @@
     },
     {
       "entrypoint": "stitchkit/agent-executor/claude",
-      "names": ["claudeTranscriptHasUuid", "claudeUsagePlanLimits", "findTranscriptInput"],
+      "names": [
+        "claudeTranscriptHasUuid",
+        "claudeUsagePlanLimits",
+        "findTranscriptInput"
+      ],
       "reason": "Direct offline transcript reconciliation and open-bucket usage plan-limit parsing extend stitchkit/agent-executor/claude so callers do not construct dummy drivers."
     },
     {

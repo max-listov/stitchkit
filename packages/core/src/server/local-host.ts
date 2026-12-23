@@ -37,7 +37,10 @@ export interface LocalHostGuardConfig {
 }
 
 /** Why the guard refused a request, without the secret. */
-export type LocalHostRefusal = 'host-not-loopback' | 'origin-not-allowed' | 'secret-mismatch';
+export type LocalHostRefusal =
+  | 'host-not-loopback'
+  | 'origin-not-allowed'
+  | 'secret-mismatch';
 
 /** Loopback HTTP and Socket.IO request guard returned by `createLocalHostGuard`. */
 export interface LocalHostGuard {
@@ -70,7 +73,9 @@ function hostName(request: Request): string | undefined {
 /** Create a loopback host, origin, and constant-time secret guard for local app hosts. */
 export function createLocalHostGuard(config: LocalHostGuardConfig): LocalHostGuard {
   if (config.secret.length < 16)
-    throw new TypeError('createLocalHostGuard requires a secret of at least 16 characters');
+    throw new TypeError(
+      'createLocalHostGuard requires a secret of at least 16 characters',
+    );
   const origins = new Set(config.origins);
 
   const placeAndOrigin = (request: Request): LocalHostRefusal | undefined => {

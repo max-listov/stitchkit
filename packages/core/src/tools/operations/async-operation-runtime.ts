@@ -93,7 +93,11 @@ export function defineAsyncOperation<
   }
 
   for (const definition of Object.values(definitions)) {
-    assertUniqueToolName(definition.name, names.has(definition.name), 'in-process tool name');
+    assertUniqueToolName(
+      definition.name,
+      names.has(definition.name),
+      'in-process tool name',
+    );
     names.add(definition.name);
   }
   return {

@@ -40,7 +40,9 @@ describe('a property named __proto__ survives every schema rebuild', () => {
     expect(out.required).toEqual(['__proto__', 'name']);
     expect(Object.getPrototypeOf(out.properties)).toBe(Object.prototype);
     const member = Object.getOwnPropertyDescriptor(out.properties, '__proto__')?.value;
-    expect(ownKeys(member && typeof member === 'object' ? member : {})).toContain('default');
+    expect(ownKeys(member && typeof member === 'object' ? member : {})).toContain(
+      'default',
+    );
   });
 
   test('Anthropic keeps it in properties, where required points', () => {
@@ -70,7 +72,9 @@ describe('a property named __proto__ survives every schema rebuild', () => {
     );
     const inlined = inlineSchemaReferences(referenced, 2);
     expect(ownKeys(inlined.properties)).toEqual(['__proto__', 'name']);
-    expect(Object.getOwnPropertyDescriptor(inlined.properties, '__proto__')?.value).toEqual({
+    expect(
+      Object.getOwnPropertyDescriptor(inlined.properties, '__proto__')?.value,
+    ).toEqual({
       type: 'string',
     });
   });

@@ -5,7 +5,11 @@
  */
 import type { z } from 'zod';
 import { DEFAULT_MAX_IMAGE_BYTES } from '../image-input';
-import { JSON_RPC_LOCAL_TIMEOUT, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
+import {
+  JSON_RPC_LOCAL_TIMEOUT,
+  JsonRpcError,
+  type JsonRpcValue,
+} from '../json-rpc-peer';
 import type { SessionLiveness, sessionAbort } from '../session-primitives';
 import {
   type AcpConnection,
@@ -61,7 +65,9 @@ function createAcpSessionClose(input: {
       const terminated = liveness.terminated();
       const alreadyTerminated = terminated !== undefined;
       const closeReason =
-        terminated === undefined ? new Error('The ACP session is closing') : terminated.reason;
+        terminated === undefined
+          ? new Error('The ACP session is closing')
+          : terminated.reason;
       if (!alreadyTerminated) liveness.markClosing();
       const turn = state.current;
       state.current = undefined;
@@ -101,7 +107,8 @@ export async function openOrReopenAcpSession(input: {
   readonly models: z.infer<typeof AcpSessionStateSchema>['models'];
   readonly sessionMeta: Readonly<Record<string, JsonRpcValue>> | undefined;
 }> {
-  const { connected, cwd, nativeThreadId, mcpServers, meta, signal, onBeforeFallback } = input;
+  const { connected, cwd, nativeThreadId, mcpServers, meta, signal, onBeforeFallback } =
+    input;
   if (nativeThreadId === undefined) {
     const created = AcpNewSessionResultSchema.parse(
       await connected.peer.request(

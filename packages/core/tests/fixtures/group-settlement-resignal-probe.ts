@@ -22,7 +22,7 @@ const stop = {
 const afterSnapshot = 2 + GROUP_EXIT_QUICK_LOOKS;
 const absent = () => Object.assign(new Error('owned group gone'), { code: 'ESRCH' });
 const table = (rows: string) =>
-  writeFile(ps, `#!/bin/sh\nprintf '%s\\n' '${rows}'\n`, { mode: 0o755 });
+  writeFile(ps, `#!/bin/sh\nprintf '%s\\n' '${rows}'\n`, { mode: 0o700 });
 process.env.PATH = `${root}:${originalPath}`;
 try {
   await table(`${group} S<`);

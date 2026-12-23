@@ -169,7 +169,10 @@ export interface AgentRuntimeStoreDriver<TRANSACTION> {
         compactedMessageIds: readonly string[];
       },
     ): Promise<void>;
-    load(transaction: TRANSACTION, conversationId: string): Promise<readonly AgentMessage[]>;
+    load(
+      transaction: TRANSACTION,
+      conversationId: string,
+    ): Promise<readonly AgentMessage[]>;
     /**
      * Whether any stored message — active or compacted — already carries this
      * identity.
@@ -233,7 +236,10 @@ export interface AgentRuntimeStoreDriver<TRANSACTION> {
     ): Promise<Pick<AgentConversationArchive, 'projections' | 'spills'>>;
     import(transaction: TRANSACTION, archive: AgentConversationArchive): Promise<void>;
   };
-  scanRecoverable(input: { cursor?: string; limit: number }): Promise<AgentRecoverablePage>;
+  scanRecoverable(input: {
+    cursor?: string;
+    limit: number;
+  }): Promise<AgentRecoverablePage>;
 }
 
 /**

@@ -88,7 +88,8 @@ export function safeTelegramLinkHref(raw: string | undefined): string | undefine
   const protocol = `${(scheme?.[1] ?? '').toLowerCase()}:`;
   if (scheme === null || !TELEGRAM_LINK_SCHEMES.has(protocol)) return undefined;
   const rest = value.slice(scheme[0].length);
-  if (protocol !== 'http:' && protocol !== 'https:') return rest === '' ? undefined : value;
+  if (protocol !== 'http:' && protocol !== 'https:')
+    return rest === '' ? undefined : value;
   const authority = /^[/\\]*([^/\\?#]*)/.exec(rest)?.[1] ?? '';
   const host = WEB_HOST.exec(authority.slice(authority.lastIndexOf('@') + 1));
   if (host === null) return undefined;
@@ -136,7 +137,8 @@ export function mayOpenInside(
 /** The visible text of nodes: what Telegram counts against its limits. */
 export function textOf(nodes: readonly TelegramHtmlNode[]): string {
   let text = '';
-  for (const node of nodes) text += node.kind === 'text' ? node.text : textOf(node.children);
+  for (const node of nodes)
+    text += node.kind === 'text' ? node.text : textOf(node.children);
   return text;
 }
 

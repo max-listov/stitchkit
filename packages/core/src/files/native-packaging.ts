@@ -72,7 +72,9 @@ const CompanionOptionsSchema = z
         message: 'Architecture targets must be unique',
       });
     const assetPaths =
-      typeof input.assetPath === 'string' ? [input.assetPath] : Object.values(input.assetPath);
+      typeof input.assetPath === 'string'
+        ? [input.assetPath]
+        : Object.values(input.assetPath);
     const assetMap = input.assetPath;
     if (
       typeof assetMap !== 'string' &&
@@ -89,7 +91,11 @@ const CompanionOptionsSchema = z
       const left = paths[at];
       if (!left) continue;
       for (const right of paths.slice(at + 1)) {
-        if (left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`))
+        if (
+          left === right ||
+          left.startsWith(`${right}/`) ||
+          right.startsWith(`${left}/`)
+        )
           ctx.issues.push({
             code: 'custom',
             input: ctx.value,
@@ -138,9 +144,10 @@ const RefusalSchema = z.discriminatedUnion('state', [
  * Input to `createNativePackaging` for companion delivery: platform, entry path and addon path
  * per architecture; `Multiple` selects one target or a list of them.
  */
-export type NativePackagingOptions<Multiple extends boolean = false> = Multiple extends true
-  ? z.input<typeof MultipleOptionsSchema>
-  : z.input<typeof SingleOptionsSchema>;
+export type NativePackagingOptions<Multiple extends boolean = false> =
+  Multiple extends true
+    ? z.input<typeof MultipleOptionsSchema>
+    : z.input<typeof SingleOptionsSchema>;
 /** Input to `createNativePackaging` for a standalone executable: platform and one architecture. */
 export type NativePackagingEmbeddedOptions = z.input<typeof EmbeddedOptionsSchema>;
 /**
@@ -338,7 +345,9 @@ function packageCompanion(
   const specifiers: Record<string, string> = {};
   for (const architecture of architectures) {
     const template =
-      typeof input.assetPath === 'string' ? input.assetPath : input.assetPath[architecture];
+      typeof input.assetPath === 'string'
+        ? input.assetPath
+        : input.assetPath[architecture];
     if (!template) throw new Error('Declared architecture has no output path');
     const verified = readVerifiedAsset(
       installed.root,
@@ -355,15 +364,20 @@ function packageCompanion(
     );
     if (assets.some((asset) => asset.outputPath === outputPath))
       throw new Error('Addons must have distinct output paths');
-    const specifier = relative(dirname(input.entryPath), outputPath).split('\\').join('/');
+    const specifier = relative(dirname(input.entryPath), outputPath)
+      .split('\\')
+      .join('/');
     specifiers[architecture] = specifier.startsWith('.') ? specifier : `./${specifier}`;
     const asset = { outputPath, size, sha256, bytes };
-    assets.push(typeof input.architecture === 'string' ? asset : { ...asset, architecture });
+    assets.push(
+      typeof input.architecture === 'string' ? asset : { ...asset, architecture },
+    );
   }
   return {
     state: 'ready',
     platform: 'darwin',
-    architecture: typeof input.architecture === 'string' ? architectures[0] : architectures,
+    architecture:
+      typeof input.architecture === 'string' ? architectures[0] : architectures,
     packageVersion: installed.version,
     assets,
     plugin: nativePlugin(installed, specifiers, new Map(), input.entryPath),
@@ -383,7 +397,9 @@ function packageCompanion(
 export function createNativePackaging(
   options: NativePackagingEmbeddedOptions,
 ): NativePackagingEmbeddedResult;
-export function createNativePackaging(options: NativePackagingOptions): NativePackagingResult;
+export function createNativePackaging(
+  options: NativePackagingOptions,
+): NativePackagingResult;
 export function createNativePackaging(
   options: NativePackagingOptions<true>,
 ): NativePackagingResult<true>;

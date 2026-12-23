@@ -90,9 +90,13 @@ describe('release notes', () => {
   });
 
   test('the first release in a changelog has no predecessor to compare against', () => {
-    const changelog = ['## [0.1.0]', '', `${BREAKING}`, '', '- the very first entry.'].join(
-      '\n',
-    );
+    const changelog = [
+      '## [0.1.0]',
+      '',
+      `${BREAKING}`,
+      '',
+      '- the very first entry.',
+    ].join('\n');
     expect(() => assertVersionCalibre(changelog, '0.1.0')).not.toThrow();
   });
 
@@ -127,7 +131,9 @@ test('a release that promotes one migration section but leaves five queued is re
   expect(() =>
     assertMigrationSection('## Released migration: 0.60.0', '0.60.0', notes),
   ).not.toThrow();
-  expect(() => assertMigrationSection(promoted, '0.60.0', notes)).toThrow(/still carries 1/);
+  expect(() => assertMigrationSection(promoted, '0.60.0', notes)).toThrow(
+    /still carries 1/,
+  );
 });
 
 test('a queued heading inside a fenced block is documentation, not a queue entry', () => {
@@ -229,16 +235,22 @@ describe('a migration guide reads newest first', () => {
   // 0.48.0 → 0.47.0` gives them that range shuffled, and the two sections most
   // likely to be misplaced are the two most recently appended — which is what
   // happened.
-  for (const [target, { migration: channel, changelog }] of Object.entries(RELEASE_TARGETS)) {
+  for (const [target, { migration: channel, changelog }] of Object.entries(
+    RELEASE_TARGETS,
+  )) {
     test(`${target}: sections descend by version`, () => {
-      const guide = readFileSync(resolve(import.meta.dir, '..', channel.guidePath), 'utf8');
+      const guide = readFileSync(
+        resolve(import.meta.dir, '..', channel.guidePath),
+        'utf8',
+      );
       const versions = [
         ...guide.matchAll(/^## Released migration: (\d+\.\d+\.\d+)\s*$/gm),
       ].map((match) => match[1] ?? '');
       // A package that never broke anything has no section to order.
-      const broke = readFileSync(resolve(import.meta.dir, '..', changelog), 'utf8').includes(
-        '\n### ⚠️ Breaking changes\n',
-      );
+      const broke = readFileSync(
+        resolve(import.meta.dir, '..', changelog),
+        'utf8',
+      ).includes('\n### ⚠️ Breaking changes\n');
       expect(versions.length > 0).toBe(broke);
       const descending = [...versions].sort((left, right) =>
         comparePreOneVersions(right, left),
@@ -309,9 +321,9 @@ describe('a break never ships as a patch, whatever its section is called', () =>
       '- **Breaking:** the flag moved.',
       '- Breaking change: the flag moved.',
     ]) {
-      expect(() => assertVersionCalibre(asPatch(`### Fixed\n\n${item}`), '0.56.1')).toThrow(
-        /patch bump/,
-      );
+      expect(() =>
+        assertVersionCalibre(asPatch(`### Fixed\n\n${item}`), '0.56.1'),
+      ).toThrow(/patch bump/);
     }
   });
 
@@ -322,9 +334,14 @@ describe('a break never ships as a patch, whatever its section is called', () =>
 
   test('a marker inside a fenced example is documentation, and prose that mentions breaking passes', () => {
     const fence = '```';
-    const example = ['### Fixed', '', fence, BREAKING, '**Who must act:** nobody', fence].join(
-      '\n',
-    );
+    const example = [
+      '### Fixed',
+      '',
+      fence,
+      BREAKING,
+      '**Who must act:** nobody',
+      fence,
+    ].join('\n');
     expect(() => assertVersionCalibre(asPatch(example), '0.56.1')).not.toThrow();
     const prose =
       '### Fixed\n\n- A retry loop no longer retries after breaking out of the stream.';
@@ -339,9 +356,9 @@ describe('a break never ships as a patch, whatever its section is called', () =>
   });
 
   test('unclosed fences fail loud and fenced breaking examples do not mask real breaking sections or trigger migrations', () => {
-    expect(() => breakingMarkers('### ⚠️ Breaking changes\n\n```ts\nconst x = 1;\n')).toThrow(
-      /unclosed-code-fence/,
-    );
+    expect(() =>
+      breakingMarkers('### ⚠️ Breaking changes\n\n```ts\nconst x = 1;\n'),
+    ).toThrow(/unclosed-code-fence/);
     expect(() =>
       assertBreakingAudience('### ⚠️ Breaking changes\n\n```ts\nconst x = 1;\n', '0.90.0'),
     ).toThrow(/unclosed-code-fence/);
@@ -361,6 +378,8 @@ describe('a break never ships as a patch, whatever its section is called', () =>
       /no "\*\*Who must act:\*\*" line/,
     );
     const fencedOnly = ['### Fixed', '', '```md', BREAKING, '```'].join('\n');
-    expect(() => assertMigrationSection('# Upgrading\n', '0.138.1', fencedOnly)).not.toThrow();
+    expect(() =>
+      assertMigrationSection('# Upgrading\n', '0.138.1', fencedOnly),
+    ).not.toThrow();
   });
 });

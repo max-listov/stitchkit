@@ -10,10 +10,11 @@ export function issuedRunContext(
   conversationId: string,
   signal: AbortSignal = new AbortController().signal,
 ): AgentRuntimeRunContext<unknown> {
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
   return issueRunContext({
     context: undefined,
     // Test-only: a factory reads nothing of the run but its conversation.
-    run: { conversationId, id: `run-of-${conversationId}` } as never,
+    run: { conversationId, id: `run-of-${conversationId}` },
     signal,
     toolFenceLifecycle: { beforeHandle: () => undefined },
   });

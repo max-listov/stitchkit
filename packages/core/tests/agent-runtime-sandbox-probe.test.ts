@@ -62,7 +62,9 @@ describe('probeAgentProcessSandbox on a failing adapter', () => {
     ['a grade with a missing field', '{"grade":"full"}'],
     ['an unknown grade', JSON.stringify({ grade: 'maybe', reason: SECRET_PATH })],
   ])('returning %s resolves to unavailable with its own reason', async (_label, text) => {
-    const { grade, warning } = await probeWithWarning(sandboxWith(() => JSON.parse(text)));
+    const { grade, warning } = await probeWithWarning(
+      sandboxWith(() => JSON.parse(text)),
+    );
     expect(grade).toEqual({
       grade: 'unavailable',
       reason: 'sandbox probe returned no valid grade',

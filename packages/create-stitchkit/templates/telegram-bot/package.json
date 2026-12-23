@@ -10,7 +10,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun dist/index.js",
     "check": "bun x tsc --noEmit",
-    "lint": "bun x biome check --error-on-warnings .",
+    "lint": "devkit quality check",
     "lint:fix": "bun x biome check --write .",
     "test": "bun test",
     "build": "bun build src/index.ts --outdir dist --target bun --packages external"
@@ -25,6 +25,7 @@
     "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
+    "stitchdevkit": "0.329.0",
     "typescript": "^7.0.2"
   },
   "engines": {

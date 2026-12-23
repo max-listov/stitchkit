@@ -30,14 +30,21 @@ export async function interruptAgentRun<CONTEXT, TOOLS extends AgentToolSet>(
     const interruptedRun = findRun(requested.snapshot.runs, input.runId);
     await state.publish({
       type: 'run-state',
-      eventId: agentDurableEventId('run-state', interruptedRun.id, requested.snapshot.version),
+      eventId: agentDurableEventId(
+        'run-state',
+        interruptedRun.id,
+        requested.snapshot.version,
+      ),
       conversationId: interruptedRun.conversationId,
       runId: interruptedRun.id,
       snapshotVersion: requested.snapshot.version,
       state: interruptedRun.state,
       emittedAt: state.now().toISOString(),
     });
-    state.coordinator.stop(input.conversationKey ?? input.conversationId, 'user-interrupt');
+    state.coordinator.stop(
+      input.conversationKey ?? input.conversationId,
+      'user-interrupt',
+    );
   }
   return requested;
 }
@@ -61,7 +68,11 @@ export async function abandonAgentRun<CONTEXT, TOOLS extends AgentToolSet>(
       const abandonedRun = findRun(abandoned.snapshot.runs, input.runId);
       await state.publish({
         type: 'run-state',
-        eventId: agentDurableEventId('run-state', abandonedRun.id, abandoned.snapshot.version),
+        eventId: agentDurableEventId(
+          'run-state',
+          abandonedRun.id,
+          abandoned.snapshot.version,
+        ),
         conversationId: abandonedRun.conversationId,
         runId: abandonedRun.id,
         snapshotVersion: abandoned.snapshot.version,

@@ -163,7 +163,10 @@ export async function launchWorkWith(
         `${placed.unit.name} is already loaded: the id is still in use on this machine`,
       );
   }
-  const started = Promise.withResolvers<{ pid: number; instance: ProcessInstance | null }>();
+  const started = Promise.withResolvers<{
+    pid: number;
+    instance: ProcessInstance | null;
+  }>();
   const command = startNativeCommand({
     ...rest,
     executable: placed.executable,
@@ -190,7 +193,8 @@ export async function launchWorkWith(
   const first = await Promise.race([started.promise, outcome.then(() => null)]);
   if (first === null) return refuse('The command ended before its root was observed');
   const { pid, instance } = first;
-  if (instance === null) return refuse('The root ended before its process instance was read');
+  if (instance === null)
+    return refuse('The root ended before its process instance was read');
   const boundary: WorkBoundary =
     placed.unit === null
       ? { kind: 'process-root', root: { pid, instance } }

@@ -56,7 +56,8 @@ describe('packReleaseTrain', () => {
         if (path.endsWith('packages/tui/package.json')) return { version: '0.2.0' };
         if (path.endsWith('packages/create-stitchkit/package.json'))
           return { version: '0.5.0' };
-        if (path.endsWith('packages/core/native-assets.json')) return VALID_NATIVE_MANIFEST;
+        if (path.endsWith('packages/core/native-assets.json'))
+          return VALID_NATIVE_MANIFEST;
         throw new Error(`Unexpected readJson: ${path}`);
       },
       run: async (command, cwd) => {
@@ -86,7 +87,9 @@ describe('packReleaseTrain', () => {
 
     expect(events[0]).toBe(`reset:${destination}`);
     expect(events[1]).toBe(`packages/core:bun pm pack --destination ${destination}`);
-    expect(events.some((event) => event.includes('bun --filter stitchkit build'))).toBe(false);
+    expect(events.some((event) => event.includes('bun --filter stitchkit build'))).toBe(
+      false,
+    );
     expect(events).toContain('.:bun --filter stitchkit-tui build');
     expect(events).toContain(`packages/tui:bun pm pack --destination ${destination}`);
     expect(events).toContain('.:bun --filter create-stitchkit build');

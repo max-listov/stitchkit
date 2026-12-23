@@ -10,7 +10,10 @@ import { probeLiveness, probeLivenessSync } from './process-identity';
 import { type ProcessInstance, ProcessInstanceSchema } from './process-instance-schema';
 
 /** Return `true` when two observed process instances represent the exact same OS process. */
-export function sameProcessInstance(left: ProcessInstance, right: ProcessInstance): boolean {
+export function sameProcessInstance(
+  left: ProcessInstance,
+  right: ProcessInstance,
+): boolean {
   return (
     left.platform === right.platform &&
     left.bootId === right.bootId &&
@@ -291,7 +294,8 @@ export function probeProcessOwnerSyncWith(
     observe: (target) => observeProcessInstanceAtSync(target, '/proc'),
   },
 ): ProcessOwnerEvidence {
-  if (recorded === undefined) return { liveness: probes.liveness(pid), identity: 'legacy' };
+  if (recorded === undefined)
+    return { liveness: probes.liveness(pid), identity: 'legacy' };
   if (recorded === null) return unrecordedLifetime();
   const self = judgeAgainstSelf(recorded, probes.observe(process.pid));
   if (!('current' in self)) return self;

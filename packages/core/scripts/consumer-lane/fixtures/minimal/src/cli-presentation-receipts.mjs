@@ -89,7 +89,9 @@ for (const command of ['receipt_create', 'runtime_create']) {
     assert.equal(mutations, before + 1);
     assertPreserved(result, command, json);
     assert.ok(
-      JSON.parse(result.err).details.cause.details.message.includes('pendingPaths, pages'),
+      JSON.parse(result.err).details.cause.details.message.includes(
+        'pendingPaths, pages',
+      ),
     );
   }
 }

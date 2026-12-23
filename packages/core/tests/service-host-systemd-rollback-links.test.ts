@@ -55,7 +55,11 @@ function offlineHost(root: string, unitPath: string): SystemdHostAdapter {
     ...createDefaultSystemdHostAdapter(),
     async runCommand(_executable, args) {
       if (args.includes('--property=UnitPath'))
-        return { exitCode: 0, stdout: `${join(root, 'etc/systemd/system')}\n`, stderr: '' };
+        return {
+          exitCode: 0,
+          stdout: `${join(root, 'etc/systemd/system')}\n`,
+          stderr: '',
+        };
       const verb = args.find((arg) => !arg.startsWith('-'));
       if (verb !== undefined && links.has(verb)) return runSystemctl(root, args);
       if (verb === 'show') {
@@ -66,7 +70,8 @@ function offlineHost(root: string, unitPath: string): SystemdHostAdapter {
           stderr: '',
         };
       }
-      if (verb === 'restart') return { exitCode: 1, stdout: '', stderr: 'candidate failed' };
+      if (verb === 'restart')
+        return { exitCode: 1, stdout: '', stderr: 'candidate failed' };
       return { exitCode: 0, stdout: '', stderr: '' };
     },
     now: () => 0,

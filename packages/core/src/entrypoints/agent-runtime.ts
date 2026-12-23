@@ -31,7 +31,10 @@ export {
   type AgentToolModelContentPart,
   AgentToolModelOutputSchema,
 } from '../agent-parts/model';
-export type { AgentToolDefinition, AgentToolDescriptor } from '../agent-runtime/agent-tool';
+export type {
+  AgentToolDefinition,
+  AgentToolDescriptor,
+} from '../agent-runtime/agent-tool';
 export { AgentContextOverflowError } from '../agent-runtime/context-refusal';
 export {
   AgentAdmissionEventSchema,

@@ -31,7 +31,12 @@ export type StoreOperation =
   | { type: 'checkpoint'; input: CheckpointRunAssistant }
   | { type: 'operation'; input: RecordRunOperation }
   | { type: 'interrupt'; input: RequestRunInterrupt }
-  | { type: 'recover'; input: RecoverAgentRun; assistant?: AgentMessage; usage?: AgentUsage }
+  | {
+      type: 'recover';
+      input: RecoverAgentRun;
+      assistant?: AgentMessage;
+      usage?: AgentUsage;
+    }
   | { type: 'terminal'; input: CommitRunTerminal }
   | { type: 'compact'; input: ReplaceCompactedRange }
   | { type: 'seed'; input: SeedConversationInput };
@@ -97,6 +102,8 @@ export function applied(
     ...(effects?.runRecords?.length && { runRecords: effects.runRecords }),
     ...(effects?.admissionReceipt && { admissionReceipt: effects.admissionReceipt }),
     ...(effects?.seedReceipt && { seedReceipt: effects.seedReceipt }),
-    ...(effects?.historyMutations?.length && { historyMutations: effects.historyMutations }),
+    ...(effects?.historyMutations?.length && {
+      historyMutations: effects.historyMutations,
+    }),
   };
 }

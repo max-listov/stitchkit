@@ -7,7 +7,12 @@
  * old bytes or the new ones. Linux reaches entries through a descriptor path,
  * Darwin through the native binding; the sequence is one.
  */
-import { constants, fchmod, open as openDescriptor, write as writeDescriptor } from 'node:fs';
+import {
+  constants,
+  fchmod,
+  open as openDescriptor,
+  write as writeDescriptor,
+} from 'node:fs';
 import { rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 

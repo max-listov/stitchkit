@@ -60,7 +60,11 @@ describe('openRouterRerank: string and multimodal documents', () => {
     });
     expect(seen[0]?.body).toEqual(expect.objectContaining({ query: 'cat', documents }));
     expect(result.results).toEqual([
-      { index: 1, relevanceScore: 0.91, document: { image: 'https://img.example/cat.png' } },
+      {
+        index: 1,
+        relevanceScore: 0.91,
+        document: { image: 'https://img.example/cat.png' },
+      },
       { index: 0, relevanceScore: 0.42, document: { text: 'a dog' } },
     ]);
   });
@@ -84,12 +88,24 @@ describe('openRouterRerank: string and multimodal documents', () => {
 
 describe('openRouterDownloadVideo: index', () => {
   const video = () =>
-    new Response(new Uint8Array([0, 0, 0, 24]), { headers: { 'content-type': 'video/mp4' } });
+    new Response(new Uint8Array([0, 0, 0, 24]), {
+      headers: { 'content-type': 'video/mp4' },
+    });
 
   test('sends index as a query parameter, and none when omitted', async () => {
     const { seen, fetch } = recording(video);
-    await openRouterDownloadVideo({ apiKey: 'sk-or-test', fetch, jobId: 'job-1', index: 2 });
-    await openRouterDownloadVideo({ apiKey: 'sk-or-test', fetch, jobId: 'job-1', index: 0 });
+    await openRouterDownloadVideo({
+      apiKey: 'sk-or-test',
+      fetch,
+      jobId: 'job-1',
+      index: 2,
+    });
+    await openRouterDownloadVideo({
+      apiKey: 'sk-or-test',
+      fetch,
+      jobId: 'job-1',
+      index: 0,
+    });
     await openRouterDownloadVideo({ apiKey: 'sk-or-test', fetch, jobId: 'job-1' });
     expect(seen.map((call) => call.url.href)).toEqual([
       'https://openrouter.ai/api/v1/videos/job-1/content?index=2',
@@ -120,7 +136,11 @@ describe('openRouterSystemOne: state', () => {
 
   test('sends a string, a JSON object or a JSON array as given', async () => {
     const { seen, fetch } = recording(answer);
-    const states = ['ticket: printer on fire', { ticket: 'open' }, [{ turn: 1 }, 'follow-up']];
+    const states = [
+      'ticket: printer on fire',
+      { ticket: 'open' },
+      [{ turn: 1 }, 'follow-up'],
+    ];
     for (const state of states) {
       await openRouterSystemOne({
         apiKey: 'sk-or-test',

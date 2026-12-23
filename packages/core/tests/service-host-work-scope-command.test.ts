@@ -78,7 +78,10 @@ describe('service-host/work scope command', () => {
       'sh',
       '$HOME',
     ]);
-    expect(command.unit).toEqual({ manager: 'system', name: 'agent-host-session-7.scope' });
+    expect(command.unit).toEqual({
+      manager: 'system',
+      name: 'agent-host-session-7.scope',
+    });
     expect(command.work).toEqual({ launcher: 'agent-host', id: 'session-7' });
     expect(command.env.PATH).toBe('/usr/bin:/bin');
     expect(readWorkOrigin(command.env)).toEqual({
@@ -118,7 +121,10 @@ describe('service-host/work scope command', () => {
     rootless.state.files.set('/proc/self/cgroup', '0::/\n');
     expect(
       await reasonOf(
-        placed({ kind: 'transient-scope', manager: 'system', slice: 'caller' }, rootless.host),
+        placed(
+          { kind: 'transient-scope', manager: 'system', slice: 'caller' },
+          rootless.host,
+        ),
       ),
     ).toBe('slice-unresolvable');
     await expect(
@@ -136,7 +142,11 @@ describe('service-host/work scope command', () => {
   test.each(LIMITS)(
     'scope limit %s becomes its own unit property',
     async (_name, limits, property) => {
-      const base = { kind: 'transient-scope', manager: 'system', slice: 'caller' } as const;
+      const base = {
+        kind: 'transient-scope',
+        manager: 'system',
+        slice: 'caller',
+      } as const;
       const without = await placed(base);
       const withLimit = await placed({ ...base, limits });
       expect(without.args.some((arg) => arg.startsWith('--property='))).toBe(false);
@@ -155,10 +165,11 @@ describe('service-host/work scope command', () => {
     await expect(
       workCommandWith(scopeHost().host, {
         owner,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         placement: { ...base, limits: { ioWeight: 5 } },
         executable: '/bin/true',
         env: {},
-      } as never),
+      }),
     ).rejects.toThrow();
   });
 
@@ -196,22 +207,35 @@ describe('service-host/work scope command', () => {
     for (const host of [foreign.host, scopeHost({ uid: 1000 }).host])
       expect(
         await reasonOf(
-          placed({ kind: 'transient-scope', manager: 'user', slice: 'build.slice' }, host),
+          placed(
+            { kind: 'transient-scope', manager: 'user', slice: 'build.slice' },
+            host,
+          ),
         ),
       ).toBe('user-manager-unreachable');
   });
 
   test('a systemd older than 254, an absent one and another platform are refused by name', async () => {
-    const placement = { kind: 'transient-scope', manager: 'system', slice: 'caller' } as const;
+    const placement = {
+      kind: 'transient-scope',
+      manager: 'system',
+      slice: 'caller',
+    } as const;
     const old = scopeHost();
-    old.state.answer = () => ({ exitCode: 0, stdout: 'systemd 253 (253.5-1)\n', stderr: '' });
+    old.state.answer = () => ({
+      exitCode: 0,
+      stdout: 'systemd 253 (253.5-1)\n',
+      stderr: '',
+    });
     expect(await reasonOf(placed(placement, old.host))).toBe('systemd-too-old');
     expect(old.state.commands).toEqual([
       { executable: '/usr/bin/systemd-run', args: ['--version'], env: {} },
     ]);
     const edge = scopeHost();
     edge.state.answer = () => ({ exitCode: 0, stdout: 'systemd 254\n', stderr: '' });
-    expect((await placed(placement, edge.host)).args).toContain('--expand-environment=no');
+    expect((await placed(placement, edge.host)).args).toContain(
+      '--expand-environment=no',
+    );
 
     const absent = scopeHost();
     absent.state.answer = () => {
@@ -221,9 +245,9 @@ describe('service-host/work scope command', () => {
     const silent = scopeHost();
     silent.state.answer = () => ({ exitCode: 0, stdout: 'unexpected', stderr: '' });
     expect(await reasonOf(placed(placement, silent.host))).toBe('systemd-unavailable');
-    expect(await reasonOf(placed(placement, scopeHost({ platform: 'darwin' }).host))).toBe(
-      'platform-unsupported',
-    );
+    expect(
+      await reasonOf(placed(placement, scopeHost({ platform: 'darwin' }).host)),
+    ).toBe('platform-unsupported');
     expect(parseSystemdVersion('systemd 259 (259.9-0ubuntu0.1)\n+PAM')).toBe(259);
     expect(parseSystemdVersion('systemd-run 259')).toBeNull();
   });
@@ -250,14 +274,22 @@ describe('service-host/work scope command', () => {
         'system',
         'unit-exists',
       ],
-      ['Failed to start transient scope unit: Invalid argument', 'system', 'scope-refused'],
+      [
+        'Failed to start transient scope unit: Invalid argument',
+        'system',
+        'scope-refused',
+      ],
     ];
     for (const [stderr, manager, reason] of printed)
       expect(classifyManagerFailure(stderr, manager)).toBe(reason);
   });
 
   test('a probe names an unreachable manager and a live unit refuses the launch before any spawn', async () => {
-    const placement = { kind: 'transient-scope', manager: 'system', slice: 'caller' } as const;
+    const placement = {
+      kind: 'transient-scope',
+      manager: 'system',
+      slice: 'caller',
+    } as const;
     expect(await probeWorkBoundaryWith(scopeHost().host, placement)).toEqual({
       state: 'available',
     });
@@ -269,7 +301,8 @@ describe('service-host/work scope command', () => {
         : {
             exitCode: 1,
             stdout: '',
-            stderr: 'Failed to connect to system scope bus via local transport: Host is down',
+            stderr:
+              'Failed to connect to system scope bus via local transport: Host is down',
           };
     const unreachable = await probeWorkBoundaryWith(down.host, placement);
     expect(unreachable.state).toBe('unavailable');
@@ -390,7 +423,9 @@ describe('service-host/work scope command', () => {
       manager: 'user',
       slice: 'build.slice',
     });
-    const userQuery = fake.state.commands.find((c) => c.executable === '/usr/bin/systemctl');
+    const userQuery = fake.state.commands.find(
+      (c) => c.executable === '/usr/bin/systemctl',
+    );
     expect(userQuery?.args[0]).toBe('--user');
     expect(userQuery?.env).toEqual({ XDG_RUNTIME_DIR: '/run/user/1000' });
 

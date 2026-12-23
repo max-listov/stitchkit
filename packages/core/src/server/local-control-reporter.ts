@@ -67,7 +67,10 @@ export function extractReportedClient(
   request: Request,
   options: ReportedClientOptions = {},
 ): ReportedClient {
-  assertPositiveSafeInteger('extractReportedClient maxFieldLength', options.maxFieldLength);
+  assertPositiveSafeInteger(
+    'extractReportedClient maxFieldLength',
+    options.maxFieldLength,
+  );
   const maxLength = options.maxFieldLength ?? DEFAULT_MAX_FIELD_LENGTH;
   const prefix = (options.headerPrefix ?? DEFAULT_HEADER_PREFIX).toLowerCase();
 

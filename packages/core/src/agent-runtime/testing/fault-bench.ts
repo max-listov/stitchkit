@@ -29,7 +29,8 @@ type ParsedAgentFaultStep = z.output<typeof AgentFaultStepSchema>;
 export function defineAgentFaultPlan(
   steps: readonly AgentFaultStep[],
 ): readonly ParsedAgentFaultStep[] {
-  if (steps.length === 0) throw new TypeError('Fault plan must contain at least one step');
+  if (steps.length === 0)
+    throw new TypeError('Fault plan must contain at least one step');
   return steps.map((step) => AgentFaultStepSchema.parse(step));
 }
 
@@ -37,11 +38,17 @@ function completionChunk(text: string, finishReason: string | null): string {
   return `data: ${JSON.stringify({
     id: 'fault-bench',
     object: 'chat.completion.chunk',
-    choices: [{ index: 0, delta: text ? { content: text } : {}, finish_reason: finishReason }],
+    choices: [
+      { index: 0, delta: text ? { content: text } : {}, finish_reason: finishReason },
+    ],
   })}\n\n`;
 }
 
-function completeSse(response: ServerResponse, text: string, includeUsage: boolean): void {
+function completeSse(
+  response: ServerResponse,
+  text: string,
+  includeUsage: boolean,
+): void {
   response.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',

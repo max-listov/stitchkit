@@ -6,7 +6,10 @@ import { clearStaleStore } from './starter-store';
 
 const repositoryRoot = resolve(import.meta.dir, '..');
 const templateRoot = resolve(repositoryRoot, 'packages/create-stitchkit/template');
-const agentTemplateRoot = resolve(repositoryRoot, 'packages/create-stitchkit/templates/agent');
+const agentTemplateRoot = resolve(
+  repositoryRoot,
+  'packages/create-stitchkit/templates/agent',
+);
 const telegramBotTemplateRoot = resolve(
   repositoryRoot,
   'packages/create-stitchkit/templates/telegram-bot',

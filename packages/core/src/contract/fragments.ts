@@ -102,7 +102,9 @@ export function composeEndpoints(
     }
     for (const key of Object.keys(fragment)) {
       if (isUnsafeKey(key) || key === 'constructor' || key === 'prototype') {
-        throw new TypeError(`[stitchkit] composeEndpoints: forbidden endpoint name "${key}"`);
+        throw new TypeError(
+          `[stitchkit] composeEndpoints: forbidden endpoint name "${key}"`,
+        );
       }
       if (seen.has(key)) {
         throw new Error(`[stitchkit] composeEndpoints: duplicate endpoint name "${key}"`);

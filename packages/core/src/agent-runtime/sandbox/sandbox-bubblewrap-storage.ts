@@ -43,7 +43,10 @@ export function sandboxStorage(root: string, name: string) {
       for (const [path, bytes] of files) {
         const resolved = sandboxPath(path);
         if (resolved === '/workspace')
-          throw new SandboxError('SANDBOX_PATH', 'Template file cannot be the workspace root');
+          throw new SandboxError(
+            'SANDBOX_PATH',
+            'Template file cannot be the workspace root',
+          );
         const target = join(temporary, 'data', resolved.slice(11));
         await mkdir(dirname(target), { recursive: true, mode: 0o700 });
         await writeFile(target, bytes, { flag: 'wx', mode: 0o600 });
@@ -95,7 +98,10 @@ export function sandboxStorage(root: string, name: string) {
       .object({ backend: z.string(), templateKey: z.string() })
       .parse(JSON.parse(await readFile(join(templateDirectory, 'ready'), 'utf8')));
     if (record.backend !== name || record.templateKey !== template)
-      throw new SandboxError('SANDBOX_STATE_MISMATCH', 'Template belongs to another backend');
+      throw new SandboxError(
+        'SANDBOX_STATE_MISMATCH',
+        'Template belongs to another backend',
+      );
     const state = saved
       ? SandboxStateSchema.parse(saved)
       : { backend: name, sessionId: digest(randomUUID()), templateKey: template };

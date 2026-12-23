@@ -13,7 +13,13 @@ import { errnoOf } from '../internal/errno';
 import { bundlerViewOf } from './define';
 import { parseAssignments } from './file-grammar';
 import { EnvError } from './issues';
-import type { EnvDefinition, EnvLoadFile, EnvLoadOptions, EnvShape, EnvValues } from './types';
+import type {
+  EnvDefinition,
+  EnvLoadFile,
+  EnvLoadOptions,
+  EnvShape,
+  EnvValues,
+} from './types';
 
 /** The largest environment file read: an environment of names and short values, never a data file. */
 export const ENV_FILE_MAX_BYTES = 256 * 1024;
@@ -101,7 +107,10 @@ export function readEnvFile(
   });
 }
 
-function readAssignments(file: string, required: boolean): Readonly<Record<string, string>> {
+function readAssignments(
+  file: string,
+  required: boolean,
+): Readonly<Record<string, string>> {
   const bytes = readBytes(file, required);
   if (bytes === undefined) return Object.freeze({});
   let text: string;
@@ -193,7 +202,8 @@ function withComputed(
   options: EnvBundlerOptions,
 ): Pick<EnvLoadOptions, 'file' | 'environment'> {
   const computed = options.values;
-  if (computed === undefined) return { file: options.file, environment: options.environment };
+  if (computed === undefined)
+    return { file: options.file, environment: options.environment };
   const names = new Set(Object.keys(computed));
   const file = options.file && {
     precedence: options.file.precedence,

@@ -90,7 +90,8 @@ function readField(
     case 'number':
     case 'integer': {
       // Decimal notation only: `Number` would also read `0x10`, `0b1` and `Infinity`.
-      if (!/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(text)) return { error: messages.number };
+      if (!/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(text))
+        return { error: messages.number };
       const value = Number(text);
       if (!Number.isFinite(value)) return { error: messages.number };
       if (field.kind === 'integer' && !Number.isInteger(value))
@@ -140,8 +141,11 @@ export function createTerminalForm(
 
 function fieldNamed(state: TerminalFormState, name?: string): TerminalFormField {
   const field =
-    name === undefined ? state.fields[state.focus] : state.fields.find((f) => f.name === name);
-  if (!field) throw new Error(`Unknown terminal form field: ${name ?? `#${state.focus}`}`);
+    name === undefined
+      ? state.fields[state.focus]
+      : state.fields.find((f) => f.name === name);
+  if (!field)
+    throw new Error(`Unknown terminal form field: ${name ?? `#${state.focus}`}`);
   return field;
 }
 
@@ -238,7 +242,9 @@ export function reduceTerminalForm(
           accepted: { serial, values: result.values },
         };
       }
-      const first = state.fields.findIndex(({ name }) => result.errors[name] !== undefined);
+      const first = state.fields.findIndex(
+        ({ name }) => result.errors[name] !== undefined,
+      );
       return {
         ...state,
         errors: result.errors,
@@ -274,7 +280,9 @@ const JsonSchemaObjectSchema = z
  * a secret, numbers and integers stay numeric, and anything structured — arrays,
  * objects, unions — is typed as JSON.
  */
-export function terminalFormFieldsFromJsonSchema(schema: unknown): TerminalFormFieldInput[] {
+export function terminalFormFieldsFromJsonSchema(
+  schema: unknown,
+): TerminalFormFieldInput[] {
   const object = JsonSchemaObjectSchema.parse(schema);
   return Object.entries(object.properties).map(([name, raw]) => {
     // `true` is a valid JSON Schema that accepts anything; `false` accepts nothing.
@@ -289,7 +297,9 @@ export function terminalFormFieldsFromJsonSchema(schema: unknown): TerminalFormF
     const listed = property.enum?.filter((value) => value !== null);
     const scalars = listed?.filter(
       (value): value is string | number | boolean =>
-        typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean',
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean',
     );
     const choices =
       scalars !== undefined && scalars.length > 0 && scalars.length === listed?.length

@@ -45,7 +45,11 @@ export async function bindSharedSocket() {
   bound.on('changed', (value) => received.push(value));
   handlers.get('changed')({ version: 2 });
   handlers.get('changed')({ version: 'two' });
-  const acknowledgement = await bound.request('watch', { topic: 'tasks' }, { timeoutMs: 500 });
+  const acknowledgement = await bound.request(
+    'watch',
+    { topic: 'tasks' },
+    { timeoutMs: 500 },
+  );
   let outboundRefused = false;
   try {
     bound.emit('watch', { topic: 3 });

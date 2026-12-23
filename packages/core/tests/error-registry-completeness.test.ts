@@ -122,7 +122,9 @@ test('the guide enumerates exactly the registered codes', async () => {
   if (enumeration === undefined) {
     throw new Error('the guide no longer carries the enumeration this test holds');
   }
-  const listed = [...enumeration.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map((match) => match[1]);
+  const listed = [...enumeration.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map(
+    (match) => match[1],
+  );
   expect(listed.length).toBeGreaterThan(10);
   expect([...new Set(listed)].sort()).toEqual(Object.keys(STITCH_ERROR_STATUS).sort());
 });

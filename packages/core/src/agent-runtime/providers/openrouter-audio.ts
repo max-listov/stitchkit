@@ -85,14 +85,20 @@ export type OpenRouterAudioTranscriptionResponse = z.infer<
 >;
 
 const AudioSourceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('base64'), data: z.string(), format: z.string() }).readonly(),
+  z
+    .object({ kind: z.literal('base64'), data: z.string(), format: z.string() })
+    .readonly(),
   z
     .object({ kind: z.literal('url'), url: z.string(), format: z.string().optional() })
     .readonly(),
   z
     .object({
       kind: z.literal('file'),
-      data: z.union([z.instanceof(Blob), z.instanceof(Uint8Array), z.instanceof(ArrayBuffer)]),
+      data: z.union([
+        z.instanceof(Blob),
+        z.instanceof(Uint8Array),
+        z.instanceof(ArrayBuffer),
+      ]),
       filename: z.string().optional(),
       mimeType: z.string().optional(),
     })
@@ -135,7 +141,9 @@ const TranscriptionRequestSchema = z.object({
 type TranscriptionRequest = z.output<typeof TranscriptionRequestSchema>;
 
 /** Input options for {@link openRouterAudioTranscription} (`POST /audio/transcriptions`): the request fields plus the shared transport. */
-export type OpenRouterAudioTranscriptionInput = z.input<typeof TranscriptionRequestSchema> &
+export type OpenRouterAudioTranscriptionInput = z.input<
+  typeof TranscriptionRequestSchema
+> &
   OpenRouterTransportOptions & {
     /** Maximum JSON response size in bytes (default 16 MiB). */
     readonly maxResponseBytes?: number;
@@ -205,7 +213,8 @@ function hasUnsafeFilenameChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
     const ch = value[i];
-    if (code < 0x20 || code === 0x7f || ch === '"' || ch === '\\' || ch === '/') return true;
+    if (code < 0x20 || code === 0x7f || ch === '"' || ch === '\\' || ch === '/')
+      return true;
   }
   return false;
 }
@@ -262,7 +271,9 @@ function buildTranscriptionBody(
   if (input.audio.kind === 'file') {
     const form = new FormData();
     const defaultName =
-      typeof File === 'function' && input.audio.data instanceof File && input.audio.data.name
+      typeof File === 'function' &&
+      input.audio.data instanceof File &&
+      input.audio.data.name
         ? input.audio.data.name
         : 'audio';
     const filename = validateFilename(input.audio.filename ?? defaultName);
@@ -270,7 +281,8 @@ function buildTranscriptionBody(
     form.append('model', model);
     if (input.language !== undefined) form.append('language', input.language);
     if (input.prompt !== undefined) form.append('prompt', input.prompt);
-    if (input.temperature !== undefined) form.append('temperature', String(input.temperature));
+    if (input.temperature !== undefined)
+      form.append('temperature', String(input.temperature));
     if (input.responseFormat !== undefined)
       form.append('response_format', input.responseFormat);
     if (input.timestampGranularities !== undefined) {
@@ -358,14 +370,19 @@ export async function openRouterAudioTranscription(
     request.model,
   );
   if (request.audio.kind === 'base64') {
-    if (request.audio.data.trim().length === 0 || request.audio.format.trim().length === 0) {
+    if (
+      request.audio.data.trim().length === 0 ||
+      request.audio.format.trim().length === 0
+    ) {
       throw new TypeError(
         'openRouterAudioTranscription: base64 audio requires non-empty data and format',
       );
     }
   }
   if (request.audio.kind === 'url' && request.audio.format?.trim().length === 0) {
-    throw new TypeError('openRouterAudioTranscription: url audio format must be non-empty');
+    throw new TypeError(
+      'openRouterAudioTranscription: url audio format must be non-empty',
+    );
   }
   if (
     request.temperature !== undefined &&
@@ -373,14 +390,20 @@ export async function openRouterAudioTranscription(
       request.temperature < 0 ||
       request.temperature > 1)
   ) {
-    throw new RangeError('openRouterAudioTranscription: temperature must be between 0 and 1');
+    throw new RangeError(
+      'openRouterAudioTranscription: temperature must be between 0 and 1',
+    );
   }
   if (request.diarize === true && request.responseFormat !== 'verbose_json') {
     throw new TypeError(
       'openRouterAudioTranscription: diarize requires responseFormat: "verbose_json"',
     );
   }
-  assertNoExtraBodyClash('openRouterAudioTranscription', request.extraBody, STT_OWNED_KEYS);
+  assertNoExtraBodyClash(
+    'openRouterAudioTranscription',
+    request.extraBody,
+    STT_OWNED_KEYS,
+  );
   const provider =
     request.provider !== undefined
       ? serializeOpenRouterProviderRouting(request.provider)

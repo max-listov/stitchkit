@@ -83,7 +83,10 @@ export type CliPublicationPhase = z.infer<typeof phaseSchema>;
  * Input to `publishCli`: identity, storage root, base URL and targets, plus `build` (bytes per
  * target) and `admit` (checked before every phase).
  */
-export type CliPublicationOptions = Omit<z.input<typeof dataSchema>, 'limits' | 'targets'> & {
+export type CliPublicationOptions = Omit<
+  z.input<typeof dataSchema>,
+  'limits' | 'targets'
+> & {
   targets: readonly CliBuildTarget[];
   limits?: z.input<typeof limitsSchema>;
   /** App-owned admission must validate the same source snapshot on every phase. */
@@ -120,7 +123,9 @@ function snapshotSigning(
 ): PublicationSigningSnapshot | undefined {
   if (signing === undefined) return undefined;
   if (typeof signing !== 'object' || signing === null) {
-    throw new TypeError('CLI publication signing must be an object with keyId and privateKey');
+    throw new TypeError(
+      'CLI publication signing must be an object with keyId and privateKey',
+    );
   }
   if (
     typeof signing.keyId !== 'string' ||
@@ -139,7 +144,9 @@ function snapshotSigning(
         ? new Uint8Array(signing.privateKey)
         : undefined;
   if (privateKey === undefined) {
-    throw new TypeError('CLI publication signing.privateKey must be a string or Uint8Array');
+    throw new TypeError(
+      'CLI publication signing.privateKey must be a string or Uint8Array',
+    );
   }
   return Object.freeze({ keyId: signing.keyId, privateKey });
 }
@@ -151,7 +158,9 @@ export function publicationData(options: CliPublicationOptions): PublicationData
   if (data.targets.length + 1 > data.limits.maxDirectoryEntries)
     throw new RangeError('CLI version layout exceeds directory entry cap');
   if (data.retention >= data.limits.maxStoredVersions)
-    throw new RangeError('retention must leave one recovery slot below maxStoredVersions');
+    throw new RangeError(
+      'retention must leave one recovery slot below maxStoredVersions',
+    );
   const names = data.targets.map((target) => assetFilename(data.name, target));
   if (new Set(names).size !== names.length)
     throw new TypeError('CLI publication targets must be unique');

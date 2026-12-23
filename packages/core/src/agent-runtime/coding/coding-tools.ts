@@ -110,7 +110,8 @@ export function createAgentCodingTools(
               maxMatches: input.maxMatches,
             });
             const originAuthorization = await artifacts.authorization?.(input.reference);
-            if (originAuthorization) await authorizeCodingTool(config, originAuthorization);
+            if (originAuthorization)
+              await authorizeCodingTool(config, originAuthorization);
             return {
               reference: input.reference,
               matches: [

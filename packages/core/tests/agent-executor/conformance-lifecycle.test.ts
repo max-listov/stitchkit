@@ -24,7 +24,9 @@ function conformanceOf(defect: Defect = (driver) => driver): Promise<void> {
   return runAgentEngineConformance({
     scenarios: replayDialectScenarios(),
     async open(scenario) {
-      const replay = createReplayExecutorDriver({ turns: [unpackReplayScenario(scenario)] });
+      const replay = createReplayExecutorDriver({
+        turns: [unpackReplayScenario(scenario)],
+      });
       return {
         driver: defect(replay),
         profile: { profileId: 'lifecycle', engine: 'acp', home: '/tmp' },
@@ -98,7 +100,8 @@ const DEFECTS: ReadonlyArray<{ rule: string; refusal: string; defect: Defect }> 
   },
   {
     rule: 'an open that resolves although its signal aborted while it started',
-    refusal: 'abort during open: open resolved although its signal aborted while it started',
+    refusal:
+      'abort during open: open resolved although its signal aborted while it started',
     defect: (driver) => ({
       ...driver,
       async open(input) {
@@ -109,7 +112,8 @@ const DEFECTS: ReadonlyArray<{ rule: string; refusal: string; defect: Defect }> 
   },
   {
     rule: 'a startup observer called after the abort',
-    refusal: 'abort during open: the startup observer was called after the abort (verifying)',
+    refusal:
+      'abort during open: the startup observer was called after the abort (verifying)',
     defect: (driver) => ({
       ...driver,
       async open(input) {

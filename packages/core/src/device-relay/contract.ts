@@ -49,7 +49,11 @@ export const DeviceRelayOfflineReasonSchema = z.enum([
 export type DeviceRelayOfflineReason = z.infer<typeof DeviceRelayOfflineReasonSchema>;
 
 /** Honest delivery boundary for a failed relay call (`unknown` forbids blind non-idempotent retries). */
-export const DeviceRelayDeliveryStateSchema = z.enum(['not-sent', 'unknown', 'delivered']);
+export const DeviceRelayDeliveryStateSchema = z.enum([
+  'not-sent',
+  'unknown',
+  'delivered',
+]);
 /** Honest delivery boundary inferred from `DeviceRelayDeliveryStateSchema`. */
 export type DeviceRelayDeliveryState = z.infer<typeof DeviceRelayDeliveryStateSchema>;
 
@@ -112,7 +116,8 @@ export class DeviceRelayError extends Error {
     this.name = 'DeviceRelayError';
     this.code = code;
     this.retryable = options.retryable ?? isDeviceRelayRetryableCode(code);
-    this.delivery = options.delivery ?? (code === 'DELIVERY_UNKNOWN' ? 'unknown' : 'not-sent');
+    this.delivery =
+      options.delivery ?? (code === 'DELIVERY_UNKNOWN' ? 'unknown' : 'not-sent');
     if (options.deviceId !== undefined) this.deviceId = options.deviceId;
   }
 }
@@ -345,7 +350,9 @@ export const deviceRelayRealtimeContract = defineRealtimeContract({
       ack: DeviceRelayHeartbeatAckSchema,
     },
     'stitchkit.relay.rpc-response': { args: z.tuple([DeviceRelayRpcResponseSchema]) },
-    'stitchkit.relay.stream-open-ack': { args: z.tuple([DeviceRelayStreamOpenAckSchema]) },
+    'stitchkit.relay.stream-open-ack': {
+      args: z.tuple([DeviceRelayStreamOpenAckSchema]),
+    },
     'stitchkit.relay.stream-event': { args: z.tuple([DeviceRelayStreamEventSchema]) },
   },
 });

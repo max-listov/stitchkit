@@ -3,7 +3,7 @@ import { z } from 'zod';
 /** Allowed primitive or string-array values in an ACP v1 `elicitation/create` accept `content`. */
 export const AcpElicitationContentValueSchema = z.union([
   z.string(),
-  z.number().finite(),
+  z.number(),
   z.boolean(),
   z.array(z.string()),
 ]);
@@ -70,7 +70,10 @@ function optionalStringField(record: JsonRecord, key: string): string | undefine
   return value === undefined ? undefined : typeof value === 'string' ? value : null;
 }
 
-function optionalNonNegIntField(record: JsonRecord, key: string): number | undefined | null {
+function optionalNonNegIntField(
+  record: JsonRecord,
+  key: string,
+): number | undefined | null {
   const value = ownDefined(record, key);
   if (value === undefined) return undefined;
   const parsed = NonNegativeIntSchema.safeParse(value);
@@ -168,9 +171,14 @@ function parseStringProperty(
 
   if (rawOneOf !== undefined || rawEnum !== undefined) {
     const options =
-      rawOneOf !== undefined ? parseTitledOptions(rawOneOf) : parseUntitledOptions(rawEnum);
+      rawOneOf !== undefined
+        ? parseTitledOptions(rawOneOf)
+        : parseUntitledOptions(rawEnum);
     if (options === undefined) return undefined;
-    if (defaultValue !== undefined && !options.some((opt) => opt.value === defaultValue)) {
+    if (
+      defaultValue !== undefined &&
+      !options.some((opt) => opt.value === defaultValue)
+    ) {
       return undefined;
     }
     return {
@@ -369,7 +377,11 @@ function sortFormFieldsNumerically(
     string,
     {
       slots: number[];
-      entries: Array<{ readonly num: bigint; readonly index: number; readonly unit: Unit }>;
+      entries: Array<{
+        readonly num: bigint;
+        readonly index: number;
+        readonly unit: Unit;
+      }>;
     }
   >();
   for (let index = 0; index < units.length; index += 1) {
@@ -425,7 +437,10 @@ export function projectAcpElicitationFormFields(
     ? requestedSchema.properties
     : undefined;
   if (rawProps !== undefined && !isPlainRecord(rawProps)) return undefined;
-  if (rawProps !== undefined && Object.getOwnPropertyNames(rawProps).includes('__proto__')) {
+  if (
+    rawProps !== undefined &&
+    Object.getOwnPropertyNames(rawProps).includes('__proto__')
+  ) {
     return undefined;
   }
   const properties = rawProps ?? {};
@@ -481,7 +496,9 @@ export function projectAcpElicitationFormFields(
     const entry = parsedMap.get(id);
     if (entry === undefined) continue;
     const otherFieldId = companionByParent.get(id);
-    visible.push(otherFieldId !== undefined ? { ...entry.field, otherFieldId } : entry.field);
+    visible.push(
+      otherFieldId !== undefined ? { ...entry.field, otherFieldId } : entry.field,
+    );
   }
   return sortFormFieldsNumerically(visible);
 }

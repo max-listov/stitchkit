@@ -19,7 +19,12 @@ function deferred<T>() {
 const contract = defineContract(
   { prefix: 'probe' },
   {
-    read: { method: 'GET', path: '/', desc: 'Read', output: z.object({ value: z.string() }) },
+    read: {
+      method: 'GET',
+      path: '/',
+      desc: 'Read',
+      output: z.object({ value: z.string() }),
+    },
   },
 );
 
@@ -58,7 +63,9 @@ test('published-client transport path fences HTTP, relogin and final success/err
         throw new Error('late delivery');
       }),
     ).toBe(false);
-    await expect(old.run(() => client.read())).rejects.toBeInstanceOf(SessionExpiredError);
+    await expect(old.run(() => client.read())).rejects.toBeInstanceOf(
+      SessionExpiredError,
+    );
     expect(requests).toBe(1);
     const current = scope.capture();
     expect(await current.run(() => 7)).toBe(7);
@@ -357,7 +364,8 @@ test('a refresh whose store is slow keeps the issued credentials, and a slow sto
     onEvent: (event) => storageEvents.push(event.type),
     refresh: async () => 'new-token',
     storage: {
-      read: async () => (stored === undefined ? null : { session: 'A', credentials: stored }),
+      read: async () =>
+        stored === undefined ? null : { session: 'A', credentials: stored },
       async write(_, value) {
         writes++;
         if (slow) await Bun.sleep(20);
@@ -421,7 +429,8 @@ test('failed login rollback does not clobber a concurrent newer login', async ()
     maxPendingWrites: 4,
     refresh: async () => 'refreshed',
     storage: {
-      read: async () => (stored === undefined ? null : { session: 'B', credentials: stored }),
+      read: async () =>
+        stored === undefined ? null : { session: 'B', credentials: stored },
       async write(session, value) {
         if (session === 'A') {
           writeAStarted.resolve();
@@ -532,7 +541,9 @@ test('a login whose storage write times out rolls back and clears a late-landing
 });
 
 test('a failed login clears the stored session it replaced, so a restart restores nobody', async () => {
-  const disk: { stored: { session: string; credentials: string } | null } = { stored: null };
+  const disk: { stored: { session: string; credentials: string } | null } = {
+    stored: null,
+  };
   let refuseWrite = false;
   let refuseClear = false;
   const storage = {
@@ -567,7 +578,10 @@ test('a failed login clears the stored session it replaced, so a restart restore
   const both = await first.login('B', 'b').catch((error: unknown) => error);
   expect(both).toBeInstanceOf(AggregateError);
   if (!(both instanceof AggregateError)) throw both;
-  expect(both.errors.map((error: Error) => error.message)).toEqual(['disk full', 'disk gone']);
+  expect(both.errors.map((error: Error) => error.message)).toEqual([
+    'disk full',
+    'disk gone',
+  ]);
   expect(both.cause).toBe(both.errors[0]);
   expect(both.message).toContain('disk full');
 });

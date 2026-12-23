@@ -13,13 +13,16 @@ const server = Bun.serve<string>({
         host.pendingWebSockets === 0 &&
         attempts.length === expected.length &&
         attempts.every((value, i) => value === expected[i]);
-      console.error(`${attempts.length} attempts, ${host.pendingWebSockets} open sockets`);
+      console.error(
+        `${attempts.length} attempts, ${host.pendingWebSockets} open sockets`,
+      );
       clearTimeout(deadline);
       void host.stop();
       return new Response(null, { status: clean ? 204 : 409 });
     }
     const scenario = req.headers.get('x-scenario');
-    if (!scenario || pathname !== '/updates/state') return new Response(null, { status: 400 });
+    if (!scenario || pathname !== '/updates/state')
+      return new Response(null, { status: 400 });
     attempts.push(scenario);
     if (['401', '403', '503'].includes(scenario)) {
       return new Response('private response', { status: Number(scenario) });

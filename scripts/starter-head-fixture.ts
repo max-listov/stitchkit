@@ -13,7 +13,8 @@ export async function writeStarterHeadFixture(root: string): Promise<void> {
   const manifest = join(root, 'packages/core/package.json');
   await mkdir(join(root, 'packages/core'), { recursive: true });
   await mkdir(join(root, 'packages/create-stitchkit/template'), { recursive: true });
-  if (!existsSync(manifest)) await writeFile(manifest, JSON.stringify({ version: '1.0.0' }));
+  if (!existsSync(manifest))
+    await writeFile(manifest, JSON.stringify({ version: '1.0.0' }));
   const starterManifest = join(root, 'packages/create-stitchkit/package.json');
   if (!existsSync(starterManifest)) {
     await writeFile(starterManifest, JSON.stringify({ version: '0.1.0' }));

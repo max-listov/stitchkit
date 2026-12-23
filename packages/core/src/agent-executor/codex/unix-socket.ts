@@ -221,7 +221,8 @@ function performWsUpgrade(input: {
           cleanup();
           resolve({ socket: sock, trailing: rest });
         };
-        const onError = (error: Error) => fail(classifyConnectError(error, input.socketPath));
+        const onError = (error: Error) =>
+          fail(classifyConnectError(error, input.socketPath));
         const onClose = () =>
           fail(
             new CodexUnixSocketError(
@@ -274,7 +275,8 @@ export async function connectCodexUnixSocket(input: {
   }
 
   const maxFrameBytes = input.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
-  const maxPendingWriteBytes = input.maxPendingWriteBytes ?? DEFAULT_MAX_PENDING_WRITE_BYTES;
+  const maxPendingWriteBytes =
+    input.maxPendingWriteBytes ?? DEFAULT_MAX_PENDING_WRITE_BYTES;
   const { socket, trailing } = await performWsUpgrade({
     socketPath: input.socketPath,
     signal: input.connectSignal ?? input.signal,

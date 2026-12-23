@@ -21,8 +21,8 @@ export async function CodeFoundationSection() {
         <p className='text-sm text-muted-foreground'>Inspect the foundation</p>
         <h2 className='mt-2 text-3xl font-medium'>The useful path stays short</h2>
         <p className='mt-3 text-muted-foreground'>
-          Application code calls a typed client while validation, transport and observability
-          remain framework-owned.
+          Application code calls a typed client while validation, transport and
+          observability remain framework-owned.
         </p>
       </div>
       <div

@@ -24,7 +24,10 @@ export type CanonicalJsonOptions = z.input<typeof CanonicalJsonOptionsSchema>;
  * Bounded plain JSON, UTF-16 sorted keys; undefined object members are omitted.
  * Refuses with a {@link CanonicalJsonError}.
  */
-export function canonicalJson(value: unknown, options: CanonicalJsonOptions = {}): string {
+export function canonicalJson(
+  value: unknown,
+  options: CanonicalJsonOptions = {},
+): string {
   return serialize(value, options, false);
 }
 
@@ -33,11 +36,18 @@ export function canonicalJson(value: unknown, options: CanonicalJsonOptions = {}
  * store: model output may carry `-0`, which is JSON-equal to `0`, and the
  * digests of stored events were taken with that reading. Internal.
  */
-export function canonicalZodJson(value: unknown, options: CanonicalJsonOptions = {}): string {
+export function canonicalZodJson(
+  value: unknown,
+  options: CanonicalJsonOptions = {},
+): string {
   return serialize(value, options, true);
 }
 
-function serialize(value: unknown, options: CanonicalJsonOptions, zodJson: boolean): string {
+function serialize(
+  value: unknown,
+  options: CanonicalJsonOptions,
+  zodJson: boolean,
+): string {
   const limits = CanonicalJsonOptionsSchema.parse(options);
   const snapshot: { value?: unknown } = {};
   const refusal = jsonDataRefusal(

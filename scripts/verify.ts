@@ -51,7 +51,7 @@ async function runStep(step: string): Promise<void> {
 export const HEAVY_LANE_MEMORY_GIB = 3.5;
 
 /** The default ceiling — see `runBounded`: a developer machine, not the CI fleet. */
-export const MAX_HEAVY_CONCURRENCY = 2;
+const MAX_HEAVY_CONCURRENCY = 2;
 
 /**
  * Available memory in gibibytes, or `undefined` where it cannot be read.
@@ -90,7 +90,8 @@ export function availableMemoryGib(meminfo?: string): number | undefined {
   // is the ordinary answer.
   const swapTotal = field('SwapTotal');
   const swapFree = field('SwapFree');
-  if (swapTotal === undefined || swapFree === undefined || swapTotal === 0) return available;
+  if (swapTotal === undefined || swapFree === undefined || swapTotal === 0)
+    return available;
   if (swapFree / swapTotal > SWAP_EXHAUSTED_FRACTION) return available;
   return Math.min(available, field('MemFree') ?? available);
 }
@@ -102,7 +103,7 @@ export function availableMemoryGib(meminfo?: string): number | undefined {
  * takes minutes: a run that starts at exactly zero free swap and one that starts
  * at two percent end the same way.
  */
-export const SWAP_EXHAUSTED_FRACTION = 0.05;
+const SWAP_EXHAUSTED_FRACTION = 0.05;
 
 export interface HeavyConcurrencyChoice {
   readonly concurrency: number;
@@ -141,7 +142,9 @@ export function chooseHeavyConcurrency(
   if (raw !== undefined && raw !== '') {
     const parsed = Number(raw);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      throw new Error(`VERIFY_HEAVY_CONCURRENCY must be a positive integer, got "${raw}".`);
+      throw new Error(
+        `VERIFY_HEAVY_CONCURRENCY must be a positive integer, got "${raw}".`,
+      );
     }
     return { concurrency: parsed, because: `VERIFY_HEAVY_CONCURRENCY=${raw}` };
   }
@@ -180,14 +183,6 @@ export function startMemoryFloor(
     clearInterval(timer);
     return floor;
   };
-}
-
-/** The number alone, for callers that do not print the reason. */
-export function heavyConcurrency(
-  raw = Bun.env.VERIFY_HEAVY_CONCURRENCY,
-  measure: () => number | undefined = availableMemoryGib,
-): number {
-  return chooseHeavyConcurrency(raw, measure).concurrency;
 }
 
 /**
@@ -240,7 +235,9 @@ export async function runBounded(
               ? '[gate] memory during the lanes was not measurable on this host\n'
               : `[gate] memory floor while the lanes ran: ${floor.toFixed(2)} GiB available\n`,
           );
-          report('[gate] cancelling the other heavy lanes; their SIGTERM is a consequence\n');
+          report(
+            '[gate] cancelling the other heavy lanes; their SIGTERM is a consequence\n',
+          );
           throw error;
         }
       }
@@ -314,8 +311,8 @@ async function main(): Promise<void> {
   // Checked, not resolved by precedence: two profiles asked for at once is a
   // caller that does not know which gate it wants, and quietly running one of
   // them tells nobody.
-  const selectedProfiles = ['--fast', '--head', '--release', '--candidate'].filter((flag) =>
-    flags.has(flag),
+  const selectedProfiles = ['--fast', '--head', '--release', '--candidate'].filter(
+    (flag) => flags.has(flag),
   );
   if (selectedProfiles.length > 1) {
     throw new Error(
@@ -458,7 +455,9 @@ async function main(): Promise<void> {
         memo,
       );
     }
-    process.stderr.write(`[gate] ${profile.gate} green for tree ${before.slice(0, 12)}.\n`);
+    process.stderr.write(
+      `[gate] ${profile.gate} green for tree ${before.slice(0, 12)}.\n`,
+    );
   } finally {
     await guard.finish();
   }

@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { lstat, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -108,7 +116,11 @@ describe('bounded ordered diagnostic journal', () => {
         reason: 'item-capacity',
       });
     }
-    expect(journal.getStatus()).toMatchObject({ pendingItems: 2, accepted: 2, refused: 100 });
+    expect(journal.getStatus()).toMatchObject({
+      pendingItems: 2,
+      accepted: 2,
+      refused: 100,
+    });
 
     held.resolve();
     await expect(journal.flush()).resolves.toMatchObject({ outcome: 'settled' });
@@ -156,12 +168,20 @@ describe('bounded ordered diagnostic journal', () => {
         eventSchema: z.unknown().pipe(EventSchema),
         epoch,
         lock: { policy: 'refuse' as const, reclaimedStale: false },
-        limits: { ...limits, maxEventBytes: 16, maxPendingItems: 8, maxPendingBytes: 180 },
+        limits: {
+          ...limits,
+          maxEventBytes: 16,
+          maxPendingItems: 8,
+          maxPendingBytes: 180,
+        },
       },
       storage,
     );
 
-    expect(journal.submit({ nope: true })).toEqual({ outcome: 'refused', reason: 'invalid' });
+    expect(journal.submit({ nope: true })).toEqual({
+      outcome: 'refused',
+      reason: 'invalid',
+    });
     expect(journal.submit({ message: 'x'.repeat(100) })).toEqual({
       outcome: 'refused',
       reason: 'oversized',
@@ -241,7 +261,9 @@ describe('bounded ordered diagnostic journal', () => {
       2 ** 31,
     );
     expect(journal.getStatus()).toMatchObject({ state: 'open' });
-    expect(journal.submit({ message: 'accepted' })).toMatchObject({ outcome: 'accepted' });
+    expect(journal.submit({ message: 'accepted' })).toMatchObject({
+      outcome: 'accepted',
+    });
     await journal.close();
   });
 
@@ -309,9 +331,9 @@ describe('bounded ordered diagnostic journal', () => {
       const firstEpoch = journal.getStatus().epoch;
       await expect(createDiagnosticJournal(config)).rejects.toThrow();
       for (let index = 0; index < 5; index += 1) {
-        expect(journal.submit({ message: `event-${index}-${'x'.repeat(20)}` }).outcome).toBe(
-          'accepted',
-        );
+        expect(
+          journal.submit({ message: `event-${index}-${'x'.repeat(20)}` }).outcome,
+        ).toBe('accepted');
         await journal.flush();
       }
       await journal.close();
@@ -351,7 +373,9 @@ describe('bounded ordered diagnostic journal', () => {
         limits: { ...limits, maxFileBytes: 180, maxFiles: 2 },
       });
       await symlink(path, `${path}.1`);
-      expect(journal.submit({ message: 'rotate-now' })).toMatchObject({ outcome: 'accepted' });
+      expect(journal.submit({ message: 'rotate-now' })).toMatchObject({
+        outcome: 'accepted',
+      });
       await journal.flush();
       await journal.close();
       expect(journal.getStatus()).toMatchObject({

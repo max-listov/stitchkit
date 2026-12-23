@@ -27,6 +27,7 @@ import {
   createSocketIOServer,
 } from '../src/entrypoints/server';
 import { argumentsDigest } from '../src/internal/stable-digest';
+import { shaped } from './support/narrow';
 
 function fp(value: unknown): string {
   return argumentsDigest({ value });
@@ -215,7 +216,13 @@ describe('createWatchFanout', () => {
     const p1 = fanout.open('c1', { key: key1, args: {} });
     // Value arrives BEFORE upstream.open ack resolves!
     const v1 = { n: 1 };
-    fanout.value({ kind: 'full', key: shared, revision: 1, fingerprint: fp(v1), value: v1 });
+    fanout.value({
+      kind: 'full',
+      key: shared,
+      revision: 1,
+      fingerprint: fp(v1),
+      value: v1,
+    });
     // c2 joins AFTER value arrived while open is still in flight.
     const p2 = fanout.open('c2', { key: key2, args: {} });
     expect(openCalls).toBe(1);
@@ -307,7 +314,13 @@ describe('createWatchFanout', () => {
     // Fresh full arrives from resync -> both A and B recover cleanly, AND locally synthesized
     // resync-required state is cleared so late joiner C does not see stale resync-required!
     const vFresh = { count: 42 };
-    fanout.value({ kind: 'full', key, revision: 1, fingerprint: fp(vFresh), value: vFresh });
+    fanout.value({
+      kind: 'full',
+      key,
+      revision: 1,
+      fingerprint: fp(vFresh),
+      value: vFresh,
+    });
     expect(deliveredA.at(-1)).toMatchObject({ kind: 'full', value: vFresh, revision: 2 });
     expect(deliveredB.at(-1)).toMatchObject({ kind: 'full', value: vFresh, revision: 2 });
 
@@ -360,10 +373,18 @@ describe('createWatchFanout', () => {
     const key1: WatchKey = { service: '/s', action: 'a', digest: 'd1' };
     const key2: WatchKey = { service: '/s', action: 'b', digest: 'd2' };
     await fanout.open('A', { key: key1, args: {} });
-    expect(await fanout.open('A', { key: key2, args: {} })).toMatchObject({ accepted: false });
+    expect(await fanout.open('A', { key: key2, args: {} })).toMatchObject({
+      accepted: false,
+    });
 
     const v1 = { ok: true };
-    fanout.value({ kind: 'full', key: key1, revision: 5, fingerprint: fp(v1), value: v1 });
+    fanout.value({
+      kind: 'full',
+      key: key1,
+      revision: 5,
+      fingerprint: fp(v1),
+      value: v1,
+    });
 
     // Throwing deliver on initial replay rolls back holder and returns accepted: false.
     expect(await fanout.open('bad', { key: key1, args: {} })).toMatchObject({
@@ -373,7 +394,9 @@ describe('createWatchFanout', () => {
 
     // maxHoldersPerKey: 2 accepts 2nd holder ('B') and refuses 3rd holder ('C').
     expect(await fanout.open('B', { key: key1, args: {} })).toEqual({ accepted: true });
-    expect(await fanout.open('C', { key: key1, args: {} })).toMatchObject({ accepted: false });
+    expect(await fanout.open('C', { key: key1, args: {} })).toMatchObject({
+      accepted: false,
+    });
     fanout.close('B', key1);
 
     // forget() notifies A unavailable and detaches upstream without calling upstream.close.
@@ -449,12 +472,18 @@ describe('createWatchFanout', () => {
     const k4: WatchKey = { service: '/s', action: 'd', digest: 'd4' };
 
     // Client A opens 2 keys and hits its per-client cap.
-    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
-    expect(await fanout.open('A', { key: k2, args: { id: 2 } })).toEqual({ accepted: true });
+    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({
+      accepted: true,
+    });
+    expect(await fanout.open('A', { key: k2, args: { id: 2 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(2);
 
     // Re-opening A's own route does not spend quota or touch upstream.
-    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
+    expect(await fanout.open('A', { key: k1, args: { id: 1 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(2);
 
     // A's 3rd route (new key) is refused with exact wording and does not open upstream.
@@ -467,9 +496,13 @@ describe('createWatchFanout', () => {
 
     // Client B on the same upstream opens shared k1 (counts toward B, zero extra upstream opens)
     // and new k3 (counts toward B, one new upstream open).
-    expect(await fanout.open('B', { key: k1, args: { id: 1 } })).toEqual({ accepted: true });
+    expect(await fanout.open('B', { key: k1, args: { id: 1 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(2);
-    expect(await fanout.open('B', { key: k3, args: { id: 3 } })).toEqual({ accepted: true });
+    expect(await fanout.open('B', { key: k3, args: { id: 3 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(3);
 
     // A is still refused even when opening k3 (already held by B), leaving B & upstream untouched.
@@ -488,20 +521,30 @@ describe('createWatchFanout', () => {
 
     // Upstream frames still reach existing holders cleanly.
     const val1 = { ok: 1 };
-    fanout.value({ kind: 'full', key: k1, revision: 1, fingerprint: fp(val1), value: val1 });
+    fanout.value({
+      kind: 'full',
+      key: k1,
+      revision: 1,
+      fingerprint: fp(val1),
+      value: val1,
+    });
     expect(deliveredA).toHaveLength(1);
     expect(deliveredB).toHaveLength(1);
 
     // Closing one route for A frees a slot; A can now join k3 without an extra upstream open.
     fanout.close('A', k2);
     expect(closes).toHaveLength(1);
-    expect(await fanout.open('A', { key: k3, args: { id: 3 } })).toEqual({ accepted: true });
+    expect(await fanout.open('A', { key: k3, args: { id: 3 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(3);
 
     // Releasing B frees all of B's slots while k1 and k3 stay open for A.
     fanout.release('B');
     expect(closes).toHaveLength(1);
-    expect(await fanout.open('B', { key: k4, args: { id: 4 } })).toEqual({ accepted: true });
+    expect(await fanout.open('B', { key: k4, args: { id: 4 } })).toEqual({
+      accepted: true,
+    });
     expect(opens).toHaveLength(4);
   });
 
@@ -640,8 +683,8 @@ describe('createWatchFanout', () => {
 
       // Downstream monotonic revision translates cloud rev 1 -> rev 3 so NEITHER window drops it as stale!
       await waitFor(() =>
-        valsA.some((v) => (v as { count: number }).count === 99) &&
-        valsB.some((v) => (v as { count: number }).count === 99)
+        valsA.some((v) => shaped(v, z.looseObject({ count: z.number() })).count === 99) &&
+        valsB.some((v) => shaped(v, z.looseObject({ count: z.number() })).count === 99)
           ? true
           : undefined,
       );
@@ -664,7 +707,8 @@ describe('createWatchFanout', () => {
 
   test('regression: resync during inFlight does not wedge, re-entrant close during resync aborts reopen, unchanged clears unavailable, and forget races reopen safely', async () => {
     const key: WatchKey = { service: '/reg', action: 'item', digest: 'k1' };
-    const opens: Array<{ input: WatchOpenInput; resolve: (ack: WatchAccepted) => void }> = [];
+    const opens: Array<{ input: WatchOpenInput; resolve: (ack: WatchAccepted) => void }> =
+      [];
     const closes: WatchKey[] = [];
     const statesA: WatchStateFrame[] = [];
     const statesB: WatchStateFrame[] = [];
@@ -762,15 +806,24 @@ describe('createWatchFanout', () => {
     const noopUpstream = { open: () => ({ accepted: true }), close: () => undefined };
     const noopDeliver = { value: () => undefined, state: () => undefined };
     expect(() =>
-      createWatchFanout({ upstream: noopUpstream, deliver: noopDeliver, openTimeoutMs: 0 }),
+      createWatchFanout({
+        upstream: noopUpstream,
+        deliver: noopDeliver,
+        openTimeoutMs: 0,
+      }),
     ).toThrow(RangeError);
     expect(() =>
-      createWatchFanout({ upstream: noopUpstream, deliver: noopDeliver, openTimeoutMs: -10 }),
+      createWatchFanout({
+        upstream: noopUpstream,
+        deliver: noopDeliver,
+        openTimeoutMs: -10,
+      }),
     ).toThrow(RangeError);
 
     const key1: WatchKey = { service: '/t', action: 'one', digest: 'd1' };
     const key2: WatchKey = { service: '/t', action: 'two', digest: 'd2' };
-    const opens: Array<{ input: WatchOpenInput; resolve: (ack: WatchAccepted) => void }> = [];
+    const opens: Array<{ input: WatchOpenInput; resolve: (ack: WatchAccepted) => void }> =
+      [];
     const closes: WatchKey[] = [];
     const errors: Array<{ op: string; key: WatchKey; message: string }> = [];
     const statesA: WatchStateFrame[] = [];
@@ -882,7 +935,8 @@ describe('createWatchFanout', () => {
       const connListeners = new Set<(connected: boolean, reason?: string) => void>();
 
       const emitToClient = (event: string, payload: unknown) => {
-        for (const h of handlers.get(event) ?? []) (h as (p: unknown) => void)(payload);
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        for (const h of handlers.get(event) ?? []) h(payload);
       };
 
       fanout = createWatchFanout<string>({
@@ -924,8 +978,8 @@ describe('createWatchFanout', () => {
               set = new Set();
               handlers.set(event, set);
             }
-            set.add(handler as (payload: never) => void);
-            return () => set?.delete(handler as (payload: never) => void);
+            set.add(handler);
+            return () => set?.delete(handler);
           },
           emit(event, payload) {
             if (event === WATCH_CLOSE) fanout.close('win-1', payload.key);

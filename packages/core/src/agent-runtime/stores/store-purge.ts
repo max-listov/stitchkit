@@ -22,7 +22,8 @@ export function createStoreConversationPurge<TRANSACTION>(
   conversations: AgentConversationPurgeDriver<TRANSACTION>,
 ): (input: AgentConversationPurgeInput) => Promise<AgentConversationPurgeResult> {
   return async (input) => {
-    const { conversationId, expectedVersion } = AgentConversationPurgeInputSchema.parse(input);
+    const { conversationId, expectedVersion } =
+      AgentConversationPurgeInputSchema.parse(input);
     return driver.transaction(async (transaction) => {
       if (await conversations.isPurged(transaction, conversationId)) {
         return { outcome: 'already_purged' };

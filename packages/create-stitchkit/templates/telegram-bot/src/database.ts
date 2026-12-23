@@ -26,8 +26,11 @@ function openStore(path: string): { store: Store; close(): void } {
   return {
     store: {
       rememberUser: (user) =>
-        insert.run({ id: user.id, firstName: user.firstName, at: new Date().toISOString() })
-          .changes > 0,
+        insert.run({
+          id: user.id,
+          firstName: user.firstName,
+          at: new Date().toISOString(),
+        }).changes > 0,
       userCount: () => count.get()?.count ?? 0,
     },
     close: () => db.close(),

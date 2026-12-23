@@ -23,13 +23,15 @@ import {
 } from 'stitchkit/cli/publish';
 import type { RawRoute } from 'stitchkit/handler';
 
-const publish: (options: CliPublicationOptions) => Promise<CliPublicationResult> = publishCli;
+const publish: (options: CliPublicationOptions) => Promise<CliPublicationResult> =
+  publishCli;
 const phase: CliPublicationPhase = 'promote';
 const deriveVersion: (options: CliShippingVersionOptions) => Promise<string> =
   deriveCliVersionFromShippingInputs;
 const inputsChanged: (options: CliShippingInputsChangedOptions) => Promise<boolean> =
   cliShippingInputsChanged;
-const cleanSource: (options: CleanCliSourceOptions) => Promise<string> = assertCleanCliSource;
+const cleanSource: (options: CleanCliSourceOptions) => Promise<string> =
+  assertCleanCliSource;
 const distributionRoutes: (options: CliDistributionRoutesOptions) => RawRoute[] =
   createCliDistributionRoutes;
 const unavailableEvent: CliDistributionUnavailableEvent = {

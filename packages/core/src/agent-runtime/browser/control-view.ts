@@ -154,7 +154,9 @@ export function retainConversationMetadata(
       pendingApprovals: current.pendingApprovals,
     }),
     ...(current.pendingInputs !== undefined && { pendingInputs: current.pendingInputs }),
-    ...(current.permissionMode !== undefined && { permissionMode: current.permissionMode }),
+    ...(current.permissionMode !== undefined && {
+      permissionMode: current.permissionMode,
+    }),
     ...(current.supportedPermissionModes !== undefined && {
       supportedPermissionModes: current.supportedPermissionModes,
     }),
@@ -162,7 +164,9 @@ export function retainConversationMetadata(
     ...(current.hostAvailability !== undefined && {
       hostAvailability: current.hostAvailability,
     }),
-    ...(current.pendingDelivery !== undefined && { pendingDelivery: current.pendingDelivery }),
+    ...(current.pendingDelivery !== undefined && {
+      pendingDelivery: current.pendingDelivery,
+    }),
   };
 }
 
@@ -285,11 +289,14 @@ export function reduceAgentControlEvent(
     event,
   );
   const snapshotStale =
-    isDurableAgentRuntimeEvent(event) && current.snapshot?.version !== event.snapshotVersion;
+    isDurableAgentRuntimeEvent(event) &&
+    current.snapshot?.version !== event.snapshotVersion;
   const transientByRun =
     event.type === 'terminal'
       ? Object.fromEntries(
-          Object.entries(current.transientByRun).filter(([runId]) => runId !== event.runId),
+          Object.entries(current.transientByRun).filter(
+            ([runId]) => runId !== event.runId,
+          ),
         )
       : { ...current.transientByRun, [event.runId]: nextTransient };
   return {

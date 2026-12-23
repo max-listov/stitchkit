@@ -6,7 +6,8 @@ export function jsonStringSize(text: string, budget: number): number {
     const unit = text.charCodeAt(index);
     if (unit === 0x22 || unit === 0x5c) bytes += 2;
     else if (unit < 0x20)
-      bytes += unit === 8 || unit === 9 || unit === 10 || unit === 12 || unit === 13 ? 2 : 6;
+      bytes +=
+        unit === 8 || unit === 9 || unit === 10 || unit === 12 || unit === 13 ? 2 : 6;
     else if (unit < 0x80) bytes++;
     else if (unit < 0x800) bytes += 2;
     else if (unit >= 0xd800 && unit <= 0xdbff) {

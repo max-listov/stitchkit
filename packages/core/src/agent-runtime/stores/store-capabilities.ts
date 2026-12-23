@@ -7,7 +7,9 @@ import type { AgentRuntimeStoreDriver } from './store-driver-contract';
  */
 export const AgentStoreOptionalCapabilitySchema = z.enum(['archive', 'historyRestore']);
 /** A driver member a store may lack: `archive` or `history.restore`. */
-export type AgentStoreOptionalCapability = z.infer<typeof AgentStoreOptionalCapabilitySchema>;
+export type AgentStoreOptionalCapability = z.infer<
+  typeof AgentStoreOptionalCapabilitySchema
+>;
 
 /**
  * What the driver under a store implements beyond the required contract. Frozen on
@@ -54,7 +56,10 @@ export function driverCapabilities<T>(
     (typeof archive.export !== 'function' || typeof archive.import !== 'function')
   )
     throw new TypeError('An agent store driver archive needs both export and import');
-  if (driver.history.restore !== undefined && typeof driver.history.restore !== 'function')
+  if (
+    driver.history.restore !== undefined &&
+    typeof driver.history.restore !== 'function'
+  )
     throw new TypeError('An agent store driver history.restore must be a function');
   return Object.freeze(
     AgentRuntimeStoreCapabilitiesSchema.parse({
@@ -71,7 +76,10 @@ export function assertSourceCapabilities<T>(
   source: { spills: number; projections: number; compacted: number },
 ): void {
   if (!driver.archive && source.spills > 0)
-    throw new AgentStoreUnsupportedCapabilityError('archive', 'the source carries spills');
+    throw new AgentStoreUnsupportedCapabilityError(
+      'archive',
+      'the source carries spills',
+    );
   if (!driver.archive && source.projections > 0)
     throw new AgentStoreUnsupportedCapabilityError(
       'archive',

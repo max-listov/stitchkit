@@ -82,12 +82,12 @@ test('cleanup diagnostics never invoke caller error accessors or replace an unre
 });
 
 test('a refused observation names what refused it, never a caller message', () => {
-  expect(observationFailureReason(Object.assign(new Error('x'), { code: 'EAGAIN' }))).toBe(
-    'EAGAIN',
-  );
-  expect(observationFailureReason(Object.assign(new Error('x'), { signal: 'SIGKILL' }))).toBe(
-    'SIGKILL',
-  );
+  expect(
+    observationFailureReason(Object.assign(new Error('x'), { code: 'EAGAIN' })),
+  ).toBe('EAGAIN');
+  expect(
+    observationFailureReason(Object.assign(new Error('x'), { signal: 'SIGKILL' })),
+  ).toBe('SIGKILL');
   expect(observationFailureReason(new TypeError('secret text'))).toBe('TypeError');
   expect(observationFailureReason('text')).toBe('unknown');
 

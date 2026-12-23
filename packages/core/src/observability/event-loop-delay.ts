@@ -90,7 +90,9 @@ function defaultCreateHistogram(resolutionMs: number): EventLoopDelayHistogram {
     const mod: unknown = Reflect.apply(proc.getBuiltinModule, proc, ['perf_hooks']);
     const monitorFn = isRecord(mod) ? mod.monitorEventLoopDelay : undefined;
     if (typeof monitorFn === 'function') {
-      const histogram: unknown = Reflect.apply(monitorFn, mod, [{ resolution: resolutionMs }]);
+      const histogram: unknown = Reflect.apply(monitorFn, mod, [
+        { resolution: resolutionMs },
+      ]);
       if (isHistogram(histogram)) return histogram;
     }
   }

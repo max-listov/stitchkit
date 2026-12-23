@@ -32,7 +32,10 @@ export class ContainedScanBudget {
     if (this.limits.signal?.aborted) this.stop('cancelled');
   }
 
-  async wait<T>(operation: () => Promise<T>, disposeLate?: (value: T) => void): Promise<T> {
+  async wait<T>(
+    operation: () => Promise<T>,
+    disposeLate?: (value: T) => void,
+  ): Promise<T> {
     this.check();
     try {
       const pending = operation();

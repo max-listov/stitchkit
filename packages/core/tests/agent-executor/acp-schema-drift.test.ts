@@ -48,7 +48,9 @@ function collectDriverMethods(sourceText: string): { agent: string[]; client: st
   )) {
     if (match[1] !== undefined) agent.push(match[1]);
   }
-  for (const match of sourceText.matchAll(/\bmethod\s*(?:===|!==)\s*'([a-z]+\/[a-z_]+)'/g)) {
+  for (const match of sourceText.matchAll(
+    /\bmethod\s*(?:===|!==)\s*'([a-z]+\/[a-z_]+)'/g,
+  )) {
     if (match[1] !== undefined) client.push(match[1]);
   }
   // Dynamic reopen chooses between `session/resume` and `session/load`.
@@ -95,7 +97,10 @@ describe('ACP v1 protocol coverage and schema drift', () => {
   });
 
   test('every ACP v1 session/update variant parses and maps without unhandled errors', () => {
-    const samples: Record<(typeof ACP_V1_UPDATE_KINDS)[number], Record<string, unknown>> = {
+    const samples: Record<
+      (typeof ACP_V1_UPDATE_KINDS)[number],
+      Record<string, unknown>
+    > = {
       user_message_chunk: {
         sessionUpdate: 'user_message_chunk',
         content: { type: 'text', text: 'hello' },
@@ -129,12 +134,18 @@ describe('ACP v1 protocol coverage and schema drift', () => {
         sessionUpdate: 'available_commands_update',
         availableCommands: [{ name: 'compact' }],
       },
-      current_mode_update: { sessionUpdate: 'current_mode_update', currentModeId: 'default' },
+      current_mode_update: {
+        sessionUpdate: 'current_mode_update',
+        currentModeId: 'default',
+      },
       config_option_update: {
         sessionUpdate: 'config_option_update',
         configOptions: [{ id: 'model', category: 'model', currentValue: 'm1' }],
       },
-      session_info_update: { sessionUpdate: 'session_info_update', title: 'Session title' },
+      session_info_update: {
+        sessionUpdate: 'session_info_update',
+        title: 'Session title',
+      },
       usage_update: { sessionUpdate: 'usage_update', used: 100, size: 100_000 },
       compaction_update: {
         sessionUpdate: 'compaction_update',
@@ -255,7 +266,10 @@ describe('ACP v1 protocol coverage and schema drift', () => {
       outcome: { outcome: 'selected', optionId: 'opt-1' },
     });
     expect(
-      buildAcpPermissionAnswer({ options: request.options }, { kind: 'deny', message: 'no' }),
+      buildAcpPermissionAnswer(
+        { options: request.options },
+        { kind: 'deny', message: 'no' },
+      ),
     ).toEqual({
       outcome: { outcome: 'selected', optionId: 'opt-2' },
     });
@@ -280,7 +294,8 @@ describe('ACP v1 protocol coverage and schema drift', () => {
       }).protocolVersion,
     ).toBe(2);
     expect(
-      AcpClientInfoSchema.safeParse({ name: 'host', version: '1.0.0', extra: true }).success,
+      AcpClientInfoSchema.safeParse({ name: 'host', version: '1.0.0', extra: true })
+        .success,
     ).toBe(false);
   });
 

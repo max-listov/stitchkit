@@ -23,10 +23,14 @@ function option(name: string): string | undefined {
   return Bun.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 const explicitStarter = option('starter-dir');
-const starterDir = resolve(explicitStarter ?? join(coreRoot, '../create-stitchkit/template'));
+const starterDir = resolve(
+  explicitStarter ?? join(coreRoot, '../create-stitchkit/template'),
+);
 const choice = option('browser') ?? 'all';
 if (choice !== 'all' && choice !== 'chromium' && choice !== 'webkit') {
-  throw new Error(`Unsupported --browser value "${choice}" (expected chromium, webkit, all)`);
+  throw new Error(
+    `Unsupported --browser value "${choice}" (expected chromium, webkit, all)`,
+  );
 }
 const browsers: readonly BrowserTarget[] =
   choice === 'all' ? ['chromium', 'webkit'] : [choice];
@@ -116,7 +120,8 @@ async function bundle(build: string): Promise<string> {
 
 const field = (value: unknown, ...path: string[]): unknown =>
   path.reduce<unknown>(
-    (at, key) => (typeof at === 'object' && at !== null ? Reflect.get(at, key) : undefined),
+    (at, key) =>
+      typeof at === 'object' && at !== null ? Reflect.get(at, key) : undefined,
     value,
   );
 
@@ -143,9 +148,12 @@ async function run(target: BrowserTarget, bundles: Map<string, string>): Promise
       }
       const role = searchParams.get('invitation');
       if (role === 'host' || role === 'guest') loads[role] += 1;
-      return new Response('<!doctype html><script type="module" src="/app.js"></script>', {
-        headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
-      });
+      return new Response(
+        '<!doctype html><script type="module" src="/app.js"></script>',
+        {
+          headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
+        },
+      );
     },
   });
   const browser = await (await loadBrowserLauncher(starterDir, target)).launch();
@@ -186,13 +194,21 @@ async function run(target: BrowserTarget, bundles: Map<string, string>): Promise
     await until(() => room.seats.presence().host === 'here', 'the host to come back');
     await inRoom(1, 'one');
     const apiMs = Math.round(performance.now() - restarted);
-    assert.deepEqual(loads, { host: 1, guest: 1 }, `${target}: an API restart reloads nobody`);
+    assert.deepEqual(
+      loads,
+      { host: 1, guest: 1 },
+      `${target}: an API restart reloads nobody`,
+    );
 
     // One new answer, then the old one: a rollout that has not finished moves nobody either.
     mixed.push('two', 'one', 'one');
     await pages.host.evaluate('globalThis.page.check()');
     await pages.host.waitForFunction(`globalThis.page.update().phase === 'idle'`);
-    assert.deepEqual(loads, { host: 1, guest: 1 }, `${target}: one new answer reloads nobody`);
+    assert.deepEqual(
+      loads,
+      { host: 1, guest: 1 },
+      `${target}: one new answer reloads nobody`,
+    );
 
     announced = 'two';
     loaded = 'two';

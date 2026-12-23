@@ -26,7 +26,10 @@ test('each alternative of a shared field names the discriminator values that sel
       blocks: z.array(
         z.discriminatedUnion('type', [
           z.object({ type: z.literal('text'), data: z.object({ text: z.string() }) }),
-          z.object({ type: z.literal('image'), data: z.object({ artifactId: z.string() }) }),
+          z.object({
+            type: z.literal('image'),
+            data: z.object({ artifactId: z.string() }),
+          }),
         ]),
       ),
     }),
@@ -63,8 +66,7 @@ test('one shape shared by several values is one alternative naming all of them',
       ),
     }),
   );
-  expect(Array.isArray(data.anyOf) && data.anyOf.map((branch) => branch.description)).toEqual([
-    'When type = photo | video.',
-    'When type = quiz.',
-  ]);
+  expect(
+    Array.isArray(data.anyOf) && data.anyOf.map((branch) => branch.description),
+  ).toEqual(['When type = photo | video.', 'When type = quiz.']);
 });

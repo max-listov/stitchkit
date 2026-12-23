@@ -45,7 +45,8 @@ export const sqliteDialect: AgentSqlDialect = {
   contains: (column) => `instr(${column}, ?) > 0`,
   nextEventSeq: (session, conversationId) =>
     nextEventSeqByMaximum(sqliteDialect, session, conversationId),
-  syncUpdatedEventSearch: (session, event) => syncSqliteUpdatedEventSearch(session, [event]),
+  syncUpdatedEventSearch: (session, event) =>
+    syncSqliteUpdatedEventSearch(session, [event]),
   syncUpdatedEventSearchBatch: syncSqliteUpdatedEventSearch,
   async compactEventSearch(session) {
     await stepSqliteEventSearchMerge(
@@ -60,7 +61,8 @@ export const sqliteDialect: AgentSqlDialect = {
 export function sqliteSession(database: SqliteDatabase): AgentSqlSession {
   return {
     all: async (sql, parameters = []) => database.prepare(sql).all(...parameters),
-    get: async (sql, parameters = []) => database.prepare(sql).get(...parameters) ?? undefined,
+    get: async (sql, parameters = []) =>
+      database.prepare(sql).get(...parameters) ?? undefined,
     run: async (sql, parameters = []) => {
       database.prepare(sql).run(...parameters);
     },

@@ -137,7 +137,10 @@ describe('service-host config-reloader', () => {
     expect(DEFAULT_CONFIG_START_TIMEOUT_MS).toBe(30_000);
     expect(DEFAULT_CONFIG_STOP_TIMEOUT_MS).toBe(10_000);
 
-    const Schema = z.strictObject({ version: z.number().int().positive(), host: z.string() });
+    const Schema = z.strictObject({
+      version: z.number().int().positive(),
+      host: z.string(),
+    });
     const file = join(root, 'daemon.json');
     writeFileSync(file, '{"version":1,"host":"a"}');
 
@@ -262,7 +265,12 @@ describe('service-host config-reloader', () => {
     expect(reloader.status().reloads).toBe(1);
 
     await reloader.shutdown();
-    expect(events).toEqual(['start:h1:8080', 'stop:h1:8080', 'start:h2:9090', 'stop:h2:9090']);
+    expect(events).toEqual([
+      'start:h1:8080',
+      'stop:h1:8080',
+      'start:h2:9090',
+      'stop:h2:9090',
+    ]);
   });
 
   test('coalesces burst triggerReload calls to 1 pending follow-up slot (O(1))', async () => {
@@ -274,7 +282,11 @@ describe('service-host config-reloader', () => {
     const source: ConfigSource<{ v: number }> = {
       read() {
         reads += 1;
-        return { state: 'valid', config: { v: currentVersion }, digest: `d${currentVersion}` };
+        return {
+          state: 'valid',
+          config: { v: currentVersion },
+          digest: `d${currentVersion}`,
+        };
       },
     };
 
@@ -371,7 +383,9 @@ describe('service-host config-reloader', () => {
     let verB = 1;
     const startsB: number[] = [];
     const reloaderB = await startConfigReloader({
-      source: { read: () => ({ state: 'valid', config: { v: verB }, digest: `d${verB}` }) },
+      source: {
+        read: () => ({ state: 'valid', config: { v: verB }, digest: `d${verB}` }),
+      },
       clock: clockB,
       pollIntervalMs: 200,
       rollbackOnStartFailure: false,
@@ -514,7 +528,10 @@ describe('service-host config-reloader', () => {
     });
 
     await clock.advance(500);
-    expect(reloader.status()).toMatchObject({ state: 'degraded', hasActiveHandle: false });
+    expect(reloader.status()).toMatchObject({
+      state: 'degraded',
+      hasActiveHandle: false,
+    });
     await clock.advance(500);
     expect(starts).toEqual(['v1', 'v2 refused', 'v2 refused']);
 
@@ -645,7 +662,9 @@ describe('service-host config-reloader', () => {
       start: () => 'h0',
       stop: () => new Promise<void>(() => undefined),
     });
-    await expect(zeroReloader.shutdown({ gracePeriodMs: -1 })).rejects.toThrow(RangeError);
+    await expect(zeroReloader.shutdown({ gracePeriodMs: -1 })).rejects.toThrow(
+      RangeError,
+    );
     await expectTimerRejection(
       zeroReloader.shutdown({ gracePeriodMs: 2 ** 31 }),
       'gracePeriodMs',
@@ -1086,7 +1105,10 @@ describe('service-host config-reloader', () => {
 
     await reloader.triggerReload();
     expect(started).toEqual([1, 2]);
-    expect(reloader.status()).toMatchObject({ state: 'degraded', hasActiveHandle: false });
+    expect(reloader.status()).toMatchObject({
+      state: 'degraded',
+      hasActiveHandle: false,
+    });
 
     // Source reports missing, then unchanged; even if v2 would now succeed, retry must be cleared.
     failV2 = false;
@@ -1125,7 +1147,10 @@ describe('service-host config-reloader', () => {
 
     await reloader.triggerReload();
     expect(started).toEqual([1, 2]);
-    expect(reloader.status()).toMatchObject({ state: 'degraded', hasActiveHandle: false });
+    expect(reloader.status()).toMatchObject({
+      state: 'degraded',
+      hasActiveHandle: false,
+    });
 
     failV2 = false;
     await reloader.triggerReload();
@@ -1166,7 +1191,10 @@ describe('service-host config-reloader', () => {
 
     await reloader.triggerReload();
     expect(started).toEqual([1, 2]);
-    expect(reloader.status()).toMatchObject({ state: 'degraded', hasActiveHandle: false });
+    expect(reloader.status()).toMatchObject({
+      state: 'degraded',
+      hasActiveHandle: false,
+    });
 
     failV2 = false;
     await reloader.triggerReload();

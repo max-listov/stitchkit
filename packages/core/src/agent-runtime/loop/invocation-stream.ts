@@ -1,6 +1,10 @@
 import type { AgentModelStream, AgentModelStreamPart } from '../providers/models-driver';
 import { ownedProviderStream } from './owned-provider-stream';
-import { hasProviderOrigin, markProviderOrigin, markProviderParts } from './provider-origin';
+import {
+  hasProviderOrigin,
+  markProviderOrigin,
+  markProviderParts,
+} from './provider-origin';
 import { handleStreamPart } from './provider-stream-parts';
 import {
   type ConsumedStepStream,

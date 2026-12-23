@@ -34,7 +34,14 @@ const globalKeymap = defineTerminalKeymap([
   { id: 'page-2', keys: ['f2'], display: 'F2', label: 'pages', hidden: true },
   { id: 'page-3', keys: ['f3'], display: 'F3', label: 'pages', hidden: true },
   { id: 'theme', keys: ['t'], ctrl: true, display: '^T', label: 'theme', priority: 3 },
-  { id: 'language', keys: ['l'], ctrl: true, display: '^L', label: 'language', priority: 3 },
+  {
+    id: 'language',
+    keys: ['l'],
+    ctrl: true,
+    display: '^L',
+    label: 'language',
+    priority: 3,
+  },
   { id: 'quit', keys: ['c'], ctrl: true, display: '^C', label: 'quit', priority: 1 },
 ]);
 
@@ -55,7 +62,9 @@ export function TerminalGallery({ clock = Date.now, onExit }: TerminalGalleryPro
   const [language, setLanguage] = useState<'en' | 'de'>('en');
   return (
     <TerminalThemeProvider mode={resolved}>
-      <TerminalLabelsProvider labels={language === 'de' ? galleryLabelsDe : terminalLabelsEn}>
+      <TerminalLabelsProvider
+        labels={language === 'de' ? galleryLabelsDe : terminalLabelsEn}
+      >
         <GalleryScreen
           clock={clock}
           {...(onExit && { onExit })}
@@ -94,7 +103,10 @@ function GalleryScreen({
   const [notices, noticesDispatch] = useReducer(reduceTerminalNotices, undefined, () =>
     createTerminalNotices(),
   );
-  const [screen, setScreen] = useState<{ crumbs: string[]; bindings: TerminalKeyBinding[] }>({
+  const [screen, setScreen] = useState<{
+    crumbs: string[];
+    bindings: TerminalKeyBinding[];
+  }>({
     crumbs: [],
     bindings: [],
   });
@@ -137,7 +149,8 @@ function GalleryScreen({
 
   const page = tabs.selectedId;
   const body = Math.max(6, height - 6);
-  const bindings = page === 'catalogue' ? [...screen.bindings, ...globalKeymap] : globalKeymap;
+  const bindings =
+    page === 'catalogue' ? [...screen.bindings, ...globalKeymap] : globalKeymap;
   return (
     <TerminalAppShell
       breadcrumbs={[

@@ -17,7 +17,12 @@ const OUT = z.object({ id: z.string(), nested: z.object({ keep: z.string() }) })
 /** A logger that only records warnings — the rest is noise for these tests. */
 function silentLogger(lines: string[]) {
   const noop = (): undefined => undefined;
-  return { info: noop, warn: (m: string) => void lines.push(m), error: noop, debug: noop };
+  return {
+    info: noop,
+    warn: (m: string) => void lines.push(m),
+    error: noop,
+    debug: noop,
+  };
 }
 
 /** A service whose handler returns more than the contract declares. */
@@ -132,7 +137,10 @@ describe('tool transports strip identically — and report identically', () => {
   test('without a reporter a tool call behaves exactly as before', async () => {
     const [mountable] = collectTools(leakyService(), 'MCP');
     if (!mountable) throw new Error('expected a tool');
-    const result = await createToolRunner({ lifecycle: {}, source: 'mcp' })(mountable, {});
+    const result = await createToolRunner({ lifecycle: {}, source: 'mcp' })(
+      mountable,
+      {},
+    );
     expect(result.ok && result.data).toEqual({ id: '1', nested: { keep: 'yes' } });
   });
 });

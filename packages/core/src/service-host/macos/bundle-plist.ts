@@ -58,7 +58,8 @@ export const MacosBundleInfoPlistConfigSchema = z
         code: 'custom',
         input: value.bundleIdentifier,
         path: ['bundleIdentifier'],
-        message: 'bundleIdentifier must contain only ASCII letters, digits, dots, or hyphens',
+        message:
+          'bundleIdentifier must contain only ASCII letters, digits, dots, or hyphens',
       });
     }
     if (

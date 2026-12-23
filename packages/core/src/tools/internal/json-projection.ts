@@ -181,7 +181,9 @@ export function projectJsonSafe(
       }
       return entry;
     });
-    const text = strippedUnsafe ? (JSON.stringify(parsed, null, space) ?? 'null') : serialized;
+    const text = strippedUnsafe
+      ? (JSON.stringify(parsed, null, space) ?? 'null')
+      : serialized;
     return { value: parsed, text };
   } catch {
     // Fall through to the direct JSON-safe projection below.

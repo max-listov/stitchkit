@@ -1,5 +1,9 @@
 import { constants } from 'node:os';
-import { type CliRenderer, type CliRendererConfig, createCliRenderer } from '@opentui/core';
+import {
+  type CliRenderer,
+  type CliRendererConfig,
+  createCliRenderer,
+} from '@opentui/core';
 import { createRoot, type Root, useTerminalDimensions } from '@opentui/react';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { type TerminalLabels, terminalLabelsEn } from '../core/labels';
@@ -16,7 +20,10 @@ function TerminalErrorScreen({ error }: { error: unknown }) {
   const width = Math.max(20, dimensions.width - 4);
   const detail =
     error instanceof Error
-      ? [`${error.name}: ${error.message}`, ...(error.stack?.split('\n').slice(1, 9) ?? [])]
+      ? [
+          `${error.name}: ${error.message}`,
+          ...(error.stack?.split('\n').slice(1, 9) ?? []),
+        ]
       : [String(error)];
   // The cause first; the stack only as far as the screen has rows for it.
   const lines = detail
@@ -224,7 +231,9 @@ export async function runTerminalApp(
         {...(options.palette && { palette: options.palette })}
       >
         <TerminalLabelsProvider labels={options.labels ?? terminalLabelsEn}>
-          {options.exitOnCtrlC === false ? null : <CtrlCExit onExit={() => exitWith(0)} />}
+          {options.exitOnCtrlC === false ? null : (
+            <CtrlCExit onExit={() => exitWith(0)} />
+          )}
           <TerminalErrorBoundary onError={options.onError}>
             {typeof screen === 'function' ? (
               <FactoryScreen factory={screen} app={app} />

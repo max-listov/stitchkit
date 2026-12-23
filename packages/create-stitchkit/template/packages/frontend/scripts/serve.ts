@@ -45,11 +45,14 @@ if (port === undefined) {
 }
 const next = new URL('../node_modules/.bin/next', import.meta.url).pathname;
 
-const child = Bun.spawn([next, mode, '--port', String(port), '--hostname', env.BIND_HOST], {
-  stdin: 'inherit',
-  stdout: 'inherit',
-  stderr: 'inherit',
-});
+const child = Bun.spawn(
+  [next, mode, '--port', String(port), '--hostname', env.BIND_HOST],
+  {
+    stdin: 'inherit',
+    stdout: 'inherit',
+    stderr: 'inherit',
+  },
+);
 
 // Forward the shutdown signal rather than dying and orphaning the server: the
 // supervisor's kill timeout is measured against the role, not against this

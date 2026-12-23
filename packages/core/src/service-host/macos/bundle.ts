@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { readRegularFile } from '../../files/regular-file';
+import { writeFileAtomic } from '../../internal/atomic-file';
 import { messageOf } from '../../internal/error-message';
 import { computeSha256Hex } from '../artifact-manifest';
 import {
@@ -200,7 +201,7 @@ async function buildAndSignStagedBundle(
   }
 
   const infoPlistPath = join(contentsDir, 'Info.plist');
-  await writeFile(infoPlistPath, infoPlist, { encoding: 'utf8', mode: 0o644 });
+  await writeFileAtomic(infoPlistPath, infoPlist, { mode: 0o644 });
   await adapter.lintPlist(infoPlistPath);
 
   let stagedEntitlementsPath: string | undefined;
@@ -283,7 +284,9 @@ export async function ensureSignedBundle(
   });
   if (stagingRoot.kind === 'caches')
     await assertDirectoryNotSymlink(dirname(stagingRoot.root));
-  await assertNoRecoveryMarkers(collectRecoveryRoots(stagingRoot, existingPath, isCaseRename));
+  await assertNoRecoveryMarkers(
+    collectRecoveryRoots(stagingRoot, existingPath, isCaseRename),
+  );
 
   let entitlementsBytes: Uint8Array | null = null;
   let entitlementsSha256: string | null = null;

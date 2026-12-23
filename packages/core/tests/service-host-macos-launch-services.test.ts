@@ -114,9 +114,9 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
     ).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
 
     // Path traversal inside isPathWithinDirectory is normalized away
-    expect(isPathWithinDirectory('/tmp/build/../Applications/Foo.app', '/tmp/build')).toBe(
-      false,
-    );
+    expect(
+      isPathWithinDirectory('/tmp/build/../Applications/Foo.app', '/tmp/build'),
+    ).toBe(false);
   });
 
   test('streams lsregister -dump in arbitrary UTF-8 chunks with O(1) parser, first-wins semantics, overlong line cap, and COMMAND_LIMIT translation', async () => {
@@ -205,7 +205,10 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
     ].join('\n');
     expect(parseLsregisterDump(trickyDump)).toEqual([
       { path: '/Users/example-user/First.app', bundleIdentifier: 'com.example.first' },
-      { path: '/Users/example-user/AfterLongLine.app', bundleIdentifier: 'com.example.after' },
+      {
+        path: '/Users/example-user/AfterLongLine.app',
+        bundleIdentifier: 'com.example.after',
+      },
     ]);
   });
 
@@ -332,7 +335,9 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
       runner: symlinkRunner,
     });
     expect(symlinkRes.unregistered).toEqual([]);
-    expect(symlinkRes.skippedProtected).toEqual(['/Users/example-user/build/LinkToApp.app']);
+    expect(symlinkRes.skippedProtected).toEqual([
+      '/Users/example-user/build/LinkToApp.app',
+    ]);
     expect(unregisteredPaths).toEqual([]);
 
     const res = await forgetBuildTree({
@@ -346,7 +351,9 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
   });
 
   test('APFS case-insensitivity protects lowercase/mixed-case system roots, home roots, keepPaths, and synthetic prefixes', async () => {
-    expect(normalizeMacosSyntheticPath('/VAR/folders/aa')).toBe('/private/VAR/folders/aa');
+    expect(normalizeMacosSyntheticPath('/VAR/folders/aa')).toBe(
+      '/private/VAR/folders/aa',
+    );
     expect(normalizeMacosSyntheticPath('/Tmp/work')).toBe('/private/Tmp/work');
     expect(normalizeMacosSyntheticPath('/ETC/hosts')).toBe('/private/ETC/hosts');
     expect(
@@ -380,7 +387,8 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
     const unregistered: string[] = [];
     const runner: MacosCommandRunner = {
       async runCommand(_exe, args) {
-        if (args[0] === '-dump') return { exitCode: 0, stdout: mixedCaseDump, stderr: '' };
+        if (args[0] === '-dump')
+          return { exitCode: 0, stdout: mixedCaseDump, stderr: '' };
         if (args[0] === '-u') {
           unregistered.push(args[1] ?? '');
           return { exitCode: 0, stdout: '', stderr: '' };
@@ -426,15 +434,21 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
   });
 
   test('STITCHKIT_DISABLE_HOST_LSREGISTER isolates default host lsregister without affecting injected runners or path validation', async () => {
-    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '1' })).toBe(true);
-    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: ' true ' })).toBe(
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '1' })).toBe(
       true,
     );
-    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'YES' })).toBe(true);
-    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '0' })).toBe(false);
-    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'false' })).toBe(
+    expect(
+      isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: ' true ' }),
+    ).toBe(true);
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'YES' })).toBe(
+      true,
+    );
+    expect(isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: '0' })).toBe(
       false,
     );
+    expect(
+      isHostLaunchServicesDisabled({ [MACOS_DISABLE_LSREGISTER_ENV]: 'false' }),
+    ).toBe(false);
     expect(isHostLaunchServicesDisabled({})).toBe(false);
 
     const saved = process.env[MACOS_DISABLE_LSREGISTER_ENV];
@@ -446,7 +460,9 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
         registerBundle({ bundlePath: '/Users/example-user/Applications/Isolated.app' }),
       ).resolves.toBeUndefined();
       await expect(
-        forgetRegistration({ bundlePath: '/Users/example-user/Applications/Isolated.app' }),
+        forgetRegistration({
+          bundlePath: '/Users/example-user/Applications/Isolated.app',
+        }),
       ).resolves.toBe('not-registered');
 
       // Default bundle adapters honor the env guard when no custom runner/LS callback is supplied
@@ -463,7 +479,9 @@ describe('service-host/macos LaunchServices (lsregister)', () => {
       ).resolves.toBeUndefined();
 
       // Path validation still fails closed while disabled
-      await expect(registerBundle({ bundlePath: 'relative/Bad.app' })).rejects.toMatchObject({
+      await expect(
+        registerBundle({ bundlePath: 'relative/Bad.app' }),
+      ).rejects.toMatchObject({
         code: 'INVALID_OPTIONS',
       });
       await expect(

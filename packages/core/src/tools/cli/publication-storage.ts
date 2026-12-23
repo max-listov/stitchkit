@@ -6,7 +6,10 @@ import {
   type ManagedFileBoundary,
   ManagedFileError,
 } from '../../files/boundary';
-import { assertDirectoryDurability, syncDirectory } from '../../internal/atomic-publication';
+import {
+  assertDirectoryDurability,
+  syncDirectory,
+} from '../../internal/atomic-publication';
 import { errnoOf } from '../../internal/errno';
 import { type CliBuildManifest, CliBuildManifestSchema } from './manifest';
 import { decodeCliAsset } from './publication-assets';
@@ -114,11 +117,14 @@ export async function readPublicationManifest(
       signal,
     });
     return {
-      manifest: CliBuildManifestSchema.parse(JSON.parse(new TextDecoder().decode(read.bytes))),
+      manifest: CliBuildManifestSchema.parse(
+        JSON.parse(new TextDecoder().decode(read.bytes)),
+      ),
       bytes: read.bytes,
     };
   } catch (error) {
-    if (error instanceof ManagedFileError && error.code === 'FILE_NOT_FOUND') return undefined;
+    if (error instanceof ManagedFileError && error.code === 'FILE_NOT_FOUND')
+      return undefined;
     throw error;
   }
 }
@@ -151,7 +157,9 @@ export function assertPublicationManifest(
   )
     throw new Error('CLI version targets or compression do not match publisher layout');
   if (exactTargets) {
-    const requested = data.targets.map((target) => assetFilename(data.name, target)).sort();
+    const requested = data.targets
+      .map((target) => assetFilename(data.name, target))
+      .sort();
     if (JSON.stringify(requested) !== JSON.stringify([...expected].sort()))
       throw new Error('CLI publication target set differs from existing version');
   }
@@ -247,7 +255,12 @@ export async function publicationHistory(
     if (!info.isDirectory() || info.isSymbolicLink()) continue;
     let record: PublicationManifest | undefined;
     try {
-      record = await readPublicationManifest(storage, `${name}/manifest.json`, data, signal);
+      record = await readPublicationManifest(
+        storage,
+        `${name}/manifest.json`,
+        data,
+        signal,
+      );
     } catch (error) {
       if (error instanceof SyntaxError || error instanceof z.ZodError) continue;
       throw error;

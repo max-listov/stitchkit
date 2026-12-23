@@ -154,7 +154,9 @@ export function renderPlistValue(
   const innerPad = ' '.repeat(indent + 2);
   const lines: string[] = [];
   for (const [key, item] of entries) {
-    lines.push(`${innerPad}${renderPlistKeyElement(`${field}.${key}`, key, createError)}`);
+    lines.push(
+      `${innerPad}${renderPlistKeyElement(`${field}.${key}`, key, createError)}`,
+    );
     lines.push(
       renderPlistValue(`${field}.${key}`, item, {
         ...options,

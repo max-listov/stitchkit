@@ -87,9 +87,12 @@ const handler = createMcpHandler({
   security: { allowedHosts: ['consumer.test'] },
   services: [service],
 });
-const httpTransport = new StreamableHTTPClientTransport(new URL('http://consumer.test/mcp'), {
-  fetch: (input, init) => handler.fetch(new Request(input, init)),
-});
+const httpTransport = new StreamableHTTPClientTransport(
+  new URL('http://consumer.test/mcp'),
+  {
+    fetch: (input, init) => handler.fetch(new Request(input, init)),
+  },
+);
 const httpClient = new Client(
   { name: 'packed-node-http', version: '1' },
   { versionNegotiation: { mode: { pin: '2026-07-28' } } },

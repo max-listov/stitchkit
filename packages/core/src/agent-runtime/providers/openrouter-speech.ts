@@ -50,7 +50,9 @@ const MAX_URL_DELIVERY_BYTES = 64 * 1024;
 
 const SpeechTurnSchema = z.strictObject({
   /** Text this turn speaks. */
-  text: z.string().refine((text) => text.trim().length > 0, 'turn text must be non-empty'),
+  text: z
+    .string()
+    .refine((text) => text.trim().length > 0, 'turn text must be non-empty'),
   /** Voice for this turn; the request's `voice` when omitted. Blank is refused, as for the request's `voice`. */
   voice: z
     .string()
@@ -75,7 +77,9 @@ export const OpenRouterSpeechUrlResponseSchema = z
   .loose();
 
 /** Parsed signed-URL answer of `POST /audio/speech`, inferred from `OpenRouterSpeechUrlResponseSchema`. */
-export type OpenRouterSpeechUrlResponse = z.infer<typeof OpenRouterSpeechUrlResponseSchema>;
+export type OpenRouterSpeechUrlResponse = z.infer<
+  typeof OpenRouterSpeechUrlResponseSchema
+>;
 
 const SpeechRequestSchema = z.object({
   /** Text-to-speech model identifier (for example `'mistralai/voxtral-mini-tts-2603'`). */
@@ -115,7 +119,8 @@ export type OpenRouterAudioSpeechInput = z.input<typeof SpeechRequestSchema> &
   OpenRouterTransportOptions;
 
 /** Streaming audio bytes and OpenRouter metadata returned by {@link openRouterAudioSpeech}. */
-export interface OpenRouterAudioSpeechResult extends Omit<OpenRouterResponseMeta, 'costUsd'> {
+export interface OpenRouterAudioSpeechResult
+  extends Omit<OpenRouterResponseMeta, 'costUsd'> {
   readonly delivery: 'stream';
   readonly audio: ReadableStream<Uint8Array>;
   readonly contentType: string;
@@ -156,7 +161,8 @@ function speechProvider(
   routing: z.output<typeof SpeechRequestSchema>['provider'],
   requested: OpenRouterSpeechRequestedFormat,
 ): Record<string, unknown> | undefined {
-  const wire = routing !== undefined ? serializeOpenRouterProviderRouting(routing) : undefined;
+  const wire =
+    routing !== undefined ? serializeOpenRouterProviderRouting(routing) : undefined;
   if (requested.sampleRate === undefined && requested.bitRate === undefined) return wire;
   const own = routing?.options ?? {};
   const asked = upstreamOutputOptions(requested);
@@ -177,7 +183,11 @@ function speechBody(
   input: OpenRouterAudioSpeechInput,
   model: string,
 ): Record<string, unknown> {
-  const request = parseOpenRouterRequest('openRouterAudioSpeech', SpeechRequestSchema, input);
+  const request = parseOpenRouterRequest(
+    'openRouterAudioSpeech',
+    SpeechRequestSchema,
+    input,
+  );
   if (request.bitRate !== undefined && request.responseFormat !== 'mp3') {
     throw new TypeError("openRouterAudioSpeech: bitRate needs responseFormat: 'mp3'");
   }
@@ -195,7 +205,10 @@ function speechBody(
     request.voice !== undefined
       ? assertNonEmptyOpenRouterField('openRouterAudioSpeech', 'voice', request.voice)
       : undefined;
-  if (request.speed !== undefined && (!Number.isFinite(request.speed) || request.speed <= 0)) {
+  if (
+    request.speed !== undefined &&
+    (!Number.isFinite(request.speed) || request.speed <= 0)
+  ) {
     throw new RangeError('openRouterAudioSpeech: speed must be a positive finite number');
   }
   assertNoExtraBodyClash('openRouterAudioSpeech', request.extraBody, TTS_OWNED_KEYS);
@@ -206,8 +219,12 @@ function speechBody(
     input: speechInput,
     ...(voice !== undefined && { voice }),
     ...(request.instructions !== undefined && { instructions: request.instructions }),
-    ...(request.responseFormat !== undefined && { response_format: request.responseFormat }),
-    ...(request.outputDelivery !== undefined && { output_delivery: request.outputDelivery }),
+    ...(request.responseFormat !== undefined && {
+      response_format: request.responseFormat,
+    }),
+    ...(request.outputDelivery !== undefined && {
+      output_delivery: request.outputDelivery,
+    }),
     ...(request.speed !== undefined && { speed: request.speed }),
     ...(provider !== undefined && { provider }),
   };
@@ -230,8 +247,12 @@ async function readStreamDelivery(
   response: SpeechStream,
   requested: OpenRouterSpeechRequestedFormat | undefined,
 ): Promise<OpenRouterAudioSpeechResult> {
-  const { format, audio } = await readSpeechAudioFormat(response.contentType, response.body);
-  const refusal = requested !== undefined ? speechFormatRefusal(requested, format) : undefined;
+  const { format, audio } = await readSpeechAudioFormat(
+    response.contentType,
+    response.body,
+  );
+  const refusal =
+    requested !== undefined ? speechFormatRefusal(requested, format) : undefined;
   if (requested !== undefined && refusal !== undefined) {
     await audio.cancel().catch(() => undefined);
     throw new OpenRouterSpeechFormatError({
@@ -316,7 +337,11 @@ export async function openRouterAudioSpeech(
   input: OpenRouterAudioSpeechInput,
 ): Promise<OpenRouterAudioSpeechResult | OpenRouterAudioSpeechUrlResult> {
   assertOpenRouterDirectAuth(input);
-  const model = assertNonEmptyOpenRouterField('openRouterAudioSpeech', 'model', input.model);
+  const model = assertNonEmptyOpenRouterField(
+    'openRouterAudioSpeech',
+    'model',
+    input.model,
+  );
   const body = speechBody(input, model);
   const timeoutMs = input.timeoutMs ?? DEFAULT_OPENROUTER_REQUEST_TIMEOUT_MS;
   const startedAt = Date.now();

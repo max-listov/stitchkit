@@ -11,7 +11,10 @@ import { closeRequestTimeoutMs } from '../../src/agent-executor/acp/v1-connect';
 import { classifyAcpRpcRefusal } from '../../src/agent-executor/acp/v1-map';
 import { JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
 import type { FakeEngineStep } from '../../src/agent-executor/testing/fake-engine';
-import { type ExecutorDelta, ExecutorDeltaSchema } from '../../src/agent-executor/vocabulary';
+import {
+  type ExecutorDelta,
+  ExecutorDeltaSchema,
+} from '../../src/agent-executor/vocabulary';
 import {
   type AcpPermissionRequestEvent,
   type AcpUpdateEvent,
@@ -56,7 +59,11 @@ function acpProfile(root: string, label: string, env: Record<string, string> = {
     profileId: 'fake',
     engine: 'acp' as const,
     home,
-    env: { FAKE_ACP_HOME: home, FAKE_ENGINE_PID_FILE: trackedPidFile(root, label), ...env },
+    env: {
+      FAKE_ACP_HOME: home,
+      FAKE_ENGINE_PID_FILE: trackedPidFile(root, label),
+      ...env,
+    },
   };
 }
 
@@ -147,8 +154,12 @@ describe('ACP driver: a long turn of text, a tool call, an unknown request and a
         }),
         { do: 'emit', record: { answerPrompt: { stopReason: 'end_turn', usage: null } } },
       ]);
-      const profile = acpProfile(root, 'acp-long-turn', { FAKE_ENGINE_SCENARIO: scenario });
-      const session = await acpDriver(root, { requestTimeoutMs: REQUEST_TIMEOUT_MS }).open({
+      const profile = acpProfile(root, 'acp-long-turn', {
+        FAKE_ENGINE_SCENARIO: scenario,
+      });
+      const session = await acpDriver(root, {
+        requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      }).open({
         profile,
         cwd: root,
       });
@@ -179,9 +190,9 @@ describe('ACP driver: a long turn of text, a tool call, an unknown request and a
   });
 
   test('a request the driver does not know is carried as unhandled', () => {
-    expect(deltas.some((delta) => delta.type === 'error' && delta.kind === 'unhandled')).toBe(
-      true,
-    );
+    expect(
+      deltas.some((delta) => delta.type === 'error' && delta.kind === 'unhandled'),
+    ).toBe(true);
   });
 
   test('an approved permission selects allow_once over allow_always', () => {
@@ -250,7 +261,9 @@ describe('ACP refusal classification', () => {
           { do: 'emit', record: { refusePrompt: { code: -32603, message } } },
         ]);
         const session = await acpDriver(root).open({
-          profile: acpProfile(root, 'acp-false-positive', { FAKE_ENGINE_SCENARIO: scenario }),
+          profile: acpProfile(root, 'acp-false-positive', {
+            FAKE_ENGINE_SCENARIO: scenario,
+          }),
           cwd: root,
         });
         try {
@@ -287,7 +300,9 @@ describe('ACP refusal classification', () => {
   test.each(['RATE_LIMIT_EXCEEDED', 'QUOTA_EXCEEDED', 'ERR_429'])(
     'an underscore-separated code %s is rateLimited',
     (message) => {
-      expect(classifyAcpRpcRefusal(new JsonRpcError(-32603, message))).toBe('rateLimited');
+      expect(classifyAcpRpcRefusal(new JsonRpcError(-32603, message))).toBe(
+        'rateLimited',
+      );
     },
   );
 
@@ -316,13 +331,17 @@ describe('ACP refusal classification', () => {
 describe('ACP stream errors keep their type', () => {
   test('an invalid line fails the turn with SyntaxError, not "could not run"', () =>
     inScratch('acp-syntax', async (root) => {
-      const scenario = await writeScenario(root, [{ do: 'emit-raw', line: '{"jsonrpc":' }]);
+      const scenario = await writeScenario(root, [
+        { do: 'emit-raw', line: '{"jsonrpc":' },
+      ]);
       const session = await acpDriver(root).open({
         profile: acpProfile(root, 'acp-syntax', { FAKE_ENGINE_SCENARIO: scenario }),
         cwd: root,
       });
       try {
-        const failure = await drain(await startText(session)).catch((error: unknown) => error);
+        const failure = await drain(await startText(session)).catch(
+          (error: unknown) => error,
+        );
         expect(failure).toBeInstanceOf(SyntaxError);
         expect(String(failure)).not.toContain('could not run');
       } finally {
@@ -348,7 +367,13 @@ describe('ACP empty ids', () => {
   test('empty tool call ids, names and titles still give deltas that pass ExecutorDeltaSchema', () =>
     inScratch('acp-empty-ids', async (root) => {
       const scenario = await writeScenario(root, [
-        update({ sessionUpdate: 'tool_call', toolCallId: '', name: '', title: '', kind: '' }),
+        update({
+          sessionUpdate: 'tool_call',
+          toolCallId: '',
+          name: '',
+          title: '',
+          kind: '',
+        }),
         {
           do: 'emit',
           record: {
@@ -522,7 +547,9 @@ describe('ACP approval enforcement contract', () => {
         { do: 'expect', type: 'response' },
         { do: 'emit', record: { answerPrompt: { stopReason: 'end_turn' } } },
       ]);
-      const profile = acpProfile(root, 'acp-reply-bounds', { FAKE_ENGINE_SCENARIO: scenario });
+      const profile = acpProfile(root, 'acp-reply-bounds', {
+        FAKE_ENGINE_SCENARIO: scenario,
+      });
       const session = await acpDriver(root).open({
         profile,
         cwd: root,
@@ -547,7 +574,10 @@ describe('ACP approval enforcement contract', () => {
               }),
             ).rejects.toThrow(TypeError);
             await turn.respond(delta.interactionId, { kind: 'approve', scope: 'once' });
-          } else if (delta.type === 'request' && delta.interactionId === 'perm-bounds-2') {
+          } else if (
+            delta.type === 'request' &&
+            delta.interactionId === 'perm-bounds-2'
+          ) {
             // `perm-bounds-2` offers no `allow_always`, so session-scoped approve must fail closed.
             await expect(
               turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' }),
@@ -587,7 +617,11 @@ async function readMethodLines(path: string) {
 }
 
 /** Write a small self-contained ACP test agent script inside a scratch root (with PID tracking). */
-async function writeCustomAcpAgent(root: string, name: string, body: string): Promise<string> {
+async function writeCustomAcpAgent(
+  root: string,
+  name: string,
+  body: string,
+): Promise<string> {
   const scriptPath = join(root, `${name}.mjs`);
   const source = [
     `import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';`,
@@ -642,15 +676,17 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
           terminal: false,
         },
       });
-      expect(methods.find((entry) => entry.method === 'session/new')?.params).toMatchObject({
+      expect(
+        methods.find((entry) => entry.method === 'session/new')?.params,
+      ).toMatchObject({
         _meta: { host: { mode: 'static' } },
       });
-      expect(methods.find((entry) => entry.method === 'session/resume')?.params).toMatchObject(
-        {
-          sessionId: 'kept',
-          _meta: { observedAgent: '9.9.9' },
-        },
-      );
+      expect(
+        methods.find((entry) => entry.method === 'session/resume')?.params,
+      ).toMatchObject({
+        sessionId: 'kept',
+        _meta: { observedAgent: '9.9.9' },
+      });
 
       // Negative control: invalid clientInfo or non-object sessionMeta refuses before spawn.
       const badProfile = acpProfile(root, 'acp-bad-meta');
@@ -893,7 +929,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
 
       // Negative control: without transformUpdate, vendor updates produce unhandled errors.
       const rawSession = await acpDriver(root).open({
-        profile: acpProfile(root, 'acp-transform-raw', { FAKE_ENGINE_SCENARIO: scenario }),
+        profile: acpProfile(root, 'acp-transform-raw', {
+          FAKE_ENGINE_SCENARIO: scenario,
+        }),
         cwd: root,
       });
       try {
@@ -1105,7 +1143,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
           id: 'bg-perm-crash',
           result: { outcome: { outcome: 'cancelled' } },
         });
-        expect(JSON.stringify(responses)).not.toContain('SECRET_HOST_DETAIL_MUST_NOT_LEAK');
+        expect(JSON.stringify(responses)).not.toContain(
+          'SECRET_HOST_DETAIL_MUST_NOT_LEAK',
+        );
         expect(updates.some((event) => event.duringActiveTurn)).toBe(true);
         expect(
           updates.some(
@@ -1240,7 +1280,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
           },
         },
       ]);
-      const profile = acpProfile(root, 'acp-watch-broken', { FAKE_ENGINE_SCENARIO: scenario });
+      const profile = acpProfile(root, 'acp-watch-broken', {
+        FAKE_ENGINE_SCENARIO: scenario,
+      });
       const brokenDriver = acpDriver(root, {
         async watchPromptOutcome(ctx) {
           events.push(`before:${ctx.turnId}:${ctx.generation}`);
@@ -1289,7 +1331,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
         }),
       });
       const reusableSession = await reusableDriver.open({
-        profile: acpProfile(root, 'acp-watch-reusable', { FAKE_ENGINE_SCENARIO: scenario }),
+        profile: acpProfile(root, 'acp-watch-reusable', {
+          FAKE_ENGINE_SCENARIO: scenario,
+        }),
         cwd: root,
       });
       try {
@@ -1426,7 +1470,10 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
               value: { optionId: 'choice-2' },
             });
           } else if (delta.type === 'request' && delta.interactionId === 'perm-session') {
-            await turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' });
+            await turn.respond(delta.interactionId, {
+              kind: 'approve',
+              scope: 'session',
+            });
           }
         }
         expect(deltas.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
@@ -1467,7 +1514,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
         },
       ]);
       const includedSession = await acpDriver(root).open({
-        profile: acpProfile(root, 'acp-usage-default', { FAKE_ENGINE_SCENARIO: scenario }),
+        profile: acpProfile(root, 'acp-usage-default', {
+          FAKE_ENGINE_SCENARIO: scenario,
+        }),
         cwd: root,
       });
       try {
@@ -1489,7 +1538,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
       const excludedSession = await acpDriver(root, {
         usageInputIncludesCachedRead: false,
       }).open({
-        profile: acpProfile(root, 'acp-usage-excluded', { FAKE_ENGINE_SCENARIO: scenario }),
+        profile: acpProfile(root, 'acp-usage-excluded', {
+          FAKE_ENGINE_SCENARIO: scenario,
+        }),
         cwd: root,
       });
       try {
@@ -1746,7 +1797,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
         model: 'beta',
       });
       await legacyResumed.close();
-      const legacyMethods = await readMethodLines(join(legacyProfile.home, 'methods.jsonl'));
+      const legacyMethods = await readMethodLines(
+        join(legacyProfile.home, 'methods.jsonl'),
+      );
       expect(
         legacyMethods
           .filter((entry) => entry.method === 'session/set_model')
@@ -2130,7 +2183,9 @@ describe('ACP protocol compatibility, probes, post-settle events, usage, steerin
 
         // Now extEvent still responds cleanly with approve, and a second reply refuses.
         await extEvent.respond({ kind: 'approve' });
-        await expect(extEvent.respond({ kind: 'deny', message: 'double' })).rejects.toThrow();
+        await expect(
+          extEvent.respond({ kind: 'deny', message: 'double' }),
+        ).rejects.toThrow();
 
         // Second turn verifies async observer rejection is also isolated while turn.respond still wins.
         const deltas2 = await drainApproving(await startText(session1));

@@ -12,6 +12,7 @@ import {
   errorResponse,
   UnixClientTransportError,
 } from '../src/entrypoints/server';
+import { shaped } from './support/narrow';
 
 const tempDirs: string[] = [];
 
@@ -67,7 +68,10 @@ describe('native CLI command unix transport & ApiError projection', () => {
         exitCode = c;
       },
     });
-    const payload = JSON.parse(stderr.trim()) as { error: string; retryable: boolean };
+    const payload = shaped(
+      JSON.parse(stderr.trim()),
+      z.looseObject({ error: z.string(), retryable: z.boolean() }),
+    );
     expect(exitCode).toBe(9);
     expect(payload.error).toBe('UNIX_CONNECT_FAILED');
     expect(payload.retryable).toBe(true);
@@ -235,7 +239,7 @@ describe('native CLI command unix transport & ApiError projection', () => {
     expect(crossChunk instanceof UnixClientTransportError).toBe(true);
 
     // Negative control: prototype-delegated Object.create(err) is rejected
-    const protoFake = Object.create(err) as unknown;
+    const protoFake = Object.create(err);
     expect(UnixClientTransportError.is(protoFake)).toBe(false);
     expect(protoFake instanceof UnixClientTransportError).toBe(false);
     expect(UnixClientTransportError.is(null)).toBe(false);

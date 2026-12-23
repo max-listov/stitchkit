@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -210,7 +211,10 @@ try {
   }
   assert.deepEqual(received, []);
   assert.equal((await invoker.invoke('entry_list', valid)).ok, true);
-  assert.deepEqual(calls.at(-1), { name: 'entry_list', arguments: { ...valid, page: 5 } });
+  assert.deepEqual(calls.at(-1), {
+    name: 'entry_list',
+    arguments: { ...valid, page: 5 },
+  });
   assert.deepEqual(received, [{ ...valid, page: 5 }]);
 
   let localCalls = 0;

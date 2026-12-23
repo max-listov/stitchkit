@@ -32,18 +32,27 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const directory of temporary) await rm(directory, { recursive: true, force: true });
+  for (const directory of temporary)
+    await rm(directory, { recursive: true, force: true });
 });
 
 /** A consumer of the test's own: the archive and its peer, nothing else. */
 async function consumerOf(tarball: string): Promise<string> {
-  const consumer = await installConsumer({ [NAME]: `file:${tarball}`, zod: `file:${ZOD}` });
+  const consumer = await installConsumer({
+    [NAME]: `file:${tarball}`,
+    zod: `file:${ZOD}`,
+  });
   temporary.push(consumer);
   return consumer;
 }
 
 /** Whether a schema and an error class are one object across two modules, in one runtime. */
-async function sharedIdentity(runtime: string, cwd: string, first: string, second: string) {
+async function sharedIdentity(
+  runtime: string,
+  cwd: string,
+  first: string,
+  second: string,
+) {
   await writeFile(
     join(cwd, 'identity.mjs'),
     `import * as first from ${JSON.stringify(first)};\n` +
@@ -60,7 +69,10 @@ async function sharedIdentity(runtime: string, cwd: string, first: string, secon
 
 async function declarationsOf(directory: string): Promise<string[]> {
   const files: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true, recursive: true })) {
+  for (const entry of await readdir(directory, {
+    withFileTypes: true,
+    recursive: true,
+  })) {
     if (entry.isFile() && entry.name.endsWith('.d.ts'))
       files.push(join(entry.parentPath, entry.name));
   }
@@ -115,10 +127,12 @@ describe('a typed client built into an npm package', () => {
 
     const consumer = await consumerOf(built.tarball);
     for (const runtime of ['node', 'bun']) {
-      expect(await sharedIdentity(runtime, consumer, NAME, `${NAME}/monitoring`)).toEqual({
-        schema: true,
-        error: true,
-      });
+      expect(await sharedIdentity(runtime, consumer, NAME, `${NAME}/monitoring`)).toEqual(
+        {
+          schema: true,
+          error: true,
+        },
+      );
     }
 
     // The control: the same two entries built separately are two module graphs, and the same
@@ -163,18 +177,26 @@ describe('a typed client built into an npm package', () => {
     if (!(refusal instanceof ClientPackageError)) return;
     expect(refusal.reason).toBe('shared-export-split');
     expect(refusal.details.names).toEqual(['createClient']);
-    expect(existsSync(join(project, 'dist/example-control-client-1.4.0.tgz'))).toBe(false);
+    expect(existsSync(join(project, 'dist/example-control-client-1.4.0.tgz'))).toBe(
+      false,
+    );
 
     // Declared as deliberately different, the same package is built; `shared` is still proven one value.
     const built = await buildClientPackage({
       ...options,
-      proof: { distinctExports: ['createClient'], exports: { './admin': ['createClient'] } },
+      proof: {
+        distinctExports: ['createClient'],
+        exports: { './admin': ['createClient'] },
+      },
     });
     expect(built.sharedExports).toEqual(['shared']);
 
     const missing = await buildClientPackage({
       ...options,
-      proof: { distinctExports: ['createClient'], exports: { './admin': ['dropSession'] } },
+      proof: {
+        distinctExports: ['createClient'],
+        exports: { './admin': ['dropSession'] },
+      },
     }).catch((error: unknown) => error);
     expect(missing).toMatchObject({
       reason: 'missing-export',
@@ -207,9 +229,14 @@ describe('a typed client built into an npm package', () => {
         }
       }
       expect(relativeSpecifiers.length).toBeGreaterThan(0);
-      expect(relativeSpecifiers.filter((specifier) => !specifier.endsWith('.js'))).toEqual([]);
+      expect(
+        relativeSpecifiers.filter((specifier) => !specifier.endsWith('.js')),
+      ).toEqual([]);
       for (const resolution of ['bundler', 'NodeNext'] as const) {
-        expect(await typecheck(consumer, resolution)).toEqual({ exitCode: 0, output: '' });
+        expect(await typecheck(consumer, resolution)).toEqual({
+          exitCode: 0,
+          output: '',
+        });
       }
 
       // The control: the same declarations with the specifiers as the compiler emitted them
@@ -235,10 +262,15 @@ describe('a typed client built into an npm package', () => {
       ...clientPackageOptions(project),
       proof: { typecheck: [proofSource] },
     }).catch((error: unknown) => error);
-    expect(refusal).toMatchObject({ reason: 'typecheck', details: { resolution: 'bundler' } });
+    expect(refusal).toMatchObject({
+      reason: 'typecheck',
+      details: { resolution: 'bundler' },
+    });
     if (!(refusal instanceof ClientPackageError)) return;
     expect(String(refusal.details.output)).toContain('TS2322');
-    expect(existsSync(join(project, 'dist/example-control-client-1.4.0.tgz'))).toBe(false);
+    expect(existsSync(join(project, 'dist/example-control-client-1.4.0.tgz'))).toBe(
+      false,
+    );
   }, 120_000);
 
   test('peers stay outside the archive', async () => {
@@ -348,7 +380,10 @@ describe('a typed client built into an npm package', () => {
     const externals = new Map([
       [
         '@example/heavy-peer',
-        { directory: join(project, 'node_modules/@example/heavy-peer'), version: '1.0.0' },
+        {
+          directory: join(project, 'node_modules/@example/heavy-peer'),
+          version: '1.0.0',
+        },
       ],
     ]);
     await proveClientPackage({
@@ -368,7 +403,9 @@ describe('a typed client built into an npm package', () => {
     });
 
     // Only the client package and its declared peer should exist in consumer/node_modules/@example.
-    const installedScoped = (await readdir(join(consumer, 'node_modules/@example'))).sort();
+    const installedScoped = (
+      await readdir(join(consumer, 'node_modules/@example'))
+    ).sort();
     expect(installedScoped).toEqual(['control-client', 'heavy-peer']);
     expect(existsSync(join(consumer, 'node_modules/@example/dev-only-dep'))).toBe(false);
 

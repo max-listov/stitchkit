@@ -201,7 +201,8 @@ export function createGoogleOidcClient(config: GoogleOidcClientConfig): GoogleOi
   const transport =
     config.tokenTransport ?? defaultTokenTransport(config.fetch ?? globalThis.fetch);
   const verify =
-    config.idTokenVerifier ?? defaultIdTokenVerifier(config.clientId, config.clientSecret);
+    config.idTokenVerifier ??
+    defaultIdTokenVerifier(config.clientId, config.clientSecret);
 
   return {
     async exchangeAuthorizationCode(input) {

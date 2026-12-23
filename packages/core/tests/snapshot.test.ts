@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { defineSnapshot, serveSnapshot, subscribeSnapshot } from '../src/entrypoints/realtime';
+import {
+  defineSnapshot,
+  serveSnapshot,
+  subscribeSnapshot,
+} from '../src/entrypoints/realtime';
 
 const state = defineSnapshot('/updates/state', z.object({ n: z.number().int() }), 64);
 
@@ -31,7 +35,11 @@ test('only schema output is sent and the frame budget includes defaults', async 
     session.abort();
     await serving;
   }
-  const withDefault = defineSnapshot('/text', z.object({ s: z.string().default('éé') }), 10);
+  const withDefault = defineSnapshot(
+    '/text',
+    z.object({ s: z.string().default('éé') }),
+    10,
+  );
   await expect(
     serveSnapshot(withDefault, {
       signal: AbortSignal.timeout(1000),
@@ -126,11 +134,14 @@ test('reject invalid or oversized outbound data and abort an unresolved read', a
   };
   expect(state.schema.safeParse({ n: 0.1 }).success).toBe(false);
   expect(state.maxBytes).toBe(64);
-  await expect(serveSnapshot(state, { ...source, read: () => ({ n: 0.1 }) })).rejects.toThrow(
-    z.ZodError,
-  );
   await expect(
-    serveSnapshot(defineSnapshot('/text', z.string(), 4), { ...source, read: () => 'éé' }),
+    serveSnapshot(state, { ...source, read: () => ({ n: 0.1 }) }),
+  ).rejects.toThrow(z.ZodError);
+  await expect(
+    serveSnapshot(defineSnapshot('/text', z.string(), 4), {
+      ...source,
+      read: () => 'éé',
+    }),
   ).rejects.toThrow('oversized');
   const pending = serveSnapshot(state, {
     ...source,
@@ -284,8 +295,14 @@ test('a session ends once on denial, expiry, failure or invalid frames without r
     const withUser = new URL('wss://example.test');
     withUser.username = 'fixture';
     withUser.password = 'fixture';
-    for (const origin of [withUser.href, 'ws://example.com/?token=x', 'ws://example.com/path'])
-      await expect(subscribeSnapshot(state, { ...client, origin })).rejects.toThrow('origin');
+    for (const origin of [
+      withUser.href,
+      'ws://example.com/?token=x',
+      'ws://example.com/path',
+    ])
+      await expect(subscribeSnapshot(state, { ...client, origin })).rejects.toThrow(
+        'origin',
+      );
     expect(() => defineSnapshot('//other', z.string())).toThrow('path');
     await expect(
       subscribeSnapshot(
@@ -295,9 +312,9 @@ test('a session ends once on denial, expiry, failure or invalid frames without r
     ).rejects.toThrow('path');
     expect(() => defineSnapshot('/state?token=secret', z.string())).toThrow('path');
     expect(() => defineSnapshot('/state', z.string(), 0)).toThrow('maxBytes');
-    expect(await subscribeSnapshot(state, { ...client, signal: AbortSignal.abort() })).toBe(
-      'cancelled',
-    );
+    expect(
+      await subscribeSnapshot(state, { ...client, signal: AbortSignal.abort() }),
+    ).toBe('cancelled');
     expect(opens).toBe(7);
   } finally {
     await server.stop(true);

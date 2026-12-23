@@ -16,12 +16,12 @@ export const ApplicationLifecycleEventSchema = z
   .object({
     type: z.literal('application-state'),
     applicationId: ApplicationIdSchema,
-    epoch: z.string().uuid(),
+    epoch: z.uuid(),
     revision: z.number().int().nonnegative(),
     lifecycle: ApplicationLifecycleSchema,
     health: ApplicationHealthSchema,
     ready: z.boolean(),
-    capturedAt: z.string().datetime({ offset: true }),
+    capturedAt: z.iso.datetime({ offset: true }),
     resources: z.array(ManagedResourceSnapshotSchema).readonly(),
   })
   .strict()

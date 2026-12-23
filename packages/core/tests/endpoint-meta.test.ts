@@ -57,7 +57,9 @@ describe('EndpointDef.meta passthrough', () => {
       },
     });
 
-    const res = await handler(new Request('http://localhost/meta/gated', { method: 'POST' }));
+    const res = await handler(
+      new Request('http://localhost/meta/gated', { method: 'POST' }),
+    );
 
     expect(res.status).toBe(200);
     expect(seen).toEqual(GATED_META);

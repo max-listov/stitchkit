@@ -3,9 +3,21 @@ export {
   type FileStateStoreCorruption,
   type FileStateStoreOptions,
 } from '../application/file-state-store';
-export { errorCode, type NormalizeErrorOptions, normalizeError } from '../contract/normalize';
-export { type CookieDuplicatesPolicy, parseCookieHeader } from '../internal/cookie-header';
+export {
+  errorCode,
+  type NormalizeErrorOptions,
+  normalizeError,
+} from '../contract/normalize';
+export {
+  type CookieDuplicatesPolicy,
+  parseCookieHeader,
+} from '../internal/cookie-header';
 export { cacheHeaders, weakETag } from '../internal/http-cache';
+export type { LoopbackPeer } from '../internal/local-peer';
+export {
+  type LoopbackConnection,
+  loopbackPeerOf,
+} from '../internal/loopback-peer';
 export {
   type ClientIpOptions,
   extractIp,
@@ -41,10 +53,15 @@ export {
   type SocketReplayFrame,
 } from '../realtime/registry';
 export {
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type BunFetchComposition as FetchComposition,
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type BunFetchHandler as FetchHandler,
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type BunHandlerConfig as HandlerConfig,
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type BunRawRoute as RawRoute,
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type BunRawRouteContext as RawRouteContext,
   type BunServer,
   type BunServerConfig,
@@ -208,7 +225,11 @@ export {
   type VerifyJwtOptions,
   verifyJwt,
 } from '../server/middleware/jwt';
-export { deriveCodeChallenge, type PkceMethod, verifyPkce } from '../server/middleware/pkce';
+export {
+  deriveCodeChallenge,
+  type PkceMethod,
+  verifyPkce,
+} from '../server/middleware/pkce';
 export {
   MAX_SIGNED_LINK_SECONDS,
   type SignedLinkRefusal,

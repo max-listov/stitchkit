@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +18,9 @@ import { listenFetchable } from './listen-fetchable.mjs';
 /** The public CLI path in packed, relocated and embedded Darwin artifacts. */
 export async function cliDownloadControls(unavailable = false) {
   const root = await mkdtemp(join(tmpdir(), 'sk-artifact-download-'));
-  const server = createServer((_request, response) => response.end(Buffer.from([0, 255, 42])));
+  const server = createServer((_request, response) =>
+    response.end(Buffer.from([0, 255, 42])),
+  );
   await listenFetchable(server);
   try {
     const address = server.address();
@@ -47,7 +57,9 @@ export async function cliDownloadControls(unavailable = false) {
         code = value;
       },
       allowPrivateDownloadHosts: true,
-      download: () => [{ url: `http://127.0.0.1:${address.port}/media`, name: 'frame.png' }],
+      download: () => [
+        { url: `http://127.0.0.1:${address.port}/media`, name: 'frame.png' },
+      ],
     });
     assert.equal(await readFile(outside, 'utf8'), 'untouched');
     assert.deepEqual(await readdir(directory), ['frame.png']);

@@ -17,8 +17,10 @@ function caretPreOneMinor(range: string): number | null {
 }
 
 /** Whether the release notes carry a `### Security` section outside fenced code blocks. */
-export function hasSecuritySection(releaseNotes: string): boolean {
-  return linesOutsideFences(releaseNotes).some((line) => /^### Security(?:\s|$)/.test(line));
+function hasSecuritySection(releaseNotes: string): boolean {
+  return linesOutsideFences(releaseNotes).some((line) =>
+    /^### Security(?:\s|$)/.test(line),
+  );
 }
 
 /** A review that defers the starter for exactly `coreVersion`, as it was written. */
@@ -45,7 +47,9 @@ export function deferralFor(coreVersion: string, review: unknown): Deferral | un
  */
 export function followUpStarterVersion(followUp: unknown): string {
   const match =
-    typeof followUp === 'string' ? /^create-stitchkit@(\d+\.\d+\.\d+)$/.exec(followUp) : null;
+    typeof followUp === 'string'
+      ? /^create-stitchkit@(\d+\.\d+\.\d+)$/.exec(followUp)
+      : null;
   if (match?.[1] === undefined) {
     throw new Error(
       `${STARTER_HEAD_REVIEW_PATH} followUp must name the next starter release as "create-stitchkit@X.Y.Z"; got ${JSON.stringify(followUp)}.`,
@@ -125,7 +129,8 @@ export function shouldRunStarterHeadLane(input: StarterHeadInputs): boolean {
 function fieldAt(manifest: unknown, ...path: string[]): unknown {
   let value = manifest;
   for (const key of path) {
-    value = typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+    value =
+      typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
   }
   return value;
 }
@@ -139,7 +144,10 @@ async function readJson(root: string, path: string): Promise<unknown> {
  * exact-version, explicitly deferred review of an unaligned hard cut.
  */
 export async function starterHeadDecision(root: string): Promise<'run' | 'skip'> {
-  const coreVersion = fieldAt(await readJson(root, 'packages/core/package.json'), 'version');
+  const coreVersion = fieldAt(
+    await readJson(root, 'packages/core/package.json'),
+    'version',
+  );
   const starterVersion = fieldAt(
     await readJson(root, 'packages/create-stitchkit/package.json'),
     'version',

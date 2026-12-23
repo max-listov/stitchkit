@@ -31,7 +31,10 @@ import {
 } from './broadcast-state';
 import type { TelegramFetch } from './transport';
 
-export type { TelegramBroadcastOutcome, TelegramBroadcastRecipient } from './broadcast-state';
+export type {
+  TelegramBroadcastOutcome,
+  TelegramBroadcastRecipient,
+} from './broadcast-state';
 
 export interface TelegramBroadcastSend {
   readonly recipient: TelegramBroadcastRecipient;
@@ -191,7 +194,9 @@ export async function runTelegramBroadcast(
         // Not the recipient's doing: they stay pending for the run after the fix.
         await appendJournal(files, { i: index, s: 'released' }, lock);
         return emit(
-          result.kind === 'stopped' ? report('stopped') : report('halted', result.failure),
+          result.kind === 'stopped'
+            ? report('stopped')
+            : report('halted', result.failure),
         );
       }
       await appendJournal(

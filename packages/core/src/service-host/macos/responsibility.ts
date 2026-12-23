@@ -193,7 +193,11 @@ export function isExecutableInsideBundle(
   }
   const cleanExe = posix.normalize(canonicalExecutablePath).replace(/\/+$/, '');
   const cleanBundle = posix.normalize(canonicalBundlePath).replace(/\/+$/, '');
-  if (cleanBundle.length === 0 || !cleanExe.startsWith('/') || !cleanBundle.startsWith('/')) {
+  if (
+    cleanBundle.length === 0 ||
+    !cleanExe.startsWith('/') ||
+    !cleanBundle.startsWith('/')
+  ) {
     return false;
   }
   return macosPathKey(cleanExe).startsWith(`${macosPathKey(cleanBundle)}/contents/`);
@@ -228,7 +232,11 @@ function unavailableInspection(
   pid: number,
   expectedBundlePath: string | null,
   reason: MacosResponsibilityReason,
-  extra?: { responsiblePid?: number | null; responsiblePath?: string | null; cause?: unknown },
+  extra?: {
+    responsiblePid?: number | null;
+    responsiblePath?: string | null;
+    cause?: unknown;
+  },
 ): ResponsibleProcessInspection {
   return {
     status: 'unavailable',
@@ -298,7 +306,10 @@ export async function inspectResponsibleProcess(
       isProcessGoneError(cause) || (await goneAfterSilentFailure(adapter, respPid, cause))
         ? 'responsible-process-gone'
         : 'process-path-failed';
-    return unavailableInspection(pid, expectedRaw, reason, { responsiblePid: respPid, cause });
+    return unavailableInspection(pid, expectedRaw, reason, {
+      responsiblePid: respPid,
+      cause,
+    });
   }
 
   const after = await adapter.observeProcessInstance(pid);
@@ -361,7 +372,9 @@ export async function verifyProcessSubtreeResponsibility(
 ): Promise<SubtreeResponsibilityVerification> {
   const rootPid = z.number().int().positive().max(MAX_PID).parse(options.rootPid);
   const adapter = options.adapter ?? createDefaultMacosResponsibilityAdapter();
-  const canonicalExpectedBundle = await adapter.canonicalizePath(options.expectedBundlePath);
+  const canonicalExpectedBundle = await adapter.canonicalizePath(
+    options.expectedBundlePath,
+  );
 
   let entries: readonly PsProcessEntry[];
   try {

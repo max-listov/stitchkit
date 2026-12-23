@@ -90,7 +90,10 @@ export interface NormalizeErrorOptions {
   logUnexpected?: boolean;
 }
 
-export function normalizeError(err: unknown, options: NormalizeErrorOptions = {}): AppError {
+export function normalizeError(
+  err: unknown,
+  options: NormalizeErrorOptions = {},
+): AppError {
   if (AppError.is(err)) {
     // A realtime contract violation is a SERVER bug whose details — event
     // name, direction, field paths — are internal shape. Scrub them before

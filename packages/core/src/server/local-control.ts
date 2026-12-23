@@ -13,7 +13,10 @@ import { readBoundedText } from '../internal/bounded-body';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { isRecord } from '../internal/typed';
 import type { LocalControlJournal } from './local-control-journal';
-import { extractReportedClient, type ReportedClientOptions } from './local-control-reporter';
+import {
+  extractReportedClient,
+  type ReportedClientOptions,
+} from './local-control-reporter';
 import { errorResponse } from './raw';
 
 const DEFAULT_MAX_HEADER_BYTES = 8 * 1024;
@@ -65,7 +68,10 @@ export interface LocalControlGuard {
 }
 
 function measureHeaderBytes(request: Request, pathname: string, search: string): number {
-  let bytes = Buffer.byteLength(`${request.method} ${pathname}${search} HTTP/1.1\r\n`, 'utf8');
+  let bytes = Buffer.byteLength(
+    `${request.method} ${pathname}${search} HTTP/1.1\r\n`,
+    'utf8',
+  );
   request.headers.forEach((value, name) => {
     bytes += Buffer.byteLength(name, 'utf8') + 2 + Buffer.byteLength(value, 'utf8') + 2;
   });
@@ -191,7 +197,9 @@ function holdStreamSlot(
   });
 }
 
-async function readErrorCodeFromResponse(response: Response): Promise<string | undefined> {
+async function readErrorCodeFromResponse(
+  response: Response,
+): Promise<string | undefined> {
   if (response.status < 400) return undefined;
   const ct = response.headers.get('content-type')?.toLowerCase() ?? '';
   if (!ct.includes('application/json')) return undefined;
@@ -223,7 +231,10 @@ async function readErrorCodeFromResponse(response: Response): Promise<string | u
 export function createLocalControlGuard(
   config: LocalControlGuardConfig = {},
 ): LocalControlGuard {
-  assertPositiveSafeInteger('createLocalControlGuard maxHeaderBytes', config.maxHeaderBytes);
+  assertPositiveSafeInteger(
+    'createLocalControlGuard maxHeaderBytes',
+    config.maxHeaderBytes,
+  );
   assertPositiveSafeInteger('createLocalControlGuard maxBodyBytes', config.maxBodyBytes);
   assertPositiveSafeInteger(
     'createLocalControlGuard maxConcurrentRequests',

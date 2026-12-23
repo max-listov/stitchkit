@@ -13,7 +13,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NativeCommandError, runNativeCommand } from 'stitchkit/process';
 
-const ownerFixture = fileURLToPath(new URL('./native-owner-loss-owner.mjs', import.meta.url));
+const ownerFixture = fileURLToPath(
+  new URL('./native-owner-loss-owner.mjs', import.meta.url),
+);
 const targetFixture = fileURLToPath(
   new URL('./native-owner-loss-target.mjs', import.meta.url),
 );
@@ -32,7 +34,9 @@ const startTimings = [];
 
 function alive(pid) {
   try {
-    const state = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
+    const state = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], {
+      encoding: 'utf8',
+    });
     return state.trim() !== '' && !state.trim().startsWith('Z');
   } catch {
     return false;
@@ -65,7 +69,8 @@ async function waitFor(read, what, { budgetMs, owner, directory }) {
   const deadline = started + budgetMs;
   for (;;) {
     const value = read();
-    if (value !== undefined && value !== false) return { value, ms: Date.now() - started };
+    if (value !== undefined && value !== false)
+      return { value, ms: Date.now() - started };
     const context = () =>
       [
         `after ${Date.now() - started} ms`,
@@ -75,7 +80,9 @@ async function waitFor(read, what, { budgetMs, owner, directory }) {
     if (owner?.exit !== undefined)
       throw new Error(`Owner exited before ${what} (${context()})`);
     if (Date.now() > deadline)
-      throw new Error(`Timed out waiting for ${what} within ${budgetMs} ms (${context()})`);
+      throw new Error(
+        `Timed out waiting for ${what} within ${budgetMs} ms (${context()})`,
+      );
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -131,7 +138,8 @@ function kill(target) {
   try {
     process.kill(target, 'SIGKILL');
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH'))
+      throw error;
   }
 }
 
@@ -213,7 +221,8 @@ try {
     pids.add(member);
     if (phase !== 'before-listen')
       await started(
-        () => existsSync(join(directory, phase === 'hanging-rpc' ? 'rpc' : 'initialized')),
+        () =>
+          existsSync(join(directory, phase === 'hanging-rpc' ? 'rpc' : 'initialized')),
         `${phase} phase`,
         owner,
         directory,
@@ -304,7 +313,8 @@ try {
       ownerLoss: 'terminate',
       timeoutMs: 2000,
     }),
-    (error) => error instanceof NativeCommandError && error.code === 'COMMAND_UNAVAILABLE',
+    (error) =>
+      error instanceof NativeCommandError && error.code === 'COMMAND_UNAVAILABLE',
   );
 
   console.log(`packed native owner loss start latency: ${startTimings.join(', ')}`);

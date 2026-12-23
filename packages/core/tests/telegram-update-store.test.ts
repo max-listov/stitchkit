@@ -5,6 +5,7 @@
  * lane, which sets `TELEGRAM_STORE_DATABASE_URL`; without it those rules are
  * skipped here and nowhere else.
  */
+
 import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
@@ -20,10 +21,11 @@ import {
   type TelegramUpdateFencedStore,
   type TelegramUpdateStore,
 } from '../src/entrypoints/telegram';
+import { loadOnDemand } from './support/load-on-demand';
 
 // `node:sqlite` exists in Node 22.5+ and in Bun from 1.4; a Bun that predates it
 // runs the rules on the other stores instead of failing the file.
-const nodeSqlite = await import('node:sqlite').catch(() => undefined);
+const nodeSqlite = await loadOnDemand(() => import('node:sqlite')).catch(() => undefined);
 const postgresUrl = Bun.env.TELEGRAM_STORE_DATABASE_URL;
 
 describe('telegram update stores keep the rules', () => {
@@ -69,7 +71,9 @@ describe('the check refuses a store that breaks them', () => {
           const all = await store.due(uncursored);
           return all.filter(
             ({ updateId }) =>
-              afterUpdateId === undefined || !rows.has(updateId) || updateId > afterUpdateId,
+              afterUpdateId === undefined ||
+              !rows.has(updateId) ||
+              updateId > afterUpdateId,
           );
         },
       };
@@ -215,7 +219,9 @@ test('sqlite adds claim_id to an existing 0.108 table', async () => {
   )`);
   const store = sqliteTelegramUpdateStore({ database });
   await store.add({ updateId: 1, body: 'b', receivedAt: 0 });
-  expect(await store.claimOwned(1, { now: 0, leaseUntil: 10, maxAttempts: 2 })).toMatchObject({
+  expect(
+    await store.claimOwned(1, { now: 0, leaseUntil: 10, maxAttempts: 2 }),
+  ).toMatchObject({
     updateId: 1,
     attempt: 1,
     claimId: expect.any(String),
@@ -300,7 +306,11 @@ describe.skipIf(postgresUrl === undefined)('postgres', () => {
     tables.push(table);
     const setupStore = postgresTelegramUpdateStore({ query: query(setup), table });
     await setupStore.add({ updateId: 1, body: 'b', receivedAt: 0 });
-    const first = await setupStore.claimOwned(1, { now: 0, leaseUntil: 10, maxAttempts: 2 });
+    const first = await setupStore.claimOwned(1, {
+      now: 0,
+      leaseUntil: 10,
+      maxAttempts: 2,
+    });
     if (!first) throw new Error('fixture claim was not taken');
 
     let checked = (): void => undefined;
@@ -387,7 +397,11 @@ describe.skipIf(postgresUrl === undefined)('postgres', () => {
       await store.add({ updateId: 2 ** 40, body: 'b', receivedAt: 1_790_000_000_000 }),
     ).toBe(true);
     expect(
-      await store.due({ now: 1_790_000_000_001, pendingBefore: 1_790_000_000_000, limit: 5 }),
+      await store.due({
+        now: 1_790_000_000_001,
+        pendingBefore: 1_790_000_000_000,
+        limit: 5,
+      }),
     ).toEqual([{ updateId: 2 ** 40, body: 'b' }]);
   });
 
@@ -405,8 +419,10 @@ test('a table name is checked before it reaches SQL', () => {
   expect(postgresTelegramUpdateStoreDdl('custom_updates')).toContain(
     'CREATE INDEX IF NOT EXISTS custom_updates_due ON custom_updates',
   );
-  expect(() => postgresTelegramUpdateStoreDdl('updates; DROP TABLE users')).toThrow(TypeError);
-  expect(() => postgresTelegramUpdateStore({ query: async () => [], table: 'a-b' })).toThrow(
+  expect(() => postgresTelegramUpdateStoreDdl('updates; DROP TABLE users')).toThrow(
     TypeError,
   );
+  expect(() =>
+    postgresTelegramUpdateStore({ query: async () => [], table: 'a-b' }),
+  ).toThrow(TypeError);
 });

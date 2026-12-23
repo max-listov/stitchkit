@@ -163,9 +163,9 @@ describe('CLI primitive literal coercion', () => {
       expect(schema.safeParse(parsed).success).toBe(true);
     }
 
-    expect(parseCliArgs(['--data.values=007', '--data.values=1e3'], numbers).toolArgs).toEqual(
-      { data: { values: [7, 1_000] } },
-    );
+    expect(
+      parseCliArgs(['--data.values=007', '--data.values=1e3'], numbers).toolArgs,
+    ).toEqual({ data: { values: [7, 1_000] } });
   });
 
   test('wholly unknown dotted passthrough keeps its legacy best-effort coercion', () => {
@@ -189,7 +189,10 @@ describe('CLI primitive literal coercion', () => {
 
   test('an intersection concrete leaf still refines its free member', () => {
     const schema = z.object({
-      data: z.intersection(z.record(z.string(), z.unknown()), z.object({ count: z.number() })),
+      data: z.intersection(
+        z.record(z.string(), z.unknown()),
+        z.object({ count: z.number() }),
+      ),
     });
     const parsed = parseCliArgs(['--data.count=007'], schema).toolArgs;
     expect(parsed).toEqual({ data: { count: 7 } });

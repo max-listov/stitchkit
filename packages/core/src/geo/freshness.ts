@@ -31,7 +31,8 @@ export function geoIpStaleness(
       return `GeoIP ${key} database ${database.path} was built in the future (${builtAt})`;
     }
     if (now - database.builtAt > maxAgeMs) {
-      const limit = maxAgeMs % DAY_MS === 0 ? `${maxAgeMs / DAY_MS} days` : `${maxAgeMs} ms`;
+      const limit =
+        maxAgeMs % DAY_MS === 0 ? `${maxAgeMs / DAY_MS} days` : `${maxAgeMs} ms`;
       return `GeoIP ${key} database ${database.path} is stale: built ${builtAt}, more than ${limit} ago`;
     }
   }

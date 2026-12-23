@@ -16,13 +16,12 @@ export const TerminalMeterThresholdSchema = z
 export type TerminalMeterThreshold = z.infer<typeof TerminalMeterThresholdSchema>;
 
 /** htop's reading of load: green while easy, yellow when busy, red when saturated. */
-export const defaultTerminalMeterThresholds: readonly TerminalMeterThreshold[] = Object.freeze(
-  [
+export const defaultTerminalMeterThresholds: readonly TerminalMeterThreshold[] =
+  Object.freeze([
     { ratio: 0, tone: 'success' },
     { ratio: 0.6, tone: 'warning' },
     { ratio: 0.85, tone: 'danger' },
-  ],
-);
+  ]);
 
 const MeterInputSchema = z
   .object({
@@ -46,7 +45,10 @@ export interface TerminalMeterBar {
   tone: TerminalTone;
 }
 
-function toneFor(ratio: number, thresholds: readonly TerminalMeterThreshold[]): TerminalTone {
+function toneFor(
+  ratio: number,
+  thresholds: readonly TerminalMeterThreshold[],
+): TerminalTone {
   const sorted = [...thresholds].sort((a, b) => a.ratio - b.ratio);
   let tone: TerminalTone = sorted[0]?.tone ?? 'success';
   for (const threshold of sorted) {

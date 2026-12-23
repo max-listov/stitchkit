@@ -108,7 +108,9 @@ export function declarationPackages(entryFile) {
       }
       if (specifier.startsWith('node:')) continue;
       const parts = specifier.split('/');
-      const packageName = specifier.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+      const packageName = specifier.startsWith('@')
+        ? `${parts[0]}/${parts[1]}`
+        : parts[0];
       if (packageName) packages.add(packageName);
     }
   };

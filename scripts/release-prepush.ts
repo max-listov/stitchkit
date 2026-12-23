@@ -10,7 +10,7 @@ export interface ReleaseTagPush {
 }
 
 /** Branch refs a release may land on directly, and be tagged from. */
-export const DEFAULT_BRANCH_REFS = ['refs/heads/master', 'refs/heads/main'];
+const DEFAULT_BRANCH_REFS = ['refs/heads/master', 'refs/heads/main'];
 
 export interface PrePushPlan {
   verify: boolean;
@@ -154,7 +154,8 @@ export async function ciAlreadyAnsweredFor(
   shas: readonly string[],
   ask: (sha: string) => Promise<readonly CiRunSummary[]>,
 ): Promise<{ green: boolean; because: string }> {
-  if (shas.length === 0) return { green: false, because: 'no release commit in this push' };
+  if (shas.length === 0)
+    return { green: false, because: 'no release commit in this push' };
   for (const sha of shas) {
     let runs: readonly CiRunSummary[];
     try {
@@ -170,7 +171,10 @@ export async function ciAlreadyAnsweredFor(
     try {
       selectSuccessfulCiRun(runs, sha);
     } catch (error) {
-      return { green: false, because: error instanceof Error ? error.message : String(error) };
+      return {
+        green: false,
+        because: error instanceof Error ? error.message : String(error),
+      };
     }
   }
   return {

@@ -36,6 +36,8 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
   `stitchkit/declaration` stays a leaf (`packages/core/tests/project-declaration.test.ts`). → ADR 0104
 - **ALWAYS** make a declared option load-bearing and register the test that proves it in
   `packages/core/tests/option-effects.test.ts`. → I9, [engineering-rules](./docs/architecture/engineering-rules.md#a-declared-option-is-load-bearing-and-proven)
+- **NEVER** cast in a test: read an answer with `shaped`, an error with `instanceOf` (`packages/core/tests/support/narrow.ts`), and hand over a
+  value the type refuses under `@ts-expect-error`. A shipped cast at a named boundary carries `biome-ignore lint/plugin/no-type-assertions: <reason>`. → ADR 0379
 - **ALWAYS** extend the owner that already exists: one implementation per job, one owner per public
   name, no alias, shim or parallel path. → ADR 0199, I8
 - **NEVER** import `agent-runtime/` from the core; the runtime may import the core, shared machinery goes

@@ -73,7 +73,11 @@ export const SQLITE_MIGRATION_LEDGER_SQL = ledgerSql(DEFAULT_LEDGER);
 /** How a migration's transaction begins: `IMMEDIATE` takes the write lock at once. */
 export type SqliteMigrationBegin = 'DEFERRED' | 'IMMEDIATE' | 'EXCLUSIVE';
 
-const BEGIN_MODES: readonly SqliteMigrationBegin[] = ['DEFERRED', 'IMMEDIATE', 'EXCLUSIVE'];
+const BEGIN_MODES: readonly SqliteMigrationBegin[] = [
+  'DEFERRED',
+  'IMMEDIATE',
+  'EXCLUSIVE',
+];
 
 /** The statement that opens each migration's transaction; a mode SQLite does not name is refused. */
 function beginStatement(begin: SqliteMigrationBegin | undefined): string {
@@ -138,9 +142,11 @@ export function defineSqliteMigrations(
   for (const { version, name, statements } of definitions) {
     if (!Number.isSafeInteger(version) || version <= 0)
       throw new TypeError(`Migration version ${version} is not a positive integer`);
-    if (versions.has(version)) throw new TypeError(`Migration version ${version} is repeated`);
+    if (versions.has(version))
+      throw new TypeError(`Migration version ${version} is repeated`);
     if (names.has(name)) throw new TypeError(`Migration name "${name}" is repeated`);
-    if (statements.length === 0) throw new TypeError(`Migration ${version} has no statements`);
+    if (statements.length === 0)
+      throw new TypeError(`Migration ${version} has no statements`);
     versions.add(version);
     names.add(name);
   }
@@ -307,9 +313,11 @@ function stillPending(
   migration: SqliteMigration,
   applied: ReadonlyMap<number, { name: string; checksum: string }>,
 ): boolean {
-  return planSqliteMigrations({ scope: run.scope, applied, migrations: run.migrations }).some(
-    (planned) => planned.version === migration.version,
-  );
+  return planSqliteMigrations({
+    scope: run.scope,
+    applied,
+    migrations: run.migrations,
+  }).some((planned) => planned.version === migration.version);
 }
 
 /** A connection that only speaks promises, such as an async `expo-sqlite` handle. */

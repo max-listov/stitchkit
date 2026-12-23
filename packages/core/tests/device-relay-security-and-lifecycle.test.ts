@@ -22,6 +22,7 @@ import { createServer } from '../src/server/bun';
 import { bindRealtimeServer } from '../src/server/realtime';
 import { createSocketIOServer } from '../src/server/socket-io';
 import { eventually } from './support/agent-composition';
+import { shaped } from './support/narrow';
 
 async function expectRejectsMatch(
   promise: Promise<unknown>,
@@ -141,7 +142,7 @@ function createSyncRealtimePair<TIdentity>(identity: TIdentity, socketId = 'sock
         }
         return connected;
       },
-    } as DeviceRelayServerConnection<TIdentity>['events'],
+    },
   };
 
   const setConnected = (next: boolean): void => {
@@ -213,14 +214,19 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       pair.setConnected(true);
       await eventually(() => agent.getState().status === 'online', 2_000);
 
-      const relayFetch = hub.createRelayFetch({ accountId: 'alice', deviceId: 'mac-alice' });
+      const relayFetch = hub.createRelayFetch({
+        accountId: 'alice',
+        deviceId: 'mac-alice',
+      });
 
       // Positive controls: exact prefix, nested segment, query with encoded slash, and single-dot canonicalization.
       expect(await (await relayFetch('/api')).json()).toEqual({ pathname: '/api' });
       expect(await (await relayFetch('/api/items?next=%2Fhome')).json()).toEqual({
         pathname: '/api/items',
       });
-      expect(await (await relayFetch(`${DEVICE_RELAY_ORIGIN}/api/./items`)).json()).toEqual({
+      expect(
+        await (await relayFetch(`${DEVICE_RELAY_ORIGIN}/api/./items`)).json(),
+      ).toEqual({
         pathname: '/api/items',
       });
       expect(seenUrls).toEqual([
@@ -285,14 +291,16 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
             pair.clientEmitted.some(
               (entry) =>
                 entry.event === 'stitchkit.relay.rpc-response' &&
-                (entry.payload as { requestId?: string }).requestId === requestId,
+                shaped(entry.payload, z.looseObject({ requestId: z.string().optional() }))
+                  .requestId === requestId,
             ),
           1_000,
         );
         const reply = pair.clientEmitted.find(
           (entry) =>
             entry.event === 'stitchkit.relay.rpc-response' &&
-            (entry.payload as { requestId?: string }).requestId === requestId,
+            shaped(entry.payload, z.looseObject({ requestId: z.string().optional() }))
+              .requestId === requestId,
         )?.payload;
         expect(reply).toMatchObject({
           requestId,
@@ -320,14 +328,16 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
             pair.clientEmitted.some(
               (entry) =>
                 entry.event === 'stitchkit.relay.rpc-response' &&
-                (entry.payload as { requestId?: string }).requestId === requestId,
+                shaped(entry.payload, z.looseObject({ requestId: z.string().optional() }))
+                  .requestId === requestId,
             ),
           1_000,
         );
         const reply = pair.clientEmitted.find(
           (entry) =>
             entry.event === 'stitchkit.relay.rpc-response' &&
-            (entry.payload as { requestId?: string }).requestId === requestId,
+            shaped(entry.payload, z.looseObject({ requestId: z.string().optional() }))
+              .requestId === requestId,
         )?.payload;
         expect(reply).toMatchObject({
           requestId,
@@ -366,7 +376,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       // Intercept stream-open frames manually so stream-event arrives SYNCHRONOUSLY right after stream-open-ack!
       const delayedStreamIds: string[] = [];
       pair.clientTransport.on('stitchkit.relay.stream-open', (raw: unknown) => {
-        const open = raw as { streamId: string; topic: string };
+        const open = shaped(
+          raw,
+          z.looseObject({ streamId: z.string(), topic: z.string() }),
+        );
         if (open.topic === 'fast-data') {
           pair.sendRawToHub('stitchkit.relay.stream-open-ack', {
             schemaVersion: 1,
@@ -514,8 +527,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       const closesBefore = pair.serverEmitted.filter(
         (e) =>
           e.event === 'stitchkit.relay.stream-close' &&
-          (e.payload as { streamId?: string }).streamId === timedOutStreamId &&
-          (e.payload as { reason?: string }).reason === 'late-open-ack',
+          shaped(e.payload, z.looseObject({ streamId: z.string().optional() }))
+            .streamId === timedOutStreamId &&
+          shaped(e.payload, z.looseObject({ reason: z.string().optional() })).reason ===
+            'late-open-ack',
       ).length;
       pair.sendRawToHub('stitchkit.relay.stream-open-ack', {
         schemaVersion: 1,
@@ -525,8 +540,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       const closesAfter = pair.serverEmitted.filter(
         (e) =>
           e.event === 'stitchkit.relay.stream-close' &&
-          (e.payload as { streamId?: string }).streamId === timedOutStreamId &&
-          (e.payload as { reason?: string }).reason === 'late-open-ack',
+          shaped(e.payload, z.looseObject({ streamId: z.string().optional() }))
+            .streamId === timedOutStreamId &&
+          shaped(e.payload, z.looseObject({ reason: z.string().optional() })).reason ===
+            'late-open-ack',
       ).length;
       expect(closesAfter).toBe(closesBefore + 1);
     } finally {
@@ -592,7 +609,12 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       const creditGrants = () =>
         pair.serverEmitted
           .filter((e) => e.event === 'stitchkit.relay.stream-credit')
-          .reduce((sum, e) => sum + ((e.payload as { credits: number }).credits ?? 0), 0);
+          .reduce(
+            (sum, e) =>
+              sum +
+              (shaped(e.payload, z.looseObject({ credits: z.number() })).credits ?? 0),
+            0,
+          );
 
       // Fast subA consumes all 4 frames while slow subB consumes 0 -> ZERO new credits granted upstream!
       const iterA = subA[Symbol.asyncIterator]();
@@ -601,7 +623,8 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       for (let i = 0; i < 4; i += 1) {
         const step = await iterA.next();
         expect(step.done).toBe(false);
-        if (!step.done) seenA.push((step.value.payload as { seq: number }).seq);
+        if (!step.done)
+          seenA.push(shaped(step.value.payload, z.looseObject({ seq: z.number() })).seq);
       }
       expect(seenA).toEqual([1, 2, 3, 4]);
       await new Promise((resolve) => setTimeout(resolve, 30));
@@ -613,7 +636,8 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       for (let i = 0; i < 4; i += 1) {
         const step = await iterB.next();
         expect(step.done).toBe(false);
-        if (!step.done) seenB.push((step.value.payload as { seq: number }).seq);
+        if (!step.done)
+          seenB.push(shaped(step.value.payload, z.looseObject({ seq: z.number() })).seq);
       }
       expect(seenB).toEqual([1, 2, 3, 4]);
       expect(creditGrants()).toBe(4);
@@ -624,7 +648,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       for (;;) {
         const step = await iterA.next();
         if (step.done) break;
-        seenA.push((step.value.payload as { seq: number }).seq);
+        seenA.push(shaped(step.value.payload, z.looseObject({ seq: z.number() })).seq);
       }
       expect(seenA).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     } finally {
@@ -651,7 +675,8 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         if (authGate) await authGate.promise;
         return {
           accountId: identity.accountId,
-          deviceId: hello.deviceId === allowedDeviceId ? hello.deviceId : identity.deviceId,
+          deviceId:
+            hello.deviceId === allowedDeviceId ? hello.deviceId : identity.deviceId,
         };
       },
     });
@@ -671,10 +696,22 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       }>((resolve) => {
         pair1.sendRawToHub(
           'stitchkit.relay.hello',
-          { schemaVersion: 1, deviceId: 'mac-alice', capabilities: [], leaseTtlMs: 2_000 },
+          {
+            schemaVersion: 1,
+            deviceId: 'mac-alice',
+            capabilities: [],
+            leaseTtlMs: 2_000,
+          },
           (reply) =>
             resolve(
-              reply as { outcome: string; leaseTtlMs?: number; leaseExpiresAtMs?: number },
+              shaped(
+                reply,
+                z.looseObject({
+                  outcome: z.string(),
+                  leaseTtlMs: z.number().optional(),
+                  leaseExpiresAtMs: z.number().optional(),
+                }),
+              ),
             ),
         );
       });
@@ -690,7 +727,16 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
           pair1.sendRawToHub(
             'stitchkit.relay.heartbeat',
             { schemaVersion: 1, deviceId: 'mac-alice', sentAtMs: clock },
-            (reply) => resolve(reply as { outcome: string; leaseExpiresAtMs?: number }),
+            (reply) =>
+              resolve(
+                shaped(
+                  reply,
+                  z.looseObject({
+                    outcome: z.string(),
+                    leaseExpiresAtMs: z.number().optional(),
+                  }),
+                ),
+              ),
           );
         },
       );
@@ -718,13 +764,21 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       );
       hub.attachConnection(pair2.serverConnection);
       pair2.setConnected(true);
-      const ghostAckPromise = new Promise<{ outcome: string; code?: string }>((resolve) => {
-        pair2.sendRawToHub(
-          'stitchkit.relay.hello',
-          { schemaVersion: 1, deviceId: 'mac-ghost', capabilities: [] },
-          (reply) => resolve(reply as { outcome: string; code?: string }),
-        );
-      });
+      const ghostAckPromise = new Promise<{ outcome: string; code?: string }>(
+        (resolve) => {
+          pair2.sendRawToHub(
+            'stitchkit.relay.hello',
+            { schemaVersion: 1, deviceId: 'mac-ghost', capabilities: [] },
+            (reply) =>
+              resolve(
+                shaped(
+                  reply,
+                  z.looseObject({ outcome: z.string(), code: z.string().optional() }),
+                ),
+              ),
+          );
+        },
+      );
       // Disconnect BEFORE authenticateDevice finishes!
       pair2.setConnected(false);
       authGate.resolve();
@@ -930,7 +984,9 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
     const hub = createDeviceRelayHub<{ accountId: string; deviceId: string }>({
       authenticateDevice: ({ identity }) => identity,
     });
-    const unbind = hub.bindRealtime(bindRealtimeServer(deviceRelayRealtimeContract, socket));
+    const unbind = hub.bindRealtime(
+      bindRealtimeServer(deviceRelayRealtimeContract, socket),
+    );
     const server = createServer({ port: 0, hostname: '127.0.0.1', socket });
     const transport = createSocketIOClient({
       url: `http://127.0.0.1:${server.port}`,
@@ -951,7 +1007,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
     try {
       transport.connect();
       await eventually(() => agent.getState().status === 'online', 5_000);
-      const relayFetch = hub.createRelayFetch({ accountId: 'alice', deviceId: 'mac-alice' });
+      const relayFetch = hub.createRelayFetch({
+        accountId: 'alice',
+        deviceId: 'mac-alice',
+      });
       expect(await (await relayFetch('/api/ping')).text()).toBe('ok');
       expect(fetchHits).toBe(1);
       await expectRejectsMatch(relayFetch('/api-admin'), {
@@ -995,7 +1054,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       pair2.sendRawToHub(
         'stitchkit.relay.heartbeat',
         { schemaVersion: 1, deviceId: 'mac-alice', sentAtMs: clock },
-        (reply) => resolve(reply as Record<string, unknown>),
+        (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
       );
     });
     expect(unregAck).toMatchObject({
@@ -1035,7 +1094,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         pair1.sendRawToHub(
           'stitchkit.relay.heartbeat',
           { schemaVersion: 1, deviceId: 'mac-alice', sentAtMs: clock },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(staleLeaseAck).toMatchObject({
@@ -1052,7 +1111,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       );
       expect(agent1Errors).toContain('DEVICE_OFFLINE:true');
       expect((await hub.getDevice('alice', 'mac-alice'))?.status).toBe('online');
-      const relayFetch = hub.createRelayFetch({ accountId: 'alice', deviceId: 'mac-alice' });
+      const relayFetch = hub.createRelayFetch({
+        accountId: 'alice',
+        deviceId: 'mac-alice',
+      });
       expect(await (await relayFetch('/ping')).text()).toBe('pong-1');
 
       // 2. Socket takeover by pair2: hub tears down sock-1, rejects sock-1 heartbeat with retryable
@@ -1065,7 +1127,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         pair2.sendRawToHub(
           'stitchkit.relay.hello',
           { schemaVersion: 1, deviceId: 'mac-alice', capabilities: ['rpc'] },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(takeOverAck).toMatchObject({ outcome: 'ok' });
@@ -1074,7 +1136,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         pair1.sendRawToHub(
           'stitchkit.relay.heartbeat',
           { schemaVersion: 1, deviceId: 'mac-alice', sentAtMs: clock },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(replacedHbAck).toMatchObject({
@@ -1107,7 +1169,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
 
     const liveStreamIds: string[] = [];
     pair.clientTransport.on('stitchkit.relay.stream-open', (raw: unknown) => {
-      const open = raw as { streamId: string; topic: string };
+      const open = shaped(
+        raw,
+        z.looseObject({ streamId: z.string(), topic: z.string() }),
+      );
       if (open.topic === 'dup-ack-live') {
         liveStreamIds.push(open.streamId);
         pair.sendRawToHub('stitchkit.relay.stream-open-ack', {
@@ -1175,7 +1240,8 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       const closesBefore = pair.serverEmitted.filter(
         (e) =>
           e.event === 'stitchkit.relay.stream-close' &&
-          (e.payload as { streamId?: string }).streamId === liveId,
+          shaped(e.payload, z.looseObject({ streamId: z.string().optional() }))
+            .streamId === liveId,
       ).length;
       pair.sendRawToHub('stitchkit.relay.stream-open-ack', {
         schemaVersion: 1,
@@ -1185,7 +1251,8 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       const closesAfter = pair.serverEmitted.filter(
         (e) =>
           e.event === 'stitchkit.relay.stream-close' &&
-          (e.payload as { streamId?: string }).streamId === liveId,
+          shaped(e.payload, z.looseObject({ streamId: z.string().optional() }))
+            .streamId === liveId,
       ).length;
       expect(closesAfter).toBe(closesBefore);
 
@@ -1351,7 +1418,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         bPair.sendRawToHub(
           'stitchkit.relay.hello',
           { schemaVersion: 1, deviceId: 'mac-flaky', capabilities: [] },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(failedHello).toMatchObject({
@@ -1365,7 +1432,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         bPair.sendRawToHub(
           'stitchkit.relay.hello',
           { schemaVersion: 1, deviceId: 'mac-flaky', capabilities: [] },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(okHello).toMatchObject({ outcome: 'ok' });
@@ -1375,7 +1442,7 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
         bPair.sendRawToHub(
           'stitchkit.relay.heartbeat',
           { schemaVersion: 1, deviceId: 'mac-flaky', sentAtMs: clock },
-          (reply) => resolve(reply as Record<string, unknown>),
+          (reply) => resolve(shaped(reply, z.record(z.string(), z.unknown()))),
         );
       });
       expect(hbReply).toMatchObject({ outcome: 'ok' });
@@ -1389,7 +1456,9 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       bPair.setConnected(false);
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(warnings.some((line) => line.includes('registerDevice failed'))).toBe(true);
-      expect(warnings.some((line) => line.includes('refreshDeviceLease failed'))).toBe(true);
+      expect(warnings.some((line) => line.includes('refreshDeviceLease failed'))).toBe(
+        true,
+      );
       expect(unhandled).toEqual([]);
     } finally {
       await brokerHub.close();
@@ -1503,7 +1572,11 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
           topic: 'unsupported',
           openTimeoutMs: 5_000,
         }),
-        { code: 'UNSUPPORTED', message: 'structured stream unsupported', retryable: false },
+        {
+          code: 'UNSUPPORTED',
+          message: 'structured stream unsupported',
+          retryable: false,
+        },
       );
       expect(performance.now() - t1b).toBeLessThan(500);
       expect(
@@ -1562,7 +1635,9 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
 
       // Negative control: none of the pre-ack failures emitted a stream-event
       expect(
-        pair.clientEmitted.filter((entry) => entry.event === 'stitchkit.relay.stream-event'),
+        pair.clientEmitted.filter(
+          (entry) => entry.event === 'stitchkit.relay.stream-event',
+        ),
       ).toEqual([]);
 
       // 5. Capacity slot (cap=1 on both hub & agent) was freed: healthy stream opens and drains cleanly
@@ -1647,7 +1722,10 @@ describe('device-relay security, early-event races and lifecycle hardening', () 
       });
 
       rawPair.clientTransport.on('stitchkit.relay.stream-open', (raw: unknown) => {
-        const open = raw as { streamId: string; topic: string };
+        const open = shaped(
+          raw,
+          z.looseObject({ streamId: z.string(), topic: z.string() }),
+        );
         if (open.topic === 'raw-pre-err') {
           rawPair.sendRawToHub('stitchkit.relay.stream-event', {
             schemaVersion: 1,

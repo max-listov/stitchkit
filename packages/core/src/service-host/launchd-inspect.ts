@@ -1,4 +1,7 @@
-import { isNonNegativeSafeInteger, isPositiveSafeInteger } from '../internal/positive-integer';
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+} from '../internal/positive-integer';
 import {
   createDefaultLaunchdHostAdapter,
   LAUNCHCTL_PATH,
@@ -91,7 +94,11 @@ export function unloadedLaunchdJobInspection(): LaunchdJobInspection {
 }
 
 /** Validate a launchd wait/timeout duration in milliseconds against `[min, MAX_WAIT_MS]`. */
-export function assertLaunchdWaitMs(name: string, value: number, allowZero: boolean): void {
+export function assertLaunchdWaitMs(
+  name: string,
+  value: number,
+  allowZero: boolean,
+): void {
   const min = allowZero ? 0 : 1;
   if (!Number.isSafeInteger(value) || value < min || value > MAX_WAIT_MS) {
     throw new LaunchdJobError(
@@ -190,7 +197,9 @@ export async function resolveLaunchdDomain(
   if (options.uid === 0) return 'system';
   const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
   const guiDomain: LaunchdDomain = `gui/${options.uid}`;
-  const probe = await adapter.runCommand(LAUNCHCTL_PATH, ['print', guiDomain], { timeoutMs });
+  const probe = await adapter.runCommand(LAUNCHCTL_PATH, ['print', guiDomain], {
+    timeoutMs,
+  });
   return probe.exitCode === 0 ? guiDomain : `user/${options.uid}`;
 }
 

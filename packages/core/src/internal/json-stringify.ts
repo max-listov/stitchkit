@@ -110,7 +110,8 @@ export function projectJsonTracked(value: unknown): TrackedJsonProjection {
       throw new Refused({ reason: 'threw', path });
     }
 
-    if (item === null || typeof item === 'string' || typeof item === 'boolean') return item;
+    if (item === null || typeof item === 'string' || typeof item === 'boolean')
+      return item;
     // Any primitive reaching here came from `toJSON`, which already marked `mutated = true`.
     if (typeof item === 'number') return Number.isFinite(item) ? item + 0 : null;
     if (typeof item === 'bigint') throw new Refused({ reason: 'bigint', path });
@@ -396,7 +397,8 @@ export function omitUndefinedProperties(value: unknown): unknown {
     }
     const keys = safeOwnKeys(node);
     if (keys === undefined) return node;
-    const copy: Record<string, unknown> = kind === 'null-proto' ? Object.create(null) : {};
+    const copy: Record<string, unknown> =
+      kind === 'null-proto' ? Object.create(null) : {};
     clones.set(node, copy);
     pending.push({ kind: 'object', source: node, target: copy, keys });
     return copy;

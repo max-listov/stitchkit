@@ -26,9 +26,10 @@ test('every load-sensitive test file declares explicit timing bounds, and long p
     /\b(?:timeoutMs|shellTimeoutMs|idleTimeoutMs|FIXTURE_TIMEOUT_MS|createCommandDeadline|withSignalDeadline|withConnectionDeadline)\b/;
   for (const file of LOAD_SENSITIVE_TESTS) {
     const source = readFileSync(join(root, 'packages/core', file), 'utf8');
-    expect(boundPattern.test(source), `${file} must declare an explicit timing bound`).toBe(
-      true,
-    );
+    expect(
+      boundPattern.test(source),
+      `${file} must declare an explicit timing bound`,
+    ).toBe(true);
   }
   // `kills owned descendants…` runs four sequential shell-limit scenarios whose combined waits can
   // approach Bun's default 5 s under CPU load; it must declare its own Bun test timeout.
@@ -48,10 +49,13 @@ test('every load-sensitive test file declares explicit timing bounds, and long p
 test('a busy worker ends itself when its lane was gone before the worker looked', async () => {
   const gone = Bun.spawn(['true']);
   await gone.exited;
-  const worker = Bun.spawn([process.execPath, '-e', LOAD_WORKER_SCRIPT, String(gone.pid)], {
-    stdout: 'ignore',
-    stderr: 'inherit',
-  });
+  const worker = Bun.spawn(
+    [process.execPath, '-e', LOAD_WORKER_SCRIPT, String(gone.pid)],
+    {
+      stdout: 'ignore',
+      stderr: 'inherit',
+    },
+  );
   try {
     const ended = await Promise.race([
       worker.exited,

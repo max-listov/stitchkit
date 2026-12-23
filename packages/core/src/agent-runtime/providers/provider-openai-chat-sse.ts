@@ -33,7 +33,10 @@ export interface OpenAiChatDecodeOptions {
   readonly provider: string;
   readonly signal?: AbortSignal;
   readonly parseError: (payload: unknown) => OpenAiChatParsedError;
-  readonly normalizeUsage: (rawUsage: unknown, metadata?: unknown) => OpenAiChatUsageResult;
+  readonly normalizeUsage: (
+    rawUsage: unknown,
+    metadata?: unknown,
+  ) => OpenAiChatUsageResult;
 }
 
 /** Map a Chat Completions `finish_reason` wire string to canonical `AgentModelFinishReason`. */
@@ -52,7 +55,9 @@ export function mergeReasoningDetail(
   if (t === 'reasoning.encrypted') {
     const hasId = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
     if (hasId(d.id)) {
-      const existing = acc.find((i) => i.type === t && i.format === d.format && i.id === d.id);
+      const existing = acc.find(
+        (i) => i.type === t && i.format === d.format && i.id === d.id,
+      );
       if (existing) {
         if (typeof d.data === 'string' && d.data.length > 0) existing.data = d.data;
         return;
@@ -69,7 +74,8 @@ export function mergeReasoningDetail(
   const canMatch = t === 'reasoning.text' || t === 'reasoning.summary';
   const m = canMatch
     ? acc.find(
-        (i) => i.type === t && i.format === d.format && i.index === d.index && i.id === d.id,
+        (i) =>
+          i.type === t && i.format === d.format && i.index === d.index && i.id === d.id,
       )
     : undefined;
   if (!m) {
@@ -81,7 +87,8 @@ export function mergeReasoningDetail(
   };
   if (t === 'reasoning.text') {
     add('text', d.text);
-    if (typeof d.signature === 'string' && d.signature.length > 0) m.signature = d.signature;
+    if (typeof d.signature === 'string' && d.signature.length > 0)
+      m.signature = d.signature;
   } else if (t === 'reasoning.summary') add('summary', d.summary);
 }
 
@@ -117,7 +124,10 @@ function* decodeChunk(
   if ('error' in chunk && chunk.error !== undefined && chunk.error !== null) {
     s.sawError = true;
     s.finishReason = 'error';
-    yield { type: 'error', error: makeProviderError(opts.provider, opts.parseError(chunk)) };
+    yield {
+      type: 'error',
+      error: makeProviderError(opts.provider, opts.parseError(chunk)),
+    };
     return;
   }
   if (!s.metadataEmitted && (s.responseId || s.responseModelId || s.responseTimestamp)) {
@@ -138,12 +148,15 @@ function* decodeChunk(
     s.finishReason = mapOpenAiChatFinishReason(finish);
     s.sawFinish = true;
   }
-  s.nativeFinishReason = nonEmptyString(choice.native_finish_reason) ?? s.nativeFinishReason;
+  s.nativeFinishReason =
+    nonEmptyString(choice.native_finish_reason) ?? s.nativeFinishReason;
   const delta = isRecord(choice.delta) ? choice.delta : null;
   if (!delta) return;
 
   const rChunks: string[] = [];
-  for (const item of Array.isArray(delta.reasoning_details) ? delta.reasoning_details : []) {
+  for (const item of Array.isArray(delta.reasoning_details)
+    ? delta.reasoning_details
+    : []) {
     if (!isRecord(item)) continue;
     mergeReasoningDetail(s.reasoningDetails, item);
     s.reasoningDirty = true;
@@ -156,7 +169,8 @@ function* decodeChunk(
     if (text) rChunks.push(text);
   }
   if (rChunks.length === 0) {
-    const plain = nonEmptyString(delta.reasoning) ?? nonEmptyString(delta.reasoning_content);
+    const plain =
+      nonEmptyString(delta.reasoning) ?? nonEmptyString(delta.reasoning_content);
     if (plain) rChunks.push(plain);
   }
   for (const text of rChunks) {
@@ -232,7 +246,8 @@ function* flushState(
   const meta = s.explicitUsageMeta ?? { [opts.provider]: { usage: s.rawUsage } };
   if (s.sawError) {
     if (s.rawUsage === undefined) return;
-    if (s.reasoningOpen) yield { type: 'reasoning-end', id: `reasoning-${s.reasoningBlock}` };
+    if (s.reasoningOpen)
+      yield { type: 'reasoning-end', id: `reasoning-${s.reasoningBlock}` };
     yield* closeText(s);
     yield finishPart(s, 'error', opts.normalizeUsage(s.rawUsage, meta));
     return;
@@ -313,7 +328,11 @@ export async function* decodeOpenAiChatSseStream(
       if (frame.kind === 'ping') yield { type: 'ping' };
       else if (frame.data.trim() === '[DONE]') state.sawDone = true;
       else
-        yield* decodeChunk(parseSseJson(options.provider, frame.data.trim()), state, options);
+        yield* decodeChunk(
+          parseSseJson(options.provider, frame.data.trim()),
+          state,
+          options,
+        );
     }
   } catch (error) {
     if (
@@ -338,9 +357,12 @@ export async function* decodeOpenAiChatJsonResponse(
   options: OpenAiChatDecodeOptions,
 ): AsyncGenerator<AgentModelStreamPart> {
   if (!isRecord(body)) {
-    throw new AgentProviderError(`${options.provider} returned an invalid JSON response`, {
-      provider: options.provider,
-    });
+    throw new AgentProviderError(
+      `${options.provider} returned an invalid JSON response`,
+      {
+        provider: options.provider,
+      },
+    );
   }
   if ('error' in body && body.error !== undefined && body.error !== null) {
     throw makeProviderError(options.provider, options.parseError(body));

@@ -19,7 +19,12 @@ import {
   uninstallMacosApp,
 } from 'stitchkit/service-host/macos';
 import packageJson from '../package.json';
-import { identity, OverviewSchema, ownerContract, statePaths } from '../packages/shared/src';
+import {
+  identity,
+  OverviewSchema,
+  ownerContract,
+  statePaths,
+} from '../packages/shared/src';
 
 const root = resolve(import.meta.dir, '..');
 /** Spotlight skips a `.noindex` directory, so a build is not shown as a second installed app. */

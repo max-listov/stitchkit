@@ -14,11 +14,13 @@
  * `unix-cancellation.test.ts`; this file is the part that makes the real mistake
  * say its own name.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { createClient } from '../src/browser/client';
 import { createHttpClient } from '../src/browser/http';
 import { defineContract } from '../src/entrypoints/contract';
+import { shaped } from './support/narrow';
 
 const contract = defineContract(
   { prefix: 'arity' },
@@ -59,7 +61,12 @@ afterAll(() => void server.stop(true));
 function asUntypedCaller(
   api: unknown,
 ): Record<string, { withOptions: (...a: unknown[]) => unknown }> {
-  return api as Record<string, { withOptions: (...a: unknown[]) => unknown }>;
+  return shaped(
+    api,
+    z.custom<Record<string, { withOptions: (...a: unknown[]) => unknown }>>(
+      (value) => typeof value === 'object' && value !== null,
+    ),
+  );
 }
 
 describe.each([
@@ -85,7 +92,9 @@ describe.each([
   test('the correct shapes still work on both endpoints', async () => {
     const api = makeClient();
     await expect(api.ping.withOptions({})).resolves.toEqual({ ok: true });
-    await expect(api.search.withOptions({ query: 'q' }, {})).resolves.toEqual({ ok: true });
+    await expect(api.search.withOptions({ query: 'q' }, {})).resolves.toEqual({
+      ok: true,
+    });
   });
 
   test('the guard counts arguments without reading them', () => {

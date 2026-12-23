@@ -16,7 +16,9 @@ export function createLeaderCloseDeadline(
       if (finished) return;
       deadline = createCommandDeadline(
         timeoutMs,
-        commandCleanupError(new Error('Command close deadline exceeded after leader exit')),
+        commandCleanupError(
+          new Error('Command close deadline exceeded after leader exit'),
+        ),
       );
       deadline.signal.addEventListener('abort', expired, { once: true });
     });

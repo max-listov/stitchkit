@@ -34,7 +34,8 @@ export const DeferredAgentToolReceiptSchema = z
     truncated: z.boolean(),
   })
   .superRefine((receipt, context) => {
-    const selected = receipt.status === 'SELECTED' || receipt.status === 'SEARCH_REQUIRED';
+    const selected =
+      receipt.status === 'SELECTED' || receipt.status === 'SEARCH_REQUIRED';
     if (selected !== receipt.selected.length > 0) {
       context.addIssue({
         code: 'custom',
@@ -120,14 +121,15 @@ export interface DeferredAgentToolCommonConfig<CONTEXT> {
   inputNestingDepth?: number;
   observe?(event: DeferredAgentToolEvent): void;
 }
-export type DeferredAgentToolSurfaceConfig<CONTEXT> = DeferredAgentToolCommonConfig<CONTEXT> &
-  (
-    | DeferredAgentToolSurfaceDefinition
-    | {
-        surfaces: Readonly<Record<string, DeferredAgentToolSurfaceDefinition>>;
-        selectSurface(input: AgentRuntimeRunContext<CONTEXT>): string;
-      }
-  );
+export type DeferredAgentToolSurfaceConfig<CONTEXT> =
+  DeferredAgentToolCommonConfig<CONTEXT> &
+    (
+      | DeferredAgentToolSurfaceDefinition
+      | {
+          surfaces: Readonly<Record<string, DeferredAgentToolSurfaceDefinition>>;
+          selectSurface(input: AgentRuntimeRunContext<CONTEXT>): string;
+        }
+    );
 export interface DeferredResolvedSurface {
   key: string;
   definition: DeferredAgentToolSurfaceDefinition;

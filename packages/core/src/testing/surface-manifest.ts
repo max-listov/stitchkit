@@ -161,10 +161,14 @@ export type SurfaceManifestOperationRefusal = z.infer<
 export type SurfaceManifestOperationToolView = z.infer<
   typeof SurfaceManifestOperationToolViewSchema
 >;
-export type SurfaceManifestOperationMcp = z.infer<typeof SurfaceManifestOperationMcpSchema>;
+export type SurfaceManifestOperationMcp = z.infer<
+  typeof SurfaceManifestOperationMcpSchema
+>;
 export type SurfaceManifestTool = z.infer<typeof SurfaceManifestToolSchema>;
 export type SurfaceManifestToolSurface = z.infer<typeof SurfaceManifestToolSurfaceSchema>;
-export type SurfaceManifestRealtimeEvent = z.infer<typeof SurfaceManifestRealtimeEventSchema>;
+export type SurfaceManifestRealtimeEvent = z.infer<
+  typeof SurfaceManifestRealtimeEventSchema
+>;
 export type SurfaceManifestExtension = z.infer<typeof SurfaceManifestExtensionSchema>;
 
 /** Peer-free runtime-operation descriptor consumed only by manifest projection. */
@@ -241,7 +245,8 @@ function realtimeEvents(
         if (!definition) continue;
         const argsInput = schemaDigest(definition.args, 'input');
         const argsOutput = schemaDigest(definition.args, 'output');
-        if (!argsInput || !argsOutput) throw new Error('Realtime args schema digest missing');
+        if (!argsInput || !argsOutput)
+          throw new Error('Realtime args schema digest missing');
         let acknowledgement: { input: string; output: string } | null = null;
         if (definition.ack) {
           const input = schemaDigest(definition.ack, 'input');
@@ -395,7 +400,8 @@ export function buildSurfaceManifest(config: SurfaceManifestConfig): SurfaceMani
   for (const operation of operations.values()) {
     operation.http.sort(
       (left, right) =>
-        compareCodeUnits(left.path, right.path) || compareCodeUnits(left.method, right.method),
+        compareCodeUnits(left.path, right.path) ||
+        compareCodeUnits(left.method, right.method),
     );
   }
 
@@ -431,7 +437,7 @@ export function assertSurfaceManifestSnapshot(
   // A snapshot from an older format fails the schema on a literal, and the
   // resulting "expected 3, received 2" says nothing about what to do. The
   // remedy is always the same and belongs in the message.
-  const committed = (snapshot as { manifestVersion?: unknown }).manifestVersion;
+  const committed: unknown = Reflect.get(snapshot, 'manifestVersion');
   if (committed !== SURFACE_MANIFEST_VERSION) {
     throw new Error(
       `Surface snapshot is manifestVersion ${String(committed)}; this build writes ` +

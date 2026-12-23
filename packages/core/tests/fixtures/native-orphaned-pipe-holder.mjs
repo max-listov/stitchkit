@@ -20,6 +20,8 @@ if (role === 'holder') {
   }, 5);
 } else {
   const self = fileURLToPath(import.meta.url);
-  spawn(process.execPath, [self, 'holder', String(process.pid)], { stdio: ['ignore', 1, 2] });
+  spawn(process.execPath, [self, 'holder', String(process.pid)], {
+    stdio: ['ignore', 1, 2],
+  });
   process.exit(0);
 }

@@ -134,9 +134,11 @@ function literals(values: readonly unknown[], location: string): SwiftShape {
     shape = { kind: 'enum', values: strings };
   } else {
     const types = new Set(present.map(scalarOf));
-    if (types.size === 2 && types.has('Int64') && types.has('Double')) types.delete('Int64');
+    if (types.size === 2 && types.has('Int64') && types.has('Double'))
+      types.delete('Int64');
     const [type] = types;
-    if (types.size !== 1 || !type) throw new TypeError(`${location}: enum mixes value types`);
+    if (types.size !== 1 || !type)
+      throw new TypeError(`${location}: enum mixes value types`);
     shape = { kind: 'scalar', type };
   }
   return present.length < new Set(values).size ? nullable(shape) : shape;
@@ -195,7 +197,8 @@ class ShapeReader {
   private reference(ref: string, location: string): SwiftShape {
     const id = definitionName(ref);
     const target = id === undefined ? undefined : this.definitions[id];
-    if (id === undefined || !target) throw new TypeError(`${location}: ${ref} leads nowhere`);
+    if (id === undefined || !target)
+      throw new TypeError(`${location}: ${ref} leads nowhere`);
     // The place where it starts names a field; the depth where it repeats says nothing to a person.
     const started = this.open.get(id);
     if (started !== undefined)
@@ -216,7 +219,8 @@ class ShapeReader {
       this.refuseOthers(schema, ['oneOf', 'anyOf'], location);
       return this.union(alternatives, location);
     }
-    if (Array.isArray(schema.allOf)) return this.intersection(schema, schema.allOf, location);
+    if (Array.isArray(schema.allOf))
+      return this.intersection(schema, schema.allOf, location);
     if (Array.isArray(schema.type)) {
       const members = schema.type.map((type: unknown) => ({ ...schema, type }));
       return this.union(members, location);
@@ -246,7 +250,9 @@ class ShapeReader {
         this.refuseOthers(schema, [], location);
         return { kind: 'json' };
       default:
-        throw new TypeError(`${location}: unsupported Swift schema ${String(schema.type)}`);
+        throw new TypeError(
+          `${location}: unsupported Swift schema ${String(schema.type)}`,
+        );
     }
   }
 
@@ -298,7 +304,9 @@ class ShapeReader {
       for (const field of shape.fields) {
         const other = fields.get(field.key);
         if (other && shapeKey(other.shape) !== shapeKey(field.shape))
-          throw new TypeError(`${location}.${field.key}: declared differently by both sides`);
+          throw new TypeError(
+            `${location}.${field.key}: declared differently by both sides`,
+          );
         fields.set(field.key, other?.required ? other : field);
       }
     }
@@ -351,7 +359,8 @@ class ShapeReader {
     const other = Object.keys(schema).find(
       (key) => !handled.includes(key) && !ANNOTATIONS.has(key) && !CONSTRAINTS.has(key),
     );
-    if (other) throw new TypeError(`${location}: unsupported JSON Schema keyword ${other}`);
+    if (other)
+      throw new TypeError(`${location}: unsupported JSON Schema keyword ${other}`);
   }
 }
 

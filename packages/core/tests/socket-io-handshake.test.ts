@@ -129,7 +129,9 @@ describe('Socket.IO typed handshake gate', () => {
 
   test('a throwing async verify rejects generically — raw error text never reaches the peer', async () => {
     const errors: ConnectError[] = [];
-    const client = makeClient({ token: 'boom', node: 'n-2' }, (error) => errors.push(error));
+    const client = makeClient({ token: 'boom', node: 'n-2' }, (error) =>
+      errors.push(error),
+    );
     client.connect();
     await new Promise<void>((resolve) => {
       const probe = setInterval(() => {
@@ -147,7 +149,9 @@ describe('Socket.IO typed handshake gate', () => {
 
   test('verify returning null rejects', async () => {
     const errors: ConnectError[] = [];
-    const client = makeClient({ token: 'null', node: 'n-3' }, (error) => errors.push(error));
+    const client = makeClient({ token: 'null', node: 'n-3' }, (error) =>
+      errors.push(error),
+    );
     client.connect();
     await new Promise<void>((resolve) => {
       const probe = setInterval(() => {

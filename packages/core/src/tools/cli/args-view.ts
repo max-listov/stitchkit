@@ -89,7 +89,8 @@ export function resolveCliView(
         .split(',')
         .map((field) => field.trim())
         .filter(Boolean);
-      if (fields.length === 0) throw new CliArgumentError('--table needs at least one field');
+      if (fields.length === 0)
+        throw new CliArgumentError('--table needs at least one field');
     }
     return {
       kind: 'records',
@@ -118,7 +119,9 @@ export function resolveCliView(
 
   if (countBy !== undefined) {
     if (by !== undefined) {
-      throw new CliArgumentError('--count-by already names the grouping field; drop --by');
+      throw new CliArgumentError(
+        '--count-by already names the grouping field; drop --by',
+      );
     }
     return { kind: 'count', field: countBy, ...(top !== undefined && { top }) };
   }

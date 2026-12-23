@@ -208,7 +208,8 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
   });
   const injected = await port.takeInjectedMessages();
   state.currentMessages = [...(prepared?.messages ?? state.currentMessages), ...injected];
-  if (prepared?.instructions !== undefined) state.carriedInstructions = prepared.instructions;
+  if (prepared?.instructions !== undefined)
+    state.carriedInstructions = prepared.instructions;
   const instructions = prepared?.instructions ?? defaultInstructions;
   const { activeNames, specs } = port.tools
     ? buildActiveToolSpecs(port.tools, prepared?.activeTools)

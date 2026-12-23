@@ -31,7 +31,9 @@ export type AgentInputQuestion = z.infer<typeof AgentInputQuestionSchema>;
 /** Strict answer payload submitted for a pending interactive input request. */
 export const AgentInputAnswerSchema = z.strictObject({
   text: z.string().optional(),
-  answers: z.record(z.string().min(1), z.union([z.string(), z.array(z.string())])).optional(),
+  answers: z
+    .record(z.string().min(1), z.union([z.string(), z.array(z.string())]))
+    .optional(),
   cancelled: z.boolean().optional(),
 });
 /** Structured user-input answer inferred from `AgentInputAnswerSchema`. */

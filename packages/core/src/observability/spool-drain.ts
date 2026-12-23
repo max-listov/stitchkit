@@ -207,7 +207,9 @@ export function createSpoolDrainCoordinator<T>(
       const existing = inFlight.get(key);
       if (existing !== undefined) {
         const ok = await existing;
-        return ok ? { ok: true } : { ok: false, storeError: new Error('Delivery failed') };
+        return ok
+          ? { ok: true }
+          : { ok: false, storeError: new Error('Delivery failed') };
       }
       if (spooled && !undelivered.has(key)) return { ok: true };
       let storeError: unknown;

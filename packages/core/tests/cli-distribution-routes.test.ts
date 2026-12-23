@@ -109,7 +109,9 @@ describe('createCliDistributionRoutes', () => {
     const handler = createHandler({ rawRoutes: routes });
 
     // Channel manifest returns exact raw bytes with no-store
-    const rawDiskManifest = readFileSync(join(root, 'channels', 'stable', 'manifest.json'));
+    const rawDiskManifest = readFileSync(
+      join(root, 'channels', 'stable', 'manifest.json'),
+    );
     const manifestRes = await handler(
       new Request('https://example.test/cli/channels/stable/manifest.json'),
     );
@@ -122,7 +124,9 @@ describe('createCliDistributionRoutes', () => {
 
     // Versioned manifest (+build metadata) returns immutable raw bytes
     const versionRes = await handler(
-      new Request('https://example.test/cli/channels/stable/1.2.3%2Bbuild.7/manifest.json'),
+      new Request(
+        'https://example.test/cli/channels/stable/1.2.3%2Bbuild.7/manifest.json',
+      ),
     );
     expect(versionRes.status).toBe(200);
     expect(versionRes.headers.get('cache-control')).toBe(
@@ -139,7 +143,9 @@ describe('createCliDistributionRoutes', () => {
       ),
     );
     expect(assetRes.status).toBe(200);
-    expect(assetRes.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(assetRes.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable',
+    );
     expect(assetRes.headers.get('content-disposition')).toBe(
       'attachment; filename="demo-cli-linux-x64.gz"',
     );
@@ -148,10 +154,14 @@ describe('createCliDistributionRoutes', () => {
     expect(new Uint8Array(gunzipSync(gzBytes))).toEqual(binaryPayload);
 
     // Installer renders from verified manifest
-    const installerRes = await handler(new Request('https://example.test/cli/install.sh'));
+    const installerRes = await handler(
+      new Request('https://example.test/cli/install.sh'),
+    );
     expect(installerRes.status).toBe(200);
     expect(installerRes.headers.get('cache-control')).toBe('no-store');
-    expect(installerRes.headers.get('content-type')).toBe('text/x-shellscript; charset=utf-8');
+    expect(installerRes.headers.get('content-type')).toBe(
+      'text/x-shellscript; charset=utf-8',
+    );
     const script = await installerRes.text();
     expect(script).toContain("binary='demo-cli'");
     expect(script).toContain(`dir="\${INSTALL_DIR:-$HOME/.local/bin}"`);
@@ -204,9 +214,9 @@ describe('createCliDistributionRoutes', () => {
         basePath: '/',
       }),
     });
-    expect((await rootMounted(new Request('https://example.test/install.sh'))).status).toBe(
-      200,
-    );
+    expect(
+      (await rootMounted(new Request('https://example.test/install.sh'))).status,
+    ).toBe(200);
   });
 
   test('separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest', async () => {
@@ -279,7 +289,9 @@ describe('createCliDistributionRoutes', () => {
       }),
     });
     await assertUnavailableFault(
-      await missingRoot(new Request('https://example.test/cli/channels/stable/manifest.json')),
+      await missingRoot(
+        new Request('https://example.test/cli/channels/stable/manifest.json'),
+      ),
     );
     expect(events[0]?.reason).toBe('io-error');
 
@@ -294,7 +306,9 @@ describe('createCliDistributionRoutes', () => {
       }),
     });
     await assertUnpublishedEmpty(
-      await freshLive(new Request('https://example.test/cli/channels/stable/manifest.json')),
+      await freshLive(
+        new Request('https://example.test/cli/channels/stable/manifest.json'),
+      ),
     );
     expect(events.at(-1)?.reason).toBe('missing');
     await assertUnpublishedEmpty(
@@ -338,7 +352,9 @@ describe('createCliDistributionRoutes', () => {
       }),
     });
     await assertUnavailableFault(
-      await wrongName(new Request('https://example.test/cli/channels/stable/manifest.json')),
+      await wrongName(
+        new Request('https://example.test/cli/channels/stable/manifest.json'),
+      ),
     );
     expect(events[0]?.reason).toBe('identity-mismatch');
 
@@ -354,7 +370,9 @@ describe('createCliDistributionRoutes', () => {
       }),
     });
     await assertUnavailableFault(
-      await tinyLimit(new Request('https://example.test/cli/channels/stable/manifest.json')),
+      await tinyLimit(
+        new Request('https://example.test/cli/channels/stable/manifest.json'),
+      ),
     );
     expect(events[0]?.reason).toBe('too-large');
 
@@ -468,13 +486,18 @@ describe('createCliDistributionRoutes', () => {
     expect(
       (
         await handler(
-          new Request('https://example.test/cli/channels/stable/not-semver/manifest.json'),
+          new Request(
+            'https://example.test/cli/channels/stable/not-semver/manifest.json',
+          ),
         )
       ).status,
     ).toBe(400);
     expect(
-      (await handler(new Request('https://example.test/cli/channels/stable/1.2.3/.hidden')))
-        .status,
+      (
+        await handler(
+          new Request('https://example.test/cli/channels/stable/1.2.3/.hidden'),
+        )
+      ).status,
     ).toBe(400);
 
     // Unlisted asset returns 404
@@ -546,7 +569,13 @@ describe('createCliDistributionRoutes', () => {
     expect(events.at(-1)?.reason).toBe('unlisted-asset');
 
     // Signed manifest whose asset URL has a trailing slash must not match
-    const versionManifestPath = join(root, 'channels', 'stable', '1.2.3', 'manifest.json');
+    const versionManifestPath = join(
+      root,
+      'channels',
+      'stable',
+      '1.2.3',
+      'manifest.json',
+    );
     const parsedManifest = JSON.parse(readFileSync(versionManifestPath, 'utf8'));
     const { signature: _sig, ...unsignedManifest } = parsedManifest;
     const trailingSlashBody = {
@@ -577,15 +606,21 @@ describe('createCliDistributionRoutes', () => {
       .replace(/^\{/, '{"__proto__":{"polluted":true},');
     writeFileSync(channelManifestPath, protoManifest);
     expect(
-      (await handler(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
+      (
+        await handler(
+          new Request('https://example.test/cli/channels/stable/manifest.json'),
+        )
+      ).status,
     ).toBe(503);
     expect(events.at(-1)?.reason).toBe('invalid-manifest');
 
     writeFileSync(channelManifestPath, new Uint8Array([0xff, 0xfe, 0xfd]));
     expect(
-      (await handler(new Request('https://example.test/cli/channels/stable/manifest.json')))
-        .status,
+      (
+        await handler(
+          new Request('https://example.test/cli/channels/stable/manifest.json'),
+        )
+      ).status,
     ).toBe(503);
     expect(events.at(-1)?.reason).toBe('invalid-manifest');
 
@@ -720,7 +755,8 @@ describe('createCliDistributionRoutes', () => {
     const handler = createHandler({
       rawRoutes: createCliDistributionRoutes({ root, name: 'demo-cli', trust }),
     });
-    const assetUrl = 'https://example.test/cli/channels/stable/1.0.0/demo-cli-linux-x64.gz';
+    const assetUrl =
+      'https://example.test/cli/channels/stable/1.0.0/demo-cli-linux-x64.gz';
 
     // Full multi-chunk download reassembles exact decompressed payload
     const fullRes = await handler(new Request(assetUrl));
@@ -881,9 +917,9 @@ describe('createCliDistributionRoutes', () => {
       { root: undefined, name: 'demo', trust, deltas: { zstdPath: 'zstd\n--bad' } },
       { root: undefined, name: 'demo', trust, deltas: { maxCachedDeltas: 0 } },
     ]) {
-      expect(() => Reflect.apply(createCliDistributionRoutes, undefined, [badInput])).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        Reflect.apply(createCliDistributionRoutes, undefined, [badInput]),
+      ).toThrow(TypeError);
     }
     for (const badRange of [
       { root: undefined, name: 'demo', trust, deltas: { maxRatio: 0 } },

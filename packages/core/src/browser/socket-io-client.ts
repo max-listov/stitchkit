@@ -30,7 +30,12 @@ export function createRealtimeClientWithPeer<
   const TClientToServer extends RealtimeEventRegistry,
 >(
   contract: RealtimeContract<TServerToClient, TClientToServer>,
-  { onRejected, logger, onRequestPhase, ...config }: RealtimeClientOptions<TServerToClient>,
+  {
+    onRejected,
+    logger,
+    onRequestPhase,
+    ...config
+  }: RealtimeClientOptions<TServerToClient>,
   defaultIo: () => Promise<IoFn>,
 ): RealtimeClient<TServerToClient, TClientToServer> {
   const transport = createSocketIOClientInternal<SocketEventMap, SocketEventMap>(
@@ -65,7 +70,10 @@ export function createSocketIOClientWithPeer<
 function createPeerLoadController(input: {
   config: Pick<
     SocketIOClientConfig,
-    'onConnectError' | 'reconnectionAttempts' | 'reconnectionDelay' | 'reconnectionDelayMax'
+    | 'onConnectError'
+    | 'reconnectionAttempts'
+    | 'reconnectionDelay'
+    | 'reconnectionDelayMax'
   >;
   resolveIo: () => Promise<IoFn>;
   isWanted: () => boolean;
@@ -266,7 +274,8 @@ function createSocketIOClientInternal<
 
     emitWithAck(event, args, options) {
       const trace = tracer.start(event, options.onPhase);
-      const closeTrace = (phase: 'timeout' | 'disconnected') => tracer.close(trace, phase);
+      const closeTrace = (phase: 'timeout' | 'disconnected') =>
+        tracer.close(trace, phase);
       const active = socket;
       if (!active?.connected) {
         const pending = Promise.reject(new RealtimeRequestDisconnectedError(event));

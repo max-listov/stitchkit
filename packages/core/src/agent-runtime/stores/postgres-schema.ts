@@ -267,7 +267,9 @@ export async function initializePostgresAgentStore(
     `SELECT value FROM ${tables.meta} WHERE key = 'schema_version'`,
   );
   const version =
-    versionRow === undefined ? undefined : Number(VersionRowSchema.parse(versionRow).value);
+    versionRow === undefined
+      ? undefined
+      : Number(VersionRowSchema.parse(versionRow).value);
   if (version !== POSTGRES_AGENT_STORE_SCHEMA_VERSION) {
     throw new Error(
       `Unsupported StitchKit agent store schema version ${version ?? 'none'} under prefix "${checked}"; expected ${POSTGRES_AGENT_STORE_SCHEMA_VERSION}`,

@@ -106,7 +106,9 @@ implementFor(foreign, { read: () => ({ ok: true }) });
 
 // ─── createContractFactory: the per-endpoint scope joins the vocabulary ───
 
-const { defineContract: scopedDefine } = createContractFactory<'public' | 'user' | 'admin'>();
+const { defineContract: scopedDefine } = createContractFactory<
+  'public' | 'user' | 'admin'
+>();
 
 scopedDefine(
   { prefix: 'valid', scope: 'user' },
@@ -196,7 +198,10 @@ const receivers = {
 implementFor.stream('admin', media.endpoints.upload, {
   files: receivers,
   // The admin scope's fields are typed inside a streaming handler.
-  handler: ({ files, userId, isAdmin }) => ({ stored: isAdmin ? files.file : '', by: userId }),
+  handler: ({ files, userId, isAdmin }) => ({
+    stored: isAdmin ? files.file : '',
+    by: userId,
+  }),
 });
 
 implementFor.stream(

@@ -57,7 +57,10 @@ export function assertUnixSocketMode(mode: number, caller: string): void {
 }
 
 /** Remove `path` only when it is still a socket with the exact `(dev, ino)` recorded earlier. */
-export function unlinkUnixSocketIfMatching(path: string, expected: UnixSocketInode): boolean {
+export function unlinkUnixSocketIfMatching(
+  path: string,
+  expected: UnixSocketInode,
+): boolean {
   const current = lstatSync(path, { throwIfNoEntry: false });
   if (
     current === undefined ||
@@ -82,7 +85,12 @@ export function unlinkUnixSocketIfMatching(path: string, expected: UnixSocketIno
  */
 export function unlinkUnixSocketIfOwned(owned: OwnedUnixSocket): boolean {
   const pre = lstatSync(owned.path, { throwIfNoEntry: false });
-  if (pre === undefined || !pre.isSocket() || pre.dev !== owned.dev || pre.ino !== owned.ino) {
+  if (
+    pre === undefined ||
+    !pre.isSocket() ||
+    pre.dev !== owned.dev ||
+    pre.ino !== owned.ino
+  ) {
     return false;
   }
   try {
@@ -155,11 +163,16 @@ export function unixSocketDirectoryViolation(
  * Verify that `dirname(socketPath)` exists, is a real directory (not a symlink), is owned by
  * the current user, and is not writable by group or others.
  */
-export function assertPrivateUnixSocketDirectory(socketPath: string, caller: string): void {
+export function assertPrivateUnixSocketDirectory(
+  socketPath: string,
+  caller: string,
+): void {
   const dir = dirname(socketPath);
   const stats = lstatSync(dir, { throwIfNoEntry: false });
   if (stats === undefined) {
-    throw new Error(`[stitchkit] ${caller}: unix socket directory "${dir}" does not exist`);
+    throw new Error(
+      `[stitchkit] ${caller}: unix socket directory "${dir}" does not exist`,
+    );
   }
   const violation = unixSocketDirectoryViolation(dir, stats, caller);
   if (violation !== undefined) throw new Error(violation);
@@ -339,7 +352,10 @@ export function publishStagedUnixSocket<T>(
  * overrides the umask, all fail here; a socket that was born with other rights is unlinked first,
  * so no client reaches it by path. The listener `bind` started is the caller's to stop.
  */
-export function bindUnixSocket<T>(socket: UnixSocketBinding, bind: (path: string) => T): T {
+export function bindUnixSocket<T>(
+  socket: UnixSocketBinding,
+  bind: (path: string) => T,
+): T {
   const { path, mode } = socket;
   if (path.length === 0) {
     throw new Error('[stitchkit] bindUnixSocket: `path` must be a non-empty socket path');

@@ -146,6 +146,26 @@ describe('service-host versioned activation and rollback', () => {
     );
   });
 
+  test('everybody may read an activated release, however strict the umask of who installs it', async () => {
+    const source = join(root, 'staging-strict');
+    buildRelease(source, '1.0.0', [
+      { path: 'bin/daemon', content: 'bin', executable: true },
+      { path: 'share/deep/config.json', content: '{}' },
+    ]);
+    const strict = process.umask(0o077);
+    try {
+      const { releaseDir } = await activateVersionedArtifact({
+        rootDir: join(root, 'install'),
+        sourceDir: source,
+        releaseKey: 'v1.0.0',
+      });
+      for (const path of ['.', 'bin', 'share', 'share/deep'])
+        expect(lstatSync(join(releaseDir, path)).mode & 0o777, path).toBe(0o755);
+    } finally {
+      process.umask(strict);
+    }
+  });
+
   test('an activated release is writable by its owner only, whatever modes the payload carried', async () => {
     const installRoot = join(root, 'install');
     const source = join(root, 'staging-open');
@@ -170,10 +190,12 @@ describe('service-host versioned activation and rollback', () => {
     expect(lstatSync(join(activated.releaseDir, 'bin/daemon')).mode & 0o111).toBe(0o111);
     // Branch 1 (fresh install): returned artifact reflects actual masked modes & releaseDir
     expect(activated.artifact.directory).toBe(activated.releaseDir);
-    expect(activated.artifact.files.find((f) => f.path === 'bin/daemon')?.mode).toBe(0o755);
-    expect(activated.artifact.files.find((f) => f.path === 'share/config.json')?.mode).toBe(
-      0o644,
+    expect(activated.artifact.files.find((f) => f.path === 'bin/daemon')?.mode).toBe(
+      0o755,
     );
+    expect(
+      activated.artifact.files.find((f) => f.path === 'share/config.json')?.mode,
+    ).toBe(0o644);
 
     // Branch 2 (existing release re-activation): returned artifact also reflects masked modes & releaseDir
     const reactivated = await activateVersionedArtifact({
@@ -182,10 +204,12 @@ describe('service-host versioned activation and rollback', () => {
       releaseKey: 'v1.0.0',
     });
     expect(reactivated.artifact.directory).toBe(reactivated.releaseDir);
-    expect(reactivated.artifact.files.find((f) => f.path === 'bin/daemon')?.mode).toBe(0o755);
-    expect(reactivated.artifact.files.find((f) => f.path === 'share/config.json')?.mode).toBe(
-      0o644,
+    expect(reactivated.artifact.files.find((f) => f.path === 'bin/daemon')?.mode).toBe(
+      0o755,
     );
+    expect(
+      reactivated.artifact.files.find((f) => f.path === 'share/config.json')?.mode,
+    ).toBe(0o644);
 
     // Branch 3 (concurrent race): both winners/losers report masked modes & releaseDir
     const concurrentRoot = join(root, 'install-concurrent-modes');
@@ -283,7 +307,9 @@ describe('service-host versioned activation and rollback', () => {
     expect(first.releaseKey).toBe(second.releaseKey);
     expect(first.releaseKey.startsWith('.')).toBe(false);
     expect(first.releaseKey.length).toBeLessThanOrEqual(77);
-    expect(readlinkSync(join(installRoot, 'active'))).toBe(`versions/${first.releaseKey}`);
+    expect(readlinkSync(join(installRoot, 'active'))).toBe(
+      `versions/${first.releaseKey}`,
+    );
   });
 
   test('rollbackVersionedArtifact strictly rejects ., releases, symlink escapes, non-symlink current, and name collisions', async () => {
@@ -313,7 +339,8 @@ describe('service-host versioned activation and rollback', () => {
       'releases/symlink-release',
     ]) {
       await expectArtifactError(
-        () => rollbackVersionedArtifact({ rootDir: installRoot, previousTarget: badTarget }),
+        () =>
+          rollbackVersionedArtifact({ rootDir: installRoot, previousTarget: badTarget }),
         'ROLLBACK_FAILED',
       );
     }

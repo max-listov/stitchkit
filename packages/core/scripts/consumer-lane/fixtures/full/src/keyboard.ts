@@ -27,7 +27,8 @@ const toolbar: FocusZoneOptions<string> = {
   outside: 'move',
   role: 'none',
   ignore: (event: ZoneKeyEvent) =>
-    event.target instanceof Element && event.target.closest('[aria-pressed="true"]') !== null,
+    event.target instanceof Element &&
+    event.target.closest('[aria-pressed="true"]') !== null,
 };
 
 export const landed: number | 'before-start' | 'after-end' = nextZoneIndex({

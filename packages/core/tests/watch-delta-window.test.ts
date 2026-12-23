@@ -16,7 +16,9 @@ describe('array delta preserves the reusable window', () => {
     const delta = watchDiff(before, after);
     if (!delta) throw new Error('expected a delta');
     expect(applyWatchDelta(before, delta)).toEqual(after);
-    expect(JSON.stringify(delta).length).toBeLessThan(JSON.stringify(after).length * 0.05);
+    expect(JSON.stringify(delta).length).toBeLessThan(
+      JSON.stringify(after).length * 0.05,
+    );
     expect(delta).toEqual({
       t: 'arr',
       ops: [
@@ -95,12 +97,17 @@ describe('array delta preserves the reusable window', () => {
     for (let round = 0; round < 1000; round += 1) {
       const after = [...before];
       const index = pick(after.length + 1);
-      after.splice(index, pick(3), { id: pick(6), nested: { values: [pick(3), pick(3)] } });
+      after.splice(index, pick(3), {
+        id: pick(6),
+        nested: { values: [pick(3), pick(3)] },
+      });
       const shift = pick(after.length + 1);
       after.push(...after.splice(0, shift));
       if (pick(2)) after.reverse();
       const delta = watchDiff(before, after);
-      expect(delta === undefined ? before : applyWatchDelta(before, delta)).toEqual(after);
+      expect(delta === undefined ? before : applyWatchDelta(before, delta)).toEqual(
+        after,
+      );
       before = after;
     }
   });

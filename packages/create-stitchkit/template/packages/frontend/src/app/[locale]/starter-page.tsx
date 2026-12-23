@@ -151,8 +151,8 @@ export async function StarterPage({
             </div>
 
             <p className='mt-5 text-sm text-muted-foreground'>
-              One vertical feature, from schema to transport to UI. Open a second tab and post
-              from it — nothing on this page polls.
+              One vertical feature, from schema to transport to UI. Open a second tab and
+              post from it — nothing on this page polls.
             </p>
           </section>
         </div>

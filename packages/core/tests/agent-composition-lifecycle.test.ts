@@ -193,8 +193,9 @@ test('closing during authorization or snapshot cancels attachment without leakin
         () =>
           second
             .getSnapshot()
-            .view.conversations.alice?.snapshot?.runs.some((r) => r.state === 'completed') ??
-          false,
+            .view.conversations.alice?.snapshot?.runs.some(
+              (r) => r.state === 'completed',
+            ) ?? false,
       );
       offLeak();
       expect(leakedDeliveries).toEqual([]);
@@ -228,7 +229,11 @@ test('denied conversation leaves an authorized view on the shared socket usable 
     conversationId: 'alice',
     access: 'observe',
   });
-  const bad = createAgentController({ transport, conversationId: 'other', access: 'control' });
+  const bad = createAgentController({
+    transport,
+    conversationId: 'other',
+    access: 'control',
+  });
   try {
     transport.connect();
     await eventually(

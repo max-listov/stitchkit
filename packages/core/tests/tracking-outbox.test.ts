@@ -32,7 +32,10 @@ const adapters: Array<[string, () => TrackingOutboxStorage<Event>]> = [
 describe.each(adapters)('outbox over %s', (_name, storage) => {
   test('reserved sequences are consecutive, monotonic and never handed out twice', async () => {
     const outbox = createTrackingOutbox(storage());
-    const [a, b] = await Promise.all([outbox.reserveSequences(3), outbox.reserveSequences(2)]);
+    const [a, b] = await Promise.all([
+      outbox.reserveSequences(3),
+      outbox.reserveSequences(2),
+    ]);
     const all = [...(a ?? []), ...(b ?? [])].sort((x, y) => x - y);
     expect(all).toEqual([1, 2, 3, 4, 5]);
     expect(await outbox.reserveSequences(1)).toEqual([6]);

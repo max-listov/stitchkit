@@ -444,14 +444,19 @@ describe('assertCleanCliSource', () => {
     ).rejects.toThrow(TypeError);
 
     await expect(
-      assertCleanCliSource({ repository: repo, untrackedPaths: [':(exclude)packages/cli'] }),
+      assertCleanCliSource({
+        repository: repo,
+        untrackedPaths: [':(exclude)packages/cli'],
+      }),
     ).rejects.toThrow(TypeError);
 
     await expect(
       assertCleanCliSource({ repository: repo, servingSource: 'relative/path' }),
     ).rejects.toThrow(TypeError);
 
-    await expect(assertCleanCliSource({ repository: repo, timeoutMs: 0 })).rejects.toThrow();
+    await expect(
+      assertCleanCliSource({ repository: repo, timeoutMs: 0 }),
+    ).rejects.toThrow();
 
     const controller = new AbortController();
     controller.abort(new Error('cancelled-clean'));

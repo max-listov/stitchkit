@@ -17,7 +17,10 @@ try {
       executables: { echo: '/bin/echo' },
       sandbox: {
         adapter: {
-          probe: () => ({ grade: 'unavailable', reason: 'packed fixture has no sandbox' }),
+          probe: () => ({
+            grade: 'unavailable',
+            reason: 'packed fixture has no sandbox',
+          }),
           prepare: () => {
             preparations += 1;
             return { executable: '/bin/false', args: [] };

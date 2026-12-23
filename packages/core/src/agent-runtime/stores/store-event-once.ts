@@ -41,7 +41,10 @@ export function appendEventOnce<TRANSACTION>(
       ...agentStoreEventDraft(parsed),
       eventId,
     });
-    return { outcome: 'applied', event } satisfies { outcome: 'applied'; event: typeof event };
+    return { outcome: 'applied', event } satisfies {
+      outcome: 'applied';
+      event: typeof event;
+    };
   });
 }
 

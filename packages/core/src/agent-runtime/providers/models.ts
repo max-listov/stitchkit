@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import type { AgentModelDriver, AgentModelDriverFactory } from './models-driver';
 
-export const AgentModelCapabilitySchema = z.enum(['tools', 'vision', 'reasoning', 'files']);
+export const AgentModelCapabilitySchema = z.enum([
+  'tools',
+  'vision',
+  'reasoning',
+  'files',
+]);
 
 export type AgentModelCapability = z.infer<typeof AgentModelCapabilitySchema>;
 
@@ -169,7 +174,10 @@ export interface AgentModelRegistry<MODEL_KEY extends string> {
     key: MODEL_KEY,
     capabilities?: readonly AgentModelCapability[],
   ): AgentModelDescriptor;
-  resolve(key: MODEL_KEY, capabilities?: readonly AgentModelCapability[]): AgentResolvedModel;
+  resolve(
+    key: MODEL_KEY,
+    capabilities?: readonly AgentModelCapability[],
+  ): AgentResolvedModel;
   snapshot(input: { source: string; observedAt: string }): AgentModelRegistrySnapshot;
 }
 
@@ -190,7 +198,10 @@ export function defineModelRegistry<MODELS extends Record<string, AgentModelDesc
     return found;
   };
 
-  const supports = (key: ModelKey, capabilities: readonly AgentModelCapability[]): boolean => {
+  const supports = (
+    key: ModelKey,
+    capabilities: readonly AgentModelCapability[],
+  ): boolean => {
     const available = new Set(descriptor(key).capabilities);
     return capabilities.every((capability) => available.has(capability));
   };
@@ -225,7 +236,8 @@ export function defineModelRegistry<MODELS extends Record<string, AgentModelDesc
       const provider = Object.hasOwn(config.providers, selected.provider)
         ? config.providers[selected.provider]
         : undefined;
-      if (!provider) throw new Error(`Unknown agent model provider: ${selected.provider}`);
+      if (!provider)
+        throw new Error(`Unknown agent model provider: ${selected.provider}`);
       return {
         descriptor: selected,
         driver: provider.create(selected.modelId),

@@ -103,7 +103,16 @@ export const SUBPART_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   conversations: ['schemas'],
   deferred: ['context'],
   event: ['agent', 'context', 'schemas', 'store'],
-  harness: ['browser', 'contained', 'control', 'event', 'models', 'prompt', 'run', 'schemas'],
+  harness: [
+    'browser',
+    'contained',
+    'control',
+    'event',
+    'models',
+    'prompt',
+    'run',
+    'schemas',
+  ],
   invocation: ['owned', 'provider', 'schemas'],
   observability: ['models', 'run', 'schemas'],
   openai: ['provider'],
@@ -212,7 +221,9 @@ const SUBDIRECTORIES = new Set([
 export function subpartOf(path: string): string | undefined {
   const segments = path.split('/');
   const first =
-    segments.length > 1 && SUBDIRECTORIES.has(segments[0] ?? '') ? segments[1] : segments[0];
+    segments.length > 1 && SUBDIRECTORIES.has(segments[0] ?? '')
+      ? segments[1]
+      : segments[0];
   const word = (first ?? '').replace(/\.tsx?$/, '').split('-')[0] ?? '';
   const subpart = SYNONYMS[word] ?? word;
   return SUBPARTS.includes(subpart) ? subpart : undefined;
@@ -227,7 +238,10 @@ function* sources(dir: string): Generator<string> {
 }
 
 /** Runtime imports between sub-parts, without the declared exceptions. */
-export function subpartEdges(files: Iterable<string>): { edges: Edge[]; unknown: string[] } {
+export function subpartEdges(files: Iterable<string>): {
+  edges: Edge[];
+  unknown: string[];
+} {
   const edges: Edge[] = [];
   const unknown: string[] = [];
   for (const file of files) {

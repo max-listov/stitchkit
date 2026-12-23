@@ -54,7 +54,9 @@ describe('a delimiter inside a word is text', () => {
     expect(convert('_schräg_, __fett__ ~~gestrichen~~ ||Überraschung||')).toBe(
       '<i>schräg</i>, <b>fett</b> <s>gestrichen</s> <tg-spoiler>Überraschung</tg-spoiler>',
     );
-    expect(convert('(**b**) «*i*» ***bi***.')).toBe('(<b>b</b>) «<i>i</i>» <b><i>bi</i></b>.');
+    expect(convert('(**b**) «*i*» ***bi***.')).toBe(
+      '(<b>b</b>) «<i>i</i>» <b><i>bi</i></b>.',
+    );
   });
 
   test('random words with delimiters inside them never become a style', () => {
@@ -65,7 +67,11 @@ describe('a delimiter inside a word is text', () => {
     };
     const letters = ['a', 'z', '7', 'λ', 'é', 'Ω'];
     const markers = ['*', '**', '***', '_', '__', '~~', '||'];
-    const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+    const pick = <T>(items: readonly T[]): T => {
+      const [item] = items.slice(Math.floor(next() * items.length));
+      if (item === undefined) throw new Error('nothing to pick from');
+      return item;
+    };
     for (let round = 0; round < 3_000; round += 1) {
       const words = Array.from({ length: 1 + Math.floor(next() * 5) }, () => {
         let word = pick(letters);

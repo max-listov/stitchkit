@@ -65,7 +65,10 @@ export function assertRangeIsARange(range: string): void {
 }
 
 /** The newest non-prerelease version satisfying `range`, or null if none does. */
-export function newestSatisfying(range: string, versions: readonly string[]): string | null {
+export function newestSatisfying(
+  range: string,
+  versions: readonly string[],
+): string | null {
   let best: string | null = null;
   for (const version of versions) {
     if (version.includes('-')) continue;
@@ -187,7 +190,9 @@ export async function readStarterResolution(
       ? Reflect.get(manifest, 'catalog')
       : null;
   const range =
-    typeof catalog === 'object' && catalog !== null ? Reflect.get(catalog, 'stitchkit') : null;
+    typeof catalog === 'object' && catalog !== null
+      ? Reflect.get(catalog, 'stitchkit')
+      : null;
   if (typeof range !== 'string' || range.length === 0) {
     throw new Error('template/package.json has no string catalog.stitchkit');
   }

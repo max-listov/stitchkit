@@ -48,7 +48,10 @@ const badgeVariants = cva(
   },
 );
 
-const iconSizes: Record<NonNullable<VariantProps<typeof badgeVariants>['size']>, string> = {
+const iconSizes: Record<
+  NonNullable<VariantProps<typeof badgeVariants>['size']>,
+  string
+> = {
   sm: 'w-3 h-3',
   md: 'w-4 h-4',
 };

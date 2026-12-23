@@ -23,6 +23,7 @@ import type { TelegramFetch } from './transport';
  * For masking, not for validation. `redact` and every logger built on it mask
  * it already; `redactTelegramBotToken` masks it in a string of your own.
  */
+// alias: the public name of the pattern the redactor owns.
 export const TELEGRAM_BOT_TOKEN_PATTERN: RegExp = BOT_TOKEN_SECRET;
 
 /** Every bot token in `text` with its secret half masked: `123456:[redacted]`. */
@@ -37,7 +38,10 @@ export class TelegramBotApiError extends Error {
   readonly method: string;
   readonly error_code: number;
   readonly description: string;
-  readonly parameters: { readonly retry_after?: number; readonly migrate_to_chat_id?: number };
+  readonly parameters: {
+    readonly retry_after?: number;
+    readonly migrate_to_chat_id?: number;
+  };
 
   constructor(
     method: string,

@@ -33,7 +33,11 @@ const apiRole: ProjectRole = {
     development: { executable: 'bun', args: ['--watch', 'src/index.ts'] },
     production: { executable: 'bun', args: ['dist/index.js'] },
   },
-  listener: { portVariable: 'API_PORT', bindVariable: 'BIND_HOST', readinessPath: '/health' },
+  listener: {
+    portVariable: 'API_PORT',
+    bindVariable: 'BIND_HOST',
+    readinessPath: '/health',
+  },
   drainFloorMs: 15_000,
 };
 
@@ -165,7 +169,11 @@ function withoutSecret(name: string): unknown {
 function withBuildInputs(inputs: unknown): unknown {
   return {
     ...valid,
-    build: { command: valid.build?.command, artifacts: ['packages/backend/dist'], inputs },
+    build: {
+      command: valid.build?.command,
+      artifacts: ['packages/backend/dist'],
+      inputs,
+    },
   };
 }
 
@@ -278,7 +286,10 @@ const REFUSED: Array<[string, unknown]> = [
   ],
   ['an inline value with a single dash', withCommand('bun', ['-c=/etc/app.conf'])],
   ['an inline value with no dashes at all', withCommand('bun', ['config=/etc/app.conf'])],
-  ['an assignment whose name starts with an underscore', withCommand('bun', ['_API_TOKEN=s'])],
+  [
+    'an assignment whose name starts with an underscore',
+    withCommand('bun', ['_API_TOKEN=s']),
+  ],
   ['an assignment behind a colon', withCommand('bun', ['--set:key=value'])],
   ['an assignment behind a bracket', withCommand('bun', ['--opt[k]=v'])],
   ['a port written as a separate argument', withCommand('bun', ['--port', '8080'])],
@@ -317,18 +328,28 @@ const REFUSED: Array<[string, unknown]> = [
   ],
   [
     'a build input digested with something other than sha256',
-    withBuildInputs([{ name: 'catalogue', path: 'data/catalogue.json', digest: 'md5:abc' }]),
+    withBuildInputs([
+      { name: 'catalogue', path: 'data/catalogue.json', digest: 'md5:abc' },
+    ]),
   ],
   [
     'a truncated sha256 digest',
     withBuildInputs([
-      { name: 'catalogue', path: 'data/catalogue.json', digest: `sha256:${'a'.repeat(63)}` },
+      {
+        name: 'catalogue',
+        path: 'data/catalogue.json',
+        digest: `sha256:${'a'.repeat(63)}`,
+      },
     ]),
   ],
   [
     'an uppercase digest, which compares unequal to the same bytes hashed twice',
     withBuildInputs([
-      { name: 'catalogue', path: 'data/catalogue.json', digest: `sha256:${'A'.repeat(64)}` },
+      {
+        name: 'catalogue',
+        path: 'data/catalogue.json',
+        digest: `sha256:${'A'.repeat(64)}`,
+      },
     ]),
   ],
   [
@@ -351,7 +372,12 @@ const REFUSED: Array<[string, unknown]> = [
   [
     'an unknown key inside a build input',
     withBuildInputs([
-      { name: 'catalogue', path: 'data/catalogue.json', digest, refreshedAt: '2026-08-25' },
+      {
+        name: 'catalogue',
+        path: 'data/catalogue.json',
+        digest,
+        refreshedAt: '2026-08-25',
+      },
     ]),
   ],
   [
@@ -420,7 +446,9 @@ const REFUSED: Array<[string, unknown]> = [
     {
       ...valid,
       env: {
-        variables: [{ name: 'LOG_FORMAT', shape: 'enum', required: false, secret: false }],
+        variables: [
+          { name: 'LOG_FORMAT', shape: 'enum', required: false, secret: false },
+        ],
       },
     },
   ],
@@ -430,7 +458,13 @@ const REFUSED: Array<[string, unknown]> = [
       ...valid,
       env: {
         variables: [
-          { name: 'DATABASE_URL', shape: 'url', required: true, secret: true, members: ['x'] },
+          {
+            name: 'DATABASE_URL',
+            shape: 'url',
+            required: true,
+            secret: true,
+            members: ['x'],
+          },
         ],
       },
     },
@@ -527,7 +561,10 @@ describe('project declaration', () => {
   test('a project narrows by extending, not by restating', () => {
     const bilingual = ProjectDeclarationSchema.safeExtend({
       identity: ProjectIdentitySchema.safeExtend({
-        description: z.object({ en: z.string().trim().min(1), de: z.string().trim().min(1) }),
+        description: z.object({
+          en: z.string().trim().min(1),
+          de: z.string().trim().min(1),
+        }),
       }),
     });
     const englishOnly = {
@@ -582,7 +619,9 @@ describe('version 1 window is closed', () => {
     const declaration: ProjectDeclaration = parseProjectDeclaration(valid);
     expect(declaration.schemaVersion).toBe(2);
     expect(
-      declaration.env.variables.filter((entry) => entry.secret).map((entry) => entry.name),
+      declaration.env.variables
+        .filter((entry) => entry.secret)
+        .map((entry) => entry.name),
     ).toEqual(['DATABASE_URL']);
   });
 });
@@ -617,7 +656,10 @@ describe('roles', () => {
   };
 
   test('a role that runs only in development names that mode alone', () => {
-    const declaration = parseProjectDeclaration({ ...valid, roles: [apiRole, devServer] });
+    const declaration = parseProjectDeclaration({
+      ...valid,
+      roles: [apiRole, devServer],
+    });
     const metro = findProjectRole(declaration, 'metro');
     expect(metro?.commands.development).toEqual({
       executable: 'expo',
@@ -733,7 +775,8 @@ describe('declaring yourself is optional', () => {
       const source = await readFile(path, 'utf8');
       // Relative import of the leaf, in any shape a bundler accepts:
       // `../declaration/declaration`, `../../declaration/…`.
-      if (/from\s+'(?:\.\.?\/)+declaration(?:\/[\w-]+)*'/.test(source)) offenders.push(path);
+      if (/from\s+'(?:\.\.?\/)+declaration(?:\/[\w-]+)*'/.test(source))
+        offenders.push(path);
     }
     expect(offenders).toEqual([]);
   });
@@ -812,7 +855,9 @@ describe('what the boundary does NOT promise', () => {
     expect(() =>
       parseProjectDeclaration(withCommand('deno', ['run', 'src/index.ts'])),
     ).not.toThrow();
-    expect(() => parseProjectDeclaration(withCommand('deno', ['task', 'start']))).toThrow();
+    expect(() =>
+      parseProjectDeclaration(withCommand('deno', ['task', 'start'])),
+    ).toThrow();
     expect(() => parseProjectDeclaration(withCommand('npx', ['serve']))).toThrow();
   });
 });

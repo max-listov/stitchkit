@@ -12,7 +12,9 @@ const GATE_TIMEOUT_MS = 45 * 60_000;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 
 function network(command: readonly string[]): boolean {
-  return command[0] === 'git' && ['fetch', 'push', 'ls-remote'].includes(command[1] ?? '');
+  return (
+    command[0] === 'git' && ['fetch', 'push', 'ls-remote'].includes(command[1] ?? '')
+  );
 }
 
 /** Run a command in the repository root, streaming its output; refuse a failure or a timeout. */
@@ -27,7 +29,8 @@ export async function run(
     args,
     cwd: options.cwd ?? ROOT,
     envPolicy: 'ambient',
-    timeoutMs: options.timeoutMs ?? (network(command) ? NETWORK_TIMEOUT_MS : GATE_TIMEOUT_MS),
+    timeoutMs:
+      options.timeoutMs ?? (network(command) ? NETWORK_TIMEOUT_MS : GATE_TIMEOUT_MS),
     onOutput: (bytes, channel) => {
       (channel === 'stdout' ? process.stdout : process.stderr).write(bytes);
     },
@@ -48,7 +51,8 @@ export async function output(
     args,
     cwd: options.cwd ?? ROOT,
     envPolicy: 'ambient',
-    timeoutMs: options.timeoutMs ?? (network(command) ? NETWORK_TIMEOUT_MS : GIT_TIMEOUT_MS),
+    timeoutMs:
+      options.timeoutMs ?? (network(command) ? NETWORK_TIMEOUT_MS : GIT_TIMEOUT_MS),
     capture: true,
     maxOutputBytes: MAX_OUTPUT_BYTES,
   });

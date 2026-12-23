@@ -130,7 +130,9 @@ export interface TelegramVoiceWaveformSupport {
  * of `getMe` as it came, any shape. A server that declares nothing, or another
  * version, does not — and a voice sent there gets whatever Telegram draws.
  */
-export function readTelegramVoiceWaveformSupport(me: unknown): TelegramVoiceWaveformSupport {
+export function readTelegramVoiceWaveformSupport(
+  me: unknown,
+): TelegramVoiceWaveformSupport {
   const declared = typeof me === 'object' && me !== null;
   const flag = declared ? Reflect.get(me, 'supports_voice_waveform') : undefined;
   const raw = declared ? Reflect.get(me, 'voice_waveform_version') : undefined;

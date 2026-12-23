@@ -66,11 +66,17 @@ describe('package-aware CI planning', () => {
 
   test('a plan may omit the head mode but never the target mode or add an unselected one', () => {
     const full = planCi({ event: 'schedule', subject: '', changedPaths: [] });
-    expect(CiPlanSchema.safeParse({ ...full, starterModes: ['target'] }).success).toBe(true);
-    expect(CiPlanSchema.safeParse({ ...full, starterModes: ['head'] }).success).toBe(false);
+    expect(CiPlanSchema.safeParse({ ...full, starterModes: ['target'] }).success).toBe(
+      true,
+    );
+    expect(CiPlanSchema.safeParse({ ...full, starterModes: ['head'] }).success).toBe(
+      false,
+    );
     expect(CiPlanSchema.safeParse({ ...full, starterModes: [] }).success).toBe(false);
     const none = answeredPlan();
-    expect(CiPlanSchema.safeParse({ ...none, starterModes: ['head'] }).success).toBe(false);
+    expect(CiPlanSchema.safeParse({ ...none, starterModes: ['head'] }).success).toBe(
+      false,
+    );
   });
 
   test.each(Object.entries(releaseDiff))(
@@ -88,7 +94,11 @@ describe('package-aware CI planning', () => {
   );
 
   test('a release commit selects every package whatever paths it changed', () => {
-    for (const changedPaths of [[], ['release-train.json'], ['packages/tui/src/index.ts']]) {
+    for (const changedPaths of [
+      [],
+      ['release-train.json'],
+      ['packages/tui/src/index.ts'],
+    ]) {
       const plan = planCi({
         event: 'push',
         subject: 'release(train): publish terminal package in 0.1.2',
@@ -224,7 +234,11 @@ describe('an ordinary push selects the packages it touched', () => {
     ['docs/guide/upgrading.md', []],
   ];
   test.each(narrowed)('an ordinary push of %s selects only %j', (path, targets) => {
-    const plan = planCi({ event: 'push', subject: 'fix: one package', changedPaths: [path] });
+    const plan = planCi({
+      event: 'push',
+      subject: 'fix: one package',
+      changedPaths: [path],
+    });
     expect(plan.targets).toEqual(targets);
   });
 });
@@ -260,8 +274,8 @@ describe('one full run per SHA', () => {
     expect(asked).toEqual([HEAD]);
   });
 
-  test.each([
-    ['no run exists', [] as CiRunSummary[]],
+  test.each<[string, CiRunSummary[]]>([
+    ['no run exists', []],
     ['the earlier run failed', [run(8, 'failure')]],
     ['the earlier run is still running', [run(8, null)]],
     ['only a pull-request run succeeded', [run(8, 'success', 'pull_request')]],

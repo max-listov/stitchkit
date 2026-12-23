@@ -102,7 +102,9 @@ export function createAgentStateSlotStore(input: {
     };
   };
 
-  const list = async (conversationId: string): Promise<readonly AgentStateSlotValue[]> => {
+  const list = async (
+    conversationId: string,
+  ): Promise<readonly AgentStateSlotValue[]> => {
     const values = new Map<string, AgentStateSlotValue>();
     let cursor = 1;
     for (;;) {
@@ -127,7 +129,9 @@ export function createAgentStateSlotStore(input: {
       if (page.nextSeq === undefined) break;
       cursor = page.nextSeq;
     }
-    return [...values.values()].sort((left, right) => left.name.localeCompare(right.name));
+    return [...values.values()].sort((left, right) =>
+      left.name.localeCompare(right.name),
+    );
   };
 
   const get = async (conversationId: string, name: string) =>

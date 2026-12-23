@@ -108,11 +108,15 @@ describe('a tool keeps one result shape under dependency order', () => {
     const after = await h.store.loadSnapshot('c');
     await h.runtime.close();
     expect(
-      partsOf(after).flatMap((part) => (part.type === 'tool-result' ? [part.output] : [])),
+      partsOf(after).flatMap((part) =>
+        part.type === 'tool-result' ? [part.output] : [],
+      ),
     ).toEqual(['done']);
     expect(
       h.events.flatMap((event) =>
-        event.type === 'tool-status' && event.status === 'completed' ? [event.callId] : [],
+        event.type === 'tool-status' && event.status === 'completed'
+          ? [event.callId]
+          : [],
       ),
     ).toEqual(['s']);
   });

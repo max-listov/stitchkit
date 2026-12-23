@@ -8,7 +8,9 @@ import { z } from 'zod';
 const WorkflowSchema = z.object({
   jobs: z.object({
     publish: z.object({
-      steps: z.array(z.object({ name: z.string().optional(), run: z.string().optional() })),
+      steps: z.array(
+        z.object({ name: z.string().optional(), run: z.string().optional() }),
+      ),
     }),
   }),
 });
@@ -117,7 +119,9 @@ test('a package waits on npm for the siblings of its train before it is publishe
   );
   expect(wait).toBeLessThan(names.indexOf('Publish the validated tarball'));
   const run = steps[wait]?.run ?? '';
-  expect(run).toContain('bun scripts/release-plan.ts train-requirements "$GITHUB_REF_NAME"');
+  expect(run).toContain(
+    'bun scripts/release-plan.ts train-requirements "$GITHUB_REF_NAME"',
+  );
   expect(run).toContain('bun scripts/wait-for-npm-publication.ts "$NAME" "$VERSION"');
 });
 
@@ -129,7 +133,8 @@ test('the wait step waits for every line train-requirements prints, and fails wh
   ).jobs.publish;
   const run = steps.find(
     (step) =>
-      step.name === 'Wait for the packages of this train that this one publishes a range for',
+      step.name ===
+      'Wait for the packages of this train that this one publishes a range for',
   )?.run;
   if (!run) throw new Error('Missing wait step');
   const scratch = mkdtempSync(join(tmpdir(), 'stitchkit-train-wait-'));

@@ -72,7 +72,9 @@ export function createAgentEventSearch(input: {
 }) {
   const { host } = input;
   if (host.dialect === 'sqlite' && input.postgres !== undefined) {
-    throw new TypeError('Event search: `postgres` options apply to the Postgres store only');
+    throw new TypeError(
+      'Event search: `postgres` options apply to the Postgres store only',
+    );
   }
   const backend =
     host.dialect === 'sqlite'

@@ -13,5 +13,7 @@ await createCli({
   version: '1',
   argv,
   signal: controller.signal,
-  services: [implementRemote(contract, createHttpClient({ baseUrl, retry: { limit: 0 } }))],
+  services: [
+    implementRemote(contract, createHttpClient({ baseUrl, retry: { limit: 0 } })),
+  ],
 });

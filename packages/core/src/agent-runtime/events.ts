@@ -15,7 +15,10 @@ export interface AgentRuntimeEventSinkConfig {
   write(event: AgentRuntimeEvent): void | Promise<void>;
   project?(event: AgentRuntimeEvent): AgentRuntimeEvent | undefined;
   maxPending?: number;
-  onSinkError?(input: { error: unknown; event?: AgentRuntimeEvent }): void | Promise<void>;
+  onSinkError?(input: {
+    error: unknown;
+    event?: AgentRuntimeEvent;
+  }): void | Promise<void>;
   onDrop?(input: {
     reason: 'capacity' | 'closed';
     event: AgentRuntimeEvent;

@@ -83,7 +83,9 @@ test('the public route retains option values, the explicit command and its argum
     version: false,
   };
   expect(routeCliArgv(['help', 'insp'])).toEqual({ ...helpRoute, helpFilter: 'insp' });
-  expect(routeCliArgv(['help', 'insp'], { defaultCommand: 'fallback' })).toEqual(helpRoute);
+  expect(routeCliArgv(['help', 'insp'], { defaultCommand: 'fallback' })).toEqual(
+    helpRoute,
+  );
 });
 
 test('native dispatch respects flag values, command boundaries and duplicate options', async () => {
@@ -187,7 +189,10 @@ test('dry-run cannot take a positional boolean across a command or an applicatio
     for (const word of ['true', 'false']) {
       const preview = await run(['inspect', word, '--dry-run'], config);
       expect(preview).toMatchObject({ calls: 0, code: 0, err: '' });
-      expect(JSON.parse(preview.out)).toEqual({ command: 'inspect', args: { text: word } });
+      expect(JSON.parse(preview.out)).toEqual({
+        command: 'inspect',
+        args: { text: word },
+      });
       for (const argv of [
         ['--dry-run', 'inspect', word],
         ['inspect', '--dry-run', '--profile', 'fixture', word],
@@ -234,12 +239,15 @@ test('separate false disables schema and command help before dispatch', async ()
   expect(top.err).toContain('no command matches "false"');
   const config = { globalOptions: z.object({ profile: z.string().optional() }) };
   expect(await run(['--help', '--profile=fixture', 'false'], config)).toEqual(top);
-  const brokenHelp = await run(['inspect', '--help', '--profile=fixture', 'false'], config);
+  const brokenHelp = await run(
+    ['inspect', '--help', '--profile=fixture', 'false'],
+    config,
+  );
   expect(brokenHelp).toMatchObject({ calls: 0, code: 2, out: '' });
   expect(brokenHelp.err).toContain('--help=false');
-  expect(await run(['inspect', '--help=true', '--profile=fixture', 'false'], config)).toEqual(
-    await run(['inspect', '--help'], config),
-  );
+  expect(
+    await run(['inspect', '--help=true', '--profile=fixture', 'false'], config),
+  ).toEqual(await run(['inspect', '--help'], config));
 });
 
 test('only enabled schema and help requests skip identity for a static managed command', async () => {

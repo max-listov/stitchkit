@@ -9,7 +9,11 @@ import { canonicalHostPath } from '../../src/service-host/host-adapter';
  * Stand a symbolic link at `path` pointing at `target`, listed in its directory and that
  * directory in its parent — what `systemctl enable` makes in `<dir>/<target>.wants/`.
  */
-export function linkOnFakeHost(state: FakeSystemdState, path: string, target: string): void {
+export function linkOnFakeHost(
+  state: FakeSystemdState,
+  path: string,
+  target: string,
+): void {
   state.links.set(path, target);
   for (const [dir, name] of [
     [dirname(path), basename(path)],

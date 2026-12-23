@@ -237,15 +237,17 @@ describe('unix socket startup lock and atomic reclaim guard', () => {
     const realKill = process.kill.bind(process);
     const epermSpy = spyOn(process, 'kill').mockImplementation((pid, signal) => {
       if (pid === deadPid && signal === 0) {
-        const error = Object.assign(new Error('Operation not permitted'), { code: 'EPERM' });
+        const error = Object.assign(new Error('Operation not permitted'), {
+          code: 'EPERM',
+        });
         throw error;
       }
       return realKill(pid, signal);
     });
     try {
-      expect(() => withUnixSocketLockSync(epermCase.sockPath, () => 'entered', 60)).toThrow(
-        'timed out waiting for unix socket startup lock',
-      );
+      expect(() =>
+        withUnixSocketLockSync(epermCase.sockPath, () => 'entered', 60),
+      ).toThrow('timed out waiting for unix socket startup lock');
       expect(lstatSync(epermCase.lockPath).ino).toBe(epermIno);
     } finally {
       epermSpy.mockRestore();
@@ -268,9 +270,9 @@ describe('unix socket startup lock and atomic reclaim guard', () => {
       return realKill(pid, signal);
     });
     try {
-      expect(() => withUnixSocketLockSync(replaceCase.sockPath, () => 'entered', 60)).toThrow(
-        'timed out waiting for unix socket startup lock',
-      );
+      expect(() =>
+        withUnixSocketLockSync(replaceCase.sockPath, () => 'entered', 60),
+      ).toThrow('timed out waiting for unix socket startup lock');
       expect(swapped).toBe(true);
       expect(existsSync(replaceCase.lockPath)).toBe(true);
       expect(lstatSync(replaceCase.lockPath).ino).toBe(replacedIno);

@@ -20,7 +20,11 @@ import {
   resolveSafeDeltaCacheDir,
   SAFE_ASSET_SEGMENT,
 } from './distribution-config';
-import { type CliBuildAsset, type CliBuildManifest, CliBuildManifestSchema } from './manifest';
+import {
+  type CliBuildAsset,
+  type CliBuildManifest,
+  CliBuildManifestSchema,
+} from './manifest';
 import { PublicationVersionSchema } from './publication-contract';
 import { verifyCliManifest } from './signature';
 import { decodeCliAssetFile, streamDescriptorFile } from './streaming-stage';
@@ -133,7 +137,11 @@ export class DistributionDeltaService {
     const run = async () => {
       const protectedStems = new Set<string>(this.protectedCounts.keys());
       if (keepStem !== undefined) protectedStems.add(keepStem);
-      const deferred = await evictOldCachedDeltas(cacheDir, maxCachedDeltas, protectedStems);
+      const deferred = await evictOldCachedDeltas(
+        cacheDir,
+        maxCachedDeltas,
+        protectedStems,
+      );
       if (deferred) this.deferredEvictions.set(cacheDir, maxCachedDeltas);
       else this.deferredEvictions.delete(cacheDir);
     };
@@ -147,7 +155,10 @@ export class DistributionDeltaService {
     if (maxCached !== undefined) await this.scheduleEviction(cacheDir, maxCached);
   }
 
-  runSingleFlight(cacheKey: string, work: () => Promise<DeltaOutcome>): Promise<DeltaOutcome> {
+  runSingleFlight(
+    cacheKey: string,
+    work: () => Promise<DeltaOutcome>,
+  ): Promise<DeltaOutcome> {
     if (Date.now() < this.zstdUnavailableUntil || this.ratioExceeded.has(cacheKey)) {
       return Promise.resolve({ ok: false });
     }
@@ -213,13 +224,17 @@ async function findVerifiedBaseAsset(
   baseSha256: string,
 ): Promise<{ readonly asset: CliBuildAsset; readonly filePath: string } | undefined> {
   if (config.root === undefined) return undefined;
-  const channelDir = await deps.resolveDistributionParent(config.root, ['channels', channel]);
+  const channelDir = await deps.resolveDistributionParent(config.root, [
+    'channels',
+    channel,
+  ]);
   if (!channelDir.ok) return undefined;
   const entries = await readdir(channelDir.canonicalParent).catch(() => undefined);
   if (!entries) return undefined;
   const versions = entries
     .filter(
-      (entry) => entry !== targetVersion && PublicationVersionSchema.safeParse(entry).success,
+      (entry) =>
+        entry !== targetVersion && PublicationVersionSchema.safeParse(entry).success,
     )
     .slice(0, MAX_VERSION_SCAN);
 
@@ -245,7 +260,8 @@ async function findVerifiedBaseAsset(
     if (!parsed.success) continue;
     const manifest = parsed.data;
     if (manifest.name !== config.name || manifest.version !== version) continue;
-    if (verifyCliManifest(manifest, manifest.signature, config.trust) !== 'valid') continue;
+    if (verifyCliManifest(manifest, manifest.signature, config.trust) !== 'valid')
+      continue;
     const candidate = manifest.assets.find(
       (entry) =>
         entry.sha256 === baseSha256 &&
@@ -351,7 +367,8 @@ async function generateAndCacheDelta(
   } catch (error) {
     if (error instanceof ZstdDeltaError) {
       if (error.code === 'ZSTD_UNAVAILABLE') service.markZstdUnavailable();
-      else if (error.code === 'ZSTD_RATIO_EXCEEDED') service.markRatioExceeded(plan.cacheKey);
+      else if (error.code === 'ZSTD_RATIO_EXCEEDED')
+        service.markRatioExceeded(plan.cacheKey);
     }
     return { ok: false };
   } finally {
@@ -381,7 +398,10 @@ async function handleDeltaRequest(
   ) {
     return new Response('Invalid delta path', {
       status: 400,
-      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
     });
   }
   const emit = (reason: CliDistributionUnavailableEvent['reason']) =>
@@ -396,9 +416,17 @@ async function handleDeltaRequest(
   }
   if (asset === 'manifest.json') return notFound();
 
-  const record = await deps.readVerifiedManifest(config, 'delta', channel, version, asset);
+  const record = await deps.readVerifiedManifest(
+    config,
+    'delta',
+    channel,
+    version,
+    asset,
+  );
   if (!record.ok) {
-    return deps.isServiceUnavailable(record.reason) ? deps.unavailableResponse() : notFound();
+    return deps.isServiceUnavailable(record.reason)
+      ? deps.unavailableResponse()
+      : notFound();
   }
   const targetAsset = record.manifest.assets.find((entry) =>
     assetMatchesUrl(entry.url, asset),
@@ -412,7 +440,8 @@ async function handleDeltaRequest(
   }
   const targetAssetPath = join(record.canonicalParent, asset);
   const fullSize = await regularFileSize(targetAssetPath);
-  const maxDeltaBytes = fullSize && fullSize > 0 ? Math.floor(fullSize * deltas.maxRatio) : 0;
+  const maxDeltaBytes =
+    fullSize && fullSize > 0 ? Math.floor(fullSize * deltas.maxRatio) : 0;
   if (maxDeltaBytes <= 0) return notFound();
 
   const base = await findVerifiedBaseAsset(
@@ -447,7 +476,9 @@ async function handleDeltaRequest(
     maxDeltaBytes,
   };
   const streamMeta = (meta: DeltaCacheMeta, path: string) =>
-    streamDescriptorFile(path, deltaResponseHeaders(meta), { expectedSize: meta.deltaSize });
+    streamDescriptorFile(path, deltaResponseHeaders(meta), {
+      expectedSize: meta.deltaSize,
+    });
 
   const releaseStem = service.protectStem(stem);
   try {

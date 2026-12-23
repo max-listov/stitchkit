@@ -2,7 +2,11 @@ import { z } from 'zod';
 import { AgentInputAnswerSchema } from '../../agent-parts/input';
 import { isDurableAgentRuntimeEvent } from '../event-durability';
 import { type AgentRuntimeEvent, AgentRuntimeEventSchema } from '../event-schema';
-import { AgentMessagePartSchema, AgentSnapshotSchema, AgentTimestampSchema } from '../schemas';
+import {
+  AgentMessagePartSchema,
+  AgentSnapshotSchema,
+  AgentTimestampSchema,
+} from '../schemas';
 import {
   AgentControlDeliveryOutcomeSchema,
   AgentHostStatusSchema,
@@ -214,7 +218,10 @@ export const AgentMultiSessionCursorSchema = z
           runs: z.record(
             z.string(),
             z
-              .object({ runtimeEpoch: z.string().min(1), sequence: z.int().nonnegative() })
+              .object({
+                runtimeEpoch: z.string().min(1),
+                sequence: z.int().nonnegative(),
+              })
               .strict(),
           ),
         })

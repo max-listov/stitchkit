@@ -66,7 +66,8 @@ describe('the scanner fails however the import is written', () => {
     const scan = fixture({
       'packages/frontend/src/page.tsx':
         "'use client';\nimport { appDeclaration } from './lib';\nexport const value = appDeclaration;\n",
-      'packages/frontend/src/lib/index.ts': "export * from '@demo-shop/config/declaration';\n",
+      'packages/frontend/src/lib/index.ts':
+        "export * from '@demo-shop/config/declaration';\n",
     });
     expect(findDeclarationLeaks(scan)).toHaveLength(1);
   });

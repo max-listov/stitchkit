@@ -47,7 +47,10 @@ async function databaseRecipe(): Promise<void> {
     rejected = true;
   }
   check(rejected, 'partial database start must reject');
-  check(!connected && closes === 1, 'partial database allocation must close exactly once');
+  check(
+    !connected && closes === 1,
+    'partial database allocation must close exactly once',
+  );
 }
 
 async function pollerRecipe(): Promise<void> {
@@ -59,7 +62,10 @@ async function pollerRecipe(): Promise<void> {
     resources: [
       defineManagedResource({
         id: 'poller',
-        start: () => ({ ready: beforeReady.promise, completion: beforeCompletion.promise }),
+        start: () => ({
+          ready: beforeReady.promise,
+          completion: beforeCompletion.promise,
+        }),
         close: () => {
           beforeCloses += 1;
         },
@@ -75,7 +81,10 @@ async function pollerRecipe(): Promise<void> {
   } catch {
     earlyRejected = true;
   }
-  check(earlyRejected && beforeCloses === 1, 'completion before readiness must roll back');
+  check(
+    earlyRejected && beforeCloses === 1,
+    'completion before readiness must roll back',
+  );
 
   const afterReady = deferred();
   let failAfterReady: (error: unknown) => void = () => undefined;
@@ -98,7 +107,10 @@ async function pollerRecipe(): Promise<void> {
   failAfterReady(new Error('poller stopped'));
   await Promise.resolve();
   await Promise.resolve();
-  check(!liveApplication.getSnapshot().ready, 'late poller failure must remove readiness');
+  check(
+    !liveApplication.getSnapshot().ready,
+    'late poller failure must remove readiness',
+  );
   await liveApplication.shutdown();
 }
 
@@ -175,7 +187,10 @@ async function operationalPublisherRecipe(): Promise<void> {
     revisions.join(',') === '0,3',
     'slow publisher must receive initial then latest snapshot',
   );
-  check(status.lastDeliveredRevision === 3, 'close must flush the final accepted revision');
+  check(
+    status.lastDeliveredRevision === 3,
+    'close must flush the final accepted revision',
+  );
 }
 
 async function dependencyValueRecipe(): Promise<void> {
@@ -196,7 +211,10 @@ async function dependencyValueRecipe(): Promise<void> {
       seenDsn = context.use(database).dsn;
     },
   });
-  const application = createApplication({ id: 'value-recipe', resources: [database, worker] });
+  const application = createApplication({
+    id: 'value-recipe',
+    resources: [database, worker],
+  });
   await application.start();
   check(
     seenDsn === 'memory://recipes',
@@ -279,7 +297,10 @@ async function managedHttpServerRecipe(): Promise<void> {
   const response = await fetch(`${url}/recipes`);
   check(response.status === 200, 'the application must be listening once start resolves');
   await application.shutdown();
-  check(factorySignal?.aborted === true, 'shutdown must abort the factory lifetime signal');
+  check(
+    factorySignal?.aborted === true,
+    'shutdown must abort the factory lifetime signal',
+  );
   let refusedAfterShutdown = false;
   try {
     await fetch(`${url}/recipes`);

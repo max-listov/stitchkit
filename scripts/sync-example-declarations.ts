@@ -31,10 +31,15 @@ export function declarationPath(example: string): string {
 
 /** The exact bytes an example's declaration must contain right now. */
 export async function renderExampleDeclaration(example: string): Promise<string> {
-  const { renderEnvVariables } = await import(`${scaffolder}/template/scripts/declaration.ts`);
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the scaffolder's sources sit beside this script only in a checkout, and a copy of it runs in a test.
+  const { renderEnvVariables } = await import(
+    `${scaffolder}/template/scripts/declaration.ts`
+  );
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the scaffolder's sources sit beside this script only in a checkout, and a copy of it runs in a test.
   const { applicationEnv } = await import(
     `${scaffolder}/template/packages/config/src/variables.ts`
   );
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the caller names the example.
   const { featureServerSchema } = await import(
     `${scaffolder}/examples/${example}/packages/config/src/features.ts`
   );

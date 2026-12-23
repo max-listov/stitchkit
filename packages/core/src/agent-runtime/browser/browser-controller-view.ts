@@ -86,7 +86,11 @@ export function retainSnapshots(view: AgentControlView): AgentControlView {
       ...(version !== undefined && { snapshotVersion: version }),
     };
   }
-  return { ...createAgentControlView(), cursor: { conversations: cursors }, conversations };
+  return {
+    ...createAgentControlView(),
+    cursor: { conversations: cursors },
+    conversations,
+  };
 }
 
 /**

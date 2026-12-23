@@ -1,6 +1,10 @@
 import { abortReason, linkAbortSignals } from '../../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
-import { JSON_RPC_METHOD_NOT_FOUND, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
+import {
+  JSON_RPC_METHOD_NOT_FOUND,
+  JsonRpcError,
+  type JsonRpcValue,
+} from '../json-rpc-peer';
 import { type ExecutorProfileConfig, engineProfile } from '../profile';
 import { stopConnection } from '../session-primitives';
 import type { ExecutorStartupPhase } from '../vocabulary';
@@ -143,9 +147,13 @@ async function readProbeSession<T = undefined>(
   }
   const failures = [...(parsed.success ? [] : [parsed.error]), ...cleanupFailures];
   if (failures.length > 1) {
-    throw new AggregateError(failures, failures.map((error) => error.message).join('; '), {
-      cause: failures[0],
-    });
+    throw new AggregateError(
+      failures,
+      failures.map((error) => error.message).join('; '),
+      {
+        cause: failures[0],
+      },
+    );
   }
   if (!parsed.success) throw parsed.error;
   if (failures[0] !== undefined) throw failures[0];
@@ -274,7 +282,9 @@ export async function probeAcpCapabilities(
             if (meta.commands !== undefined) commands = meta.commands;
           });
         },
-        ...(input.onStartupPhase !== undefined && { onStartupPhase: input.onStartupPhase }),
+        ...(input.onStartupPhase !== undefined && {
+          onStartupPhase: input.onStartupPhase,
+        }),
       }).finally(() => startup.release());
       let result: AcpCapabilitiesProbe;
       try {

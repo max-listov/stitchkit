@@ -3,9 +3,18 @@
 import { IconAlertTriangle, IconCheck, IconInfoCircle, IconX } from '@tabler/icons-react';
 import { useThemeValue } from '@wrksz/themes/client/use-theme-value';
 import type { ReactNode } from 'react';
-import { type ExternalToast, Toaster as SonnerToaster, toast as sonnerToast } from 'sonner';
+import {
+  type ExternalToast,
+  Toaster as SonnerToaster,
+  toast as sonnerToast,
+} from 'sonner';
 
-type ToastPosition = 'bottom-center' | 'bottom-right' | 'top-left' | 'top-center' | 'top-right';
+type ToastPosition =
+  | 'bottom-center'
+  | 'bottom-right'
+  | 'top-left'
+  | 'top-center'
+  | 'top-right';
 
 interface ToastOptions {
   position?: ToastPosition;
@@ -65,7 +74,8 @@ export function Toaster() {
           title: 'font-medium',
           description: 'text-sm opacity-90',
           success: 'bg-success text-success-foreground border-success-foreground/10',
-          error: 'bg-destructive text-destructive-foreground border-destructive-foreground/10',
+          error:
+            'bg-destructive text-destructive-foreground border-destructive-foreground/10',
           info: 'bg-card text-card-foreground border-border [&>svg]:text-info',
           warning: 'bg-warning text-warning-foreground border-warning-foreground/10',
         },

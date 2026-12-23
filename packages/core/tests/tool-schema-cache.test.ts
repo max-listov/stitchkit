@@ -29,7 +29,10 @@ function lazyObjectProbe(fields: z.ZodRawShape = { query: z.string() }): {
   };
 }
 
-function recordProp(container: unknown, key: string): Record<string, unknown> | undefined {
+function recordProp(
+  container: unknown,
+  key: string,
+): Record<string, unknown> | undefined {
   if (!isRecord(container)) return undefined;
   const value = container[key];
   return isRecord(value) ? value : undefined;
@@ -130,7 +133,12 @@ describe('tool presentation and JSON Schema memoization', () => {
     const runtimeTool = defineRuntimeTool({
       name: 'inspect_task',
       description: 'Inspect task',
-      identity: { serviceName: 'tasks', action: 'inspect', method: 'GET', effect: 'read' },
+      identity: {
+        serviceName: 'tasks',
+        action: 'inspect',
+        method: 'GET',
+        effect: 'read',
+      },
       input: z.object({ ref: runtimeProbe.schema }),
       output: outputProbe.schema,
       handler: () => ({ id: '1' }),
@@ -150,7 +158,10 @@ describe('tool presentation and JSON Schema memoization', () => {
 
     // Compare against a fresh single buildToolPresentationSchema to confirm prepareMcpServerSurface built each input only once (not 'any' + 'throw').
     const freshInput = lazyObjectProbe({ title: z.string() });
-    buildToolPresentationSchema({ inputSchema: freshInput.schema, unrepresentable: 'throw' });
+    buildToolPresentationSchema({
+      inputSchema: freshInput.schema,
+      unrepresentable: 'throw',
+    });
     expect(inputAfterFirst).toBe(freshInput.count());
     const freshRuntime = lazyObjectProbe({ token: z.string() });
     buildToolPresentationSchema({
@@ -223,7 +234,9 @@ describe('tool presentation and JSON Schema memoization', () => {
         },
       },
     );
-    const conflictService = implement(conflictingParams, { update: () => ({ ok: true }) });
+    const conflictService = implement(conflictingParams, {
+      update: () => ({ ok: true }),
+    });
     expect(() =>
       prepareMcpSurface([conflictService], { schemaValidation: { policy: 'skip' } }),
     ).toThrow(/Schema merge conflict/);
@@ -300,7 +313,9 @@ describe('tool presentation and JSON Schema memoization', () => {
         },
       },
     );
-    const lazyExtendService = implement(lazyExtendConflict, { create: () => ({ ok: true }) });
+    const lazyExtendService = implement(lazyExtendConflict, {
+      create: () => ({ ok: true }),
+    });
     expect(() =>
       prepareMcpSurface([lazyExtendService], {
         extend: { schema: { tenantId: z.string() }, resolve: () => ({}) },
@@ -386,8 +401,14 @@ describe('tool presentation and JSON Schema memoization', () => {
   test('buildToolPresentationSchema handles swapped params/input, onInputNestingOpened replay, mutable extend/defaults, and bounded depths', () => {
     const schemaA = z.object({ a: z.string() }).strict();
     const schemaB = z.object({ b: z.number() });
-    const ab = buildToolPresentationSchema({ paramsSchema: schemaA, inputSchema: schemaB });
-    const ba = buildToolPresentationSchema({ paramsSchema: schemaB, inputSchema: schemaA });
+    const ab = buildToolPresentationSchema({
+      paramsSchema: schemaA,
+      inputSchema: schemaB,
+    });
+    const ba = buildToolPresentationSchema({
+      paramsSchema: schemaB,
+      inputSchema: schemaA,
+    });
     expect(ab.additionalProperties).toBeUndefined();
     expect(ba.additionalProperties).toBe(false);
 
@@ -447,15 +468,24 @@ describe('tool presentation and JSON Schema memoization', () => {
     });
     const tags = ['a'];
     const defaults: Record<string, unknown> = { tags, mode: 'fast' };
-    const def1 = buildToolPresentationSchema({ inputSchema: defaultsProbe.schema, defaults });
+    const def1 = buildToolPresentationSchema({
+      inputSchema: defaultsProbe.schema,
+      defaults,
+    });
     const afterFirstDefaults = defaultsProbe.count();
     expect(afterFirstDefaults).toBeGreaterThan(0);
     expect(recordProp(recordProp(def1, 'properties'), 'tags')?.default).toEqual(['a']);
 
     tags.push('b');
     defaults.mode = undefined;
-    const def2 = buildToolPresentationSchema({ inputSchema: defaultsProbe.schema, defaults });
-    expect(recordProp(recordProp(def2, 'properties'), 'tags')?.default).toEqual(['a', 'b']);
+    const def2 = buildToolPresentationSchema({
+      inputSchema: defaultsProbe.schema,
+      defaults,
+    });
+    expect(recordProp(recordProp(def2, 'properties'), 'tags')?.default).toEqual([
+      'a',
+      'b',
+    ]);
     expect(def2.required).toEqual([]);
     expect(defaultsProbe.count()).toBe(afterFirstDefaults);
 
@@ -486,9 +516,9 @@ describe('tool presentation and JSON Schema memoization', () => {
       onInputNestingOpened: (path) => coldReplayed.push(path),
     });
     expect(coldReplayed).toEqual(['a.b']);
-    expect(buildToolPresentationSchema({ inputSchema: coldDeep, inputNestingDepth: 2 })).toBe(
-      afterColdThrow,
-    );
+    expect(
+      buildToolPresentationSchema({ inputSchema: coldDeep, inputNestingDepth: 2 }),
+    ).toBe(afterColdThrow);
 
     // extendCompiledCache compiles a shared extendSchema once across different inputSchemas.
     const extendLazy = lazyObjectProbe({ org: z.string() });

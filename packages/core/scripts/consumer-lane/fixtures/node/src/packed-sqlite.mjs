@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 /**
  * The SQLite store as the guide constructs it, under either runtime.
  *

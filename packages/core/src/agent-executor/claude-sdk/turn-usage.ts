@@ -77,7 +77,9 @@ function diffOptionalCounter(
 function diffModelRow(
   before: ExecutorModelUsage | undefined,
   after: ExecutorModelUsage,
-): { readonly row: ExecutorModelUsage; readonly ledgerInput: number | undefined } | undefined {
+):
+  | { readonly row: ExecutorModelUsage; readonly ledgerInput: number | undefined }
+  | undefined {
   const isNewModel = before === undefined;
   const baseInput = isNewModel ? 0 : before.inputTokens;
   const baseOutput = isNewModel ? 0 : before.outputTokens;
@@ -146,7 +148,9 @@ function diffModelRow(
       inputTokens: inputDelta,
       outputTokens: outputDelta,
       ...(cacheRead.value !== undefined && { cacheReadInputTokens: cacheRead.value }),
-      ...(cacheCreate.value !== undefined && { cacheCreationInputTokens: cacheCreate.value }),
+      ...(cacheCreate.value !== undefined && {
+        cacheCreationInputTokens: cacheCreate.value,
+      }),
       ...(thinking.value !== undefined && { thinkingTokens: thinking.value }),
       ...(cache5m.value !== undefined && {
         cacheCreationEphemeral5mInputTokens: cache5m.value,
@@ -157,7 +161,9 @@ function diffModelRow(
       ...(webSearch.value !== undefined && { webSearchRequests: webSearch.value }),
       ...(cost.value !== undefined && { costUsd: cost.value }),
       ...(after.contextWindow !== undefined && { contextWindow: after.contextWindow }),
-      ...(after.maxOutputTokens !== undefined && { maxOutputTokens: after.maxOutputTokens }),
+      ...(after.maxOutputTokens !== undefined && {
+        maxOutputTokens: after.maxOutputTokens,
+      }),
       ...(after.canonicalModel !== undefined && { canonicalModel: after.canonicalModel }),
       ...(after.provider !== undefined && { provider: after.provider }),
       ...(after.costBasis !== undefined && { costBasis: after.costBasis }),

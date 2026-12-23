@@ -40,7 +40,9 @@ test('the staged-path hook skips files explicitly ignored by a template biome.js
     return { exitCode, stderr };
   };
 
-  const ignored = await run('packages/create-stitchkit/templates/telegram-bot/project.json\0');
+  const ignored = await run(
+    'packages/create-stitchkit/templates/telegram-bot/project.json\0',
+  );
   expect(ignored.stderr).not.toContain('No files were processed');
   expect(ignored.exitCode).toBe(0);
 

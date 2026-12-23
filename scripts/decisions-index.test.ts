@@ -111,7 +111,9 @@ describe('decisions index: refusals of a malformed index or record', () => {
     const problems = checkDecisionsIndex(index, withoutI15);
     expect(problems.length).toBeGreaterThan(0);
     expect(
-      problems.every((problem) => problem.endsWith('I15 is not declared in PRINCIPLES.md')),
+      problems.every((problem) =>
+        problem.endsWith('I15 is not declared in PRINCIPLES.md'),
+      ),
     ).toBe(true);
   });
 
@@ -135,12 +137,15 @@ describe('decisions index: refusals of a malformed index or record', () => {
       '| [0280](0280-new.md) | New | Accepted | I4 |',
     ].join('\n');
     const danglingBackLink = new Map([
-      ['0166', adrDoc('title: Old\ntype: decision\nstatus: accepted\namendedBy: ["0280"]')],
+      [
+        '0166',
+        adrDoc('title: Old\ntype: decision\nstatus: accepted\namendedBy: ["0280"]'),
+      ],
       ['0280', adrDoc('title: New\ntype: decision\nstatus: accepted')],
     ]);
-    expect(checkDecisionsIndex(danglingBackLinkIndex, principles, danglingBackLink)).toEqual([
-      '0166 amendedBy 0280: 0280 has no amends',
-    ]);
+    expect(
+      checkDecisionsIndex(danglingBackLinkIndex, principles, danglingBackLink),
+    ).toEqual(['0166 amendedBy 0280: 0280 has no amends']);
 
     const missingSupersededBackIndex = [
       ...header,
@@ -149,7 +154,10 @@ describe('decisions index: refusals of a malformed index or record', () => {
     ].join('\n');
     const missingSupersededBack = new Map([
       ['0004', adrDoc('title: Old\ntype: decision\nstatus: accepted')],
-      ['0072', adrDoc('title: New\ntype: decision\nstatus: accepted\nsupersedes: ["0004"]')],
+      [
+        '0072',
+        adrDoc('title: New\ntype: decision\nstatus: accepted\nsupersedes: ["0004"]'),
+      ],
     ]);
     expect(
       checkDecisionsIndex(missingSupersededBackIndex, principles, missingSupersededBack),
@@ -167,7 +175,10 @@ describe('decisions index: refusals of a malformed index or record', () => {
     ].join('\n');
     const syntheticFiles = new Map([
       // Index says Accepted while frontmatter says superseded by 0005
-      ['0001', adrDoc('title: A\ntype: decision\nstatus: superseded\nsupersededBy: ["0005"]')],
+      [
+        '0001',
+        adrDoc('title: A\ntype: decision\nstatus: superseded\nsupersededBy: ["0005"]'),
+      ],
       // Missing frontmatter
       ['0002', '# 0002 — B\n\nBody.\n'],
       // Body still has **Status:**
@@ -181,7 +192,10 @@ describe('decisions index: refusals of a malformed index or record', () => {
       // Deprecated `active` status
       ['0004', adrDoc('title: D\ntype: decision\nstatus: active')],
       // Valid superseding target for 0001
-      ['0005', adrDoc('title: E\ntype: decision\nstatus: accepted\nsupersedes: ["0001"]')],
+      [
+        '0005',
+        adrDoc('title: E\ntype: decision\nstatus: accepted\nsupersedes: ["0001"]'),
+      ],
     ]);
     const problems = checkDecisionsIndex(syntheticIndex, principles, syntheticFiles);
     expect(problems).toContain(
@@ -194,7 +208,9 @@ describe('decisions index: refusals of a malformed index or record', () => {
     expect(problems).toContain(
       '0003: body contains "**Status:**" (status belongs only in frontmatter)',
     );
-    expect(problems.some((line) => line.startsWith('0004: invalid frontmatter'))).toBe(true);
+    expect(problems.some((line) => line.startsWith('0004: invalid frontmatter'))).toBe(
+      true,
+    );
     expect(
       expectedStatusCell({
         adr: '0001',
@@ -336,19 +352,27 @@ describe('decisions index: refusals on the real tree and of record headers', () 
       '0302: frontmatter must use "created"/"updated" instead of "date"',
     );
     expect(
-      problems.some((line) => line.startsWith('0302: frontmatter requires valid "created"')),
+      problems.some((line) =>
+        line.startsWith('0302: frontmatter requires valid "created"'),
+      ),
     ).toBe(true);
     expect(
-      problems.some((line) => line.startsWith('0302: frontmatter requires valid "updated"')),
+      problems.some((line) =>
+        line.startsWith('0302: frontmatter requires valid "updated"'),
+      ),
     ).toBe(true);
     expect(problems).toContain(
       '0303: frontmatter must declare type: "decision" (got "guide")',
     );
     expect(
-      problems.some((line) => line.startsWith('0303: frontmatter requires valid "created"')),
+      problems.some((line) =>
+        line.startsWith('0303: frontmatter requires valid "created"'),
+      ),
     ).toBe(true);
     expect(
-      problems.some((line) => line.startsWith('0303: frontmatter requires valid "updated"')),
+      problems.some((line) =>
+        line.startsWith('0303: frontmatter requires valid "updated"'),
+      ),
     ).toBe(true);
   });
 
@@ -373,10 +397,14 @@ describe('decisions index: refusals on the real tree and of record headers', () 
       '0308: frontmatter must use "created"/"updated" instead of "date"',
     );
     expect(
-      problems.some((line) => line.startsWith('0308: frontmatter requires valid "created"')),
+      problems.some((line) =>
+        line.startsWith('0308: frontmatter requires valid "created"'),
+      ),
     ).toBe(true);
     expect(
-      problems.some((line) => line.startsWith('0308: frontmatter requires valid "updated"')),
+      problems.some((line) =>
+        line.startsWith('0308: frontmatter requires valid "updated"'),
+      ),
     ).toBe(true);
   });
 });

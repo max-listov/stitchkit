@@ -131,7 +131,8 @@ interface EndpointRouteBase {
   /**
    * HTTP client timeout in ms for this endpoint. Use it for slow synchronous
    * endpoints (AI generation) that need more than the client default. A
-   * property of the endpoint — declared once, the typed client applies it.
+   * property of the endpoint — declared once, the typed client applies it, and
+   * `createServer` does not close the connection as idle while the answer is made.
    */
   timeout?: number;
   /**

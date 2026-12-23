@@ -11,7 +11,12 @@ import {
   toolErrorFromResult,
   toolResultFromError,
 } from './execute-result';
-import { collectTools, createToolRunner, type MountableTool, type ToolExtend } from './mount';
+import {
+  collectTools,
+  createToolRunner,
+  type MountableTool,
+  type ToolExtend,
+} from './mount';
 import { assertUniqueToolName } from './names';
 
 /** Configuration for a compiled in-process contract-tool dispatcher. */
@@ -121,7 +126,9 @@ export function createToolInvoker(
       },
     });
     throw config.errors
-      ? toolErrorFromResult(applyToolErrorMapping(toolResultFromError(unknown), config.errors))
+      ? toolErrorFromResult(
+          applyToolErrorMapping(toolResultFromError(unknown), config.errors),
+        )
       : unknown;
   };
 

@@ -23,7 +23,11 @@ export const ClientPackageManifestSchema = z.looseObject({
   author: z
     .union([
       z.string(),
-      z.object({ name: z.string(), email: z.string().optional(), url: z.string().optional() }),
+      z.object({
+        name: z.string(),
+        email: z.string().optional(),
+        url: z.string().optional(),
+      }),
     ])
     .optional(),
 });

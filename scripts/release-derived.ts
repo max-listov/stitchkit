@@ -54,7 +54,13 @@ export function surfaceCadenceSentence(
   shipped?: string,
 ): string {
   return cadenceSentence(
-    surfaceCadence({ changelog, surface, known, since: BREAKING_METADATA_SINCE, shipped }),
+    surfaceCadence({
+      changelog,
+      surface,
+      known,
+      since: BREAKING_METADATA_SINCE,
+      shipped,
+    }),
   );
 }
 
@@ -171,7 +177,10 @@ export const STARTER_MIGRATION_MARKERS_SINCE = '0.6.24';
  * line must carry one. A code fence appearing before the marker is refused.
  * Returns the number of checked sections/subsections.
  */
-export function assertStarterMigrationMarkers(guide: string, coreChangelog: string): number {
+export function assertStarterMigrationMarkers(
+  guide: string,
+  coreChangelog: string,
+): number {
   const knownVersions = new Set(releasedVersionsInOrder(coreChangelog));
   const sections: { heading: string; lines: string[] }[] = [];
   let fence: FenceState | null = null;

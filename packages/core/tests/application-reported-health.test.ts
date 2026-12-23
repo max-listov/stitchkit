@@ -11,6 +11,7 @@ import {
   type ShutdownOptions,
   ShutdownOptionsSchema,
 } from '../src/server/shutdown';
+import { instanceOf } from './support/narrow';
 
 /**
  * Two reports from a consumer, both about a value the kernel accepted and then
@@ -90,7 +91,9 @@ describe('a resource that reports its own health is believed', () => {
     const snapshot = await app.start();
     try {
       expect(snapshot.health).toBe('healthy');
-      expect(snapshot.resources.find((entry) => entry.id === 'quiet')?.health).toBe('healthy');
+      expect(snapshot.resources.find((entry) => entry.id === 'quiet')?.health).toBe(
+        'healthy',
+      );
     } finally {
       await app.shutdown({ gracePeriodMs: 50, forceTimeoutMs: 50 });
     }
@@ -230,12 +233,16 @@ describe('a repeated health report is not a new revision', () => {
       report?.('degraded');
       report?.('degraded');
       expect(revisions).toEqual([before.revision, before.revision + 1]);
-      expect(app.getSnapshot().resources.find((entry) => entry.id === 'source')?.health).toBe(
-        'degraded',
-      );
+      expect(
+        app.getSnapshot().resources.find((entry) => entry.id === 'source')?.health,
+      ).toBe('degraded');
 
       report?.('healthy');
-      expect(revisions).toEqual([before.revision, before.revision + 1, before.revision + 2]);
+      expect(revisions).toEqual([
+        before.revision,
+        before.revision + 1,
+        before.revision + 2,
+      ]);
     } finally {
       unsubscribe();
       await app.shutdown({ gracePeriodMs: 50, forceTimeoutMs: 50 });
@@ -420,7 +427,9 @@ describe('the server adapter hands the server a budget it can accept', () => {
     // fails, so there is nothing to aggregate it with.
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(AggregateError);
-    expect(failure instanceof Error ? failure.message : '').toBe('startup failed on purpose');
+    expect(failure instanceof Error ? failure.message : '').toBe(
+      'startup failed on purpose',
+    );
     // A grace period is a CEILING, not a sleep. The default budget is 30s, and
     // the rollback returns as soon as the last request finishes — so a failed
     // startup still fails fast. Anything near the ceiling means the rollback
@@ -467,12 +476,12 @@ describe('the server adapter hands the server a budget it can accept', () => {
 
     expect(failure).toBeInstanceOf(AggregateError);
     // The startup cause is not buried by the rollback's own failure.
-    expect((failure as AggregateError).cause).toBeInstanceOf(Error);
-    expect(((failure as AggregateError).cause as Error).message).toBe(
+    expect(instanceOf(failure, AggregateError).cause).toBeInstanceOf(Error);
+    expect(instanceOf(instanceOf(failure, AggregateError).cause, Error).message).toBe(
       'startup failed on purpose',
     );
     expect(
-      (failure as AggregateError).errors.some(
+      instanceOf(failure, AggregateError).errors.some(
         (error: unknown) =>
           error instanceof Error && error.message.includes('did not finish closing'),
       ),
@@ -523,7 +532,10 @@ describe('the server adapter hands the server a budget it can accept', () => {
     // was reported. It now says nothing and lets the schema that owns these
     // numbers apply its own defaults.
     const captured: ShutdownOptions[] = [];
-    const resource = managedServerResource({ id: 'fake', server: capturingServer(captured) });
+    const resource = managedServerResource({
+      id: 'fake',
+      server: capturingServer(captured),
+    });
     void resource.close?.({
       applicationId: 'x',
       admission: {

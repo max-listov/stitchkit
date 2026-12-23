@@ -47,7 +47,9 @@ export function epochMsToIso(ms: number | null | undefined): string | undefined 
 }
 
 /** Convert epoch seconds to ISO-8601 when within JavaScript `Date` range; otherwise `undefined`. */
-export function epochSecondsToIso(seconds: number | null | undefined): string | undefined {
+export function epochSecondsToIso(
+  seconds: number | null | undefined,
+): string | undefined {
   if (seconds === null || seconds === undefined) return undefined;
   return epochMsToIso(seconds * 1000);
 }
@@ -71,7 +73,9 @@ function normalizeDeltaIdentifiers(delta: ExecutorDelta): ExecutorDelta {
   if (delta.type === 'request') {
     const callId = nonEmptyString(delta.callId);
     const toolName =
-      delta.toolName === undefined ? undefined : (nonEmptyString(delta.toolName) ?? 'tool');
+      delta.toolName === undefined
+        ? undefined
+        : (nonEmptyString(delta.toolName) ?? 'tool');
     if (callId === delta.callId && toolName === delta.toolName) return delta;
     const { callId: _callId, toolName: _toolName, ...rest } = delta;
     return {

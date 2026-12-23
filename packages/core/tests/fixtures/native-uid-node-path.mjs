@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the test names the module this process loads.
 // A Bun parent selects the actual Node on PATH and refuses Bun disguised as `node`.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

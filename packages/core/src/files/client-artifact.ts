@@ -92,7 +92,9 @@ export async function buildClientArtifact(
       root,
     );
     if (!build.ok) {
-      throw new Error(`Client artifact build failed (exit ${build.exit}): ${build.output}`);
+      throw new Error(
+        `Client artifact build failed (exit ${build.exit}): ${build.output}`,
+      );
     }
     const graph = await readClientBuildGraph(metafilePath, root);
     refuseForbiddenModules(graph, options.forbiddenModules ?? []);

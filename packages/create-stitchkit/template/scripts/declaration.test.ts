@@ -21,7 +21,9 @@ describe('the declaration is the source of what is derived from it', () => {
   test('the checked-in identity module is exactly what the generator renders', () => {
     // Byte-for-byte: nothing in this file is authored, so a difference is
     // always a hand edit or a stale file — never a formatting opinion.
-    expect(read('packages/config/src/app-identity.generated.ts')).toBe(renderAppIdentity());
+    expect(read('packages/config/src/app-identity.generated.ts')).toBe(
+      renderAppIdentity(),
+    );
   });
 
   test('env.variables in the declaration matches the one environment schema', () => {
@@ -85,9 +87,14 @@ describe('supervision may not be shorter than the code needs', () => {
     ).not.toThrow();
     for (const [roleName, role] of Object.entries(appConfig.roles)) {
       const stopMs = role.stopMs;
-      expect(stopMs, `devkit.config.ts role "${roleName}" must declare stopMs`).toBeDefined();
+      expect(
+        stopMs,
+        `devkit.config.ts role "${roleName}" must declare stopMs`,
+      ).toBeDefined();
       if (stopMs !== undefined) {
-        expect(() => assertSupervisionAllowsShutdown(appDeclaration, stopMs)).not.toThrow();
+        expect(() =>
+          assertSupervisionAllowsShutdown(appDeclaration, stopMs),
+        ).not.toThrow();
       }
     }
   });
@@ -112,7 +119,8 @@ describe('no repository file carries a value of the place', () => {
   ensureLocalEnvironment(root);
   const environment = readEnvFile(resolve(root, '.env'), { required: true }).values;
   const placementValues = Object.values(environment).filter(
-    (value) => /^\d+$/.test(value) || value.includes('://') || /\d+\.\d+\.\d+\.\d+/.test(value),
+    (value) =>
+      /^\d+$/.test(value) || value.includes('://') || /\d+\.\d+\.\d+\.\d+/.test(value),
   );
 
   test('the fixture actually contains ports and addresses to look for', () => {
@@ -151,7 +159,9 @@ describe('the guidance a next agent reads names the keys that exist', () => {
   for (const file of guidance) {
     test(`${file} names no key the declaration does not have`, () => {
       const text = readFileSync(resolve(import.meta.dir, '..', file), 'utf8');
-      const referenced = [...text.matchAll(/`(env|build|release|roles|identity)\.(\w+)`/g)];
+      const referenced = [
+        ...text.matchAll(/`(env|build|release|roles|identity)\.(\w+)`/g),
+      ];
       const unknown = referenced.filter(([, root, key]) => {
         const branch: unknown = Reflect.get(appDeclaration, root ?? '');
         if (typeof branch !== 'object' || branch === null) return true;

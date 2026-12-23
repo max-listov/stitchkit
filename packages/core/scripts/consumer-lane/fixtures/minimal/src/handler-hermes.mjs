@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the compiler of this realm is loaded only when the program runs in Node.
 /**
  * Portable `stitchkit/handler` + `serveBridge` + `createBridgeFetch` on Hermes V1:
  * 1. Packs the installed package with `--target=browser --format=iife`, runs the
@@ -24,7 +25,8 @@ import { hermesCompiler, resolveHermesVmBinary, rnPreludeSource } from './hermes
 
 const require = createRequire(import.meta.url);
 const root = mkdtempSync(join(tmpdir(), 'stitchkit-handler-hermes-'));
-const run = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
+const run = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
 
 try {
   const babel = await import('@babel/core');
@@ -72,12 +74,18 @@ try {
     join(root, 'bad.hbc'),
     negative,
   ]);
-  assert.notEqual(refused.status, 0, 'computed dynamic imports must be refused by hermesc');
+  assert.notEqual(
+    refused.status,
+    0,
+    'computed dynamic imports must be refused by hermesc',
+  );
 
   // 2. Real Hermes V1 VM execution + negative control.
   const vm = resolveHermesVmBinary();
   if (vm.path) {
-    const vmEntry = fileURLToPath(new URL('./handler-hermes-vm-entry.mjs', import.meta.url));
+    const vmEntry = fileURLToPath(
+      new URL('./handler-hermes-vm-entry.mjs', import.meta.url),
+    );
     const vmBundle = join(root, 'handler-vm-raw.js');
     const vmBuilt = run('bun', [
       'build',
@@ -132,7 +140,12 @@ try {
       `${prelude}\nprint('PRELUDE_READY');\nvar t = process.hrtime.bigint();\nprint('UNEXPECTED_NEGATIVE_OK ' + t);\n`,
     );
     const negBytecode = join(root, 'negative-control.hbc');
-    const negCompiled = run(hermesCompiler, ['-emit-binary', '-out', negBytecode, negSource]);
+    const negCompiled = run(hermesCompiler, [
+      '-emit-binary',
+      '-out',
+      negBytecode,
+      negSource,
+    ]);
     assert.equal(negCompiled.status, 0, negCompiled.stderr);
     const negExecuted = run(vm.path, ['-w', negBytecode]);
     const negOutput = `${negExecuted.stdout}\n${negExecuted.stderr}`;
@@ -169,7 +182,9 @@ try {
     // Allow the initial MessageChannel `hello` frame to deliver before firing requests.
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(await pair.client.ping(), { pong: true });
-    assert.deepEqual(await pair.client.echo({ text: 'Žéñïçø 🚀' }), { echoed: 'Žéñïçø 🚀' });
+    assert.deepEqual(await pair.client.echo({ text: 'Žéñïçø 🚀' }), {
+      echoed: 'Žéñïçø 🚀',
+    });
   } finally {
     pair.close();
   }

@@ -82,21 +82,23 @@ describe('fetchPinnedDocument policy boundary', () => {
 
   test('enforces TLS, credential and private-address policy before network I/O', async () => {
     const options = { maxBytes: 1024, timeoutMs: 100, requireHttps: true };
-    await expect(fetchPinnedDocument(new URL('http://1.1.1.1/'), options)).rejects.toThrow(
-      /https/,
-    );
+    await expect(
+      fetchPinnedDocument(new URL('http://1.1.1.1/'), options),
+    ).rejects.toThrow(/https/);
     await expect(
       fetchPinnedDocument(new URL('https://user:pass@1.1.1.1/'), options),
     ).rejects.toThrow(/credentials/);
-    await expect(fetchPinnedDocument(new URL('https://127.0.0.1/'), options)).rejects.toThrow(
-      /private/,
-    );
+    await expect(
+      fetchPinnedDocument(new URL('https://127.0.0.1/'), options),
+    ).rejects.toThrow(/private/);
   });
 });
 
 describe('assertPublicUrl — SSRF guard', () => {
   test('rejects a non-http(s) scheme (file:)', async () => {
-    await expect(assertPublicUrl(new URL('file:///etc/passwd'))).rejects.toThrow(/non-http/);
+    await expect(assertPublicUrl(new URL('file:///etc/passwd'))).rejects.toThrow(
+      /non-http/,
+    );
   });
 
   test('rejects a private / loopback / metadata address', async () => {
@@ -122,8 +124,12 @@ describe('assertPublicUrl — SSRF guard', () => {
   });
 
   test('rejects localhost / .local / .internal', async () => {
-    await expect(assertPublicUrl(new URL('http://localhost/'))).rejects.toThrow(/internal/);
-    await expect(assertPublicUrl(new URL('http://svc.internal/'))).rejects.toThrow(/internal/);
+    await expect(assertPublicUrl(new URL('http://localhost/'))).rejects.toThrow(
+      /internal/,
+    );
+    await expect(assertPublicUrl(new URL('http://svc.internal/'))).rejects.toThrow(
+      /internal/,
+    );
   });
 
   test('allows a public IP literal (no DNS lookup needed)', async () => {
@@ -153,7 +159,9 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
     try {
       const startedAt = performance.now();
       await expect(
-        fetchGuarded(new URL(`http://127.0.0.1:${server.port}/`), true, { timeoutMs: 20 }),
+        fetchGuarded(new URL(`http://127.0.0.1:${server.port}/`), true, {
+          timeoutMs: 20,
+        }),
       ).rejects.toThrow();
       expect(performance.now() - startedAt).toBeLessThan(500);
     } finally {
@@ -262,7 +270,10 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
     await expect(
       fetchGuarded(new URL('http://1.1.1.1/'), false, {
         transport: async () =>
-          new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } }),
+          new Response(null, {
+            status: 302,
+            headers: { location: 'file:///etc/passwd' },
+          }),
       }),
     ).rejects.toThrow(/non-http/);
   });
@@ -277,7 +288,10 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
     await expect(
       fetchGuarded(new URL('http://127.0.0.1/'), true, {
         transport: async () =>
-          new Response(null, { status: 302, headers: { location: 'file:///etc/passwd' } }),
+          new Response(null, {
+            status: 302,
+            headers: { location: 'file:///etc/passwd' },
+          }),
       }),
     ).rejects.toThrow(/non-http/);
   });
@@ -306,9 +320,9 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
   });
 
   test('refuses a URL that carries credentials, on any hop', async () => {
-    await expect(fetchGuarded(new URL('http://user:secret@1.1.1.1/'), false)).rejects.toThrow(
-      /credentials/,
-    );
+    await expect(
+      fetchGuarded(new URL('http://user:secret@1.1.1.1/'), false),
+    ).rejects.toThrow(/credentials/);
     await expect(
       fetchGuarded(new URL('http://1.1.1.1/'), false, {
         transport: async () =>
@@ -333,18 +347,22 @@ describe('fetchGuarded — per-redirect-hop re-validation', () => {
 
     // 2. Allowlisted private → public → allowlisted private is also refused once it leaves the allowlist.
     let hop = 0;
-    const pivot2 = await fetchGuarded(new URL('http://adapter.lan/start'), ['adapter.lan'], {
-      lookup: async () => ['127.0.0.1'],
-      transport: async () => {
-        hop += 1;
-        return new Response(null, {
-          status: 302,
-          headers: {
-            location: hop === 1 ? 'http://1.1.1.1/bounce' : 'http://adapter.lan/admin',
-          },
-        });
+    const pivot2 = await fetchGuarded(
+      new URL('http://adapter.lan/start'),
+      ['adapter.lan'],
+      {
+        lookup: async () => ['127.0.0.1'],
+        transport: async () => {
+          hop += 1;
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location: hop === 1 ? 'http://1.1.1.1/bounce' : 'http://adapter.lan/admin',
+            },
+          });
+        },
       },
-    }).catch((error: unknown) => error);
+    ).catch((error: unknown) => error);
     expect(hop).toBe(2);
     expect(pivot2).toMatchObject({ name: 'SafeFetchError', reason: 'redirect-pivot' });
 
@@ -484,7 +502,9 @@ describe('fetchGuarded — DNS pinning (SSRF rebinding)', () => {
     });
     try {
       await expect(
-        fetchGuarded(new URL(`https://127.0.0.1:${server.port}/`), true, { timeoutMs: 1_000 }),
+        fetchGuarded(new URL(`https://127.0.0.1:${server.port}/`), true, {
+          timeoutMs: 1_000,
+        }),
       ).rejects.toThrow();
     } finally {
       server.stop(true);

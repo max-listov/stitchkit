@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { AgentRecordIdSchema } from '../durability/events';
-import { type AgentDurableRuntimeEvent, isDurableAgentRuntimeEvent } from './event-durability';
+import {
+  type AgentDurableRuntimeEvent,
+  isDurableAgentRuntimeEvent,
+} from './event-durability';
 import {
   AgentAssistantPlaceholderSchema,
   AgentMessageSchema,
@@ -45,13 +48,15 @@ const AgentTransientReasoningIdentitySchema = EventIdentitySchema.extend({
   provider: AgentProviderEnvelopeSchema.optional(),
 });
 
-export const AgentReasoningStartEventSchema = AgentTransientReasoningIdentitySchema.extend({
-  type: z.literal('reasoning-start'),
-});
-export const AgentReasoningDeltaEventSchema = AgentTransientReasoningIdentitySchema.extend({
-  type: z.literal('reasoning-delta'),
-  textDelta: z.string(),
-});
+export const AgentReasoningStartEventSchema =
+  AgentTransientReasoningIdentitySchema.extend({
+    type: z.literal('reasoning-start'),
+  });
+export const AgentReasoningDeltaEventSchema =
+  AgentTransientReasoningIdentitySchema.extend({
+    type: z.literal('reasoning-delta'),
+    textDelta: z.string(),
+  });
 export const AgentReasoningEndEventSchema = AgentTransientReasoningIdentitySchema.extend({
   type: z.literal('reasoning-end'),
 });

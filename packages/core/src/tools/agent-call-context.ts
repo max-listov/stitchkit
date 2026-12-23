@@ -25,7 +25,9 @@ export function runWithCompatToolCallContext<T>(
   const stored: CompatToolCallContext = {
     toolCallId: context.toolCallId,
     ...(context.durability !== undefined && { durability: context.durability }),
-    ...(context.reportProgress !== undefined && { reportProgress: context.reportProgress }),
+    ...(context.reportProgress !== undefined && {
+      reportProgress: context.reportProgress,
+    }),
   };
   return compatToolCallStorage.run(stored, fn);
 }

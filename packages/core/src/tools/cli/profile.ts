@@ -334,7 +334,9 @@ export function createCliProfileStore<TSchema extends z.ZodType>(
       const path = pathFor(name);
       const body = serializeProfileValue(name, value);
       const defaultCandidate =
-        defaultPolicy === 'first-write' ? firstWriteDefaultCandidate(list(), name) : undefined;
+        defaultPolicy === 'first-write'
+          ? firstWriteDefaultCandidate(list(), name)
+          : undefined;
       mkdirSync(config.directory, { recursive: true, mode: DIRECTORY_MODE });
       writeFileAtomicSync(path, body, { mode: FILE_MODE });
       if (defaultCandidate !== undefined) {

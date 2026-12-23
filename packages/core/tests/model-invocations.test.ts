@@ -136,7 +136,9 @@ describe('public completion and agent invocation receipts', () => {
     expect(result.outcome).toBe('succeeded');
     expect(result.text).toBe('wire answer');
     expect(wire).toHaveLength(1);
-    expect(wire[0]).toMatchObject({ messages: [{ role: 'user', content: input.prompt }] });
+    expect(wire[0]).toMatchObject({
+      messages: [{ role: 'user', content: input.prompt }],
+    });
     const body = z.record(z.string(), z.unknown()).parse(wire[0]);
     expect(body.tools).toBeUndefined();
     expect(body.tool_choice).toBeUndefined();
@@ -156,7 +158,8 @@ describe('public completion and agent invocation receipts', () => {
     const response = page.items.find(
       (item) => item.record.type === 'provider/response',
     )?.record;
-    if (response?.type !== 'provider/response') throw new Error('Missing response receipt');
+    if (response?.type !== 'provider/response')
+      throw new Error('Missing response receipt');
     const transport = contexts[0];
     if (!transport) throw new Error('Missing transport context');
     expect(response.attemptId).toBe(transport.attemptId);
@@ -172,7 +175,9 @@ describe('public completion and agent invocation receipts', () => {
     expect(journal.includes(input.prompt)).toBe(false);
     expect(journal).not.toContain('private-fixture-key');
     expect(journal).not.toContain('wire answer');
-    const request = page.items.find((item) => item.record.type === 'provider/request')?.record;
+    const request = page.items.find(
+      (item) => item.record.type === 'provider/request',
+    )?.record;
     if (request?.type !== 'provider/request' || !request.sent.artifactId)
       throw new Error('Missing request receipt');
     const payload = await ledger.readPayload(
@@ -225,12 +230,16 @@ describe('public completion and agent invocation receipts', () => {
     ).rejects.toThrow('Forbidden');
     expect(model.doStreamCalls).toHaveLength(0);
     expect(
-      (await store.readEvents({ conversationId: input.conversationId, limit: 100 })).items,
+      (await store.readEvents({ conversationId: input.conversationId, limit: 100 }))
+        .items,
     ).toHaveLength(0);
   });
 
   test('durable idempotency fences concurrent callers and survives SQLite reopen and archive restore', async () => {
-    const filename = join(tmpdir(), `stitchkit-invocations-${crypto.randomUUID()}.sqlite`);
+    const filename = join(
+      tmpdir(),
+      `stitchkit-invocations-${crypto.randomUUID()}.sqlite`,
+    );
     const key = randomBytes(32);
     let sqlite = createBunSqliteAgentRuntimeStore({ filename });
     const model = successModel();
@@ -258,9 +267,9 @@ describe('public completion and agent invocation receipts', () => {
       ]);
       expect(results[0]?.invocationId).toBe(results[1]?.invocationId);
       expect(model.doStreamCalls).toHaveLength(1);
-      await expect(other.complete({ ...input, prompt: 'changed' }, 'trusted')).rejects.toThrow(
-        'conflicts',
-      );
+      await expect(
+        other.complete({ ...input, prompt: 'changed' }, 'trusted'),
+      ).rejects.toThrow('conflicts');
       const archive = await sqlite.store.exportConversation(input.conversationId);
       sqlite.close();
       sqlite = createBunSqliteAgentRuntimeStore({ filename });
@@ -307,7 +316,10 @@ describe('public completion and agent invocation receipts', () => {
         contexts.push(context);
       },
     });
-    const result = await ledger.complete({ ...input, models: ['first', 'second'] }, 'trusted');
+    const result = await ledger.complete(
+      { ...input, models: ['first', 'second'] },
+      'trusted',
+    );
     expect(result.outcome).toBe('succeeded');
     expect(failed.doStreamCalls).toHaveLength(1);
     expect(succeeded.doStreamCalls).toHaveLength(1);
@@ -355,7 +367,12 @@ describe('public completion and agent invocation receipts', () => {
             chunks:
               step === 1
                 ? [
-                    { type: 'tool-call', toolCallId: 'tool-1', toolName: 'echo', input: '{}' },
+                    {
+                      type: 'tool-call',
+                      toolCallId: 'tool-1',
+                      toolName: 'echo',
+                      input: '{}',
+                    },
                     {
                       type: 'finish',
                       finishReason: { unified: 'tool-calls', raw: undefined },
@@ -435,7 +452,8 @@ describe('public completion and agent invocation receipts', () => {
       expect(
         contextIds.every(
           (context) =>
-            context?.runId === result.run.id && context.invocationId === agent?.invocationId,
+            context?.runId === result.run.id &&
+            context.invocationId === agent?.invocationId,
         ),
       ).toBe(true);
       expect((await ledger.complete(input, 'trusted')).outcome).toBe('duplicate');

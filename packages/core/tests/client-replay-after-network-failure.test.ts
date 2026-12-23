@@ -193,7 +193,9 @@ test('a call is sent again at most retry.limit times', async () => {
 
 test('a retry limit that is not a non-negative integer is refused when the client is made', () => {
   for (const limit of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY])
-    expect(() => createClient(host, { baseUrl, retry: { limit } })).toThrow('retry.limit');
+    expect(() => createClient(host, { baseUrl, retry: { limit } })).toThrow(
+      'retry.limit',
+    );
 });
 
 test('a cancellation during the pause before a repeat ends the call at once', async () => {
@@ -234,7 +236,10 @@ function nextUnixSocketPath(): string {
   return join(unixSocketRoot, `${unixSeq}.sock`);
 }
 
-function listenUnix(server: ReturnType<typeof createNetServer>, path: string): Promise<void> {
+function listenUnix(
+  server: ReturnType<typeof createNetServer>,
+  path: string,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(path, () => {
@@ -244,7 +249,10 @@ function listenUnix(server: ReturnType<typeof createNetServer>, path: string): P
   });
 }
 
-function closeUnix(server: ReturnType<typeof createNetServer>, path: string): Promise<void> {
+function closeUnix(
+  server: ReturnType<typeof createNetServer>,
+  path: string,
+): Promise<void> {
   return new Promise((resolve) => {
     server.close(() => {
       rmSync(path, { force: true });
@@ -767,7 +775,9 @@ test('Node lane classifies HPE_* malformed HTTP as UNIX_RESPONSE_ABORTED and in-
     const contractUrl = fileURLToPath(
       new URL('../src/entrypoints/contract.ts', import.meta.url),
     );
-    const unixUrl = fileURLToPath(new URL('../src/server/unix-client.ts', import.meta.url));
+    const unixUrl = fileURLToPath(
+      new URL('../src/server/unix-client.ts', import.meta.url),
+    );
     writeFileSync(
       source,
       `
@@ -863,7 +873,11 @@ const out = {
 console.log(JSON.stringify(out));
 `,
     );
-    const built = await Bun.build({ entrypoints: [source], outdir: root, target: 'node' });
+    const built = await Bun.build({
+      entrypoints: [source],
+      outdir: root,
+      target: 'node',
+    });
     expect(built.success).toBe(true);
     const entry = built.outputs[0];
     if (!entry) throw new Error('Missing bundled Node probe');
@@ -953,7 +967,11 @@ describe('unified isReadOnlyOperation rule on typed HTTP client replay', () => {
       const counts = new Map<string, number>();
       const failingFetch = async (input: string | URL | Request): Promise<Response> => {
         const url =
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
         const path = new URL(url).pathname;
         counts.set(path, (counts.get(path) ?? 0) + 1);
         throw new TypeError('fetch failed');

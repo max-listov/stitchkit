@@ -38,7 +38,13 @@ const WINDOW_MS = 60_000;
 const columns: TerminalTableColumn[] = [
   { id: 'name', title: 'NAME', kind: 'text', width: { flex: 1 } },
   { id: 'pid', title: 'PID', kind: 'number', width: 7, filterable: true },
-  { id: 'cpu', title: 'CPU%', kind: 'number', width: 6, format: (v) => Number(v).toFixed(1) },
+  {
+    id: 'cpu',
+    title: 'CPU%',
+    kind: 'number',
+    width: 6,
+    format: (v) => Number(v).toFixed(1),
+  },
   {
     id: 'mem',
     title: 'MEM',
@@ -154,8 +160,15 @@ export function createMonitorStore(options: MonitorOptions = {}) {
       publish({
         tick,
         now,
-        table: reduceTerminalTable(snapshot.table, { type: 'rows', rows: processRows(tick) }),
-        tabs: reduceTerminalTabs(snapshot.tabs, { type: 'badge', id: 'net', badge: tick % 7 }),
+        table: reduceTerminalTable(snapshot.table, {
+          type: 'rows',
+          rows: processRows(tick),
+        }),
+        tabs: reduceTerminalTabs(snapshot.tabs, {
+          type: 'badge',
+          id: 'net',
+          badge: tick % 7,
+        }),
         cores,
         cpu: appendTerminalSample(snapshot.cpu, { at: now, value: total }),
         memory: appendTerminalSample(snapshot.memory, {
@@ -204,7 +217,11 @@ export function Monitor({
         <TerminalMeterGrid
           width={MONITOR_WIDTH}
           minMeterWidth={24}
-          meters={state.cores.map((value, core) => ({ label: `cpu${core}`, value, max: 100 }))}
+          meters={state.cores.map((value, core) => ({
+            label: `cpu${core}`,
+            value,
+            max: 100,
+          }))}
         />
         <box style={{ flexDirection: 'row', height: 6, gap: 2 }}>
           <TerminalChart

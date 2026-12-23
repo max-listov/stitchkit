@@ -173,12 +173,16 @@ describe('streamNativeCommand', () => {
         return add.apply(this, args);
       },
     );
-    const removing = spyOn(AbortSignal.prototype, 'removeEventListener').mockImplementation(
-      function (this: AbortSignal, ...args: Parameters<typeof remove>) {
-        if (args[0] === 'abort') live.delete(args[1]);
-        return remove.apply(this, args);
-      },
-    );
+    const removing = spyOn(
+      AbortSignal.prototype,
+      'removeEventListener',
+    ).mockImplementation(function (
+      this: AbortSignal,
+      ...args: Parameters<typeof remove>
+    ) {
+      if (args[0] === 'abort') live.delete(args[1]);
+      return remove.apply(this, args);
+    });
     try {
       const command = streamNativeCommand({
         executable: process.execPath,
@@ -206,7 +210,10 @@ describe('streamNativeCommand', () => {
   test('a cancelled stream drops its bytes and leaves the command running to its end', async () => {
     const command = streamNativeCommand({
       executable: process.execPath,
-      args: ['-e', `process.stdout.write(Buffer.alloc(${8 * 1024 * 1024}), () => undefined)`],
+      args: [
+        '-e',
+        `process.stdout.write(Buffer.alloc(${8 * 1024 * 1024}), () => undefined)`,
+      ],
       timeoutMs: 20_000,
       onLeaderStarted: trackGroupLeader,
     });
@@ -273,8 +280,12 @@ describe('streamNativeCommand', () => {
 
   test('refuses the options its readers own', () => {
     const base = { executable: process.execPath, timeoutMs: 1000 };
-    for (const owned of [{ capture: true }, { onOutput: () => undefined }, { stdio: 'pipe' }])
-      expect(() => streamNativeCommand({ ...base, ...owned } as never)).toThrow(
+    for (const owned of [
+      { capture: true },
+      { onOutput: () => undefined },
+      { stdio: 'pipe' },
+    ])
+      expect(() => streamNativeCommand({ ...base, ...owned })).toThrow(
         /streamNativeCommand owns/,
       );
   });

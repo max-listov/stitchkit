@@ -29,12 +29,16 @@ function directives(policy: CachePolicy): string {
       throw new TypeError('no-store cannot include cache directives');
     return scope;
   }
-  if (scope !== 'private' && scope !== 'public') throw new TypeError('Invalid cache scope');
+  if (scope !== 'private' && scope !== 'public')
+    throw new TypeError('Invalid cache scope');
   if (scope !== 'public' && sMaxAge !== undefined)
     throw new TypeError('sMaxAge requires public scope');
   if (mustRevalidate !== undefined && typeof mustRevalidate !== 'boolean')
     throw new TypeError('mustRevalidate must be a boolean');
-  if (mustRevalidate && (staleWhileRevalidate !== undefined || staleIfError !== undefined))
+  if (
+    mustRevalidate &&
+    (staleWhileRevalidate !== undefined || staleIfError !== undefined)
+  )
     throw new TypeError('mustRevalidate conflicts with stale directives');
   assertNonNegativeSafeInteger('maxAge', maxAge, RangeError, { absent: 'refused' });
   const parts = [scope, `max-age=${maxAge}`];
@@ -86,8 +90,10 @@ export function weakETag(
       throw new TypeError('weakETag(size, mtimeMs) requires finite numbers');
     return `W/"${contentOrSize.toString(16)}-${Math.floor(modifiedAt).toString(16)}"`;
   }
-  if (modifiedAt !== undefined) throw new TypeError('weakETag(content) takes one argument');
-  const bytes = typeof contentOrSize === 'string' ? utf8.encode(contentOrSize) : contentOrSize;
+  if (modifiedAt !== undefined)
+    throw new TypeError('weakETag(content) takes one argument');
+  const bytes =
+    typeof contentOrSize === 'string' ? utf8.encode(contentOrSize) : contentOrSize;
   if (!(bytes instanceof Uint8Array))
     throw new TypeError('weakETag expects a string, Uint8Array, or (size, mtimeMs)');
   return `W/"${bytes.byteLength.toString(16)}-${digestBytes(bytes)}"`;

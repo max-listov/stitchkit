@@ -15,6 +15,8 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { defineAgentTool } from '../src/entrypoints/tools';
+import type { ModelStreamPart } from './support/model-stream-part';
+import { shaped } from './support/narrow';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -27,10 +29,15 @@ function twoStepModel() {
   return new MockLanguageModelV4({
     doStream: async () => {
       call += 1;
-      const chunks: Record<string, unknown>[] =
+      const chunks: ModelStreamPart[] =
         call % 2 === 1
           ? [
-              { type: 'tool-call', toolCallId: `call-${call}`, toolName: 'echo', input: '{}' },
+              {
+                type: 'tool-call',
+                toolCallId: `call-${call}`,
+                toolName: 'echo',
+                input: '{}',
+              },
               {
                 type: 'finish',
                 finishReason: { unified: 'tool-calls', raw: undefined },
@@ -41,9 +48,13 @@ function twoStepModel() {
               { type: 'text-start', id: 't' },
               { type: 'text-delta', id: 't', delta: 'done' },
               { type: 'text-end', id: 't' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              },
             ];
-      return { stream: simulateReadableStream({ chunks } as never) };
+      return { stream: simulateReadableStream({ chunks }) };
     },
   });
 }
@@ -62,7 +73,10 @@ describe('the request ledger', () => {
         },
       });
       const runtime = createAgentRuntime({
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         store,
         models: {
           resolve: () => ({
@@ -99,14 +113,21 @@ describe('the request ledger', () => {
                         },
                       },
                     ],
-                  } as never),
+                  }),
                 }),
               }),
               {
                 resolveResponseProvider: ({ providerMetadata }) => {
-                  const metadata = providerMetadata as
-                    | { openrouter?: { provider?: unknown } }
-                    | undefined;
+                  const metadata = shaped(
+                    providerMetadata,
+                    z
+                      .looseObject({
+                        openrouter: z
+                          .looseObject({ provider: z.unknown().optional() })
+                          .optional(),
+                      })
+                      .optional(),
+                  );
                   const name = metadata?.openrouter?.provider;
                   return typeof name === 'string' ? name : undefined;
                 },
@@ -158,9 +179,15 @@ describe('the request ledger', () => {
       };
       if (sqlite) {
         await sqlite.close();
-        const reopened = createBunSqliteAgentRuntimeStore({ filename, initialize: false });
+        const reopened = createBunSqliteAgentRuntimeStore({
+          filename,
+          initialize: false,
+        });
         const responses = (
-          await reopened.store.readEvents({ conversationId: `identity-${kind}`, limit: 100 })
+          await reopened.store.readEvents({
+            conversationId: `identity-${kind}`,
+            limit: 100,
+          })
         ).items.filter((event) => event.kind === 'provider/response');
         expect(responses.map((event) => event.payload)).toEqual([
           {
@@ -208,7 +235,10 @@ describe('the request ledger', () => {
   test('writes each message body once across steps and runs, and every request is checkable', async () => {
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -245,35 +275,50 @@ describe('the request ledger', () => {
       }).result;
       expect(result.reason).toBe('success');
     }
-    const events = (await store.readEvents({ conversationId: 'ledger', limit: 1_000 })).items;
+    const events = (await store.readEvents({ conversationId: 'ledger', limit: 1_000 }))
+      .items;
     const bodies = events.filter((event) => event.kind === 'provider/message');
     const requests = events.filter((event) => event.kind === 'provider/request');
     // Two runs × two steps.
     expect(requests).toHaveLength(4);
     // Distinct bodies only: the shas across all requests, deduplicated, equal the bodies written.
     const shas = new Set(
-      requests.flatMap((event) => (event.payload as { messageShas: string[] }).messageShas),
+      requests.flatMap(
+        (event) =>
+          shaped(event.payload, z.looseObject({ messageShas: z.array(z.string()) }))
+            .messageShas,
+      ),
     );
-    expect(bodies.map((event) => (event.payload as { sha256: string }).sha256).sort()).toEqual(
-      [...shas].sort(),
-    );
+    expect(
+      bodies
+        .map(
+          (event) => shaped(event.payload, z.looseObject({ sha256: z.string() })).sha256,
+        )
+        .sort(),
+    ).toEqual([...shas].sort());
     // Written once each, and fewer than the sum over requests.
     expect(bodies).toHaveLength(shas.size);
     expect(shas.size).toBeLessThan(
       requests.reduce(
-        (n, event) => n + (event.payload as { messageShas: string[] }).messageShas.length,
+        (n, event) =>
+          n +
+          shaped(event.payload, z.looseObject({ messageShas: z.array(z.string()) }))
+            .messageShas.length,
         0,
       ),
     );
     // Every request's body hash is reproducible from its parts.
     for (const event of requests) {
-      const payload = event.payload as {
-        instructionsSha256: string;
-        messageShas: string[];
-        bodySha256: string;
-        attempt: number;
-        stepNumber: number;
-      };
+      const payload = shaped(
+        event.payload,
+        z.looseObject({
+          instructionsSha256: z.string(),
+          messageShas: z.array(z.string()),
+          bodySha256: z.string(),
+          attempt: z.number(),
+          stepNumber: z.number(),
+        }),
+      );
       const expected = createHash('sha256')
         .update(payload.instructionsSha256)
         .update(payload.messageShas.join(','))
@@ -282,18 +327,26 @@ describe('the request ledger', () => {
       expect(payload.attempt).toBe(1);
     }
     expect(
-      requests.map((event) => (event.payload as { stepNumber: number }).stepNumber),
+      requests.map(
+        (event) =>
+          shaped(event.payload, z.looseObject({ stepNumber: z.number() })).stepNumber,
+      ),
     ).toEqual([0, 1, 0, 1]);
     // Checkpoint transitions carry a hash of the draft, not the draft.
     const checkpoints = events.filter(
       (event) =>
         event.kind === 'runtime/transition' &&
-        (event.payload as { type?: string }).type === 'checkpoint',
+        shaped(event.payload, z.looseObject({ type: z.string().optional() })).type ===
+          'checkpoint',
     );
     expect(checkpoints.length).toBeGreaterThan(0);
     for (const event of checkpoints) {
-      const assistant = (event.payload as { input: { assistant: Record<string, unknown> } })
-        .input.assistant;
+      const assistant = shaped(
+        event.payload,
+        z.looseObject({
+          input: z.looseObject({ assistant: z.record(z.string(), z.unknown()) }),
+        }),
+      ).input.assistant;
       expect(Object.keys(assistant).sort()).toEqual([
         'bytes',
         'id',
@@ -308,7 +361,10 @@ describe('the request ledger', () => {
   test('a binary part is recorded by hash and size, not as bytes', async () => {
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -332,7 +388,7 @@ describe('the request ledger', () => {
                       usage,
                     },
                   ],
-                } as never),
+                }),
               }),
             }),
           ),
@@ -380,7 +436,10 @@ describe('the request ledger', () => {
   test('a prepareStep instruction override is what the record hashes', async () => {
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -404,7 +463,7 @@ describe('the request ledger', () => {
                       usage,
                     },
                   ],
-                } as never),
+                }),
               }),
             }),
           ),
@@ -428,9 +487,13 @@ describe('the request ledger', () => {
     const request = (
       await store.readEvents({ conversationId: 'override', limit: 100 })
     ).items.find((event) => event.kind === 'provider/request');
-    const sha = (request?.payload as { instructionsSha256?: string } | undefined)
-      ?.instructionsSha256;
-    expect(sha).toBe(createHash('sha256').update('overridden by prepareStep').digest('hex'));
+    const sha = shaped(
+      request?.payload,
+      z.looseObject({ instructionsSha256: z.string().optional() }).optional(),
+    )?.instructionsSha256;
+    expect(sha).toBe(
+      createHash('sha256').update('overridden by prepareStep').digest('hex'),
+    );
     expect(sha).not.toBe(createHash('sha256').update('composed').digest('hex'));
     await runtime.close();
   });

@@ -80,4 +80,6 @@ export const AgentScheduleDeliveryOutcomeSchema = z.discriminatedUnion('status',
   z.object({ status: z.literal('retry'), reason: z.string().min(1) }).strict(),
   z.object({ status: z.literal('terminal'), reason: z.string().min(1) }).strict(),
 ]);
-export type AgentScheduleDeliveryOutcome = z.infer<typeof AgentScheduleDeliveryOutcomeSchema>;
+export type AgentScheduleDeliveryOutcome = z.infer<
+  typeof AgentScheduleDeliveryOutcomeSchema
+>;

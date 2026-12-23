@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import {
@@ -51,7 +52,13 @@ function Layer({
     heard.push(version);
     return true;
   };
-  useKeyLayer({ kind: 'local', active: binding === 'key' && active, scope, phase, onKey });
+  useKeyLayer({
+    kind: 'local',
+    active: binding === 'key' && active,
+    scope,
+    phase,
+    onKey,
+  });
   useEscapeLayer({
     kind: 'route',
     active: binding === 'escape' && active,
@@ -152,7 +159,11 @@ async function hiddenLayerKeepsItsPlace(container) {
         createElement(
           'div',
           null,
-          createElement(Suspense, { fallback: 'pending' }, createElement(Hidden, { pending })),
+          createElement(
+            Suspense,
+            { fallback: 'pending' },
+            createElement(Hidden, { pending }),
+          ),
           createElement(ActivatedLater, { active }),
         ),
       ),

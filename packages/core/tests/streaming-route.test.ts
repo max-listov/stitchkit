@@ -160,7 +160,8 @@ describe('a long-lived streaming route takes the checklist off the author', () =
     }
     const url = serve(ndjsonRoute({ path: '/events', source: fails }));
     const received: unknown[] = [];
-    for await (const frame of parseNDJSON(await fetch(`${url}/events`))) received.push(frame);
+    for await (const frame of parseNDJSON(await fetch(`${url}/events`)))
+      received.push(frame);
 
     expect(received[0]).toEqual({ n: 1 });
     const envelope = received[1];
@@ -240,7 +241,9 @@ describe('a long-lived streaming route takes the checklist off the author', () =
         yield { n: produced, filler: 'x'.repeat(200) };
       }
     }
-    const url = serve(ndjsonRoute({ path: '/events', heartbeatMs: 50, source: firehose }));
+    const url = serve(
+      ndjsonRoute({ path: '/events', heartbeatMs: 50, source: firehose }),
+    );
     const controller = new AbortController();
 
     // Opened and then deliberately never read. Without the hand-back this never
@@ -248,7 +251,9 @@ describe('a long-lived streaming route takes the checklist off the author', () =
     const response = await Promise.race([
       fetch(`${url}/events`, { signal: controller.signal }),
       Bun.sleep(4_000).then(() => {
-        throw new Error(`an always-ready source starved the runtime after ${produced} frames`);
+        throw new Error(
+          `an always-ready source starved the runtime after ${produced} frames`,
+        );
       }),
     ]);
     expect(response.status).toBe(200);

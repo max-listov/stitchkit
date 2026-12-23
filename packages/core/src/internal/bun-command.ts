@@ -74,7 +74,8 @@ const spawnSyncWithBun: SyncCommandRunner = (file, args, { timeout, maxBuffer })
     throw new Error(`${file} did not answer within ${timeout} ms`);
   if (result.exitedDueToMaxBuffer)
     throw new Error(`${file} wrote more than ${maxBuffer} bytes`);
-  if (result.exitCode !== 0) throw new Error(`${file} ended with ${String(result.exitCode)}`);
+  if (result.exitCode !== 0)
+    throw new Error(`${file} ended with ${String(result.exitCode)}`);
   return result.stdout.toString('utf8');
 };
 

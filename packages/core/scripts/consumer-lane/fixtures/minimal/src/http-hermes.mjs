@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the compiler of this realm is loaded only when the program runs in Node.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,8 @@ const compilerRoot = dirname(require.resolve('hermes-compiler/package.json'));
 const platform = process.platform === 'darwin' ? 'osx-bin' : 'linux64-bin';
 const compiler = join(compilerRoot, 'hermesc', platform, 'hermesc');
 const root = mkdtempSync(join(tmpdir(), 'stitchkit-http-hermes-'));
-const run = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
+const run = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
 try {
   const entry = fileURLToPath(new URL('./http-hermes-client.mjs', import.meta.url));
   const output = join(root, 'client.js');
@@ -48,7 +50,12 @@ try {
     negative,
     "const peer = 'socket.io-client'; globalThis.load = () => import(peer);\n",
   );
-  const refused = run(compiler, ['-emit-binary', '-out', join(root, 'bad.hbc'), negative]);
+  const refused = run(compiler, [
+    '-emit-binary',
+    '-out',
+    join(root, 'bad.hbc'),
+    negative,
+  ]);
   assert.notEqual(refused.status, 0, 'computed imports must be refused');
   assert.match(refused.stderr, /Invalid expression|import/i);
 

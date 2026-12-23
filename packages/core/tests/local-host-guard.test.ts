@@ -7,6 +7,7 @@
  * refuses a foreign `Host`, a foreign `Origin` and a missing or wrong secret,
  * on every route and on the Socket.IO handshake, through the real server.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { createSocketIOClient } from '../src/browser/socket-io';
@@ -18,6 +19,7 @@ import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
 import { createLocalHostGuard } from '../src/server/local-host';
 import { createSocketIOServer } from '../src/server/socket-io';
+import { shaped } from './support/narrow';
 
 /** A port in a `Host` header only; nothing listens on it. */
 const HOST_PORT = 4100;
@@ -62,7 +64,10 @@ describe('the rules', () => {
   test('a rebinding host name, a foreign origin and a wrong secret are each refused by name', () => {
     expect(
       guard.check(
-        request({ host: `attacker.example:${HOST_PORT}`, authorization: `Bearer ${secret}` }),
+        request({
+          host: `attacker.example:${HOST_PORT}`,
+          authorization: `Bearer ${secret}`,
+        }),
       ),
     ).toBe('host-not-loopback');
     expect(guard.check(request({ authorization: `Bearer ${secret}` }))).toBe(
@@ -106,7 +111,9 @@ describe('the rules', () => {
     const nativeOnly = createLocalHostGuard({ secret, origins: [] });
     expect(nativeOnly.cors).toBeUndefined();
     expect(
-      nativeOnly.check(request({ host: '127.0.0.1:4100', authorization: `Bearer ${secret}` })),
+      nativeOnly.check(
+        request({ host: '127.0.0.1:4100', authorization: `Bearer ${secret}` }),
+      ),
     ).toBeUndefined();
     expect(
       nativeOnly.check(
@@ -155,9 +162,12 @@ describe('through the real server', () => {
     expect(await served.json()).toEqual({ count: 3 });
     const refused = await fetch(`${base}/records`);
     expect(refused.status).toBe(401);
-    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe(
-      'UNAUTHORIZED',
-    );
+    expect(
+      shaped(
+        await refused.json(),
+        z.looseObject({ error: z.looseObject({ code: z.string() }) }),
+      ).error.code,
+    ).toBe('UNAUTHORIZED');
     const foreign = await fetch(`${base}/records`, {
       headers: { authorization: `Bearer ${secret}`, origin: 'https://site.example' },
     });
@@ -174,8 +184,12 @@ describe('through the real server', () => {
       },
     });
     expect(preflight.status).toBe(204);
-    expect(preflight.headers.get('access-control-allow-origin')).toBe('tauri://localhost');
-    expect(preflight.headers.get('access-control-allow-headers')).toContain('Authorization');
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(
+      'tauri://localhost',
+    );
+    expect(preflight.headers.get('access-control-allow-headers')).toContain(
+      'Authorization',
+    );
     const answered = await fetch(`${base}/records`, {
       headers: { origin: 'tauri://localhost', authorization: `Bearer ${secret}` },
     });
@@ -287,9 +301,12 @@ describe('through the real server', () => {
       expect(await served.json()).toEqual({ count: 3 });
       expect(served.headers.get('access-control-allow-origin')).toBeNull();
 
-      const foreignPoll = await fetch(`${nativeBase}/socket.io/?EIO=4&transport=polling`, {
-        headers: { origin: 'https://site.example' },
-      });
+      const foreignPoll = await fetch(
+        `${nativeBase}/socket.io/?EIO=4&transport=polling`,
+        {
+          headers: { origin: 'https://site.example' },
+        },
+      );
       expect(foreignPoll.status).toBe(403);
       expect(foreignPoll.headers.get('access-control-allow-origin')).toBeNull();
 

@@ -94,7 +94,8 @@ export function applyRoomFrame(view: RoomSnapshot, frame: RoomFrame) {
     outcome: 'applied' as const,
     state: { ...view, ...change, revision },
   });
-  if (frame.kind === 'moved') return applied({ items: { ...view.items, ...frame.items } });
+  if (frame.kind === 'moved')
+    return applied({ items: { ...view.items, ...frame.items } });
   if (frame.kind === 'presence') {
     return applied({ presence: { ...view.presence, [frame.role]: frame.state } });
   }
@@ -214,7 +215,9 @@ export function createRoomEntry(options: RoomEntryOptions) {
       if (opened.phase === 'live') {
         if (!assetsLoaded) {
           publish({ phase: 'entering', step: 'assets' });
-          await boundedStep('assets', limit, async (signal) => options.loadAssets?.(signal));
+          await boundedStep('assets', limit, async (signal) =>
+            options.loadAssets?.(signal),
+          );
           assetsLoaded = true;
         }
         // The room went on while the assets loaded; a lost one needs another admission.
@@ -231,10 +234,15 @@ export function createRoomEntry(options: RoomEntryOptions) {
         }
       }
       const refusal = takeOutcome();
-      const stop = refusal && refusal.category !== 'accepted' ? stopFor(refusal) : undefined;
+      const stop =
+        refusal && refusal.category !== 'accepted' ? stopFor(refusal) : undefined;
       const final = stop && stop.action !== 'retry';
       if (final || requests >= options.maxRequests) {
-        const lost: RoomStop = { step: 'admission', reason: 'disconnected', action: 'retry' };
+        const lost: RoomStop = {
+          step: 'admission',
+          reason: 'disconnected',
+          action: 'retry',
+        };
         return publish({ phase: 'stopped', stop: stop ?? lost });
       }
     }

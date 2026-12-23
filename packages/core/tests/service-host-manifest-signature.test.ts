@@ -146,9 +146,9 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
         trust: rotationTrust,
       }),
     ).toBe('valid');
-    expect(verifyManifestSignature({ manifest, signature: sigB, trust: rotationTrust })).toBe(
-      'valid',
-    );
+    expect(
+      verifyManifestSignature({ manifest, signature: sigB, trust: rotationTrust }),
+    ).toBe('valid');
 
     // Unpadded 86-char canonical base64 signature is also accepted.
     const unpaddedSig: ManifestSignature = {
@@ -164,9 +164,9 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
     const afterRotation = freezeManifestTrustRoot({
       keys: { 'release-2026-b': publicRawBase64(keyB.publicKey) },
     });
-    expect(verifyManifestSignature({ manifest, signature: sigB, trust: afterRotation })).toBe(
-      'valid',
-    );
+    expect(
+      verifyManifestSignature({ manifest, signature: sigB, trust: afterRotation }),
+    ).toBe('valid');
     expect(
       verifyManifestSignature({ manifest, signature: sigPem, trust: afterRotation }),
     ).toBe('unknown-key');
@@ -221,18 +221,14 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
       { keys: mixedProtoKeys },
     ];
     for (const badTrust of badTrusts) {
-      expectVerdict(
-        { manifest, signature, trust: badTrust as ManifestTrustRoot },
-        'invalid-trust-key',
-      );
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expectVerdict({ manifest, signature, trust: badTrust }, 'invalid-trust-key');
     }
 
     // 3. Missing signature.
     expectVerdict({ manifest, signature: undefined, trust }, 'missing-signature');
-    expectVerdict(
-      { manifest, signature: null as unknown as ManifestSignature, trust },
-      'missing-signature',
-    );
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expectVerdict({ manifest, signature: null, trust }, 'missing-signature');
 
     // 4. Malformed signature envelope / wrong algorithm / extra fields / unsafe keyId / non-canonical base64.
     const nonCanonicalTrailingBitSig = `${'A'.repeat(85)}B==`;
@@ -247,13 +243,15 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
       { algorithm: 'ed25519', keyId: 'release-2026', signature: 'not-base64!!!' },
       { algorithm: 'ed25519', keyId: 'release-2026', signature: `${'A'.repeat(84)}==` },
       { algorithm: 'ed25519', keyId: 'release-2026', signature: `${'A'.repeat(86)}=` },
-      { algorithm: 'ed25519', keyId: 'release-2026', signature: nonCanonicalTrailingBitSig },
+      {
+        algorithm: 'ed25519',
+        keyId: 'release-2026',
+        signature: nonCanonicalTrailingBitSig,
+      },
     ];
     for (const badSig of badSignatures) {
-      expectVerdict(
-        { manifest, signature: badSig as ManifestSignature, trust },
-        'malformed-signature',
-      );
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expectVerdict({ manifest, signature: badSig, trust }, 'malformed-signature');
       expect(ManifestSignatureSchema.safeParse(badSig).success).toBe(false);
     }
 
@@ -360,11 +358,8 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
         manifest: { enumerable: true, value: manifest },
       },
     );
-    expect(
-      verifyManifestSignature(
-        throwingOptionsTrust as Parameters<typeof verifyManifestSignature>[0],
-      ),
-    ).toBe('invalid-trust-key');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyManifestSignature(throwingOptionsTrust)).toBe('invalid-trust-key');
 
     const throwingOptionsSig = Object.defineProperties(
       {},
@@ -380,11 +375,8 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
         manifest: { enumerable: true, value: manifest },
       },
     );
-    expect(
-      verifyManifestSignature(
-        throwingOptionsSig as Parameters<typeof verifyManifestSignature>[0],
-      ),
-    ).toBe('malformed-signature');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyManifestSignature(throwingOptionsSig)).toBe('malformed-signature');
 
     const throwingOptionsManifest = Object.defineProperties(
       {},
@@ -400,11 +392,8 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
         },
       },
     );
-    expect(
-      verifyManifestSignature(
-        throwingOptionsManifest as Parameters<typeof verifyManifestSignature>[0],
-      ),
-    ).toBe('non-canonical-json');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyManifestSignature(throwingOptionsManifest)).toBe('non-canonical-json');
     expect(getterCalls).toBe(0);
 
     // Revoked Proxy in any slot never throws.
@@ -414,22 +403,23 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
       verifyManifestSignature({
         manifest,
         signature,
-        trust: revoked.proxy as ManifestTrustRoot,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        trust: revoked.proxy,
       }),
     ).toBe('invalid-trust-key');
     expect(
       verifyManifestSignature({
         manifest,
-        signature: revoked.proxy as ManifestSignature,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        signature: revoked.proxy,
         trust: frozen,
       }),
     ).toBe('malformed-signature');
     expect(
       verifyManifestSignature({ manifest: revoked.proxy, signature, trust: frozen }),
     ).toBe('non-canonical-json');
-    expect(
-      verifyManifestSignature(revoked.proxy as Parameters<typeof verifyManifestSignature>[0]),
-    ).toBe('invalid-trust-key');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyManifestSignature(revoked.proxy)).toBe('invalid-trust-key');
   });
 
   test('signManifest refuses non-Ed25519 keys, surrounding PEM junk, invalid keyIds, and non-canonical documents fail-closed', () => {
@@ -445,13 +435,15 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
     expect(() => signManifest(manifest, { keyId: '', privateKey: validPriv })).toThrow(
       TypeError,
     );
-    expect(() => signManifest(manifest, { keyId: ' k1 ', privateKey: validPriv })).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      signManifest(manifest, { keyId: ' k1 ', privateKey: validPriv }),
+    ).toThrow(TypeError);
     expect(() =>
       signManifest(manifest, { keyId: '__proto__', privateKey: validPriv }),
     ).toThrow(TypeError);
-    expect(() => signManifest(manifest, { keyId: 'k1', privateKey: '' })).toThrow(TypeError);
+    expect(() => signManifest(manifest, { keyId: 'k1', privateKey: '' })).toThrow(
+      TypeError,
+    );
     expect(() =>
       signManifest(manifest, { keyId: 'k1', privateKey: new Uint8Array(0) }),
     ).toThrow(TypeError);
@@ -467,9 +459,9 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
     expect(() =>
       signManifest(manifest, { keyId: 'k1', privateKey: `junk\n${validPriv}\njunk` }),
     ).toThrow(TypeError);
-    expect(() => signManifest({ bad: -0 }, { keyId: 'k1', privateKey: validPriv })).toThrow(
-      CanonicalJsonError,
-    );
+    expect(() =>
+      signManifest({ bad: -0 }, { keyId: 'k1', privateKey: validPriv }),
+    ).toThrow(CanonicalJsonError);
     expect(ManifestTrustRootSchema.safeParse({ keys: {} }).success).toBe(false);
   });
 
@@ -506,7 +498,9 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
       ],
     };
 
-    expect(cliManifestSigningPayload(cliManifest)).toBe(manifestSigningPayload(projected));
+    expect(cliManifestSigningPayload(cliManifest)).toBe(
+      manifestSigningPayload(projected),
+    );
 
     const cliSig = signCliManifest(cliManifest, {
       keyId: 'cli-2026',
@@ -518,27 +512,29 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
     });
     expect(cliSig).toEqual(genericSig);
 
-    const trust: ManifestTrustRoot = { keys: { 'cli-2026': publicRawBase64(keyA.publicKey) } };
+    const trust: ManifestTrustRoot = {
+      keys: { 'cli-2026': publicRawBase64(keyA.publicKey) },
+    };
     expect(verifyCliManifest(cliManifest, cliSig, trust)).toBe('valid');
     expect(verifyCliManifest(cliManifest, cliSig, { keys: {} })).toBe('unenforced');
     expect(verifyCliManifest(cliManifest, cliSig, undefined)).toBe('unenforced');
     // Malformed trust root with extra field must fail closed ('invalid'), never 'unenforced'.
-    expect(
-      verifyCliManifest(cliManifest, cliSig, { keys: {}, extra: true } as ManifestTrustRoot),
-    ).toBe('invalid');
-    // Malformed runtime manifest must never throw.
-    expect(verifyCliManifest(null as unknown as CliBuildManifest, cliSig, trust)).toBe(
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyCliManifest(cliManifest, cliSig, { keys: {}, extra: true })).toBe(
       'invalid',
     );
-    expect(verifyCliManifest(null as unknown as CliBuildManifest, undefined, trust)).toBe(
-      'missing',
-    );
+    // Malformed runtime manifest must never throw.
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyCliManifest(null, cliSig, trust)).toBe('invalid');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(verifyCliManifest(null, undefined, trust)).toBe('missing');
 
     // Regression: verifyCliManifest does not touch manifest before Steps 1-4 (no fail-open getter TOCTOU)
     // and rejects getters / prototype-inherited fields without invoking them.
     let cliGetterCalls = 0;
     const mutableCliTrust = { keys: { 'cli-2026': publicRawBase64(keyA.publicKey) } };
-    const hostileCliManifest = Object.defineProperties(
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const hostileCliManifest: CliBuildManifest = Object.defineProperties(
       {
         version: cliManifest.version,
         commit: cliManifest.commit,
@@ -555,9 +551,13 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
           },
         },
       },
-    ) as unknown as CliBuildManifest;
-    expect(verifyCliManifest(hostileCliManifest, cliSig, mutableCliTrust)).toBe('invalid');
-    expect(verifyCliManifest(hostileCliManifest, undefined, mutableCliTrust)).toBe('missing');
+    );
+    expect(verifyCliManifest(hostileCliManifest, cliSig, mutableCliTrust)).toBe(
+      'invalid',
+    );
+    expect(verifyCliManifest(hostileCliManifest, undefined, mutableCliTrust)).toBe(
+      'missing',
+    );
     expect(
       verifyCliManifest(
         hostileCliManifest,
@@ -565,11 +565,13 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
         mutableCliTrust,
       ),
     ).toBe('unknown-key');
-    expect(verifyCliManifest(hostileCliManifest, cliSig, { keys: {} })).toBe('unenforced');
+    expect(verifyCliManifest(hostileCliManifest, cliSig, { keys: {} })).toBe(
+      'unenforced',
+    );
     expect(cliGetterCalls).toBe(0);
     expect(mutableCliTrust.keys['cli-2026']).toBe(publicRawBase64(keyA.publicKey));
 
-    const protoInheritedManifest = Object.create(cliManifest) as CliBuildManifest;
+    const protoInheritedManifest: CliBuildManifest = Object.create(cliManifest);
     expect(verifyCliManifest(protoInheritedManifest, cliSig, trust)).toBe('invalid');
   });
 
@@ -608,7 +610,8 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
 
     // Regression: signManifest rejects getter on options.keyId (prevents TOCTOU returning '__proto__').
     let keyIdReads = 0;
-    const toctouOptions = Object.defineProperties(
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const toctouOptions: Parameters<typeof signManifest>[1] = Object.defineProperties(
       { privateKey: privatePem(keyA.privateKey) },
       {
         keyId: {
@@ -619,23 +622,24 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
           },
         },
       },
-    ) as unknown as Parameters<typeof signManifest>[1];
+    );
     expect(() => signManifest(manifest, toctouOptions)).toThrow(TypeError);
     expect(keyIdReads).toBe(0);
 
     // Getters inside trust, trust.keys, and signature are rejected without invocation.
     let nestedGetterCalls = 0;
-    const trustGetter = Object.defineProperty({}, 'keys', {
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const trustGetter: ManifestTrustRoot = Object.defineProperty({}, 'keys', {
       enumerable: true,
       get() {
         nestedGetterCalls += 1;
         return { k1: publicRawBase64(keyA.publicKey) };
       },
-    }) as ManifestTrustRoot;
-    expect(verifyManifestSignature({ manifest, signature: sig, trust: trustGetter })).toBe(
-      'invalid-trust-key',
-    );
-    const trustKeyGetter = {
+    });
+    expect(
+      verifyManifestSignature({ manifest, signature: sig, trust: trustGetter }),
+    ).toBe('invalid-trust-key');
+    const trustKeyGetter: ManifestTrustRoot = {
       keys: Object.defineProperty({}, 'k1', {
         enumerable: true,
         get() {
@@ -643,11 +647,12 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
           return publicRawBase64(keyA.publicKey);
         },
       }),
-    } as ManifestTrustRoot;
-    expect(verifyManifestSignature({ manifest, signature: sig, trust: trustKeyGetter })).toBe(
-      'invalid-trust-key',
-    );
-    const sigGetter = Object.defineProperties(
+    };
+    expect(
+      verifyManifestSignature({ manifest, signature: sig, trust: trustKeyGetter }),
+    ).toBe('invalid-trust-key');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const sigGetter: ManifestSignature = Object.defineProperties(
       { algorithm: 'ed25519', keyId: 'k1' },
       {
         signature: {
@@ -658,10 +663,10 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
           },
         },
       },
-    ) as ManifestSignature;
-    expect(verifyManifestSignature({ manifest, signature: sigGetter, trust: frozen })).toBe(
-      'malformed-signature',
     );
+    expect(
+      verifyManifestSignature({ manifest, signature: sigGetter, trust: frozen }),
+    ).toBe('malformed-signature');
     expect(nestedGetterCalls).toBe(0);
 
     // Multi-failure precedence: Step 1 > Step 2 > Step 3 > Step 4 > Step 5.
@@ -693,9 +698,9 @@ describe('stitchkit/service-host — generic Ed25519 manifest signing', () => {
     // Canonical depth limit (> 100) rejected with CanonicalJsonError('depth') / 'non-canonical-json'.
     let deep: Record<string, unknown> = { leaf: 1 };
     for (let i = 0; i < 105; i += 1) deep = { child: deep };
-    expect(verifyManifestSignature({ manifest: deep, signature: sig, trust: frozen })).toBe(
-      'non-canonical-json',
-    );
+    expect(
+      verifyManifestSignature({ manifest: deep, signature: sig, trust: frozen }),
+    ).toBe('non-canonical-json');
     let depthError: unknown;
     try {
       manifestSigningPayload(deep);

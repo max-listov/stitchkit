@@ -290,7 +290,8 @@ describe('session proactive refresh and storage recovery', () => {
         refreshes += 1;
         return {
           token: `tok-${refreshes}`,
-          expiresAt: refreshes === 1 ? fake.clock.now() - 1_000 : fake.clock.now() + 600_000,
+          expiresAt:
+            refreshes === 1 ? fake.clock.now() - 1_000 : fake.clock.now() + 600_000,
         };
       },
       storage: {
@@ -865,7 +866,10 @@ describe('session proactive refresh and storage recovery', () => {
               credentials: { token: 'restored-fresh', expiresAt: 600_000 },
             };
           }
-          return { session: 'B', credentials: { token: 'restored-due', expiresAt: -1_000 } };
+          return {
+            session: 'B',
+            credentials: { token: 'restored-due', expiresAt: -1_000 },
+          };
         },
         write: async () => {
           storageWriteCalls += 1;
@@ -1097,15 +1101,24 @@ describe('session proactive refresh and storage recovery', () => {
       let secondOp: ReturnType<typeof scope.capture> | undefined;
       if (race === 'logout') {
         const done = auth.logout();
-        readGate.resolve({ session: 'stale', credentials: { token: 'old', expiresAt: null } });
+        readGate.resolve({
+          session: 'stale',
+          credentials: { token: 'old', expiresAt: null },
+        });
         await done;
       } else if (race === 'login') {
         const done = auth.login('B', { token: 'fresh', expiresAt: null });
-        readGate.resolve({ session: 'stale', credentials: { token: 'old', expiresAt: null } });
+        readGate.resolve({
+          session: 'stale',
+          credentials: { token: 'old', expiresAt: null },
+        });
         secondOp = await done;
       } else {
         scope.stop();
-        readGate.resolve({ session: 'stale', credentials: { token: 'old', expiresAt: null } });
+        readGate.resolve({
+          session: 'stale',
+          credentials: { token: 'old', expiresAt: null },
+        });
       }
       expect(await restoring).toBeInstanceOf(SessionExpiredError);
       if (secondOp) {

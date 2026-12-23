@@ -31,7 +31,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 
 describe('a profile environment name outside the pattern', () => {
   const BAD_NAMES = ['BAD-KEY', 'lowercase', '1BAD', ''];
@@ -86,7 +89,9 @@ describe('a profile environment name outside the pattern', () => {
     ]);
     for (const refusal of refusals) {
       expect(refusal.status).toBe('rejected');
-      expect(String(refusal.status === 'rejected' ? refusal.reason : '')).toContain('env');
+      expect(String(refusal.status === 'rejected' ? refusal.reason : '')).toContain(
+        'env',
+      );
     }
     // The schema is the one path: nothing public filters a profile's variables silently.
     expect(Object.keys(agentExecutor)).not.toContain('sanitizeProfileEnv');
@@ -120,7 +125,9 @@ describe('createReplayGate', () => {
     expect(gate.release('a')).toBe(false);
     expect(gate.release(' c ')).toBe(false);
     expect(gate.hasReached('b ')).toBe(false);
-    expect(() => createReplayGate(['a', ' a'])).toThrow(/Duplicate replay gate label "a"/);
+    expect(() => createReplayGate(['a', ' a'])).toThrow(
+      /Duplicate replay gate label "a"/,
+    );
   });
 });
 
@@ -146,7 +153,9 @@ describe('createStubCodexSharedServer', () => {
           multiThreadPerProcess: true,
         });
         // The comparison can fail: a driver configured differently declares differently.
-        const withImages = createCodexDriver({ resolveFile: async () => new Uint8Array() });
+        const withImages = createCodexDriver({
+          resolveFile: async () => new Uint8Array(),
+        });
         expect(stub.capabilities.images).toBe(false);
         expect(withImages.capabilities.images).toBe(true);
       } finally {
@@ -166,7 +175,8 @@ describe('createFakeCodexAppServer', () => {
       const fake = await createFakeCodexAppServer({ socketPath });
       const [netServer] = listen.mock.contexts;
       listen.mockRestore();
-      if (!(netServer instanceof Server)) throw new Error('the fake server never listened');
+      if (!(netServer instanceof Server))
+        throw new Error('the fake server never listened');
       try {
         const disconnected = Promise.withResolvers<Error>();
         const connection = await createCodexDriver({
@@ -179,12 +189,16 @@ describe('createFakeCodexAppServer', () => {
           cwd: root,
         });
         try {
-          const pending = fake.sendRequest('held', 'item/commandExecution/requestApproval', {
-            threadId: 'th-1',
-            turnId: 'turn-1',
-            itemId: 'cmd-1',
-            command: 'echo',
-          });
+          const pending = fake.sendRequest(
+            'held',
+            'item/commandExecution/requestApproval',
+            {
+              threadId: 'th-1',
+              turnId: 'turn-1',
+              itemId: 'cmd-1',
+              command: 'echo',
+            },
+          );
           const pendingFailure = pending.then(
             () => undefined,
             (error: unknown) => error,
@@ -194,7 +208,9 @@ describe('createFakeCodexAppServer', () => {
           expect(() =>
             netServer.emit('error', new Error('late-accept-failure')),
           ).not.toThrow();
-          expect(() => netServer.emit('error', new Error('second-failure'))).not.toThrow();
+          expect(() =>
+            netServer.emit('error', new Error('second-failure')),
+          ).not.toThrow();
           expect(netServer.listenerCount('error')).toBe(1);
           expect(await pendingFailure).toBeInstanceOf(Error);
           expect((await disconnected.promise).message.length).toBeGreaterThan(0);
@@ -290,7 +306,9 @@ describe('external requests a Codex connection still holds when its owner closes
       expect(await held.promise).toBe('ext-abort-1');
       const closing = session.close();
       try {
-        await untilFile(join(root, 'responses.jsonl'), (text) => text.includes('ext-abort-1'));
+        await untilFile(join(root, 'responses.jsonl'), (text) =>
+          text.includes('ext-abort-1'),
+        );
         expect(
           readFileSync(join(root, 'responses.jsonl'), 'utf8')
             .trim()

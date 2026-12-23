@@ -32,7 +32,9 @@ type StaticServiceCommandName<TServices> = [TServices] extends [undefined]
   : TServices extends (...args: never[]) => unknown
     ? string
     : TServices extends readonly (infer TService)[]
-      ? TService extends { readonly methods: infer TMethods extends Record<string, unknown> }
+      ? TService extends {
+          readonly methods: infer TMethods extends Record<string, unknown>;
+        }
         ? string extends keyof TMethods
           ? string
           : {
@@ -73,7 +75,11 @@ type StaticNativeCommandName<TCommands> = [TCommands] extends [undefined]
  * widens to `string` when any source is a factory function or an array of
  * unknown composition.
  */
-export type CliCommandName<TServices = unknown, TRuntime = unknown, TCommands = undefined> = [
+export type CliCommandName<
+  TServices = unknown,
+  TRuntime = unknown,
+  TCommands = undefined,
+> = [
   | StaticServiceCommandName<TServices>
   | StaticRuntimeCommandName<TRuntime>
   | StaticNativeCommandName<TCommands>,
@@ -163,7 +169,9 @@ function resolveAliases(
       );
     }
     if (RESERVED_SHORT_OPTIONS.has(alias)) {
-      throw new Error(`[stitchkit] CLI command "${command}" alias "-${alias}" is reserved`);
+      throw new Error(
+        `[stitchkit] CLI command "${command}" alias "-${alias}" is reserved`,
+      );
     }
     if (isUnsafeKey(target) || !fields.has(target)) {
       throw new Error(

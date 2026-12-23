@@ -17,7 +17,11 @@ import {
   sessionLiveness,
 } from '../session-primitives';
 import { type ClaudeSdkFlagSettings, createClaudeSdkControls } from './controls';
-import type { ClaudeSdkDriverConfig, ClaudeSdkOpenInput, ClaudeSdkSession } from './driver';
+import type {
+  ClaudeSdkDriverConfig,
+  ClaudeSdkOpenInput,
+  ClaudeSdkSession,
+} from './driver';
 import {
   createSdkCanUseTool,
   type RunningQueryHandle,
@@ -39,11 +43,13 @@ export async function waitForClaudeSdkEngineExits(
   exits: ReadonlySet<Promise<void>>,
 ): Promise<void> {
   if (exits.size === 0) return;
-  await raceAbort(Promise.all(exits), AbortSignal.timeout(ENGINE_EXIT_WAIT_MS)).catch(() => {
-    throw new Error(
-      `Claude Code did not exit within ${ENGINE_EXIT_WAIT_MS} ms of closing the SDK session`,
-    );
-  });
+  await raceAbort(Promise.all(exits), AbortSignal.timeout(ENGINE_EXIT_WAIT_MS)).catch(
+    () => {
+      throw new Error(
+        `Claude Code did not exit within ${ENGINE_EXIT_WAIT_MS} ms of closing the SDK session`,
+      );
+    },
+  );
 }
 
 /** Build the `startTurn` dispatcher for one Claude SDK session, enforcing single-turn concurrency. */
@@ -60,7 +66,10 @@ function createSdkStartTurn(input: {
   ensureQuery: (startLoopImmediately: boolean) => Promise<RunningQueryHandle>;
   isRunning: (handle: RunningQueryHandle) => boolean;
 }) {
-  return imageTurnStarter<Parameters<AgentEngineSession['startTurn']>[0], AgentEngineTurn>({
+  return imageTurnStarter<
+    Parameters<AgentEngineSession['startTurn']>[0],
+    AgentEngineTurn
+  >({
     driverLabel: 'The Agent SDK driver',
     busyMessage: 'A turn is already running in this Claude session',
     imageOptions: input.config,
@@ -86,7 +95,9 @@ function createSdkStartTurn(input: {
         // Bind the turn only to the query that is running now.
         for (let attempt = 1; !input.isRunning(active); attempt += 1) {
           if (attempt > MAX_QUERY_RELAUNCHES)
-            throw new Error('The Claude SDK query kept exiting before the turn could start');
+            throw new Error(
+              'The Claude SDK query kept exiting before the turn could start',
+            );
           active = await input.ensureQuery(false);
         }
       } finally {
@@ -156,7 +167,11 @@ export async function openClaudeSdkSession(
   input.signal?.throwIfAborted();
   const env = engineEnvironment(profile, ambient);
   const sessionId = input.nativeThreadId ?? randomUUID();
-  const transcript = claudeTranscriptPath({ home: profile.home, cwd: input.cwd, sessionId });
+  const transcript = claudeTranscriptPath({
+    home: profile.home,
+    cwd: input.cwd,
+    sessionId,
+  });
   let pendingResumeSessionAt = input.resumeSessionAt;
   let pendingResumeDropsTurn = input.resumeDropsTurn;
   let current: SdkTurnSlot | undefined;
@@ -202,7 +217,9 @@ export async function openClaudeSdkSession(
     ...(config.onPermissionRequest !== undefined && {
       onPermissionRequest: config.onPermissionRequest,
     }),
-    ...(config.onObserverError !== undefined && { onObserverError: config.onObserverError }),
+    ...(config.onObserverError !== undefined && {
+      onObserverError: config.onObserverError,
+    }),
   });
   const ensureQuery = createSdkQueryManager({
     config,
@@ -221,9 +238,14 @@ export async function openClaudeSdkSession(
     // before its transcript leaves nothing to resume, and resuming it would fail every later one.
     getResume: async () => ({
       resume:
-        pendingResumeSessionAt !== undefined || (await claudeTranscriptExists(transcript)),
-      ...(pendingResumeSessionAt !== undefined && { resumeSessionAt: pendingResumeSessionAt }),
-      ...(pendingResumeDropsTurn !== undefined && { resumeDropsTurn: pendingResumeDropsTurn }),
+        pendingResumeSessionAt !== undefined ||
+        (await claudeTranscriptExists(transcript)),
+      ...(pendingResumeSessionAt !== undefined && {
+        resumeSessionAt: pendingResumeSessionAt,
+      }),
+      ...(pendingResumeDropsTurn !== undefined && {
+        resumeDropsTurn: pendingResumeDropsTurn,
+      }),
     }),
     getLiveConfig: () => ({ activeModel, activePermissionMode, flagSettingsOverlay }),
     getTurn: () => current,
@@ -250,7 +272,10 @@ export async function openClaudeSdkSession(
     },
   });
 
-  if (hasDelegationVerification(config.verifyDelegation) || config.wrapCommand !== undefined) {
+  if (
+    hasDelegationVerification(config.verifyDelegation) ||
+    config.wrapCommand !== undefined
+  ) {
     try {
       await ensureQuery(true);
     } catch (error) {

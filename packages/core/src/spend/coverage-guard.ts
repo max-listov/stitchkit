@@ -117,7 +117,9 @@ function isInlineTypeModifier(tokens: readonly CoverageToken[], index: number): 
   if (next.kind === 'word' && next.text === 'as') {
     const afterAs = tokens[index + 2];
     if (!isNameToken(afterAs)) return true;
-    return afterAs.kind === 'word' && afterAs.text === 'as' && isNameToken(tokens[index + 3]);
+    return (
+      afterAs.kind === 'word' && afterAs.text === 'as' && isNameToken(tokens[index + 3])
+    );
   }
   return true;
 }
@@ -169,7 +171,11 @@ function clauseBindings(
           expectName = false;
           skipType = false;
         }
-      } else if (token.kind === 'word' && token.text === 'as' && isNameToken(tokens[i + 1])) {
+      } else if (
+        token.kind === 'word' &&
+        token.text === 'as' &&
+        isNameToken(tokens[i + 1])
+      ) {
         i += 1;
       }
     } else if (!inBraces && token.kind === 'word' && token.text !== 'as') {

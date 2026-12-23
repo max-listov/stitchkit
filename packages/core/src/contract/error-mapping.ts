@@ -18,7 +18,9 @@ import { type AppError, isStitchErrorCode, type StitchErrorCode } from './errors
 export type ErrorCodeMapping<TWireCode extends string = string> =
   | {
       /** A vocabulary returned by `defineErrors`; its generated map is canonical. */
-      readonly vocabulary: { readonly codeMap: Partial<Record<StitchErrorCode, TWireCode>> };
+      readonly vocabulary: {
+        readonly codeMap: Partial<Record<StitchErrorCode, TWireCode>>;
+      };
       readonly codeMap?: never;
       readonly unmappedCode?: never;
       /**
@@ -74,7 +76,10 @@ export function assertErrorCodeMapping(
     throw new TypeError(`[stitchkit] ${caller}: \`errors\` must be an object`);
   }
   const hasVocabulary = mapping.vocabulary !== undefined;
-  if (hasVocabulary && (mapping.codeMap !== undefined || mapping.unmappedCode !== undefined)) {
+  if (
+    hasVocabulary &&
+    (mapping.codeMap !== undefined || mapping.unmappedCode !== undefined)
+  ) {
     throw new Error(
       `[stitchkit] ${caller}: \`vocabulary\` carries the wire map — it cannot be combined with \`codeMap\` or \`unmappedCode\``,
     );
@@ -94,7 +99,10 @@ export function assertErrorCodeMapping(
   if (configuredMap !== undefined) {
     const mapLabel = hasVocabulary ? 'vocabulary.codeMap' : 'codeMap';
     for (const [key, value] of Object.entries(configuredMap)) {
-      if (value !== undefined && (typeof value !== 'string' || value.trim().length === 0)) {
+      if (
+        value !== undefined &&
+        (typeof value !== 'string' || value.trim().length === 0)
+      ) {
         throw new TypeError(
           `[stitchkit] ${caller}: \`${mapLabel}["${key}"]\` must be a non-empty string`,
         );
@@ -110,8 +118,13 @@ export function assertErrorCodeMapping(
       `[stitchkit] ${caller}: \`unmappedCode\` must be a string or a function`,
     );
   }
-  if (typeof mapping.unmappedCode === 'string' && mapping.unmappedCode.trim().length === 0) {
-    throw new TypeError(`[stitchkit] ${caller}: \`unmappedCode\` must be a non-empty string`);
+  if (
+    typeof mapping.unmappedCode === 'string' &&
+    mapping.unmappedCode.trim().length === 0
+  ) {
+    throw new TypeError(
+      `[stitchkit] ${caller}: \`unmappedCode\` must be a non-empty string`,
+    );
   }
   if (mapping.redact !== undefined) {
     if (!isRecord(mapping.redact)) {
@@ -119,7 +132,9 @@ export function assertErrorCodeMapping(
     }
     for (const [key, value] of Object.entries(mapping.redact)) {
       if (value !== undefined && typeof value !== 'string') {
-        throw new TypeError(`[stitchkit] ${caller}: \`redact["${key}"]\` must be a string`);
+        throw new TypeError(
+          `[stitchkit] ${caller}: \`redact["${key}"]\` must be a string`,
+        );
       }
     }
   }

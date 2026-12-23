@@ -18,7 +18,10 @@ const contract = createDevicePresenceContract({
     state: z.strictObject({ playing: z.boolean() }),
     command: z.discriminatedUnion('action', [
       z.strictObject({ action: z.literal('play') }),
-      z.strictObject({ action: z.literal('seek'), positionSec: z.number().nonnegative() }),
+      z.strictObject({
+        action: z.literal('seek'),
+        positionSec: z.number().nonnegative(),
+      }),
     ]),
     result: z.strictObject({ accepted: z.boolean() }),
   },
@@ -136,7 +139,9 @@ describe('DevicePresenceServer.sendCommand', () => {
     });
     // The result is typed by the capability's `result` schema.
     if (result.outcome === 'ok') expect(result.result?.accepted).toBe(true);
-    expect(seen).toEqual([{ command: { action: 'seek', positionSec: 42 }, from: 'server' }]);
+    expect(seen).toEqual([
+      { command: { action: 'seek', positionSec: 42 }, from: 'server' },
+    ]);
     expect(harness.presence.snapshot().pendingCommands).toBe(0);
 
     const labelled = await harness.presence.sendCommand({

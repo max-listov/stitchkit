@@ -141,7 +141,11 @@ function closeRealtimeWithin(
   });
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
     promise.then(
@@ -157,7 +161,9 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
   });
 }
 
-export function createServerLifecycle(getAdapter: () => ShutdownAdapter): ServerLifecycle {
+export function createServerLifecycle(
+  getAdapter: () => ShutdownAdapter,
+): ServerLifecycle {
   let state: ShutdownState = 'running';
   let acceptedRequests = 0;
   let completedRequests = 0;

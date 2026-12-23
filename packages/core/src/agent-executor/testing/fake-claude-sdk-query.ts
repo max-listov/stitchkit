@@ -180,12 +180,16 @@ function buildCanUseToolOptions(
   };
   if (permOptions?.decisionReason !== undefined)
     result.decisionReason = permOptions.decisionReason;
-  if (permOptions?.blockedPath !== undefined) result.blockedPath = permOptions.blockedPath;
+  if (permOptions?.blockedPath !== undefined)
+    result.blockedPath = permOptions.blockedPath;
   if (permOptions?.title !== undefined) result.title = permOptions.title;
-  if (permOptions?.displayName !== undefined) result.displayName = permOptions.displayName;
-  if (permOptions?.description !== undefined) result.description = permOptions.description;
+  if (permOptions?.displayName !== undefined)
+    result.displayName = permOptions.displayName;
+  if (permOptions?.description !== undefined)
+    result.description = permOptions.description;
   if (permOptions?.agentID !== undefined) result.agentID = permOptions.agentID;
-  if (permOptions?.defaultToNo !== undefined) result.defaultToNo = permOptions.defaultToNo;
+  if (permOptions?.defaultToNo !== undefined)
+    result.defaultToNo = permOptions.defaultToNo;
   if (permOptions?.suppressAlwaysAllowRule !== undefined) {
     result.suppressAlwaysAllowRule = permOptions.suppressAlwaysAllowRule;
   }

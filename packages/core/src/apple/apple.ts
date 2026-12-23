@@ -18,7 +18,10 @@ import {
 } from 'jose';
 import { readBoundedText } from '../internal/bounded-body';
 import { assertTimerMs } from '../internal/deadline';
-import { isNonNegativeSafeInteger, isPositiveSafeInteger } from '../internal/positive-integer';
+import {
+  isNonNegativeSafeInteger,
+  isPositiveSafeInteger,
+} from '../internal/positive-integer';
 import { secretsEqual } from '../internal/secret-equal';
 import { isRecord, transportResult } from '../internal/typed';
 import {
@@ -49,7 +52,10 @@ const MAX_REFUSAL_BYTES = 8 * 1024;
 /** OAuth error codes (RFC 6749, section 5.2) are written in these characters. */
 const OAUTH_ERROR_CODE = /^[a-z_]{1,64}$/;
 /** Refusals of our own key and settings, not of what the person brought. */
-const OWN_FAULTS: readonly (string | undefined)[] = ['invalid_client', 'unauthorized_client'];
+const OWN_FAULTS: readonly (string | undefined)[] = [
+  'invalid_client',
+  'unauthorized_client',
+];
 const DEFAULT_ALLOWED_ALGORITHMS: readonly [string, ...string[]] = ['RS256'];
 const DEFAULT_SIGNING_ALGORITHM = 'ES256';
 
@@ -234,7 +240,11 @@ async function readRefusal(
   try {
     const read = await readBoundedText(response, { maxBytes: MAX_REFUSAL_BYTES, signal });
     const body: unknown = read.kind === 'complete' ? JSON.parse(read.text) : undefined;
-    if (isRecord(body) && typeof body.error === 'string' && OAUTH_ERROR_CODE.test(body.error))
+    if (
+      isRecord(body) &&
+      typeof body.error === 'string' &&
+      OAUTH_ERROR_CODE.test(body.error)
+    )
       error = body.error;
   } catch {
     // A page of a proxy, or a body that broke off: the status is what is left.
@@ -329,7 +339,9 @@ async function verifyAppleIdToken(
     }
   }
   const email =
-    typeof payload.email === 'string' && payload.email.length > 0 ? payload.email : undefined;
+    typeof payload.email === 'string' && payload.email.length > 0
+      ? payload.email
+      : undefined;
   const emailVerified = parseAppleBooleanClaim(payload.email_verified);
   const isPrivateEmail = parseAppleBooleanClaim(payload.is_private_email);
   const issuedAt = typeof payload.iat === 'number' ? payload.iat : undefined;
@@ -359,7 +371,10 @@ async function signAppleClientSecret(
   if (!clientId) throw new AppleOidcError('MISCONFIGURED');
   const ttlSeconds =
     options?.ttlSeconds ?? signing.ttlSeconds ?? DEFAULT_CLIENT_SECRET_TTL_SECONDS;
-  if (!isPositiveSafeInteger(ttlSeconds) || ttlSeconds > MAX_APPLE_CLIENT_SECRET_TTL_SECONDS) {
+  if (
+    !isPositiveSafeInteger(ttlSeconds) ||
+    ttlSeconds > MAX_APPLE_CLIENT_SECRET_TTL_SECONDS
+  ) {
     throw new AppleOidcError('MISCONFIGURED');
   }
   const alg = assertAsymmetricAlgorithm(
@@ -390,7 +405,8 @@ export function createAppleOidcClient(config: AppleOidcClientConfig): AppleOidcC
     input: ExchangeAppleAuthorizationCodeInput,
   ): Promise<AppleTokenResponse> {
     if (!input.code) throw new AppleOidcError('INVALID_CREDENTIAL');
-    const clientId = input.clientId ?? resolved.signing?.clientId ?? resolved.audiences[0];
+    const clientId =
+      input.clientId ?? resolved.signing?.clientId ?? resolved.audiences[0];
     if (!clientId) throw new AppleOidcError('MISCONFIGURED');
     const clientSecret =
       input.clientSecret ?? (await signAppleClientSecret(resolved, { clientId }));
@@ -422,14 +438,17 @@ export function createAppleOidcClient(config: AppleOidcClientConfig): AppleOidcC
       accessToken: body.access_token,
       tokenType: body.token_type,
       expiresIn: body.expires_in,
-      ...(typeof body.refresh_token === 'string' ? { refreshToken: body.refresh_token } : {}),
+      ...(typeof body.refresh_token === 'string'
+        ? { refreshToken: body.refresh_token }
+        : {}),
       ...(typeof body.id_token === 'string' ? { idToken: body.id_token } : {}),
     };
   }
 
   async function revokeToken(input: RevokeAppleTokenInput): Promise<void> {
     if (!input.token) throw new AppleOidcError('INVALID_CREDENTIAL');
-    const clientId = input.clientId ?? resolved.signing?.clientId ?? resolved.audiences[0];
+    const clientId =
+      input.clientId ?? resolved.signing?.clientId ?? resolved.audiences[0];
     if (!clientId) throw new AppleOidcError('MISCONFIGURED');
     const clientSecret =
       input.clientSecret ?? (await signAppleClientSecret(resolved, { clientId }));

@@ -92,7 +92,10 @@ test('trusted proxy origin precedes wrappers, hooks, contracts and raw same-orig
         cloned: `${externalOrigin}/session?q=1`,
       });
     }
-    for (const change of [{ origin: 'https://other.invalid' }, { host: 'other.invalid' }]) {
+    for (const change of [
+      { origin: 'https://other.invalid' },
+      { host: 'other.invalid' },
+    ]) {
       expect(
         (
           await fetch(`${server.url}/session`, {
@@ -138,7 +141,9 @@ test('proxy origin requires a trusted socket peer independently of trustProxy cl
       });
       if (mode === 'trusted') expect(response.status).toBe(400);
       else expect(await response.json()).toBe('http://tenant.invalid/');
-      expect(seenPeers).toEqual(mode === 'denied' || mode === 'trusted' ? ['127.0.0.1'] : []);
+      expect(seenPeers).toEqual(
+        mode === 'denied' || mode === 'trusted' ? ['127.0.0.1'] : [],
+      );
     } finally {
       await server.shutdown();
     }

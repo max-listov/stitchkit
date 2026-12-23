@@ -83,7 +83,9 @@ export async function settleNavigation<C extends Context>(
     } else if (navigation.type === 'back') {
       const parent = from?.entry.parent;
       if (!from || !parent) {
-        throw new Error('[stitchkit] telegram screens: back() from a screen with no parent.');
+        throw new Error(
+          '[stitchkit] telegram screens: back() from a screen with no parent.',
+        );
       }
       next = { entry: parent, params: paramsFor(parent, from.params) };
     } else {
@@ -168,7 +170,9 @@ function planFor(
   // that message over; a longer one is sent below, because its first message
   // would sit far up the chat and the rest at the bottom. Either way the old
   // view goes — one live menu per chat.
-  const others = current.map((message) => message.id).filter((id) => id !== base.message.id);
+  const others = current
+    .map((message) => message.id)
+    .filter((id) => id !== base.message.id);
   if (next.length === 1) {
     const adopted = planView([], next, { adopt: base.message });
     return { steps: adopted.steps, deletions: [...adopted.deletions, ...others] };
@@ -235,7 +239,8 @@ function interruptedRecord(
   const oldMarkup = new Map(previous?.messages.map((m) => [m.id, m.fingerprint?.markup]));
   const keepsOldButtons = shown.some(
     (m) =>
-      oldMarkup.has(m.id) && (!m.fingerprint || m.fingerprint.markup === oldMarkup.get(m.id)),
+      oldMarkup.has(m.id) &&
+      (!m.fingerprint || m.fingerprint.markup === oldMarkup.get(m.id)),
   );
   const tokens = keepsOldButtons ? { ...previous?.tokens } : {};
   for (const message of shown) {
@@ -300,18 +305,23 @@ export async function displayScreen<C extends Context>(
       const fresh =
         persistent.length > 0 ||
         (base.mode === 'foreign' && !canTrackForeign) ||
-        Object.keys({ ...state.view?.tokens, ...rendered.tokens }).length > MAX_TRACKED_TOKENS;
+        Object.keys({ ...state.view?.tokens, ...rendered.tokens }).length >
+          MAX_TRACKED_TOKENS;
       const plan = planFor(base, state, rendered.messages, fresh);
       // A remark below the screen would split it the moment anything is sent,
       // and it belongs to the screen it was said on.
       const leaving = target.entry.definition.id !== state.view?.screen;
-      if (remarks.length > 0 && (leaving || plan.steps.some((step) => step.op === 'send'))) {
+      if (
+        remarks.length > 0 &&
+        (leaving || plan.steps.some((step) => step.op === 'send'))
+      ) {
         const kept = await deleteMessages(
           api,
           chatId,
           remarks.map((remark) => remark.id),
         );
-        if (kept.length > 0) runtime.emit({ type: 'message-kept', chat, messageIds: kept });
+        if (kept.length > 0)
+          runtime.emit({ type: 'message-kept', chat, messageIds: kept });
         remarks.length = 0;
       }
       const drawn = (messages: readonly ShownMessage[]): ScreenViewState => ({
@@ -357,14 +367,21 @@ export async function displayScreen<C extends Context>(
         await evictOldestRemark(runtime, api, chat, chatId, remarks);
       }
       const delayMs = notice.expiresInMs ?? 0;
-      remarks.push({ id: await sendText(api, chatId, notice.content), at: now + delayMs });
+      remarks.push({
+        id: await sendText(api, chatId, notice.content),
+        at: now + delayMs,
+      });
       runtime.scheduleSweep(api, chat, chatId, delayMs);
     }
   } catch (error) {
     failure = { error };
   }
   // Whatever stopped the update, the record says what the chat now shows.
-  await writeChatState(runtime.config.storage, chat, { version: 1, view, expiring: remarks });
+  await writeChatState(runtime.config.storage, chat, {
+    version: 1,
+    view,
+    expiring: remarks,
+  });
   if (failure) throw failure.error;
   if (target) {
     runtime.emit({

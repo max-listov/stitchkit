@@ -17,7 +17,8 @@ const LINK_DEFINITION = /^[ \t]{0,3}\[[^\][]+\]:[ \t]*\S+.*$/gm;
 const AUTOLINK = /<(?:https?|mailto):[^<>\s]*>/g;
 const BARE_URL = /\bhttps?:\/\/[^\s<>()]+/g;
 const HTML_TAG = /<\/?[A-Za-z][^<>]*>/g;
-const LINE_MARKER = /^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)/gm;
+const LINE_MARKER =
+  /^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)/gm;
 
 /** After the last `)` no address can end, so nothing there is searched for one. */
 function withoutAddresses(text: string, address: RegExp, kept: string): string {

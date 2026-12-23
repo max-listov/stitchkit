@@ -51,8 +51,12 @@ function ScopedThemeCard({ theme }: { theme: AppTheme }) {
     >
       <div className='flex items-center justify-between gap-4'>
         <div>
-          <p className='font-medium'>{theme === 'light' ? 'Forced light' : 'Forced dark'}</p>
-          <p className='mt-1 text-sm text-muted-foreground'>Independent client provider</p>
+          <p className='font-medium'>
+            {theme === 'light' ? 'Forced light' : 'Forced dark'}
+          </p>
+          <p className='mt-1 text-sm text-muted-foreground'>
+            Independent client provider
+          </p>
         </div>
         <Badge variant='secondary'>{resolvedTheme ?? 'hydrating'}</Badge>
       </div>
@@ -69,7 +73,8 @@ export function ThemeStoryClient({ serverTheme }: { serverTheme: ThemeSelection 
     default: 'Resolving surface',
   });
   const [lastChange, setLastChange] = useState('No client change yet');
-  const [transitionStyle, setTransitionStyle] = useState<ThemeTransitionStyle>('crossfade');
+  const [transitionStyle, setTransitionStyle] =
+    useState<ThemeTransitionStyle>('crossfade');
   const [transitionDuration, setTransitionDuration] = useState(250);
   const transitionConfig = {
     style: transitionStyle,

@@ -61,7 +61,10 @@ export function retryAfter(
 }
 
 /** Take back one reserved sample, if it is still in its window. */
-export function removeSample(samples: RateSample[], sample: RateSample | undefined): void {
+export function removeSample(
+  samples: RateSample[],
+  sample: RateSample | undefined,
+): void {
   if (!sample) return;
   const index = samples.indexOf(sample);
   if (index >= 0) samples.splice(index, 1);

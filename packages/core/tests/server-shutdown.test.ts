@@ -107,7 +107,10 @@ describe('managed Bun server shutdown', () => {
     const server = createServer({ port: 0 });
     const controller = new AbortController();
     controller.abort();
-    const result = await server.shutdown({ gracePeriodMs: 10_000, signal: controller.signal });
+    const result = await server.shutdown({
+      gracePeriodMs: 10_000,
+      signal: controller.signal,
+    });
     expect(result.outcome).toBe('forced');
     expect(result.reason).toBe('signal');
     expect(result.durationMs).toBeLessThan(500);
@@ -120,7 +123,10 @@ describe('managed Bun server shutdown', () => {
         transports: [transport],
       });
       const server = createServer({ port: 0, socket });
-      const client = ioClient(server.url, { transports: [transport], reconnection: false });
+      const client = ioClient(server.url, {
+        transports: [transport],
+        reconnection: false,
+      });
       await new Promise<void>((resolve, reject) => {
         client.once('connect', () => resolve());
         client.once('connect_error', reject);

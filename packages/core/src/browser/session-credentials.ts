@@ -30,7 +30,10 @@ export interface SessionCredentialsConfig<TSession, TCredentials> {
     signal: AbortSignal,
   ) => Promise<TCredentials>;
   readonly storage: {
-    read(): Promise<{ readonly session: TSession; readonly credentials: TCredentials } | null>;
+    read(): Promise<{
+      readonly session: TSession;
+      readonly credentials: TCredentials;
+    } | null>;
     write(session: TSession, credentials: NoInfer<TCredentials>): Promise<void>;
     clear(): Promise<void>;
   };
@@ -58,7 +61,10 @@ export interface SessionCredentialsConfig<TSession, TCredentials> {
 
 export interface SessionCredentials<TSession, TCredentials> {
   /** Start a generation and store it; a failed store signs nobody in and clears the stored session it replaced. */
-  login(session: TSession, credentials: TCredentials): Promise<SessionOperation<TSession>>;
+  login(
+    session: TSession,
+    credentials: TCredentials,
+  ): Promise<SessionOperation<TSession>>;
   logout(): Promise<void>;
   restore(): Promise<SessionRestoreResult<TSession>>;
   read(operation: SessionOperation<TSession>): TCredentials;
@@ -79,7 +85,9 @@ interface RefreshExecutionContext<TSession, TCredentials> {
   readonly config: SessionCredentialsConfig<TSession, TCredentials>;
   readonly options: ParsedSessionOptions;
   readonly timers: SessionRefreshTimer<TSession>;
-  readonly persistence: ReturnType<typeof createCredentialPersistence<TSession, TCredentials>>;
+  readonly persistence: ReturnType<
+    typeof createCredentialPersistence<TSession, TCredentials>
+  >;
   readonly getState: () => ActiveSessionState<TSession, TCredentials> | undefined;
   readonly read: (operation: SessionOperation<TSession>) => TCredentials;
   readonly readExpiresAt: (credentials: TCredentials) => number | null;
@@ -162,8 +170,11 @@ async function runRefreshPass<TSession, TCredentials>(
   timers.markFired(operation);
   let next: TCredentials;
   try {
-    next = await runWithRefreshDeadline(operation, options.clock, options.timeout, (signal) =>
-      config.refresh(credentials, signal),
+    next = await runWithRefreshDeadline(
+      operation,
+      options.clock,
+      options.timeout,
+      (signal) => config.refresh(credentials, signal),
     );
   } catch (error) {
     if (error instanceof SessionExpiredError) throw error;
@@ -301,7 +312,11 @@ export function createSessionCredentials<TSession, TCredentials>(
     cooldownMs,
     storageRetryMs,
     onRefreshDue(operation) {
-      if (!config.scope.owns(operation) || state?.operation !== operation || state.rejected)
+      if (
+        !config.scope.owns(operation) ||
+        state?.operation !== operation ||
+        state.rejected
+      )
         return;
       void refresh(operation).catch(() => undefined);
     },
@@ -340,7 +355,10 @@ export function createSessionCredentials<TSession, TCredentials>(
     refreshOptions?: SessionRefreshOptions<TCredentials>,
   ): Promise<TCredentials> => {
     const credentials = read(operation);
-    if (refreshOptions?.rejected !== undefined && refreshOptions.rejected !== credentials) {
+    if (
+      refreshOptions?.rejected !== undefined &&
+      refreshOptions.rejected !== credentials
+    ) {
       return Promise.resolve(credentials);
     }
     if (flight?.operation === operation) {
@@ -440,9 +458,11 @@ export function createSessionCredentials<TSession, TCredentials>(
         return undefined;
       }
       const expiresAt = readExpiresAt(credentials);
-      if (!refreshDue(expiresAt, clock.now(), leadMs, current.receivedAt)) return undefined;
+      if (!refreshDue(expiresAt, clock.now(), leadMs, current.receivedAt))
+        return undefined;
       if (flight?.operation === operation) return flight.result;
-      if (!timers.cooldownPassed(operation, expiresAt, current.receivedAt)) return undefined;
+      if (!timers.cooldownPassed(operation, expiresAt, current.receivedAt))
+        return undefined;
       return refresh(operation);
     },
   };

@@ -3,6 +3,7 @@
  * that provider counts: a level per `properties → property` or `items` step, free branches, two
  * levels for a property named `items` or `properties`.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { asSchema } from 'ai';
@@ -15,6 +16,7 @@ import { mountAgent } from '../src/entrypoints/tools/agent';
 import { buildMcpServer } from '../src/entrypoints/tools/mcp';
 import { serializeCanonicalJson } from '../src/internal/canonical-json';
 import { buildToolPresentationSchema } from '../src/tools/schema/presentation';
+import { shaped } from './support/narrow';
 
 /** An object chain: each name nests the next object under it; the last holds a string. */
 function chain(names: readonly string[]): z.ZodType {
@@ -54,7 +56,10 @@ describe('inputNestingDepth', () => {
     expect(opened).toEqual(['items.f1.f2.f3.f4.f5.f6.f7.f8']);
     let node: unknown = document;
     for (const name of names.slice(0, -1))
-      node = (node as { properties: Record<string, unknown> }).properties[name];
+      node = shaped(
+        node,
+        z.looseObject({ properties: z.record(z.string(), z.unknown()) }),
+      ).properties[name];
     expect(node).toEqual({});
     // One level less is within the limit again.
     expect(present(chain(['items', ...ten.slice(2)]), 10)).toEqual(
@@ -78,8 +83,14 @@ describe('inputNestingDepth', () => {
     const opened: string[] = [];
     const document = present(schema, 2, opened);
     expect(opened).toEqual(['a.list']);
-    const list = (document as { properties: { a: { properties: { list: unknown } } } })
-      .properties.a.properties.list;
+    const list = shaped(
+      document,
+      z.looseObject({
+        properties: z.looseObject({
+          a: z.looseObject({ properties: z.looseObject({ list: z.unknown() }) }),
+        }),
+      }),
+    ).properties.a.properties.list;
     expect(list).toEqual({});
   });
 
@@ -142,7 +153,9 @@ describe('inputNestingDepth on every tool surface', () => {
       transport: 'AGENT',
       inputNestingDepth: 10,
     });
-    expect(deepest(surface.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(10);
+    expect(deepest(surface.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(
+      10,
+    );
     const own = buildToolManifest({
       services: [service(8)],
       transport: 'AGENT',
@@ -151,7 +164,9 @@ describe('inputNestingDepth on every tool surface', () => {
     expect(deepest(own.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(8);
     // Without either limit the document keeps its eleven levels.
     const none = buildToolManifest({ services: [service()], transport: 'AGENT' });
-    expect(deepest(none.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(11);
+    expect(deepest(none.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(
+      11,
+    );
     expect(() => service(0)).toThrow(/tool\.inputNestingDepth/);
   });
 
@@ -161,7 +176,8 @@ describe('inputNestingDepth on every tool surface', () => {
       inputNestingDepth: 10,
     });
     const lesson = tools.lesson_put;
-    if (!lesson || typeof lesson.execute !== 'function') throw new Error('missing lesson_put');
+    if (!lesson || typeof lesson.execute !== 'function')
+      throw new Error('missing lesson_put');
     expect(deepest(await asSchema(lesson.inputSchema).jsonSchema)).toBe(10);
     const names = ['items', ...ten.slice(1)];
     expect(
@@ -183,9 +199,9 @@ describe('inputNestingDepth on every tool surface', () => {
     const client = new Client({ name: 'nesting-client', version: '1.0.0' });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     const listed = await client.listTools();
-    expect(deepest(listed.tools.find((tool) => tool.name === 'lesson_put')?.inputSchema)).toBe(
-      10,
-    );
+    expect(
+      deepest(listed.tools.find((tool) => tool.name === 'lesson_put')?.inputSchema),
+    ).toBe(10);
     await client.close();
   });
 });
@@ -229,8 +245,9 @@ test('the surface manifest snapshots the limited document a surface advertises',
 
 /** The deepest level a document reaches, counted as the limit counts. */
 function reachOf(document: unknown): number {
-  if (typeof document !== 'object' || document === null || Array.isArray(document)) return 0;
-  const node = document as Record<string, unknown>;
+  if (typeof document !== 'object' || document === null || Array.isArray(document))
+    return 0;
+  const node = shaped(document, z.record(z.string(), z.unknown()));
   let deepest = 0;
   const properties = node.properties;
   if (typeof properties === 'object' && properties !== null)
@@ -243,7 +260,7 @@ function reachOf(document: unknown): number {
     deepest = Math.max(deepest, 1 + reachOf(node.items));
   for (const key of ['anyOf', 'oneOf', 'allOf'])
     if (Array.isArray(node[key]))
-      for (const branch of node[key] as unknown[])
+      for (const branch of shaped(node[key], z.array(z.unknown())))
         deepest = Math.max(deepest, reachOf(branch));
   return deepest;
 }

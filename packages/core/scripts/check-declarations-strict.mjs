@@ -44,7 +44,8 @@ const dist = join(pkgRoot, 'dist');
 // The built entry, not its `.d.ts`. TypeScript resolves the sibling declaration
 // itself, and importing a `.d.ts` by path is `TS2846` — a diagnostic about the
 // probe rather than about the package.
-const entryOf = (source) => join(dist, source.replace(/^src\//, '').replace(/\.tsx?$/, '.js'));
+const entryOf = (source) =>
+  join(dist, source.replace(/^src\//, '').replace(/\.tsx?$/, '.js'));
 
 function runTsc(cwd, args) {
   try {
@@ -79,7 +80,8 @@ function checkStrictEntrypoints(workdir) {
   // whole declaration into the program and produces no diagnostic of its own, so
   // anything the compiler says is about the package.
   const lines = ENTRYPOINTS.map(
-    (entry, index) => `export * as E${index} from ${JSON.stringify(entryOf(entry.source))};`,
+    (entry, index) =>
+      `export * as E${index} from ${JSON.stringify(entryOf(entry.source))};`,
   );
   writeFileSync(join(workdir, 'all.ts'), `${lines.join('\n')}\n`);
   writeFileSync(
@@ -160,7 +162,9 @@ function checkDxExactOptional(workdir) {
     },
   );
   if (rewrites === 0) {
-    console.error('[check-declarations-strict] DX type-test import rewrite matched 0 imports');
+    console.error(
+      '[check-declarations-strict] DX type-test import rewrite matched 0 imports',
+    );
     return false;
   }
   writeFileSync(join(workdir, 'dx-exact-optional.ts'), consumerSource);
@@ -271,7 +275,9 @@ function checkConsumerDeclarationEmit(workdir) {
   }
   const emittedPath = join(workdir, 'consumer-out', 'consumer-emit.d.ts');
   if (!existsSync(emittedPath)) {
-    console.error('[check-declarations-strict] consumer-emit.d.ts was not emitted by tsc');
+    console.error(
+      '[check-declarations-strict] consumer-emit.d.ts was not emitted by tsc',
+    );
     return { ok: false, ts7Bytes: 0, ts6Bytes: 0 };
   }
   const ts7Dts = readFileSync(emittedPath, 'utf8');
@@ -296,7 +302,10 @@ function checkConsumerDeclarationEmit(workdir) {
   const ts6Emit = ts6Program.emit(undefined, (fileName, text) => {
     if (fileName.endsWith('consumer-emit.d.ts')) ts6Dts = text;
   });
-  const ts6Diagnostics = [...ts.getPreEmitDiagnostics(ts6Program), ...ts6Emit.diagnostics];
+  const ts6Diagnostics = [
+    ...ts.getPreEmitDiagnostics(ts6Program),
+    ...ts6Emit.diagnostics,
+  ];
   if (ts6Diagnostics.length > 0) {
     const formatted = ts6Diagnostics
       .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
@@ -328,7 +337,8 @@ try {
   consumerStats = checkConsumerDeclarationEmit(workdir);
   if (!consumerStats.ok) failed = true;
 } finally {
-  if (process.env.DECLARATION_GATE_DEBUG) console.error(`[debug] workdir kept: ${workdir}`);
+  if (process.env.DECLARATION_GATE_DEBUG)
+    console.error(`[debug] workdir kept: ${workdir}`);
   else rmSync(workdir, { recursive: true, force: true });
 }
 

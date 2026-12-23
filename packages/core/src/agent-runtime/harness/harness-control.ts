@@ -19,7 +19,9 @@ export interface AgentHarnessControlConnection {
 export interface AgentHarnessControlServer {
   connect(input: {
     id: string;
-    deliver(delivery: Extract<AgentControlDelivery, { type: 'event' }>): void | Promise<void>;
+    deliver(
+      delivery: Extract<AgentControlDelivery, { type: 'event' }>,
+    ): void | Promise<void>;
     /** Out-of-band: close/abort the transport, then reconnect and request a snapshot. */
     onOverflow(
       delivery: Extract<AgentControlDelivery, { type: 'resync-required' }> & {
@@ -266,7 +268,8 @@ export function createAgentHarnessControlServer<CONTEXT>(
               // A new attachment must receive events while its snapshot is pending. An
               // existing attachment already receives them and keeps its committed access
               // until the replacement snapshot succeeds.
-              if (!previousAccess) state.attached.set(request.conversationId, request.access);
+              if (!previousAccess)
+                state.attached.set(request.conversationId, request.access);
               // Attach before reading: a transport adapter can install its delivery callback,
               // issue this request and finitely buffer every event after the snapshot point.
               // Snapshot-then-attach silently loses an event in the await between them.

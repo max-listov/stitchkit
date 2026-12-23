@@ -101,7 +101,8 @@ const CommandArgumentsSchema = z
   .refine(
     (args) =>
       args.every(
-        (value, index) => !(/^\d{1,5}$/.test(value) && PORT_FLAG.test(args[index - 1] ?? '')),
+        (value, index) =>
+          !(/^\d{1,5}$/.test(value) && PORT_FLAG.test(args[index - 1] ?? '')),
       ),
     'A number after a port flag is a port — name the variable that carries it and let the role read it',
   );

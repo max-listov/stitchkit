@@ -8,7 +8,10 @@ import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
-import { emitStartupPhase, invokeObserver } from '../../src/agent-executor/session-primitives';
+import {
+  emitStartupPhase,
+  invokeObserver,
+} from '../../src/agent-executor/session-primitives';
 import { createAcpDriver } from '../../src/entrypoints/agent-executor/acp';
 import { createClaudeCliDriver } from '../../src/entrypoints/agent-executor/claude';
 import { createClaudeSdkDriver } from '../../src/entrypoints/agent-executor/claude-sdk';
@@ -42,7 +45,10 @@ function collector() {
   return {
     reported,
     onObserverError(error: unknown, hook: string) {
-      reported.push({ hook, message: error instanceof Error ? error.message : String(error) });
+      reported.push({
+        hook,
+        message: error instanceof Error ? error.message : String(error),
+      });
     },
     hooks: () => reported.map((entry) => entry.hook),
   };
@@ -141,7 +147,8 @@ describe('a contained callback failure reaches onObserverError', () => {
             },
             onServerRequest: async (event) => {
               // A `JsonRpcError` is this observer's refusal; anything else is its failure.
-              if (event.interactionId === 'refused') throw new JsonRpcError(-32001, 'refused');
+              if (event.interactionId === 'refused')
+                throw new JsonRpcError(-32001, 'refused');
               throw new Error('request-boom');
             },
             onDisconnect: () => {
@@ -163,7 +170,10 @@ describe('a contained callback failure reaches onObserverError', () => {
               threadId: 'th-1',
               status: { type: 'idle' },
             });
-            await until(() => seen.hooks().includes('onNotification'), 'the notification');
+            await until(
+              () => seen.hooks().includes('onNotification'),
+              'the notification',
+            );
             const request = {
               threadId: 'th-1',
               turnId: 'turn-1',
@@ -171,7 +181,11 @@ describe('a contained callback failure reaches onObserverError', () => {
               command: 'echo',
             };
             await expect(
-              server.sendRequest('refused', 'item/commandExecution/requestApproval', request),
+              server.sendRequest(
+                'refused',
+                'item/commandExecution/requestApproval',
+                request,
+              ),
             ).rejects.toMatchObject({ code: -32001, message: 'refused' });
             // On a transport a TUI may share, a failed observer leaves the request for it.
             void server
@@ -184,7 +198,10 @@ describe('a contained callback failure reaches onObserverError', () => {
             await until(() => seen.hooks().includes('onDisconnect'), 'the disconnect');
             expect(seen.reported).toEqual([
               { hook: 'onStartupPhase', message: 'phase-boom:initializing' },
-              { hook: 'onNotification', message: 'notification-boom:thread/status/changed' },
+              {
+                hook: 'onNotification',
+                message: 'notification-boom:thread/status/changed',
+              },
               { hook: 'onServerRequest', message: 'request-boom' },
               { hook: 'onDisconnect', message: 'disconnect-boom' },
             ]);
@@ -236,18 +253,30 @@ describe('a contained callback failure reaches onObserverError', () => {
             outcome: 'completed',
           });
           await until(
-            () => seen.reported.some((entry) => entry.message === 'permission-boom:ext-1'),
+            () =>
+              seen.reported.some((entry) => entry.message === 'permission-boom:ext-1'),
             'the request outside the turn',
           );
           expect(new Set(seen.hooks())).toEqual(
-            new Set(['onStartupPhase', 'onProviderPid', 'onUpdate', 'onPermissionRequest']),
+            new Set([
+              'onStartupPhase',
+              'onProviderPid',
+              'onUpdate',
+              'onPermissionRequest',
+            ]),
           );
           expect(seen.reported).toContainEqual({
             hook: 'onStartupPhase',
             message: 'phase-boom:spawning',
           });
-          expect(seen.reported).toContainEqual({ hook: 'onProviderPid', message: 'pid-boom' });
-          expect(seen.reported).toContainEqual({ hook: 'onUpdate', message: 'update-boom' });
+          expect(seen.reported).toContainEqual({
+            hook: 'onProviderPid',
+            message: 'pid-boom',
+          });
+          expect(seen.reported).toContainEqual({
+            hook: 'onUpdate',
+            message: 'update-boom',
+          });
           expect(seen.reported).toContainEqual({
             hook: 'onPermissionRequest',
             message: 'permission-boom:act-1',
@@ -331,7 +360,8 @@ describe('a contained callback failure reaches onObserverError', () => {
             deltas.push(delta);
             if (delta.type === 'request' && delta.interactionId === 'el-act') {
               await until(
-                () => seen.reported.some((entry) => entry.message === 'elicit-boom:el-act'),
+                () =>
+                  seen.reported.some((entry) => entry.message === 'elicit-boom:el-act'),
                 'active-turn elicitation observer failure',
               );
               // Active-turn observer throw leaves turn.pending open for turn.respond/session.respond.
@@ -364,7 +394,11 @@ describe('a contained callback failure reaches onObserverError', () => {
         const fake = createFakeClaudeSdkQuery({
           turns: [
             async (message, run) => {
-              await run.askPermission('Bash', { command: 'echo ok' }, { toolUseID: 'tu-1' });
+              await run.askPermission(
+                'Bash',
+                { command: 'echo ok' },
+                { toolUseID: 'tu-1' },
+              );
               run.emit({
                 type: 'result',
                 subtype: 'success',

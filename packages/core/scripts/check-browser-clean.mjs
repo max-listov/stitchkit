@@ -180,13 +180,17 @@ const published = new Set(
 for (const { subpath, source } of MANIFEST) {
   const built = `./dist/${distOf(source)}`;
   if (!published.has(built)) {
-    offenders.push(`${subpath}: in the manifest, but no "exports" path leads to ${built}`);
+    offenders.push(
+      `${subpath}: in the manifest, but no "exports" path leads to ${built}`,
+    );
   }
 }
 const manifestBuilds = new Set(MANIFEST.map((entry) => `./dist/${distOf(entry.source)}`));
 for (const [subpath, entry] of Object.entries(pkg.exports ?? {})) {
   if (entry?.import && !manifestBuilds.has(entry.import)) {
-    offenders.push(`${subpath}: exported as ${entry.import}, which the manifest never builds`);
+    offenders.push(
+      `${subpath}: exported as ${entry.import}, which the manifest never builds`,
+    );
   }
 }
 
@@ -203,7 +207,9 @@ for (const { name, source } of BINARIES) {
 const manifestBins = new Set(BINARIES.map(({ source }) => `./dist/${distOf(source)}`));
 for (const [name, target] of declaredBins) {
   if (!manifestBins.has(target)) {
-    offenders.push(`bin ${name}: installed as ${target}, which the manifest never builds`);
+    offenders.push(
+      `bin ${name}: installed as ${target}, which the manifest never builds`,
+    );
   }
 }
 

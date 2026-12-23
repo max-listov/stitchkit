@@ -21,7 +21,9 @@ import {
   surfaceCadence,
 } from './surface-cadence';
 
-const ENTRYPOINTS = z.array(z.looseObject({ subpath: z.string() })).parse(RAW_ENTRYPOINTS);
+const ENTRYPOINTS = z
+  .array(z.looseObject({ subpath: z.string() }))
+  .parse(RAW_ENTRYPOINTS);
 
 const SYNTHETIC_GUIDE = [
   '| Import | Use in | Maturity | Holds |',
@@ -52,7 +54,12 @@ test('a surface shipped after the floor counts from its release, and that releas
     known: SYNTHETIC_KNOWN,
     shipped: '0.127.0',
   });
-  expect(cadence).toEqual({ since: '0.127.0', minors: 2, breaking: 1, lastBroken: '0.128.0' });
+  expect(cadence).toEqual({
+    since: '0.127.0',
+    minors: 2,
+    breaking: 1,
+    lastBroken: '0.128.0',
+  });
   // A surface that shipped before the floor counts from the floor.
   expect(
     surfaceCadence({
@@ -61,7 +68,12 @@ test('a surface shipped after the floor counts from its release, and that releas
       known: SYNTHETIC_KNOWN,
       shipped: '0.69.0',
     }),
-  ).toEqual({ since: BREAKING_METADATA_SINCE, minors: 3, breaking: 2, lastBroken: '0.128.0' });
+  ).toEqual({
+    since: BREAKING_METADATA_SINCE,
+    minors: 3,
+    breaking: 2,
+    lastBroken: '0.128.0',
+  });
   // The row keeps the release that shipped it once `prepare` wrote it.
   const guide =
     '| `stitchkit/agent-runtime` | server | evolving<br>_redefined in 0 of the 1 minor since 0.127.0_ | x |\n';
@@ -134,7 +146,10 @@ test('family rule: subpath counts for its parent, prose mentions and pre-0.94.0 
   expect(matchesSurfaceFamily('stitchkit', 'stitchkit')).toBe(true);
   expect(matchesSurfaceFamily('stitchkit', 'stitchkit/tools')).toBe(false);
   expect(
-    matchesSurfaceFamily('stitchkit/agent-runtime', 'stitchkit/agent-runtime/coding-tools'),
+    matchesSurfaceFamily(
+      'stitchkit/agent-runtime',
+      'stitchkit/agent-runtime/coding-tools',
+    ),
   ).toBe(true);
   expect(
     matchesSurfaceFamily('stitchkit/agent-runtime', 'stitchkit/agent-runtime-extra'),
@@ -145,7 +160,9 @@ test('the maturity table carries a cadence row for every core entrypoint and mat
   // The table and the notes cannot drift: the sentence comes only from the
   // changelog, and `prepare` writes it at every release (`release-derived.ts`).
   const changelog = await Bun.file(`${import.meta.dir}/../CHANGELOG.md`).text();
-  const guide = await Bun.file(`${import.meta.dir}/../docs/guide/getting-started.md`).text();
+  const guide = await Bun.file(
+    `${import.meta.dir}/../docs/guide/getting-started.md`,
+  ).text();
   const known = maturityTable(guide);
   const expectedCoreEntries = ENTRYPOINTS.map((entry) =>
     entry.subpath === '.' ? 'stitchkit' : `stitchkit/${entry.subpath.slice(2)}`,
@@ -207,7 +224,8 @@ describe('breaking metadata and observed cadence — ADR 0204', () => {
         ? [BREAKING, '', ...entries, '', '**Who must act:** someone.', '']
         : ['### Added', '', '- a thing', '']),
     ].join('\n');
-  const STABLE = '- `stitchkit/tools` — **a tool moved**, because a reason.\n  → ADR 0198';
+  const STABLE =
+    '- `stitchkit/tools` — **a tool moved**, because a reason.\n  → ADR 0198';
   const EVOLVING = '- `stitchkit/live` — **a watched read moved**.';
 
   test('reads stable and evolving out of the maturity table, and only from there', () => {
@@ -219,8 +237,12 @@ describe('breaking metadata and observed cadence — ADR 0204', () => {
   });
 
   test('the real maturity table classifies every row it lists', async () => {
-    const guide = await Bun.file(`${import.meta.dir}/../docs/guide/getting-started.md`).text();
-    const rows = [...guide.matchAll(/^\| `(stitchkit[\w/-]*)` \|/gm)].map((row) => row[1]);
+    const guide = await Bun.file(
+      `${import.meta.dir}/../docs/guide/getting-started.md`,
+    ).text();
+    const rows = [...guide.matchAll(/^\| `(stitchkit[\w/-]*)` \|/gm)].map(
+      (row) => row[1],
+    );
     const table = maturityTable(guide);
     expect(rows.filter((name) => name === undefined || !table.has(name))).toEqual([]);
     expect(table.get('stitchkit/contract')).toBe('stable');
@@ -281,7 +303,9 @@ describe('breaking metadata and observed cadence — ADR 0204', () => {
     });
     expect(cadence.last7).toBe(1);
     expect(cadence.last30).toBe(2);
-    expect(stableCadenceSentence(cadence)).toBe('stable breaking: 2 in 30 days, 1 in 7 days');
+    expect(stableCadenceSentence(cadence)).toBe(
+      'stable breaking: 2 in 30 days, 1 in 7 days',
+    );
   });
 
   test('multiple stable-breaking minors in one week are allowed and reported', () => {
@@ -379,7 +403,9 @@ describe('breaking metadata and observed cadence — ADR 0204', () => {
   test('metadata classification starts at 0.94.0', async () => {
     expect(BREAKING_METADATA_SINCE).toBe('0.94.0');
     const changelog = await Bun.file(`${import.meta.dir}/../CHANGELOG.md`).text();
-    const guide = await Bun.file(`${import.meta.dir}/../docs/guide/getting-started.md`).text();
+    const guide = await Bun.file(
+      `${import.meta.dir}/../docs/guide/getting-started.md`,
+    ).text();
     // 0.93.0 predates the rule, so its breaks are not classified by the new metadata.
     const cadence = stableBreakingCadence({ changelog, guide, version: '0.93.0' });
     expect(cadence.last7).toBe(0);

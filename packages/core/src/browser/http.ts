@@ -86,7 +86,8 @@ const UNIX_RETRYABLE_PAIRS: ReadonlyArray<
  */
 export function classifyUnixTransportRetry(error: unknown): boolean | undefined {
   if (!(error instanceof Error)) return undefined;
-  if (ownStringProperty(error, 'name') !== UNIX_CLIENT_TRANSPORT_ERROR_NAME) return undefined;
+  if (ownStringProperty(error, 'name') !== UNIX_CLIENT_TRANSPORT_ERROR_NAME)
+    return undefined;
   const code = ownStringProperty(error, 'code');
   const delivery = ownStringProperty(error, 'delivery');
   if (delivery === UNIX_RESPONSE_RECEIVED) return false;
@@ -319,7 +320,10 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
           }
           if (response.status === 401) {
             const url = new URL(request.url).pathname;
-            if (!isLoggedOut && !suppressUnauthorizedFor.some((matches) => matches(url))) {
+            if (
+              !isLoggedOut &&
+              !suppressUnauthorizedFor.some((matches) => matches(url))
+            ) {
               isLoggedOut = true;
               emit({ type: 'unauthorized' });
             }
@@ -342,7 +346,8 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
             message: parsed.message,
             hint: parsed.hint,
             traceId: responseTraceId(error.response),
-            retryable: typeof parsed.retryable === 'boolean' ? parsed.retryable : undefined,
+            retryable:
+              typeof parsed.retryable === 'boolean' ? parsed.retryable : undefined,
           });
         },
       ],
@@ -408,7 +413,9 @@ export function createHttpClient(config: HttpClientConfig): ConfiguredHttpClient
             client[method](url, { ...kyOptions, signal }),
             options.responseType,
           ).catch((error: unknown) => {
-            throw transportFailure && isAbortLikeError(error) ? transportFailure.cause : error;
+            throw transportFailure && isAbortLikeError(error)
+              ? transportFailure.cause
+              : error;
           }),
         options.responseType === 'response' ? 'handed-out' : 'read',
       );

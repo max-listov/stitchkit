@@ -54,7 +54,11 @@ export type AgentLoopEvent =
       readonly toolName: string;
       readonly providerExecuted?: boolean;
     }
-  | { readonly type: 'tool-input-delta'; readonly toolCallId?: string; readonly delta: string }
+  | {
+      readonly type: 'tool-input-delta';
+      readonly toolCallId?: string;
+      readonly delta: string;
+    }
   | {
       readonly type: 'tool-call';
       readonly toolCallId: string;

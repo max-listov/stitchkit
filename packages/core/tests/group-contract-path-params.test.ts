@@ -6,6 +6,7 @@ import { createHandler, type Handlers, implement } from '../src/entrypoints/serv
 import { generateOpenApiDocument } from '../src/server/openapi';
 import { buildSurfaceManifest } from '../src/testing/surface-manifest';
 import { collectTools, createToolRunner } from '../src/tools/mount';
+import { shaped } from './support/narrow';
 
 const VisitorSchema = z.object({ visitorKey: z.string() });
 const visitors = defineContract(
@@ -96,10 +97,12 @@ describe('path-literal params', () => {
       const [tool] = collectTools(service, transport);
       if (!tool) throw new Error(`missing ${transport} projection`);
       expect(() => tool.argumentSchema.parse({})).toThrow();
-      expect(tool.argumentSchema.parse({ visitorKey: 'v1' })).toEqual({ visitorKey: 'v1' });
+      expect(tool.argumentSchema.parse({ visitorKey: 'v1' })).toEqual({
+        visitorKey: 'v1',
+      });
       const result = await createToolRunner({
         lifecycle: {},
-        source: transport.toLowerCase() as 'mcp' | 'agent' | 'cli',
+        source: shaped(transport.toLowerCase(), z.enum(['mcp', 'agent', 'cli'])),
       })(tool, { visitorKey: 'v1' });
       expect(result).toEqual({ ok: true, data: { visitorKey: 'v1' } });
     }

@@ -129,7 +129,9 @@ function scriptedAnthropic(script: readonly (() => Response)[]) {
   const bodies: Record<string, unknown>[] = [];
   const fetch: typeof globalThis.fetch = Object.assign(
     async (_input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-      bodies.push(z.record(z.string(), z.unknown()).parse(JSON.parse(String(init?.body))));
+      bodies.push(
+        z.record(z.string(), z.unknown()).parse(JSON.parse(String(init?.body))),
+      );
       const next = script[bodies.length - 1];
       if (next === undefined) throw new Error(`unexpected call ${bodies.length}`);
       return next();
@@ -179,7 +181,10 @@ describe('thinking blocks keep their place among client tool calls', () => {
     ]);
     const runtime = createAgentRuntime({
       store: createMemoryAgentRuntimeStore(),
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: {
         resolve: () => ({
           descriptor: {
@@ -360,7 +365,9 @@ const WireToolsSchema = z.array(z.looseObject({ name: z.string() }));
 function checkedPrefix(body: Record<string, unknown> | undefined) {
   return {
     system: body?.system,
-    tools: WireToolsSchema.parse(body?.tools).filter((tool) => tool.defer_loading !== true),
+    tools: WireToolsSchema.parse(body?.tools).filter(
+      (tool) => tool.defer_loading !== true,
+    ),
     messages: z.array(z.unknown()).parse(body?.messages),
   };
 }
@@ -388,7 +395,10 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
     const deferredTools: unknown[] = [];
     const runtime = createAgentRuntime({
       store: createMemoryAgentRuntimeStore(),
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: {
         resolve: () => ({
           descriptor: {
@@ -406,7 +416,8 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
         instructionTokens: { provenance: 'unavailable' },
         contextDecision: 'unavailable',
       }),
-      tools: (runContext) => surface.mount(runContext, { access: { open: 'local-operator' } }),
+      tools: (runContext) =>
+        surface.mount(runContext, { access: { open: 'local-operator' } }),
       loop: {
         prepareStep: async (input) => {
           const step = (await prepare(input)) ?? undefined;
@@ -445,7 +456,9 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
     }
     // `beta` evicted `alpha`, and the next run starts with neither: both stay declared, deferred.
     for (const body of bodies.slice(2)) {
-      const deferred = WireToolsSchema.parse(body.tools).filter((tool) => tool.defer_loading);
+      const deferred = WireToolsSchema.parse(body.tools).filter(
+        (tool) => tool.defer_loading,
+      );
       expect(deferred.map((tool) => tool.name)).toEqual(['alpha', 'beta']);
     }
     expect(JSON.stringify(bodies[1]?.messages)).toContain(
@@ -470,7 +483,10 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
     ]);
     const runtime = createAgentRuntime({
       store: createMemoryAgentRuntimeStore(),
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: {
         resolve: () => ({
           descriptor: {
@@ -488,8 +504,11 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
         instructionTokens: { provenance: 'unavailable' },
         contextDecision: 'unavailable',
       }),
-      tools: (runContext) => surface.mount(runContext, { access: { open: 'local-operator' } }),
-      loop: { prepareStep: surface.prepareStep(() => ({ activeTools: ['tool_search'] })) },
+      tools: (runContext) =>
+        surface.mount(runContext, { access: { open: 'local-operator' } }),
+      loop: {
+        prepareStep: surface.prepareStep(() => ({ activeTools: ['tool_search'] })),
+      },
     });
     try {
       await runtime.submit({
@@ -509,7 +528,8 @@ describe('a tool found mid-run does not change the prefix of earlier thinking', 
 });
 
 describe('a shortened history drops the thinking it invalidated', () => {
-  const at = (minute: number) => new Date(Date.UTC(2026, 11, 16, 9, minute)).toISOString();
+  const at = (minute: number) =>
+    new Date(Date.UTC(2026, 11, 16, 9, minute)).toISOString();
   const record = (
     id: string,
     role: AgentMessage['role'],
@@ -531,14 +551,20 @@ describe('a shortened history drops the thinking it invalidated', () => {
     data: Record<string, z.core.util.JSONType>,
     text: string,
   ) => [
-    { type: 'reasoning' as const, text: '', provider: { schemaVersion: 1, provider, data } },
+    {
+      type: 'reasoning' as const,
+      text: '',
+      provider: { schemaVersion: 1, provider, data },
+    },
     { type: 'text' as const, text },
   ];
   const claude = { type: 'thinking', signature: 'sig' };
   const routed = {
     reasoning_details: [{ type: 'reasoning.text', format: 'anthropic-claude-v1' }],
   };
-  const other = { reasoning_details: [{ type: 'reasoning.text', format: 'deepseek-v1' }] };
+  const other = {
+    reasoning_details: [{ type: 'reasoning.text', format: 'deepseek-v1' }],
+  };
   const reasoningOf = (messages: readonly AgentModelMessage[]) =>
     messages
       .filter((message) => message.role === 'assistant')

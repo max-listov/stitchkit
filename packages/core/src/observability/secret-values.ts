@@ -28,7 +28,8 @@ export interface SecretValuesOptions {
 function urlSecrets(value: string): string[] {
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || !URL.canParse(value)) return [];
   const url = new URL(value);
-  const secrets = url.password === '' ? [] : [url.password, decodeURIComponent(url.password)];
+  const secrets =
+    url.password === '' ? [] : [url.password, decodeURIComponent(url.password)];
   for (const [name, parameter] of url.searchParams) {
     if (isSecretQueryName(name) && parameter !== '') secrets.push(parameter);
   }

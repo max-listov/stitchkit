@@ -12,7 +12,7 @@ import type {
   WatchStateFrame,
   WatchValueFrame,
 } from '../live/watch-contract';
-import { deltaWins, diff } from '../live/watch-delta';
+import { watchDeltaWins, watchDiff } from '../live/watch-delta';
 import type { WatchOperation, WatchSubscriber } from './watch-hub';
 
 export interface Source {
@@ -129,9 +129,9 @@ export function frameFor(
   if (memoized) return memoized;
   const held = source.history.get(base);
   if (!held) return full;
-  const delta = diff(held.value, value);
+  const delta = watchDiff(held.value, value);
   const frame: WatchValueFrame =
-    delta === undefined || !deltaWins(delta, value)
+    delta === undefined || !watchDeltaWins(delta, value)
       ? full
       : {
           kind: 'delta',

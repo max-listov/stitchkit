@@ -65,12 +65,15 @@ describe('which red run is repeated', () => {
     ]) {
       const decision = decideCiRetry(scheduled, jobs);
       expect(decision.retry).toBe(false);
-      if (!decision.retry) expect(decision.reason).toContain('Packed contained files / x64');
+      if (!decision.retry)
+        expect(decision.reason).toContain('Packed contained files / x64');
     }
   });
 
   test('an aggregate failing on its own, with every lane green, is not a provider loss', () => {
-    expect(decideCiRetry(scheduled, [green('Evidence plan'), ...aggregatesRefused])).toEqual({
+    expect(
+      decideCiRetry(scheduled, [green('Evidence plan'), ...aggregatesRefused]),
+    ).toEqual({
       retry: false,
       reason: 'no lane lost its runner; only an aggregate failed',
     });
@@ -79,9 +82,14 @@ describe('which red run is repeated', () => {
   test('a push run that lost a runner is repeated once, like the nightly run', () => {
     // 0.124.5 was published from a manual repeat of exactly this: nothing recorded why.
     expect(
-      decideCiRetry({ ...scheduled, event: 'push' }, [neverAcquired, ...aggregatesRefused]),
+      decideCiRetry({ ...scheduled, event: 'push' }, [
+        neverAcquired,
+        ...aggregatesRefused,
+      ]),
     ).toEqual(decideCiRetry(scheduled, [neverAcquired, ...aggregatesRefused]));
-    expect(decideCiRetry({ ...scheduled, event: 'push' }, [neverAcquired]).retry).toBe(true);
+    expect(decideCiRetry({ ...scheduled, event: 'push' }, [neverAcquired]).retry).toBe(
+      true,
+    );
   });
 
   test('a pull request, a second attempt and a non-failed run are left exactly as they are', () => {

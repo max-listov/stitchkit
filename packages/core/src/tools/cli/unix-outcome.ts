@@ -6,7 +6,11 @@ import {
   type UnixClientDeliveryState,
   type UnixClientTransportErrorCode,
 } from '../../internal/unix-client-error';
-import { type ToolFailure, toolCauseFromResult, toolResultFromError } from '../execute-result';
+import {
+  type ToolFailure,
+  toolCauseFromResult,
+  toolResultFromError,
+} from '../execute-result';
 import { projectRemoteError } from '../internal/remote-error';
 
 const MAX_CAUSE_DEPTH = 16;
@@ -32,11 +36,15 @@ function ownString(value: object, key: string): string | undefined {
   return typeof found === 'string' ? found : undefined;
 }
 
-function isUnixErrorCode(value: string | undefined): value is UnixClientTransportErrorCode {
+function isUnixErrorCode(
+  value: string | undefined,
+): value is UnixClientTransportErrorCode {
   return value !== undefined && UNIX_ERROR_CODES.has(value);
 }
 
-function isUnixDeliveryState(value: string | undefined): value is UnixClientDeliveryState {
+function isUnixDeliveryState(
+  value: string | undefined,
+): value is UnixClientDeliveryState {
   return value !== undefined && UNIX_DELIVERY_STATES.has(value);
 }
 
@@ -57,9 +65,13 @@ function findUnixTransportError(root: unknown): FoundUnixError | undefined {
       if (isUnixErrorCode(code) && isUnixDeliveryState(delivery)) {
         const inner = ownValue(current, 'cause');
         const causeCode =
-          typeof inner === 'object' && inner !== null ? ownString(inner, 'code') : undefined;
+          typeof inner === 'object' && inner !== null
+            ? ownString(inner, 'code')
+            : undefined;
         const causePath =
-          typeof inner === 'object' && inner !== null ? ownString(inner, 'path') : undefined;
+          typeof inner === 'object' && inner !== null
+            ? ownString(inner, 'path')
+            : undefined;
         const socketPath = ownString(current, 'socketPath') ?? causePath;
         const message = ownString(current, 'message') ?? '';
         return {

@@ -53,7 +53,7 @@ test('every package script, at any depth, is in the package type check; fixtures
   expect(executable.length).toBeGreaterThan(0);
   expect(executable.some((file) => file.startsWith('scripts/consumer-lane/'))).toBe(true);
   expect(executable.filter((file) => !checked.has(file))).toEqual([]);
-  expect(scripts.filter((file) => checked.has(file) && !executable.includes(file))).toEqual(
-    [],
-  );
+  expect(
+    scripts.filter((file) => checked.has(file) && !executable.includes(file)),
+  ).toEqual([]);
 });

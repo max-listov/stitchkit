@@ -1,6 +1,10 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readClientBuildGraph, refuseForbiddenModules, runClientTool } from './client-build';
+import {
+  readClientBuildGraph,
+  refuseForbiddenModules,
+  runClientTool,
+} from './client-build';
 import { type ClientPackage, ClientPackageError } from './client-package-contract';
 import type { ClientPackageProofInput } from './client-package-proof';
 
@@ -112,7 +116,12 @@ export async function proveBrowserEntries(
       throw new ClientPackageError(
         'install',
         `Browser import of ${specifier} failed: ${ran.ok ? 'expected the installed exports' : ran.output}`,
-        { stage: 'browser-execution', subpath, output: ran.output, expected: names[subpath] },
+        {
+          stage: 'browser-execution',
+          subpath,
+          output: ran.output,
+          expected: names[subpath],
+        },
       );
     }
     entries.push(subpath);

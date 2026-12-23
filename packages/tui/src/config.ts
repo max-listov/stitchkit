@@ -78,8 +78,13 @@ export function createFileAgentModelSelectionStore(
 ): AgentModelSelectionStore {
   const directory = path.join(workspace, '.stitchkit', 'tui', 'models');
   const filename = (conversationId: string): string =>
-    path.join(directory, `${createHash('sha256').update(conversationId).digest('hex')}.json`);
-  const load = async (conversationId: string): Promise<AgentModelSelection | undefined> => {
+    path.join(
+      directory,
+      `${createHash('sha256').update(conversationId).digest('hex')}.json`,
+    );
+  const load = async (
+    conversationId: string,
+  ): Promise<AgentModelSelection | undefined> => {
     try {
       const record = SelectionFileSchema.parse(
         JSON.parse(await readFile(filename(conversationId), 'utf8')),
@@ -89,7 +94,8 @@ export function createFileAgentModelSelectionStore(
       }
       return record.selection;
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+        throw error;
       return undefined;
     }
   };

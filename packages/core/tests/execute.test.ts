@@ -10,6 +10,7 @@ import type {
   ToolErrorOptions,
 } from '../src/tools/execute-hooks';
 import type { ToolResult } from '../src/tools/execute-result';
+import { shaped } from './support/narrow';
 
 function makeMethod(
   overrides: Partial<MethodDef<unknown, unknown, unknown>> = {},
@@ -71,7 +72,9 @@ describe('executeToolMethod', () => {
     expect(missing).toEqual({
       ok: false,
       code: 'INTERNAL_SERVER_ERROR',
-      details: { message: 'Handler returned undefined but the contract declares an output' },
+      details: {
+        message: 'Handler returned undefined but the contract declares an output',
+      },
     });
   });
 
@@ -100,7 +103,9 @@ describe('executeToolMethod', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe('VALIDATION_ERROR');
-      expect((result.details as Record<string, string>).message).toContain('params');
+      expect(shaped(result.details, z.record(z.string(), z.string())).message).toContain(
+        'params',
+      );
     }
   });
 
@@ -118,7 +123,9 @@ describe('executeToolMethod', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe('VALIDATION_ERROR');
-      expect((result.details as Record<string, string>).message).toContain('input');
+      expect(shaped(result.details, z.record(z.string(), z.string())).message).toContain(
+        'input',
+      );
     }
   });
 
@@ -170,7 +177,7 @@ describe('executeToolMethod', () => {
       inputSchema: z.object({ target: z.union([z.string().min(2), z.number()]) }),
       outputSchema: z.unknown(),
       handler: (ctx) => {
-        received = (ctx.input as { target: unknown }).target;
+        received = shaped(ctx.input, z.looseObject({ target: z.unknown() })).target;
         return { ok: true };
       },
     });
@@ -191,7 +198,7 @@ describe('executeToolMethod', () => {
       }),
       outputSchema: z.unknown(),
       handler: (ctx) => {
-        received = (ctx.input as { target: unknown }).target;
+        received = shaped(ctx.input, z.looseObject({ target: z.unknown() })).target;
         return { ok: true };
       },
     });
@@ -439,7 +446,7 @@ describe('executeToolMethod', () => {
       {
         lifecycle: {
           afterHandle: (_ctx, data) => ({
-            ...(data as Record<string, unknown>),
+            ...shaped(data, z.record(z.string(), z.unknown())),
             wrapped: true,
           }),
         },

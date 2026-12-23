@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const [dir, mode] = process.argv.slice(2);
 const modes = ['exit-on-signal', 'write-on-signal', 'ignore-signal', 'exit-when-ready'];
-if (!dir || !modes.includes(mode ?? '')) throw new Error('Expected a directory and a mode');
+if (!dir || !modes.includes(mode ?? ''))
+  throw new Error('Expected a directory and a mode');
 const recorder = fileURLToPath(new URL('./native-signal-recorder.mjs', import.meta.url));
 const member = spawn(process.execPath, [recorder, join(dir, 'member-signals')], {
   stdio: ['ignore', 'pipe', 'ignore'],

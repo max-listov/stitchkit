@@ -37,7 +37,10 @@ export interface AgentToolDefinition<TInput extends ZodObject, TOutput extends Z
 }
 
 /** Freeze a static agent tool descriptor so consumers inspecting catalogs cannot mutate shared metadata. */
-export function defineAgentToolDescriptor<TInput extends ZodObject, TOutput extends ZodType>(
+export function defineAgentToolDescriptor<
+  TInput extends ZodObject,
+  TOutput extends ZodType,
+>(
   descriptor: AgentToolDescriptor<TInput, TOutput>,
 ): AgentToolDescriptor<TInput, TOutput> {
   const identity = Object.freeze({
@@ -74,6 +77,7 @@ export function bindAgentTool<TInput extends ZodObject, TOutput extends ZodType>
     output: descriptor.output,
     expose: descriptor.expose,
     // Boundary: `AgentToolDefinition.handler` accepts `unknown` after the tool runner parses `descriptor.input`.
+    // biome-ignore lint/plugin/no-type-assertions: the tool runner has parsed `descriptor.input` before it calls.
     handler: (context) => handler(context as { input: z.output<TInput> }),
   };
 }

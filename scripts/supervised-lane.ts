@@ -96,7 +96,9 @@ async function waitFor(url: string, label: string): Promise<void> {
 
 const swept = await sweepAbandonedLaneProcesses();
 if (swept > 0) {
-  console.log(`[supervised-lane] reaped ${swept} process(es) abandoned by an earlier run`);
+  console.log(
+    `[supervised-lane] reaped ${swept} process(es) abandoned by an earlier run`,
+  );
 }
 const reclaimed = await sweepAbandonedTemporaryDirectories();
 if (reclaimed.length > 0) {
@@ -185,7 +187,9 @@ try {
     { caches: [join(generated, 'packages/frontend/.next')] },
   );
   if (build.exitCode !== 0) {
-    throw new Error(`bun run build failed with exit code ${build.exitCode}\n${build.output}`);
+    throw new Error(
+      `bun run build failed with exit code ${build.exitCode}\n${build.output}`,
+    );
   }
 
   // Validate the DevKit release and development declarations expand cleanly.
@@ -202,7 +206,8 @@ try {
     // A role that names no production command runs only in development.
     if (!command) continue;
     const port = rolePorts[role.name];
-    if (port === undefined) throw new Error(`Unexpected role "${role.name}" in declaration`);
+    if (port === undefined)
+      throw new Error(`Unexpected role "${role.name}" in declaration`);
     const roleEnv: Record<string, string | undefined> = {
       ...env,
       NODE_ENV: 'production',
@@ -298,5 +303,8 @@ await rm(workspace, { recursive: true, force: true });
 const failures = [...(laneFailure ? [laneFailure.error] : []), ...cleanupFailures];
 if (failures.length === 1) throw failures[0];
 if (failures.length > 1) {
-  throw new AggregateError(failures, 'The supervised lane failed, and so did its cleanup');
+  throw new AggregateError(
+    failures,
+    'The supervised lane failed, and so did its cleanup',
+  );
 }

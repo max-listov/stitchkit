@@ -75,8 +75,12 @@ const claude = (fake: string, ambient: Record<string, string | undefined>) =>
 
 function claudeSteps(recorded: Awaited<ReturnType<typeof records>>): FakeEngineStep[] {
   return recorded.flatMap((record): FakeEngineStep[] => {
-    if (record.type === 'user' && record.isReplay) return [{ do: 'expect', type: 'user' }];
-    const emitted: FakeEngineStep = { do: 'emit', record: JSON.parse(JSON.stringify(record)) };
+    if (record.type === 'user' && record.isReplay)
+      return [{ do: 'expect', type: 'user' }];
+    const emitted: FakeEngineStep = {
+      do: 'emit',
+      record: JSON.parse(JSON.stringify(record)),
+    };
     return record.type === 'control_request'
       ? [emitted, { do: 'expect', type: 'control_response', subtype: 'success' }]
       : [emitted];
@@ -131,7 +135,10 @@ test('Codex 0.162.1: a recorded turn the server failed ends failed, nothing unha
     'fake-codex-engine.ts',
     'codex',
     recorded.map(
-      (record): FakeEngineStep => ({ do: 'emit', record: JSON.parse(JSON.stringify(record)) }),
+      (record): FakeEngineStep => ({
+        do: 'emit',
+        record: JSON.parse(JSON.stringify(record)),
+      }),
     ),
     undefined,
     {
@@ -157,7 +164,10 @@ test('agy 1.5.14: a recorded text turn folds into its answer over ACP v1', async
     'fake-acp-agent.ts',
     'acp',
     recorded.map(
-      (record): FakeEngineStep => ({ do: 'emit', record: JSON.parse(JSON.stringify(record)) }),
+      (record): FakeEngineStep => ({
+        do: 'emit',
+        record: JSON.parse(JSON.stringify(record)),
+      }),
     ),
   );
   expect(projectExecutorDeltas(deltas).filter((part) => part.type === 'text')).toEqual([
@@ -174,7 +184,10 @@ test('agy 1.5.14: a recorded cancelled turn ends interrupted', async () => {
     'fake-acp-agent.ts',
     'acp',
     recorded.map(
-      (record): FakeEngineStep => ({ do: 'emit', record: JSON.parse(JSON.stringify(record)) }),
+      (record): FakeEngineStep => ({
+        do: 'emit',
+        record: JSON.parse(JSON.stringify(record)),
+      }),
     ),
   );
   expect(deltas.filter((delta) => delta.type === 'error')).toEqual([]);

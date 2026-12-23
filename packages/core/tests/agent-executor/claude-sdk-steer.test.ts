@@ -300,7 +300,11 @@ describe('Claude SDK mid-turn steerTurn', () => {
               total_cost_usd: 0.001,
               usage: { input_tokens: 20, output_tokens: 10 },
               modelUsage: {
-                'claude-sonnet-4-5': { inputTokens: 20, outputTokens: 10, costUSD: 0.001 },
+                'claude-sonnet-4-5': {
+                  inputTokens: 20,
+                  outputTokens: 10,
+                  costUSD: 0.001,
+                },
               },
               user_message_uuid: initUuid,
               user_message_uuids: [initUuid],
@@ -335,7 +339,11 @@ describe('Claude SDK mid-turn steerTurn', () => {
               total_cost_usd: 0.003,
               usage: { input_tokens: 30, output_tokens: 15 },
               modelUsage: {
-                'claude-sonnet-4-5': { inputTokens: 50, outputTokens: 25, costUSD: 0.003 },
+                'claude-sonnet-4-5': {
+                  inputTokens: 50,
+                  outputTokens: 25,
+                  costUSD: 0.003,
+                },
               },
               user_message_uuid: steer1.uuid,
               user_message_uuids: [steer1.uuid],
@@ -507,7 +515,10 @@ describe('Claude SDK mid-turn steerTurn', () => {
           clientId: randomUUID(),
           input: [{ type: 'text', text: 'init2' }],
         });
-        await sessB.steerTurn({ priority: 'now', input: [{ type: 'text', text: 'legacy' }] });
+        await sessB.steerTurn({
+          priority: 'now',
+          input: [{ type: 'text', text: 'legacy' }],
+        });
         const d2 = await drain(t2);
         expect(
           d2
@@ -549,9 +560,17 @@ describe('Claude SDK mid-turn steerTurn', () => {
               terminal_reason: 'aborted_tools',
               user_message_uuids: [initUuid],
             };
-            yield { type: 'command_lifecycle', command_uuid: initUuid, state: 'cancelled' };
+            yield {
+              type: 'command_lifecycle',
+              command_uuid: initUuid,
+              state: 'cancelled',
+            };
             // Claude starts the queued steer anyway — driver must re-issue query.interrupt().
-            yield { type: 'command_lifecycle', command_uuid: steerUuid, state: 'started' };
+            yield {
+              type: 'command_lifecycle',
+              command_uuid: steerUuid,
+              state: 'started',
+            };
             await secondInterrupt.promise;
             yield {
               type: 'result',
@@ -560,7 +579,11 @@ describe('Claude SDK mid-turn steerTurn', () => {
               terminal_reason: 'aborted_streaming',
               user_message_uuids: [steerUuid],
             };
-            yield { type: 'command_lifecycle', command_uuid: steerUuid, state: 'cancelled' };
+            yield {
+              type: 'command_lifecycle',
+              command_uuid: steerUuid,
+              state: 'cancelled',
+            };
             // Subsequent turn on the same session must work cleanly.
             const third = await iter.next();
             if (third.done) return;
@@ -692,9 +715,12 @@ describe('Claude SDK mid-turn steerTurn', () => {
         ).rejects.toThrow(/non-empty expectedTurnId/);
         await expect(
           session.steerTurn({ expectedTurnId: 'other-turn', input: imageInput }),
-        ).rejects.toThrow(/Expected active Claude turn other-turn, but current turn is t-1/);
+        ).rejects.toThrow(
+          /Expected active Claude turn other-turn, but current turn is t-1/,
+        );
         await expect(
-          session.steerTurn({ priority: 'later' as never, input: imageInput }),
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          session.steerTurn({ priority: 'later', input: imageInput }),
         ).rejects.toThrow(/priority must be "next" or "now"/);
         await expect(
           session.steerTurn({ clientId: initUuid, input: imageInput }),
@@ -728,7 +754,11 @@ describe('Claude SDK mid-turn steerTurn', () => {
         });
         const deltas2 = await drain(turn2);
         expect(deltas2.filter((d) => d.type === 'turn-end')).toEqual([
-          expect.objectContaining({ type: 'turn-end', turnId: 't-2', outcome: 'completed' }),
+          expect.objectContaining({
+            type: 'turn-end',
+            turnId: 't-2',
+            outcome: 'completed',
+          }),
         ]);
         expect(runNumber).toBe(2);
       } finally {
@@ -761,7 +791,10 @@ describe('Claude SDK mid-turn steerTurn', () => {
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const noImgSess = await noImgDriver.open({ profile: sdkProfile(root), cwd: root });

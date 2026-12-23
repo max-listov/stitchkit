@@ -3,7 +3,11 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildStarter, failedOnGoogleFonts, type StarterBuildResult } from './starter-build';
+import {
+  buildStarter,
+  failedOnGoogleFonts,
+  type StarterBuildResult,
+} from './starter-build';
 
 /*
  * One more build, for one reason only: Google Fonts did not answer. The
@@ -48,10 +52,12 @@ describe('starter build', () => {
         "app/layout.js\nAn error occurred in `next/font`.\n\nTypeError: Cannot read properties of null (reading '1')",
       ),
     ).toBe(true);
-    expect(failedOnGoogleFonts("Type error: Property 'x' does not exist on type 'Y'.")).toBe(
+    expect(
+      failedOnGoogleFonts("Type error: Property 'x' does not exist on type 'Y'."),
+    ).toBe(false);
+    expect(failedOnGoogleFonts("Module not found: Can't resolve '@app/shared'")).toBe(
       false,
     );
-    expect(failedOnGoogleFonts("Module not found: Can't resolve '@app/shared'")).toBe(false);
   });
 
   test('a font download failure is built once more, and the lane says so', async () => {
@@ -101,7 +107,10 @@ describe('starter build', () => {
       async () => {
         calls += 1;
         if (calls === 1) {
-          return { exitCode: 1, output: 'next/font/google queries have exactly one entry' };
+          return {
+            exitCode: 1,
+            output: 'next/font/google queries have exactly one entry',
+          };
         }
         cacheAtRetry = existsSync(cache);
         return { exitCode: 0, output: 'ok' };

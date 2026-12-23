@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { copyFile, cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  cp,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readEnvFile } from 'stitchkit/env/file';
@@ -10,7 +18,9 @@ import { ensureLocalEnvironment } from './local-env';
 const root = resolve(import.meta.dir, '..');
 
 /** `.env.example` in a project; `_env.example` in the source tree it is generated from. */
-const exampleName = existsSync(join(root, '.env.example')) ? '.env.example' : '_env.example';
+const exampleName = existsSync(join(root, '.env.example'))
+  ? '.env.example'
+  : '_env.example';
 
 describe('the environment file is read by one grammar', () => {
   test('the example, and the .env rendered from it, read without a refusal', async () => {
@@ -64,12 +74,15 @@ describe('a value with $ reaches the application unchanged', () => {
         recursive: true,
       });
       await symlink(join(root, 'node_modules'), join(project, 'node_modules'), 'dir');
-      if (withBunfig) await copyFile(join(root, 'bunfig.toml'), join(project, 'bunfig.toml'));
+      if (withBunfig)
+        await copyFile(join(root, 'bunfig.toml'), join(project, 'bunfig.toml'));
       // The example supplies what the application requires; the two lines under
       // test replace its own.
       const example = (await readFile(join(root, exampleName), 'utf8'))
         .split('\n')
-        .filter((line) => !Object.keys(written).some((name) => line.startsWith(`${name}=`)));
+        .filter(
+          (line) => !Object.keys(written).some((name) => line.startsWith(`${name}=`)),
+        );
       await writeFile(
         join(project, '.env'),
         [

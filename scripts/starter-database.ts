@@ -3,7 +3,7 @@ import { readFileSync, readlinkSync } from 'node:fs';
 import { SQL } from 'bun';
 
 /** The URL transport shared by the lane and its read-only environment probe. */
-export function createStarterAdminSql(adminUrl: string): SQL {
+function createStarterAdminSql(adminUrl: string): SQL {
   return new SQL(adminUrl);
 }
 
@@ -178,7 +178,11 @@ async function run(command: string[]): Promise<void> {
 }
 
 async function capture(command: string[]): Promise<string> {
-  const child = Bun.spawn(command, { stdin: 'ignore', stdout: 'pipe', stderr: 'inherit' });
+  const child = Bun.spawn(command, {
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  });
   const [output, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
     child.exited,
@@ -302,11 +306,15 @@ async function sweepAbandonedLaneDatabases(connection: AdminConnection): Promise
     );
   }
   if (problems.length > 0) {
-    console.log(`[lane-database] could not drop ${problems.length}: ${problems.join('; ')}`);
+    console.log(
+      `[lane-database] could not drop ${problems.length}: ${problems.join('; ')}`,
+    );
   }
 }
 
-export async function createStarterLaneDatabase(mode: string): Promise<StarterLaneDatabase> {
+export async function createStarterLaneDatabase(
+  mode: string,
+): Promise<StarterLaneDatabase> {
   const suffix = randomBytes(4).toString('hex');
   const stem = `sk_lane_${LANE_NAMESPACE}_${process.pid}_${mode}_${suffix}`.replaceAll(
     '-',
@@ -463,7 +471,10 @@ export async function createStarterLaneDatabase(mode: string): Promise<StarterLa
       }
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1) {
-        throw new AggregateError(failures, `Disposing the lane database ${database} failed`);
+        throw new AggregateError(
+          failures,
+          `Disposing the lane database ${database} failed`,
+        );
       }
     },
   };

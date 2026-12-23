@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { z } from 'zod';
 import { createSocketIOClient as createRootSocketIOClient } from '../src/entrypoints';
+import { loadOnDemand } from './support/load-on-demand';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest } from './support/process-reaper';
 import {
   type ConnectErrorReport,
@@ -124,7 +127,7 @@ describe('Socket.IO peer-load teardown, re-entrancy, and concurrency races', () 
         client: () => {
           attempts += 1;
           if (attempts === 1) return first.promise;
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => errors.push(error),
@@ -211,14 +214,13 @@ describe('Socket.IO peer-load teardown, re-entrancy, and concurrency races', () 
     let timersArmedAfterReentrantReconnect = 0;
     let reentrantTriggered = false;
     const originalSetTimeout = globalThis.setTimeout;
-    const timeoutSpy = spyOn(globalThis, 'setTimeout').mockImplementation(((
-      fn: (...args: unknown[]) => void,
-      ms?: number,
-      ...rest: unknown[]
-    ) => {
-      if (reentrantTriggered) timersArmedAfterReentrantReconnect += 1;
-      return originalSetTimeout(fn, ms, ...rest);
-    }) as typeof setTimeout);
+    const timeoutSpy = spyOn(globalThis, 'setTimeout').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+        if (reentrantTriggered) timersArmedAfterReentrantReconnect += 1;
+        return originalSetTimeout(fn, ms, ...rest);
+      },
+    );
     const clientB = createRootSocketIOClient({
       url: server.url,
       reconnectionDelay: 15,
@@ -286,11 +288,14 @@ describe('Socket.IO peer-load teardown, re-entrancy, and concurrency races', () 
     `;
     const run = await runBunProbe(script);
     expect(run.exitCode, run.stderr).toBe(0);
-    const result = JSON.parse(run.stdout.trim()) as {
-      attempts: number;
-      connected: boolean;
-      caught: string[];
-    };
+    const result = shaped(
+      JSON.parse(run.stdout.trim()),
+      z.looseObject({
+        attempts: z.number(),
+        connected: z.boolean(),
+        caught: z.array(z.string()),
+      }),
+    );
     expect(result.attempts).toBe(2);
     expect(result.connected).toBe(true);
     expect(result.caught).toEqual(['logger threw inside hook']);
@@ -307,7 +312,7 @@ describe('Socket.IO peer-load teardown, re-entrancy, and concurrency races', () 
         client: () => {
           attempts += 1;
           if (attempts === 1) return Promise.reject(new Error('initial miss'));
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => {

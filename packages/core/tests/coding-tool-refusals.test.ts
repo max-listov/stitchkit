@@ -201,7 +201,10 @@ beforeAll(async () => {
     runtimeTools: createAgentCodingTools({
       root,
       authorize: () => true,
-      artifacts: createAgentSpillStore({ host: runtime.host, conversationId: 'refusals' }),
+      artifacts: createAgentSpillStore({
+        host: runtime.host,
+        conversationId: 'refusals',
+      }),
     }),
   });
 });
@@ -229,7 +232,9 @@ describe('an ordinary coding-tool outcome never looks like a server fault', () =
     // absent from this profile (no declared executables) and is therefore not
     // mounted at all; the artifact tools ARE mounted here, because the two of
     // them were the whole blind spot this gate used to carry.
-    const mounted = Object.values(AGENT_CODING_TOOL_NAMES).filter((name) => name in tools);
+    const mounted = Object.values(AGENT_CODING_TOOL_NAMES).filter(
+      (name) => name in tools,
+    );
     const covered = new Set(CASES.map((entry) => entry.tool));
     expect(mounted.filter((name) => !covered.has(name))).toEqual([]);
   });
@@ -281,7 +286,9 @@ describe('an ordinary coding-tool outcome never looks like a server fault', () =
   });
 
   test('an absolute path outside the workspace offers no replacement address', async () => {
-    const envelope = await refusalOf('read_file', { path: path.join(tmpdir(), 'outside.ts') });
+    const envelope = await refusalOf('read_file', {
+      path: path.join(tmpdir(), 'outside.ts'),
+    });
     expect(envelope).toContain('"BAD_REQUEST"');
     expect(envelope).not.toContain('recoveryPath');
     expect(envelope).toContain('no workspace-relative equivalent');

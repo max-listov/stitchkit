@@ -15,7 +15,10 @@ const usage = {
   outputTokens: { total: 1, text: 1, reasoning: undefined },
 };
 
-const protocol = defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) });
+const protocol = defineAgentProtocol({
+  context: z.object({}),
+  inputMetadata: z.object({}),
+});
 
 function message(id: string, role: 'user' | 'assistant', text: string) {
   return AgentMessageSchema.parse({

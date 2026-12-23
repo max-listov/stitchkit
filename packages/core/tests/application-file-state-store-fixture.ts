@@ -1,7 +1,9 @@
 import type { StateStore, StateStoreUpdateContext } from '../src/application/state-store';
 
 /** A real serialized in-memory transaction for application adapter tests. */
-export function serialStateStore<TState>(initial: TState | null = null): StateStore<TState> {
+export function serialStateStore<TState>(
+  initial: TState | null = null,
+): StateStore<TState> {
   let state = initial;
   let tail: Promise<unknown> = Promise.resolve();
   return {

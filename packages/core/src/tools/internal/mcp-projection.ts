@@ -152,7 +152,8 @@ export function prepareProjectedMcpTools<TTool>(
         onInputNestingOpened: (path) => openedByNestingLimit.add(path),
         paramsSchema: tool.paramsSchema,
         inputSchema: tool.inputSchema,
-        extendSchema: tool.shouldExtend && config.extend ? config.extend.schema : undefined,
+        extendSchema:
+          tool.shouldExtend && config.extend ? config.extend.schema : undefined,
         flattenUnionInput: config.flattenUnionInput,
         inputRecursionDepth: tool.inputRecursionDepth ?? config.inputRecursionDepth,
         inputNestingDepth: tool.inputNestingDepth ?? config.inputNestingDepth,

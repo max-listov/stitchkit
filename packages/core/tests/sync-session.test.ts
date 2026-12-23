@@ -104,7 +104,10 @@ function harness(
   return { session, sent, timers, live, events, logged, state };
 }
 
-function page(request: SyncPageRequest, patch: Partial<SyncPageHeader> = {}): SyncPageHeader {
+function page(
+  request: SyncPageRequest,
+  patch: Partial<SyncPageHeader> = {},
+): SyncPageHeader {
   return {
     sessionId: request.sessionId,
     requestId: request.requestId,
@@ -172,7 +175,9 @@ describe('sync session', () => {
     const h = harness({ cursor: () => null });
     await h.session.requestSync();
     const one = first(h.sent);
-    await h.session.handleResponse(page(one, { hasMore: true, nextCursor: 5, full: true }));
+    await h.session.handleResponse(
+      page(one, { hasMore: true, nextCursor: 5, full: true }),
+    );
     const two = at(h.sent, 1);
     expect(two).toMatchObject({ after: 5, sessionId: one.sessionId });
     expect(two?.requestId).not.toBe(one.requestId);
@@ -349,7 +354,9 @@ describe('sync session', () => {
     const h = harness({ cursor: () => null });
     await h.session.requestSync();
     const one = first(h.sent);
-    await h.session.handleResponse(page(one, { hasMore: true, nextCursor: 5, full: true }));
+    await h.session.handleResponse(
+      page(one, { hasMore: true, nextCursor: 5, full: true }),
+    );
     const lost = at(h.sent, 1);
     const deadline = h.live().find((timer) => timer.delay === 30_000);
     expect(deadline).toBeDefined();
@@ -398,7 +405,12 @@ describe('sync session', () => {
     const h = harness({ cursor: () => null, progress: true });
     await h.session.requestSync();
     await h.session.handleResponse(
-      page(first(h.sent), { hasMore: true, nextCursor: 102, latestVersion: 100, full: true }),
+      page(first(h.sent), {
+        hasMore: true,
+        nextCursor: 102,
+        latestVersion: 100,
+        full: true,
+      }),
     );
     h.session.onDisconnect();
     await h.session.onReconnect();
@@ -575,7 +587,9 @@ describe('sync session', () => {
     await h.session.requestSync();
     const one = first(h.sent);
     expect(one).toMatchObject({ after: 3, full: false });
-    await h.session.handleResponse(page(one, { full: true, hasMore: true, nextCursor: 4 }));
+    await h.session.handleResponse(
+      page(one, { full: true, hasMore: true, nextCursor: 4 }),
+    );
     expect(h.events).toEqual(['begin']);
     expect(h.session.diagnostics().mode).toBe('full');
     expect(h.sent[1]).toMatchObject({ after: 4, full: true });
@@ -687,7 +701,12 @@ describe('sync session', () => {
     await h.session.handleResponse(
       page(three, { full: true, hasMore: false, nextCursor: null, latestVersion: 200 }),
     );
-    expect(h.events).toEqual(['begin', 'progress:10@200', 'progress:50@200', 'cursor:200']);
+    expect(h.events).toEqual([
+      'begin',
+      'progress:10@200',
+      'progress:50@200',
+      'cursor:200',
+    ]);
     expect(applied).toEqual([10, 50, null]);
     expect(h.session.diagnostics().mode).toBeNull();
     expect(h.session.diagnostics().lastFailure).toBeNull();
@@ -844,7 +863,12 @@ describe('sync session', () => {
       const h = harness({ cursor: () => 50, progress: true });
       await h.session.requestSync();
       await h.session.handleResponse(
-        page(first(h.sent), { full: true, hasMore: true, nextCursor: 10, latestVersion: 200 }),
+        page(first(h.sent), {
+          full: true,
+          hasMore: true,
+          nextCursor: 10,
+          latestVersion: 200,
+        }),
       );
       await h.session.handleResponse(
         page(at(h.sent, 1), {
@@ -871,14 +895,24 @@ describe('sync session', () => {
     const zero = harness({ cursor: () => 50, progress: true });
     await zero.session.requestSync();
     await zero.session.handleResponse(
-      page(first(zero.sent), { full: true, hasMore: true, nextCursor: 0, latestVersion: 200 }),
+      page(first(zero.sent), {
+        full: true,
+        hasMore: true,
+        nextCursor: 0,
+        latestVersion: 200,
+      }),
     );
     expect(zero.session.diagnostics().lastFailure).toBeNull();
     expect(zero.events).toEqual(['begin', 'progress:0@200']);
     expect(at(zero.sent, 1)).toMatchObject({ after: 0, full: true });
     // Page 2 with nextCursor: 0 must not advance past pageCursor 0.
     await zero.session.handleResponse(
-      page(at(zero.sent, 1), { full: true, hasMore: true, nextCursor: 0, latestVersion: 200 }),
+      page(at(zero.sent, 1), {
+        full: true,
+        hasMore: true,
+        nextCursor: 0,
+        latestVersion: 200,
+      }),
     );
     expect(zero.session.diagnostics().lastFailure).toMatchObject({
       reason: 'apply_failed',
@@ -939,7 +973,12 @@ describe('sync session', () => {
     });
     await p1.session.requestSync();
     await p1.session.handleResponse(
-      page(first(p1.sent), { full: true, hasMore: true, nextCursor: 10, latestVersion: 200 }),
+      page(first(p1.sent), {
+        full: true,
+        hasMore: true,
+        nextCursor: 10,
+        latestVersion: 200,
+      }),
     );
     expect(p1.session.diagnostics().lastFailure).toMatchObject({
       reason: 'apply_failed',
@@ -970,11 +1009,21 @@ describe('sync session', () => {
     });
     await p2.session.requestSync();
     await p2.session.handleResponse(
-      page(first(p2.sent), { full: true, hasMore: true, nextCursor: 10, latestVersion: 200 }),
+      page(first(p2.sent), {
+        full: true,
+        hasMore: true,
+        nextCursor: 10,
+        latestVersion: 200,
+      }),
     );
     expect(at(p2.sent, 1)).toMatchObject({ after: 10, full: true });
     await p2.session.handleResponse(
-      page(at(p2.sent, 1), { full: true, hasMore: true, nextCursor: 30, latestVersion: 200 }),
+      page(at(p2.sent, 1), {
+        full: true,
+        hasMore: true,
+        nextCursor: 30,
+        latestVersion: 200,
+      }),
     );
     expect(p2.session.diagnostics().lastFailure).toMatchObject({
       reason: 'apply_failed',
@@ -988,7 +1037,12 @@ describe('sync session', () => {
     await Promise.resolve();
     expect(p2.sent.at(-1)).toMatchObject({ after: 10, full: true });
     await p2.session.handleResponse(
-      page(at(p2.sent, -1), { full: true, hasMore: true, nextCursor: 30, latestVersion: 200 }),
+      page(at(p2.sent, -1), {
+        full: true,
+        hasMore: true,
+        nextCursor: 30,
+        latestVersion: 200,
+      }),
     );
     expect(p2.sent.at(-1)).toMatchObject({ after: 30, full: true });
     await p2.session.handleResponse(
@@ -1119,7 +1173,11 @@ describe('a snapshot paged by token', () => {
     await h.session.handleResponse(
       page(first(h.sent), { hasMore: true, nextToken: 'records:r9', latestVersion: 100 }),
     );
-    expect(at(h.sent, -1)).toMatchObject({ after: null, token: 'records:r9', full: true });
+    expect(at(h.sent, -1)).toMatchObject({
+      after: null,
+      token: 'records:r9',
+      full: true,
+    });
     await h.session.handleResponse(
       page(at(h.sent, -1), { hasMore: true, nextToken: 'blocks:b4', latestVersion: 100 }),
     );
@@ -1136,8 +1194,12 @@ describe('a snapshot paged by token', () => {
   test('a token that does not change fails, it does not loop the page', async () => {
     const h = harness({ cursor: () => null, progress: true });
     await h.session.requestSync();
-    await h.session.handleResponse(page(first(h.sent), { hasMore: true, nextToken: 't1' }));
-    await h.session.handleResponse(page(at(h.sent, -1), { hasMore: true, nextToken: 't1' }));
+    await h.session.handleResponse(
+      page(first(h.sent), { hasMore: true, nextToken: 't1' }),
+    );
+    await h.session.handleResponse(
+      page(at(h.sent, -1), { hasMore: true, nextToken: 't1' }),
+    );
     expect(h.session.diagnostics().lastFailure).toMatchObject({
       reason: 'apply_failed',
       message: 'Sync pagination token did not advance',
@@ -1147,7 +1209,9 @@ describe('a snapshot paged by token', () => {
   test('a token outside a full snapshot is refused', async () => {
     const h = harness({ cursor: () => 4, progress: true });
     await h.session.requestSync();
-    await h.session.handleResponse(page(first(h.sent), { hasMore: true, nextToken: 't1' }));
+    await h.session.handleResponse(
+      page(first(h.sent), { hasMore: true, nextToken: 't1' }),
+    );
     expect(h.session.diagnostics().lastFailure).toMatchObject({
       reason: 'apply_failed',
       message: 'Sync pagination token outside a full snapshot',
@@ -1176,7 +1240,8 @@ describe('a snapshot paged by token', () => {
 
   test('a saved position that names no page is a cursor failure, not a session from zero', async () => {
     // A JavaScript store reaches past the type: what it hands back is read, not trusted.
-    const untyped = (value: unknown): SyncSnapshotResume => JSON.parse(JSON.stringify(value));
+    const untyped = (value: unknown): SyncSnapshotResume =>
+      JSON.parse(JSON.stringify(value));
     for (const saved of [
       { snapshot: 's', after: -1, from: 5 },
       { snapshot: 's', after: 9, from: 'five' },
@@ -1258,7 +1323,9 @@ describe('a cursor the server no longer keeps', () => {
     pause.run();
     await Bun.sleep(0);
     expect(at(h.sent, -1)).toMatchObject({ after: null, token: null, full: true });
-    expect(h.events.filter((event) => event === 'begin').length).toBeGreaterThanOrEqual(2);
+    expect(h.events.filter((event) => event === 'begin').length).toBeGreaterThanOrEqual(
+      2,
+    );
   });
 });
 
@@ -1284,7 +1351,9 @@ describe('pending changes after a full snapshot', () => {
     );
     h.session.onDisconnect();
     await h.session.onReconnect();
-    await h.session.handleResponse(page(at(h.sent, -1), { full: true, latestVersion: 9 }));
+    await h.session.handleResponse(
+      page(at(h.sent, -1), { full: true, latestVersion: 9 }),
+    );
     const id = named[0] ?? null;
     expect(typeof id).toBe('string');
     expect(named).toEqual([id, id]);
@@ -1294,7 +1363,9 @@ describe('pending changes after a full snapshot', () => {
     await h.session.handleResponse(page(at(h.sent, -1), { latestVersion: 9 }));
     expect(named.at(-1)).toBeNull();
     await h.session.requestFullSync();
-    await h.session.handleResponse(page(at(h.sent, -1), { full: true, latestVersion: 9 }));
+    await h.session.handleResponse(
+      page(at(h.sent, -1), { full: true, latestVersion: 9 }),
+    );
     expect(named.at(-1)).toEqual(expect.any(String));
     expect(named.at(-1)).not.toBe(id);
   });

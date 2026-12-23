@@ -126,7 +126,12 @@ export const MIXED_DEVICE_RULES: readonly Rule<DeviceField>[] = [
     fixed('vendor', 'Barnes & Noble'),
     fixed('type', 'tablet'),
   ),
-  rule([/\b(tm\d{3}\w+) b/i], 'model', fixed('vendor', 'NuVision'), fixed('type', 'tablet')),
+  rule(
+    [/\b(tm\d{3}\w+) b/i],
+    'model',
+    fixed('vendor', 'NuVision'),
+    fixed('type', 'tablet'),
+  ),
   rule(
     [
       /\b(k88) b/i, // ZTE K Series Tablet

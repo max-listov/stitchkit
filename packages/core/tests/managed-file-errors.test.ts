@@ -43,7 +43,9 @@ describe('managed file tool errors', () => {
       const io = normalizeFileToolError(
         new ManagedFileError('FILE_IO_ERROR', 'read /srv/private/root/token failed'),
       );
-      const unknown = normalizeFileToolError(new Error('socket /srv/private/root failed'));
+      const unknown = normalizeFileToolError(
+        new Error('socket /srv/private/root failed'),
+      );
       expect(io).toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Internal server error',
@@ -67,7 +69,9 @@ test('opt-in strict file errors map to existing wire codes without expanding cod
     ['FILE_CHANGED', 'CONFLICT', 409],
     ['FILE_UNSUPPORTED', 'NOT_IMPLEMENTED', 501],
   ] as const) {
-    expect(managedFileAppError(new ManagedFileError(native, 'private cause'))).toMatchObject({
+    expect(
+      managedFileAppError(new ManagedFileError(native, 'private cause')),
+    ).toMatchObject({
       code: wire,
       status,
     });

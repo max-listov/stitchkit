@@ -117,9 +117,13 @@ async function awaitSharedSubscriberOpen(
       openTimeoutMs,
       options.signal,
       () =>
-        new DeviceRelayError('TIMEOUT', `Stream open timed out after ${openTimeoutMs}ms`, {
-          deviceId: options.deviceId,
-        }),
+        new DeviceRelayError(
+          'TIMEOUT',
+          `Stream open timed out after ${openTimeoutMs}ms`,
+          {
+            deviceId: options.deviceId,
+          },
+        ),
       (waitSignal) => raceAbort(entry.openPromise, waitSignal),
     );
   } catch (error) {
@@ -279,5 +283,11 @@ export async function openSharedRelayStream(input: {
     },
   );
 
-  return awaitSharedSubscriberOpen(ctx.sharedStreams, entry, opener, options, openTimeoutMs);
+  return awaitSharedSubscriberOpen(
+    ctx.sharedStreams,
+    entry,
+    opener,
+    options,
+    openTimeoutMs,
+  );
 }

@@ -3,12 +3,15 @@
  * nothing else. Its output is fed back through `defineContract`, so "moved" means
  * "a contract that now defines", not "text that looks right".
  */
+
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { files, moveToolOptions } from '../scripts/codemod-tool-group';
+import { defineContract } from '../src/entrypoints/contract';
 
 const run = (text: string) => moveToolOptions('fixture.ts', text);
 
@@ -75,7 +78,9 @@ describe('the tool-group codemod', () => {
   });
 
   test('keeps a single-line endpoint on one line', () => {
-    const result = run("const e = { method: 'GET', path: '/', desc: 'd', toolName: 'x' };");
+    const result = run(
+      "const e = { method: 'GET', path: '/', desc: 'd', toolName: 'x' };",
+    );
     expect(result.text).toBe(
       "const e = { method: 'GET', path: '/', desc: 'd', tool: { name: 'x' } };",
     );
@@ -91,27 +96,29 @@ describe('the tool-group codemod', () => {
   });
 
   test('leaves an endpoint with a spread to a person and says where', () => {
-    const text = "const e = { ...base, method: 'GET', path: '/', desc: 'd', toolName: 'x' };";
+    const text =
+      "const e = { ...base, method: 'GET', path: '/', desc: 'd', toolName: 'x' };";
     const result = run(text);
     expect(result.text).toBe(text);
     expect(result.skipped).toEqual([expect.stringContaining('fixture.ts:1')]);
   });
 
   test('its output defines: a moved endpoint passes defineContract, the old one is refused', async () => {
-    const { defineContract } = await import('../src/entrypoints/contract');
-    const { z } = await import('zod');
     const before =
       "({ method: 'GET', path: '/', desc: 'List', toolName: 'user_list', output: z.object({}) })";
     const after = run(`const e = ${before};`)
       .text.replace(/^const e = /, '')
       .replace(/;$/, '');
-    const evaluate = (source: string): unknown => new Function('z', `return ${source}`)(z);
-    expect(() => defineContract({ prefix: 'u' }, { list: evaluate(before) } as never)).toThrow(
+    const evaluate = (source: string): unknown =>
+      new Function('z', `return ${source}`)(z);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => defineContract({ prefix: 'u' }, { list: evaluate(before) })).toThrow(
       /sets `toolName` — tool options live in `tool` since 0\.94\.0: use tool\.name/,
     );
     const contract: { endpoints: Record<string, { tool?: unknown }> } = defineContract(
       { prefix: 'u' },
-      { list: evaluate(after) } as never,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { list: evaluate(after) },
     );
     expect(contract.endpoints.list?.tool).toEqual({ name: 'user_list' });
   });

@@ -145,6 +145,8 @@ export function resolveRouteParamsSchema(
 
 /** Parse and validate the route's single named terminal wildcard, if present. */
 export function parseTrailingWildcard(path: string): TrailingWildcard | null {
-  const wildcard = parseRoutePattern(path).find((parameter) => parameter.kind === 'wildcard');
+  const wildcard = parseRoutePattern(path).find(
+    (parameter) => parameter.kind === 'wildcard',
+  );
   return wildcard ? { name: wildcard.name, segmentIndex: wildcard.segmentIndex } : null;
 }

@@ -26,7 +26,9 @@ export const PROTECTED_RESOURCE_PATH = '/.well-known/oauth-protected-resource';
  */
 function metadataPath(resource: string): string {
   const { pathname } = new URL(resource);
-  return pathname === '/' ? PROTECTED_RESOURCE_PATH : `${PROTECTED_RESOURCE_PATH}${pathname}`;
+  return pathname === '/'
+    ? PROTECTED_RESOURCE_PATH
+    : `${PROTECTED_RESOURCE_PATH}${pathname}`;
 }
 
 /** Absolute URL of the protected-resource metadata for a given resource. */
@@ -66,7 +68,8 @@ export function oauthProtectedResourceRoute(config: ProtectedResourceConfig): Ra
     handler: (req) => {
       if (req.method === 'OPTIONS')
         return new Response(null, { status: 204, headers: PUBLIC_CORS });
-      if (req.method !== 'GET') return new Response('Method Not Allowed', { status: 405 });
+      if (req.method !== 'GET')
+        return new Response('Method Not Allowed', { status: 405 });
       return new Response(body, {
         status: 200,
         headers: { 'Content-Type': 'application/json', ...PUBLIC_CORS },

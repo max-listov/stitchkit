@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { assertTimerMs } from './deadline';
 
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = z.number().int().positive();
 
 export const CreditWindowSnapshotSchema = z
   .object({
@@ -74,7 +74,9 @@ interface CreditWaiter {
 }
 
 /** Finite byte permission; release is local accounting, not delivery acknowledgement. */
-export function createCreditWindow(config: { readonly capacityBytes: number }): CreditWindow {
+export function createCreditWindow(config: {
+  readonly capacityBytes: number;
+}): CreditWindow {
   const capacityBytes = PositiveSafeIntegerSchema.parse(config.capacityBytes);
   let availableBytes = capacityBytes;
   let state: 'open' | 'closed' = 'open';
@@ -212,7 +214,9 @@ export function createCreditWindow(config: { readonly capacityBytes: number }): 
     options?: CreditAcquireWaitOptions,
   ): CreditAcquireResult | Promise<CreditWaitResult> {
     const requested = PositiveSafeIntegerSchema.parse(bytes);
-    return options === undefined ? acquireNow(requested) : acquireWaiting(requested, options);
+    return options === undefined
+      ? acquireNow(requested)
+      : acquireWaiting(requested, options);
   }
 
   return {

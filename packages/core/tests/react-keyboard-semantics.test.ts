@@ -5,6 +5,7 @@ import { act, createElement, type ReactNode } from 'react';
 import type { createRoot as CreateRoot } from 'react-dom/client';
 import { useNavZone, type ZoneOptions } from '../src/entrypoints/react/keyboard';
 import { runNativeCommand } from '../src/process/command';
+import { loadOnDemand } from './support/load-on-demand';
 import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -17,7 +18,11 @@ function Zone({ options }: { readonly options: ZoneOptions<string> }): ReactNode
     options.items.map((id) =>
       createElement(
         id === 'link' ? 'a' : 'button',
-        { key: id, href: id === 'link' ? '#destination' : undefined, ...zone.itemProps(id) },
+        {
+          key: id,
+          href: id === 'link' ? '#destination' : undefined,
+          ...zone.itemProps(id),
+        },
         id,
       ),
     ),
@@ -55,7 +60,7 @@ const mounted = new Set<() => void>();
 beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  ({ createRoot } = await import('react-dom/client'));
+  ({ createRoot } = await loadOnDemand(() => import('react-dom/client')));
 });
 
 afterEach(() => {

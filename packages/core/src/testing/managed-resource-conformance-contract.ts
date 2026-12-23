@@ -18,17 +18,27 @@ export type ManagedResourceConformanceScenarioId = z.infer<
 
 export const ManagedResourceConformanceScenarioSchema = z.discriminatedUnion('id', [
   z.object({ id: z.literal('clean-shutdown'), required: z.literal(true) }).readonly(),
-  z.object({ id: z.literal('partial-start-rollback'), required: z.literal(true) }).readonly(),
-  z.object({ id: z.literal('readiness-rejection'), required: z.literal(true) }).readonly(),
-  z.object({ id: z.literal('completion-before-ready'), required: z.literal(true) }).readonly(),
+  z
+    .object({ id: z.literal('partial-start-rollback'), required: z.literal(true) })
+    .readonly(),
+  z
+    .object({ id: z.literal('readiness-rejection'), required: z.literal(true) })
+    .readonly(),
+  z
+    .object({ id: z.literal('completion-before-ready'), required: z.literal(true) })
+    .readonly(),
   z
     .object({ id: z.literal('required-late-completion'), required: z.literal(true) })
     .readonly(),
   z
     .object({ id: z.literal('optional-late-completion'), required: z.literal(false) })
     .readonly(),
-  z.object({ id: z.literal('activation-rejection'), required: z.literal(true) }).readonly(),
-  z.object({ id: z.literal('shutdown-during-startup'), required: z.literal(true) }).readonly(),
+  z
+    .object({ id: z.literal('activation-rejection'), required: z.literal(true) })
+    .readonly(),
+  z
+    .object({ id: z.literal('shutdown-during-startup'), required: z.literal(true) })
+    .readonly(),
   z
     .object({ id: z.literal('force-after-stalled-close'), required: z.literal(true) })
     .readonly(),

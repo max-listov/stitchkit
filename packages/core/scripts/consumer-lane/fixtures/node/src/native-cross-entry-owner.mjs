@@ -122,7 +122,11 @@ try {
       const owner = await memberOwner();
       if (owner) ({ pid: member, identity } = owner);
     }
-    if (member && identity && (await probeProcessOwner(member, identity)).liveness === 'alive')
+    if (
+      member &&
+      identity &&
+      (await probeProcessOwner(member, identity)).liveness === 'alive'
+    )
       process.kill(member, 'SIGKILL');
     await handle?.delete();
   } finally {

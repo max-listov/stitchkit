@@ -180,7 +180,11 @@ async function runStep(
       const why = 'stopped' in ended ? ended.stopped : 'the installer was stopped';
       return observed === fromVersion
         ? result(unfinished, why, observed)
-        : result('unknown', `${why}; ${observed ?? 'nothing'} is installed now`, observed);
+        : result(
+            'unknown',
+            `${why}; ${observed ?? 'nothing'} is installed now`,
+            observed,
+          );
     }
     if (ended.exitCode !== PRODUCT_INSTALLER_EXIT.done)
       return result(
@@ -195,7 +199,11 @@ async function runStep(
         observed,
       );
     const isBun = prepared.payload.kind === 'bun';
-    return result('done', isBun ? null : reportProblem(tail, product, toVersion), observed);
+    return result(
+      'done',
+      isBun ? null : reportProblem(tail, product, toVersion),
+      observed,
+    );
   };
   return { outcome: outcome(), reading };
 }
@@ -213,7 +221,9 @@ function reportProblem(
     return 'the installer printed no report';
   }
   const report = ProductInstallReportSchema.safeParse(json);
-  return report.success && report.data.tool === product && report.data.toVersion === toVersion
+  return report.success &&
+    report.data.tool === product &&
+    report.data.toVersion === toVersion
     ? null
     : 'the report of the installer does not follow the contract';
 }

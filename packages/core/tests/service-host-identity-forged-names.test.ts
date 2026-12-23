@@ -12,7 +12,9 @@ import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
 
-const BINDER = fileURLToPath(new URL('./fixtures/unix-socket-binder.ts', import.meta.url));
+const BINDER = fileURLToPath(
+  new URL('./fixtures/unix-socket-binder.ts', import.meta.url),
+);
 
 const children: Array<ReturnType<typeof Bun.spawn>> = [];
 afterEach(() => {
@@ -133,7 +135,8 @@ describe('service-host: a name with any character but a line feed is a name, not
 describe('service-host: a socket table with a line that is not a record is refused whole', () => {
   test('parseProcNetUnixListeningSockets throws on a stray or empty line and reads a clean table', () => {
     const header = 'Num       RefCount Protocol Flags    Type St Inode Path';
-    const record = '0000000000000001: 00000002 00000000 00010000 0001 01 20002 /run/a b.sock';
+    const record =
+      '0000000000000001: 00000002 00000000 00010000 0001 01 20002 /run/a b.sock';
     expect(parseProcNetUnixListeningSockets(`${header}\n${record}\n`)).toEqual([
       {
         flagsHex: '00010000',

@@ -36,7 +36,10 @@ interface Token {
 }
 
 // Match the compiler's precedence, independent of attribute order and case.
-function referenceDirective(line: string, offset: number): DeclarationSpecifier | undefined {
+function referenceDirective(
+  line: string,
+  offset: number,
+): DeclarationSpecifier | undefined {
   if (!/^\/\/\/\s*<reference\s.*?\/>/i.test(line)) return;
   if (/\sno-default-lib\s*=\s*(["'])(.*?)\1/i.exec(line)?.[2] === 'true') return;
   const types = /\stypes\s*=\s*(["'])(.*?)\1/i.exec(line);
@@ -174,7 +177,9 @@ function isModuleSpecifier(tokens: readonly Token[], position: number): boolean 
   const earlier = tokens[position - 2];
   if (before?.kind === 'word') {
     if (before.text === 'from' || before.text === 'import') return true;
-    return before.text === 'module' && earlier?.kind === 'word' && earlier.text === 'declare';
+    return (
+      before.text === 'module' && earlier?.kind === 'word' && earlier.text === 'declare'
+    );
   }
   return (
     before?.text === '(' &&

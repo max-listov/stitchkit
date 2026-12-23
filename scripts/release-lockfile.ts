@@ -76,7 +76,9 @@ export function lockfileManifestDrift(
       .filter(([, meta]) => record(meta).optional === true)
       .map(([name]) => name)
       .sort();
-    const lockedOptional = (Array.isArray(locked.optionalPeers) ? locked.optionalPeers : [])
+    const lockedOptional = (
+      Array.isArray(locked.optionalPeers) ? locked.optionalPeers : []
+    )
       .map(String)
       .sort();
     if (JSON.stringify(optional) !== JSON.stringify(lockedOptional))
@@ -109,7 +111,8 @@ export function manifestVersion(source: string, packageDir: string): string {
     typeof Reflect.get(manifest, 'version') === 'string'
       ? Reflect.get(manifest, 'version')
       : null;
-  if (version === null) throw new Error(`${packageDir}/package.json has no string version`);
+  if (version === null)
+    throw new Error(`${packageDir}/package.json has no string version`);
   return version;
 }
 

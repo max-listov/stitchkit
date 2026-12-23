@@ -39,7 +39,8 @@ export function compileRouteTable<TServer>(
   // prevent: move a download into the contract for the gate, forget the old raw
   // route, keep serving the bytes ungated. → ADR 0038.
   for (const shadow of findShadowedRoutes(routeMap, config.rawRoutes)) {
-    const gate = shadow.scope && shadow.scope !== 'public' ? ` (scope "${shadow.scope}")` : '';
+    const gate =
+      shadow.scope && shadow.scope !== 'public' ? ` (scope "${shadow.scope}")` : '';
     const line =
       `[stitchkit] raw route ${shadow.rawRoute} shadows contract route ${shadow.pattern}` +
       ` → ${shadow.endpoint}${gate} will never run, and its hooks never apply`;

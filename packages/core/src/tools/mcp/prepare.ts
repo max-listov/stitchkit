@@ -84,7 +84,9 @@ export function formatMcpResult(
     return { content: textBlock(projected.text), structuredContent: projected.value };
   }
   return {
-    content: textBlock(JSON.stringify(formatToolError(result, toolName, errorHint), null, 2)),
+    content: textBlock(
+      JSON.stringify(formatToolError(result, toolName, errorHint), null, 2),
+    ),
     isError: true,
   };
 }
@@ -207,7 +209,8 @@ function prepareMcpCandidates(
 }
 
 /** One immutable, framework-managed MCP surface selected as a unit. */
-export interface McpSurfaceDefinition extends ToolSurfaceProjection<RuntimeToolDefinition> {
+export interface McpSurfaceDefinition
+  extends ToolSurfaceProjection<RuntimeToolDefinition> {
   services: ServiceDef[];
 }
 

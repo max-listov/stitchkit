@@ -79,8 +79,18 @@ try {
     { name: 'payload validation', body: {} },
     { name: 'handler' },
     { name: 'fallthrough', headers: { 'x-error-mode': 'fallthrough' }, fallback: true },
-    { name: 'throw', headers: { 'x-error-mode': 'throw' }, fallback: true, diagnostics: 1 },
-    { name: 'reject', headers: { 'x-error-mode': 'reject' }, fallback: true, diagnostics: 1 },
+    {
+      name: 'throw',
+      headers: { 'x-error-mode': 'throw' },
+      fallback: true,
+      diagnostics: 1,
+    },
+    {
+      name: 'reject',
+      headers: { 'x-error-mode': 'reject' },
+      fallback: true,
+      diagnostics: 1,
+    },
     {
       name: 'default',
       headers: { 'x-error-mode': 'default' },

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the compiler of this realm is loaded only when the program runs in Node.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,8 @@ const compiler = join(
   process.platform === 'darwin' ? 'osx-bin' : 'linux64-bin',
   'hermesc',
 );
-const run = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
+const run = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
 async function bounded(promise) {
   let timer;
   try {
@@ -65,12 +67,25 @@ try {
   });
   assert.ok(transformed?.code);
   writeFileSync(output, transformed.code);
-  const compiled = run(compiler, ['-emit-binary', '-out', join(root, 'native.hbc'), output]);
+  const compiled = run(compiler, [
+    '-emit-binary',
+    '-out',
+    join(root, 'native.hbc'),
+    output,
+  ]);
   assert.equal(compiled.status, 0, compiled.stderr);
   assert.ok(statSync(join(root, 'native.hbc')).size > 0);
   const negative = join(root, 'computed-import.js');
-  writeFileSync(negative, "const peer='socket.io-client';globalThis.load=()=>import(peer);\n");
-  const refused = run(compiler, ['-emit-binary', '-out', join(root, 'bad.hbc'), negative]);
+  writeFileSync(
+    negative,
+    "const peer='socket.io-client';globalThis.load=()=>import(peer);\n",
+  );
+  const refused = run(compiler, [
+    '-emit-binary',
+    '-out',
+    join(root, 'bad.hbc'),
+    negative,
+  ]);
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /Invalid expression|import/i);
 

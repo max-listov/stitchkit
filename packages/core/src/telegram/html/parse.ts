@@ -327,7 +327,11 @@ class TreeBuilder {
     }
     const element = elementFor(tag, attributes);
     const open = this.#drafts.map((draft) => draft.element.tag);
-    if (!element || open.length >= MAX_ELEMENT_DEPTH || !mayOpenInside(element.tag, open)) {
+    if (
+      !element ||
+      open.length >= MAX_ELEMENT_DEPTH ||
+      !mayOpenInside(element.tag, open)
+    ) {
       this.#push({ name: tag, draft: undefined });
       return;
     }

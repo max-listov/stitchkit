@@ -74,7 +74,9 @@ export async function resolveWrappedEngineCommand(
       : await wrapping;
   if (effectiveSignal?.aborted) throw abortReason(effectiveSignal);
   if (typeof wrapped !== 'object' || wrapped === null || Array.isArray(wrapped)) {
-    throw new TypeError(`[stitchkit] ${caller}: wrapCommand must return a command object`);
+    throw new TypeError(
+      `[stitchkit] ${caller}: wrapCommand must return a command object`,
+    );
   }
   const executable: unknown = Reflect.get(wrapped, 'executable');
   if (typeof executable !== 'string' || executable.trim().length === 0) {
@@ -99,7 +101,9 @@ export async function resolveWrappedEngineCommand(
   }
   const rawEnv: unknown = Reflect.get(wrapped, 'env');
   if (typeof rawEnv !== 'object' || rawEnv === null || Array.isArray(rawEnv)) {
-    throw new TypeError(`[stitchkit] ${caller}: wrapCommand must return a string env record`);
+    throw new TypeError(
+      `[stitchkit] ${caller}: wrapCommand must return a string env record`,
+    );
   }
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(rawEnv)) {

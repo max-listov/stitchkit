@@ -111,7 +111,8 @@ export function linkAbortSignals(
   const release = (): void => {
     if (!attached) return;
     attached = false;
-    for (const { source, forward } of forwarders) source.removeEventListener('abort', forward);
+    for (const { source, forward } of forwarders)
+      source.removeEventListener('abort', forward);
   };
   const forwarders = present.map((source) => ({
     source,

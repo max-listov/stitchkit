@@ -47,15 +47,20 @@ export function assertSwiftProgram(
   refuse: Refuse,
 ): void {
   if (!MODULE_NAME.test(moduleName))
-    refuse(`the program's file name is also the Swift module, so it cannot be ${moduleName}`);
+    refuse(
+      `the program's file name is also the Swift module, so it cannot be ${moduleName}`,
+    );
   if (program.sources.length === 0 && Object.keys(program.generated ?? {}).length === 0)
     refuse('a Swift program needs at least one source');
   for (const path of program.sources)
-    if (!path.startsWith('/')) refuse(`a Swift source must be an absolute path, got ${path}`);
+    if (!path.startsWith('/'))
+      refuse(`a Swift source must be an absolute path, got ${path}`);
   if (program.architectures?.length === 0) refuse('architectures must name at least one');
   for (const name of Object.keys(program.generated ?? {})) {
     if (!SWIFT_FILE_NAME.test(name))
-      refuse(`a generated source is a plain .swift file name, got ${JSON.stringify(name)}`);
+      refuse(
+        `a generated source is a plain .swift file name, got ${JSON.stringify(name)}`,
+      );
   }
 }
 
@@ -108,7 +113,13 @@ export async function compileSwift(input: {
   const [only, ...others] = slices;
   if (only !== undefined && others.length === 0) await copyFile(only, output);
   else
-    await runOrRefuse(runner, XCRUN_PATH, ['lipo', '-create', ...slices, '-output', output]);
+    await runOrRefuse(runner, XCRUN_PATH, [
+      'lipo',
+      '-create',
+      ...slices,
+      '-output',
+      output,
+    ]);
 }
 
 /** Options for {@link buildSwiftProgram}. */
@@ -125,7 +136,9 @@ export interface BuildSwiftProgramOptions extends Omit<MacosSwiftProgram, 'kind'
  * the same sources and with a flag of its own, such as `flags: ['-D', 'CHECKS']`. It is not signed
  * with a certificate, so it is for this Mac only. A build that fails leaves the previous program.
  */
-export async function buildSwiftProgram(options: BuildSwiftProgramOptions): Promise<void> {
+export async function buildSwiftProgram(
+  options: BuildSwiftProgramOptions,
+): Promise<void> {
   const { outputPath, minimumSystemVersion, runner, ...program } = options;
   const refuse: Refuse = (message) => {
     throw new MacosAppError('INVALID_CONFIG', `buildSwiftProgram: ${message}`);

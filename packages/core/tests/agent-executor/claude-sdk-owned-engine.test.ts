@@ -33,7 +33,11 @@ function pidIn(path: string): number | undefined {
 test('close() resolves only once a SIGTERM-trapping engine the driver spawned has exited', () =>
   inScratch('claude-sdk-close-waits', async (root) => {
     startHost(root, '200', '--close');
-    const engine = await observe(() => pidIn(join(root, 'engine.pid')), 'engine pid', 15_000);
+    const engine = await observe(
+      () => pidIn(join(root, 'engine.pid')),
+      'engine pid',
+      15_000,
+    );
     await until(() => existsSync(join(root, 'closed')), 'session closed', 15_000);
     // `closed` is written after `await session.close()`: the engine must already be gone.
     expect(await probeLiveness(engine)).toBe('gone');
@@ -43,13 +47,22 @@ test('SIGKILL of the host ends the engine group the driver spawned', () =>
   inScratch('claude-sdk-owner-loss', async (root) => {
     const host = startHost(root, '0');
     await until(() => existsSync(join(root, 'host-ready')), 'host ready', 15_000);
-    const engine = await observe(() => pidIn(join(root, 'engine.pid')), 'engine pid', 15_000);
-    const leader = await observe(() => pidIn(join(root, 'leader.pid')), 'leader pid', 15_000);
+    const engine = await observe(
+      () => pidIn(join(root, 'engine.pid')),
+      'engine pid',
+      15_000,
+    );
+    const leader = await observe(
+      () => pidIn(join(root, 'leader.pid')),
+      'leader pid',
+      15_000,
+    );
     expect(await probeLiveness(engine)).toBe('alive');
     process.kill(host, 'SIGKILL');
     await until(
       async () =>
-        (await probeLiveness(engine)) === 'gone' && (await probeLiveness(leader)) === 'gone',
+        (await probeLiveness(engine)) === 'gone' &&
+        (await probeLiveness(leader)) === 'gone',
       'engine group cleanup',
     );
   }));

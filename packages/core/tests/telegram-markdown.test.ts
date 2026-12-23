@@ -38,9 +38,9 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('**bold** __also__ *it* _em_')).toBe(
       '<b>bold</b> <b>also</b> <i>it</i> <i>em</i>',
     );
-    expect(convertAndAssertInvariants('~~gone~~ ||secret|| <u>under</u> <U>caps</U>')).toBe(
-      '<s>gone</s> <tg-spoiler>secret</tg-spoiler> <u>under</u> <u>caps</u>',
-    );
+    expect(
+      convertAndAssertInvariants('~~gone~~ ||secret|| <u>under</u> <U>caps</U>'),
+    ).toBe('<s>gone</s> <tg-spoiler>secret</tg-spoiler> <u>under</u> <u>caps</u>');
     expect(convertAndAssertInvariants('***both*** ___also___')).toBe(
       '<b><i>both</i></b> <b><i>also</i></b>',
     );
@@ -53,9 +53,9 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('||*hidden* and **secret**||')).toBe(
       '<tg-spoiler><i>hidden</i> and <b>secret</b></tg-spoiler>',
     );
-    expect(convertAndAssertInvariants('**a** **b** and _c_ _d_ and <u>e <u>f</u> g</u>')).toBe(
-      '<b>a</b> <b>b</b> and <i>c</i> <i>d</i> and <u>e f g</u>',
-    );
+    expect(
+      convertAndAssertInvariants('**a** **b** and _c_ _d_ and <u>e <u>f</u> g</u>'),
+    ).toBe('<b>a</b> <b>b</b> and <i>c</i> <i>d</i> and <u>e f g</u>');
   });
 
   test('respects Unicode word boundaries for underscores and ignores spaced or empty markers', () => {
@@ -92,9 +92,9 @@ describe('telegram markdown: inline formatting', () => {
   });
 
   test('supports CommonMark backslash escapes and single/multi-backtick inline code spans', () => {
-    expect(convertAndAssertInvariants('\\*a\\* \\_b\\_ \\#1 \\<c\\> \\[d\\]\\(e\\)')).toBe(
-      '*a* _b_ #1 &lt;c&gt; [d](e)',
-    );
+    expect(
+      convertAndAssertInvariants('\\*a\\* \\_b\\_ \\#1 \\<c\\> \\[d\\]\\(e\\)'),
+    ).toBe('*a* _b_ #1 &lt;c&gt; [d](e)');
     expect(convertAndAssertInvariants('*a* **b** `c\\*`')).toBe(
       '<i>a</i> <b>b</b> <code>c\\*</code>',
     );
@@ -117,10 +117,12 @@ describe('telegram markdown: inline formatting', () => {
       convertAndAssertInvariants(
         '[TypeScript](https://en.wikipedia.org/wiki/TypeScript_(language))',
       ),
-    ).toBe('<a href="https://en.wikipedia.org/wiki/TypeScript_(language)">TypeScript</a>');
-    expect(convertAndAssertInvariants('[nested](https://example.com/a(b(c))d "title")')).toBe(
-      '<a href="https://example.com/a(b(c))d">nested</a>',
+    ).toBe(
+      '<a href="https://en.wikipedia.org/wiki/TypeScript_(language)">TypeScript</a>',
     );
+    expect(
+      convertAndAssertInvariants('[nested](https://example.com/a(b(c))d "title")'),
+    ).toBe('<a href="https://example.com/a(b(c))d">nested</a>');
     expect(convertAndAssertInvariants('[angle](<https://example.com/a(b)>)')).toBe(
       '<a href="https://example.com/a(b)">angle</a>',
     );
@@ -157,9 +159,9 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('[**bold** and `code`](https://example.com)')).toBe(
       '<a href="https://example.com"><b>bold</b> and code</a>',
     );
-    expect(convertAndAssertInvariants('[outer [inner](https://b.test)](https://a.test)')).toBe(
-      '<a href="https://a.test">outer inner</a>',
-    );
+    expect(
+      convertAndAssertInvariants('[outer [inner](https://b.test)](https://a.test)'),
+    ).toBe('<a href="https://a.test">outer inner</a>');
     expect(convertAndAssertInvariants('![diagram](https://example.com/pic.png)')).toBe(
       '<a href="https://example.com/pic.png">diagram</a>',
     );
@@ -187,12 +189,12 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('a < b & c > d "q"')).toBe(
       'a &lt; b &amp; c &gt; d &quot;q&quot;',
     );
-    expect(convertAndAssertInvariants('&amp; &lt; &gt; &quot; &#33; &#128512; &#x2603;')).toBe(
-      '&amp; &lt; &gt; &quot; ! 😀 ☃',
-    );
-    expect(convertAndAssertInvariants('&#60;script&#62; &lt;b&gt;not bold&lt;/b&gt;')).toBe(
-      '&lt;script&gt; &lt;b&gt;not bold&lt;/b&gt;',
-    );
+    expect(
+      convertAndAssertInvariants('&amp; &lt; &gt; &quot; &#33; &#128512; &#x2603;'),
+    ).toBe('&amp; &lt; &gt; &quot; ! 😀 ☃');
+    expect(
+      convertAndAssertInvariants('&#60;script&#62; &lt;b&gt;not bold&lt;/b&gt;'),
+    ).toBe('&lt;script&gt; &lt;b&gt;not bold&lt;/b&gt;');
     // Disallowed named entities and invalid/control/surrogate numeric refs must be escaped.
     expect(
       convertAndAssertInvariants(
@@ -204,9 +206,9 @@ describe('telegram markdown: inline formatting', () => {
     expect(convertAndAssertInvariants('\\&amp; and `&amp;`')).toBe(
       '&amp;amp; and <code>&amp;amp;</code>',
     );
-    expect(convertAndAssertInvariants('<script>alert(1)</script><img src=x onerror=1>')).toBe(
-      '&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=1&gt;',
-    );
+    expect(
+      convertAndAssertInvariants('<script>alert(1)</script><img src=x onerror=1>'),
+    ).toBe('&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=1&gt;');
   });
 });
 
@@ -215,9 +217,9 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
     expect(convertAndAssertInvariants('```ts\nconst x = a < b;\n```')).toBe(
       '<pre><code class="language-ts">const x = a &lt; b;</code></pre>',
     );
-    expect(convertAndAssertInvariants('```c++ title="main.cpp"\nint main() {}\n```')).toBe(
-      '<pre><code class="language-c++">int main() {}</code></pre>',
-    );
+    expect(
+      convertAndAssertInvariants('```c++ title="main.cpp"\nint main() {}\n```'),
+    ).toBe('<pre><code class="language-c++">int main() {}</code></pre>');
     expect(convertAndAssertInvariants('~~~\nplain & raw\n~~~')).toBe(
       '<pre>plain &amp; raw</pre>',
     );
@@ -266,7 +268,9 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
     );
     expect(convertAndAssertInvariants('- a | b\n--- | ---')).toBe('• a | b\n--- | ---');
     expect(convertAndAssertInvariants('1. a | b\n--- | ---')).toBe('1. a | b\n--- | ---');
-    expect(convertAndAssertInvariants('a | b | c\n--- | ---')).toBe('a | b | c\n--- | ---');
+    expect(convertAndAssertInvariants('a | b | c\n--- | ---')).toBe(
+      'a | b | c\n--- | ---',
+    );
     expect(convertAndAssertInvariants('a | b\n--- | --- | ---')).toBe(
       'a | b\n--- | --- | ---',
     );
@@ -335,9 +339,9 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
     expect(convertAndAssertInvariants(details)).toBe(
       '<b>Build <i>logs</i></b>\n\n<pre><code class="language-html">&lt;details&gt;&lt;/details&gt;</code></pre>\n• done',
     );
-    expect(convertAndAssertInvariants('<details><summary>Title</summary>Body</details>')).toBe(
-      '<b>Title</b>\nBody',
-    );
+    expect(
+      convertAndAssertInvariants('<details><summary>Title</summary>Body</details>'),
+    ).toBe('<b>Title</b>\nBody');
     expect(convertAndAssertInvariants('<details></details>')).toBe('');
     // `<summary>` inside a fenced code block is literal code, never extracted as the details title.
     const fakeSummary = [
@@ -374,17 +378,19 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
       '&lt;summary&gt;open\n<pre><code class="language-html">&lt;/summary&gt;</code></pre>',
     );
     expect(convertAndAssertInvariants('')).toBe('');
-    expect(convertAndAssertInvariants('line1\r\nline2\rline3')).toBe('line1\nline2\nline3');
+    expect(convertAndAssertInvariants('line1\r\nline2\rline3')).toBe(
+      'line1\nline2\nline3',
+    );
   });
 
   test('details preserves authored paragraph breaks around its body', () => {
     const convert = convertAndAssertInvariants;
-    expect(convert('<details>\n<summary>Überschrift</summary>\n\ninnen\n\n</details>')).toBe(
-      '<b>Überschrift</b>\n\ninnen\n',
-    );
-    expect(convert('<details>\r\n  <summary>Title</summary>  \r\nBody\r\n  </details>')).toBe(
-      '<b>Title</b>\nBody',
-    );
+    expect(
+      convert('<details>\n<summary>Überschrift</summary>\n\ninnen\n\n</details>'),
+    ).toBe('<b>Überschrift</b>\n\ninnen\n');
+    expect(
+      convert('<details>\r\n  <summary>Title</summary>  \r\nBody\r\n  </details>'),
+    ).toBe('<b>Title</b>\nBody');
     expect(convert('<details>\n\nBody\n\n</details>')).toBe('\nBody\n');
     expect(convert('<details><summary>Title</summary>\n\n\nBody\n\n\n</details>')).toBe(
       '<b>Title</b>\n\n\nBody\n\n',
@@ -399,7 +405,9 @@ describe('telegram markdown: blocks and rich-fallback constructs', () => {
       'Intro\n&lt;details&gt; is a tag\n<b>important</b>',
     );
     expect(
-      convertAndAssertInvariants('<details>\n<details><summary>Real</summary>Body</details>'),
+      convertAndAssertInvariants(
+        '<details>\n<details><summary>Real</summary>Body</details>',
+      ),
     ).toBe('&lt;details&gt;\n<b>Real</b>\nBody');
     expect(convertAndAssertInvariants('<details>\n```html\n</details>')).toBe(
       '&lt;details&gt;\n```html\n&lt;/details&gt;',
@@ -537,9 +545,9 @@ describe('telegram markdown: delivering as Telegram HTML', () => {
   test('a Markdown chunk counts its source, so rendering it can outgrow the limit', () => {
     const chunks = splitTelegramMarkdown(staggeredTable(120));
     expect(chunks).toHaveLength(1);
-    expect(telegramHtmlText(markdownToTelegramHtml(chunks[0] ?? '')).length).toBeGreaterThan(
-      TELEGRAM_TEXT_LIMIT,
-    );
+    expect(
+      telegramHtmlText(markdownToTelegramHtml(chunks[0] ?? '')).length,
+    ).toBeGreaterThan(TELEGRAM_TEXT_LIMIT);
   });
 
   test('fuzzed documents stay within the limit on the convert-then-split path', () => {
@@ -595,7 +603,9 @@ describe('telegram markdown: splitting', () => {
     expect(exact).toEqual(['```ts\naaaa\n```', '```ts\nbbbb\n```', '```ts\ncccc\n```']);
     for (const chunk of exact) {
       expect(chunk.length).toBeLessThanOrEqual(14);
-      expect(convertAndAssertInvariants(chunk)).toStartWith('<pre><code class="language-ts">');
+      expect(convertAndAssertInvariants(chunk)).toStartWith(
+        '<pre><code class="language-ts">',
+      );
     }
 
     // One character below minimum must refuse with `line-exceeds-limit`.
@@ -660,9 +670,15 @@ describe('telegram markdown: splitting', () => {
 
     // Unclosed fence is plain text: never synthesizes fake closing fences, even for later closed fences.
     const unclosed = ['```ts', 'line1', 'line2'].join('\n');
-    expect(splitTelegramMarkdown(unclosed, { limit: 8 })).toEqual(['```ts', 'line1', 'line2']);
+    expect(splitTelegramMarkdown(unclosed, { limit: 8 })).toEqual([
+      '```ts',
+      'line1',
+      'line2',
+    ]);
 
-    const unclosedWithTilde = ['```ts', 'line1', '~~~py', 'code1', 'code2', '~~~'].join('\n');
+    const unclosedWithTilde = ['```ts', 'line1', '~~~py', 'code1', 'code2', '~~~'].join(
+      '\n',
+    );
     const unclosedChunks = splitTelegramMarkdown(unclosedWithTilde, { limit: 16 });
     expect(unclosedChunks).toEqual(['```ts\nline1', '~~~py\ncode1', 'code2\n~~~']);
     for (const chunk of unclosedChunks) {

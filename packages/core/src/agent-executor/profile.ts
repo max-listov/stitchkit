@@ -76,7 +76,17 @@ export function engineProfile(
 }
 
 /** The variables an engine process inherits from the executor's environment, and no others. */
-const INHERITED = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'TZ'];
+const INHERITED = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'TMPDIR',
+  'TERM',
+  'TZ',
+];
 
 /**
  * Credential variables an engine would bill against. They are never passed

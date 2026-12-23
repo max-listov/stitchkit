@@ -114,17 +114,23 @@ function harness(overrides: Partial<TrackingClientConfig<Metadata>> = {}) {
   const delivered: TrackEventsRequest<Event>[] = [];
   const beacons: string[] = [];
   const bootstraps: VisitEntryContext[] = [];
-  const outbox: TrackingOutbox<Event> = createTrackingOutbox(memoryOutboxStorage<Event>(), {
-    now: () => fake.host.wallClock(),
-    randomUUID: () => 'lineage-0000-4000-8000-000000000000',
-  });
+  const outbox: TrackingOutbox<Event> = createTrackingOutbox(
+    memoryOutboxStorage<Event>(),
+    {
+      now: () => fake.host.wallClock(),
+      randomUUID: () => 'lineage-0000-4000-8000-000000000000',
+    },
+  );
   const client = createTrackingClient<Metadata>({
     host: fake.host,
     buildId: 'abc1234',
     builtin: CONVENTIONAL_TRACKING_EVENT_TYPES,
     bootstrap: async (entry) => {
       bootstraps.push(entry);
-      return { visitId: `visit-${bootstraps.length}`, expiresAt: new Date().toISOString() };
+      return {
+        visitId: `visit-${bootstraps.length}`,
+        expiresAt: new Date().toISOString(),
+      };
     },
     deliver: async (request) => {
       delivered.push(request);
@@ -193,7 +199,9 @@ describe('navigation', () => {
     h.client.onNavigate('/lessons/1', '');
     await settle();
     expect(eventsOf(h.delivered)).toEqual(['PAGE_VIEW', 'PAGE_LEAVE', 'PAGE_VIEW']);
-    const leave = h.delivered.flatMap((r) => r.events).find((e) => e.type === 'PAGE_LEAVE');
+    const leave = h.delivered
+      .flatMap((r) => r.events)
+      .find((e) => e.type === 'PAGE_LEAVE');
     expect(leave).toMatchObject({
       page: '/',
       metadata: { activeDurationMs: 2_000, scrollDepthPercent: 0 },
@@ -357,7 +365,10 @@ describe('what the validators asked for', () => {
       host: fake.host,
       buildId: 'abc1234',
       builtin: CONVENTIONAL_TRACKING_EVENT_TYPES,
-      bootstrap: async () => ({ visitId: 'visit-1', expiresAt: new Date().toISOString() }),
+      bootstrap: async () => ({
+        visitId: 'visit-1',
+        expiresAt: new Date().toISOString(),
+      }),
       decorate: (event) => ({ ...event, locale: 'en' }),
       deliver: async (request) => {
         delivered.push(...request.events);
@@ -463,6 +474,7 @@ describe('stop', () => {
   test('a client without a buildId is refused at construction, not at the first batch', () => {
     // A JavaScript caller can omit what the type requires; every batch would
     // then be refused by the server schema, one at a time.
-    expect(() => createTrackingClient({ buildId: '' } as never)).toThrow('requires a buildId');
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => createTrackingClient({ buildId: '' })).toThrow('requires a buildId');
   });
 });

@@ -62,7 +62,8 @@ export function artifactRelativePathIssue(
   if (relPath.includes('\0')) return `Artifact file path contains NUL byte: ${relPath}`;
   if (relPath.includes('\\')) return `Artifact file path contains backslash: ${relPath}`;
   if (relPath.startsWith('/')) return `Artifact file path must be relative: ${relPath}`;
-  if (relPath.endsWith('/')) return `Artifact file path must not end with '/': ${relPath}`;
+  if (relPath.endsWith('/'))
+    return `Artifact file path must not end with '/': ${relPath}`;
   if (manifestFileName !== undefined && relPath === manifestFileName) {
     return `Artifact manifest cannot declare itself (${manifestFileName})`;
   }

@@ -58,7 +58,9 @@ function decodeXmlEntities(raw: string, allowCdataClose = false): string {
       }
       const cp = Number.parseInt(digits, hex ? 16 : 10);
       if (!isXml10CodePoint(cp)) {
-        failEntitlements(`Malformed entitlements XML: illegal XML 1.0 code point &${body};`);
+        failEntitlements(
+          `Malformed entitlements XML: illegal XML 1.0 code point &${body};`,
+        );
       }
       out += String.fromCodePoint(cp);
     } else {
@@ -137,7 +139,9 @@ class EntitlementsXmlReader {
       }
       if (ch === '"' || ch === "'") quote = ch;
       else if (ch === '[' || ch === '<') {
-        failEntitlements('Malformed entitlements XML: DTD internal subsets are forbidden');
+        failEntitlements(
+          'Malformed entitlements XML: DTD internal subsets are forbidden',
+        );
       } else if (ch === '>') {
         this.pos = i + 1;
         return;
@@ -162,7 +166,8 @@ class EntitlementsXmlReader {
       failEntitlements(`Malformed entitlements XML: expected </${expectedName}>`);
     }
     const end = this.xml.indexOf('>', this.pos + 2);
-    if (end < 0) failEntitlements(`Malformed entitlements XML: unclosed </${expectedName}>`);
+    if (end < 0)
+      failEntitlements(`Malformed entitlements XML: unclosed </${expectedName}>`);
     const name = this.xml.slice(this.pos + 2, end).trimEnd();
     if (name !== expectedName) {
       failEntitlements(
@@ -227,7 +232,8 @@ class EntitlementsXmlReader {
       }
       if (this.xml.startsWith('<![CDATA[', this.pos)) {
         const end = this.xml.indexOf(']]>', this.pos + 9);
-        if (end < 0) failEntitlements('Malformed entitlements XML: unclosed CDATA section');
+        if (end < 0)
+          failEntitlements('Malformed entitlements XML: unclosed CDATA section');
         text += this.xml.slice(this.pos + 9, end);
         this.pos = end + 3;
         continue;
@@ -242,7 +248,8 @@ class EntitlementsXmlReader {
         );
       }
       const nextLt = this.xml.indexOf('<', this.pos);
-      if (nextLt < 0) failEntitlements(`Malformed entitlements XML: missing </${tagName}>`);
+      if (nextLt < 0)
+        failEntitlements(`Malformed entitlements XML: missing </${tagName}>`);
       text += decodeXmlEntities(this.xml.slice(this.pos, nextLt));
       this.pos = nextLt;
     }
@@ -320,7 +327,10 @@ function parseArray(
   }
 }
 
-function parseValue(reader: EntitlementsXmlReader, depth: number): CodesignEntitlementValue {
+function parseValue(
+  reader: EntitlementsXmlReader,
+  depth: number,
+): CodesignEntitlementValue {
   const tag = reader.readOpenTag();
   switch (tag.name) {
     case 'true':
@@ -356,7 +366,10 @@ function parseValue(reader: EntitlementsXmlReader, depth: number): CodesignEntit
       return parsed === 0 ? 0 : parsed;
     }
     case 'data':
-      return (tag.selfClosing ? '' : reader.readTextUntilClose('data')).replace(/\s+/g, '');
+      return (tag.selfClosing ? '' : reader.readTextUntilClose('data')).replace(
+        /\s+/g,
+        '',
+      );
     case 'date':
       return (tag.selfClosing ? '' : reader.readTextUntilClose('date')).trim();
     case 'dict':
@@ -393,7 +406,9 @@ export function parseCodesignEntitlements(
     result = parseDict(reader, root.selfClosing, 0);
   } else if (root.name === 'plist') {
     if (root.selfClosing) {
-      failEntitlements('Malformed entitlements XML: <plist> must contain a <dict> element');
+      failEntitlements(
+        'Malformed entitlements XML: <plist> must contain a <dict> element',
+      );
     }
     reader.skipIgnorable(false);
     const dictTag = reader.readOpenTag();

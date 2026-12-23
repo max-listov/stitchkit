@@ -24,7 +24,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 
 async function collectTurn(
   turn: { deltas: AsyncIterable<ExecutorDelta> },
@@ -286,7 +289,10 @@ describe('Codex thread and turn event routing', () => {
           const drain2 = collectTurn(turn2, async (delta) => {
             if (delta.type === 'request') {
               ownRequests.push(delta.interactionId);
-              await turn2.respond(delta.interactionId, { kind: 'deny', message: 'own-deny' });
+              await turn2.respond(delta.interactionId, {
+                kind: 'deny',
+                message: 'own-deny',
+              });
             }
           });
 
@@ -333,7 +339,9 @@ describe('Codex thread and turn event routing', () => {
           expect(await staleReq1).toEqual({ decision: 'accept' });
           expect(await ownReq2).toEqual({ decision: 'decline' });
           expect(ownRequests).toEqual(['req-own-2']);
-          expect(externalRequests.map((r) => [r.interactionId, r.duringActiveTurn])).toEqual([
+          expect(
+            externalRequests.map((r) => [r.interactionId, r.duringActiveTurn]),
+          ).toEqual([
             ['req-foreign-B', false],
             ['req-stale-1', false],
           ]);

@@ -26,7 +26,8 @@ export async function closeAttempted(state: KernelState): Promise<unknown[]> {
   // the only way this bound is testable in less than the budget.
   const rollbackStartedAt = performance.now();
   const rollbackDeadlineAt = rollbackStartedAt + state.shutdownBudget.gracePeriodMs;
-  const rollbackForceDeadlineAt = rollbackDeadlineAt + state.shutdownBudget.forceTimeoutMs;
+  const rollbackForceDeadlineAt =
+    rollbackDeadlineAt + state.shutdownBudget.forceTimeoutMs;
   // And ENFORCED, not merely handed out. A deadline a loop does not watch is a
   // number, not a bound: `close` is the only phase a rollback runs, nothing
   // wraps it, and a resource whose `close` never returns — a poller awaiting
@@ -81,7 +82,10 @@ async function closeEachAttempted(
       const settled = await untilDeadline(
         Promise.resolve(
           entry.resource.close?.(
-            contextFor(state, record, { signal: state.startupAbort.signal, ...deadlines }),
+            contextFor(state, record, {
+              signal: state.startupAbort.signal,
+              ...deadlines,
+            }),
           ),
         ),
         bound,

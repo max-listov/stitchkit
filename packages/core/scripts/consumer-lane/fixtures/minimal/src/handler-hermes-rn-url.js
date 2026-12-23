@@ -67,7 +67,8 @@
     toString() {
       const out = [];
       for (const [k, vals] of this._searchParams.entries()) {
-        for (const v of vals) out.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+        for (const v of vals)
+          out.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
       }
       return out.join('&');
     }
@@ -87,7 +88,8 @@
         }
       } else {
         const baseUrl = typeof base === 'string' ? base : String(base);
-        if (!validateBaseUrl(baseUrl)) throw new TypeError(`Invalid base URL: ${baseUrl}`);
+        if (!validateBaseUrl(baseUrl))
+          throw new TypeError(`Invalid base URL: ${baseUrl}`);
         if (/^https?:\/\//.test(String(url))) {
           this._url = String(url);
         } else {

@@ -67,7 +67,9 @@ export type VisitBootstrapResponse = z.infer<typeof VisitBootstrapResponseSchema
 export const TrackingOutboxStateSchema = z.enum(['available', 'unavailable']);
 export type TrackingOutboxState = z.infer<typeof TrackingOutboxStateSchema>;
 
-function trackingEventShape<TType extends string>(eventTypes: readonly [TType, ...TType[]]) {
+function trackingEventShape<TType extends string>(
+  eventTypes: readonly [TType, ...TType[]],
+) {
   return {
     /** Client-minted, the idempotency key of the event. */
     eventId: z.uuid(),
@@ -178,7 +180,10 @@ export interface TrackingSchemas<TEvent extends z.ZodObject> {
 export function createTrackingSchemas<TType extends string>(
   config: TrackingSchemasConfig<TType, undefined>,
 ): TrackingSchemas<z.ZodObject<TrackingEventShape<TType>>>;
-export function createTrackingSchemas<TType extends string, TExtras extends z.ZodRawShape>(
+export function createTrackingSchemas<
+  TType extends string,
+  TExtras extends z.ZodRawShape,
+>(
   config: TrackingSchemasConfig<TType, TExtras>,
 ): TrackingSchemas<z.ZodObject<TrackingEventShape<TType> & TExtras>>;
 export function createTrackingSchemas(

@@ -95,7 +95,11 @@ export function harness(
       parts: [{ type: 'text', text: 'go' }],
       metadata: {},
     }).result;
-  const answerApprovals = (idempotencyKey: string, approvalIds: string[], approved: boolean) =>
+  const answerApprovals = (
+    idempotencyKey: string,
+    approvalIds: string[],
+    approved: boolean,
+  ) =>
     runtime.submit({
       conversationId: 'c',
       idempotencyKey,

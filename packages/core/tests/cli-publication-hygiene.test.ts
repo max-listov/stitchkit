@@ -50,7 +50,10 @@ test('a publisher killed mid-build leaves staging that the next publication remo
       'half',
     );
     const limits = { maxDirectoryEntries: 4, lockTimeoutMs: 100 };
-    const result = await f.publish({ limits, targets: [{ platform: 'linux', arch: 'x64' }] });
+    const result = await f.publish({
+      limits,
+      targets: [{ platform: 'linux', arch: 'x64' }],
+    });
     expect(result.outcome).toBe('published');
     expect(
       (await readdir(f.storageRoot)).filter((name) => name.startsWith('.publish-')),
@@ -87,7 +90,9 @@ test('a publication decompresses each stored version once and the new version on
     // Two stored versions and one new one; retention removes the oldest without proving it again.
     expect(await decodes('1.2.0')).toBe(3 * targets);
     expect(
-      await readdir(f.storageRoot).then((names) => names.filter((n) => /^\d/.test(n)).sort()),
+      await readdir(f.storageRoot).then((names) =>
+        names.filter((n) => /^\d/.test(n)).sort(),
+      ),
     ).toEqual(['1.1.0', '1.2.0']);
     // Publishing the current version again proves the stored versions once and builds nothing.
     expect(await decodes('1.2.0')).toBe(2 * targets);

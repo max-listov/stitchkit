@@ -25,7 +25,11 @@ export interface FileReadStat extends FileObservation {
 
 export interface FileReadDescriptor<S extends FileReadStat = FileReadStat> {
   stat(options?: { bigint?: boolean }): Promise<S | NanosecondFileStats>;
-  read(buffer: Uint8Array, offset: number, length: number): Promise<{ bytesRead: number }>;
+  read(
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+  ): Promise<{ bytesRead: number }>;
   close(): Promise<void>;
 }
 

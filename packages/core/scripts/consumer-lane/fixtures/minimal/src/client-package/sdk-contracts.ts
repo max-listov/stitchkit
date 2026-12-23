@@ -27,7 +27,11 @@ export const registry = {
         path: '/lookup',
         input: z.union([z.object({ id: z.string() }), z.object({ slug: z.string() })]),
       },
-      search: { ...read, path: '/search', input: z.object({ query: z.string() }).optional() },
+      search: {
+        ...read,
+        path: '/search',
+        input: z.object({ query: z.string() }).optional(),
+      },
     },
   ),
 };

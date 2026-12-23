@@ -68,10 +68,9 @@ export function mcpCatalogStamp(surface: PreparedMcpServerSurface): McpCatalogSt
  * Attach the stamp to a tool registration, so `tools/list` carries the catalog
  * the listing came from — the value a consumer stores alongside the tools.
  */
-export function stampToolRegistration<TConfig extends { _meta?: Record<string, unknown> }>(
-  config: TConfig,
-  stamp: McpCatalogStamp | undefined,
-): TConfig {
+export function stampToolRegistration<
+  TConfig extends { _meta?: Record<string, unknown> },
+>(config: TConfig, stamp: McpCatalogStamp | undefined): TConfig {
   if (!stamp) return config;
   return { ...config, _meta: { ...config._meta, ...mcpCatalogMeta(stamp) } };
 }

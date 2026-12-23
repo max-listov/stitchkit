@@ -47,14 +47,18 @@ describe('a native command that returns a result is invokable in process', () =>
   });
 
   test('it is listed among the commands', async () => {
-    expect((await invoker()).commands.map((command) => command.name)).toContain('describe');
+    expect((await invoker()).commands.map((command) => command.name)).toContain(
+      'describe',
+    );
   });
 
   test('a printing command stays outside and answers UNKNOWN_OPERATION', async () => {
     const result = await (await invoker()).invoke('jsonl', {});
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe('UNKNOWN_OPERATION');
-    expect((await invoker()).commands.map((command) => command.name)).not.toContain('jsonl');
+    expect((await invoker()).commands.map((command) => command.name)).not.toContain(
+      'jsonl',
+    );
   });
 
   test('input is validated by the declared schema', async () => {
@@ -88,10 +92,9 @@ describe('what a returning command writes is returned, not printed', () => {
   });
 
   test('the text comes back on the result', async () => {
-    const result = await (await createCliInvoker({ name: 'gg', commands: [chatty] })).invoke(
-      'chatty',
-      {},
-    );
+    const result = await (
+      await createCliInvoker({ name: 'gg', commands: [chatty] })
+    ).invoke('chatty', {});
     expect(result.data).toEqual({ ok: true });
     expect(result.written).toEqual({ stderr: 'warming the cache\n' });
   });

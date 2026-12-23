@@ -41,7 +41,10 @@ const server = Bun.serve({
     const frames = endings[new URL(request.url).pathname];
     if (!frames) return new Response('not found', { status: 404 });
     const body = frames
-      .map((frame) => `data: ${typeof frame === 'string' ? frame : JSON.stringify(frame)}\n\n`)
+      .map(
+        (frame) =>
+          `data: ${typeof frame === 'string' ? frame : JSON.stringify(frame)}\n\n`,
+      )
       .join('');
     return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
   },

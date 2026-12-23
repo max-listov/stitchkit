@@ -50,7 +50,11 @@ test('a published response never carries the internal resource topology', async 
     id: 'topology',
     resources: [
       defineManagedResource({ id: 'database', start: () => undefined }),
-      defineManagedResource({ id: 'worker', dependsOn: ['database'], start: () => undefined }),
+      defineManagedResource({
+        id: 'worker',
+        dependsOn: ['database'],
+        start: () => undefined,
+      }),
     ],
   });
   await app.start();
@@ -68,7 +72,10 @@ test('a published response never carries the internal resource topology', async 
 
   // The same facts remain fully available in-process.
   const snapshot = app.getSnapshot();
-  expect(snapshot.resources.map((resource) => resource.id)).toEqual(['database', 'worker']);
+  expect(snapshot.resources.map((resource) => resource.id)).toEqual([
+    'database',
+    'worker',
+  ]);
   expect(snapshot.resources[1]?.dependsOn).toEqual(['database']);
   expect(snapshot.epoch).toBeString();
 

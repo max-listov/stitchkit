@@ -11,7 +11,9 @@ import type { ExecutorDelta } from './vocabulary';
  * the context gauge, lifecycle `status` deltas, the end of the turn, errors and answered requests
  * carry no part — they are the turn's facts, not its content.
  */
-export function projectExecutorDeltas(deltas: Iterable<ExecutorDelta>): AgentMessagePart[] {
+export function projectExecutorDeltas(
+  deltas: Iterable<ExecutorDelta>,
+): AgentMessagePart[] {
   let items = new Map<string, AgentMessagePart>();
   for (const delta of deltas) {
     switch (delta.type) {
@@ -21,7 +23,8 @@ export function projectExecutorDeltas(deltas: Iterable<ExecutorDelta>): AgentMes
       case 'text':
       case 'reasoning': {
         const previous = items.get(delta.itemId);
-        const text = previous?.type === delta.type ? previous.text + delta.text : delta.text;
+        const text =
+          previous?.type === delta.type ? previous.text + delta.text : delta.text;
         items.set(
           delta.itemId,
           delta.type === 'text'

@@ -7,7 +7,9 @@ import {
 const activity = createActivityProjection({ id: 'neutral', stages: ['running'] });
 const app = createApplication({
   id: 'neutral',
-  resources: [createManagedSchedule({ id: 'tick', everyMs: 60_000, run: () => undefined })],
+  resources: [
+    createManagedSchedule({ id: 'tick', everyMs: 60_000, run: () => undefined }),
+  ],
 });
 await app.start();
 const token = activity.open('running');

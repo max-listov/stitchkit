@@ -35,7 +35,9 @@ export async function dispatchTurn(input: {
   input: readonly AgentMessagePart[];
 }): Promise<DispatchOutcome> {
   const { durability, driver, session } = input;
-  const clientId = await durability.step(`turn:${input.turnId}:client-id`, () => randomUUID());
+  const clientId = await durability.step(`turn:${input.turnId}:client-id`, () =>
+    randomUUID(),
+  );
   let started: AgentEngineTurn | undefined;
   const outcome = await durability.effect<{ clientId: string }>(
     `turn:${input.turnId}:dispatch`,
@@ -60,7 +62,8 @@ export async function dispatchTurn(input: {
       },
     },
   );
-  if (outcome.outcome === 'uncertain') return { phase: 'unknown_after_restart', clientId };
+  if (outcome.outcome === 'uncertain')
+    return { phase: 'unknown_after_restart', clientId };
   return started === undefined
     ? { phase: 'delivered', clientId }
     : { phase: 'sent', clientId, turn: started };

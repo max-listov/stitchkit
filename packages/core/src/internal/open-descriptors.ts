@@ -50,13 +50,17 @@ export function holdsOpenDescriptorSync(
 ): boolean | null {
   let probe: number;
   try {
-    probe = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    probe = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
   } catch {
     return null;
   }
   try {
     const opened = fstatSync(probe);
-    if (!opened.isFile() || opened.ino !== file.ino || opened.dev !== file.dev) return null;
+    if (!opened.isFile() || opened.ino !== file.ino || opened.dev !== file.dev)
+      return null;
     let names: string[];
     try {
       names = readdirSync(descriptorDirectory);

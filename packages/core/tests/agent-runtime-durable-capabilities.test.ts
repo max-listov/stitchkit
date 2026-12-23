@@ -33,7 +33,11 @@ import {
   createReplayAgentProvider,
   createScriptedModelDriver,
 } from '../src/entrypoints/agent-runtime/testing';
-import { type AgentToolSet, defineAgentTool, mountAgentTools } from '../src/entrypoints/tools';
+import {
+  type AgentToolSet,
+  defineAgentTool,
+  mountAgentTools,
+} from '../src/entrypoints/tools';
 import { issuedRunContext } from './support/issued-run-context';
 
 function sqlite(): SqliteDatabase {
@@ -154,7 +158,10 @@ describe('agent runtime durable capabilities', () => {
       store: runtime.store,
       host: runtime.host,
     });
-    const first = await projections.advance('projection', agentConversationCardProjection);
+    const first = await projections.advance(
+      'projection',
+      agentConversationCardProjection,
+    );
     expect(first.uptoSeq).toBe(1);
     await runtime.store.appendEvent({
       conversationId: 'projection',
@@ -162,19 +169,27 @@ describe('agent runtime durable capabilities', () => {
       occurredAt: '2026-09-08T01:01:00.000Z',
       payload: { second: true },
     });
-    const second = await projections.advance('projection', agentConversationCardProjection);
+    const second = await projections.advance(
+      'projection',
+      agentConversationCardProjection,
+    );
     expect(second.value.eventCount).toBe(2);
     const replacement = defineAgentProjection({
       ...agentConversationCardProjection,
       version: 2,
     });
-    expect((await projections.advance('projection', replacement)).value).toEqual(second.value);
+    expect((await projections.advance('projection', replacement)).value).toEqual(
+      second.value,
+    );
     await runtime.close();
   });
 
   test('state slots are store events and render independently of compacted history', async () => {
     const store = createMemoryAgentRuntimeStore();
-    const slot = defineStateSlot({ name: 'answer', schema: z.object({ value: z.number() }) });
+    const slot = defineStateSlot({
+      name: 'answer',
+      schema: z.object({ value: z.number() }),
+    });
     const slots = createAgentStateSlotStore({ store, definitions: [slot] });
     await slots.set({
       conversationId: 'slots',
@@ -197,7 +212,10 @@ describe('agent runtime durable capabilities', () => {
     });
     const tools = mountAgentTools([], {
       access: { open: 'local-operator' },
-      runtimeTools: createAgentStateTools({ run: issuedRunContext('state-tools'), state }),
+      runtimeTools: createAgentStateTools({
+        run: issuedRunContext('state-tools'),
+        state,
+      }),
     });
     const options = { toolCallId: 'state', messages: [] };
     await executable(tools, 'create_goal')({ objective: 'ship it' }, options);
@@ -246,7 +264,10 @@ describe('agent runtime durable capabilities', () => {
       ],
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       stateSlots: [goal],
       models: {
@@ -275,7 +296,10 @@ describe('agent runtime durable capabilities', () => {
       parts: [{ type: 'text', text: 'go' }],
     });
     await ticket.result;
-    const events = await store.readEvents({ conversationId: 'provider-request', limit: 20 });
+    const events = await store.readEvents({
+      conversationId: 'provider-request',
+      limit: 20,
+    });
     // The request names its instructions and messages by hash; the rendered
     // slot text is in the ledger one hop away, in the bodies it names.
     const request = events.items.find((event) => event.kind === 'provider/request');
@@ -339,7 +363,10 @@ describe('agent runtime durable capabilities', () => {
       }),
     });
     expect(
-      await executable(authorized, 'session_event')({ conversationId: 'b', seq: 1 }, options),
+      await executable(authorized, 'session_event')(
+        { conversationId: 'b', seq: 1 },
+        options,
+      ),
     ).toEqual(expect.objectContaining({ conversationId: 'b', seq: 1 }));
     expect(approved).toEqual(['a->b']);
     await runtime.close();
@@ -378,14 +405,18 @@ describe('agent runtime durable capabilities', () => {
     const database = sqlite();
     const runtime = createSqliteAgentRuntimeStore({ database });
     const mine = createAgentSpillStore({ host: runtime.host, conversationId: 'mine' });
-    const theirs = createAgentSpillStore({ host: runtime.host, conversationId: 'theirs' });
+    const theirs = createAgentSpillStore({
+      host: runtime.host,
+      conversationId: 'theirs',
+    });
     const written = await theirs.write({
       mediaType: 'text/plain',
       data: new TextEncoder().encode('secret line\n'),
     });
     expect(
       new TextDecoder().decode(
-        (await theirs.read({ reference: written.reference, offset: 0, maxBytes: 64 })).data,
+        (await theirs.read({ reference: written.reference, offset: 0, maxBytes: 64 }))
+          .data,
       ),
     ).toBe('secret line\n');
     let refused: unknown;
@@ -431,7 +462,11 @@ describe('agent runtime durable capabilities', () => {
       path: 'allowed.txt',
     });
     expect(
-      await spills.search?.({ reference: written.reference, query: '199999', maxMatches: 5 }),
+      await spills.search?.({
+        reference: written.reference,
+        query: '199999',
+        maxMatches: 5,
+      }),
     ).toEqual([{ line: 2, text: 'needle 199999' }]);
     const archive = await runtime.store.exportConversation('spill');
     const restoredDatabase = sqlite();
@@ -517,7 +552,10 @@ describe('agent runtime durable capabilities', () => {
     });
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -593,7 +631,10 @@ describe('agent runtime durable capabilities', () => {
     });
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -653,7 +694,9 @@ describe('agent runtime durable capabilities', () => {
       ],
     });
     try {
-      await expect(fetch(server.url).then((response) => response.text())).rejects.toThrow();
+      await expect(
+        fetch(server.url).then((response) => response.text()),
+      ).rejects.toThrow();
       const recovered = await fetch(server.url);
       expect(await recovered.text()).toContain('recovered');
       expect(server.calls()).toBe(2);

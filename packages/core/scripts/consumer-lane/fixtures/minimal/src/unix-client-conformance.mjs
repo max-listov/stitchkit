@@ -10,7 +10,8 @@ import { z } from 'zod';
 
 const root = await mkdtemp(join(tmpdir(), 'stitchkit-packed-bun-unix-'));
 const socketPath = join(root, 'daemon.sock');
-const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const delay = (milliseconds) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 let written = 0;
 let streamed = 0;
 let activeCancellations = 0;
@@ -74,7 +75,9 @@ const server = createServer(async (request, response) => {
     });
     response.writeHead(200, {
       'content-type':
-        request.url === '/cancel/raw' ? 'application/octet-stream' : 'application/x-ndjson',
+        request.url === '/cancel/raw'
+          ? 'application/octet-stream'
+          : 'application/x-ndjson',
     });
     response.write(
       request.url === '/cancel/raw' ? 'baseline' : '{"type":"data","data":{"value":1}}\n',
@@ -177,7 +180,8 @@ try {
   const firstItem = await items.next();
   assert.equal(firstItem.done, false);
   assert.deepEqual(firstItem.value, { index: 0, data: streamData });
-  let streamWireBytes = Buffer.byteLength(streamFrame(0)) + Buffer.byteLength(terminalFrame);
+  let streamWireBytes =
+    Buffer.byteLength(streamFrame(0)) + Buffer.byteLength(terminalFrame);
   await delay(200);
   assert.ok(streamed < offered, 'streaming mode must pause a stalled producer');
   let received = 1;
@@ -214,7 +218,11 @@ try {
   const waitForCancellationRelease = async () => {
     const deadline = Date.now() + 1_000;
     while (activeCancellations > 0 && Date.now() < deadline) await delay(5);
-    assert.equal(activeCancellations, 0, 'cancelled response must release its server source');
+    assert.equal(
+      activeCancellations,
+      0,
+      'cancelled response must release its server source',
+    );
   };
   for (const kind of ['configured', 'fetch-config']) {
     const owned = createUnixClientTransport({
@@ -301,7 +309,8 @@ try {
         maxHeaderBytes: limit,
       });
       try {
-        if (accepted) assert.equal((await boundary.fetch('http://local/exact')).status, 200);
+        if (accepted)
+          assert.equal((await boundary.fetch('http://local/exact')).status, 200);
         else
           await assert.rejects(
             () => boundary.fetch('http://local/exact'),
@@ -316,7 +325,9 @@ try {
       rawServer.close((error) => (error ? reject(error) : resolve())),
     );
   }
-  console.log(`packed ${process.versions.bun ? 'Bun' : 'Node'} Unix client conformance: ok`);
+  console.log(
+    `packed ${process.versions.bun ? 'Bun' : 'Node'} Unix client conformance: ok`,
+  );
 } finally {
   await new Promise((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),

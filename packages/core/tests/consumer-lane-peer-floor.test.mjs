@@ -38,7 +38,9 @@ describe('consumer-lane peer floor', () => {
   test('refuses a range it cannot read and a fixture on no release line of it', () => {
     expect(() => peerFloor('~1.2.3', '^1.2.3')).toThrow('cannot read the floor');
     expect(() => peerFloor('^0.12.5 || ^1.0.5', '^2.0.0')).toThrow('on no release line');
-    expect(() => peerFloor('^0.12.0 || ^0.13.0', '^0.14.0')).toThrow('on no release line');
+    expect(() => peerFloor('^0.12.0 || ^0.13.0', '^0.14.0')).toThrow(
+      'on no release line',
+    );
   });
 
   test('every peer and every alternative of its range is pinned by some floor variant', () => {
@@ -52,7 +54,11 @@ describe('consumer-lane peer floor', () => {
     // A peer or an alternative added to the manifest without a variant is named, not passed.
     expect(
       unpinnedPeerFloors(
-        { ...peerDependencies, 'new-peer': '^2.1.0', srvx: '^0.12.5 || ^1.0.5 || ^2.0.0' },
+        {
+          ...peerDependencies,
+          'new-peer': '^2.1.0',
+          srvx: '^0.12.5 || ^1.0.5 || ^2.0.0',
+        },
         pins,
       ),
     ).toEqual(['srvx@2.0.0', 'new-peer@2.1.0']);
@@ -66,7 +72,10 @@ describe('consumer-lane peer floor', () => {
       installedConsumerProofs
         .filter((proof) => runsInstalledProof(name, proof, peerDependenciesMeta))
         .map((proof) => proof.id);
-    expect(runs('declarations-peer-floor')).toEqual(['realtime-rooms', 'public-declarations']);
+    expect(runs('declarations-peer-floor')).toEqual([
+      'realtime-rooms',
+      'public-declarations',
+    ]);
     expect(runs('declarations')).toEqual(['realtime-rooms', 'public-declarations']);
     expect(runs('native-client-peer-floor').sort()).toEqual([
       'native-client-hermes',
@@ -93,7 +102,9 @@ describe('consumer-lane peer floor', () => {
       for (const [peer, version] of Object.entries(pinned)) {
         expect(version).toMatch(/^\d+\.\d+\.\d+$/);
         expect(version).toBe(peerFloor(corePeers[peer], declared[peer]));
-        expect(manifest.dependencies[peer] ?? manifest.devDependencies[peer]).toBe(version);
+        expect(manifest.dependencies[peer] ?? manifest.devDependencies[peer]).toBe(
+          version,
+        );
       }
     }
   });
@@ -101,7 +112,9 @@ describe('consumer-lane peer floor', () => {
   test('a fixture that is not a floor variant pins nothing', () => {
     const manifest = fixtureManifest('grammy');
     expect(pinFixtureFloors('grammy', manifest, PKG_ROOT)).toBeUndefined();
-    expect(manifest.dependencies.grammy).toBe(fixtureManifest('grammy').dependencies.grammy);
+    expect(manifest.dependencies.grammy).toBe(
+      fixtureManifest('grammy').dependencies.grammy,
+    );
   });
 
   test('a table peer the fixture does not install is refused, not skipped', () => {

@@ -65,7 +65,10 @@ describe('toToolName', () => {
 
 describe('mergeSchemas', () => {
   test('merges params + input into a single object schema', () => {
-    const merged = mergeSchemas(z.object({ id: z.string() }), z.object({ name: z.string() }));
+    const merged = mergeSchemas(
+      z.object({ id: z.string() }),
+      z.object({ name: z.string() }),
+    );
     expect(merged.parse({ id: '123', name: 'test' })).toEqual({
       id: '123',
       name: 'test',

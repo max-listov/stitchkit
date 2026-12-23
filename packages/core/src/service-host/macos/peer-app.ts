@@ -1,4 +1,4 @@
-import type { UnixPeer } from '../../internal/unix-peer';
+import type { UnixPeer } from '../../internal/local-peer';
 import { verifyDeveloperIdArtifact } from './codesign-verify';
 import type { MacosCommandRunner } from './runner';
 

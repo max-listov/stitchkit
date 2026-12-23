@@ -105,7 +105,10 @@ describe('a turn total over steps that did not report a field', () => {
   });
 
   test('an explicit zero and a positive count survive into the total', async () => {
-    expect((await runTurn(0))?.cacheReadTokens).toEqual({ value: 0, provenance: 'computed' });
+    expect((await runTurn(0))?.cacheReadTokens).toEqual({
+      value: 0,
+      provenance: 'computed',
+    });
     const reported = await runTurn(80);
     expect(reported?.cacheReadTokens).toEqual({ value: 80, provenance: 'computed' });
     expect(reported?.cacheWriteTokens).toEqual({ value: 80, provenance: 'computed' });

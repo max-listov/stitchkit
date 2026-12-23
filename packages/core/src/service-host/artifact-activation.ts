@@ -131,7 +131,7 @@ async function copyVerifiedRelease(
 ): Promise<void> {
   // A release is run by whoever supervises it and must stay what was verified: only its
   // owner may write it, whatever the payload's modes and the caller's umask say.
-  await mkdir(destDir, { recursive: true, mode: RELEASE_DIRECTORY_MODE });
+  await mkdir(destDir, { recursive: true });
   const manifestPath = join(destDir, manifestFileName);
   await copyFile(join(sourceDir, manifestFileName), manifestPath);
   await chmod(manifestPath, 0o644);
@@ -139,7 +139,7 @@ async function copyVerifiedRelease(
   const directories = new Set([destDir]);
   for (const file of artifact.files) {
     const targetPath = join(destDir, file.path);
-    await mkdir(dirname(targetPath), { recursive: true, mode: RELEASE_DIRECTORY_MODE });
+    await mkdir(dirname(targetPath), { recursive: true });
     await copyFile(join(sourceDir, file.path), targetPath);
     await chmod(targetPath, file.mode & RELEASE_FILE_MODE_MASK);
     copied.push(targetPath);
@@ -148,7 +148,10 @@ async function copyVerifiedRelease(
   }
   for (const path of copied) await syncFile(path);
   const deepestFirst = [...directories].sort((a, b) => b.length - a.length);
-  for (const dir of deepestFirst) await syncDirectory(dir);
+  for (const dir of deepestFirst) {
+    await chmod(dir, RELEASE_DIRECTORY_MODE);
+    await syncDirectory(dir);
+  }
 }
 
 function defaultReleaseKey(artifact: VerifiedArtifact): string {
@@ -302,7 +305,10 @@ export async function activateVersionedArtifact(
         verifiedSource,
         manifestFileName,
       );
-      const stagedVerified = await verifyArtifactDirectory(stagedDir, options.verifyOptions);
+      const stagedVerified = await verifyArtifactDirectory(
+        stagedDir,
+        options.verifyOptions,
+      );
       if (stagedVerified.manifestDigest !== verifiedSource.manifestDigest) {
         throw new ArtifactVerificationError(
           'ACTIVATION_FAILED',

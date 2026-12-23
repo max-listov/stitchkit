@@ -1,4 +1,4 @@
-import { defineContract } from 'stitchkit/contract';
+import { createContractFactory } from 'stitchkit/contract';
 import { liveFeedStream } from 'stitchkit/live';
 import { z } from 'zod';
 import { PolicySchema } from './contract';
@@ -27,12 +27,32 @@ export type Overview = z.infer<typeof OverviewSchema>;
 
 const ByIdSchema = z.object({ id: z.string() });
 
+const ActivityPageSchema = z.object({ before: z.coerce.number().int().optional() });
+const ActivitySchema = z.object({
+  total: z.number(),
+  nextBefore: z.number().nullable(),
+  entries: z.array(
+    z.object({
+      at: z.number(),
+      operation: z.string(),
+      target: z.string().nullable(),
+      outcome: z.string(),
+      code: z.string().nullable(),
+      program: z.string().nullable(),
+    }),
+  ),
+});
+
+const { defineContract } = createContractFactory<'public'>().configure({
+  toolExposure: { default: ['HTTP'] },
+});
+
 /** Never a tool of an agent: an agent must not decide what an agent may do. */
 const ownerOnly = ['HTTP', 'CLI'] as const;
 
 /** What only the owner may call, over `owner.sock`. */
 export const ownerContract = defineContract(
-  { prefix: 'owner' },
+  { prefix: 'owner', scope: 'public' },
   {
     overview: {
       method: 'GET',
@@ -46,7 +66,6 @@ export const ownerContract = defineContract(
       method: 'GET',
       path: '/overview/live',
       desc: 'Follow the programs and their questions',
-      expose: ['HTTP'],
       stream: liveFeedStream({ state: OverviewSchema, change: OverviewSchema }),
     },
     allow: {
@@ -82,21 +101,8 @@ export const ownerContract = defineContract(
       desc: 'Show who asked for what, the newest first',
       expose: ownerOnly,
       tool: { name: 'owner_activity' },
-      input: z.object({ before: z.coerce.number().int().optional() }),
-      output: z.object({
-        total: z.number(),
-        nextBefore: z.number().nullable(),
-        entries: z.array(
-          z.object({
-            at: z.number(),
-            operation: z.string(),
-            target: z.string().nullable(),
-            outcome: z.string(),
-            code: z.string().nullable(),
-            program: z.string().nullable(),
-          }),
-        ),
-      }),
+      input: ActivityPageSchema,
+      output: ActivitySchema,
     },
   },
 );

@@ -47,7 +47,10 @@ describe('unified CLI runner and global option parsing', () => {
   test('one resolveAuth spy runs once across createCli, createCliInvoker and stream paths with identical typedGlobals', async () => {
     const seenAuthGlobals: Array<z.output<typeof GlobalSchema>> = [];
     const seenContextGlobals: Array<z.output<typeof GlobalSchema>> = [];
-    type AppCtx = RuntimeContext & { auth: string; globals: z.output<typeof GlobalSchema> };
+    type AppCtx = RuntimeContext & {
+      auth: string;
+      globals: z.output<typeof GlobalSchema>;
+    };
     const service = createImplement<AppCtx>()(contract, {
       ping: ({ auth, globals }) => ({
         auth,

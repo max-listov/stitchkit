@@ -70,9 +70,12 @@ async function runCli(argv: string[], extra: Partial<CliConfig> = {}) {
 
 describe('CLI boundary unification across all 6 exported helpers', () => {
   test('scanCliInvocation exposes explicit separatedBefore that survives array copying', () => {
-    const scan = scanCliInvocation(['inspect', '--verbose', '--profile', 'demo', 'false'], {
-      appGlobals,
-    });
+    const scan = scanCliInvocation(
+      ['inspect', '--verbose', '--profile', 'demo', 'false'],
+      {
+        appGlobals,
+      },
+    );
     expect(scan.command).toBe('inspect');
     expect(scan.globals).toEqual({ profile: 'demo' });
     expect(scan.commandTokens).toEqual(['--verbose', 'false']);
@@ -374,7 +377,9 @@ describe('CLI boundary unification across all 6 exported helpers', () => {
     const nativeRes = await runCli(['inspect', '--verbose=maybe']);
     expect(nativeRes.code).toBe(2);
     expect(nativeRes.calls).toBe(0);
-    expect(nativeRes.err).toContain('--verbose expects a boolean (true/false), got "maybe"');
+    expect(nativeRes.err).toContain(
+      '--verbose expects a boolean (true/false), got "maybe"',
+    );
 
     // 2. Managed contract command
     let managedCalls = 0;
@@ -404,7 +409,9 @@ describe('CLI boundary unification across all 6 exported helpers', () => {
     });
     expect(managedRes.code).toBe(2);
     expect(managedCalls).toBe(0);
-    expect(managedRes.err).toContain('--verbose expects a boolean (true/false), got "maybe"');
+    expect(managedRes.err).toContain(
+      '--verbose expects a boolean (true/false), got "maybe"',
+    );
 
     // 3. Discovered-from-JSON-Schema command
     let discoveredCalls = 0;
@@ -464,7 +471,11 @@ describe('CLI boundary unification across all 6 exported helpers', () => {
     const fieldUnionRes = await runCli(['field_union', '--verbose=maybe', '--json'], {
       commands: [fieldUnionCmd],
     });
-    expect(fieldUnionRes).toMatchObject({ code: 0, err: '', out: '{"verbose":"maybe"}\n' });
+    expect(fieldUnionRes).toMatchObject({
+      code: 0,
+      err: '',
+      out: '{"verbose":"maybe"}\n',
+    });
     const objUnionRes = await runCli(['obj_union', '--verbose=maybe', '--json'], {
       commands: [],
       services: [objUnionService],
@@ -486,7 +497,11 @@ describe('CLI boundary unification across all 6 exported helpers', () => {
       services: [objUnionService],
       commandSettings: { obj_union: { aliases: { v: 'verbose' } } },
     });
-    expect(objUnionAliasRes).toMatchObject({ code: 0, err: '', out: '{"verbose":"maybe"}\n' });
+    expect(objUnionAliasRes).toMatchObject({
+      code: 0,
+      err: '',
+      out: '{"verbose":"maybe"}\n',
+    });
 
     expect(() =>
       parseCliArgs(['-c=banana'], z.object({ compress: z.boolean() }), {
@@ -656,7 +671,9 @@ describe('CLI boundary unification across all 6 exported helpers', () => {
       runtimeTools: [roTool],
     });
     expect(badRoBool.code).toBe(2);
-    expect(badRoBool.err).toContain('--verbose expects a boolean (true/false), got "maybe"');
+    expect(badRoBool.err).toContain(
+      '--verbose expects a boolean (true/false), got "maybe"',
+    );
 
     // Nested ZodReadonly objects and arrays coerce JSON strings through parseCliArgs, coerceJsonArgs and createCli
     const readonlyNested = z

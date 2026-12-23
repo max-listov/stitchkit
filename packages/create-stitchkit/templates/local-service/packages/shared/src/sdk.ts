@@ -1,6 +1,10 @@
 import { ApiError } from 'stitchkit/http';
 import { followLiveFeed, type LiveFeedReader } from 'stitchkit/live';
-import { connectLocalService, type SentCommand, sendCommand } from 'stitchkit/local-service';
+import {
+  connectLocalService,
+  type SentCommand,
+  sendCommand,
+} from 'stitchkit/local-service';
 import { z } from 'zod';
 import { type Change, type Policy, type State, serviceContract } from './contract';
 import { statePaths } from './paths';
@@ -16,7 +20,8 @@ export interface ConnectOptions {
 
 /** The service throws a command that did not succeed, with its outcome in the details. */
 const isOutcome = (error: unknown) =>
-  ApiError.is(error) && z.object({ outcome: z.string() }).safeParse(error.details).success;
+  ApiError.is(error) &&
+  z.object({ outcome: z.string() }).safeParse(error.details).success;
 
 /** Connects a program to the service: one call, the first time and every time after it. */
 export async function connect(options: ConnectOptions) {

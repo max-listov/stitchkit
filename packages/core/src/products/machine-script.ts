@@ -103,7 +103,10 @@ ${answers.join('')}printf '%s end\\n' "$MARK"
 }
 
 /** The fields {@link readScript} printed, or `null` when it did not reach its end. */
-export function parseReadOutput(marker: string, stdout: string): Map<string, string> | null {
+export function parseReadOutput(
+  marker: string,
+  stdout: string,
+): Map<string, string> | null {
   const fields = new Map<string, string>();
   let ended = false;
   for (const line of stdout.split('\n')) {

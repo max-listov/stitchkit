@@ -33,10 +33,20 @@ describe('the Affects line', () => {
       { entrypoint: 'stitchkit/process', kind: 'behaviour' },
       { entrypoint: 'stitchkit/old', kind: 'any-import' },
     ]);
-    expect(parseAffectsLine('`stitchkit/contract`, `stitchkit/server` AppError')).toEqual([
-      { entrypoint: 'stitchkit/contract', kind: 'symbols', symbols: [{ name: 'AppError' }] },
-      { entrypoint: 'stitchkit/server', kind: 'symbols', symbols: [{ name: 'AppError' }] },
-    ]);
+    expect(parseAffectsLine('`stitchkit/contract`, `stitchkit/server` AppError')).toEqual(
+      [
+        {
+          entrypoint: 'stitchkit/contract',
+          kind: 'symbols',
+          symbols: [{ name: 'AppError' }],
+        },
+        {
+          entrypoint: 'stitchkit/server',
+          kind: 'symbols',
+          symbols: [{ name: 'AppError' }],
+        },
+      ],
+    );
   });
 
   test('a malformed line names the part that is wrong', () => {
@@ -142,9 +152,9 @@ describe('the scanner reads code, not text that looks like it', () => {
     );
 
   test('a statement without a semicolon above an import adds nothing', () => {
-    expect(scan("export const area = w * h\nimport { foo } from 'stitchkit/server'")).toEqual([
-      '2:stitchkit/server:foo',
-    ]);
+    expect(
+      scan("export const area = w * h\nimport { foo } from 'stitchkit/server'"),
+    ).toEqual(['2:stitchkit/server:foo']);
   });
 
   test('an import written inside a string or a template is not a use', () => {
@@ -186,7 +196,9 @@ describe('stitchkit upgrade --cwd', () => {
   test('each item is affects, not used, behavioural or not declared', () => {
     const root = project();
     try {
-      const plan = planUpgrade(CHANGELOG, '0.1.0', '0.3.0').flatMap((change) => change.items);
+      const plan = planUpgrade(CHANGELOG, '0.1.0', '0.3.0').flatMap(
+        (change) => change.items,
+      );
       const verdicts = upgradeVerdicts(
         plan,
         scanStitchkitImports([
@@ -337,7 +349,10 @@ describe('stitchkit upgrade --cwd', () => {
   });
 
   test("the shipped changelog's items from 0.104.0 on all declare what they touch", () => {
-    const changelog = readFileSync(join(import.meta.dir, '../../../CHANGELOG.md'), 'utf8');
+    const changelog = readFileSync(
+      join(import.meta.dir, '../../../CHANGELOG.md'),
+      'utf8',
+    );
     const items = planUpgrade(changelog, '0.103.13', '0.107.0').flatMap(
       (change) => change.items,
     );

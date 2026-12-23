@@ -21,7 +21,11 @@ import {
   createAgentHarnessFileResources,
   createHeadlessAgentHarness,
 } from '../src/entrypoints/agent-runtime/harness';
-import { defineAgentTool, defineRuntimeTool, mountAgentTools } from '../src/entrypoints/tools';
+import {
+  defineAgentTool,
+  defineRuntimeTool,
+  mountAgentTools,
+} from '../src/entrypoints/tools';
 import { sqliteScratchDir } from './support/sqlite-scratch';
 
 const usage = {
@@ -32,7 +36,9 @@ const usage = {
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 function textStream(text: string): Awaited<ReturnType<MockLanguageModelV4['doStream']>> {
@@ -616,10 +622,15 @@ describe('published headless Agent harness', () => {
     expect(requested.reason).toBe('provider_stop');
     expect(effects).toBe(0);
     const [pending] = await harness.pendingApprovals('approval');
-    expect(pending).toMatchObject({ callId: 'approval-call', toolName: 'dangerous_change' });
+    expect(pending).toMatchObject({
+      callId: 'approval-call',
+      toolName: 'dangerous_change',
+    });
     expect(pending?.signature).toBeString();
     expect(
-      JSON.stringify(await projectAgentHistory((await harness.snapshot('approval')).messages)),
+      JSON.stringify(
+        await projectAgentHistory((await harness.snapshot('approval')).messages),
+      ),
     ).toContain(pending?.signature ?? 'missing');
     if (!pending) throw new Error('expected pending approval');
     const continuation = await harness.respondToApproval({
@@ -887,7 +898,9 @@ describe('published headless Agent harness', () => {
     expect((await continuation.result).reason).toBe('success');
     expect(effects).toBe(0);
     expect(
-      JSON.stringify(await projectAgentHistory((await harness.snapshot('denial')).messages)),
+      JSON.stringify(
+        await projectAgentHistory((await harness.snapshot('denial')).messages),
+      ),
     ).toContain('not allowed');
     await harness.close();
   });
@@ -999,11 +1012,15 @@ describe('published headless Agent harness', () => {
     expect(second.reason).toBe('success');
     expect(calls).toEqual(['A']);
     expect(lifecycle).toEqual(['workspace_echo']);
-    expect(profiles.map(({ model }) => model.modelId).sort()).toEqual(['model-a', 'model-b']);
+    expect(profiles.map(({ model }) => model.modelId).sort()).toEqual([
+      'model-a',
+      'model-b',
+    ]);
     expect(
       profiles.every(
         ({ resources, toolNames }) =>
-          resources[0]?.provenance === 'fixture:skill' && toolNames.includes('workspace_echo'),
+          resources[0]?.provenance === 'fixture:skill' &&
+          toolNames.includes('workspace_echo'),
       ),
     ).toBe(true);
     expect((await harness.snapshot('conversation-a')).messages.length).toBeGreaterThan(1);
@@ -1088,7 +1105,9 @@ describe('published headless Agent harness', () => {
     await sqlite.close();
 
     const reopened = createBunSqliteAgentRuntimeStore({ filename });
-    const replacementModel = new MockLanguageModelV4({ doStream: [textStream('unexpected')] });
+    const replacementModel = new MockLanguageModelV4({
+      doStream: [textStream('unexpected')],
+    });
     const restarted = createHeadlessAgentHarness({
       protocol,
       store: reopened.store,
@@ -1359,7 +1378,9 @@ describe('published headless Agent harness', () => {
         }),
       ).toMatchObject({ outcome: 'ok', runId: expect.any(String) });
 
-      await waitUntil(async () => (await harness.pendingApprovals('shared')).length === 1);
+      await waitUntil(
+        async () => (await harness.pendingApprovals('shared')).length === 1,
+      );
       const approvalId = (await harness.pendingApprovals('shared'))[0]?.approvalId;
       if (!approvalId) throw new Error('Expected pending approval');
 
@@ -1401,8 +1422,12 @@ describe('published headless Agent harness', () => {
           metadata: { author: 'bob' },
         }),
       ]);
-      expect([approveFirst.outcome, approveSecond.outcome].sort()).toEqual(['error', 'ok']);
-      const failedApprove = approveFirst.outcome === 'error' ? approveFirst : approveSecond;
+      expect([approveFirst.outcome, approveSecond.outcome].sort()).toEqual([
+        'error',
+        'ok',
+      ]);
+      const failedApprove =
+        approveFirst.outcome === 'error' ? approveFirst : approveSecond;
       expect(failedApprove).toMatchObject({
         outcome: 'error',
         error: { code: 'REQUEST_REJECTED' },

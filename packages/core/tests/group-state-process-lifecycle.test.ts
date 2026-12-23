@@ -38,7 +38,9 @@ describe('process lifecycle transitions', () => {
       now: at(1),
     });
     expect(hot.fact.previousExit).toBe('hot-reload');
-    expect(hot.state.runs.find((run) => run.runId === 'a')?.termination).toBe('hot-reload');
+    expect(hot.state.runs.find((run) => run.runId === 'a')?.termination).toBe(
+      'hot-reload',
+    );
 
     const stopped = transitionProcessShutdown(ready(hot.state, 'b', 10, 1), {
       runId: 'b',
@@ -180,8 +182,12 @@ describe('process lifecycle transitions', () => {
       ],
     };
     expect(
-      transitionProcessStart(recorded, { runId: 'next', pid: 2, version: '1', now: at(2) })
-        .fact.previousExit,
+      transitionProcessStart(recorded, {
+        runId: 'next',
+        pid: 2,
+        version: '1',
+        now: at(2),
+      }).fact.previousExit,
     ).toBe('hot-reload');
   });
 
@@ -251,7 +257,10 @@ describe('process lifecycle transitions', () => {
     await ledger.recordShutdown();
     await Promise.resolve();
     expect(facts).toEqual(['started', 'ready', 'stopped']);
-    expect(await ledger.current()).toMatchObject({ runId: 'one-run', termination: 'clean' });
+    expect(await ledger.current()).toMatchObject({
+      runId: 'one-run',
+      termination: 'clean',
+    });
   });
 
   test('a restarted ledger resource gets a fresh run id even when the pid is reused', async () => {
@@ -332,7 +341,10 @@ describe('process lifecycle transitions', () => {
       version: '1.0.0',
       now: at(2),
     });
-    expect(released.fact).toMatchObject({ previousExit: 'abnormal', versionChanged: false });
+    expect(released.fact).toMatchObject({
+      previousExit: 'abnormal',
+      versionChanged: false,
+    });
   });
 
   test('a crash observed by the successor stays distinct from a forced stop', () => {
@@ -360,8 +372,8 @@ describe('process lifecycle transitions', () => {
     expect(next.fact).toMatchObject({ previousExit: 'abnormal', processGapMs: 4_000 });
     // Nobody timed the crash, so how long nobody answered is unknown.
     expect(
-      transitionProcessReady(next.state, { runId: 'after-crash', pid: 2, now: at(10) }).fact
-        .downtimeMs,
+      transitionProcessReady(next.state, { runId: 'after-crash', pid: 2, now: at(10) })
+        .fact.downtimeMs,
     ).toBeNull();
   });
 
@@ -388,7 +400,10 @@ describe('process lifecycle transitions', () => {
       now: at(1),
       sameVersionOverlap: 'handoff',
     });
-    expect(overlap.fact).toMatchObject({ previousExit: 'handoff', versionChanged: false });
+    expect(overlap.fact).toMatchObject({
+      previousExit: 'handoff',
+      versionChanged: false,
+    });
     // The predecessor is still running and records its own exit later.
     expect(overlap.state.runs.find((run) => run.runId === 'worker-1')?.termination).toBe(
       'active',
@@ -441,7 +456,10 @@ describe('process lifecycle transitions', () => {
       pid: 11,
       now: at(9),
     });
-    expect(readyAfterCrash.fact).toMatchObject({ downtimeMs: null, unavailableSince: null });
+    expect(readyAfterCrash.fact).toMatchObject({
+      downtimeMs: null,
+      unavailableSince: null,
+    });
 
     const neverReady = transitionProcessStart(first.state, {
       runId: 'release-2',
@@ -451,9 +469,9 @@ describe('process lifecycle transitions', () => {
       versionChangeOverlap: 'abnormal',
     });
     expect(neverReady.fact.previousExit).toBe('startup-failed');
-    expect(neverReady.state.runs.find((run) => run.runId === 'release-1')?.termination).toBe(
-      'startup-failed',
-    );
+    expect(
+      neverReady.state.runs.find((run) => run.runId === 'release-1')?.termination,
+    ).toBe('startup-failed');
   });
 
   test('a clean stop before a version change still measures downtime when builds never overlap', () => {
@@ -587,6 +605,9 @@ describe('process lifecycle transitions', () => {
       'ready:run-2',
       'stopped:run-2',
     ]);
-    expect((await ledger.runs()).map((run) => run.termination)).toEqual(['clean', 'clean']);
+    expect((await ledger.runs()).map((run) => run.termination)).toEqual([
+      'clean',
+      'clean',
+    ]);
   });
 });

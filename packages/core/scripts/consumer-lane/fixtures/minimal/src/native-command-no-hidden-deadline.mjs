@@ -8,7 +8,10 @@ const node = spawnSync('node', ['-p', 'process.execPath']).stdout.toString().tri
 assert.ok(node, 'native Node executable');
 const deadline = new AbortController();
 // The control takes 61 s by itself; the watchdog adds what a loaded host costs.
-const watchdog = setTimeout(() => deadline.abort(new Error('61s control watchdog')), 120_000);
+const watchdog = setTimeout(
+  () => deadline.abort(new Error('61s control watchdog')),
+  120_000,
+);
 try {
   const result = await runNativeCommand({
     executable: node,

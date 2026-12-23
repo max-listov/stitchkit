@@ -36,7 +36,10 @@ export function declaredRoleReadiness(
     const bind = environment[listener.bindVariable];
     const host = !bind || bind === '0.0.0.0' || bind === '::' ? '127.0.0.1' : bind;
     return [
-      { name: role.name, url: `http://${authority(host, port)}${listener.readinessPath}` },
+      {
+        name: role.name,
+        url: `http://${authority(host, port)}${listener.readinessPath}`,
+      },
     ];
   });
 }

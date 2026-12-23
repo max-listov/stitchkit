@@ -45,7 +45,10 @@ export interface OutboxRow {
 }
 
 /** Reason an outbox row cannot be sent and is moved to quarantine. */
-export type OutboxQuarantineReason = 'invalid_json' | 'invalid_change' | 'payload_too_large';
+export type OutboxQuarantineReason =
+  | 'invalid_json'
+  | 'invalid_change'
+  | 'payload_too_large';
 
 /** Record identifying an outbox row to quarantine and why. */
 export interface OutboxQuarantine {
@@ -158,7 +161,11 @@ export function decideOutboxBatch<ROW extends OutboxRow, CHANGE>(
   const setAsideRow = (keys: readonly string[]) => {
     if (setAside === 'holds-keys') hold(keys);
   };
-  const quarantine = (id: string, reason: OutboxQuarantineReason, keys: readonly string[]) => {
+  const quarantine = (
+    id: string,
+    reason: OutboxQuarantineReason,
+    keys: readonly string[],
+  ) => {
     decision.quarantine.push({ id, reason });
     setAsideRow(keys);
   };
@@ -270,7 +277,8 @@ export function coveredOutboxIds(
     .filter(
       (row) =>
         row.status === 'confirmed' &&
-        (row.confirmedVersion === null || (cursor !== null && row.confirmedVersion <= cursor)),
+        (row.confirmedVersion === null ||
+          (cursor !== null && row.confirmedVersion <= cursor)),
     )
     .map((row) => row.id);
 }

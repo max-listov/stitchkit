@@ -86,7 +86,8 @@ test('patched fetch retries keep explicit signal, body and unix materialization'
   const patched = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       const observed: { input: unknown; init: unknown; body?: string } = { input, init };
-      if (typeof input === 'string') observed.body = await new Request(input, init).text();
+      if (typeof input === 'string')
+        observed.body = await new Request(input, init).text();
       seen.push(observed);
       return Response.json({ ok: true });
     },
@@ -106,9 +107,9 @@ test('patched fetch retries keep explicit signal, body and unix materialization'
   expect(seen[1]?.input).toBe(request.url);
   expect(seen[1]?.init).toMatchObject({ signal: request.signal });
   const retryInit = seen[1]?.init;
-  expect(typeof retryInit === 'object' && retryInit !== null && 'duplex' in retryInit).toBe(
-    false,
-  );
+  expect(
+    typeof retryInit === 'object' && retryInit !== null && 'duplex' in retryInit,
+  ).toBe(false);
   expect(
     typeof retryInit === 'object' &&
       retryInit !== null &&
@@ -116,7 +117,10 @@ test('patched fetch retries keep explicit signal, body and unix materialization'
   ).toBe(true);
   expect(seen[1]?.body).toBe('retry-original-body');
   const socketRequest = new Request(request.url, { method: 'GET' });
-  await createRetryAwareFetch(resolveClientFetch(), '/tmp/control-unused.sock')(socketRequest);
+  await createRetryAwareFetch(
+    resolveClientFetch(),
+    '/tmp/control-unused.sock',
+  )(socketRequest);
   expect(seen[2]?.input).toBe(socketRequest.url);
   expect(seen[2]?.init).toMatchObject({ unix: '/tmp/control-unused.sock' });
 });
@@ -197,7 +201,10 @@ test.each(['configured', 'bare'])(
         void pending.catch(() => undefined);
         await originStarted;
         controller.abort(new Error('synthetic caller reason'));
-        await expect(pending).rejects.toMatchObject({ code: 'REQUEST_ABORTED', status: 0 });
+        await expect(pending).rejects.toMatchObject({
+          code: 'REQUEST_ABORTED',
+          status: 0,
+        });
         expect(calls).toBe(before + 2);
       }
       const controller = new AbortController();

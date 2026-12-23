@@ -41,7 +41,11 @@ export function placeholderDeferredSearch(name: string): SearchDefinition {
   return defineRuntimeTool({
     name,
     description,
-    identity: { serviceName: 'agent-runtime', action: 'deferred-tool-search', method: 'POST' },
+    identity: {
+      serviceName: 'agent-runtime',
+      action: 'deferred-tool-search',
+      method: 'POST',
+    },
     input: DeferredAgentToolSearchInputSchema,
     output: DeferredAgentToolReceiptSchema,
     expose: ['AGENT'],
@@ -66,7 +70,11 @@ export function createDeferredSearchTool<CONTEXT>(
   return defineRuntimeTool({
     name: config.search.name,
     description,
-    identity: { serviceName: 'agent-runtime', action: 'deferred-tool-search', method: 'POST' },
+    identity: {
+      serviceName: 'agent-runtime',
+      action: 'deferred-tool-search',
+      method: 'POST',
+    },
     input: DeferredAgentToolSearchInputSchema,
     output: DeferredAgentToolReceiptSchema,
     expose: ['AGENT'],
@@ -76,7 +84,8 @@ export function createDeferredSearchTool<CONTEXT>(
       // model called while it was inactive. The field is part of the input
       // schema, so a model can set it on a query in words too; there it says
       // nothing about the query, and the query is ranked like any other.
-      const inactiveCall = input.reason === 'inactive_call' && surface.byName.has(input.query);
+      const inactiveCall =
+        input.reason === 'inactive_call' && surface.byName.has(input.query);
       const proposed = queryOversized
         ? []
         : inactiveCall

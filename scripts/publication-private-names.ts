@@ -58,7 +58,11 @@ export function privateNameShapes(
 }
 
 export type PrivateNames =
-  | { readonly kind: 'listed'; readonly names: readonly string[]; readonly source: string }
+  | {
+      readonly kind: 'listed';
+      readonly names: readonly string[];
+      readonly source: string;
+    }
   | { readonly kind: 'unconfigured' };
 
 async function gitConfig(root: string): Promise<string | undefined> {
@@ -91,9 +95,12 @@ export async function readPrivateNames(root: string): Promise<PrivateNames> {
   });
   const parsed = NamesSchema.safeParse(JSON.parse(text));
   if (!parsed.success)
-    throw new Error(`${PRIVATE_NAMES_CONFIG} names ${source}, which is not a list of names`, {
-      cause: parsed.error,
-    });
+    throw new Error(
+      `${PRIVATE_NAMES_CONFIG} names ${source}, which is not a list of names`,
+      {
+        cause: parsed.error,
+      },
+    );
   return { kind: 'listed', names: parsed.data, source };
 }
 

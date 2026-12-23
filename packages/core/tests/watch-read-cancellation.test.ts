@@ -70,7 +70,8 @@ function reads(options: { cooperative?: boolean } = {}) {
     calls,
     call(index: number): Call {
       const call = calls[index];
-      if (!call) throw new Error(`read ${index} was never started (${calls.length} started)`);
+      if (!call)
+        throw new Error(`read ${index} was never started (${calls.length} started)`);
       return call;
     },
     mostAtOnce: () => mostAtOnce,
@@ -404,7 +405,9 @@ describe('the pause after a failure belongs to the key', () => {
       ({ signal }) =>
         new Promise((_, reject) => {
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(30)]);
-          deadline.addEventListener('abort', () => reject(deadline.reason), { once: true });
+          deadline.addEventListener('abort', () => reject(deadline.reason), {
+            once: true,
+          });
         }),
       topics(),
       { logger: quiet, backoff: { minDelayMs: 60_000, maxDelayMs: 60_000, jitter: 0 } },

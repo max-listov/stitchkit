@@ -55,7 +55,10 @@ export interface FetchPublishedNativeOptions {
 export interface FetchPublishedNativeResult {
   readonly fromVersion: string;
   readonly sourceDigest: string;
-  readonly assets: Record<NativeArchitecture, { path: string; size: number; sha256: string }>;
+  readonly assets: Record<
+    NativeArchitecture,
+    { path: string; size: number; sha256: string }
+  >;
 }
 
 function runGitBytes(repoRoot: string, args: readonly string[]): Uint8Array {
@@ -112,7 +115,9 @@ export function gitTagNativeSourceDigest(
   packageRoot: string,
   tag: string,
 ): string {
-  const packageRel = relative(resolve(repoRoot), resolve(packageRoot)).split('\\').join('/');
+  const packageRel = relative(resolve(repoRoot), resolve(packageRoot))
+    .split('\\')
+    .join('/');
   const prefix = packageRel === '' || packageRel === '.' ? '' : `${packageRel}/`;
   const gitPaths = [
     ...NATIVE_SOURCE_DIRS.map((dir) => `${prefix}${dir}`),
@@ -138,7 +143,10 @@ export function gitTagNativeSourceDigest(
       throw new Error(`Unexpected git tree entry for ${repoPath} at ${tag}: ${header}`);
     }
     const relPath = prefix ? repoPath.slice(prefix.length) : repoPath;
-    entries.push({ path: relPath, bytes: runGitBytes(repoRoot, ['cat-file', 'blob', oid]) });
+    entries.push({
+      path: relPath,
+      bytes: runGitBytes(repoRoot, ['cat-file', 'blob', oid]),
+    });
   }
   return hashNativeInputEntries(entries);
 }
@@ -151,7 +159,9 @@ function verifySubresourceIntegrity(
   const parts = integrity.trim().split(/\s+/);
   const sha512 = parts.find((part) => part.startsWith('sha512-'));
   if (!sha512) {
-    throw new Error(`Unsupported npm tarball integrity format for ${label}: ${integrity}`);
+    throw new Error(
+      `Unsupported npm tarball integrity format for ${label}: ${integrity}`,
+    );
   }
   const expected = sha512.slice('sha512-'.length);
   const actual = createHash('sha512').update(bytes).digest('base64');
@@ -187,7 +197,9 @@ async function downloadPublishedTarball(
     signal: AbortSignal.timeout(TARBALL_TIMEOUT_MS),
   });
   if (!tarballResponse.ok) {
-    throw new Error(`Failed to download ${meta.dist.tarball}: HTTP ${tarballResponse.status}`);
+    throw new Error(
+      `Failed to download ${meta.dist.tarball}: HTTP ${tarballResponse.status}`,
+    );
   }
   const bytes = new Uint8Array(await tarballResponse.arrayBuffer());
   verifySubresourceIntegrity(bytes, meta.dist.integrity, `stitchkit@${version}`);
@@ -214,10 +226,13 @@ function extractTarEntries(
   destination: string,
   entries: readonly string[],
 ) {
-  const child = Bun.spawnSync(['tar', '-xzf', tarballPath, '-C', destination, ...entries], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  const child = Bun.spawnSync(
+    ['tar', '-xzf', tarballPath, '-C', destination, ...entries],
+    {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  );
   if (child.exitCode !== 0) {
     const detail = child.stderr.toString().trim() || child.stdout.toString().trim();
     throw new Error(`Failed to extract native assets from ${tarballPath}: ${detail}`);
@@ -261,7 +276,8 @@ export async function fetchPublishedNativeAssets(
         throw new Error(`Local tarball not found: ${tarballPath}`);
       }
     } else {
-      const registry = options.registry ?? Bun.env.STITCHKIT_NPM_REGISTRY ?? DEFAULT_REGISTRY;
+      const registry =
+        options.registry ?? Bun.env.STITCHKIT_NPM_REGISTRY ?? DEFAULT_REGISTRY;
       const tarballBytes = await downloadPublishedTarball(
         version,
         registry,
@@ -280,7 +296,9 @@ export async function fetchPublishedNativeAssets(
       JSON.parse(readFileSync(publishedManifestPath, 'utf8')),
     );
 
-    const missingPublished = NATIVE_ARCHITECTURES.filter((arch) => !published.assets[arch]);
+    const missingPublished = NATIVE_ARCHITECTURES.filter(
+      (arch) => !published.assets[arch],
+    );
     if (missingPublished.length > 0) {
       throw new Error(
         `Published stitchkit@${version} native-assets.json is missing Darwin addon entries: ${missingPublished.join(', ')}`,

@@ -24,7 +24,10 @@ import type {
 } from './surface-manifest';
 
 export function digestValue(value: unknown): string {
-  return createHash('sha256').update(serializeCanonicalJson(value)).digest('hex').slice(0, 16);
+  return createHash('sha256')
+    .update(serializeCanonicalJson(value))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 function canonicalSchemaValue(value: unknown, parentKey?: string): unknown {
@@ -121,7 +124,9 @@ export function operationFrom(
 }
 
 /** The declared refusals in code order, as the snapshot and the fingerprint both read them. */
-function refusalsOf(refuses: readonly DescribedRefusal[]): SurfaceManifestOperationRefusal[] {
+function refusalsOf(
+  refuses: readonly DescribedRefusal[],
+): SurfaceManifestOperationRefusal[] {
   return refuses
     .map((refusal) => ({
       code: refusal.code,
@@ -227,7 +232,9 @@ export function sortTools(tools: SurfaceManifestTool[]): SurfaceManifestTool[] {
 }
 
 /** The operation a runtime tool definition stands for, in the shape contract methods have. */
-export function runtimeOperationSource(source: SurfaceRuntimeToolDefinition): OperationSource {
+export function runtimeOperationSource(
+  source: SurfaceRuntimeToolDefinition,
+): OperationSource {
   return {
     definitionToken: source,
     method: source.identity.method,

@@ -147,9 +147,10 @@ function capturingDriver(
     },
     { preconnect: (): void => undefined },
   );
-  const driver = anthropicProvider({ apiKey: 'sk-ant-test', fetch }, { defaultPolicy }).create(
-    'claude-opus-5-5',
-  );
+  const driver = anthropicProvider(
+    { apiKey: 'sk-ant-test', fetch },
+    { defaultPolicy },
+  ).create('claude-opus-5-5');
   return { driver, captured };
 }
 
@@ -189,7 +190,10 @@ describe('anthropicProvider on Claude 5 thinking', () => {
 
     // between_tools and disabled take no other field; unknown display values are refused.
     expect(() =>
-      AnthropicThinkingPolicySchema.parse({ type: 'between_tools', display: 'summarized' }),
+      AnthropicThinkingPolicySchema.parse({
+        type: 'between_tools',
+        display: 'summarized',
+      }),
     ).toThrow();
     expect(() =>
       AnthropicThinkingPolicySchema.parse({ type: 'disabled', display: 'summarized' }),
@@ -225,17 +229,23 @@ describe('anthropicProvider on Claude 5 thinking', () => {
     await drain(
       driver,
       request({
-        providerOptions: { anthropic: { thinking: { type: 'adaptive', display: 'updates' } } },
+        providerOptions: {
+          anthropic: { thinking: { type: 'adaptive', display: 'updates' } },
+        },
       }),
     );
     await drain(
       driver,
-      request({ providerOptions: { anthropic: { thinking: { type: 'between_tools' } } } }),
+      request({
+        providerOptions: { anthropic: { thinking: { type: 'between_tools' } } },
+      }),
     );
     await drain(
       driver,
       request({
-        providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 2048 } } },
+        providerOptions: {
+          anthropic: { thinking: { type: 'enabled', budgetTokens: 2048 } },
+        },
       }),
     );
 
@@ -264,7 +274,10 @@ describe('anthropicProvider on Claude 5 thinking', () => {
       adaptive.driver,
       request({ tools, toolChoice: { type: 'tool', toolName: 'ping' } }),
     );
-    expect(adaptive.captured[0]?.body.tool_choice).toEqual({ type: 'tool', name: 'ping' });
+    expect(adaptive.captured[0]?.body.tool_choice).toEqual({
+      type: 'tool',
+      name: 'ping',
+    });
 
     const enabled = capturingDriver(() => textSse('ok'), {
       maxOutputTokens: 16_000,
@@ -363,8 +376,16 @@ describe('openAiProvider on GPT-6 reasoning', () => {
       });
     }
     // Negative controls: pre-reasoning families and -chat variants stay without it.
-    for (const modelId of ['gpt-4o', 'gpt-4.1', 'openai/gpt-4o-mini', 'gpt-6.2-sol-chat']) {
-      expect({ modelId, include: include(modelId) }).toEqual({ modelId, include: undefined });
+    for (const modelId of [
+      'gpt-4o',
+      'gpt-4.1',
+      'openai/gpt-4o-mini',
+      'gpt-6.2-sol-chat',
+    ]) {
+      expect({ modelId, include: include(modelId) }).toEqual({
+        modelId,
+        include: undefined,
+      });
     }
   });
 });

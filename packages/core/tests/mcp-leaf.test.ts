@@ -45,7 +45,10 @@ test('MCP leaf keeps canonical parsing and full SDK tool compatibility', async (
     const result = await client.callTool({ name: 'double', arguments: { value: 4 } });
     expect(result.structuredContent).toEqual({ doubled: 8 });
     expect(result.content).toEqual([{ type: 'text', text: 'answer:8' }]);
-    const invalid = await client.callTool({ name: 'double', arguments: { value: 'wrong' } });
+    const invalid = await client.callTool({
+      name: 'double',
+      arguments: { value: 'wrong' },
+    });
     expect(invalid.isError).toBe(true);
   } finally {
     await client.close();

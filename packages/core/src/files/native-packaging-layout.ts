@@ -52,7 +52,10 @@ export type NativeAssetManifest = z.infer<typeof NativeAssetManifestSchema>;
 
 /** Size and lowercase hex SHA256 of addon bytes: the one digest the manifest and the reader use. */
 export function nativeAssetDigest(bytes: Uint8Array): { size: number; sha256: string } {
-  return { size: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') };
+  return {
+    size: bytes.byteLength,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  };
 }
 
 /**

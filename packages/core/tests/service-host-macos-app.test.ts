@@ -72,7 +72,8 @@ function setup(mac = fakeMac()) {
   return { mac, root, source, build, install, bundlePath };
 }
 
-const plistOf = (app: string) => readFileSync(join(app, 'Contents', 'Info.plist'), 'utf8');
+const plistOf = (app: string) =>
+  readFileSync(join(app, 'Contents', 'Info.plist'), 'utf8');
 
 describe('Info.plist', () => {
   test('takes lists and dictionaries, not only single values', () => {
@@ -181,7 +182,9 @@ describe('buildMacosApp', () => {
     expect(compile.join(' ')).toContain('-module-name HomeSnapshots -Onone -D CHECKS');
     expect(mac.calls.some((call) => call.includes('--sign'))).toBe(false);
     writeFileSync(source, 'SYNTAX ERROR');
-    await expect(buildSwiftProgram(program)).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+    await expect(buildSwiftProgram(program)).rejects.toMatchObject({
+      code: 'COMMAND_FAILED',
+    });
     expect(readFileSync(outputPath, 'utf8')).toContain('print("one")');
     expect(readdirSync(join(root, 'tools'))).toEqual(['HomeSnapshots']);
     for (const wrong of [
@@ -190,7 +193,9 @@ describe('buildMacosApp', () => {
       { ...program, sources: [], generated: {} },
       { ...program, minimumSystemVersion: 'Sonoma' },
     ])
-      await expect(buildSwiftProgram(wrong)).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+      await expect(buildSwiftProgram(wrong)).rejects.toMatchObject({
+        code: 'INVALID_CONFIG',
+      });
   });
 
   test('two architectures give one universal program, debug compiles without optimising', async () => {
@@ -226,11 +231,13 @@ describe('buildMacosApp', () => {
       resources: { 'cli.txt': cli },
       presence: 'background',
     });
-    expect(built.executablePath.endsWith('Home Service.app/Contents/MacOS/home-service')).toBe(
+    expect(
+      built.executablePath.endsWith('Home Service.app/Contents/MacOS/home-service'),
+    ).toBe(true);
+    expect(readFileSync(built.executablePath, 'utf8')).toBe('service');
+    expect(existsSync(join(built.appPath, 'Contents', 'Resources', 'cli.txt'))).toBe(
       true,
     );
-    expect(readFileSync(built.executablePath, 'utf8')).toBe('service');
-    expect(existsSync(join(built.appPath, 'Contents', 'Resources', 'cli.txt'))).toBe(true);
     expect(plistOf(built.appPath)).toMatch(/<key>LSBackgroundOnly<\/key>\s*<true\/>/);
     const signed = mac.calls
       .filter((call) => call.includes('--sign'))
@@ -296,10 +303,12 @@ describe('buildMacosApp', () => {
     await expect(build({ helpers: { HOME: { path: source } } })).rejects.toMatchObject(
       refused,
     );
-    await expect(build({ outputDirectory: '/Applications' })).rejects.toMatchObject(refused);
-    await expect(build({ program: { kind: 'swift', sources: [] } })).rejects.toMatchObject(
+    await expect(build({ outputDirectory: '/Applications' })).rejects.toMatchObject(
       refused,
     );
+    await expect(
+      build({ program: { kind: 'swift', sources: [] } }),
+    ).rejects.toMatchObject(refused);
     for (const name of ['../API+Home.swift', '+Home.swift', 'API+Home.txt']) {
       const program = { kind: 'swift' as const, sources: [], generated: { [name]: '' } };
       await expect(build({ program })).rejects.toMatchObject(refused);
@@ -354,7 +363,7 @@ describe('installMacosApp', () => {
     cpSync(appPath, bundlePath, { recursive: true });
     const mine = await build();
     const place = { bundlePath, bundleIdentifier: BUNDLE, runner: mac.runner };
-    const foreign = { code: 'FOREIGN_OWNER' };
+    const foreign = { code: 'FOREIGN_OWNER', owner: 'com.example.other' };
     await expect(install(mine.appPath)).rejects.toMatchObject(foreign);
     await expect(inspectMacosApp(place)).rejects.toMatchObject(foreign);
     await expect(uninstallMacosApp(place)).rejects.toMatchObject(foreign);
@@ -400,7 +409,10 @@ describe('installMacosApp', () => {
   test('status and removal', async () => {
     const { build, install, bundlePath, mac } = setup();
     const place = { bundlePath, bundleIdentifier: BUNDLE, runner: mac.runner };
-    expect(await inspectMacosApp(place)).toMatchObject({ installed: false, version: null });
+    expect(await inspectMacosApp(place)).toMatchObject({
+      installed: false,
+      version: null,
+    });
     await install((await build()).appPath);
     expect(await inspectMacosApp(place)).toMatchObject({
       installed: true,
@@ -420,7 +432,9 @@ describe('verifyPeerApp', () => {
   test('asks about the running process and accepts the app', async () => {
     const mac = fakeMac();
     mac.processes.set(700, { command: '/x', signature: signed });
-    expect(await verifyPeerApp({ pid: 700 }, { ...app, runner: mac.runner })).toMatchObject({
+    expect(
+      await verifyPeerApp({ pid: 700 }, { ...app, runner: mac.runner }),
+    ).toMatchObject({
       pid: 700,
       identifier: BUNDLE,
       teamIdentifier: TEAM,
@@ -515,13 +529,20 @@ describe('createMacosService', () => {
     const { created, launchd, app, program, plistPath, asked } = service();
     expect(await created.status()).toMatchObject({ installed: false, running: false });
     const installed = await created.install();
-    expect(installed).toMatchObject({ action: 'installed', installed: true, running: true });
+    expect(installed).toMatchObject({
+      action: 'installed',
+      installed: true,
+      running: true,
+    });
     expect(launchd.state.job?.program).toBe(program);
     expect(statSync(plistPath).mode & 0o777).toBe(0o600);
     expect(readFileSync(plistPath, 'utf8')).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
 
     app.state = 'current';
-    expect(await created.install()).toMatchObject({ action: 'unchanged', pid: installed.pid });
+    expect(await created.install()).toMatchObject({
+      action: 'unchanged',
+      pid: installed.pid,
+    });
     expect(launchd.state.bootstraps).toBe(1);
     expect((await created.install({ force: true })).action).toBe('updated');
     const { pid } = await created.status();
@@ -606,7 +627,11 @@ describe('createMacosService', () => {
         },
         ...(installation !== undefined && { installation }),
       }).created;
-    const foreign = { code: 'FOREIGN_OWNER', message: expect.stringContaining('/work/one') };
+    const foreign = {
+      code: 'FOREIGN_OWNER',
+      message: expect.stringContaining('/work/one'),
+      owner: '/work/one',
+    };
     for (const other of [beside('/work/two'), beside()]) {
       for (const call of [
         other.install,
@@ -674,7 +699,8 @@ describe('createMacosService', () => {
       runner: {
         async runCommand(executable) {
           commands.push(executable);
-          const stdout = 'person:********:501:20::0:0:A Person:/Users/example-user:/bin/zsh\n';
+          const stdout =
+            'person:********:501:20::0:0:A Person:/Users/example-user:/bin/zsh\n';
           return { stdout, stderr: '', exitCode: 0 };
         },
       },
@@ -733,13 +759,126 @@ describe('createMacosService', () => {
       homeDirectory: mine.home,
       adapter: mine.launchd.adapter,
     });
-    const foreign = { code: 'FOREIGN_OWNER', message: expect.stringContaining(mine.program) };
+    const foreign = {
+      code: 'FOREIGN_OWNER',
+      message: expect.stringContaining(mine.program),
+      owner: mine.program,
+    };
     await expect(other.created.install()).rejects.toMatchObject(foreign);
     await expect(other.created.stop()).rejects.toMatchObject(foreign);
     expect(mine.launchd.state.job).toBeDefined();
     mine.launchd.state.job = undefined;
     await expect(other.created.uninstall()).rejects.toMatchObject(foreign);
     expect(existsSync(mine.plistPath)).toBe(true);
+  });
+
+  describe('of a program that is a file of its own', () => {
+    function alone(
+      options: Partial<MacosServiceOptions> = {},
+      install?: () => Promise<{ state: string }>,
+    ) {
+      const program = join(scratch(), 'browser');
+      writeFileSync(program, 'one', { mode: 0o700 });
+      const place = { path: program, args: ['serve'], ...(install && { install }) };
+      return { ...service({ bundle: undefined, program: place, ...options }), program };
+    }
+
+    test('is installed, updated, restarted and removed, and the file stays', async () => {
+      const placed = { state: 'installed' };
+      const { created, launchd, plistPath, program } = alone({}, async () => placed);
+      expect((await created.install()).action).toBe('installed');
+      expect(launchd.state.job?.program).toBe(program);
+      const plist = readFileSync(plistPath, 'utf8').replace(/\s+/g, '');
+      expect(plist).toContain(`<string>${program}</string><string>serve</string>`);
+      expect(plist).not.toContain('AssociatedBundleIdentifiers');
+
+      placed.state = 'current';
+      expect((await created.install()).action).toBe('unchanged');
+      placed.state = 'updated';
+      expect((await created.install()).action).toBe('updated');
+      const { pid } = await created.status();
+      expect((await created.restart()).pid).not.toBe(pid);
+
+      await expect(created.uninstall({ app: 'remove' })).rejects.toMatchObject({
+        code: 'INVALID_CONFIG',
+      });
+      expect((await created.status()).running).toBe(true);
+      expect(await created.uninstall()).toBe(true);
+      expect(existsSync(plistPath)).toBe(false);
+      expect(existsSync(program)).toBe(true);
+    });
+
+    test('is restarted when `ready` finds the old build after an update from elsewhere', async () => {
+      const { created, answers, launchd } = alone();
+      await created.install();
+      expect((await created.install()).action).toBe('unchanged');
+      answers.push('outdated', 'current');
+      expect((await created.install()).action).toBe('updated');
+      expect(launchd.state.bootstraps).toBe(2);
+    });
+
+    test('names an app that is not on this Mac, and an app of its own when it has one', async () => {
+      const { created, plistPath } = alone({ associatedApp: 'com.example.menu' });
+      await created.install();
+      const named = (id: string) =>
+        new RegExp(`AssociatedBundleIdentifiers</key>\\s*<array>\\s*<string>${id}<`);
+      expect(readFileSync(plistPath, 'utf8')).toMatch(named('com.example.menu'));
+      const inApp = service();
+      await inApp.created.install();
+      expect(readFileSync(inApp.plistPath, 'utf8')).toMatch(named(BUNDLE));
+      const other = service({ associatedApp: 'com.example.menu' });
+      await other.created.install();
+      expect(readFileSync(other.plistPath, 'utf8')).toMatch(named('com.example.menu'));
+    });
+
+    test('does not replace the service of another program with the same label', async () => {
+      const mine = alone();
+      await mine.created.install();
+      const other = alone({ homeDirectory: mine.home, adapter: mine.launchd.adapter });
+      const foreign = {
+        code: 'FOREIGN_OWNER',
+        message: expect.stringContaining(mine.program),
+        owner: mine.program,
+      };
+      for (const call of [
+        other.created.install,
+        other.created.stop,
+        other.created.uninstall,
+      ])
+        await expect(call()).rejects.toMatchObject(foreign);
+      expect(mine.launchd.state.bootstraps).toBe(1);
+      expect(mine.launchd.state.job?.program).toBe(mine.program);
+    });
+
+    test('is refused before launchd hears of it when there is nothing to run', async () => {
+      const { created, launchd, program } = alone();
+      rmSync(program);
+      const missing = {
+        code: 'NOT_INSTALLED',
+        message: expect.stringContaining(program),
+      };
+      await expect(created.install()).rejects.toMatchObject(missing);
+      writeFileSync(program, 'one', { mode: 0o600 });
+      await expect(created.install()).rejects.toMatchObject(missing);
+      expect(launchd.state.bootstraps).toBe(0);
+    });
+
+    test('is told apart from a program in an app when it is described', () => {
+      const bundle = {
+        path: '/a/Home.app',
+        identifier: BUNDLE,
+        install: async () => ({ state: '' }),
+      };
+      for (const wrong of [
+        { bundle, program: { path: '/bin/home' } },
+        { bundle: undefined, program: { executable: 'home' } },
+        { bundle, program: { executable: '../home' } },
+        { bundle: undefined, program: { path: 'bin/home' } },
+      ])
+        expect(() => service(wrong)).toThrow(
+          expect.objectContaining({ code: 'INVALID_CONFIG' }),
+        );
+    });
   });
 
   test('removing takes the app away only when it is asked to', async () => {

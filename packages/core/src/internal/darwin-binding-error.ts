@@ -41,7 +41,9 @@ export function darwinNativeCode(cause: unknown): string | undefined {
 export function darwinLoadStage(cause: unknown): 'packaging' | 'resolve' | 'load' {
   const code = darwinNativeCode(cause);
   if (code === NATIVE_NOT_PACKAGED) return 'packaging';
-  return code === 'MODULE_NOT_FOUND' || code === 'ERR_MODULE_NOT_FOUND' || code === 'ENOENT'
+  return code === 'MODULE_NOT_FOUND' ||
+    code === 'ERR_MODULE_NOT_FOUND' ||
+    code === 'ENOENT'
     ? 'resolve'
     : 'load';
 }

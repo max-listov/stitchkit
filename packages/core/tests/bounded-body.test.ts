@@ -131,7 +131,9 @@ describe('readBoundedBody', () => {
       yield bytes(3);
     }
     expect((await readBoundedBody(source(), options(6))).byteLength).toBe(6);
-    await expect(readBoundedBody(null, options(0))).rejects.toThrow(/positive safe integer/);
+    await expect(readBoundedBody(null, options(0))).rejects.toThrow(
+      /positive safe integer/,
+    );
   });
 
   test('a source that yields text instead of bytes is refused, never read past the limit', async () => {
@@ -139,11 +141,14 @@ describe('readBoundedBody', () => {
     async function* text(): AsyncGenerator<never> {
       for (;;) {
         yielded++;
-        yield 'x'.repeat(1000) as never;
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        yield 'x'.repeat(1000);
         if (yielded > 5) return;
       }
     }
-    await expect(readBoundedBody(text(), options(10))).rejects.toThrow(/must yield bytes/);
+    await expect(readBoundedBody(text(), options(10))).rejects.toThrow(
+      /must yield bytes/,
+    );
     expect(yielded).toBe(1);
   });
 });
@@ -191,7 +196,9 @@ describe('readBoundedText', () => {
       { highWaterMark: 0 },
     );
     const clRes = new Response(clStream, { headers: { 'content-length': '100' } });
-    expect(await readBoundedText(clRes, { maxBytes: 8, checkContentLength: true })).toEqual({
+    expect(
+      await readBoundedText(clRes, { maxBytes: 8, checkContentLength: true }),
+    ).toEqual({
       kind: 'over-limit',
     });
     expect(clPulled).toBe(0);
@@ -202,26 +209,33 @@ describe('readBoundedText', () => {
     const saved = Object.getOwnPropertyDescriptor(globalThis, 'TextDecoder');
     Reflect.deleteProperty(globalThis, 'TextDecoder');
     try {
-      const okReq = {
+      const okReq: Request = {
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         body: undefined,
         headers: new Headers(),
         text: async () => 'Žéñïçø',
-      } as unknown as Request;
+      };
       // 'Žéñïçø' is 12 UTF-8 bytes
       expect(await readBoundedText(okReq, { maxBytes: 12 })).toEqual({
         kind: 'complete',
         text: 'Žéñïçø',
       });
-      expect(await readBoundedText(okReq, { maxBytes: 11 })).toEqual({ kind: 'over-limit' });
+      expect(await readBoundedText(okReq, { maxBytes: 11 })).toEqual({
+        kind: 'over-limit',
+      });
 
       const controller = new AbortController();
       const marker = new Error('aborted-text-fallback');
-      const hangingReq = {
+      const hangingReq: Request = {
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         body: undefined,
         headers: new Headers(),
         text: () => new Promise<string>(() => undefined),
-      } as unknown as Request;
-      const pending = readBoundedText(hangingReq, { maxBytes: 64, signal: controller.signal });
+      };
+      const pending = readBoundedText(hangingReq, {
+        maxBytes: 64,
+        signal: controller.signal,
+      });
       controller.abort(marker);
       await expect(pending).rejects.toBe(marker);
     } finally {

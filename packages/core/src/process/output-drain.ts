@@ -5,8 +5,11 @@ import { NativeCommandError, type ParsedNativeCommandOptions } from './contract'
  * The reader of a command's two output channels: one combined `maxOutputBytes` budget, the
  * captured bytes per channel and the `onOutput` sink, all under the command's lifetime signal.
  */
-export function createOutputDrain(options: ParsedNativeCommandOptions, signal: AbortSignal) {
-  const captured = { stdout: [] as Uint8Array[], stderr: [] as Uint8Array[] };
+export function createOutputDrain(
+  options: ParsedNativeCommandOptions,
+  signal: AbortSignal,
+) {
+  const captured: Record<'stdout' | 'stderr', Uint8Array[]> = { stdout: [], stderr: [] };
   let total = 0;
   const drain = async (
     stream: AsyncIterable<Uint8Array>,

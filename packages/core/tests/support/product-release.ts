@@ -184,7 +184,9 @@ export class ReleaseShelf {
     writeFileSync(join(folder, 'SHA256SUMS'), sums);
     writeFileSync(
       join(folder, 'SHA256SUMS.sig'),
-      Buffer.concat(input.keys.map((key) => sign(null, Buffer.from(sums), key.privateKey))),
+      Buffer.concat(
+        input.keys.map((key) => sign(null, Buffer.from(sums), key.privateKey)),
+      ),
     );
     this.#latest.set(tool, version);
     return folder;
@@ -205,7 +207,9 @@ export class ReleaseShelf {
     const [, tool, rest] =
       /^https:\/\/github\.com\/example\/([^/]+)\/releases\/(.+)$/.exec(url) ?? [];
     const latest = this.#latest.get(tool ?? '');
-    const path = rest?.replace(/^latest\/download/, `v${latest}`).replace(/^download\//, '');
+    const path = rest
+      ?.replace(/^latest\/download/, `v${latest}`)
+      .replace(/^download\//, '');
     try {
       return new Response(readFileSync(join(this.root, tool ?? '-', path ?? '-')));
     } catch {
@@ -260,7 +264,11 @@ export async function planOne(
 /** Apply a list of one; the outcome of the step that decided it stands for the whole. */
 export async function applyOne(
   installer: ProductInstaller,
-  { product, version, ...rest }: OneProduct & Pick<ProductApplyOptions, 'digest' | 'onEvent'>,
+  {
+    product,
+    version,
+    ...rest
+  }: OneProduct & Pick<ProductApplyOptions, 'digest' | 'onEvent'>,
 ) {
   const versions = version === undefined ? undefined : { [product]: version };
   const answer = await installer.apply({

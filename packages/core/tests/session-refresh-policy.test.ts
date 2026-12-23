@@ -55,18 +55,18 @@ describe('session refresh policy', () => {
   test('defaultClassifyRefreshFailure classifies 401 and 403 as rejected and every other failure as unavailable', () => {
     expect(defaultClassifyRefreshFailure({ status: 401 })).toBe('rejected');
     expect(defaultClassifyRefreshFailure({ status: 403 })).toBe('rejected');
-    expect(defaultClassifyRefreshFailure(new ApiError('UNAUTHORIZED', { status: 401 }))).toBe(
-      'rejected',
-    );
-    expect(defaultClassifyRefreshFailure(new ApiError('FORBIDDEN', { status: 403 }))).toBe(
-      'rejected',
-    );
-    expect(defaultClassifyRefreshFailure(new AppError('UNAUTHORIZED', { status: 401 }))).toBe(
-      'rejected',
-    );
-    expect(defaultClassifyRefreshFailure(new AppError('FORBIDDEN', { status: 403 }))).toBe(
-      'rejected',
-    );
+    expect(
+      defaultClassifyRefreshFailure(new ApiError('UNAUTHORIZED', { status: 401 })),
+    ).toBe('rejected');
+    expect(
+      defaultClassifyRefreshFailure(new ApiError('FORBIDDEN', { status: 403 })),
+    ).toBe('rejected');
+    expect(
+      defaultClassifyRefreshFailure(new AppError('UNAUTHORIZED', { status: 401 })),
+    ).toBe('rejected');
+    expect(
+      defaultClassifyRefreshFailure(new AppError('FORBIDDEN', { status: 403 })),
+    ).toBe('rejected');
 
     for (const status of [0, 400, 404, 408, 429, 500, 502, 503]) {
       expect(defaultClassifyRefreshFailure({ status })).toBe('unavailable');
@@ -76,9 +76,13 @@ describe('session refresh policy', () => {
     }
 
     expect(defaultClassifyRefreshFailure(new Error('no status'))).toBe('unavailable');
-    expect(defaultClassifyRefreshFailure(new TypeError('network down'))).toBe('unavailable');
+    expect(defaultClassifyRefreshFailure(new TypeError('network down'))).toBe(
+      'unavailable',
+    );
     expect(
-      defaultClassifyRefreshFailure(new DOMException('Refresh timed out', 'TimeoutError')),
+      defaultClassifyRefreshFailure(
+        new DOMException('Refresh timed out', 'TimeoutError'),
+      ),
     ).toBe('unavailable');
     expect(defaultClassifyRefreshFailure(null)).toBe('unavailable');
     expect(defaultClassifyRefreshFailure(undefined)).toBe('unavailable');
@@ -89,9 +93,9 @@ describe('session refresh policy', () => {
     // Representative default budget — actual replay windows are a server property
     // and callers with tighter server windows override refreshTimeoutMs, retry and storageRetryMs.
     const representativeReplayWindowMs = 120_000;
-    expect(DEFAULT_REFRESH_TIMEOUT_MS + DEFAULT_REFRESH_RETRY_POLICY.minDelayMs).toBeLessThan(
-      representativeReplayWindowMs,
-    );
+    expect(
+      DEFAULT_REFRESH_TIMEOUT_MS + DEFAULT_REFRESH_RETRY_POLICY.minDelayMs,
+    ).toBeLessThan(representativeReplayWindowMs);
     expect(DEFAULT_STORAGE_RETRY_MS).toBeLessThan(representativeReplayWindowMs);
   });
 

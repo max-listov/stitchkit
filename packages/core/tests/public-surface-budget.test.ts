@@ -59,7 +59,9 @@ export function budgetViolations(surface: Surface, budget: Budget): string[] {
     const unknown = overlap.entrypoints.filter((entry) => !Object.hasOwn(surface, entry));
     if (unknown.length > 0) {
       const pair = [...overlap.entrypoints].sort().join(' ∩ ');
-      violations.push(`${pair}: overlap references unknown entrypoint ${unknown.join(', ')}`);
+      violations.push(
+        `${pair}: overlap references unknown entrypoint ${unknown.join(', ')}`,
+      );
     }
   }
   const declared = new Map(
@@ -77,7 +79,9 @@ export function budgetViolations(surface: Surface, budget: Budget): string[] {
       const allowed = declared.get(key) ?? new Set<string>();
       const undeclared = shared.filter((name) => !allowed.has(name));
       if (undeclared.length > 0) {
-        violations.push(`${key}: shares ${undeclared.join(', ')} without a declared reason`);
+        violations.push(
+          `${key}: shares ${undeclared.join(', ')} without a declared reason`,
+        );
       }
       const stale = [...allowed].filter((name) => !shared.includes(name));
       if (stale.length > 0)
@@ -102,7 +106,9 @@ describe('the public surface budget', () => {
   test('a ceiling is not loose: it is the current count, so shrinking moves it too', () => {
     const loose = Object.entries(budget.limits)
       .filter(([entry, limit]) => limit !== (surface[entry]?.length ?? -1))
-      .map(([entry, limit]) => `${entry}: limit ${limit}, exports ${surface[entry]?.length}`);
+      .map(
+        ([entry, limit]) => `${entry}: limit ${limit}, exports ${surface[entry]?.length}`,
+      );
     expect(loose).toEqual([]);
   });
 

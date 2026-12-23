@@ -28,18 +28,30 @@ import {
 import type { SqliteDatabase, SqliteValue } from '../src/internal/sqlite';
 
 const queue = defineSqliteMigrations([
-  { version: 1, name: 'queue', statements: ['CREATE TABLE queue (id INTEGER PRIMARY KEY);'] },
-  { version: 2, name: 'queue-key', statements: ['ALTER TABLE queue ADD COLUMN key TEXT;'] },
+  {
+    version: 1,
+    name: 'queue',
+    statements: ['CREATE TABLE queue (id INTEGER PRIMARY KEY);'],
+  },
+  {
+    version: 2,
+    name: 'queue-key',
+    statements: ['ALTER TABLE queue ADD COLUMN key TEXT;'],
+  },
 ]);
 const replica = defineSqliteMigrations([
-  { version: 1, name: 'replica', statements: ['CREATE TABLE replica (id TEXT PRIMARY KEY);'] },
+  {
+    version: 1,
+    name: 'replica',
+    statements: ['CREATE TABLE replica (id TEXT PRIMARY KEY);'],
+  },
 ]);
 
 const names = (database: SqliteDatabase, sql: string) =>
   database
     .prepare(sql)
     .all()
-    .map((row) => Reflect.get(row as object, 'name'));
+    .map((row) => Reflect.get(Object(row), 'name'));
 
 const tables = (database: SqliteDatabase) =>
   names(database, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
@@ -136,7 +148,9 @@ test('a begin mode SQLite does not name is refused before anything runs, on both
       all: async () => [],
       run: async () => undefined,
     };
-    await expect(runSqliteMigrationsAsync(connection, untyped)).rejects.toThrow(TypeError);
+    await expect(runSqliteMigrationsAsync(connection, untyped)).rejects.toThrow(
+      TypeError,
+    );
     expect(statements).toEqual([]);
     expect(tables(database)).toEqual([]);
   }
@@ -168,7 +182,11 @@ test('the asynchronous runner keeps each list in its own ledger too', async () =
     }),
   ).toEqual([1]);
   await expect(
-    runSqliteMigrationsAsync(connection, { scope: 'phone', ledger: 'a b', migrations: queue }),
+    runSqliteMigrationsAsync(connection, {
+      scope: 'phone',
+      ledger: 'a b',
+      migrations: queue,
+    }),
   ).rejects.toThrow(TypeError);
 });
 
@@ -188,9 +206,11 @@ function expoShaped(database: Database, executed: string[]) {
       database.exec(source);
     },
     getFirstSync: <T>(source: string, params: readonly ExpoBindValue[]): T | null =>
-      (database.prepare(source).get(...bound(params)) as T | undefined) ?? null,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      database.prepare(source).get(...bound(params)) ?? null,
     getAllSync: <T>(source: string, params: readonly ExpoBindValue[]): T[] =>
-      database.prepare(source).all(...bound(params)) as T[],
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      database.prepare(source).all(...bound(params)),
     runSync: (source: string, params: readonly ExpoBindValue[]) => {
       const result = database.prepare(source).run(...bound(params));
       return { lastInsertRowId: Number(result.lastInsertRowid), changes: result.changes };

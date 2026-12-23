@@ -63,7 +63,8 @@ async function closedPort(): Promise<number> {
   const server = createNetServer();
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected TCP port');
+  if (address === null || typeof address === 'string')
+    throw new Error('expected TCP port');
   await new Promise<void>((resolve) => server.close(() => resolve()));
   return address.port;
 }
@@ -82,26 +83,31 @@ function requireCaptured(
   index: number,
 ): CapturedRequest {
   const captured = requests[index];
-  if (captured === undefined) throw new Error(`expected captured request at index ${index}`);
+  if (captured === undefined)
+    throw new Error(`expected captured request at index ${index}`);
   return captured;
 }
 
 function requireFile(form: FormData, key: string): File {
   const entry = form.get(key);
-  if (!(entry instanceof File)) throw new Error(`expected File for multipart field "${key}"`);
+  if (!(entry instanceof File))
+    throw new Error(`expected File for multipart field "${key}"`);
   return entry;
 }
 
 async function parseMultipart(captured: CapturedRequest): Promise<FormData> {
   const bytes = new Uint8Array(captured.rawBody.byteLength);
   bytes.set(captured.rawBody);
-  return new Response(bytes, { headers: { 'content-type': captured.contentType } }).formData();
+  return new Response(bytes, {
+    headers: { 'content-type': captured.contentType },
+  }).formData();
 }
 
 /** Extract the raw header block of one named multipart part by splitting on the wire boundary. */
 function rawPartHeaders(captured: CapturedRequest, partName: string): string {
   const match = /boundary=([^\s;]+)/i.exec(captured.contentType);
-  if (!match?.[1]) throw new Error(`missing multipart boundary in "${captured.contentType}"`);
+  if (!match?.[1])
+    throw new Error(`missing multipart boundary in "${captured.contentType}"`);
   const boundary = match[1].replace(/^"|"$/g, '');
   const parts = captured.rawBody.toString('latin1').split(`--${boundary}`);
   for (const part of parts) {
@@ -114,12 +120,12 @@ function rawPartHeaders(captured: CapturedRequest, partName: string): string {
 }
 
 const JPEG_A = new Uint8Array([
-  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x80, 0xfe, 0xff,
-  0xd9,
+  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x80, 0xfe,
+  0xff, 0xd9,
 ]);
 const JPEG_B = new Uint8Array([
-  0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x7f, 0x81, 0xff,
-  0xd9,
+  0xff, 0xd8, 0xff, 0xe1, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x7f, 0x81,
+  0xff, 0xd9,
 ]);
 
 describe('callTelegramBotApi multipart file uploads', () => {
@@ -218,7 +224,12 @@ describe('callTelegramBotApi multipart file uploads', () => {
       chat_id: -100555,
       message_thread_id: 7,
       media: [
-        { type: 'photo', media: 'attach://photo0', caption: 'Item 1', parse_mode: 'HTML' },
+        {
+          type: 'photo',
+          media: 'attach://photo0',
+          caption: 'Item 1',
+          parse_mode: 'HTML',
+        },
         { type: 'photo', media: 'attach://photo1' },
       ],
     };
@@ -297,14 +308,18 @@ describe('callTelegramBotApi multipart file uploads', () => {
     expect(now - beforeOtherChat).toBeLessThan(200);
 
     const beforePausedChat = now;
-    await budget.run('sendMessage', { chat_id: -100555, text: 'resumed' }, undefined, () =>
-      callTelegramBotApi({
-        token,
-        method: 'sendMessage',
-        apiRoot,
-        fetch: transport,
-        params: { chat_id: -100555, text: 'resumed' },
-      }),
+    await budget.run(
+      'sendMessage',
+      { chat_id: -100555, text: 'resumed' },
+      undefined,
+      () =>
+        callTelegramBotApi({
+          token,
+          method: 'sendMessage',
+          apiRoot,
+          fetch: transport,
+          params: { chat_id: -100555, text: 'resumed' },
+        }),
     );
     expect(now - beforePausedChat).toBeGreaterThanOrEqual(1_800);
   });
@@ -366,11 +381,15 @@ describe('callTelegramBotApi multipart file uploads', () => {
     expect(rawPartHeaders(captured, 'plainBlob')).toContain(
       'name="plainBlob"; filename="blob"',
     );
-    expect(rawPartHeaders(captured, 'plainBlob')).toMatch(/content-type:\s*image\/jpeg\b/i);
+    expect(rawPartHeaders(captured, 'plainBlob')).toMatch(
+      /content-type:\s*image\/jpeg\b/i,
+    );
     expect(rawPartHeaders(captured, 'namedFile')).toContain(
       'name="namedFile"; filename="thumb.jpg"',
     );
-    expect(rawPartHeaders(captured, 'namedFile')).toMatch(/content-type:\s*image\/jpeg\b/i);
+    expect(rawPartHeaders(captured, 'namedFile')).toMatch(
+      /content-type:\s*image\/jpeg\b/i,
+    );
     expect(rawPartHeaders(captured, 'svg')).toMatch(/content-type:\s*image\/svg\+xml\b/i);
     expect(rawPartHeaders(captured, 'txtTight')).toMatch(
       /content-type:\s*text\/plain;charset=utf-8\b/i,
@@ -386,7 +405,9 @@ describe('callTelegramBotApi multipart file uploads', () => {
     expect(new Uint8Array(await requireFile(parsed, 'namedFile').arrayBuffer())).toEqual(
       JPEG_B,
     );
-    expect(new Uint8Array(await requireFile(parsed, 'svg').arrayBuffer())).toEqual(svgBytes);
+    expect(new Uint8Array(await requireFile(parsed, 'svg').arrayBuffer())).toEqual(
+      svgBytes,
+    );
 
     const mutable = new Uint8Array([1, 2, 3, 4]);
     let capturedBytes: Uint8Array | undefined;
@@ -398,7 +419,9 @@ describe('callTelegramBotApi multipart file uploads', () => {
       fetch: async (_url, init) => {
         await Bun.sleep(10);
         if (!(init.body instanceof FormData)) throw new Error('expected FormData body');
-        capturedBytes = new Uint8Array(await requireFile(init.body, 'document').arrayBuffer());
+        capturedBytes = new Uint8Array(
+          await requireFile(init.body, 'document').arrayBuffer(),
+        );
         return Response.json({ ok: true, result: true });
       },
     });
@@ -500,19 +523,31 @@ describe('callTelegramBotApi multipart file uploads', () => {
       { label: 'non-plain params string', params: 'bad', files: { photo: validFile } },
       { label: 'undefined file entry', files: { photo: undefined } },
       { label: 'null file entry', files: { photo: null } },
-      { label: 'non-Uint8Array bytes', files: { photo: { bytes: 'abc', filename: 'a.jpg' } } },
+      {
+        label: 'non-Uint8Array bytes',
+        files: { photo: { bytes: 'abc', filename: 'a.jpg' } },
+      },
       { label: 'empty filename', files: { photo: { bytes: JPEG_A, filename: '   ' } } },
-      { label: 'slash in filename', files: { photo: { bytes: JPEG_A, filename: 'a/b.jpg' } } },
+      {
+        label: 'slash in filename',
+        files: { photo: { bytes: JPEG_A, filename: 'a/b.jpg' } },
+      },
       {
         label: 'backslash in filename',
         files: { photo: { bytes: JPEG_A, filename: 'a\\b.jpg' } },
       },
-      { label: 'quote in filename', files: { photo: { bytes: JPEG_A, filename: 'a"b.jpg' } } },
+      {
+        label: 'quote in filename',
+        files: { photo: { bytes: JPEG_A, filename: 'a"b.jpg' } },
+      },
       {
         label: 'trailing CRLF in filename',
         files: { photo: { bytes: JPEG_A, filename: 'a.jpg\r\n' } },
       },
-      { label: 'leading LF in File.name', files: { photo: new File([JPEG_A], '\na.jpg') } },
+      {
+        label: 'leading LF in File.name',
+        files: { photo: new File([JPEG_A], '\na.jpg') },
+      },
       { label: 'empty File.name', files: { photo: new File([JPEG_A], '   ') } },
       {
         label: 'empty contentType',
@@ -524,11 +559,15 @@ describe('callTelegramBotApi multipart file uploads', () => {
       },
       {
         label: 'CRLF in contentType',
-        files: { photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: 'image/jpeg\r\n' } },
+        files: {
+          photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: 'image/jpeg\r\n' },
+        },
       },
       {
         label: 'surrounding spaces in contentType',
-        files: { photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: ' image/jpeg ' } },
+        files: {
+          photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: ' image/jpeg ' },
+        },
       },
       {
         label: 'Unicode NBSP in contentType',
@@ -542,7 +581,9 @@ describe('callTelegramBotApi multipart file uploads', () => {
       },
       {
         label: 'invalid MIME syntax',
-        files: { photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: 'not a mime;;;' } },
+        files: {
+          photo: { bytes: JPEG_A, filename: 'a.jpg', contentType: 'not a mime;;;' },
+        },
       },
       {
         label: 'invalid Blob.type',
@@ -670,7 +711,9 @@ describe('callTelegramBotApi multipart file uploads', () => {
       token,
       method: 'sendDocument',
       params: nullProtoParams,
-      files: { toString: { bytes: JPEG_A, filename: 'ok.jpg', contentType: 'image/jpeg' } },
+      files: {
+        toString: { bytes: JPEG_A, filename: 'ok.jpg', contentType: 'image/jpeg' },
+      },
       fetch: async () => Response.json({ ok: true, result: { ok: 1 } }),
     });
     expect(ok).toEqual({ ok: 1 });

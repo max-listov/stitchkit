@@ -264,7 +264,9 @@ test('constructs that need backtracking or lookaround refuse before matching', (
   expect(refusal('(?<=a)b')).toContain('lookaround');
   expect(refusal('(?<!a)b')).toContain('lookaround');
   expect(refusal(`a{${MAX_REGEX_REPEAT + 1}}`)).toContain('repetition');
-  expect(refusal('(?:(?:(?:(?:){1000}){1000}){1000}){1000}')).toContain('construction steps');
+  expect(refusal('(?:(?:(?:(?:){1000}){1000}){1000}){1000}')).toContain(
+    'construction steps',
+  );
   const nested = Array.from(
     { length: 3_000 },
     (_, index) =>
@@ -324,7 +326,9 @@ test('a large alphabet shares transitions by class, keeping time and the cache b
   // the cache on almost every unit and walks a closure each time (about ten times slower).
   const lines = Array.from({ length: 2_000 }, () =>
     String.fromCharCode(
-      ...Array.from({ length: 2_700 }, () => (random(2) === 0 ? 97 : 0x4e00 + random(20_000))),
+      ...Array.from({ length: 2_700 }, () =>
+        random(2) === 0 ? 97 : 0x4e00 + random(20_000),
+      ),
     ),
   );
   // Native backtracking takes tens of seconds on the second pattern, so its expected
@@ -377,14 +381,17 @@ test('case-insensitive literals fold exactly like native RegExp without the u fl
         if (other < 0 || other > 0xffff) continue;
         const subject = String.fromCharCode(other);
         if (linear.test(subject) !== native.test(subject)) {
-          throw new Error(`Fold mismatch for ${code.toString(16)} on ${other.toString(16)}`);
+          throw new Error(
+            `Fold mismatch for ${code.toString(16)} on ${other.toString(16)}`,
+          );
         }
         compared += 1;
       }
     }
   }
   for (const code of [
-    0x17f, 0x212a, 0xdf, 0x1e9e, 0x130, 0x131, 0xb5, 0x3bc, 0x3c2, 0x3c3, 0x69, 0x73, 0x6b,
+    0x17f, 0x212a, 0xdf, 0x1e9e, 0x130, 0x131, 0xb5, 0x3bc, 0x3c2, 0x3c3, 0x69, 0x73,
+    0x6b,
   ]) {
     const source = String.fromCharCode(code);
     const linear = compileLinearSearchRegex(`(?i:${source})`, unchecked);
@@ -392,7 +399,9 @@ test('case-insensitive literals fold exactly like native RegExp without the u fl
     for (let other = 0; other <= 0xffff; other += 1) {
       const subject = String.fromCharCode(other);
       if (linear.test(subject) !== native.test(subject)) {
-        throw new Error(`Fold mismatch for ${code.toString(16)} on ${other.toString(16)}`);
+        throw new Error(
+          `Fold mismatch for ${code.toString(16)} on ${other.toString(16)}`,
+        );
       }
       compared += 1;
     }
@@ -444,9 +453,9 @@ test('thousands of literals or overlapping ranges cost their endpoints, not atom
     expect(performance.now() - started).toBeLessThan(2_000);
     Bun.gc(true);
     // The matcher is still reachable here, so its tables are counted.
-    expect(matcher.test('zz') || process.memoryUsage().heapUsed - before < 96 * 2 ** 20).toBe(
-      true,
-    );
+    expect(
+      matcher.test('zz') || process.memoryUsage().heapUsed - before < 96 * 2 ** 20,
+    ).toBe(true);
   }
 });
 
@@ -587,7 +596,12 @@ test('on a short line repetition is capped by the line, so code-sized lines run 
 test('a repetition whose body can match empty keeps its required iterations in the bound', () => {
   // Required iterations run even when they match empty; under-counting them hands the line to
   // a backtracking engine that gives up after its own limit and answers false.
-  for (const pattern of ['(?:|){40}x', '(?:\\b|){40}x', '(?:a?){40}x', '(?:(?:)*){30}x']) {
+  for (const pattern of [
+    '(?:|){40}x',
+    '(?:\\b|){40}x',
+    '(?:a?){40}x',
+    '(?:(?:)*){30}x',
+  ]) {
     const linear = compileLinearSearchRegex(pattern, unchecked);
     const matcher = compileSearchRegex(pattern, unchecked);
     for (const line of ['aaax', 'bbbx', 'x', 'aaa']) {
@@ -627,7 +641,12 @@ test('an alternation of disjoint single units costs one path, like the class it 
   ]) {
     const native = new RegExp(pattern);
     const matcher = compileSearchRegex(pattern, unchecked);
-    for (const line of ['import-map(x) zq', 'aab', `${'ab'.repeat(200)}c`, 'name_1(value) zq'])
+    for (const line of [
+      'import-map(x) zq',
+      'aab',
+      `${'ab'.repeat(200)}c`,
+      'name_1(value) zq',
+    ])
       expect(matcher.test(line)).toBe(native.test(line));
   }
 });
@@ -639,7 +658,10 @@ test('a native line stays far below the engine backtracking limit, never answeri
   for (let copies = 1; copies <= 16; copies += 1) {
     const pattern = `${'(?:\\b){1000}'.repeat(copies)}!$`;
     const linear = compileLinearSearchRegex(pattern, unchecked);
-    expect({ copies, matched: compileSearchRegex(pattern, unchecked).test(line) }).toEqual({
+    expect({
+      copies,
+      matched: compileSearchRegex(pattern, unchecked).test(line),
+    }).toEqual({
       copies,
       matched: linear.test(line),
     });
@@ -654,7 +676,9 @@ test('deep group nesting counts in a native line cost, so one line never stalls 
     const pattern = `(?:${'('.repeat(depth)}\\b${')'.repeat(depth)}){1000}!$`;
     const matcher = compileSearchRegex(pattern, unchecked);
     const started = performance.now();
-    expect(matcher.test(line)).toBe(compileLinearSearchRegex(pattern, unchecked).test(line));
+    expect(matcher.test(line)).toBe(
+      compileLinearSearchRegex(pattern, unchecked).test(line),
+    );
     expect(performance.now() - started).toBeLessThan(1_500);
   }
 });
@@ -668,10 +692,12 @@ test('many groups inside a repeated body count in a native line cost, as deep ne
     const pattern = `(?:\\b${'()'.repeat(width)}){100}!$`;
     const matcher = compileSearchRegex(pattern, unchecked);
     const started = performance.now();
-    expect(matcher.test(line)).toBe(compileLinearSearchRegex(pattern, unchecked).test(line));
+    expect(matcher.test(line)).toBe(
+      compileLinearSearchRegex(pattern, unchecked).test(line),
+    );
     expect(performance.now() - started).toBeLessThan(1_500);
   }
-  expect(() => compileSearchRegex(`(?:\\b${'()'.repeat(3_000)}){100}!$`, unchecked)).toThrow(
-    'construction steps',
-  );
+  expect(() =>
+    compileSearchRegex(`(?:\\b${'()'.repeat(3_000)}){100}!$`, unchecked),
+  ).toThrow('construction steps');
 });

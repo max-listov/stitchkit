@@ -227,10 +227,16 @@ function aggregateHealth(state: KernelState): ApplicationHealth {
   if (state.lifecycle === 'created' || state.lifecycle === 'starting') return 'unknown';
   let optionalUnhealthy = false;
   for (const record of state.records.values()) {
-    if (record.entry.required && (record.state !== 'ready' || record.health !== 'healthy')) {
+    if (
+      record.entry.required &&
+      (record.state !== 'ready' || record.health !== 'healthy')
+    ) {
       return 'unhealthy';
     }
-    if (!record.entry.required && (record.state !== 'ready' || record.health !== 'healthy')) {
+    if (
+      !record.entry.required &&
+      (record.state !== 'ready' || record.health !== 'healthy')
+    ) {
       optionalUnhealthy = true;
     }
   }
@@ -242,7 +248,8 @@ export function isReady(state: KernelState): boolean {
     state.lifecycle === 'ready' &&
     [...state.records.values()].every(
       (record) =>
-        !record.entry.required || (record.state === 'ready' && record.health === 'healthy'),
+        !record.entry.required ||
+        (record.state === 'ready' && record.health === 'healthy'),
     )
   );
 }
@@ -254,7 +261,9 @@ export function canAccept(state: KernelState): boolean {
     !state.restartingRequiredActivation &&
     !state.shutdownRequested &&
     isReady(state) &&
-    [...state.records.values()].every((record) => !record.entry.required || record.activated)
+    [...state.records.values()].every(
+      (record) => !record.entry.required || record.activated,
+    )
   );
 }
 

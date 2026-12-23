@@ -34,7 +34,9 @@ export type RealtimeEventArguments<TDefinition extends RealtimeEventDefinition> 
 ];
 
 export type RealtimeEmitArguments<TDefinition extends RealtimeEventDefinition> = [
-  ...(z.input<TDefinition['args']> extends unknown[] ? z.input<TDefinition['args']> : never),
+  ...(z.input<TDefinition['args']> extends unknown[]
+    ? z.input<TDefinition['args']>
+    : never),
   ...(TDefinition extends { ack: infer TAck extends z.ZodType }
     ? [(value: z.output<TAck>) => void]
     : []),
@@ -45,7 +47,9 @@ export type RealtimeEventHandler<TDefinition extends RealtimeEventDefinition> = 
 ) => void;
 
 export type RealtimeAcknowledgedEvent<TRegistry extends RealtimeEventRegistry> = {
-  [TEvent in keyof TRegistry]: TRegistry[TEvent] extends { ack: z.ZodType } ? TEvent : never;
+  [TEvent in keyof TRegistry]: TRegistry[TEvent] extends { ack: z.ZodType }
+    ? TEvent
+    : never;
 }[keyof TRegistry] &
   string;
 

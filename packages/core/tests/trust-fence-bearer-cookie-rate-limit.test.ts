@@ -2,11 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/contract/define';
 import { createHandler } from '../src/server/create';
-import { createHttpRateLimitHook, type HttpRateLimitHit } from '../src/server/http-rate-limit';
+import {
+  createHttpRateLimitHook,
+  type HttpRateLimitHit,
+} from '../src/server/http-rate-limit';
 import { implement } from '../src/server/implement';
 import { composeLifecycleHooks } from '../src/server/lifecycle';
 import { defineCookie } from '../src/server/middleware/cookies';
-import { createTrustFence, type TrustRefusal } from '../src/server/middleware/trust-fence';
+import {
+  createTrustFence,
+  type TrustRefusal,
+} from '../src/server/middleware/trust-fence';
 import { createRateLimiter } from '../src/server/rate-limit';
 
 describe('createTrustFence strictWriteOrigin and allowNonBrowserBearer', () => {
@@ -440,9 +446,16 @@ describe('createTrustFence strictWriteOrigin and allowNonBrowserBearer', () => {
 describe('defineCookie __Host- and hostOnly invariants', () => {
   test('validates secure, root path, and absent domain at creation time', () => {
     expect(() => defineCookie({ name: '__Host-sid', path: '/' })).toThrow();
-    expect(() => defineCookie({ name: '__host-sid', secure: true, path: '/admin' })).toThrow();
     expect(() =>
-      defineCookie({ name: '__Host-sid', secure: true, path: '/', domain: 'example.test' }),
+      defineCookie({ name: '__host-sid', secure: true, path: '/admin' }),
+    ).toThrow();
+    expect(() =>
+      defineCookie({
+        name: '__Host-sid',
+        secure: true,
+        path: '/',
+        domain: 'example.test',
+      }),
     ).toThrow();
     expect(() =>
       defineCookie({ name: 'sid', hostOnly: true, secure: false, path: '/' }),
@@ -454,7 +467,9 @@ describe('defineCookie __Host- and hostOnly invariants', () => {
     expect(() => defineCookie({ name: 'sid', domain: 'example.test;evil' })).toThrow(
       TypeError,
     );
-    expect(() => defineCookie({ name: 'sid', domain: 'example.test\r\n' })).toThrow(TypeError);
+    expect(() => defineCookie({ name: 'sid', domain: 'example.test\r\n' })).toThrow(
+      TypeError,
+    );
 
     const cookie = defineCookie({
       name: '__Host-sid',
@@ -533,12 +548,12 @@ describe('createHttpRateLimitHook', () => {
       expect(fenced.status).toBe(403);
 
       // First two trusted requests pass; third returns 429 with Retry-After + error envelope.
-      expect((await handler(makeReq('https://api.example.test'), proxyServer)).status).toBe(
-        200,
-      );
-      expect((await handler(makeReq('https://api.example.test'), proxyServer)).status).toBe(
-        200,
-      );
+      expect(
+        (await handler(makeReq('https://api.example.test'), proxyServer)).status,
+      ).toBe(200);
+      expect(
+        (await handler(makeReq('https://api.example.test'), proxyServer)).status,
+      ).toBe(200);
       const limited = await handler(makeReq('https://api.example.test'), proxyServer);
       expect(limited.status).toBe(429);
       expect(Number(limited.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
@@ -569,11 +584,16 @@ describe('createHttpRateLimitHook', () => {
           ],
         });
         expect(
-          await externalHook.hooks.onRequest?.(new Request('https://api.example.test/ping')),
+          await externalHook.hooks.onRequest?.(
+            new Request('https://api.example.test/ping'),
+          ),
         ).toBeUndefined();
         expect(
-          (await externalHook.hooks.onRequest?.(new Request('https://api.example.test/ping')))
-            ?.status,
+          (
+            await externalHook.hooks.onRequest?.(
+              new Request('https://api.example.test/ping'),
+            )
+          )?.status,
         ).toBe(429);
         externalHook.destroy();
         // Shared limiter still retains state after hook.destroy().

@@ -15,7 +15,13 @@ const mixed = defineContract(
   { prefix: 'posts', scope: 'user' },
   {
     list: { method: 'GET', path: '/', desc: 'List posts', output },
-    purge: { method: 'DELETE', path: '/all', desc: 'Purge posts', scope: 'admin', output },
+    purge: {
+      method: 'DELETE',
+      path: '/all',
+      desc: 'Purge posts',
+      scope: 'admin',
+      output,
+    },
     ping: { method: 'GET', path: '/ping', desc: 'Ping', scope: 'public', output },
   },
 );

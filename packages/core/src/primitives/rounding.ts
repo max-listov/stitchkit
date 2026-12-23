@@ -15,7 +15,9 @@ export const RoundingModeSchema = z.enum(['half-up', 'half-even', 'up', 'down'])
 export type RoundingMode = z.infer<typeof RoundingModeSchema>;
 
 function isPositive(value: string): boolean {
-  return DecimalStringSchema.safeParse(value).success && parseDecimal(value).coefficient > 0n;
+  return (
+    DecimalStringSchema.safeParse(value).success && parseDecimal(value).coefficient > 0n
+  );
 }
 
 function compareParts(left: DecimalParts, right: DecimalParts): number {
@@ -85,7 +87,8 @@ function roundRatio(numerator: bigint, denominator: bigint, mode: RoundingMode):
 function stepFor(value: DecimalParts, policy: RoundingPolicy): DecimalParts {
   const magnitude = { ...value, coefficient: absolute(value.coefficient) };
   const tier = policy.tiers.find(
-    ({ below }) => below === undefined || compareParts(magnitude, parseDecimal(below)) < 0,
+    ({ below }) =>
+      below === undefined || compareParts(magnitude, parseDecimal(below)) < 0,
   );
   if (tier === undefined) throw new TypeError('a rounding policy needs a last tier');
   return parseDecimal(tier.step);
@@ -113,7 +116,10 @@ export function multiplyAndRound(
   policy: RoundingPolicy,
 ): DecimalParts {
   return roundParts(
-    { coefficient: left.coefficient * right.coefficient, scale: left.scale + right.scale },
+    {
+      coefficient: left.coefficient * right.coefficient,
+      scale: left.scale + right.scale,
+    },
     policy,
   );
 }

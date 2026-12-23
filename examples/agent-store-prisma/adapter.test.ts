@@ -51,7 +51,12 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
     if (!fixture) return;
     await runAgentStoreConformance({
       createStore: () => fixture.store,
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { arm: fixture.armCommitConflict },
     });
   });
@@ -131,7 +136,10 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
       fixture.store.acceptInputAndAssignRun(makeAssignment('a')),
       fixture.store.acceptInputAndAssignRun(makeAssignment('b')),
     ]);
-    expect(results.map((result) => result.outcome).sort()).toEqual(['applied', 'duplicate']);
+    expect(results.map((result) => result.outcome).sort()).toEqual([
+      'applied',
+      'duplicate',
+    ]);
     const snapshot = await fixture.store.loadSnapshot('race-conversation');
     expect(snapshot).toMatchObject({ version: 1 });
     expect(snapshot.messages).toHaveLength(1);
@@ -197,7 +205,10 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
       competing.store.commitRunTerminal(terminal),
     ]);
     await competing.prisma.$disconnect();
-    expect(results.map((result) => result.outcome).sort()).toEqual(['applied', 'conflict']);
+    expect(results.map((result) => result.outcome).sort()).toEqual([
+      'applied',
+      'conflict',
+    ]);
     expect(results.find((result) => result.outcome === 'conflict')).toMatchObject({
       actualVersion: 2,
     });
@@ -420,7 +431,11 @@ describe.skipIf(!fixture)('Prisma/PostgreSQL agent store reference', () => {
   test('a duplicate eventId is refused at once, not retried as a sequence collision', async () => {
     if (!connectionString || !fixture) return;
     const conversationId = `dup-${crypto.randomUUID()}`;
-    await fixture.store.appendEvent({ conversationId, kind: 'state/set', payload: { n: 1 } });
+    await fixture.store.appendEvent({
+      conversationId,
+      kind: 'state/set',
+      payload: { n: 1 },
+    });
     const archive = await fixture.store.exportConversation(conversationId);
     // A fresh conversation id, the same event ids: refused by eventId uniqueness.
     const copied = new TextDecoder()

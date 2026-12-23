@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "example/stitchkit-telegram-bot-starter",
+    "project": "stitchkit-telegram-bot-starter"
+  },
+  "rules": {
+    "scan": {
+      "roots": ["src", "tests"]
+    },
+    "boundaries": {
+      "uiPrimitives": [],
+      "mcpAdapter": [],
+      "mcpClientAdapter": [],
+      "mcpAppsAdapter": [],
+      "apiPathPrefix": null
+    },
+    "biomeProfile": "strict"
+  }
+}

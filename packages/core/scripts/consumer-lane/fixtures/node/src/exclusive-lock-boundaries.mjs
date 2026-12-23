@@ -98,7 +98,9 @@ export function verifyExclusiveLockBoundaries() {
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-    assert.ok(result.split(/\r?\n/).includes('packed exclusive lock unsafe boundaries: ok'));
+    assert.ok(
+      result.split(/\r?\n/).includes('packed exclusive lock unsafe boundaries: ok'),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

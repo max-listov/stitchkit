@@ -89,8 +89,17 @@ async function turn(
     createdAt: branchTime,
     updatedAt: branchTime,
   });
-  await store.acceptInputAndAssignRun({ idempotencyKey: `key-${id}`, input: message, run });
-  await store.acquireRun({ conversationId, runId: id, expectedRevision: 0, ownerId: 'owner' });
+  await store.acceptInputAndAssignRun({
+    idempotencyKey: `key-${id}`,
+    input: message,
+    run,
+  });
+  await store.acquireRun({
+    conversationId,
+    runId: id,
+    expectedRevision: 0,
+    ownerId: 'owner',
+  });
   const result = await store.commitRunTerminal({
     conversationId,
     runId: id,
@@ -176,8 +185,12 @@ async function refusedAtomically(
   await expect(branch(store, request)).rejects.toThrow(message);
   expect((await store.loadSnapshot(request.destinationConversationId)).version).toBe(0);
   expect(
-    (await store.readEvents({ conversationId: request.destinationConversationId, limit: 10 }))
-      .items,
+    (
+      await store.readEvents({
+        conversationId: request.destinationConversationId,
+        limit: 10,
+      })
+    ).items,
   ).toEqual([]);
   expect(Buffer.compare(before, await store.exportConversation('source'))).toBe(0);
 }
@@ -402,7 +415,9 @@ test('the memory store branches the same archive the same way, and import keeps 
     // Import restores the same conversation, so its file parts keep their address.
     const imported = createMemoryAgentRuntimeStore();
     await imported.importConversation(archive);
-    const restored = (await imported.loadSnapshot('source')).messages.flatMap((m) => m.parts);
+    const restored = (await imported.loadSnapshot('source')).messages.flatMap(
+      (m) => m.parts,
+    );
     expect(restored.find((part) => part.type === 'file')).toMatchObject({
       reference: attachment,
     });

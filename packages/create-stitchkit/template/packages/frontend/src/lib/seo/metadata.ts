@@ -28,7 +28,8 @@ interface PageMetadataInput {
  */
 const metadataFor = cacheByOrigin(
   ({ origin, pageId, locale }: PageMetadataInput) => `${origin}|${pageId}|${locale}`,
-  ({ origin, pageId, locale }: PageMetadataInput) => buildPageMetadata(origin, pageId, locale),
+  ({ origin, pageId, locale }: PageMetadataInput) =>
+    buildPageMetadata(origin, pageId, locale),
 );
 
 export async function createPageMetadata(
@@ -43,7 +44,11 @@ export async function siteMetadataBase(): Promise<URL> {
   return new URL(await requestOrigin());
 }
 
-function buildPageMetadata(origin: string, pageId: SeoPageId, locale: AppLocale): Metadata {
+function buildPageMetadata(
+  origin: string,
+  pageId: SeoPageId,
+  locale: AppLocale,
+): Metadata {
   const page = getSeoPage(pageId, locale);
   const title = pageId === 'home' ? SITE_NAME : `${page.title} · ${SITE_NAME}`;
   const canonicalPath = localizedPagePath(pageId, locale);
@@ -70,7 +75,9 @@ function buildPageMetadata(origin: string, pageId: SeoPageId, locale: AppLocale)
       url: siteUrl(origin, canonicalPath),
       locale: locale === 'de' ? 'de_DE' : 'en_US',
       alternateLocale: locale === 'de' ? ['en_US'] : ['de_DE'],
-      images: [{ url: image, width: 1200, height: 630, alt: `${title} — ${page.eyebrow}` }],
+      images: [
+        { url: image, width: 1200, height: 630, alt: `${title} — ${page.eyebrow}` },
+      ],
     },
     twitter: {
       card: 'summary_large_image',

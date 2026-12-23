@@ -3,7 +3,10 @@ import { Readable, Writable } from 'node:stream';
 import type { SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { abortReason, linkAbortSignals } from '../../internal/abort-race';
 import { type NativeCommandStream, streamNativeCommand } from '../../process/stream';
-import { type EngineProcessWrapCommand, resolveWrappedEngineCommand } from '../engine-process';
+import {
+  type EngineProcessWrapCommand,
+  resolveWrappedEngineCommand,
+} from '../engine-process';
 
 /** What the executor writes into Claude Code over one query, as for every other engine. */
 const ENGINE_STDIN_BYTES = 256 * 1024 * 1024;
@@ -246,7 +249,10 @@ function listen(
 ) {
   function registered(event: 'exit', listener: ExitListener): void;
   function registered(event: 'error', listener: ErrorListener): void;
-  function registered(event: 'exit' | 'error', listener: ExitListener | ErrorListener): void {
+  function registered(
+    event: 'exit' | 'error',
+    listener: ExitListener | ErrorListener,
+  ): void {
     register(event, listener);
   }
   return registered;
@@ -256,7 +262,10 @@ function isSignal(value: string | null): value is NodeJS.Signals {
   return value?.startsWith('SIG') === true;
 }
 
-function invokeQuietly(callback: ((text: string) => void) | undefined, text: string): void {
+function invokeQuietly(
+  callback: ((text: string) => void) | undefined,
+  text: string,
+): void {
   try {
     callback?.(text);
   } catch {

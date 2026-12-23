@@ -10,7 +10,11 @@ import { inspectOnlyError } from './access';
 import { parseToolCallArguments } from './execute-args';
 import { invokeToolHandler, resolveToolExtension } from './execute-handler';
 import type { ToolCallContext, ToolCallHooks, ToolLifecycle } from './execute-hooks';
-import { applyToolErrorMapping, type ToolResult, toolResultFromError } from './execute-result';
+import {
+  applyToolErrorMapping,
+  type ToolResult,
+  toolResultFromError,
+} from './execute-result';
 import { observed } from './internal/observe-hook';
 
 export type ToolExecutionControlReason = 'stale_run' | 'run_interrupted';
@@ -267,7 +271,12 @@ async function runToolMethod(
     const before = await runBefore();
     if (before?.kind === 'failure') return before.result;
     await observed('onToolError', () =>
-      hooks?.onToolError?.({ toolName, error: err, context: hookContext, endpoint: method }),
+      hooks?.onToolError?.({
+        toolName,
+        error: err,
+        context: hookContext,
+        endpoint: method,
+      }),
     );
     return finish(toolResultFromError(err), err);
   };
@@ -277,7 +286,12 @@ async function runToolMethod(
   let extensionKeys: Set<string> | undefined;
   if (extension) {
     extensionKeys = new Set(Object.keys(extension.schema.shape));
-    const resolved = await resolveToolExtension(extension, extensionKeys, rawArgs, context);
+    const resolved = await resolveToolExtension(
+      extension,
+      extensionKeys,
+      rawArgs,
+      context,
+    );
     if ('thrown' in resolved) return finishThrown(resolved.thrown);
     if ('invalid' in resolved) {
       // Same reason as `finishThrown`: the extension arguments never parsed, so
@@ -318,7 +332,11 @@ async function runToolMethod(
   if (!parsed.ok) {
     return parsed.thrown !== undefined
       ? finishThrown(parsed.thrown)
-      : finish({ ok: false, code: 'VALIDATION_ERROR', details: { message: parsed.message } });
+      : finish({
+          ok: false,
+          code: 'VALIDATION_ERROR',
+          details: { message: parsed.message },
+        });
   }
   const { params, input } = parsed;
 

@@ -36,7 +36,10 @@ describe('local Agent TUI session host', () => {
     if (!descriptor) throw new Error('session descriptor was not written');
     expect(descriptor?.sessionId).toBe(host.sessionId);
     expect((await stat(descriptor?.socketPath ?? '')).mode & 0o777).toBe(0o600);
-    const client = await createAgentTuiClient({ rootDirectory, sessionId: host.sessionId });
+    const client = await createAgentTuiClient({
+      rootDirectory,
+      sessionId: host.sessionId,
+    });
     expect(
       await client.request({
         requestId: 'request-1',

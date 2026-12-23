@@ -34,12 +34,15 @@ export async function settleStreamOutcome<CONTEXT, TOOLS extends AgentToolSet>(
         : 'completed',
   );
   if (state.terminalPolicyName !== undefined) state.terminalReason = 'policy_stop';
-  if (executionSignal.aborted) state.terminalReason = abortTerminalReason(executionSignal);
+  if (executionSignal.aborted)
+    state.terminalReason = abortTerminalReason(executionSignal);
   const awaitsInteraction =
     state.pausedForInteraction === true || hasPendingInteractionParts(state.parts);
   if (state.terminalDecision === 'rejected' && !executionSignal.aborted) {
     state.terminalReason = 'output_rejected';
-    state.internalCause ??= new Error('Agent terminal output was rejected by the protocol');
+    state.internalCause ??= new Error(
+      'Agent terminal output was rejected by the protocol',
+    );
   } else if (
     state.terminalDecision === undefined &&
     !awaitsInteraction &&
@@ -63,7 +66,9 @@ export async function settleStreamOutcome<CONTEXT, TOOLS extends AgentToolSet>(
       verdict === true || (typeof verdict === 'object' && verdict.action === 'accept');
     if (!accepted) {
       state.terminalReason = 'output_rejected';
-      state.internalCause = new Error('Agent terminal output was rejected by the protocol');
+      state.internalCause = new Error(
+        'Agent terminal output was rejected by the protocol',
+      );
     }
   }
 }
@@ -95,7 +100,9 @@ function emitSpend<CONTEXT, TOOLS extends AgentToolSet>(
     durationMs: performance.now() - runStartedAt,
     usage: report.usage,
     ...(state.internalCause !== undefined && { internalCause: state.internalCause }),
-    ...(state.firstOutputAt !== undefined && { ttftMs: state.firstOutputAt - runStartedAt }),
+    ...(state.firstOutputAt !== undefined && {
+      ttftMs: state.firstOutputAt - runStartedAt,
+    }),
     emittedAt: now().toISOString(),
   });
 }

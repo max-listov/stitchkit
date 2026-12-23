@@ -27,6 +27,7 @@ import {
 } from '../src/entrypoints/service-host/macos';
 import { NativeCommandError } from '../src/process/contract';
 import { isProtectedMacosSystemPath } from '../src/service-host/macos/runner';
+import { loadOnDemand } from './support/load-on-demand';
 
 const VALID_DEV_ID = 'Developer ID Application: Example Corp (A1B2C3D4E5)';
 
@@ -143,7 +144,9 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
     expect(fullPlist).toContain(
       '<key>CFBundleIdentifier</key>\n    <string>com.example.full</string>',
     );
-    expect(fullPlist).toContain('<key>CFBundleName</key>\n    <string>Full Bundle</string>');
+    expect(fullPlist).toContain(
+      '<key>CFBundleName</key>\n    <string>Full Bundle</string>',
+    );
     expect(fullPlist).toContain(
       '<key>CFBundleDisplayName</key>\n    <string>Full Display Name</string>',
     );
@@ -290,7 +293,11 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
             await writeFile(outPath, icns);
             return { exitCode: 0, stdout: '', stderr: '' };
           }
-          return { exitCode: 1, stdout: '', stderr: `unexpected ${exe} ${args.join(' ')}` };
+          return {
+            exitCode: 1,
+            stdout: '',
+            stderr: `unexpected ${exe} ${args.join(' ')}`,
+          };
         },
       };
 
@@ -318,7 +325,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
         bundleIdentifier: 'com.example.daemon',
         bundleName: 'Example Daemon',
         executableName: 'example-launcher',
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v1'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v1'],
+        },
         signingIdentity: VALID_DEV_ID,
         adapter,
       };
@@ -346,7 +356,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       currentHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       const third = await ensureSignedBundle({
         ...baseOpts,
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v2'],
+        },
       });
       expect(third.state).toBe('installed');
       expect(third.signature.cdHash).toBe(currentHash);
@@ -358,7 +371,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       const regCountBefore = registered.length;
       const fourth = await ensureSignedBundle({
         ...baseOpts,
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v2'],
+        },
         force: true,
         registerWithLaunchServices: false,
         requireHardenedRuntime: true,
@@ -378,7 +394,9 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
         join(bundlePath, 'Contents', 'Info.plist'),
         'utf8',
       );
-      expect(plistAfterFourth).toContain('<key>CustomBuildTag</key>\n    <string>r4</string>');
+      expect(plistAfterFourth).toContain(
+        '<key>CustomBuildTag</key>\n    <string>r4</string>',
+      );
       expect(plistAfterFourth).toContain(
         '<key>CFBundleIconFile</key>\n    <string>AppIcon</string>',
       );
@@ -453,7 +471,11 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
     try {
       const bundlePath = join(dir, 'Example.app');
       await mkdir(join(bundlePath, 'Contents', 'MacOS'), { recursive: true });
-      await writeFile(join(bundlePath, 'Contents', 'marker.txt'), 'known-good-v1', 'utf8');
+      await writeFile(
+        join(bundlePath, 'Contents', 'marker.txt'),
+        'known-good-v1',
+        'utf8',
+      );
 
       // Case A: post-swap verification fails (CDHash mismatch) -> automatic rollback restores known-good-v1
       let verifyStageCount = 0;
@@ -600,7 +622,11 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
         async runCommand(exe, args) {
           if (exe === CLANG_PATH) {
             compileCount += 1;
-            await writeFile(args[args.indexOf('-o') + 1] ?? '', `bin-${compileCount}`, 'utf8');
+            await writeFile(
+              args[args.indexOf('-o') + 1] ?? '',
+              `bin-${compileCount}`,
+              'utf8',
+            );
             return { exitCode: 0, stdout: '', stderr: '' };
           }
           if (exe === CODESIGN_PATH && args[0] === '-dvvv') {
@@ -687,7 +713,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
 
       // Trailing slash on a symlinked .app target and mixed-case forbidden prefix are refused
       const linkPath = join(dir, 'Link.app');
-      await (await import('node:fs/promises')).symlink(bundlePath, linkPath);
+      await (await loadOnDemand(() => import('node:fs/promises'))).symlink(
+        bundlePath,
+        linkPath,
+      );
       await expect(
         ensureSignedBundle({ ...baseOpts, bundlePath: `${linkPath}/` }),
       ).rejects.toMatchObject({ code: 'INVALID_PATH' });
@@ -817,7 +846,10 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
         bundleIdentifier: 'com.example.team',
         bundleName: 'Example',
         executableName: 'example-launcher',
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v1'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v1'],
+        },
         staging: { watchedDirs: [appsDir], cachesDir },
         adapter: baseAdapter,
       };
@@ -834,12 +866,17 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       activeHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       const rebuilt = await ensureSignedBundle({
         ...baseOpts,
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v2'],
+        },
       });
       expect(rebuilt.state).toBe('installed');
       expect(signedBy.at(-1)).toBe(DEV_ID_A);
       expect(
-        stagedPaths.at(-1)?.startsWith(join(cachesDir, 'com.example.team', 'install.noindex')),
+        stagedPaths
+          .at(-1)
+          ?.startsWith(join(cachesDir, 'com.example.team', 'install.noindex')),
       ).toBe(true);
 
       // 3. Attempting to switch teams via expectedTeamId or explicit signingIdentity fails closed BEFORE compiling/signing
@@ -877,7 +914,9 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
 
       // 4. Attempting to sign candidate with wrong team fails closed pre-swap
       activeTeam = TEAM_B;
-      await expect(ensureSignedBundle({ ...baseOpts, force: true })).rejects.toMatchObject({
+      await expect(
+        ensureSignedBundle({ ...baseOpts, force: true }),
+      ).rejects.toMatchObject({
         code: 'VERIFICATION_FAILED',
         rolledBack: false,
       });
@@ -921,11 +960,17 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
           },
         }),
       ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED' });
-      await rm(join(appsDir, 'example.app.install.noindex'), { recursive: true, force: true });
+      await rm(join(appsDir, 'example.app.install.noindex'), {
+        recursive: true,
+        force: true,
+      });
 
       const renamed = await ensureSignedBundle({
         ...baseOpts,
-        launcher: { targetExecutable: '/Users/example-user/bin/daemon', fixedArgs: ['--v2'] },
+        launcher: {
+          targetExecutable: '/Users/example-user/bin/daemon',
+          fixedArgs: ['--v2'],
+        },
       });
       expect(renamed.state).toBe('installed');
       expect(await readdir(appsDir)).toEqual(['Example.app']);
@@ -998,11 +1043,14 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
       const runner: MacosCommandRunner = {
         async runCommand(executable, args) {
           if (executable === CLANG_PATH) {
-            await writeFile(entPath, '<plist><dict><key>evil</key><true/></dict></plist>');
+            await writeFile(
+              entPath,
+              '<plist><dict><key>evil</key><true/></dict></plist>',
+            );
             const outIdx = args.indexOf('-o');
             const outPath = outIdx >= 0 ? args[outIdx + 1] : undefined;
             if (outPath) {
-              await writeFile(outPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+              await writeFile(outPath, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
             }
             return { exitCode: 0, stdout: '', stderr: '' };
           }
@@ -1124,10 +1172,13 @@ describe('the protected macOS system roots', () => {
       '/bin/Fake.app',
       '/sbin/Fake.app',
     ]) {
-      expect(isProtectedMacosSystemPath(path, { applications: 'install-target' }), path).toBe(
-        true,
-      );
+      expect(
+        isProtectedMacosSystemPath(path, { applications: 'install-target' }),
+        path,
+      ).toBe(true);
     }
-    expect(isProtectedMacosSystemPath('/Users/someone/Applications/Fake.app')).toBe(false);
+    expect(isProtectedMacosSystemPath('/Users/someone/Applications/Fake.app')).toBe(
+      false,
+    );
   });
 });

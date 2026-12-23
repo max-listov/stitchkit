@@ -55,17 +55,19 @@ function createTelegramScreens<C extends Context>(
   config: TelegramScreensConfig<C>,
 ): TelegramScreens<C> {
   const runtime = createScreensRuntime(config);
-  const middleware = (): ReturnType<TelegramScreens<C>['middleware']> => async (ctx, next) => {
-    if (!runtime.answers(ctx)) return next();
-    const data = ctx.callbackQuery?.data;
-    if (data !== undefined) {
-      if (!data.startsWith(runtime.prefix) || !ctx.callbackQuery?.message) return next();
-      return dispatchPress(runtime, ctx);
-    }
-    const message = ctx.message;
-    if (message && (await dispatchInput(runtime, ctx, message))) return;
-    return next();
-  };
+  const middleware =
+    (): ReturnType<TelegramScreens<C>['middleware']> => async (ctx, next) => {
+      if (!runtime.answers(ctx)) return next();
+      const data = ctx.callbackQuery?.data;
+      if (data !== undefined) {
+        if (!data.startsWith(runtime.prefix) || !ctx.callbackQuery?.message)
+          return next();
+        return dispatchPress(runtime, ctx);
+      }
+      const message = ctx.message;
+      if (message && (await dispatchInput(runtime, ctx, message))) return;
+      return next();
+    };
   return {
     middleware,
     open: async (ctx, screen, ...args) => {

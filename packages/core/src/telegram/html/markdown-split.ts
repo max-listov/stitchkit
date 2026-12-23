@@ -179,7 +179,8 @@ export function splitTelegramMarkdown(
             (closeIndex === index + 2
               ? (lines[closeIndex]?.length ?? opener.closeLine.length)
               : opener.closeLine.length);
-          const minStartLength = opener.openLine.length + 1 + firstBody.length + closeReserve;
+          const minStartLength =
+            opener.openLine.length + 1 + firstBody.length + closeReserve;
           if (current.length > 0 && currentLength + 1 + minStartLength > limit) {
             flushOutsideFence();
           }

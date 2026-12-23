@@ -49,7 +49,10 @@ export function streamingHarness(deltas: number, gate: Promise<void>) {
 
 export async function streamingSession(
   deltas: number,
-  onAuthorize: (source: string, binding: { revoke(id: string): void }) => void | Promise<void>,
+  onAuthorize: (
+    source: string,
+    binding: { revoke(id: string): void },
+  ) => void | Promise<void>,
   afterSubmit?: (binding: { revoke(id: string): void }, open: () => void) => void,
 ) {
   const gate = Promise.withResolvers<void>();
@@ -90,8 +93,9 @@ export async function streamingSession(
       () =>
         controller
           .getSnapshot()
-          .view.conversations.alice?.snapshot?.runs.some((run) => run.state === 'running') ??
-        false,
+          .view.conversations.alice?.snapshot?.runs.some(
+            (run) => run.state === 'running',
+          ) ?? false,
       5_000,
     );
     afterSubmit(binding, gate.resolve);

@@ -36,7 +36,13 @@ export interface FingerprintedOperation {
 }
 
 /** Annotations that describe a schema to a reader and change nothing a value must satisfy. */
-const ANNOTATIONS = new Set(['description', 'title', 'examples', 'deprecated', '$comment']);
+const ANNOTATIONS = new Set([
+  'description',
+  'title',
+  'examples',
+  'deprecated',
+  '$comment',
+]);
 
 /**
  * A JSON Schema reduced to what constrains a value: annotations dropped, and
@@ -55,7 +61,10 @@ function constraintsOf(schema: unknown): unknown {
         : key === 'properties' && isRecord(value)
           ? // Property NAMES are data here, never annotation keywords.
             Object.fromEntries(
-              Object.entries(value).map(([name, property]) => [name, constraintsOf(property)]),
+              Object.entries(value).map(([name, property]) => [
+                name,
+                constraintsOf(property),
+              ]),
             )
           : constraintsOf(value);
   }
@@ -64,7 +73,9 @@ function constraintsOf(schema: unknown): unknown {
 
 function schemaIdentity(schema: z.ZodType | undefined, io: 'input' | 'output'): unknown {
   if (schema === undefined) return null;
-  return constraintsOf(z.toJSONSchema(schema, { io, unrepresentable: 'any', cycles: 'ref' }));
+  return constraintsOf(
+    z.toJSONSchema(schema, { io, unrepresentable: 'any', cycles: 'ref' }),
+  );
 }
 
 /** The refusals as a set: a code's status and details shape, in code order. */

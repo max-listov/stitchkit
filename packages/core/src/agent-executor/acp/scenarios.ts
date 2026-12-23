@@ -87,7 +87,9 @@ export const acpFakeScenarios: AgentEngineDialectScenarios = {
       answer({ stopReason: 'end_turn' }),
     ),
   failure: (status) =>
-    steps(refuse(status === 401 ? 'Authentication required' : 'Rate limit exceeded (429)')),
+    steps(
+      refuse(status === 401 ? 'Authentication required' : 'Rate limit exceeded (429)'),
+    ),
   interruptible: () =>
     steps(
       chunk('one '),
@@ -150,7 +152,11 @@ export const acpFakeScenarios: AgentEngineDialectScenarios = {
   requestAtTurnEnd: () =>
     steps(permissionRequest('agent-3', 'call-3'), answer({ stopReason: 'end_turn' })),
   requestThenCrash: () =>
-    steps(permissionRequest('agent-4', 'call-4'), { do: 'delay', ms: 100 }, { do: 'crash' }),
+    steps(
+      permissionRequest('agent-4', 'call-4'),
+      { do: 'delay', ms: 100 },
+      { do: 'crash' },
+    ),
   eofWithoutResult: () => steps(chunk('cut '), { do: 'exit', code: 0 }),
   invalidLine: () => steps({ do: 'emit-raw', line: '{"jsonrpc":' }),
   unknownRecord: () =>

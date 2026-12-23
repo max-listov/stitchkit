@@ -16,7 +16,9 @@ export function openDatabase(path: string): Database {
   const db = new Database(path, { create: true, strict: true });
   chmodSync(path, 0o600);
   // FULL: a command marked as sent is still marked after a power cut.
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;');
+  db.exec(
+    'PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;',
+  );
   runSqliteMigrations(db, { scope: 'service', migrations });
   runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS);
   return db;

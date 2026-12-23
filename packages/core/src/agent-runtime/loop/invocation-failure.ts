@@ -9,6 +9,8 @@ export async function invocationAudit<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    throw error instanceof InvocationReceiptError ? error : new InvocationReceiptError(error);
+    throw error instanceof InvocationReceiptError
+      ? error
+      : new InvocationReceiptError(error);
   }
 }

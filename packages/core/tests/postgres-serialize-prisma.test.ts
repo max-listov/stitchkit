@@ -211,13 +211,13 @@ describe('withSerializedPrismaTransactions', () => {
       ]);
 
       expect(r1.status).toBe('rejected');
-      expect(r1.status === 'rejected' && r1.reason instanceof Error && r1.reason.message).toBe(
-        'sync failure',
-      );
+      expect(
+        r1.status === 'rejected' && r1.reason instanceof Error && r1.reason.message,
+      ).toBe('sync failure');
       expect(r2.status).toBe('rejected');
-      expect(r2.status === 'rejected' && r2.reason instanceof Error && r2.reason.message).toBe(
-        'async failure',
-      );
+      expect(
+        r2.status === 'rejected' && r2.reason instanceof Error && r2.reason.message,
+      ).toBe('async failure');
       expect(r3).toEqual({ status: 'fulfilled', value: 'ok:after' });
       await Bun.sleep(10);
       expect(unhandled).toBe(0);
@@ -537,7 +537,10 @@ describe('withSerializedPrismaTransactions', () => {
       adapter.startTransaction(),
       adapter.startTransaction(),
     ]);
-    expect(await Promise.all([tx1.queryRaw('t1'), tx2.queryRaw('t2')])).toEqual(['t1', 't2']);
+    expect(await Promise.all([tx1.queryRaw('t1'), tx2.queryRaw('t2')])).toEqual([
+      't1',
+      't2',
+    ]);
     expect(crossTxMaxActive).toBe(2);
   });
 
@@ -682,8 +685,9 @@ describe('withSerializedPrismaTransactions', () => {
     const missingStartTxFactory = withSerializedPrismaTransactions({
       provider: 'postgres',
       adapterName: 'missing-start-tx',
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       async connect() {
-        return { startTransaction: undefined } as unknown as PrismaDriverAdapter;
+        return { startTransaction: undefined };
       },
     });
     const missingStartTxAdapter = await missingStartTxFactory.connect();
@@ -692,8 +696,9 @@ describe('withSerializedPrismaTransactions', () => {
     const nonFnStartTxFactory = withSerializedPrismaTransactions({
       provider: 'postgres',
       adapterName: 'non-fn-start-tx',
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       async connect() {
-        return { startTransaction: 'not-a-fn' } as unknown as PrismaDriverAdapter;
+        return { startTransaction: 'not-a-fn' };
       },
     });
     const nonFnStartTxAdapter = await nonFnStartTxFactory.connect();
@@ -712,16 +717,14 @@ describe('withSerializedPrismaTransactions', () => {
       { connect: async () => ({}) },
     ];
     for (const candidate of invalidInputs) {
-      expect(() =>
-        withSerializedPrismaTransactions(candidate as PrismaDriverAdapterFactory),
-      ).toThrow(TypeError);
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expect(() => withSerializedPrismaTransactions(candidate)).toThrow(TypeError);
     }
 
     const pool = new pg.Pool({ connectionString: 'postgresql://127.0.0.1:1/db' });
     try {
-      expect(() =>
-        withSerializedPrismaTransactions(pool as unknown as PrismaDriverAdapterFactory),
-      ).toThrow(TypeError);
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expect(() => withSerializedPrismaTransactions(pool)).toThrow(TypeError);
     } finally {
       await pool.end();
     }
@@ -765,7 +768,8 @@ describe('withSerializedPrismaTransactions', () => {
     const checkTypes = (raw: PrismaPg) => {
       const wrapped: PrismaPg = withSerializedPrismaTransactions(raw);
       const factoryRef: PrismaDriverAdapterFactory = wrapped;
-      const adapterTypeCheck = async (): Promise<PrismaDriverAdapter> => wrapped.connect();
+      const adapterTypeCheck = async (): Promise<PrismaDriverAdapter> =>
+        wrapped.connect();
       const txTypeCheck = async (): Promise<PrismaDriverTransaction> =>
         (await wrapped.connect()).startTransaction();
       return { wrapped, factoryRef, adapterTypeCheck, txTypeCheck };

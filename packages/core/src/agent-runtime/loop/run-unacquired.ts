@@ -58,7 +58,9 @@ export async function closeUnacquiredRun<CONTEXT, TOOLS extends AgentToolSet>(
   const terminal =
     abandoned?.outcome === 'applied'
       ? terminalOfSnapshot(abandoned.snapshot, runId)
-      : await withStoreRetries(() => config.store.loadRun({ conversationId, runId })).then(
+      : await withStoreRetries(() =>
+          config.store.loadRun({ conversationId, runId }),
+        ).then(
           (latest) => (latest ? terminalOfRunView(latest, conversationId) : undefined),
           () => undefined,
         );

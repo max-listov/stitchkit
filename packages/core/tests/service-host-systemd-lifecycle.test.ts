@@ -39,15 +39,17 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       if (args.includes('--property=UnitPath')) {
         return {
           exitCode: 0,
-          stdout: '/etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system\n',
+          stdout:
+            '/etc/systemd/system /run/systemd/system /usr/local/lib/systemd/system\n',
           stderr: '',
         };
       }
       return { exitCode: 0, stdout: NOT_FOUND_SHOW, stderr: '' };
     });
-    notFoundCase.state.dirs.set('/usr/local/lib/systemd/system/example-daemon.service.d', [
-      'override.conf',
-    ]);
+    notFoundCase.state.dirs.set(
+      '/usr/local/lib/systemd/system/example-daemon.service.d',
+      ['override.conf'],
+    );
 
     const resNotFound = await checkSystemdUnit({
       unitName: 'example-daemon.service',
@@ -127,7 +129,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
 
   test('rejects flag-like and control-character unit names and passes -- before unitName', async () => {
     const { adapter, state } = createFakeSystemdAdapter((_exe, args) => {
-      if (args.includes('is-active')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
+      if (args.includes('is-active'))
+        return { exitCode: 0, stdout: 'active\n', stderr: '' };
       return { exitCode: 0, stdout: '9876\n', stderr: '' };
     });
 
@@ -140,10 +143,15 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
     expect(
       await systemdUnitActive({ unitName: 'agent.service', scope: 'user', adapter }),
     ).toBe(true);
-    expect(await systemdMainPid({ unitName: 'agent.service', scope: 'user', adapter })).toBe(
-      9876,
-    );
-    expect(state.commands[0]?.args).toEqual(['--user', 'is-active', '--', 'agent.service']);
+    expect(
+      await systemdMainPid({ unitName: 'agent.service', scope: 'user', adapter }),
+    ).toBe(9876);
+    expect(state.commands[0]?.args).toEqual([
+      '--user',
+      'is-active',
+      '--',
+      'agent.service',
+    ]);
     expect(state.commands[1]?.args).toEqual([
       '--user',
       'show',
@@ -201,7 +209,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       if (args.includes('--property=UnitPath')) {
         return { exitCode: 0, stdout: '/etc/systemd/system\n', stderr: '' };
       }
-      if (args.includes('is-active')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
+      if (args.includes('is-active'))
+        return { exitCode: 0, stdout: 'active\n', stderr: '' };
       if (args.includes('--property=MainPID')) {
         pidPolls += 1;
         return { exitCode: 0, stdout: pidPolls <= 2 ? '2002\n' : '2099\n', stderr: '' };
@@ -234,7 +243,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
         return {
           exitCode: 1,
           stdout: '',
-          stderr: restartCalls === 1 ? 'candidate start failed' : 'rollback restart failed',
+          stderr:
+            restartCalls === 1 ? 'candidate start failed' : 'rollback restart failed',
         };
       }
       return { exitCode: 0, stdout: showFor(state, unitPath), stderr: '' };
@@ -327,7 +337,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
           stderr: '',
         };
       }
-      if (args.includes('is-active')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
+      if (args.includes('is-active'))
+        return { exitCode: 0, stdout: 'active\n', stderr: '' };
       if (args.includes('--property=MainPID'))
         return { exitCode: 0, stdout: '7777\n', stderr: '' };
       return { exitCode: 0, stdout: showFor(state, unitPath), stderr: '' };
@@ -378,9 +389,9 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       }),
     ).rejects.toMatchObject({ code: 'FOREIGN_FRAGMENT', rolledBack: false });
     expect(before.state.files.has(unitPath)).toBe(false);
-    expect(before.state.commands.some((command) => command.args.includes('restart'))).toBe(
-      false,
-    );
+    expect(
+      before.state.commands.some((command) => command.args.includes('restart')),
+    ).toBe(false);
 
     // Shadowed only once systemd reloads: the file is taken back and the foreign unit is
     // never restarted under our name.
@@ -397,7 +408,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
         reloaded = true;
         return { exitCode: 0, stdout: '', stderr: '' };
       }
-      if (args.includes('is-active')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
+      if (args.includes('is-active'))
+        return { exitCode: 0, stdout: 'active\n', stderr: '' };
       if (args.includes('--property=MainPID'))
         return { exitCode: 0, stdout: '7\n', stderr: '' };
       return {
@@ -485,7 +497,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       if (args.includes('--property=UnitPath')) {
         return { exitCode: 0, stdout: '/etc/systemd/system\n', stderr: '' };
       }
-      if (args.includes('restart')) return { exitCode: 1, stdout: '', stderr: 'exec failed' };
+      if (args.includes('restart'))
+        return { exitCode: 1, stdout: '', stderr: 'exec failed' };
       return { exitCode: 0, stdout: showFor(state, unitPath, 'inactive'), stderr: '' };
     });
     stopped.state.files.set(unitPath, oldUnit);
@@ -515,7 +528,8 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
     expect(written[1]).toEqual(new TextEncoder().encode(oldUnit));
     const afterFailure = stopped.state.commands
       .slice(
-        stopped.state.commands.findIndex((command) => command.args.includes('restart')) + 1,
+        stopped.state.commands.findIndex((command) => command.args.includes('restart')) +
+          1,
       )
       .map((command) => command.args.filter((arg) => !arg.startsWith('--')).join(' '));
     expect(afterFailure).toEqual(['daemon-reload', 'stop example.service']);
@@ -604,7 +618,9 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
     });
     expect(timerRes.ok).toBe(false);
     expect(timerRes.status).toBe('foreign-drop-in');
-    expect(timerRes.foreignDropIns).toEqual(['/etc/systemd/system/service.d/10-limits.conf']);
+    expect(timerRes.foreignDropIns).toEqual([
+      '/etc/systemd/system/service.d/10-limits.conf',
+    ]);
 
     // Template drop-in (worker@.service.d/*.conf) is scanned at LoadState=not-found
     const templateDropIn = createFakeSystemdAdapter((_exe, args) => {
@@ -613,7 +629,9 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
       }
       return { exitCode: 0, stdout: NOT_FOUND_SHOW, stderr: '' };
     });
-    templateDropIn.state.dirs.set('/etc/systemd/system/worker@.service.d', ['override.conf']);
+    templateDropIn.state.dirs.set('/etc/systemd/system/worker@.service.d', [
+      'override.conf',
+    ]);
     const templateRes = await checkSystemdUnit({
       unitName: 'worker@alpha.service',
       unitPath,

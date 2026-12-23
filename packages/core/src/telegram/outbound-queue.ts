@@ -2,7 +2,10 @@ import { abortReason } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
 import { type SteppedTimerClock, scheduleAt } from '../internal/timers';
 import { TelegramNotDispatchedError } from './not-dispatched';
-import type { TelegramOutboundCallOptions, TelegramOutboundLane } from './outbound-budget';
+import type {
+  TelegramOutboundCallOptions,
+  TelegramOutboundLane,
+} from './outbound-budget';
 import type { OutboundPauses } from './outbound-pauses';
 
 interface Waiter {

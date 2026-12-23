@@ -7,7 +7,9 @@ import { branchRuntimeToolRecord } from './branch-runtime-tools';
 
 /** Source identities a `'retain'` key may carry as a record of the past. */
 const RETAINABLE = new Set(['conversation', 'run', 'message']);
-const RUNTIME_REFERENCE_KEYS: ReadonlySet<string> = new Set(BRANCH_RUNTIME_REFERENCE_KEYS);
+const RUNTIME_REFERENCE_KEYS: ReadonlySet<string> = new Set(
+  BRANCH_RUNTIME_REFERENCE_KEYS,
+);
 
 type JsonValue = z.infer<ReturnType<typeof z.json>>;
 
@@ -105,7 +107,9 @@ export function branchToolJson(
   value: z.infer<ReturnType<typeof z.json>>,
   output: boolean,
 ) {
-  return branchRuntimeToolRecord(ids, name, value, output) ?? branchOpaqueJson(ids, value);
+  return (
+    branchRuntimeToolRecord(ids, name, value, output) ?? branchOpaqueJson(ids, value)
+  );
 }
 
 function branchPart(ids: BranchIdentities, part: AgentMessagePart): AgentMessagePart {
@@ -122,7 +126,10 @@ function branchPartAt(ids: BranchIdentities, part: AgentMessagePart): AgentMessa
       return {
         ...part,
         ...(part.provider && {
-          provider: { ...part.provider, data: branchOpaqueRecord(ids, part.provider.data) },
+          provider: {
+            ...part.provider,
+            data: branchOpaqueRecord(ids, part.provider.data),
+          },
         }),
         callId: ids.reference('call', part.callId),
         input: branchToolJson(ids, part.toolName, part.input, false),
@@ -166,7 +173,10 @@ function branchPartAt(ids: BranchIdentities, part: AgentMessagePart): AgentMessa
       return part.provider
         ? {
             ...part,
-            provider: { ...part.provider, data: branchOpaqueRecord(ids, part.provider.data) },
+            provider: {
+              ...part.provider,
+              data: branchOpaqueRecord(ids, part.provider.data),
+            },
           }
         : part;
     default:
@@ -188,7 +198,9 @@ export function branchMessage(
     ...(message.runId && { runId: ids.reference('run', message.runId) }),
     parts: message.parts.map((part) => branchPart(ids, part)),
     ...(message.metadata && {
-      metadata: z.record(z.string(), z.json()).parse(branchOpaqueJson(ids, message.metadata)),
+      metadata: z
+        .record(z.string(), z.json())
+        .parse(branchOpaqueJson(ids, message.metadata)),
     }),
   }));
 }

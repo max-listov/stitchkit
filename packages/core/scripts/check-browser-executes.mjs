@@ -81,7 +81,9 @@ try {
           .find((line) => /^(?:[A-Za-z]*Error|error)\b/.test(line)) ??
         output.split('\n').pop() ??
         'no output';
-      offenders.push(`${name}: promised browser-safe, but throws while initialising — ${why}`);
+      offenders.push(
+        `${name}: promised browser-safe, but throws while initialising — ${why}`,
+      );
     }
   }
 } finally {

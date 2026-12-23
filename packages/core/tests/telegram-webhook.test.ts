@@ -80,7 +80,9 @@ describe('telegram webhook: who may set it', () => {
     expect(error.message).not.toContain('secret-path');
     expect(state.calls).toEqual(['getWebhookInfo']);
     // Naming another host is not naming this one.
-    await refusal(claimTelegramWebhook({ ...config, takeoverFrom: 'other.example.test' }));
+    await refusal(
+      claimTelegramWebhook({ ...config, takeoverFrom: 'other.example.test' }),
+    );
     expect(state.url).toBe(FOREIGN);
   });
 
@@ -133,7 +135,9 @@ describe('telegram webhook: who may set it', () => {
 
   test('a setWebhook Telegram did not keep is not a claim', async () => {
     const { config } = botApi('', { ignoreSet: true });
-    const error = await refusal(claimTelegramWebhook({ ...config, takeoverFrom: 'none' }));
+    const error = await refusal(
+      claimTelegramWebhook({ ...config, takeoverFrom: 'none' }),
+    );
     expect(error.reason).toBe('not-confirmed');
   });
 
@@ -148,10 +152,17 @@ describe('telegram webhook: who may set it', () => {
     expect(urls).toEqual(['http://127.0.0.1:8081/bot1:x/getWebhookInfo']);
     const aborted = AbortSignal.abort(new Error('stopping'));
     const stop = asFetch((input, init) =>
-      init?.signal?.aborted ? Promise.reject(init.signal.reason) : config.fetch(input, init),
+      init?.signal?.aborted
+        ? Promise.reject(init.signal.reason)
+        : config.fetch(input, init),
     );
     await expect(
-      claimTelegramWebhook({ ...config, fetch: stop, signal: aborted, takeoverFrom: 'none' }),
+      claimTelegramWebhook({
+        ...config,
+        fetch: stop,
+        signal: aborted,
+        takeoverFrom: 'none',
+      }),
     ).rejects.toThrow('stopping');
   });
 
@@ -191,11 +202,15 @@ describe('telegram webhook: one request', () => {
       },
     };
     expect((await receiveTelegramWebhook(request('{}'), options)).status).toBe(403);
-    expect((await receiveTelegramWebhook(request('{}', 'wrong'), options)).status).toBe(403);
-    expect((await receiveTelegramWebhook(request('', SECRET, 'GET'), options)).status).toBe(
-      405,
+    expect((await receiveTelegramWebhook(request('{}', 'wrong'), options)).status).toBe(
+      403,
     );
-    expect((await receiveTelegramWebhook(request('{}', SECRET), options)).status).toBe(400);
+    expect(
+      (await receiveTelegramWebhook(request('', SECRET, 'GET'), options)).status,
+    ).toBe(405);
+    expect((await receiveTelegramWebhook(request('{}', SECRET), options)).status).toBe(
+      400,
+    );
     expect(
       (await receiveTelegramWebhook(request('{"update_id":1}', SECRET), options)).status,
     ).toBe(200);

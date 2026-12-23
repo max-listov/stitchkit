@@ -30,7 +30,9 @@ export async function runAdmitted<T>(
 
   // The work's signal follows the caller and the deadline, until the wait ends.
   const deadline = new AbortController();
-  const link = options.signal ? linkAbortSignals(options.signal, deadline.signal) : undefined;
+  const link = options.signal
+    ? linkAbortSignals(options.signal, deadline.signal)
+    : undefined;
   const workSignal = link?.signal ?? deadline.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
   if (options.timeoutMs !== undefined) {
@@ -56,7 +58,9 @@ export async function runAdmitted<T>(
   try {
     const settled = await Promise.race([outcome, callerDone]);
     if (settled.kind === 'caller') {
-      throw new BoundedOperationWaitError(deadline.signal.aborted ? 'timed-out' : 'cancelled');
+      throw new BoundedOperationWaitError(
+        deadline.signal.aborted ? 'timed-out' : 'cancelled',
+      );
     }
     if (settled.kind === 'error') throw settled.error;
     return settled.value;

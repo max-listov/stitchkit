@@ -22,11 +22,19 @@ export function stepKey(conversationId: string, runId: string, stepName: string)
   return JSON.stringify([conversationId, runId, stepName]);
 }
 
-export function effectKey(conversationId: string, runId: string, effectName: string): string {
+export function effectKey(
+  conversationId: string,
+  runId: string,
+  effectName: string,
+): string {
   return JSON.stringify([conversationId, runId, 'effect', effectName]);
 }
 
-export function sleepParkKey(conversationId: string, runId: string, name: string): string {
+export function sleepParkKey(
+  conversationId: string,
+  runId: string,
+  name: string,
+): string {
   return JSON.stringify([conversationId, runId, 'sleep', name]);
 }
 
@@ -58,17 +66,28 @@ export function encodeStepResult(stepName: string, value: unknown): string {
   return encoded;
 }
 
-export function encodeDeliveredPayload(event: string, id: string, payload: unknown): string {
+export function encodeDeliveredPayload(
+  event: string,
+  id: string,
+  payload: unknown,
+): string {
   let encoded: string | undefined;
   try {
-    encoded = JSON.stringify(DurableJsonSchema.parse(payload === undefined ? null : payload));
+    encoded = JSON.stringify(
+      DurableJsonSchema.parse(payload === undefined ? null : payload),
+    );
   } catch (cause) {
-    throw new TypeError(`Delivered event "${event}#${id}" payload is not JSON-serializable`, {
-      cause,
-    });
+    throw new TypeError(
+      `Delivered event "${event}#${id}" payload is not JSON-serializable`,
+      {
+        cause,
+      },
+    );
   }
   if (encoded === undefined) {
-    throw new TypeError(`Delivered event "${event}#${id}" payload is not JSON-serializable`);
+    throw new TypeError(
+      `Delivered event "${event}#${id}" payload is not JSON-serializable`,
+    );
   }
   return encoded;
 }
@@ -218,7 +237,8 @@ export async function readDurabilityLedger(
         );
         // First delivery wins: a completed wait is a stable fact, and a later
         // delivery for the same key must not rewrite what a replay returns.
-        if (!deliveries.has(key)) deliveries.set(key, decodeDeliveredResult(payload, event));
+        if (!deliveries.has(key))
+          deliveries.set(key, decodeDeliveredResult(payload, event));
       }
     }
     const last = page.items.at(-1);

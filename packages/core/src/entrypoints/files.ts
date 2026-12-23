@@ -30,7 +30,10 @@ export {
   createChunkSpool,
   isChunkSpoolErrorCode,
 } from '../files/chunk-spool';
-export { type WaitForDirectoryOptions, waitForDirectory } from '../files/directory-appearance';
+export {
+  type WaitForDirectoryOptions,
+  waitForDirectory,
+} from '../files/directory-appearance';
 export { type JsonFileReading, readJsonOnce } from '../files/json-file-reading';
 export {
   MAX_POLLED_JSON_CACHE_BYTES,

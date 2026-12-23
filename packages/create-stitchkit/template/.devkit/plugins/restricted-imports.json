@@ -1,0 +1,165 @@
+{
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": [
+                  "@modelcontextprotocol/sdk",
+                  "@modelcontextprotocol/sdk/**"
+                ],
+                "message": "Use StitchKit's public tool exports; a raw MCP SDK dependency belongs only in the adapter boundary this project declares."
+              },
+              {
+                "group": [
+                  "@modelcontextprotocol/server",
+                  "@modelcontextprotocol/server/**"
+                ],
+                "message": "Use stitchkit/tools/mcp; a raw MCP server dependency belongs only in the declared server adapter boundary."
+              },
+              {
+                "group": [
+                  "@modelcontextprotocol/client",
+                  "@modelcontextprotocol/client/**"
+                ],
+                "message": "Use StitchKit's public client surface; a raw MCP client dependency belongs only in the declared client/test adapter boundary."
+              },
+              {
+                "group": [
+                  "@modelcontextprotocol/ext-apps",
+                  "@modelcontextprotocol/ext-apps/**"
+                ],
+                "message": "A raw MCP Apps dependency belongs only in the explicitly declared browser/widget adapter boundary."
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/e2e",
+        "**/e2e/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@modelcontextprotocol/sdk",
+                      "@modelcontextprotocol/sdk/**"
+                    ],
+                    "message": "Use StitchKit's public tool exports; a raw MCP SDK dependency belongs only in the adapter boundary this project declares."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/server",
+                      "@modelcontextprotocol/server/**"
+                    ],
+                    "message": "Use stitchkit/tools/mcp; a raw MCP server dependency belongs only in the declared server adapter boundary."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/ext-apps",
+                      "@modelcontextprotocol/ext-apps/**"
+                    ],
+                    "message": "A raw MCP Apps dependency belongs only in the explicitly declared browser/widget adapter boundary."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "**/scripts",
+        "**/scripts/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@modelcontextprotocol/sdk",
+                      "@modelcontextprotocol/sdk/**"
+                    ],
+                    "message": "Use StitchKit's public tool exports; a raw MCP SDK dependency belongs only in the adapter boundary this project declares."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/server",
+                      "@modelcontextprotocol/server/**"
+                    ],
+                    "message": "Use stitchkit/tools/mcp; a raw MCP server dependency belongs only in the declared server adapter boundary."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/ext-apps",
+                      "@modelcontextprotocol/ext-apps/**"
+                    ],
+                    "message": "A raw MCP Apps dependency belongs only in the explicitly declared browser/widget adapter boundary."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "**/packages/backend",
+        "**/packages/backend/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@modelcontextprotocol/sdk",
+                      "@modelcontextprotocol/sdk/**"
+                    ],
+                    "message": "Use StitchKit's public tool exports; a raw MCP SDK dependency belongs only in the adapter boundary this project declares."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/server",
+                      "@modelcontextprotocol/server/**"
+                    ],
+                    "message": "Use stitchkit/tools/mcp; a raw MCP server dependency belongs only in the declared server adapter boundary."
+                  },
+                  {
+                    "group": [
+                      "@modelcontextprotocol/ext-apps",
+                      "@modelcontextprotocol/ext-apps/**"
+                    ],
+                    "message": "A raw MCP Apps dependency belongs only in the explicitly declared browser/widget adapter boundary."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -183,8 +183,10 @@ console.log(JSON.stringify(results));
         );
         expect(child.stderr).toBe('');
         expect(child.status).toBe(0);
-        const results: Record<string, { status: number; stdout: string; stderr: string }> =
-          JSON.parse(child.stdout);
+        const results: Record<
+          string,
+          { status: number; stdout: string; stderr: string }
+        > = JSON.parse(child.stdout);
         for (const name of ['absent', 'dangling']) {
           const result = results[name];
           expect(result?.status).toBe(0);

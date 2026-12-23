@@ -88,12 +88,16 @@ describe('transport conformance kit', () => {
     expect(manifest.operations[1]?.kind).toBe('runtime');
     expect(
       manifest.toolSurfaces
-        .find((projection) => projection.transport === 'MCP' && projection.surface === null)
+        .find(
+          (projection) => projection.transport === 'MCP' && projection.surface === null,
+        )
         ?.tools.map((tool) => tool.name),
     ).toEqual(['jobs_status']);
     expect(
       manifest.toolSurfaces
-        .find((projection) => projection.transport === 'CLI' && projection.surface === null)
+        .find(
+          (projection) => projection.transport === 'CLI' && projection.surface === null,
+        )
         ?.tools.map((tool) => tool.name),
     ).toEqual(['jobs_status']);
     expect(manifest.cliOnly.map((command) => command.name)).toEqual(['doctor']);
@@ -138,7 +142,8 @@ describe('transport conformance kit', () => {
     const names = (transport: ToolTransport) =>
       manifest.toolSurfaces
         .find(
-          (projection) => projection.transport === transport && projection.surface === null,
+          (projection) =>
+            projection.transport === transport && projection.surface === null,
         )
         ?.tools.map((tool) => tool.name) ?? [];
 
@@ -169,7 +174,9 @@ describe('transport conformance kit', () => {
     });
     const names =
       manifest.toolSurfaces
-        .find((projection) => projection.transport === 'MCP' && projection.surface === null)
+        .find(
+          (projection) => projection.transport === 'MCP' && projection.surface === null,
+        )
         ?.tools.map((tool) => tool.name) ?? [];
 
     expect(names).toHaveLength(1);
@@ -239,9 +246,9 @@ describe('transport conformance kit', () => {
       },
     });
 
-    expect(manifest.operations.find((operation) => operation.action === 'read')?.http).toEqual(
-      [{ method: 'GET', path: '/api/v1/items/:id' }],
-    );
+    expect(
+      manifest.operations.find((operation) => operation.action === 'read')?.http,
+    ).toEqual([{ method: 'GET', path: '/api/v1/items/:id' }]);
     const member = manifest.toolSurfaces.find((surface) => surface.surface === 'member');
     const admin = manifest.toolSurfaces.find((surface) => surface.surface === 'admin');
     expect(member?.tools.map((tool) => tool.name)).toEqual(['jobs_status']);
@@ -283,14 +290,16 @@ describe('transport conformance kit', () => {
     } satisfies SurfaceRuntimeToolDefinition;
 
     const manifest = buildSurfaceManifest({ runtimeTools: [descriptor] });
-    expect(manifest.toolSurfaces.find((entry) => entry.transport === 'MCP')?.tools).toEqual([
-      expect.objectContaining({ name: 'jobs_snapshot', kind: 'runtime' }),
-    ]);
+    expect(
+      manifest.toolSurfaces.find((entry) => entry.transport === 'MCP')?.tools,
+    ).toEqual([expect.objectContaining({ name: 'jobs_snapshot', kind: 'runtime' })]);
   });
 
   test('requires every projected tool extension to be executable by a real mount', () => {
-    // @ts-expect-error — a projection cannot advertise extension fields without their resolver.
-    const incomplete: SurfaceMcpPreparation = { extend: { schema: { tenant: z.string() } } };
+    const incomplete: SurfaceMcpPreparation = {
+      // @ts-expect-error — a projection cannot advertise extension fields without their resolver.
+      extend: { schema: { tenant: z.string() } },
+    };
     expect(incomplete.extend?.schema.tenant).toBeDefined();
   });
 
@@ -619,12 +628,15 @@ describe('transport conformance kit', () => {
         }
         return undefined;
       },
-      onConnectionChange: (_listener: (connected: boolean, reason?: string) => void) => () =>
-        undefined,
+      onConnectionChange:
+        (_listener: (connected: boolean, reason?: string) => void) => () =>
+          undefined,
       push(event: string, ...args: unknown[]) {
         for (const handler of subscriptions.get(event) ?? []) handler(...args);
       },
-    } satisfies RealtimeClientTransport & { push(event: string, ...args: unknown[]): void };
+    } satisfies RealtimeClientTransport & {
+      push(event: string, ...args: unknown[]): void;
+    };
     let handlerCalls = 0;
     const driver = createRealtimeProbeDriver<string>({
       bind: (onRejected, fixture) => {
@@ -728,7 +740,9 @@ describe('transport conformance kit', () => {
         expected: { outcome: 'success' },
       }),
     ).toThrow('requires outcome "timeout"');
-    expect(() => TransportObservationSchema.parse({ outcome: 'realtime_rejected' })).toThrow();
+    expect(() =>
+      TransportObservationSchema.parse({ outcome: 'realtime_rejected' }),
+    ).toThrow();
     expect(() =>
       defineRealtimeProbe({
         name: 'unproven invalid inbound',

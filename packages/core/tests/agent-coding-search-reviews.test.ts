@@ -12,7 +12,9 @@ import { searchWorkspace } from './support/coding-search';
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 async function workspace() {
   const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-search-review-'));
@@ -44,7 +46,9 @@ test('search pins the configured root before path authorization can replace its 
       },
     });
     const result = await run();
-    expect(result.matches).toEqual([{ path: 'inside.txt', line: 1, text: 'inside-needle' }]);
+    expect(result.matches).toEqual([
+      { path: 'inside.txt', line: 1, text: 'inside-needle' },
+    ]);
     expect(result.coverage.complete).toBe(true);
     expect(JSON.stringify(result)).not.toContain('outside-needle');
   }
@@ -70,7 +74,9 @@ test('host path policy failures reach error hooks instead of fabricated filesyst
       },
     },
   );
-  await expect(run()).rejects.toMatchObject({ output: { error: 'INTERNAL_SERVER_ERROR' } });
+  await expect(run()).rejects.toMatchObject({
+    output: { error: 'INTERNAL_SERVER_ERROR' },
+  });
   expect(observed).toContain(cause);
 });
 
@@ -118,7 +124,12 @@ test('diagnostic finalization uses linear admission and honors an expired deadli
     coverage: {
       complete: false,
       reasons: ['denied'],
-      scope: { path: '.', include: '**', excludedDirectories: 'default', symlinks: 'skip' },
+      scope: {
+        path: '.',
+        include: '**',
+        excludedDirectories: 'default',
+        symlinks: 'skip',
+      },
       visitedDirectories: 1,
       visitedEntries: 2_000,
       readBytes: 0,

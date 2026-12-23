@@ -3,7 +3,11 @@
  * in JSX — a list, a navigation of links, a row of tab buttons — and the hook
  * refuses what the zone cannot mean. Checked by `tsc`, never run.
  */
-import { useEscapeLayer, useKeyLayer, useNavZone } from '../src/entrypoints/react/keyboard';
+import {
+  useEscapeLayer,
+  useKeyLayer,
+  useNavZone,
+} from '../src/entrypoints/react/keyboard';
 
 export function Chats(props: {
   readonly ids: readonly string[];

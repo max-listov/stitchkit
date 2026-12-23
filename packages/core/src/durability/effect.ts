@@ -56,7 +56,7 @@ function encodeProof(name: string, proof: unknown): string {
 
 function outcomeOf<P>(encoded: string): EffectOutcome<P> {
   // The lossless codec proves the JSON value; P belongs to this named effect's boundary.
-  return { outcome: 'accepted', proof: JSON.parse(encoded) as P };
+  return { outcome: 'accepted', proof: JSON.parse(encoded) };
 }
 
 async function append(
@@ -90,7 +90,11 @@ async function reconcile<P extends Proof>(
     () => controller.abort(new Error(`reconcile did not finish within ${timeoutMs} ms`)),
     timeoutMs,
   );
-  const { signal, release } = linkAbortSignals(context.signal, outerSignal, controller.signal);
+  const { signal, release } = linkAbortSignals(
+    context.signal,
+    outerSignal,
+    controller.signal,
+  );
   let found: P | null;
   try {
     found = await raceAbort(
@@ -136,7 +140,8 @@ export async function executeEffect<P extends Proof>(
   if (recorded?.outcome === 'accepted') {
     return outcomeOf<P>(JSON.stringify(recorded.proof));
   }
-  if (options?.signal?.aborted || context.signal?.aborted) throw new StepAbortedError(name);
+  if (options?.signal?.aborted || context.signal?.aborted)
+    throw new StepAbortedError(name);
   if (recorded) return reconcile(context, name, handlers, timeoutMs, options?.signal);
 
   await append(context, { phase: 'intent' }, name);

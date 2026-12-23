@@ -124,9 +124,9 @@ describe('CLI named arrays and positional admission', () => {
         project: z.string().optional(),
         data: z.object({ references }),
       });
-      expect(() => parseCliArgs(['--data.references=alpha.md', 'beta.md'], schema)).toThrow(
-        '--data.references cannot be combined',
-      );
+      expect(() =>
+        parseCliArgs(['--data.references=alpha.md', 'beta.md'], schema),
+      ).toThrow('--data.references cannot be combined');
     }
   });
 
@@ -152,9 +152,12 @@ describe('CLI named arrays and positional admission', () => {
   });
 
   test('declared scalar positionals and variadic tails have exact destinations', async () => {
-    const scalar = await run(['resolve', 'project-one', '--references=alpha.md', '--json'], {
-      commandSettings: { resolve: { positionals: ['projectId'] } },
-    });
+    const scalar = await run(
+      ['resolve', 'project-one', '--references=alpha.md', '--json'],
+      {
+        commandSettings: { resolve: { positionals: ['projectId'] } },
+      },
+    );
     expect(scalar.code).toBe(0);
     expect(JSON.parse(scalar.out)).toEqual({
       ...expected,
@@ -215,19 +218,22 @@ describe('CLI named arrays and positional admission', () => {
   });
 
   test('application array globals do not become command array flags after extraction', async () => {
-    const result = await run(['--labels=one', 'resolve', 'all', '--labels=two', '--json'], {
-      globalOptions: z.object({ labels: z.array(z.string()) }),
-      runtimeTools: [],
-      commands: [
-        defineCliCommand({
-          name: 'resolve',
-          description: 'An independent scalar command',
-          input: z.object({ scope: z.string() }),
-          output: z.object({ scope: z.string() }),
-          handler: ({ input }) => input,
-        }),
-      ],
-    });
+    const result = await run(
+      ['--labels=one', 'resolve', 'all', '--labels=two', '--json'],
+      {
+        globalOptions: z.object({ labels: z.array(z.string()) }),
+        runtimeTools: [],
+        commands: [
+          defineCliCommand({
+            name: 'resolve',
+            description: 'An independent scalar command',
+            input: z.object({ scope: z.string() }),
+            output: z.object({ scope: z.string() }),
+            handler: ({ input }) => input,
+          }),
+        ],
+      },
+    );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out)).toEqual({ scope: 'all' });
     expect(result.stdinCalls).toBe(0);

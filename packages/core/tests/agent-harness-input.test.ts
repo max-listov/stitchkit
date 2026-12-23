@@ -66,7 +66,11 @@ function textTurn(text: string): readonly AgentModelStreamPart[] {
 }
 
 function toolCallTurn(
-  ...calls: readonly { readonly id: string; readonly name: string; readonly input: unknown }[]
+  ...calls: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly input: unknown;
+  }[]
 ): readonly AgentModelStreamPart[] {
   return [
     ...calls.map(
@@ -299,7 +303,10 @@ describe('headless agent harness native structured user input (respond-input / w
       const finalSnapshot = await harness.snapshot('conv-input');
       inspectAgentRun(finalSnapshot, resumed.run.id).completed();
       inspectAgentRun(finalSnapshot, resumed.run.id).toolSucceeded('ask_user');
-      const finalView = reduceAgentControlSnapshot(createAgentControlView(), finalSnapshot);
+      const finalView = reduceAgentControlSnapshot(
+        createAgentControlView(),
+        finalSnapshot,
+      );
       expect(deriveAgentConversationActivity(finalView.conversations['conv-input'])).toBe(
         'idle',
       );
@@ -321,7 +328,11 @@ describe('headless agent harness native structured user input (respond-input / w
     });
     const driver = createScriptedModelDriver({
       steps: [
-        toolCallTurn({ id: 'call-cancel', name: 'ask_user', input: { action: 'migrate' } }),
+        toolCallTurn({
+          id: 'call-cancel',
+          name: 'ask_user',
+          input: { action: 'migrate' },
+        }),
         textTurn('Understood, skipped migration.'),
       ],
     });
@@ -391,7 +402,11 @@ describe('headless agent harness native structured user input (respond-input / w
     });
     const driver = createScriptedModelDriver({
       steps: [
-        toolCallTurn({ id: 'call-combo', name: 'gated_ask', input: { target: 'db-main' } }),
+        toolCallTurn({
+          id: 'call-combo',
+          name: 'gated_ask',
+          input: { target: 'db-main' },
+        }),
         textTurn('Completed gated action.'),
       ],
     });
@@ -476,7 +491,9 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(comboNativeJson).not.toContain('Tool result missing');
       const comboResults = comboNative.flatMap((m) =>
         m.role === 'tool'
-          ? m.content.filter((p) => p.type === 'tool-result' && p.toolCallId === 'call-combo')
+          ? m.content.filter(
+              (p) => p.type === 'tool-result' && p.toolCallId === 'call-combo',
+            )
           : [],
       );
       expect(comboResults).toHaveLength(1);
@@ -489,7 +506,8 @@ describe('headless agent harness native structured user input (respond-input / w
       const comboAiSdk = toAiSdkModelMessages(comboStepMessages);
       expect(
         comboAiSdk.some(
-          (m) => m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0,
+          (m) =>
+            m.role === 'assistant' && Array.isArray(m.content) && m.content.length === 0,
         ),
       ).toBe(false);
     } finally {
@@ -544,7 +562,9 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(JSON.stringify(normalized)).not.toContain('Tool result missing');
       const autoResults = normalized.flatMap((m) =>
         m.role === 'tool'
-          ? m.content.filter((p) => p.type === 'tool-result' && p.toolCallId === 'call-auto')
+          ? m.content.filter(
+              (p) => p.type === 'tool-result' && p.toolCallId === 'call-auto',
+            )
           : [],
       );
       expect(autoResults).toHaveLength(1);
@@ -711,9 +731,9 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(afterFirst.run.terminalReason).toBe('provider_stop');
       expect(results).toEqual(['alpha=one']);
       expect(driver.requests).toHaveLength(1);
-      expect((await harness.pendingInputs('conv-parallel')).map((p) => p.inputId)).toEqual([
-        second.inputId,
-      ]);
+      expect(
+        (await harness.pendingInputs('conv-parallel')).map((p) => p.inputId),
+      ).toEqual([second.inputId]);
 
       // Answering #2 executes #2 and then invokes the model with BOTH results and zero orphan errors.
       const afterSecond = await (
@@ -728,7 +748,9 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(afterSecond.run.terminalReason).toBe('success');
       expect(results).toEqual(['alpha=one', 'beta=two']);
       expect(driver.requests).toHaveLength(2);
-      const normalizedParallel = normalizeProviderHistory(driver.requests[1]?.messages ?? []);
+      const normalizedParallel = normalizeProviderHistory(
+        driver.requests[1]?.messages ?? [],
+      );
       const secondMessages = JSON.stringify(normalizedParallel);
       expect(secondMessages).toContain('alpha=one');
       expect(secondMessages).toContain('beta=two');
@@ -736,7 +758,10 @@ describe('headless agent harness native structured user input (respond-input / w
       const parallelResults = normalizedParallel.flatMap((m) =>
         m.role === 'tool' ? m.content.filter((p) => p.type === 'tool-result') : [],
       );
-      expect(parallelResults.map((p) => p.toolCallId).sort()).toEqual(['call-a', 'call-b']);
+      expect(parallelResults.map((p) => p.toolCallId).sort()).toEqual([
+        'call-a',
+        'call-b',
+      ]);
     } finally {
       await harness.close();
     }
@@ -1003,7 +1028,9 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(authCalls).toEqual(['mallory']);
 
       const events = await store.readEvents({ conversationId: 'conv-auth', limit: 50 });
-      const rejectedEvent = events.items.find((e) => e.kind === 'input/response-rejected');
+      const rejectedEvent = events.items.find(
+        (e) => e.kind === 'input/response-rejected',
+      );
       expect(rejectedEvent?.payload).toMatchObject({
         inputId: pending.inputId,
         callId: 'call-auth',
@@ -1237,7 +1264,9 @@ describe('headless agent harness native structured user input (respond-input / w
           expect(outcome.run.terminalReason).toBe('runtime_failure');
           expect(observedCause).toBeInstanceOf(AgentToolInputError);
           expect(
-            observedCause instanceof AgentToolInputError ? observedCause.reason : undefined,
+            observedCause instanceof AgentToolInputError
+              ? observedCause.reason
+              : undefined,
           ).toBe('invalid-signature');
         } finally {
           await verifier.harness.close();
@@ -1251,7 +1280,9 @@ describe('headless agent harness native structured user input (respond-input / w
   test('negative controls reject unknown/stale/answered inputId, conflicting duplicate, invalid prompts/answers without echoing raw answer values', async () => {
     const ask = defineAgentTool({
       description: 'Strict structured ask',
-      input: z.object({ mode: z.enum(['normal', 'secret', 'empty-options', 'dup-question']) }),
+      input: z.object({
+        mode: z.enum(['normal', 'secret', 'empty-options', 'dup-question']),
+      }),
       needsInput: ({ mode }): AgentToolInputPrompt => {
         if (mode === 'secret') {
           return {
@@ -1303,7 +1334,9 @@ describe('headless agent harness native structured user input (respond-input / w
     // 1. Invalid prompts returned by needsInput fail closed.
     for (const badMode of ['secret', 'empty-options', 'dup-question'] as const) {
       const driver = createScriptedModelDriver({
-        steps: [toolCallTurn({ id: `c-${badMode}`, name: 'ask', input: { mode: badMode } })],
+        steps: [
+          toolCallTurn({ id: `c-${badMode}`, name: 'ask', input: { mode: badMode } }),
+        ],
       });
       const { harness } = makeHarness({ driver, tools: () => ({ ask }) });
       try {
@@ -1436,7 +1469,8 @@ describe('headless agent harness native structured user input (respond-input / w
       expect(admissions.filter((a) => a.status === 'rejected')).toHaveLength(1);
       const rejectedAdmission = admissions.find((a) => a.status === 'rejected');
       expect(
-        rejectedAdmission?.status === 'rejected' && rejectedAdmission.reason instanceof Error
+        rejectedAdmission?.status === 'rejected' &&
+          rejectedAdmission.reason instanceof Error
           ? rejectedAdmission.reason.message
           : '',
       ).toContain('conflicts with the durable response');
@@ -1596,7 +1630,10 @@ describe('headless agent harness native structured user input (respond-input / w
         .find((p) => p.type === 'tool-input-response');
       expect(reqPart?.type).toBe('tool-input-request');
       expect(resPart?.type).toBe('tool-input-response');
-      if (reqPart?.type === 'tool-input-request' && resPart?.type === 'tool-input-response') {
+      if (
+        reqPart?.type === 'tool-input-request' &&
+        resPart?.type === 'tool-input-response'
+      ) {
         expect(reqPart.inputId).not.toBe(pending.inputId);
         expect(resPart.inputId).toBe(reqPart.inputId);
         expect(reqPart.signature).toBeUndefined();
@@ -1657,7 +1694,9 @@ describe('headless agent harness native structured user input (respond-input / w
       tools: () => ({ guarded: tool }),
       loop: {
         toolApproval: () =>
-          denyNow ? { type: 'denied', reason: 'Revoked while awaiting input' } : 'approved',
+          denyNow
+            ? { type: 'denied', reason: 'Revoked while awaiting input' }
+            : 'approved',
       },
     });
     try {
@@ -1740,10 +1779,12 @@ describe('headless agent harness native structured user input (respond-input / w
           },
         ],
       });
-      expect(deriveAgentPendingInputs(orphanView.conversations['conv-orphan'])).toEqual([]);
-      expect(deriveAgentConversationActivity(orphanView.conversations['conv-orphan'])).toBe(
-        'idle',
+      expect(deriveAgentPendingInputs(orphanView.conversations['conv-orphan'])).toEqual(
+        [],
       );
+      expect(
+        deriveAgentConversationActivity(orphanView.conversations['conv-orphan']),
+      ).toBe('idle');
     } finally {
       await harness.close();
     }

@@ -1,6 +1,7 @@
-export type PermissionGrantMatrix<TRole extends string, TOperation extends string> = Readonly<
-  Record<TRole, Readonly<Record<TOperation, boolean>>>
->;
+export type PermissionGrantMatrix<
+  TRole extends string,
+  TOperation extends string,
+> = Readonly<Record<TRole, Readonly<Record<TOperation, boolean>>>>;
 
 export type PermissionCheckResult =
   | { readonly outcome: 'allowed' }
@@ -53,7 +54,8 @@ export function definePermissionMatrix<
     },
     check(role: string, operation: string): PermissionCheckResult {
       if (!roleSet.has(role)) return { outcome: 'unknown_role', role };
-      if (!operationSet.has(operation)) return { outcome: 'unknown_operation', operation };
+      if (!operationSet.has(operation))
+        return { outcome: 'unknown_operation', operation };
       return decisions.get(`${role}\0${operation}`)
         ? { outcome: 'allowed' }
         : { outcome: 'denied' };

@@ -29,7 +29,11 @@ function album(bot: Bot, upload: boolean) {
     .view(({ act }) => {
       const index = page;
       const keyboard = [
-        [act.next('Next'), act.rename('Rename'), act.refresh(renamed ? 'Reload' : 'Refresh')],
+        [
+          act.next('Next'),
+          act.rename('Rename'),
+          act.refresh(renamed ? 'Reload' : 'Refresh'),
+        ],
       ];
       if (upload) {
         return {
@@ -72,7 +76,9 @@ function album(bot: Bot, upload: boolean) {
 }
 
 const Keyboard = z.object({
-  inline_keyboard: z.array(z.array(z.object({ text: z.string(), callback_data: z.string() }))),
+  inline_keyboard: z.array(
+    z.array(z.object({ text: z.string(), callback_data: z.string() })),
+  ),
 });
 
 /** Capture the request after grammY has written its real JSON or multipart body. */
@@ -115,8 +121,9 @@ async function wireChat(upload: boolean) {
         : undefined;
       const payload = form ? Object.fromEntries(form) : await body.json();
       expect(Number(payload.chat_id)).toBe(peer.id);
-      const block = photo.parse(form ? JSON.parse(payload.rich_message) : payload.rich_message)
-        .blocks[0];
+      const block = photo.parse(
+        form ? JSON.parse(payload.rich_message) : payload.rich_message,
+      ).blocks[0];
       keyboard = Keyboard.parse(
         form ? JSON.parse(payload.reply_markup) : payload.reply_markup,
       );
@@ -179,7 +186,10 @@ describe('telegram screens: rich uploads', () => {
         'contentKey and a build function',
       ],
       [{ richUpload: null }, 'contentKey and a build function'],
-      [{ richUpload: { contentKey: 'v1', build }, rich: { markdown: 'inline' } }, 'not both'],
+      [
+        { richUpload: { contentKey: 'v1', build }, rich: { markdown: 'inline' } },
+        'not both',
+      ],
     ] as const) {
       const tg = telegramScreens();
       // @ts-expect-error — exercising the declaration as supplied by a JavaScript caller

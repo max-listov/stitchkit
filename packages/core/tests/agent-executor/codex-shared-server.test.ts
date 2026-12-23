@@ -11,7 +11,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 
 async function collectTurn(
   turn: { deltas: AsyncIterable<ExecutorDelta> },
@@ -114,7 +117,11 @@ describe('Codex shared multi-thread server (ADR 0329)', () => {
       ]);
 
       // Global account/rateLimits/updated updates shared driver limits.
-      const status = await driver.status({ profileId: 'p-shared', engine: 'codex', home });
+      const status = await driver.status({
+        profileId: 'p-shared',
+        engine: 'codex',
+        home,
+      });
       expect(status.planLimits?.answer).toBe('known');
       expect(status.planLimits?.windows[0]?.usedPercent).toBe(42);
 
@@ -225,7 +232,10 @@ describe('Codex shared multi-thread server (ADR 0329)', () => {
         input: [{ type: 'text', text: 'CRASH_SERVER' }],
       });
 
-      const [resA, resB] = await Promise.allSettled([collectTurn(turnA), collectTurn(turnB)]);
+      const [resA, resB] = await Promise.allSettled([
+        collectTurn(turnA),
+        collectTurn(turnB),
+      ]);
       expect(resA.status).toBe('rejected');
       expect(resB.status).toBe('rejected');
       expect(disconnects.length).toBe(1);
@@ -298,7 +308,8 @@ describe('Codex shared multi-thread server (ADR 0329)', () => {
           interactionId: ev.interactionId,
           requestId: ev.requestId,
           duringActiveTurn: ev.duringActiveTurn,
-          threadId: paramsObj !== undefined ? Reflect.get(paramsObj, 'threadId') : undefined,
+          threadId:
+            paramsObj !== undefined ? Reflect.get(paramsObj, 'threadId') : undefined,
           respond: (reply) => ev.respond(reply),
         });
       },
@@ -357,21 +368,21 @@ describe('Codex shared multi-thread server (ADR 0329)', () => {
       const reqC = observedRequests.find((r) => r.threadId === threadC.nativeThreadId);
       if (reqC === undefined) throw new Error('expected request for threadC');
       await reqC.respond({ kind: 'approve' });
-      await expect(turnC.respond(reqC.interactionId, { kind: 'approve' })).rejects.toThrow(
-        TypeError,
-      );
+      await expect(
+        turnC.respond(reqC.interactionId, { kind: 'approve' }),
+      ).rejects.toThrow(TypeError);
 
       const [deltasA, deltasB, deltasC] = await Promise.all([
         collectTurn(turnA),
         collectTurn(turnB),
         collectTurn(turnC),
       ]);
-      expect(deltasA.some((d) => d.type === 'turn-end' && d.outcome === 'interrupted')).toBe(
-        true,
-      );
-      expect(deltasB.some((d) => d.type === 'turn-end' && d.outcome === 'interrupted')).toBe(
-        true,
-      );
+      expect(
+        deltasA.some((d) => d.type === 'turn-end' && d.outcome === 'interrupted'),
+      ).toBe(true);
+      expect(
+        deltasB.some((d) => d.type === 'turn-end' && d.outcome === 'interrupted'),
+      ).toBe(true);
       expect(projectExecutorDeltas(deltasC)).toContainEqual({
         type: 'text',
         text: `${threadC.nativeThreadId}:NEEDS_APPROVAL gamma:accept`,

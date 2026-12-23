@@ -100,9 +100,9 @@ export function TerminalTextView({
   const lines = useMemo<TerminalStyledLine[]>(
     () =>
       typeof content === 'string'
-        ? wrapTerminalText(sanitizeTerminalText(content), Math.max(1, width)).map((text) => [
-            { text, tone: 'primary' },
-          ])
+        ? wrapTerminalText(sanitizeTerminalText(content), Math.max(1, width)).map(
+            (text) => [{ text, tone: 'primary' }],
+          )
         : [...content],
     [content, width],
   );

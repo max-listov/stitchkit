@@ -38,7 +38,11 @@ const SECRETS = [
     'key AIzaSyD-XXXXXXXXXXXXXXXXXXXXXXXXXXXX rejected',
     'AIzaSyD-XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
   ],
-  ['masked sk- tail', 'Incorrect API key provided: sk-proj-abcdEFGH1234****5678', '****5678'],
+  [
+    'masked sk- tail',
+    'Incorrect API key provided: sk-proj-abcdEFGH1234****5678',
+    '****5678',
+  ],
   [
     'JSON Web Token',
     'invalid id token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
@@ -49,7 +53,11 @@ const SECRETS = [
     'GET https://api.telegram.org/bot123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw/getMe failed',
     'AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw',
   ],
-  ['database password', 'connect postgres://app:db-pass-0123@db.internal/app', 'db-pass-0123'],
+  [
+    'database password',
+    'connect postgres://app:db-pass-0123@db.internal/app',
+    'db-pass-0123',
+  ],
   ['passphrase assignment', 'passphrase=correct-horse-9', 'correct-horse-9'],
   [
     'JSON-escaped body in metadata.raw',
@@ -80,7 +88,10 @@ const PLAIN = [
 ] as const;
 
 function errorResponse(body: string): Response {
-  return new Response(body, { status: 400, headers: { 'content-type': 'application/json' } });
+  return new Response(body, {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+  });
 }
 
 const echo = (_payload: unknown, rawText: string) => ({ message: rawText });
@@ -105,7 +116,9 @@ describe('provider error redaction', () => {
       '{"error":{"api_key": "[REDACTED]"}}',
     );
     expect(
-      redactProviderFailureText('{"raw":"{\\"api_key\\":\\"k-123456\\",\\"code\\":401}"}'),
+      redactProviderFailureText(
+        '{"raw":"{\\"api_key\\":\\"k-123456\\",\\"code\\":401}"}',
+      ),
     ).toBe('{"raw":"{\\"api_key\\": \\"[REDACTED]\\",\\"code\\":401}"}');
   });
 

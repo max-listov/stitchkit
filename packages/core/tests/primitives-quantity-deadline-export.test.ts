@@ -46,12 +46,14 @@ describe('quantity value and conversion', () => {
     const untrustedRight: Quantity<string> = { value: '1', unit: 'large' };
     expect(() => addQuantity(untrustedLeft, untrustedRight)).toThrow('cannot combine');
     const converted = units.convert(first, 'large');
-    expect(QuantityProjectionSchema.parse(JSON.parse(JSON.stringify(converted)))).toEqual({
-      kind: 'derived',
-      quantity: { value: '1.255', unit: 'large' },
-      source: first,
-      conversionId: 'small-to-large-v1',
-    });
+    expect(QuantityProjectionSchema.parse(JSON.parse(JSON.stringify(converted)))).toEqual(
+      {
+        kind: 'derived',
+        quantity: { value: '1.255', unit: 'large' },
+        source: first,
+        conversionId: 'small-to-large-v1',
+      },
+    );
   });
 
   test('round-trips a matrix of finite decimal conversions exactly', () => {

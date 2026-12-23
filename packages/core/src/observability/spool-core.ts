@@ -160,14 +160,18 @@ function keepAfterRecover<T>(
   pending: ReadonlyMap<string, T>,
   recovered: ReadonlySet<string>,
 ): void {
-  const during = [...undelivered].filter(([key]) => !pending.has(key) && !recovered.has(key));
+  const during = [...undelivered].filter(
+    ([key]) => !pending.has(key) && !recovered.has(key),
+  );
   undelivered.clear();
   for (const [key, record] of [...pending, ...during]) undelivered.set(key, record);
 }
 
 /** A record the store did not take: on disk (`spooled`) or nowhere. */
 function undeliveredResult(spooled: boolean, storeError: unknown): SpoolWriteResult {
-  return spooled ? { outcome: 'spooled', storeError } : { outcome: 'unspooled', storeError };
+  return spooled
+    ? { outcome: 'spooled', storeError }
+    : { outcome: 'unspooled', storeError };
 }
 
 /** A scan that holds at most the spool's own bound in memory, and at most its pending records. */
@@ -243,7 +247,10 @@ export function createSpoolCore<T>(config: SpoolCoreConfig<T>): SpoolCore<T> {
     try {
       const text = `${JSON.stringify(line)}\n`;
       const length = Buffer.byteLength(text);
-      if ((await openedSize()) + length > maxFileBytes && (delivered > 0 || !compactedOnce))
+      if (
+        (await openedSize()) + length > maxFileBytes &&
+        (delivered > 0 || !compactedOnce)
+      )
         await compact();
       if ((await openedSize()) + length > maxFileBytes) {
         config.onSpoolError?.({
@@ -280,7 +287,8 @@ export function createSpoolCore<T>(config: SpoolCoreConfig<T>): SpoolCore<T> {
       return undefined;
     }
     if (!scanned.within) {
-      if (afterRecover) return quarantine(await moveSpoolAside(config.path), scanned.reason);
+      if (afterRecover)
+        return quarantine(await moveSpoolAside(config.path), scanned.reason);
       config.onSpoolError?.({
         error: new RangeError(`Spool file not compacted: ${scanned.reason}`),
       });
@@ -343,7 +351,10 @@ export function createSpoolCore<T>(config: SpoolCoreConfig<T>): SpoolCore<T> {
         const room = undelivered.size < maxPending;
         if (room) undelivered.set(key, record);
         else
-          config.onSpoolError?.({ error: new SpoolBoundError('entries', maxPending), record });
+          config.onSpoolError?.({
+            error: new SpoolBoundError('entries', maxPending),
+            record,
+          });
         let spooled = false;
         if (room) {
           try {

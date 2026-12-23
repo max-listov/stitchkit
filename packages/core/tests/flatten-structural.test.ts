@@ -44,7 +44,8 @@ function surface(input: z.ZodType) {
 }
 
 function field(schema: unknown, name: string): Record<string, unknown> {
-  if (!isRecord(schema) || !isRecord(schema.properties)) throw new Error('expected object');
+  if (!isRecord(schema) || !isRecord(schema.properties))
+    throw new Error('expected object');
   const value = schema.properties[name];
   if (!isRecord(value)) throw new Error(`missing field ${name}`);
   return value;
@@ -62,7 +63,10 @@ function expectTypedArrays(node: unknown): void {
   if (Array.isArray(node)) {
     for (const item of node) expectTypedArrays(item);
   } else if (isRecord(node)) {
-    if (node.type === 'array' || (Array.isArray(node.type) && node.type.includes('array'))) {
+    if (
+      node.type === 'array' ||
+      (Array.isArray(node.type) && node.type.includes('array'))
+    ) {
       expect(node.items).toBeDefined();
       expect(node.items).not.toEqual({});
     }
@@ -175,7 +179,9 @@ describe('flattened tool surfaces retain structural alternatives', () => {
     });
     const advertised = z.fromJSONSchema(manifest);
     expect(advertised.safeParse({ kind: 'id', value: { id: 'a' } }).success).toBe(true);
-    expect(advertised.safeParse({ kind: 'name', value: { name: 'b' } }).success).toBe(true);
+    expect(advertised.safeParse({ kind: 'name', value: { name: 'b' } }).success).toBe(
+      true,
+    );
   });
 
   test('top-level union remains an object and execution keeps the original discriminator validation', async () => {

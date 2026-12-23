@@ -15,7 +15,11 @@ import {
   AgentStepTimingsSchema,
 } from '../providers/models-driver-telemetry';
 import { addUsage, statedUsage } from '../runtime-internals';
-import { AgentProviderResponseSchema, type AgentUsage, AgentUsageSchema } from '../schemas';
+import {
+  AgentProviderResponseSchema,
+  type AgentUsage,
+  AgentUsageSchema,
+} from '../schemas';
 import { type RunExecution, runUsage } from './run-execution-state';
 import type { RunProviderLedger } from './run-provider-ledger';
 
@@ -27,7 +31,11 @@ export const DEFAULT_STEP_SPEND_TIMEOUT_MS = 5_000;
  * step (`step`), a retried attempt whose output was discarded after billing
  * (`abandoned-attempt`), or a history compaction call (`compaction`).
  */
-export const AgentStepSpendPhaseSchema = z.enum(['step', 'abandoned-attempt', 'compaction']);
+export const AgentStepSpendPhaseSchema = z.enum([
+  'step',
+  'abandoned-attempt',
+  'compaction',
+]);
 
 /** Lifecycle phase of one billed step spend fact. */
 export type AgentStepSpendPhase = z.infer<typeof AgentStepSpendPhaseSchema>;
@@ -220,7 +228,9 @@ export async function recordStepSpend<CONTEXT, TOOLS extends AgentToolSet>(
       },
       response,
       usage,
-      ...(input.part.finishReason !== undefined && { finishReason: input.part.finishReason }),
+      ...(input.part.finishReason !== undefined && {
+        finishReason: input.part.finishReason,
+      }),
       ...(input.part.rawFinishReason !== undefined &&
         input.part.rawFinishReason.length > 0 && {
           rawFinishReason: input.part.rawFinishReason,
@@ -228,7 +238,9 @@ export async function recordStepSpend<CONTEXT, TOOLS extends AgentToolSet>(
       ...(input.part.toolCallCount !== undefined && {
         toolCallCount: input.part.toolCallCount,
       }),
-      ...(input.part.costDetails !== undefined && { costDetails: input.part.costDetails }),
+      ...(input.part.costDetails !== undefined && {
+        costDetails: input.part.costDetails,
+      }),
       ...(input.part.timings !== undefined && { timings: input.part.timings }),
     });
   }
@@ -248,8 +260,10 @@ export async function recordStepSpend<CONTEXT, TOOLS extends AgentToolSet>(
   const report = config.onStepSpendError;
   if (spendHookError !== undefined && report !== undefined) {
     const error = spendHookError.cause;
-    const reportFailure = await callStepSpendHook('onStepSpendError', stepSpendTimeoutMs, () =>
-      report({ spend, error }),
+    const reportFailure = await callStepSpendHook(
+      'onStepSpendError',
+      stepSpendTimeoutMs,
+      () => report({ spend, error }),
     );
     // The step is billed and stands. The reporter's own failure travels with the event
     // it was reporting, so an operator sees that the report never arrived.
@@ -280,7 +294,9 @@ export async function recordStepSpend<CONTEXT, TOOLS extends AgentToolSet>(
       provider: spend.provider,
       response: spend.response,
       ...(spend.finishReason !== undefined && { finishReason: spend.finishReason }),
-      ...(spend.rawFinishReason !== undefined && { rawFinishReason: spend.rawFinishReason }),
+      ...(spend.rawFinishReason !== undefined && {
+        rawFinishReason: spend.rawFinishReason,
+      }),
       ...(spend.toolCallCount !== undefined && { toolCallCount: spend.toolCallCount }),
       ...(spend.costDetails !== undefined && { costDetails: spend.costDetails }),
       ...(spend.timings !== undefined && {

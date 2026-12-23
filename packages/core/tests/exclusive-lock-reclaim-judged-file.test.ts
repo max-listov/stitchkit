@@ -16,7 +16,8 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'lock-reclaim-judged-'));
   roots.push(root);
   const owner = await withExclusiveLock(join(root, 'owner'), (held) => held.owner);
-  if (!owner.process) throw new Error('Native process identity is required by this control');
+  if (!owner.process)
+    throw new Error('Native process identity is required by this control');
   const path = join(root, 'owner.lock');
   const gone = JSON.stringify({
     ...owner,
@@ -95,7 +96,10 @@ test('a judged lock that is still the same file is reclaimed, and one released m
   const released = await fixture();
   const spy = changeAfterJudgement(released.path, () => unlink(released.path));
   try {
-    const attempt = await attemptExclusiveLock(released.path, { mode: 0o600, reclaim: true });
+    const attempt = await attemptExclusiveLock(released.path, {
+      mode: 0o600,
+      reclaim: true,
+    });
     if (!('held' in attempt)) throw attempt.error;
     expect(JSON.parse(await readFile(released.path, 'utf8'))).toEqual(attempt.held.owner);
     await attempt.held.release();

@@ -38,7 +38,9 @@ describe('only the catalog names the StitchKit range', () => {
 
   test('a package merely NAMED stitchkit under an override is not a range', () => {
     // The control: the key is what carries the range, not the value.
-    expect(pinnedStitchkitRanges({ overrides: { stitchkit: { foo: '1.0.0' } } })).toEqual([]);
+    expect(pinnedStitchkitRanges({ overrides: { stitchkit: { foo: '1.0.0' } } })).toEqual(
+      [],
+    );
   });
 
   // A test about cleanup that leaves directories behind is not one to copy.

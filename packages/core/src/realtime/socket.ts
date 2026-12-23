@@ -67,7 +67,10 @@ export interface ValidatedRealtimeSocket<
   ): boolean;
 }
 
-function method(target: object, name: 'on' | 'off' | 'emit'): (...args: unknown[]) => unknown {
+function method(
+  target: object,
+  name: 'on' | 'off' | 'emit',
+): (...args: unknown[]) => unknown {
   const value = Reflect.get(target, name);
   if (typeof value !== 'function') {
     throw new Error(`Realtime target does not implement ${name}()`);
@@ -252,7 +255,9 @@ export function parseRealtimeRequestAcknowledgement<TAck extends z.ZodType>(
   throw new RealtimeRequestInvalidAcknowledgementError(event, rejected.error);
 }
 
-export interface ValidatedRealtimeEmitterOptions<TOutbound extends RealtimeEventRegistry> {
+export interface ValidatedRealtimeEmitterOptions<
+  TOutbound extends RealtimeEventRegistry,
+> {
   outbound: TOutbound;
   inboundDirection: RealtimeRejectDirection;
   outboundDirection: RealtimeRejectDirection;
@@ -265,7 +270,9 @@ export interface ValidatedRealtimeEmitterOptions<TOutbound extends RealtimeEvent
  * Calling the returned binder with a target verifies `target.emit` eagerly and returns a
  * lightweight `{ emit }` object without allocating inbound listener machinery.
  */
-export function createValidatedRealtimeEmitter<const TOutbound extends RealtimeEventRegistry>({
+export function createValidatedRealtimeEmitter<
+  const TOutbound extends RealtimeEventRegistry,
+>({
   outbound,
   inboundDirection,
   outboundDirection,
@@ -390,7 +397,10 @@ export function createValidatedRealtimeSocket<
     on: (event, handler) => {
       const definition = eventDefinition(inbound, event, inboundDirection);
       const wrapped = (...wireArgs: unknown[]) => {
-        const { values, acknowledgement, replyTo } = splitWireArguments(definition, wireArgs);
+        const { values, acknowledgement, replyTo } = splitWireArguments(
+          definition,
+          wireArgs,
+        );
         const parsed = definition.args.safeParse(values);
         if (!parsed.success) {
           const rejected = realtimeContractViolation({

@@ -213,7 +213,11 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
                 method: 'GET',
                 path: '/tail',
                 desc: 'An open stream',
-                stream: { item: z.object({ n: z.number() }), format: 'sse', [option]: PAST },
+                stream: {
+                  item: z.object({ n: z.number() }),
+                  format: 'sse',
+                  [option]: PAST,
+                },
               },
             },
           ),
@@ -280,7 +284,9 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
       '[stitchkit] decision pipeline: policyTimeoutMs',
       PAST,
     );
-    const admission = createBoundedAdmission({ policy: { global: { maxConcurrent: 1 } } });
+    const admission = createBoundedAdmission({
+      policy: { global: { maxConcurrent: 1 } },
+    });
     const lease = admission.acquire();
     expect(lease.outcome).toBe('leased');
     await expectTimerRejection(
@@ -311,7 +317,8 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
   test('stitchkit/application: a restart grace period, by its schema', () => {
     for (const option of ['gracePeriodMs', 'forceTimeoutMs'] as const) {
       expect(
-        ApplicationRestartInputSchema.safeParse({ resourceId: 'r', [option]: PAST }).success,
+        ApplicationRestartInputSchema.safeParse({ resourceId: 'r', [option]: PAST })
+          .success,
       ).toBe(false);
     }
   });
@@ -398,7 +405,11 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
   test('stitchkit/files: a directory settle pause', () => {
     const dir = mkdtempSync(join(tmpdir(), 'stitchkit-timer-rule-'));
     try {
-      expectTimerRefusal(() => waitForDirectory(dir, { settleMs: PAST }), 'settleMs', PAST);
+      expectTimerRefusal(
+        () => waitForDirectory(dir, { settleMs: PAST }),
+        'settleMs',
+        PAST,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -410,7 +421,11 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
       'connectBudgetMs',
       'responseTimeoutMs',
     ] as const) {
-      expectTimerRefusal(() => createTelegramBotTransport({ [option]: PAST }), option, PAST);
+      expectTimerRefusal(
+        () => createTelegramBotTransport({ [option]: PAST }),
+        option,
+        PAST,
+      );
     }
   });
 
@@ -435,7 +450,9 @@ describe('a timer option past the timer ceiling is refused where it is taken', (
     // The coding tool's shell budgets are not timer options: the process group's deadline steps
     // through scheduleAt (coding-shell-native-owner.test.ts proves a budget past it).
     for (const option of ['shellTimeoutMs', 'shellTerminationGraceMs'] as const) {
-      expect(AgentCodingToolLimitsSchema.shape[option].safeParse(PAST).success).toBe(true);
+      expect(AgentCodingToolLimitsSchema.shape[option].safeParse(PAST).success).toBe(
+        true,
+      );
     }
   });
 });
@@ -546,7 +563,8 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
   "testing/manual-clock.ts: assertPositiveSafeInteger('holdLimitMs', holdLimitMs);":
     'manual time',
   "testing/manual-clock.ts: assertPositiveSafeInteger('stepMs', stepMs);": 'manual time',
-  "testing/manual-clock.ts: assertPositiveSafeInteger('limitMs', limitMs);": 'manual time',
+  "testing/manual-clock.ts: assertPositiveSafeInteger('limitMs', limitMs);":
+    'manual time',
 };
 
 test('a timer duration is checked by assertTimerMs, never by hand', () => {
@@ -629,7 +647,9 @@ test('a timer field of a schema states the timer ceiling', () => {
   ]);
   const found = sourceFiles(join(import.meta.dir, '..', 'src')).flatMap((path) =>
     [...readFileSync(path, 'utf8').matchAll(field)]
-      .filter(([, name, chain]) => !notTimers.has(name ?? '') && !/\.max\(/.test(chain ?? ''))
+      .filter(
+        ([, name, chain]) => !notTimers.has(name ?? '') && !/\.max\(/.test(chain ?? ''),
+      )
       .map(([, name]) => `${path.slice(path.indexOf('/src/') + 5)}: ${name}`),
   );
   const unbounded = found.filter((location) => !notTimersByLocation.has(location));

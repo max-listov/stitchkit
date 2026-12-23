@@ -222,7 +222,10 @@ export function commandCleanupError(cause: unknown): NativeCommandError {
   });
 }
 
-export function waitForCommandClose<T>(closed: Promise<T>, timeoutMs: number): Promise<T> {
+export function waitForCommandClose<T>(
+  closed: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
   const deadline = createCommandDeadline(
     timeoutMs,
     abortError('Command settlement timed out', 'TimeoutError'),

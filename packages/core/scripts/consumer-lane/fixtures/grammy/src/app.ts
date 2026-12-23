@@ -43,7 +43,11 @@ const getMe = {
 const botInfo: NonNullable<BotConfig<Context>['botInfo']> = getMe;
 const pollingBot = new Bot<Context>('packed-token', { botInfo });
 const webhookBot = new Bot<Context>('packed-token', { botInfo });
-const polling = grammyPollingResource({ id: 'polling', bot: pollingBot, required: false });
+const polling = grammyPollingResource({
+  id: 'polling',
+  bot: pollingBot,
+  required: false,
+});
 const webhook = createGrammyWebhookResource({ id: 'webhook', bot: webhookBot });
 const app = createApplication({ id: 'packed-grammy', resources: [webhook.resource] });
 void polling;

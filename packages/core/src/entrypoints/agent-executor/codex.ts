@@ -12,7 +12,10 @@ export type {
   CodexThreadItemsCursor,
   CodexThreadItemsDeferOutput,
 } from '../../agent-executor/codex/control-client';
-export { type CodexDriverConfig, createCodexDriver } from '../../agent-executor/codex/driver';
+export {
+  type CodexDriverConfig,
+  createCodexDriver,
+} from '../../agent-executor/codex/driver';
 export type {
   CodexNotificationEvent,
   CodexServerRequestEvent,

@@ -15,6 +15,7 @@ const { verifyBlockedGroup } = z
       (value) => typeof value === 'function',
     ),
   })
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the fixture file is written by this test.
   .parse(await import(fixture));
 
 test('helper readiness follows its actual first write after a slow startup', async () => {
@@ -29,7 +30,9 @@ test('helper readiness follows its actual first write after a slow startup', asy
 test('helper that never becomes ready fails at the bounded command deadline', async () => {
   const root = await mkdtemp(join(tmpdir(), 'stitchkit-helper-unready-'));
   try {
-    await expect(verifyBlockedGroup(root, 4000)).rejects.toThrow('Command deadline exceeded');
+    await expect(verifyBlockedGroup(root, 4000)).rejects.toThrow(
+      'Command deadline exceeded',
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

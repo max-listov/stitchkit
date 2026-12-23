@@ -1,9 +1,11 @@
 // A filesystem where `realpath` of a Unix socket fails with EOPNOTSUPP although the socket
 // exists, the way Bun answers on macOS. A `.sock` name stands in for a socket so the scenario
 // runs on any host. Prints one JSON object of what `resolveRealOrAncestor` answered per path.
+
 import { mock } from 'bun:test';
 import * as fs from 'node:fs';
 import { join } from 'node:path';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const [root] = process.argv.slice(2);
 if (!root) throw new Error('Expected a scratch directory');
@@ -28,8 +30,8 @@ mock.module('node:fs', () => ({
   ),
 }));
 
-const { resolveRealOrAncestor } = await import(
-  '../../src/agent-runtime/sandbox/sandbox-process-spec'
+const { resolveRealOrAncestor } = await loadOnDemand(
+  () => import('../../src/agent-runtime/sandbox/sandbox-process-spec'),
 );
 
 fs.mkdirSync(join(root, 'real'));

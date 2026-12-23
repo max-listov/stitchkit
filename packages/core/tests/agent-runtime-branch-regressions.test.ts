@@ -67,7 +67,9 @@ test('unknown opaque tail is refused even when the requested middle predates it'
     destinationConversationId: 'positive',
     source: { kind: 'conversation', conversationId: 'source', throughRunId: 'first' },
   });
-  const archive = decodeAgentConversationArchive(await original.exportConversation('source'));
+  const archive = decodeAgentConversationArchive(
+    await original.exportConversation('source'),
+  );
   archive.events.push({
     schemaVersion: 1,
     eventId: 'future',
@@ -104,14 +106,18 @@ test('hash-only checkpoint usage cannot silently erase an opaque future field', 
   } finally {
     await runtime.close();
   }
-  const archive = decodeAgentConversationArchive(await store.exportConversation('source'));
+  const archive = decodeAgentConversationArchive(
+    await store.exportConversation('source'),
+  );
   let changed = 0;
   archive.events = archive.events.map((event) => {
     if (event.kind !== 'runtime/transition') return event;
     const parsed = z
       .object({
         type: z.literal('checkpoint'),
-        input: z.object({ usage: z.record(z.string(), z.json()).optional() }).passthrough(),
+        input: z
+          .object({ usage: z.record(z.string(), z.json()).optional() })
+          .passthrough(),
       })
       .passthrough()
       .safeParse(event.payload);
@@ -401,7 +407,12 @@ test('full child lifecycle branches on parent, child and archive while strict sc
       },
       {
         kind: 'child/spawned',
-        payload: { childConversationId: 'child-x', seedUptoSeq: 0, budget: {}, rogue: true },
+        payload: {
+          childConversationId: 'child-x',
+          seedUptoSeq: 0,
+          budget: {},
+          rogue: true,
+        },
       },
     ] as const) {
       const tampered = decodeAgentConversationArchive(parentArchive);
@@ -483,7 +494,13 @@ test('branching preserves read_output without offset and search_output without h
         callId: 'call-read',
         toolName: 'read_output',
         outcome: 'success',
-        output: { reference, offset: 0, text: 'alpha\nbeta\n', bytes: 11, totalBytes: 11 },
+        output: {
+          reference,
+          offset: 0,
+          text: 'alpha\nbeta\n',
+          bytes: 11,
+          totalBytes: 11,
+        },
       },
       {
         type: 'tool-call',
@@ -537,11 +554,11 @@ test('branching preserves read_output without offset and search_output without h
     );
     expect(searchCalls).toHaveLength(2);
     const firstSearch = searchCalls[0];
-    if (firstSearch?.type !== 'tool-call') throw new Error('missing first search_output call');
-    expect(Object.keys(z.record(z.string(), z.unknown()).parse(firstSearch.input))).toEqual([
-      'reference',
-      'query',
-    ]);
+    if (firstSearch?.type !== 'tool-call')
+      throw new Error('missing first search_output call');
+    expect(
+      Object.keys(z.record(z.string(), z.unknown()).parse(firstSearch.input)),
+    ).toEqual(['reference', 'query']);
     expect(searchCalls[1]?.type === 'tool-call' && searchCalls[1].input).toMatchObject({
       query: 'alpha',
       maxMatches: 500,
@@ -577,7 +594,9 @@ test('custom tools named read_output, search_output and run_command fall through
     const copiedCall = copiedParts.find((part) => part.type === 'tool-call');
     const copiedResult = copiedParts.find((part) => part.type === 'tool-result');
     expect(copiedCall?.type === 'tool-call' && copiedCall.input).toEqual({ custom: 1 });
-    expect(copiedResult?.type === 'tool-result' && copiedResult.output).toEqual({ custom: 2 });
+    expect(copiedResult?.type === 'tool-result' && copiedResult.output).toEqual({
+      custom: 2,
+    });
 
     // 2. Custom output with `{ runId: 'first' }` falls through to branchOpaqueJson and asks for applicationKeys.
     const opaqueOut = createMemoryAgentRuntimeStore();
@@ -608,7 +627,12 @@ test('custom tools named read_output, search_output and run_command fall through
     // 3. Custom input with `{ runId: 'first' }` also falls through to branchOpaqueJson.
     const opaqueIn = createMemoryAgentRuntimeStore();
     await branchTurn(opaqueIn, 'source', 'first', [
-      { type: 'tool-call', callId: 'c1', toolName, input: { runId: 'first', custom: true } },
+      {
+        type: 'tool-call',
+        callId: 'c1',
+        toolName,
+        input: { runId: 'first', custom: true },
+      },
       {
         type: 'tool-result',
         callId: 'c1',

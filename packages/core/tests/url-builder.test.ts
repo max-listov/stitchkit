@@ -159,9 +159,11 @@ describe('contract URL builders', () => {
   test('matches the request URL for a body endpoint', async () => {
     const expected = new URL(urls.replace({ tenantId: 't1', fileId: 'a b' }));
     const client = createClient(media, http, scope);
-    expect(await client.replace({ tenantId: 't1', fileId: 'a b', name: 'next' })).toEqual({
-      url: expected.pathname,
-    });
+    expect(await client.replace({ tenantId: 't1', fileId: 'a b', name: 'next' })).toEqual(
+      {
+        url: expected.pathname,
+      },
+    );
   });
 
   test('fails first on missing params and nested query values', () => {

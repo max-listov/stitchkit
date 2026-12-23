@@ -16,7 +16,8 @@ const PROJECT_PATTERNS = [/^[a-z0-9]+$/, /^[a-z0-9]{10,40}$/];
 function failedChecks(id: string): string[] {
   const failed: string[] = [];
   if (!CUID2.safeParse(id).success) failed.push('z.cuid2()');
-  for (const pattern of PROJECT_PATTERNS) if (!pattern.test(id)) failed.push(String(pattern));
+  for (const pattern of PROJECT_PATTERNS)
+    if (!pattern.test(id)) failed.push(String(pattern));
   if (id.length !== 24) failed.push('length 24');
   if (!/^[a-z]/.test(id)) failed.push('a letter first');
   return failed;

@@ -193,7 +193,9 @@ export function listSqlConversations(
     const last = pageRows.at(-1);
     return AgentConversationPageSchema.parse({
       items,
-      ...(hasMore && last ? { nextCursor: conversationCursor(last.conversation_id) } : {}),
+      ...(hasMore && last
+        ? { nextCursor: conversationCursor(last.conversation_id) }
+        : {}),
     });
   });
 }

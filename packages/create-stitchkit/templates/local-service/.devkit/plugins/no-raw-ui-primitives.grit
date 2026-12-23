@@ -1,0 +1,19 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  or {
+    JsxOpeningElement(name="button"),
+    JsxOpeningElement(name="input"),
+    JsxOpeningElement(name="select"),
+    JsxOpeningElement(name="textarea"),
+    JsxSelfClosingElement(name="button"),
+    JsxSelfClosingElement(name="input"),
+    JsxSelfClosingElement(name="select"),
+    JsxSelfClosingElement(name="textarea")
+  } as $element where {
+    // The boundary that owns the primitives is declared by the project, not
+    // guessed here; this line is materialised from that declaration.
+    register_diagnostic(span=$element, message="Use the project UI primitive instead of a raw interactive element.")
+  }
+}

@@ -1,6 +1,9 @@
 import type { ProcessSignalName, SignalSource } from './process-signals';
 
-export const DEFAULT_PROCESS_SIGNALS: readonly ProcessSignalName[] = ['SIGINT', 'SIGTERM'];
+export const DEFAULT_PROCESS_SIGNALS: readonly ProcessSignalName[] = [
+  'SIGINT',
+  'SIGTERM',
+];
 
 export const defaultSignalSource: SignalSource = {
   on: (signal, handler) => {

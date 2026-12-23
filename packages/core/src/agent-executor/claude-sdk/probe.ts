@@ -51,9 +51,13 @@ function createNeverYieldingPrompt(signal: AbortSignal): AsyncIterable<SDKUserMe
             return Promise.resolve({ value: undefined, done: true });
           }
           return new Promise<IteratorResult<SDKUserMessage>>((resolve) => {
-            signal.addEventListener('abort', () => resolve({ value: undefined, done: true }), {
-              once: true,
-            });
+            signal.addEventListener(
+              'abort',
+              () => resolve({ value: undefined, done: true }),
+              {
+                once: true,
+              },
+            );
           });
         },
         return() {

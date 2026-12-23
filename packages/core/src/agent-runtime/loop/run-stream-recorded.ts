@@ -53,7 +53,12 @@ export async function applyRecordedPart<CONTEXT, TOOLS extends AgentToolSet>(
     config.persistGeneratedFile
   ) {
     const partFilename = part.type === 'file' ? part.filename : undefined;
-    const file = generatedFileFromPart(part.mediaType, part.data, part.provider, partFilename);
+    const file = generatedFileFromPart(
+      part.mediaType,
+      part.data,
+      part.provider,
+      partFilename,
+    );
     const persisted = await config.persistGeneratedFile(file);
     const filename = persisted.filename ?? partFilename;
     parts.push(
@@ -121,7 +126,10 @@ export async function applyRecordedPart<CONTEXT, TOOLS extends AgentToolSet>(
         envelope: {
           schemaVersion: 1,
           provider: part.provider?.provider ?? 'custom',
-          data: { kind: part.kind, ...(part.provider && { provider: part.provider.data }) },
+          data: {
+            kind: part.kind,
+            ...(part.provider && { provider: part.provider.data }),
+          },
         },
       }),
     );

@@ -44,7 +44,8 @@ export function defineTerminalKeymap(
       for (const shift of shifts) {
         const chord = `${binding.ctrl ? 'ctrl+' : ''}${shift ? 'shift+' : ''}${key}`;
         const owner = chords.get(chord);
-        if (owner) throw new Error(`Key ${chord} is bound to both ${owner} and ${binding.id}`);
+        if (owner)
+          throw new Error(`Key ${chord} is bound to both ${owner} and ${binding.id}`);
         chords.set(chord, binding.id);
       }
     }

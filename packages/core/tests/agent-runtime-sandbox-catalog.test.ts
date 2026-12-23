@@ -13,7 +13,9 @@ import { mountAgent } from '../src/entrypoints/tools/agent';
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 function executable(tools: ToolSet, name: string) {
@@ -193,7 +195,11 @@ describe('agent runtime sandbox and tool catalog', () => {
       }),
     ]);
     expect(() =>
-      describeToolCatalog({ runtimeTools: [first], transport: 'AGENT', maxSchemaBytes: 1 }),
+      describeToolCatalog({
+        runtimeTools: [first],
+        transport: 'AGENT',
+        maxSchemaBytes: 1,
+      }),
     ).toThrow('exceeding maxSchemaBytes');
 
     const second = defineRuntimeTool({

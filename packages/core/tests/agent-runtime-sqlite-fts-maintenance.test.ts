@@ -13,7 +13,10 @@ import {
   DEFAULT_SQLITE_FTS_MERGE_PAGES,
   MAX_SQLITE_FTS_MERGE_PAGES,
 } from '../src/agent-runtime/stores/sqlite-fts-maintenance';
-import { sqliteDialect, sqliteSession } from '../src/agent-runtime/stores/sqlite-transactions';
+import {
+  sqliteDialect,
+  sqliteSession,
+} from '../src/agent-runtime/stores/sqlite-transactions';
 import { purgeAgentConversation } from '../src/entrypoints/agent-runtime';
 import {
   createBunSqliteAgentRuntimeStore,
@@ -335,7 +338,9 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
             for (let index = 0; index < disposableIds.length; index += 1) {
               const conversationId = disposableIds[index];
               if (conversationId === undefined) continue;
-              expect(await purgeAgentConversation(live.store, { conversationId })).toEqual({
+              expect(
+                await purgeAgentConversation(live.store, { conversationId }),
+              ).toEqual({
                 outcome: 'purged',
               });
 
@@ -392,7 +397,9 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
           // Final blocks and bytes drop sharply vs both unmerged and positive-only baselines.
           expect(finalLive.blocks).toBeLessThan(Math.floor(unmergedStats.blocks * 0.1));
           expect(finalLive.bytes).toBeLessThan(Math.floor(unmergedStats.bytes * 0.1));
-          expect(finalLive.blocks).toBeLessThan(Math.floor(positiveOnlyStats.blocks * 0.1));
+          expect(finalLive.blocks).toBeLessThan(
+            Math.floor(positiveOnlyStats.blocks * 0.1),
+          );
           expect(finalLive.bytes).toBeLessThan(Math.floor(positiveOnlyStats.bytes * 0.1));
           assertFtsIntegrityFile(backend, livePath);
         } finally {
@@ -447,7 +454,10 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
               authorizeConversation: () => true,
             });
             expect(
-              await search({ requestingConversationId: 'live-keep', query: 'bigdrop_c0_e0' }),
+              await search({
+                requestingConversationId: 'live-keep',
+                query: 'bigdrop_c0_e0',
+              }),
             ).toHaveLength(1);
             const initial = readFtsStatsFile(backend, filename);
             initialBlocks = initial.blocks;
@@ -457,7 +467,9 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
             for (let index = 0; index < disposableIds.length; index += 1) {
               const conversationId = disposableIds[index];
               if (conversationId === undefined) continue;
-              expect(await purgeAgentConversation(handle.store, { conversationId })).toEqual({
+              expect(
+                await purgeAgentConversation(handle.store, { conversationId }),
+              ).toEqual({
                 outcome: 'purged',
               });
               await handle.store.appendEvent({
@@ -525,13 +537,17 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
 
             log.length = 0;
             expect(
-              await purgeAgentConversation(handle.store, { conversationId: 'absent-empty' }),
+              await purgeAgentConversation(handle.store, {
+                conversationId: 'absent-empty',
+              }),
             ).toEqual({ outcome: 'purged' });
             expect(log.filter((entry) => entry.includes("'merge'"))).toEqual([]);
 
             log.length = 0;
             expect(
-              await purgeAgentConversation(handle.store, { conversationId: 'with-events' }),
+              await purgeAgentConversation(handle.store, {
+                conversationId: 'with-events',
+              }),
             ).toEqual({ outcome: 'purged' });
             const mergeIndices = log
               .map((entry, idx) => (entry.includes("'merge'") ? idx : -1))
@@ -569,7 +585,8 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
           let mergeSeenDuringPurge = false;
           const { database, raw } = backend.wrapBoundary(filename, {
             onExec(sql) {
-              if (failCommit && sql === 'COMMIT') throw new Error('injected commit failure');
+              if (failCommit && sql === 'COMMIT')
+                throw new Error('injected commit failure');
             },
             onPrepare(sql) {
               if (failCommit && sql.includes("'merge'")) mergeSeenDuringPurge = true;
@@ -884,7 +901,8 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
 
           // Part A: invoke syncUpdatedEventSearchBatch directly with descending rowIds and
           // verify BEFORE compactEventSearch that FTS5 added at most 1 level-0 segment (<= 2 total).
-          const { database: batchDb, raw: batchRaw } = backend.wrapBoundary(batchCheckPath);
+          const { database: batchDb, raw: batchRaw } =
+            backend.wrapBoundary(batchCheckPath);
           try {
             const RowSchema = z.object({
               row_id: SqlIntegerSchema,
@@ -924,11 +942,16 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
                 conversationId: row.conversation_id,
                 seq: row.seq,
                 occurredAt: row.occurred_at,
-                payload: JSON.stringify({ ...parsed, expiredAt: '2026-06-01T00:00:00.000Z' }),
+                payload: JSON.stringify({
+                  ...parsed,
+                  expiredAt: '2026-06-01T00:00:00.000Z',
+                }),
               };
             });
             await sqliteDialect.syncUpdatedEventSearchBatch?.(session, batchPayload);
-            batchDb.exec(`INSERT INTO ${FTS_TABLE}(${FTS_TABLE}, rank) VALUES('merge', 0)`);
+            batchDb.exec(
+              `INSERT INTO ${FTS_TABLE}(${FTS_TABLE}, rank) VALUES('merge', 0)`,
+            );
             const preCompactStats = readFtsStats(batchRaw);
             batchDb.exec('COMMIT');
 
@@ -1092,9 +1115,9 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
             4_294_967_296,
             Number.MAX_SAFE_INTEGER,
           ]) {
-            await expect(spyHandle.optimizeSearchIndex({ maxPages: bad })).rejects.toThrow(
-              TypeError,
-            );
+            await expect(
+              spyHandle.optimizeSearchIndex({ maxPages: bad }),
+            ).rejects.toThrow(TypeError);
           }
           expect(sqlSeen).toEqual([]);
 
@@ -1105,12 +1128,16 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
               return 4;
             },
           };
-          expect(await spyHandle.optimizeSearchIndex(onceOptions)).toEqual({ done: true });
+          expect(await spyHandle.optimizeSearchIndex(onceOptions)).toEqual({
+            done: true,
+          });
           expect(getterReads).toBe(1);
 
           // 4. Re-entrant call inside host.transaction is refused.
           await expect(
-            spyHandle.host.transaction('live-keep', () => spyHandle.optimizeSearchIndex()),
+            spyHandle.host.transaction('live-keep', () =>
+              spyHandle.optimizeSearchIndex(),
+            ),
           ).rejects.toThrow('inside its own transaction scope');
         } finally {
           await spyHandle.close();
@@ -1143,7 +1170,9 @@ describe('SQLite FTS5 maintenance after purge and payload redaction', () => {
         }
         const brokenStore = backend.openStore(brokenPath, false);
         try {
-          await expect(brokenStore.optimizeSearchIndex()).rejects.toThrow(/no such table/i);
+          await expect(brokenStore.optimizeSearchIndex()).rejects.toThrow(
+            /no such table/i,
+          );
           await expect(brokenStore.optimizeSearchIndex({ maxPages: 8 })).rejects.toThrow(
             /no such table/i,
           );

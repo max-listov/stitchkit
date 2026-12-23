@@ -144,7 +144,9 @@ export async function readClientBuildGraph(
   metafilePath: string,
   root: string,
 ): Promise<ClientBuildGraph> {
-  const metafile = MetafileSchema.parse(safeJsonParse(await readFile(metafilePath, 'utf8')));
+  const metafile = MetafileSchema.parse(
+    safeJsonParse(await readFile(metafilePath, 'utf8')),
+  );
   const absolute = (path: string): string => resolve(root, path).replaceAll('\\', '/');
   const modules = new Map<string, ClientGraphImport[]>();
   for (const [path, input] of Object.entries(metafile.inputs)) {
@@ -198,7 +200,8 @@ export function forbiddenSpecifier(
   if (specifier === undefined) return;
   return forbidden.find(
     (rule): rule is string =>
-      typeof rule === 'string' && (specifier === rule || specifier.startsWith(`${rule}/`)),
+      typeof rule === 'string' &&
+      (specifier === rule || specifier.startsWith(`${rule}/`)),
   );
 }
 

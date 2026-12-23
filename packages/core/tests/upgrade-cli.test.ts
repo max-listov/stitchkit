@@ -93,9 +93,9 @@ describe('stitchkit upgrade', () => {
 
   test('an option written without its value is an error, not an absence', () => {
     const dir = consumer('0.1.0');
-    expect(() => runUpgradeCli(['upgrade', '--cwd', dir, '--from', '--to', '0.3.0'])).toThrow(
-      '--from needs a value',
-    );
+    expect(() =>
+      runUpgradeCli(['upgrade', '--cwd', dir, '--from', '--to', '0.3.0']),
+    ).toThrow('--from needs a value');
   });
 
   test('a changelog the package did not ship is named, not silently empty', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import {
   AgentInvalidToolApprovalSignatureError,
@@ -179,7 +180,8 @@ describe('P0-1: retry on throws, Retry-After, wall-clock budget, and onAttemptDi
       ],
     });
 
-    const seenDelays: Array<{ attempt: number; retryAfterMs?: number; reason: string }> = [];
+    const seenDelays: Array<{ attempt: number; retryAfterMs?: number; reason: string }> =
+      [];
     const discarded: Array<{ attempt: number; reason: string }> = [];
 
     const { runtime } = makeRuntime({
@@ -208,7 +210,9 @@ describe('P0-1: retry on throws, Retry-After, wall-clock budget, and onAttemptDi
       type: 'text',
       text: 'Recovered!',
     });
-    expect(seenDelays).toEqual([{ attempt: 1, retryAfterMs: 15, reason: 'rate-limited' }]);
+    expect(seenDelays).toEqual([
+      { attempt: 1, retryAfterMs: 15, reason: 'rate-limited' },
+    ]);
     expect(discarded).toEqual([{ attempt: 1, reason: 'rate-limited' }]);
     expect(driver.requests).toHaveLength(2);
   });
@@ -386,7 +390,10 @@ describe('P0-2: no double approval side-effects on retry & clean reasoning reset
           },
           {
             type: 'error',
-            error: new AgentProviderError('503', { provider: 'scripted', statusCode: 503 }),
+            error: new AgentProviderError('503', {
+              provider: 'scripted',
+              statusCode: 503,
+            }),
           },
         ],
         [{ type: 'text-delta', id: 't2', delta: 'must not retry' }, finish('stop')],
@@ -408,7 +415,10 @@ describe('P0-2: no double approval side-effects on retry & clean reasoning reset
           { type: 'reasoning-delta', id: 'r1', delta: 'discarded thought' },
           {
             type: 'error',
-            error: new AgentProviderError('503', { provider: 'scripted', statusCode: 503 }),
+            error: new AgentProviderError('503', {
+              provider: 'scripted',
+              statusCode: 503,
+            }),
           },
         ],
         [
@@ -489,7 +499,11 @@ describe('P0-4: multi-block reasoning, empty redacted reasoning, and text provid
       {
         type: 'reasoning',
         text: 'First block',
-        provider: { schemaVersion: 1, provider: 'anthropic', data: { signature: 'sig-1' } },
+        provider: {
+          schemaVersion: 1,
+          provider: 'anthropic',
+          data: { signature: 'sig-1' },
+        },
       },
       {
         type: 'reasoning',
@@ -503,7 +517,11 @@ describe('P0-4: multi-block reasoning, empty redacted reasoning, and text provid
       {
         type: 'reasoning',
         text: 'Third block',
-        provider: { schemaVersion: 1, provider: 'anthropic', data: { signature: 'sig-3' } },
+        provider: {
+          schemaVersion: 1,
+          provider: 'anthropic',
+          data: { signature: 'sig-3' },
+        },
       },
       {
         type: 'text',
@@ -733,7 +751,10 @@ describe('P0-5 & B4: tool errors, activeTools enforcement, deterministic order, 
     const store: typeof baseStore = {
       ...baseStore,
       checkpointRunAssistant: async (input) => {
-        if (triggerConflict && input.assistant.parts.some((p) => p.type === 'tool-result')) {
+        if (
+          triggerConflict &&
+          input.assistant.parts.some((p) => p.type === 'tool-result')
+        ) {
           return { outcome: 'conflict', actualVersion: input.expectedRevision + 1 };
         }
         return baseStore.checkpointRunAssistant(input);
@@ -912,7 +933,11 @@ describe('P0-8, P0-12, A4, A6: length/error stop safety, ping keepalive, timings
               await Bun.sleep(25);
               yield { type: 'ping' as const };
             }
-            yield { type: 'tool-input-start' as const, toolCallId: 'tc-a6', toolName: 'echo' };
+            yield {
+              type: 'tool-input-start' as const,
+              toolCallId: 'tc-a6',
+              toolName: 'echo',
+            };
             yield {
               type: 'tool-input-delta' as const,
               toolCallId: 'tc-a6',
@@ -1074,7 +1099,12 @@ describe('A7, B3, B7 & prepareStep hygiene', () => {
     const driver = createScriptedModelDriver({
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'lookup', input: '{"q":"sky"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'lookup',
+            input: '{"q":"sky"}',
+          },
           finish('tool-calls'),
         ],
         // Model stops with empty text after tool work -> acceptTerminal continues with nudge!
@@ -1205,7 +1235,10 @@ describe('A7, B3, B7 & prepareStep hygiene', () => {
     const projection = createRunHistoryProjection({
       config: {
         store: createMemoryAgentRuntimeStore(),
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         models: {
           resolve: () => ({ descriptor: { ...TEST_DESCRIPTOR }, driver: emptyDriver }),
         },
@@ -1329,7 +1362,10 @@ describe('Invocations: topP/seed forwarding, correlated encrypted payload, mid-s
                     sent = true;
                     return {
                       done: false,
-                      value: { type: 'error' as const, error: new Error('upstream boom') },
+                      value: {
+                        type: 'error' as const,
+                        error: new Error('upstream boom'),
+                      },
                     };
                   }
                   return { done: true, value: undefined };
@@ -1413,7 +1449,10 @@ describe('Invocations: topP/seed forwarding, correlated encrypted payload, mid-s
     );
     expect(errResult.outcome).toBe('failed');
     expect(released).toBe(true);
-    const errRecords = await ledger.read({ conversationId: 'conv-inv-err', limit: 50 }, {});
+    const errRecords = await ledger.read(
+      { conversationId: 'conv-inv-err', limit: 50 },
+      {},
+    );
     const errResp = errRecords.items
       .map((item) => item.record)
       .find((r) => r.type === 'provider/response');
@@ -1428,7 +1467,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
   test('prototype tool names (toString/constructor) never bypass toolApproval, invalid policy fails closed, and empty secret fails fast', async () => {
     const unknown = new AgentUnknownToolError('missing');
     expect(unknown.reason).toBe('unknown-tool');
-    expect(new AgentInvalidToolApprovalSignatureError('a1').reason).toBe('invalid-signature');
+    expect(new AgentInvalidToolApprovalSignatureError('a1').reason).toBe(
+      'invalid-signature',
+    );
     expect(new AgentToolCallNotFoundForApprovalError('a2').reason).toBe('call-not-found');
 
     // Empty toolApprovalSecret fails synchronously at createAgentRuntime() and in HMAC helpers.
@@ -1437,7 +1478,10 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       makeRuntime({ driver: idleDriver, loop: { toolApprovalSecret: '' } }),
     ).toThrow(TypeError);
     expect(() =>
-      makeRuntime({ driver: idleDriver, loop: { toolApprovalSecret: new Uint8Array(0) } }),
+      makeRuntime({
+        driver: idleDriver,
+        loop: { toolApprovalSecret: new Uint8Array(0) },
+      }),
     ).toThrow(TypeError);
     await expect(
       signToolApproval({
@@ -1541,7 +1585,11 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       idempotencyKey: 'apr-date-ok',
       role: 'tool',
       parts: [
-        { type: 'tool-approval-response', approvalId: reqPart.approvalId, approved: true },
+        {
+          type: 'tool-approval-response',
+          approvalId: reqPart.approvalId,
+          approved: true,
+        },
       ],
       context: {},
     }).result;
@@ -1580,7 +1628,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       },
       {
         role: 'tool',
-        content: [{ type: 'tool-approval-response', approvalId: 'apr-mut', approved: true }],
+        content: [
+          { type: 'tool-approval-response', approvalId: 'apr-mut', approved: true },
+        ],
       },
     ];
     await expect(
@@ -1713,7 +1763,12 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       modelId: 'scripted-1',
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'c-refuse', toolName: 'secretTool', input: '{}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c-refuse',
+            toolName: 'secretTool',
+            input: '{}',
+          },
           finish('tool-calls'),
         ],
         [{ type: 'text-delta', id: 't2', delta: 'Recovered cleanly.' }, finish('stop')],
@@ -1724,7 +1779,12 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       modelId: 'claude-sonnet-fallback',
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'c-step1', toolName: 'secretTool', input: '{}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c-step1',
+            toolName: 'secretTool',
+            input: '{}',
+          },
           finish('tool-calls'),
         ],
       ],
@@ -1773,11 +1833,15 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     expect(res.reason).toBe('success');
 
     // I13: raw Error.message from beforeStepToolCalls.refuse must NEVER reach persisted parts or model wire messages.
-    expect(JSON.stringify(res.message.parts)).not.toContain('INTERNAL_DB_SECRET_LEAK_999');
+    expect(JSON.stringify(res.message.parts)).not.toContain(
+      'INTERNAL_DB_SECRET_LEAK_999',
+    );
     expect(JSON.stringify(fallbackDriver.requests)).not.toContain(
       'INTERNAL_DB_SECRET_LEAK_999',
     );
-    const step1ToolMsg = fallbackDriver.requests[0]?.messages.find((m) => m.role === 'tool');
+    const step1ToolMsg = fallbackDriver.requests[0]?.messages.find(
+      (m) => m.role === 'tool',
+    );
     expect(step1ToolMsg).toEqual({
       role: 'tool',
       content: [
@@ -1886,7 +1950,12 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       const d = createScriptedModelDriver({
         steps: [
           [
-            { type: 'tool-call', toolCallId: `c-${reason}`, toolName: 'mutate', input: '{}' },
+            {
+              type: 'tool-call',
+              toolCallId: `c-${reason}`,
+              toolName: 'mutate',
+              input: '{}',
+            },
             { type: 'finish', finishReason: reason, usage: usage(10, 5) },
           ],
         ],
@@ -2012,9 +2081,15 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
           finish('tool-calls'),
         ],
         // Turn 1, Step 1: final text answer.
-        [{ type: 'text-delta', id: 't-final', delta: 'Image inspected.' }, finish('stop')],
+        [
+          { type: 'text-delta', id: 't-final', delta: 'Image inspected.' },
+          finish('stop'),
+        ],
         // Turn 2, Step 0: inspects projected history from Turn 1.
-        [{ type: 'text-delta', id: 't-turn2', delta: 'Still see image.' }, finish('stop')],
+        [
+          { type: 'text-delta', id: 't-turn2', delta: 'Still see image.' },
+          finish('stop'),
+        ],
       ],
     });
 
@@ -2071,10 +2146,17 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     });
 
     // Step 1 request preserved ONE reasoning segment + file + reasoning-file + custom from Step 0.
-    const step1Assistant = driver.requests[1]?.messages.find((m) => m.role === 'assistant');
+    const step1Assistant = driver.requests[1]?.messages.find(
+      (m) => m.role === 'assistant',
+    );
     expect(step1Assistant?.role).toBe('assistant');
-    if (step1Assistant?.role === 'assistant' && typeof step1Assistant.content !== 'string') {
-      expect(step1Assistant.content.filter((p) => p.type === 'reasoning')).toHaveLength(1);
+    if (
+      step1Assistant?.role === 'assistant' &&
+      typeof step1Assistant.content !== 'string'
+    ) {
+      expect(step1Assistant.content.filter((p) => p.type === 'reasoning')).toHaveLength(
+        1,
+      );
       expect(step1Assistant.content.some((p) => p.type === 'file')).toBe(true);
       expect(step1Assistant.content.some((p) => p.type === 'reasoning-file')).toBe(true);
       expect(step1Assistant.content.some((p) => p.type === 'custom')).toBe(true);
@@ -2274,9 +2356,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     expect(() => makeRuntime({ driver: fastDriver, loop: { maxDurationMs: 0 } })).toThrow(
       RangeError,
     );
-    expect(() => makeRuntime({ driver: fastDriver, loop: { maxDurationMs: -10 } })).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      makeRuntime({ driver: fastDriver, loop: { maxDurationMs: -10 } }),
+    ).toThrow(RangeError);
   });
 
   test('providers resolve dynamic apiKey per call, merge request.headers while protecting content-type, emit server timestamp, and fail-fast on provider tools', async () => {
@@ -2409,7 +2491,6 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     ).rejects.toThrow(TypeError);
 
     // 4. AI SDK adapter: fail-fast on provider tool.
-    const { MockLanguageModelV4 } = await import('ai/test');
     const aiSdkDriver = fromAiSdkModel(new MockLanguageModelV4());
     await expect(
       aiSdkDriver.stream(providerToolRequest, new AbortController().signal),
@@ -2517,17 +2598,42 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       modelId: 'model-main',
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'e1-1', toolName: 'write', input: '{"id":"e1"}' },
-          { type: 'tool-call', toolCallId: 'e1-2', toolName: 'write', input: '{"id":"e1"}' },
-          { type: 'tool-call', toolCallId: 'e1-3', toolName: 'read', input: '{"id":"e1"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'e1-1',
+            toolName: 'write',
+            input: '{"id":"e1"}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'e1-2',
+            toolName: 'write',
+            input: '{"id":"e1"}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'e1-3',
+            toolName: 'read',
+            input: '{"id":"e1"}',
+          },
           {
             type: 'tool-call',
             toolCallId: 'e2-1',
             toolName: 'write',
             input: '{"id":"e2","fail":true}',
           },
-          { type: 'tool-call', toolCallId: 'e2-2', toolName: 'write', input: '{"id":"e2"}' },
-          { type: 'tool-call', toolCallId: 'e2-3', toolName: 'read', input: '{"id":"e2"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'e2-2',
+            toolName: 'write',
+            input: '{"id":"e2"}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'e2-3',
+            toolName: 'read',
+            input: '{"id":"e2"}',
+          },
           finish('tool-calls'),
         ],
       ],
@@ -2536,11 +2642,18 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     const seenStepModels: Array<{ provider: string; modelId: string } | undefined> = [];
     const cascadeStore = createMemoryAgentRuntimeStore();
     const cascadeRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: cascadeStore,
       models: {
         resolve: () => ({
-          descriptor: { ...TEST_DESCRIPTOR, provider: 'prov-main', modelId: 'model-main' },
+          descriptor: {
+            ...TEST_DESCRIPTOR,
+            provider: 'prov-main',
+            modelId: 'model-main',
+          },
           driver: cascadeDriver,
         }),
       },
@@ -2628,7 +2741,10 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     const histStore = createMemoryAgentRuntimeStore();
     const observedModels: Array<{ provider: string; modelId: string } | undefined> = [];
     const histRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: histStore,
       models: {
         resolve: () => ({
@@ -2669,7 +2785,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
 
     expect(observedModels).toEqual([{ provider: 'prov-h', modelId: 'model-h' }]);
     const turn2ToolMsg = histDriver.requests[2]?.messages.find((m) => m.role === 'tool');
-    expect(turn2ToolMsg?.role === 'tool' ? turn2ToolMsg.content[0] : undefined).toMatchObject({
+    expect(
+      turn2ToolMsg?.role === 'tool' ? turn2ToolMsg.content[0] : undefined,
+    ).toMatchObject({
       type: 'tool-result',
       toolCallId: 'h1',
       output: { type: 'text', value: 'projected:{"raw":"hello"}' },
@@ -2683,7 +2801,10 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       steps: [[{ type: 'text-delta', id: 't1', delta: 'ok' }, finish('stop')]],
     });
     const customProjRuntime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({ descriptor: { ...TEST_DESCRIPTOR }, driver: customProjDriver }),
@@ -2722,7 +2843,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
     expect(() => registry.preflight('bad')).toThrow(
       'Unknown agent model provider: constructor',
     );
-    expect(() => registry.resolve('bad')).toThrow('Unknown agent model provider: constructor');
+    expect(() => registry.resolve('bad')).toThrow(
+      'Unknown agent model provider: constructor',
+    );
   });
 
   test('defineAgentTool({ output }) .transform()/.default(), zero-lag streaming, empty iterable, hand-built outputSchema, AgentRuntimeStopPolicy<Ctx>, and file.filename work in createAgentRuntime', async () => {
@@ -2933,7 +3056,12 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
       ]);
       const files = res.message.parts.filter((p) => p.type === 'file');
       expect(files).toEqual([
-        { type: 'file', mediaType: 'text/plain', reference: 'ref-1', filename: 'notes.txt' },
+        {
+          type: 'file',
+          mediaType: 'text/plain',
+          reference: 'ref-1',
+          filename: 'notes.txt',
+        },
         {
           type: 'file',
           mediaType: 'image/png',
@@ -3200,7 +3328,9 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
             ? {
                 modelId: 'modelId' in e.payload ? e.payload.modelId : undefined,
                 instructionsSha256:
-                  'instructionsSha256' in e.payload ? e.payload.instructionsSha256 : undefined,
+                  'instructionsSha256' in e.payload
+                    ? e.payload.instructionsSha256
+                    : undefined,
               }
             : undefined,
         ),
@@ -3248,12 +3378,15 @@ describe('Security & durability regressions: approvals, retries, redaction, attr
         prepareStep: ({ instructions }) => {
           prepareInvocations += 1;
           retrySeenInstructions.push(instructions);
-          return prepareInvocations === 1 ? { instructions: 'Attempt 1 sticky' } : undefined;
+          return prepareInvocations === 1
+            ? { instructions: 'Attempt 1 sticky' }
+            : undefined;
         },
       },
     });
     try {
-      const retryRes = await retryRuntime.submit(userInput('conv-sticky-retry', 'go')).result;
+      const retryRes = await retryRuntime.submit(userInput('conv-sticky-retry', 'go'))
+        .result;
       expect(retryRes.reason).toBe('success');
       expect(retrySeenInstructions).toEqual(['Clean base']);
       expect(retrySeenRequests.map((r) => r.instructions)).toEqual([
@@ -3350,7 +3483,8 @@ describe('Single retry decision per failed attempt without double usage accounti
     });
 
     try {
-      const outcome = await runtime.submit(userInput('conv-single-retry-429', 'go')).result;
+      const outcome = await runtime.submit(userInput('conv-single-retry-429', 'go'))
+        .result;
       expect(outcome.reason).toBe('success');
       expect(streamCalls).toBe(3);
       expect(delayCalls).toBe(1);
@@ -3411,7 +3545,8 @@ describe('Single retry decision per failed attempt without double usage accounti
       };
 
       let delayCalls = 0;
-      const discarded: Array<{ attempt: number; reason: string; usage?: AgentUsage }> = [];
+      const discarded: Array<{ attempt: number; reason: string; usage?: AgentUsage }> =
+        [];
       const { runtime } = makeRuntime({
         driver,
         store,
@@ -3433,7 +3568,8 @@ describe('Single retry decision per failed attempt without double usage accounti
       });
 
       try {
-        const outcome = await runtime.submit(userInput(options.conversationId, 'go')).result;
+        const outcome = await runtime.submit(userInput(options.conversationId, 'go'))
+          .result;
         const events = (
           await store.readEvents({ conversationId: options.conversationId, limit: 50 })
         ).items;
@@ -3446,7 +3582,10 @@ describe('Single retry decision per failed attempt without double usage accounti
     // 1. Retry budget exhausted on delayMs > maxRetryDurationMs: decision evaluates ONCE.
     const budgetExhausted = await runErrorThenThrowCase({
       conversationId: 'conv-single-retry-budget',
-      error: new AgentProviderError('Rate limited', { provider: 'scripted', statusCode: 429 }),
+      error: new AgentProviderError('Rate limited', {
+        provider: 'scripted',
+        statusCode: 429,
+      }),
       maxAttempts: 3,
       maxRetryDurationMs: 100,
       delayReturnMs: 500,
@@ -3457,12 +3596,17 @@ describe('Single retry decision per failed attempt without double usage accounti
     expect(budgetExhausted.discarded).toHaveLength(0);
     // Only the initial assistant draft checkpoint from run acquisition; zero retry-reset checkpoints.
     expect(budgetExhausted.checkpointCalls).toBe(1);
-    expect(budgetExhausted.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(0);
+    expect(
+      budgetExhausted.events.filter((e) => e.kind.startsWith('retry/')),
+    ).toHaveLength(0);
 
     // 2. Non-retryable 400: never retries, no discard or retry checkpoints.
     const nonRetryable = await runErrorThenThrowCase({
       conversationId: 'conv-single-retry-400',
-      error: new AgentProviderError('Bad request', { provider: 'scripted', statusCode: 400 }),
+      error: new AgentProviderError('Bad request', {
+        provider: 'scripted',
+        statusCode: 400,
+      }),
       maxAttempts: 3,
     });
     expect(nonRetryable.outcome.reason).toBe('provider_failure');
@@ -3470,12 +3614,17 @@ describe('Single retry decision per failed attempt without double usage accounti
     expect(nonRetryable.delayCalls).toBe(0);
     expect(nonRetryable.discarded).toHaveLength(0);
     expect(nonRetryable.checkpointCalls).toBe(1);
-    expect(nonRetryable.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(0);
+    expect(nonRetryable.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(
+      0,
+    );
 
     // 3. maxAttempts: 1 exhausted: never retries, no discard or retry checkpoints.
     const attemptsExhausted = await runErrorThenThrowCase({
       conversationId: 'conv-single-retry-max1',
-      error: new AgentProviderError('Rate limited', { provider: 'scripted', statusCode: 429 }),
+      error: new AgentProviderError('Rate limited', {
+        provider: 'scripted',
+        statusCode: 429,
+      }),
       maxAttempts: 1,
     });
     expect(attemptsExhausted.outcome.reason).toBe('provider_failure');
@@ -3483,9 +3632,9 @@ describe('Single retry decision per failed attempt without double usage accounti
     expect(attemptsExhausted.delayCalls).toBe(0);
     expect(attemptsExhausted.discarded).toHaveLength(0);
     expect(attemptsExhausted.checkpointCalls).toBe(1);
-    expect(attemptsExhausted.events.filter((e) => e.kind.startsWith('retry/'))).toHaveLength(
-      0,
-    );
+    expect(
+      attemptsExhausted.events.filter((e) => e.kind.startsWith('retry/')),
+    ).toHaveLength(0);
   });
 
   test('negative control: abort after error part initiated draining terminates as interrupted instead of retrying', async () => {
@@ -3534,7 +3683,8 @@ describe('Single retry decision per failed attempt without double usage accounti
       };
 
       try {
-        const outcome = await runtime.submit(userInput(options.conversationId, 'go')).result;
+        const outcome = await runtime.submit(userInput(options.conversationId, 'go'))
+          .result;
         const events = (
           await store.readEvents({ conversationId: options.conversationId, limit: 50 })
         ).items;
@@ -3629,7 +3779,8 @@ describe('Single retry decision per failed attempt without double usage accounti
       driver: streamRetryDriver,
       loop: { retry: { maxAttempts: 2, delayMs: () => 0 } },
     });
-    const out3 = await r3.runtime.submit(userInput('conv-prim-retry-stream', 'go')).result;
+    const out3 = await r3.runtime.submit(userInput('conv-prim-retry-stream', 'go'))
+      .result;
     await r3.runtime.close();
     expect(out3.reason).toBe('success');
     expect(streamAttempts).toBe(2);
@@ -3686,7 +3837,10 @@ describe('Single retry decision per failed attempt without double usage accounti
     // Negative control: non-provider string throw (from prompt callback) remains runtime_failure.
     const unusedDriver = createScriptedModelDriver({ steps: [[finish('stop')]] });
     const rNeg = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({

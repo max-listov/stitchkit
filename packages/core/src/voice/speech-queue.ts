@@ -127,7 +127,8 @@ export class SpeechQueue<Prepared> {
   private fill(): void {
     const capacity = this.lookahead + 1 - (this.current ? 1 : 0);
     while (!this.cancelled && this.ahead.length < capacity && this.pending.length > 0) {
-      const text = this.pending.shift() as string;
+      const text = this.pending.shift();
+      if (text === undefined) return;
       const controller = new AbortController();
       this.ahead.push({
         text,

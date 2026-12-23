@@ -128,7 +128,10 @@ export function validateCodexTurnStartOverrides(
   assertRequiredNonEmptyString(turnInput.clientId, 'clientId', caller);
   assertOptionalNonEmptyNoNulString(turnInput.cwd, 'cwd', caller);
   if (turnInput.modelProvider !== undefined) {
-    if (activeModelProvider === undefined || turnInput.modelProvider !== activeModelProvider) {
+    if (
+      activeModelProvider === undefined ||
+      turnInput.modelProvider !== activeModelProvider
+    ) {
       throw new TypeError(
         `Codex turn/start cannot switch modelProvider to ${JSON.stringify(turnInput.modelProvider)} (thread active provider is ${JSON.stringify(activeModelProvider ?? 'unknown')})`,
       );
@@ -170,7 +173,9 @@ export function buildCodexTurnStartRpcParams(
   if (turnInput.model !== undefined) params.model = turnInput.model;
   if (turnInput.reasoningEffort !== undefined) params.effort = turnInput.reasoningEffort;
   if (turnInput.collaborationMode !== undefined) {
-    params.collaborationMode = CodexCollaborationModeSchema.parse(turnInput.collaborationMode);
+    params.collaborationMode = CodexCollaborationModeSchema.parse(
+      turnInput.collaborationMode,
+    );
   }
   if (turnInput.approvalPolicy !== undefined) {
     params.approvalPolicy = safeJsonValue(turnInput.approvalPolicy);
@@ -257,12 +262,15 @@ export function createCodexSessionMutators(input: {
         }
         expectedTurnId = steerInput.expectedTurnId;
       }
-      const parts = await withLinkedAbortSignals(rpcOptions?.signal, input.signal, (signal) =>
-        inlineCodexParts(steerInput.input, {
-          ...input.imageOptions,
-          driverLabel: 'The Codex driver',
-          signal,
-        }),
+      const parts = await withLinkedAbortSignals(
+        rpcOptions?.signal,
+        input.signal,
+        (signal) =>
+          inlineCodexParts(steerInput.input, {
+            ...input.imageOptions,
+            driverLabel: 'The Codex driver',
+            signal,
+          }),
       );
       input.ensureAlive();
       validateCodexRpcCallOptions(rpcOptions);
@@ -306,9 +314,13 @@ export function createCodexSessionMutators(input: {
             threadId: input.threadId,
             ...policyParams,
             ...(options.cwd !== undefined && { cwd: options.cwd }),
-            ...(options.beforeTurnId !== undefined && { beforeTurnId: options.beforeTurnId }),
+            ...(options.beforeTurnId !== undefined && {
+              beforeTurnId: options.beforeTurnId,
+            }),
             ...(options.lastTurnId !== undefined && { lastTurnId: options.lastTurnId }),
-            ...(options.excludeTurns !== undefined && { excludeTurns: options.excludeTurns }),
+            ...(options.excludeTurns !== undefined && {
+              excludeTurns: options.excludeTurns,
+            }),
             ...(options.deferGoalContinuation !== undefined && {
               deferGoalContinuation: options.deferGoalContinuation,
             }),

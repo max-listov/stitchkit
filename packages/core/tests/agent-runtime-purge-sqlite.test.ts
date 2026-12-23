@@ -24,7 +24,8 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
   let failAt = '';
   const boundary: SqliteDatabase = {
     exec(sql) {
-      if (failAt === 'commit' && sql === 'COMMIT') throw new Error('injected commit failure');
+      if (failAt === 'commit' && sql === 'COMMIT')
+        throw new Error('injected commit failure');
       database.exec(sql);
     },
     prepare(sql) {
@@ -36,7 +37,8 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
           const result = statement.run(...values);
           if (
             failAt &&
-            sql === `DELETE FROM stitchkit_agent_runtime_${failAt} WHERE conversation_id = ?`
+            sql ===
+              `DELETE FROM stitchkit_agent_runtime_${failAt} WHERE conversation_id = ?`
           ) {
             throw new Error(`injected ${failAt} failure`);
           }
@@ -67,7 +69,9 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
       expect((await fixture.store.acceptInputAndAssignRun(admission)).outcome).toBe(
         'duplicate',
       );
-      expect(database.query('SELECT * FROM stitchkit_agent_runtime_purged').all()).toEqual([]);
+      expect(
+        database.query('SELECT * FROM stitchkit_agent_runtime_purged').all(),
+      ).toEqual([]);
     }
     expect(
       await purgeAgentConversation(fixture.store, {
@@ -78,14 +82,18 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
     for (const table of tables) {
       expect(
         database
-          .query(`SELECT * FROM stitchkit_agent_runtime_${table} WHERE conversation_id = ?`)
+          .query(
+            `SELECT * FROM stitchkit_agent_runtime_${table} WHERE conversation_id = ?`,
+          )
           .all('target'),
       ).toEqual([]);
     }
     expect(database.query('SELECT * FROM stitchkit_agent_runtime_purged').all()).toEqual([
       { conversation_id: 'target' },
     ]);
-    expect(database.query('SELECT * FROM application_data').all()).toEqual([{ id: 'keep' }]);
+    expect(database.query('SELECT * FROM application_data').all()).toEqual([
+      { id: 'keep' },
+    ]);
     // Existing writers cannot bypass the new reducer by using the v1 INSERT/UPDATE SQL.
     expect(() =>
       database
@@ -102,7 +110,9 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
       ).toThrow('purged');
       expect(() =>
         database
-          .query(`INSERT INTO stitchkit_agent_runtime_${table} SELECT * FROM prior_${table}`)
+          .query(
+            `INSERT INTO stitchkit_agent_runtime_${table} SELECT * FROM prior_${table}`,
+          )
           .run(),
       ).toThrow('purged');
     }
@@ -123,7 +133,9 @@ test('SQLite purge rolls back after each deletion and commit failure, then survi
     ).toEqual([]);
     await fixture.close();
     fixture = createBunSqliteAgentRuntimeStore({ filename });
-    expect(await purgeAgentConversation(fixture.store, { conversationId: 'target' })).toEqual({
+    expect(
+      await purgeAgentConversation(fixture.store, { conversationId: 'target' }),
+    ).toEqual({
       outcome: 'already_purged',
     });
     await expect(fixture.store.acceptInputAndAssignRun(admission)).rejects.toBeInstanceOf(
@@ -182,9 +194,9 @@ test('additive v1 initialization fences an already-open pre-purge writer', async
       expect(
         await purgeAgentConversation(upgraded.store, { conversationId: 'target' }),
       ).toEqual({ outcome: 'purged' });
-      await expect(oldWriter.store.acceptInputAndAssignRun(purgeAdmission())).rejects.toThrow(
-        'purged',
-      );
+      await expect(
+        oldWriter.store.acceptInputAndAssignRun(purgeAdmission()),
+      ).rejects.toThrow('purged');
       expect((await upgraded.store.loadSnapshot('target')).messages).toEqual([]);
       expect(
         (await oldWriter.store.acceptInputAndAssignRun(purgeAdmission('other'))).outcome,

@@ -8,7 +8,8 @@ describe('the acceptance gate writes only to a database of its own', () => {
     expect(
       resolveAcceptanceDatabase({
         DATABASE_URL: deployment,
-        ACCEPTANCE_DATABASE_URL: 'postgresql://app:secret@127.0.0.1:5432/starter_acceptance',
+        ACCEPTANCE_DATABASE_URL:
+          'postgresql://app:secret@127.0.0.1:5432/starter_acceptance',
       }),
     ).toBe('postgresql://app:secret@127.0.0.1:5432/starter_acceptance');
   });

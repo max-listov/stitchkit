@@ -7,7 +7,11 @@ const invocationNotices = new AsyncLocalStorage<{
   stderr: CliIo['stderr'];
 }>();
 
-export function withCliNotices<T>(quiet: boolean, stderr: CliIo['stderr'], run: () => T): T {
+export function withCliNotices<T>(
+  quiet: boolean,
+  stderr: CliIo['stderr'],
+  run: () => T,
+): T {
   return invocationNotices.run({ quiet, stderr }, run);
 }
 

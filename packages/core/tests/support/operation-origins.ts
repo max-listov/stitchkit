@@ -20,7 +20,10 @@ import { isRecord } from '../../src/internal/typed';
 import { createImplement } from '../../src/server/implement';
 import type { ServiceDef } from '../../src/server/types';
 import { createMcpHandler } from '../../src/tools/mcp/handler';
-import { defineRuntimeTool, type RuntimeToolDefinition } from '../../src/tools/runtime-tool';
+import {
+  defineRuntimeTool,
+  type RuntimeToolDefinition,
+} from '../../src/tools/runtime-tool';
 import { buildToolPresentationSchema } from '../../src/tools/schema/presentation';
 
 export type OperationOrigin =
@@ -64,7 +67,10 @@ export interface FakeMcpTool {
   readonly annotations?: Record<string, unknown>;
 }
 
-export type McpCallEnvelope = (args: unknown, name?: string) => unknown | Promise<unknown>;
+export type McpCallEnvelope = (
+  args: unknown,
+  name?: string,
+) => unknown | Promise<unknown>;
 
 const implement = createImplement<RuntimeContext>();
 const ALL_SURFACES: readonly ToolTransport[] = ['CLI', 'MCP', 'AGENT'];
@@ -97,7 +103,10 @@ export function startMcp(
             }
           : raw.method === 'tools/list'
             ? { tools }
-            : await envelope(p?.arguments, typeof p?.name === 'string' ? p.name : undefined);
+            : await envelope(
+                p?.arguments,
+                typeof p?.name === 'string' ? p.name : undefined,
+              );
       return Response.json({ jsonrpc: '2.0', id: raw.id, result });
     },
   });
@@ -119,7 +128,10 @@ function buildService(name: string, specs: readonly OperationOriginSpec[]) {
     };
     handlers[s.name] = (ctx) => s.handler(isRecord(ctx.input) ? ctx.input : {});
   }
-  return implement(defineContract({ prefix: name, scope: 'public' }, endpoints), handlers);
+  return implement(
+    defineContract({ prefix: name, scope: 'public' }, endpoints),
+    handlers,
+  );
 }
 
 function buildOpenApiDoc(specs: readonly OperationOriginSpec[]) {
@@ -128,8 +140,12 @@ function buildOpenApiDoc(specs: readonly OperationOriginSpec[]) {
     const m = (s.method ?? 'GET').toLowerCase();
     const inJson = buildToolPresentationSchema({ inputSchema: s.input });
     const props = isRecord(inJson.properties) ? inJson.properties : {};
-    const req = new Set(Array.isArray(inJson.required) ? inJson.required.map(String) : []);
-    const out = s.output ? buildToolPresentationSchema({ inputSchema: s.output }) : undefined;
+    const req = new Set(
+      Array.isArray(inJson.required) ? inJson.required.map(String) : [],
+    );
+    const out = s.output
+      ? buildToolPresentationSchema({ inputSchema: s.output })
+      : undefined;
     const ok = out
       ? { description: 'ok', content: { 'application/json': { schema: out } } }
       : { description: 'ok' };
@@ -150,7 +166,10 @@ function buildOpenApiDoc(specs: readonly OperationOriginSpec[]) {
         schema,
       }));
     } else {
-      op.requestBody = { required: true, content: { 'application/json': { schema: inJson } } };
+      op.requestBody = {
+        required: true,
+        content: { 'application/json': { schema: inJson } },
+      };
     }
     paths[`/${s.name}`] = { [m]: op };
   }

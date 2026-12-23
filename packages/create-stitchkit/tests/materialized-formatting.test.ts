@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runNativeCommand } from '../../core/src/entrypoints/process';
@@ -50,6 +59,12 @@ for (const example of [undefined, 'repository']) {
     const generated = await command(args);
     expect(generated.exitCode, generated.stderr).toBe(0);
     expect(existsSync(join(destination, 'node_modules'))).toBe(false);
+    // The preset and the rules a project extends come with its install.
+    await mkdir(join(destination, 'node_modules'));
+    await symlink(
+      resolve(import.meta.dir, '../../../node_modules/stitchdevkit'),
+      join(destination, 'node_modules/stitchdevkit'),
+    );
     const checked = await command([biome, 'check', '.'], destination);
     expect(checked.exitCode, `${checked.stdout}\n${checked.stderr}`).toBe(0);
   }, 30_000);
@@ -99,6 +114,8 @@ test('a formatter timeout kills the native child before rolling back the scaffol
   expect(result.descendantsStopped).toBe(false);
   const childPid = Number(await readFile(pidFile, 'utf8'));
   expect(childPid).toBeGreaterThan(0);
-  expect(() => process.kill(childPid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+  expect(() => process.kill(childPid, 0)).toThrow(
+    expect.objectContaining({ code: 'ESRCH' }),
+  );
   expect(existsSync(destination)).toBe(false);
 }, 30_000);

@@ -29,7 +29,11 @@ export function assertConnectionUrl(
       sanitizeHttpUrl(url),
     );
   }
-  if (url.username !== '' || url.password !== '' || hasRawAuthorityAtSign(rawUrl, baseUrl)) {
+  if (
+    url.username !== '' ||
+    url.password !== '' ||
+    hasRawAuthorityAtSign(rawUrl, baseUrl)
+  ) {
     throw new ConnectionUrlError(
       `Connection "${connectionName}" URL must not contain embedded credentials`,
       sanitizeHttpUrl(url),

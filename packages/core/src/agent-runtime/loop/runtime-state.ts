@@ -3,8 +3,14 @@ import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentRuntimeEvent } from '../events';
 import type { AgentRuntimeResult } from '../runtime-result';
-import { createRuntimeAdmissionLanes, type RuntimeAdmissionLanes } from './admission-lanes';
-import { type AgentSessionCoordinator, createAgentSessionCoordinator } from './coordinator';
+import {
+  createRuntimeAdmissionLanes,
+  type RuntimeAdmissionLanes,
+} from './admission-lanes';
+import {
+  type AgentSessionCoordinator,
+  createAgentSessionCoordinator,
+} from './coordinator';
 import { type AgentInjectionRegistry, createAgentInjectionRegistry } from './injection';
 import { assertAgentRetryPolicy } from './retry-policy';
 import { assertHmacSecret, assertToolApprovalSecret } from './run-approval-signature';
@@ -64,7 +70,8 @@ function resolveLoopLimits<CONTEXT, TOOLS extends AgentToolSet>(
   // consumer who configured nothing used to get.
   const idleTimeoutMs = resolveIdleTimeoutMs(config.loop?.idleTimeoutMs);
   const declaredMaxDurationMs = config.loop?.maxDurationMs;
-  const maxDurationMs = declaredMaxDurationMs === null ? undefined : declaredMaxDurationMs;
+  const maxDurationMs =
+    declaredMaxDurationMs === null ? undefined : declaredMaxDurationMs;
   const stepSpendTimeoutMs = config.stepSpendTimeoutMs ?? DEFAULT_STEP_SPEND_TIMEOUT_MS;
   assertPositiveSafeInteger('checkpointEveryEvents', checkpointEveryEvents);
   assertPositiveSafeInteger('maxSteps', maxSteps);
@@ -108,10 +115,16 @@ export function createAgentRuntimeState<CONTEXT, TOOLS extends AgentToolSet>(
    * at any boundary.
    */
   const injectionPossible =
-    typeof config.runs?.inputPolicy === 'function' || config.runs?.inputPolicy === 'inject';
+    typeof config.runs?.inputPolicy === 'function' ||
+    config.runs?.inputPolicy === 'inject';
   const injection = injectionPossible ? createAgentInjectionRegistry() : undefined;
-  const { checkpointEveryEvents, maxSteps, idleTimeoutMs, maxDurationMs, stepSpendTimeoutMs } =
-    resolveLoopLimits(config);
+  const {
+    checkpointEveryEvents,
+    maxSteps,
+    idleTimeoutMs,
+    maxDurationMs,
+    stepSpendTimeoutMs,
+  } = resolveLoopLimits(config);
 
   const publish = async (event: AgentRuntimeEvent): Promise<void> => {
     try {

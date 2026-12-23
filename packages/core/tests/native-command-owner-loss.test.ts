@@ -36,7 +36,8 @@ async function numberFile(name: string): Promise<number | undefined> {
     const value = Number(await readFile(join(root, name), 'utf8'));
     return Number.isSafeInteger(value) && value > 0 ? value : undefined;
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return undefined;
     throw error;
   }
 }
@@ -46,7 +47,8 @@ async function marker(name: string): Promise<boolean> {
     await readFile(join(root, name));
     return true;
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return false;
     throw error;
   }
 }
@@ -60,9 +62,13 @@ interface Owner {
 function startOwner(mode: 'guarded' | 'unguarded', phase: string): Owner {
   trackPidFile(join(root, 'target.pid'));
   trackPidFile(join(root, 'member.pid'));
-  const child = spawn(process.execPath, [ownerFixture, mode, phase, root, targetFixture], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = spawn(
+    process.execPath,
+    [ownerFixture, mode, phase, root, targetFixture],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
   trackProcess(child.pid);
   if (child.pid === undefined) throw new Error('owner started without a pid');
   const owner: Owner = { pid: child.pid, output: '' };
@@ -148,7 +154,9 @@ async function proveOwnerLossPhase(
   trackGroupLeader({ pid: leader });
   if (phase !== 'before-listen')
     await until(
-      whileOwnerLives(owner, () => marker(phase === 'hanging-rpc' ? 'rpc' : 'initialized')),
+      whileOwnerLives(owner, () =>
+        marker(phase === 'hanging-rpc' ? 'rpc' : 'initialized'),
+      ),
       `guarded ${phase} marker`,
     );
   process.kill(owner.pid, 'SIGKILL');
@@ -230,7 +238,10 @@ test('ownerLoss preserves command output, exit status, deadlines and caller canc
   expect(minGuardStartMs).toBeGreaterThanOrEqual(2);
   const shortBudgetMs = Math.min(
     40,
-    Math.max(1, Math.min(Math.floor(minGuardStartMs) - 1, Math.floor(minGuardStartMs * 0.6))),
+    Math.max(
+      1,
+      Math.min(Math.floor(minGuardStartMs) - 1, Math.floor(minGuardStartMs * 0.6)),
+    ),
   );
   let informative = 0;
   for (let attempt = 0; attempt < 20 && informative < 2; attempt += 1) {

@@ -67,7 +67,10 @@ function openDatabase(name: string, factory: IDBFactory): Promise<IDBDatabase> {
  */
 export function indexedDbOutboxStorage<
   TEvent extends TrackingQueuedEvent = TrackingQueuedEvent,
->(name: string, factory: () => IDBFactory = () => indexedDB): TrackingOutboxStorage<TEvent> {
+>(
+  name: string,
+  factory: () => IDBFactory = () => indexedDB,
+): TrackingOutboxStorage<TEvent> {
   return {
     async transact(fn, mode = 'readwrite') {
       const database = await openDatabase(name, factory());
@@ -87,7 +90,9 @@ export function indexedDbOutboxStorage<
               put: (record) => void events.put(record),
               delete: (eventId) => void events.delete(eventId),
               all: async () => {
-                const raw: unknown[] = await requestResult(events.index('sequence').getAll());
+                const raw: unknown[] = await requestResult(
+                  events.index('sequence').getAll(),
+                );
                 // The store only ever holds what `put` wrote; a record that does
                 // not look like one is skipped rather than trusted.
                 return raw.flatMap((value) => (isRecord<TEvent>(value) ? [value] : []));

@@ -117,12 +117,18 @@ async function runParallelToolLoopScenario(
     addCalls >= 1 && markerCalls >= 1,
     `Expected both tools to run (add=${addCalls}, marker=${markerCalls})`,
   );
-  assertCondition(result.steps.length >= 2, `Expected >= 2 steps, got ${result.steps.length}`);
+  assertCondition(
+    result.steps.length >= 2,
+    `Expected >= 2 steps, got ${result.steps.length}`,
+  );
   assertCondition(
     result.text.includes('42') && result.text.includes('DELTA-742'),
     `Expected "42" and "DELTA-742" in final text, got: ${result.text.slice(0, 140)}`,
   );
-  return { metrics: extractMetrics(result.usage), detail: `steps=${result.steps.length}` };
+  return {
+    metrics: extractMetrics(result.usage),
+    detail: `steps=${result.steps.length}`,
+  };
 }
 
 async function runMultimodalPngScenario(
@@ -183,7 +189,10 @@ async function runMultimodalPngScenario(
     signal,
   });
   assertCondition(swatchCalls >= 1, 'Expected get_swatch_b tool to run');
-  assertCondition(result.steps.length >= 2, `Expected >= 2 steps, got ${result.steps.length}`);
+  assertCondition(
+    result.steps.length >= 2,
+    `Expected >= 2 steps, got ${result.steps.length}`,
+  );
   const lower = result.text.toLowerCase();
   assertCondition(
     lower.includes('red') && lower.includes('blue'),
@@ -209,7 +218,10 @@ async function runAnthropicErrorImageToolScenario(
         type: 'content',
         providerOptions: { anthropic: { isError: true } },
         value: [
-          { type: 'text', text: 'Probe failed with code ERR-512; see attached blue swatch.' },
+          {
+            type: 'text',
+            text: 'Probe failed with code ERR-512; see attached blue swatch.',
+          },
           {
             type: 'file',
             data: { type: 'data', data: BLUE_PNG },
@@ -231,12 +243,18 @@ async function runAnthropicErrorImageToolScenario(
     signal,
   });
   assertCondition(probeCalls >= 1, 'Expected inspect_failed_frame tool to run');
-  assertCondition(result.steps.length >= 2, `Expected >= 2 steps, got ${result.steps.length}`);
+  assertCondition(
+    result.steps.length >= 2,
+    `Expected >= 2 steps, got ${result.steps.length}`,
+  );
   assertCondition(
     result.text.toLowerCase().includes('blue'),
     `Expected blue in reply, got: ${result.text.slice(0, 140)}`,
   );
-  return { metrics: extractMetrics(result.usage), detail: 'splitErrorToolResultImages=ok' };
+  return {
+    metrics: extractMetrics(result.usage),
+    detail: 'splitErrorToolResultImages=ok',
+  };
 }
 
 async function runReasoningRoundTripScenario(
@@ -266,12 +284,19 @@ async function runReasoningRoundTripScenario(
     signal,
   });
   assertCondition(lookupCalls >= 1, 'Expected lookup_secret_code tool to run');
-  assertCondition(result.steps.length >= 2, `Expected >= 2 steps, got ${result.steps.length}`);
+  assertCondition(
+    result.steps.length >= 2,
+    `Expected >= 2 steps, got ${result.steps.length}`,
+  );
   assertCondition(
     result.text.includes('ORBIT-909'),
     `Expected ORBIT-909 in final text, got: ${result.text.slice(0, 140)}`,
   );
-  const artifacts = inspectReasoningArtifacts(result.steps[0], spec.provider, result.usage);
+  const artifacts = inspectReasoningArtifacts(
+    result.steps[0],
+    spec.provider,
+    result.usage,
+  );
   let artifactDetail = artifacts.tag;
   if (spec.provider === 'openai') {
     if (!artifacts.ok && spec.compatOpenRouter === true) {
@@ -375,7 +400,9 @@ export async function runModelSuite(spec: ModelScenarioSpec): Promise<ScenarioRe
     secretKeys: spec.secretKeys,
   });
   results.push(
-    await runTimedScenario(meta('1-streaming-text'), (s) => runStreamingTextScenario(spec, s)),
+    await runTimedScenario(meta('1-streaming-text'), (s) =>
+      runStreamingTextScenario(spec, s),
+    ),
   );
   results.push(
     await runTimedScenario(meta('2-parallel-tools'), (s) =>
@@ -393,7 +420,9 @@ export async function runModelSuite(spec: ModelScenarioSpec): Promise<ScenarioRe
     ),
   );
   results.push(
-    await runTimedScenario(meta('4-multimodal-png'), (s) => runMultimodalPngScenario(spec, s)),
+    await runTimedScenario(meta('4-multimodal-png'), (s) =>
+      runMultimodalPngScenario(spec, s),
+    ),
   );
   if (spec.isDirectAnthropic) {
     results.push(
@@ -408,7 +437,9 @@ export async function runModelSuite(spec: ModelScenarioSpec): Promise<ScenarioRe
     ),
   );
   results.push(
-    await runTimedScenario(meta('6-prompt-cache-hit'), (s) => runPromptCacheScenario(spec, s)),
+    await runTimedScenario(meta('6-prompt-cache-hit'), (s) =>
+      runPromptCacheScenario(spec, s),
+    ),
   );
   return results;
 }

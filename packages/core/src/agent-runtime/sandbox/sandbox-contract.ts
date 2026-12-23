@@ -50,7 +50,9 @@ export const SandboxNetworkPolicySchema = z.union([
                       ].includes(name.toLowerCase()),
                     'Routing and hop-by-hop headers cannot be brokered',
                   ),
-                z.string().refine((value) => !/[\r\n\0]/.test(value), 'Invalid header value'),
+                z
+                  .string()
+                  .refine((value) => !/[\r\n\0]/.test(value), 'Invalid header value'),
               )
               .optional(),
           })

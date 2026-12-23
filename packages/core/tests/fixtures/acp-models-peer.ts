@@ -8,7 +8,10 @@ import { createInterface } from 'node:readline';
 
 const [root = '.', mode = 'text'] = process.argv.slice(2);
 const store = join(root, 'sessions.json');
-const levels: Record<string, string[]> = { 'm-a': ['low', 'high'], 'm-b': ['off', 'max'] };
+const levels: Record<string, string[]> = {
+  'm-a': ['low', 'high'],
+  'm-b': ['off', 'max'],
+};
 let active = 'm-a';
 const write = (message: Record<string, unknown>) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);

@@ -2,11 +2,13 @@
 // ctime until the scenario moves the stamp, the way a same-length rewrite inside one tick
 // looks on a kernel without fine-grained timestamps (vfat, FUSE, 9p, ext4 before 6.13).
 // Prints one JSON object of what each public reader saw.
+
 import { mock, setSystemTime } from 'bun:test';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const [root] = process.argv.slice(2);
 if (!root) throw new Error('Expected a scratch directory');
@@ -53,19 +55,24 @@ mock.module('node:fs/promises', () => ({
     const info = await realStat(...args);
     return info === undefined ? info : frozen(info);
   },
-  lstat: async (...args: Parameters<typeof fsp.lstat>) => frozen(await realLstat(...args)),
+  lstat: async (...args: Parameters<typeof fsp.lstat>) =>
+    frozen(await realLstat(...args)),
   open: async (...args: Parameters<typeof fsp.open>) => {
     const handle = await realOpen(...args);
     const stat = handle.stat.bind(handle);
     // The handle's `stat` is overloaded on `bigint`; the wrapper answers both the same way.
-    handle.stat = (async (options?: fs.StatOptions) =>
-      frozen(await stat(options))) as typeof handle.stat;
+    // @ts-expect-error one wrapper stands for every overload
+    handle.stat = async (options?: fs.StatOptions) => frozen(await stat(options));
     return handle;
   },
 }));
 
-const { PolledJsonFile, PolledJsonFiles } = await import('../../src/entrypoints/files');
-const { createPolledJsonConfigSource } = await import('../../src/entrypoints/service-host');
+const { PolledJsonFile, PolledJsonFiles } = await loadOnDemand(
+  () => import('../../src/entrypoints/files'),
+);
+const { createPolledJsonConfigSource } = await loadOnDemand(
+  () => import('../../src/entrypoints/service-host'),
+);
 
 const schema = z.object({ v: z.number() });
 const nowNs = () => BigInt(Date.now()) * 1_000_000n;

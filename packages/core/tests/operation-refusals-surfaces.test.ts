@@ -12,7 +12,10 @@ import {
   defineContract,
   defineErrors,
 } from '../src/entrypoints/contract';
-import { buildSurfaceManifest, createHandlerTestClient } from '../src/entrypoints/testing';
+import {
+  buildSurfaceManifest,
+  createHandlerTestClient,
+} from '../src/entrypoints/testing';
 import { isRecord } from '../src/internal/typed';
 import { withContractIdentity } from '../src/server/contract-identity';
 import { createHandler } from '../src/server/create';
@@ -107,7 +110,11 @@ describe('observers and the typed client', () => {
         },
       },
     });
-    const api = createHandlerTestClient({ contract: declared, handler, pathPrefix: 'api' });
+    const api = createHandlerTestClient({
+      contract: declared,
+      handler,
+      pathPrefix: 'api',
+    });
     const failure = await api.sleep({ mode: 'undeclared' }).then(
       () => undefined,
       (error: unknown) => error,
@@ -122,14 +129,22 @@ describe('observers and the typed client', () => {
   });
 
   test('refusal() reads framework and client codes on every operation, and a scoped client carries it', async () => {
-    const handler = createHandler({ groups: [{ pathPrefix: 'api', services: [service] }] });
-    const api = createHandlerTestClient({ contract: declared, handler, pathPrefix: 'api' });
+    const handler = createHandler({
+      groups: [{ pathPrefix: 'api', services: [service] }],
+    });
+    const api = createHandlerTestClient({
+      contract: declared,
+      handler,
+      pathPrefix: 'api',
+    });
     const aborted = new ApiError('REQUEST_ABORTED', { status: 0 });
     expect(api.sleep.refusal(aborted)?.code).toBe('REQUEST_ABORTED');
     expect(api.sleep.refusal(refuseLocally('mode', 'required'))?.code).toBe(
       'VALIDATION_ERROR',
     );
-    expect(api.sleep.refusal(new ApiError('STREAM_TRUNCATED'))?.code).toBe('STREAM_TRUNCATED');
+    expect(api.sleep.refusal(new ApiError('STREAM_TRUNCATED'))?.code).toBe(
+      'STREAM_TRUNCATED',
+    );
     expect(
       api.sleep.refusal(new ApiError('SOMEONE_ELSES_CODE', { status: 409 })),
     ).toBeUndefined();
@@ -147,7 +162,10 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function postOperation(services: ServiceDef[]): Record<string, unknown> {
-  const document = generateOpenApiDocument({ services, info: { title: 'T', version: '1' } });
+  const document = generateOpenApiDocument({
+    services,
+    info: { title: 'T', version: '1' },
+  });
   return record(document.paths['/session/sleep']?.post);
 }
 
@@ -156,7 +174,11 @@ describe('descriptors carry the declaration only where it exists', () => {
     const operation = postOperation([service]);
     expect(operation['x-stitchkit-refusals']).toEqual([
       { code: 'NOT_IDLE', status: 409, retryable: false, message: 'Session is busy' },
-      expect.objectContaining({ code: 'MIN_AWAKE', status: 422, details: expect.any(Object) }),
+      expect.objectContaining({
+        code: 'MIN_AWAKE',
+        status: 422,
+        details: expect.any(Object),
+      }),
     ]);
     expect(Object.keys(record(operation.responses))).toEqual(
       expect.arrayContaining(['409', '422']),
@@ -189,9 +211,9 @@ describe('descriptors carry the declaration only where it exists', () => {
     // Server and client agree: the identity a server answers is the client's digest.
     const identity = withContractIdentity([service]).at(-1)?.methods.read;
     if (!identity) throw new Error('missing identity operation');
-    expect(identity.handler({ params: undefined, input: undefined, source: 'http' })).toEqual(
-      withRefusals,
-    );
+    expect(
+      identity.handler({ params: undefined, input: undefined, source: 'http' }),
+    ).toEqual(withRefusals);
     const fewer = contractFingerprint(
       defineContract(
         { prefix: 'session' },

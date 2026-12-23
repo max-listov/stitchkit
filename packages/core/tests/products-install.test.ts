@@ -143,8 +143,10 @@ describe('a clean home folder', () => {
       fetch: () => Promise.reject(new Error('no network')),
     });
     const fromFolder = await planOne(offline, { product: 'demo' });
-    const [release] = fromRelease.steps;
-    expect(fromFolder.steps).toEqual([{ ...release, source: 'folder' }] as never);
+    expect<unknown>(fromFolder.steps).toEqual(
+      fromRelease.steps.map((step) => ({ ...step, source: 'folder' })),
+    );
+    expect(fromFolder.steps).toHaveLength(1);
     // The place is part of what was confirmed.
     expect(fromFolder.digest).not.toBe(fromRelease.digest);
     expect((await install(offline)).outcome).toBe('done');
@@ -212,7 +214,12 @@ describe('refused before anything is written', () => {
     const darwin = ['build-darwin-arm64', 'build-darwin-x64'];
     const linux = ['build-linux-arm64', 'build-linux-any'];
     /** An installer on a machine whose `uname` answers this, over a folder without `missing`. */
-    const on = (os: string, arch: string, missing: readonly string[], changed?: string) => {
+    const on = (
+      os: string,
+      arch: string,
+      missing: readonly string[],
+      changed?: string,
+    ) => {
       shelf.publish({ tool: 'demo', version: '1.0.0', keys, builds });
       const folder = folderOf('partial');
       for (const name of missing) rmSync(join(folder, name));
@@ -268,7 +275,9 @@ describe('refused before anything is written', () => {
 
   test('an older signed release published under a new tag', async () => {
     shelf.publish({ tool: 'demo', version: '1.0.0', keys });
-    cpSync(shelf.folder('demo', '1.0.0'), shelf.folder('demo', '2.0.0'), { recursive: true });
+    cpSync(shelf.folder('demo', '1.0.0'), shelf.folder('demo', '2.0.0'), {
+      recursive: true,
+    });
     const plan = await planOne(installer(), { product: 'demo', version: '2.0.0' });
     expect(plan.refusal).toEqual({
       code: 'release-unverified',
@@ -280,7 +289,9 @@ describe('refused before anything is written', () => {
     shelf.publish({ tool: 'other', version: '1.0.0', keys });
     cpSync(join(shelf.root, 'other'), join(shelf.root, 'demo'), { recursive: true });
     const plan = await planOne(installer(), { product: 'demo', version: '1.0.0' });
-    expect(plan.refusal?.reason).toBe('the signed release is other 1.0.0, not demo 1.0.0');
+    expect(plan.refusal?.reason).toBe(
+      'the signed release is other 1.0.0, not demo 1.0.0',
+    );
   });
 
   test('a downgrade', async () => {
@@ -307,7 +318,10 @@ describe('refused before anything is written', () => {
     const products = installer();
     const shown = await planOne(products, { product: 'demo' });
     shelf.publish({ tool: 'demo', version: '1.1.0', keys });
-    const outcome = await applyOne(products, { product: 'demo', digest: shown.digest ?? '' });
+    const outcome = await applyOne(products, {
+      product: 'demo',
+      digest: shown.digest ?? '',
+    });
     expect(outcome).toMatchObject({
       outcome: 'plan-changed',
       plan: { products: [{ toVersion: '1.1.0' }] },
@@ -660,7 +674,10 @@ describe('an installation that ends badly', () => {
       },
     });
     const outcome = await install(products);
-    expect(outcome).toMatchObject({ outcome: 'unknown', steps: [{ observedVersion: null }] });
+    expect(outcome).toMatchObject({
+      outcome: 'unknown',
+      steps: [{ observedVersion: null }],
+    });
     expect(outcome.reason).toContain('connection lost');
   });
 
@@ -759,7 +776,9 @@ describe('status', () => {
     expect(state.reason).toMatch(
       /^demo status --brief --json does not follow .*: tool: .* \(and 4 more\)$/,
     );
-    expect(state.latestReason).toMatch(/^manifest\.json does not follow .* \(and 1 more\)$/);
+    expect(state.latestReason).toMatch(
+      /^manifest\.json does not follow .* \(and 1 more\)$/,
+    );
     const broken: ProductMachine = {
       id: 'far',
       run: () => Promise.reject(new Error('ssh failed:\n  no route\n')),
@@ -825,7 +844,9 @@ describe('status', () => {
     shelf.publish({ tool: 'demo', version: '1.0.0', keys });
     const { run } = machine();
     const named = createLocalProductMachine({ id: 'this-mac' });
-    const plan = await planOne(installer({ machine: { ...named, run } }), { product: 'demo' });
+    const plan = await planOne(installer({ machine: { ...named, run } }), {
+      product: 'demo',
+    });
     expect(plan.machine).toBe('this-mac');
     expect(createLocalProductMachine().id).toBe('local');
   });
@@ -837,7 +858,9 @@ describe('status', () => {
       command: '~/.local/bin/demo',
     };
     const products = installer({ products: [{ product, source: GITHUB }] });
-    expect((await statusOne(products, 'demo', { checkLatest: false })).version).toBe('1.4.0');
+    expect((await statusOne(products, 'demo', { checkLatest: false })).version).toBe(
+      '1.4.0',
+    );
   });
 });
 

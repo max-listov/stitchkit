@@ -36,7 +36,8 @@ async function abandonedStaging(form: 'async' | 'sync'): Promise<string> {
     stderr: 'pipe',
   });
   await child.exited;
-  if (child.signalCode !== 'SIGKILL') throw new Error(await new Response(child.stderr).text());
+  if (child.signalCode !== 'SIGKILL')
+    throw new Error(await new Response(child.stderr).text());
   const left = await readdir(root);
   expect(left).toHaveLength(1);
   const [name] = left;
@@ -104,7 +105,9 @@ describe('sweepAtomicStaging', () => {
   test('removes an abandoned staging file older than the bound and returns its name', async () => {
     const name = await abandonedStaging('async');
     await age(name, 2 * HOUR);
-    expect(await sweepAtomicStaging({ directory: root, olderThanMs: HOUR })).toEqual([name]);
+    expect(await sweepAtomicStaging({ directory: root, olderThanMs: HOUR })).toEqual([
+      name,
+    ]);
     expect(await readdir(root)).toEqual([]);
   });
 
@@ -152,14 +155,21 @@ describe('sweepAtomicStaging', () => {
     const controller = new AbortController();
     controller.abort(new Error('stopped'));
     await expect(
-      sweepAtomicStaging({ directory: root, olderThanMs: HOUR, signal: controller.signal }),
+      sweepAtomicStaging({
+        directory: root,
+        olderThanMs: HOUR,
+        signal: controller.signal,
+      }),
     ).rejects.toThrow('stopped');
     expect(await readdir(root)).toEqual([name]);
   });
 
   test('a directory that does not exist yet has nothing to sweep', async () => {
     expect(
-      await sweepAtomicStaging({ directory: join(root, 'not-created'), olderThanMs: HOUR }),
+      await sweepAtomicStaging({
+        directory: join(root, 'not-created'),
+        olderThanMs: HOUR,
+      }),
     ).toEqual([]);
   });
 

@@ -149,7 +149,9 @@ export function boundByteStream(
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
 
   const abortErr = (): unknown => {
-    const reason = options.signal ? abortReason(options.signal) : new Error('Stream aborted');
+    const reason = options.signal
+      ? abortReason(options.signal)
+      : new Error('Stream aborted');
     return options.abortError ? options.abortError(reason) : reason;
   };
 
@@ -255,13 +257,20 @@ export interface BoundedTextOptions {
 }
 
 /** The checks before any byte is pulled: a cancelled read and a declared length over the limit. */
-function overDeclaredLimit(source: Request | Response, options: BoundedTextOptions): boolean {
+function overDeclaredLimit(
+  source: Request | Response,
+  options: BoundedTextOptions,
+): boolean {
   assertPositiveSafeInteger('maxBytes', options.maxBytes);
   const { maxBytes, signal, checkContentLength } = options;
   if (signal?.aborted) throw abortReason(signal);
   if (!checkContentLength) return false;
   const rawLength = source.headers?.get('content-length')?.trim();
-  if (rawLength !== undefined && /^\d+$/.test(rawLength) && Number(rawLength) > maxBytes) {
+  if (
+    rawLength !== undefined &&
+    /^\d+$/.test(rawLength) &&
+    Number(rawLength) > maxBytes
+  ) {
     void source.body?.cancel?.().catch(() => undefined);
     return true;
   }

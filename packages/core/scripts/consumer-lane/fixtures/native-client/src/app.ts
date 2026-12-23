@@ -6,7 +6,8 @@ const retained = createRetainedTopics<{ greeting: string }>();
 
 queryClient.setQueryData(['native', 'greeting'], { message: 'cached' });
 if (
-  queryClient.getQueryData<{ message: string }>(['native', 'greeting'])?.message !== 'cached'
+  queryClient.getQueryData<{ message: string }>(['native', 'greeting'])?.message !==
+  'cached'
 )
   throw new Error('native query cache lost the typed value');
 retained.record('greeting', 'sticky');

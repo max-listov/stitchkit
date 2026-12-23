@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { CliArgumentError, createCli, defineCliCommand, parseCliArgs } from 'stitchkit/cli';
+import {
+  CliArgumentError,
+  createCli,
+  defineCliCommand,
+  parseCliArgs,
+} from 'stitchkit/cli';
 import { defineContract } from 'stitchkit/contract';
 import { implement } from 'stitchkit/server';
 import { z } from 'zod';
@@ -46,7 +51,8 @@ for (const [first] of forms) {
     assert.throws(
       () => parse(['/workspace', ...first, ...second]),
       (error) =>
-        error instanceof CliArgumentError && error.message === '--check was passed 2 times',
+        error instanceof CliArgumentError &&
+        error.message === '--check was passed 2 times',
     );
   }
 }
@@ -54,11 +60,14 @@ assert.deepEqual(parse(['/workspace', '--tags=a', '-t', 'b']).toolArgs, {
   root: '/workspace',
   tags: ['a', 'b'],
 });
-assert.deepEqual(parse(['/workspace', '-f=false', '--feature={"mode":"inspect"}']).toolArgs, {
-  root: '/workspace',
-  'feature.enabled': false,
-  feature: '{"mode":"inspect"}',
-});
+assert.deepEqual(
+  parse(['/workspace', '-f=false', '--feature={"mode":"inspect"}']).toolArgs,
+  {
+    root: '/workspace',
+    'feature.enabled': false,
+    feature: '{"mode":"inspect"}',
+  },
+);
 const NestedInput = z.strictObject({
   'feature.enabled': z.boolean().optional(),
   feature: z.object({ enabled: z.boolean() }),
@@ -186,10 +195,18 @@ for (const command of ['native', 'managed']) {
 }
 const authBefore = authCalls;
 const globalDuplicate = await run(['--verbose=false', 'managed', '--verbose']);
-assert.deepEqual(globalDuplicate, { out: '', err: '--verbose was passed 2 times\n', code: 2 });
+assert.deepEqual(globalDuplicate, {
+  out: '',
+  err: '--verbose was passed 2 times\n',
+  code: 2,
+});
 assert.equal(authCalls, authBefore);
 const frameworkDuplicate = await run(['--json=false', 'native', '--json']);
-assert.deepEqual(frameworkDuplicate, { out: '', err: '--json was passed 2 times\n', code: 2 });
+assert.deepEqual(frameworkDuplicate, {
+  out: '',
+  err: '--json was passed 2 times\n',
+  code: 2,
+});
 const scalarDuplicate = await run([
   'native',
   '/private-unrelated',
@@ -197,7 +214,11 @@ const scalarDuplicate = await run([
   '-i',
   'private-b',
 ]);
-assert.deepEqual(scalarDuplicate, { out: '', err: '--issuer was passed 2 times\n', code: 2 });
+assert.deepEqual(scalarDuplicate, {
+  out: '',
+  err: '--issuer was passed 2 times\n',
+  code: 2,
+});
 assert.equal(handlerCalls, 2);
 assert.equal(stdinCalls, 0);
 console.log('packed CLI option occurrences: ok');

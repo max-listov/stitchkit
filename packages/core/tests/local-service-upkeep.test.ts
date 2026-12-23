@@ -70,7 +70,10 @@ describe('keepServiceLogShort', () => {
 
   test('a file that is not its output stays as it is', async () => {
     const directory = scratch();
-    const [output, other] = [join(directory, 'terminal.txt'), join(directory, 'home.log')];
+    const [output, other] = [
+      join(directory, 'terminal.txt'),
+      join(directory, 'home.log'),
+    ];
     writeFileSync(other, 'x'.repeat(5_000));
     chmodSync(other, 0o644);
     await write(output, { path: other, maxBytes: 1_000, keepBytes: 200 });

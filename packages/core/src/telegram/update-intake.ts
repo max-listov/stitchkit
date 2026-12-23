@@ -120,7 +120,9 @@ export interface TelegramUpdateIntakeOptions<TUpdate extends TelegramUpdateEnvel
    */
   readonly handleExhaustion?: (exhaustion: TelegramUpdateExhaustion<TUpdate>) => unknown;
   /** An observational report that `handleExhaustion` threw; it never acknowledges the row. */
-  readonly onExhaustionFailure?: (failure: TelegramUpdateExhaustionFailure<TUpdate>) => void;
+  readonly onExhaustionFailure?: (
+    failure: TelegramUpdateExhaustionFailure<TUpdate>,
+  ) => void;
   /** A step failed; the update stays recorded and a later sweep takes it. */
   readonly onStoreError?: (error: unknown, step: TelegramUpdateStoreStep) => void;
   /** Default `Date.now`. */
@@ -140,7 +142,10 @@ export interface TelegramUpdateAttemptIntakeConfig<TUpdate extends TelegramUpdat
   extends TelegramUpdateIntakeOptions<TUpdate> {
   readonly store: TelegramUpdateFencedStore;
   /** Handle an update with its immutable attempt fence and ownership-loss signal. */
-  readonly handleAttempt: (update: TUpdate, context: TelegramUpdateAttemptContext) => unknown;
+  readonly handleAttempt: (
+    update: TUpdate,
+    context: TelegramUpdateAttemptContext,
+  ) => unknown;
 }
 
 type TelegramUpdateAnyIntakeConfig<TUpdate extends TelegramUpdateEnvelope> =
@@ -187,7 +192,9 @@ function parsed(body: string): Record<string, unknown> | undefined {
 
 function positive(name: string, value: number): number {
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new RangeError(`[stitchkit] telegram update intake: ${name} is a positive integer`);
+    throw new RangeError(
+      `[stitchkit] telegram update intake: ${name} is a positive integer`,
+    );
   }
   return value;
 }
@@ -411,7 +418,9 @@ export function createTelegramUpdateIntake<TUpdate extends TelegramUpdateEnvelop
         if (!started || lifecycleGeneration !== generation) return;
         timer = setInterval(() => {
           if (!started || lifecycleGeneration !== generation) return;
-          sweep(now() - pendingGraceMs).catch((error: unknown) => storeError(error, 'sweep'));
+          sweep(now() - pendingGraceMs).catch((error: unknown) =>
+            storeError(error, 'sweep'),
+          );
         }, sweepEveryMs);
         timer.unref?.();
       })();

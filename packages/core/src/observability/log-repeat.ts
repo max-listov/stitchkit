@@ -87,7 +87,9 @@ function safeGet(target: object, key: string | number): unknown {
   }
 }
 
-function safeSnapshot(data?: Record<string, unknown>): Record<string, unknown> | undefined {
+function safeSnapshot(
+  data?: Record<string, unknown>,
+): Record<string, unknown> | undefined {
   if (data === undefined) return undefined;
   const copy: Record<string, unknown> = {};
   let keys: string[];
@@ -190,11 +192,16 @@ function normalizeKeyValue(value: unknown, depth: number, seen: Set<object>): un
   }
 }
 
-function dedupeKey(level: LimitedLevel, msg: string, data?: Record<string, unknown>): string {
+function dedupeKey(
+  level: LimitedLevel,
+  msg: string,
+  data?: Record<string, unknown>,
+): string {
   const seen = new Set<object>();
   const stableData = data ? normalizeKeyValue(data, 0, seen) : undefined;
   const hasStableData =
-    stableData !== undefined && (!isRecord(stableData) || Object.keys(stableData).length > 0);
+    stableData !== undefined &&
+    (!isRecord(stableData) || Object.keys(stableData).length > 0);
   // The reason an entry was written is part of its kind wherever the caller put it: this
   // framework logs it as `error`, others as `cause`. The stack and the rest of the object
   // are per call; name, code and message are what make two failures the same failure.
@@ -293,7 +300,10 @@ export function repeatLimited(
     if (existing !== undefined) {
       kinds.delete(key);
       kinds.set(key, existing);
-      if (current >= existing.lastWrittenAt && current - existing.lastWrittenAt < windowMs) {
+      if (
+        current >= existing.lastWrittenAt &&
+        current - existing.lastWrittenAt < windowMs
+      ) {
         existing.suppressed += 1;
         existing.lastMsg = msg;
         existing.lastData = safeSnapshot(data);

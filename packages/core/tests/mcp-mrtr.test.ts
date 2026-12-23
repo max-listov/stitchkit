@@ -281,7 +281,9 @@ describe('framework-owned MCP multi-round input', () => {
           { id: 'd1' },
           {
             requestState: secondState,
-            inputResponses: { reason: { action: 'accept', content: { reason: 'approved' } } },
+            inputResponses: {
+              reason: { action: 'accept', content: { reason: 'approved' } },
+            },
           },
         ),
       ),
@@ -402,7 +404,9 @@ describe('framework-owned MCP multi-round input', () => {
     }
 
     const malformedState = required(
-      await result(await handler.fetch(modernCall('remove_project', { id: 'malformed' }))),
+      await result(
+        await handler.fetch(modernCall('remove_project', { id: 'malformed' })),
+      ),
     );
     const malformed = await result(
       await handler.fetch(
@@ -457,7 +461,9 @@ describe('framework-owned MCP multi-round input', () => {
         },
       ),
     );
-    expect(JSON.stringify(await tampered.json())).toContain('Invalid or expired requestState');
+    expect(JSON.stringify(await tampered.json())).toContain(
+      'Invalid or expired requestState',
+    );
 
     const foreign = await handler.fetch(
       modernCall(
@@ -470,11 +476,17 @@ describe('framework-owned MCP multi-round input', () => {
         },
       ),
     );
-    expect(JSON.stringify(await foreign.json())).toContain('Invalid or expired requestState');
+    expect(JSON.stringify(await foreign.json())).toContain(
+      'Invalid or expired requestState',
+    );
 
     const changed = await result(
       await handler.fetch(
-        modernCall('remove_project', { id: 'p2' }, { requestState: state, inputResponses }),
+        modernCall(
+          'remove_project',
+          { id: 'p2' },
+          { requestState: state, inputResponses },
+        ),
       ),
     );
     expect(JSON.stringify(changed)).toContain('INVALID_REQUEST_STATE');
@@ -518,7 +530,9 @@ describe('framework-owned MCP multi-round input', () => {
         },
       ),
     );
-    expect(JSON.stringify(await expired.json())).toContain('Invalid or expired requestState');
+    expect(JSON.stringify(await expired.json())).toContain(
+      'Invalid or expired requestState',
+    );
     expect(sideEffects).toBe(0);
     await handler.close();
   });

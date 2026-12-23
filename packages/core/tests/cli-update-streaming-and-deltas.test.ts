@@ -286,7 +286,11 @@ describe('streaming staging, candidate isolation, and synchronous rollback', () 
     // Tampered backup leaves target untouched and leaves zero staging files behind.
     writeFileSync(backup, randomBytes(128 * 1024));
     expect(() =>
-      rollbackCliUpdate({ targetPath: target, backupPath: backup, expectedSha256: v1Sha }),
+      rollbackCliUpdate({
+        targetPath: target,
+        backupPath: backup,
+        expectedSha256: v1Sha,
+      }),
     ).toThrow(/does not match the expected/);
     expect(readFileSync(target)).toEqual(v1);
     expect(readdirSync(dir).sort()).toEqual(['tool', 'tool.prev']);
@@ -829,7 +833,10 @@ describe('createCliDistributionRoutes binary deltas', () => {
     // against maxConcurrent=1 (1 active + 4 queued = 5 admitted; >=2 rejected with 404).
     const baseShas: string[] = [];
     for (let index = 1; index <= 7; index += 1) {
-      const payload = Buffer.concat([core, Buffer.from(`base-v${index}-${'x'.repeat(256)}`)]);
+      const payload = Buffer.concat([
+        core,
+        Buffer.from(`base-v${index}-${'x'.repeat(256)}`),
+      ]);
       baseShas.push(sha256Of(payload));
       await publishVersion(root, {
         version: `1.0.${index}`,
@@ -841,7 +848,10 @@ describe('createCliDistributionRoutes binary deltas', () => {
         trust,
       });
     }
-    const targetPayload = Buffer.concat([core, Buffer.from(`target-v2-${'y'.repeat(256)}`)]);
+    const targetPayload = Buffer.concat([
+      core,
+      Buffer.from(`target-v2-${'y'.repeat(256)}`),
+    ]);
     await publishVersion(root, {
       version: '2.0.0',
       commit: 'f'.repeat(40),
@@ -1047,7 +1057,9 @@ exec zstd "$@"
     expect(new Uint8Array(await healed.arrayBuffer())).toEqual(initialBytes);
     expect(existsSync(join(cacheDir, orphanZst))).toBe(false);
     expect(readdirSync(cacheDir).filter((name) => name.endsWith('.zst'))).toHaveLength(1);
-    expect(readdirSync(cacheDir).filter((name) => name.endsWith('.json'))).toHaveLength(1);
+    expect(readdirSync(cacheDir).filter((name) => name.endsWith('.json'))).toHaveLength(
+      1,
+    );
   });
 
   test('delta route enforces fail-closed 503, 400 param checks, and 404 on manifest, same-sha, missing, or tampered base', async () => {
@@ -1115,7 +1127,12 @@ exec zstd "$@"
     ).toBe(503);
 
     const handler = createHandler({
-      rawRoutes: createCliDistributionRoutes({ root, name: 'demo-cli', trust, deltas: true }),
+      rawRoutes: createCliDistributionRoutes({
+        root,
+        name: 'demo-cli',
+        trust,
+        deltas: true,
+      }),
     });
 
     // 400 on invalid params.
@@ -1160,7 +1177,10 @@ exec zstd "$@"
     // Tampered prior version manifest signature is refused (404).
     const baseManifestPath = join(root, 'channels', 'stable', '1.0.0', 'manifest.json');
     const parsedBase = JSON.parse(readFileSync(baseManifestPath, 'utf8'));
-    writeFileSync(baseManifestPath, JSON.stringify({ ...parsedBase, commit: '9'.repeat(40) }));
+    writeFileSync(
+      baseManifestPath,
+      JSON.stringify({ ...parsedBase, commit: '9'.repeat(40) }),
+    );
     expect(
       (
         await handler(
@@ -1269,7 +1289,12 @@ describe('applyCliUpdate binary deltas and negative-control fallbacks', () => {
     const { v1, v2 } = makePatchablePair(256 * 1024);
 
     const distHandler = createHandler({
-      rawRoutes: createCliDistributionRoutes({ root, name: 'demo-cli', trust, deltas: true }),
+      rawRoutes: createCliDistributionRoutes({
+        root,
+        name: 'demo-cli',
+        trust,
+        deltas: true,
+      }),
     });
     const customHits: string[] = [];
     const { origin } = startHttpHandler(async (request) => {

@@ -168,7 +168,8 @@ export function emitPresentationFailure(
       code: 'CLI_PRESENTATION_FAILED',
       retryable: false,
       details: {
-        message: 'The command completed successfully, but its result presentation failed.',
+        message:
+          'The command completed successfully, but its result presentation failed.',
         command: opts.toolName,
         operationSucceeded: true,
         resultOnStdout: printed,

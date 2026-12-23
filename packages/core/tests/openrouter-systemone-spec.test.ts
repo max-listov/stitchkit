@@ -29,7 +29,10 @@ const SNAPSHOT = z
   })
   .parse(
     JSON.parse(
-      readFileSync(join(import.meta.dir, 'fixtures/openrouter-openapi-schemas.json'), 'utf8'),
+      readFileSync(
+        join(import.meta.dir, 'fixtures/openrouter-openapi-schemas.json'),
+        'utf8',
+      ),
     ),
   );
 
@@ -59,7 +62,11 @@ const SPEC_RESPONSE = {
   model: 'typesafe/jev-1.13-20260917',
   provider: 'TypeSafe',
   answers: {
-    severity: { type: 'score', score: 0.4, legend: { '0': 'Wrong total on the receipt' } },
+    severity: {
+      type: 'score',
+      score: 0.4,
+      legend: { '0': 'Wrong total on the receipt' },
+    },
     total: {
       type: 'box',
       box: { top: 0.71, bottom: 0.78, left: 0.12, right: 0.88 },
@@ -132,7 +139,10 @@ describe('System One against the OpenAPI schema of POST /systemone', () => {
 
   test('reads a box answer and a refusal beside an ordinary answer', async () => {
     const { fetch } = recording(SPEC_RESPONSE);
-    const result = await createOpenRouterClient({ apiKey: 'sk-or-test', fetch }).systemOne({
+    const result = await createOpenRouterClient({
+      apiKey: 'sk-or-test',
+      fetch,
+    }).systemOne({
       model: 'typesafe/jev-1.13',
       state: 'receipt-photo',
       questions: { total: { type: 'box', instructions: 'The total line' } },

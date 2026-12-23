@@ -105,7 +105,8 @@ async function fixture(mode = 'json') {
     } else
       response
         .writeHead(200, {
-          'content-type': mode === 'finite-sse' ? 'text/event-stream' : 'application/json',
+          'content-type':
+            mode === 'finite-sse' ? 'text/event-stream' : 'application/json',
         })
         .end(
           mode === 'finite-sse'
@@ -228,7 +229,8 @@ async function deadlineProof() {
     mock.state.hangList = true;
     await assert.rejects(
       mounted(mock, { discovery: { timeoutMs: 1000 }, call: { timeoutMs: 2000 } }),
-      (error) => error instanceof ConnectionTimeoutError && error.operation === 'tools/list',
+      (error) =>
+        error instanceof ConnectionTimeoutError && error.operation === 'tools/list',
     );
   } finally {
     await mock.close();
@@ -281,7 +283,10 @@ async function failureProof() {
         const refused = await cli.invoke();
         assert.equal(refused.error?.code, code);
         assert.equal(refused.exitCode, exit);
-        assert.equal(mock.seen.filter((method) => method === 'tools/call').length, before + 1);
+        assert.equal(
+          mock.seen.filter((method) => method === 'tools/call').length,
+          before + 1,
+        );
         assert.ok(!JSON.stringify(refused).includes(marker));
       }
       assert.ok(cli.raw[0] instanceof ConnectionAuthorizationRequiredError);

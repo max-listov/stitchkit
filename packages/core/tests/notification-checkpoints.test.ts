@@ -38,7 +38,11 @@ test('action receipts survive restart and projection retry never repeats confirm
     maxAttempts: 1,
   };
   // Retain the item after one projection failure, then reopen it as another process.
-  const first = createNotificationOutbox({ ...config, maxAttempts: 3, backoffMs: () => 10 });
+  const first = createNotificationOutbox({
+    ...config,
+    maxAttempts: 3,
+    backoffMs: () => 10,
+  });
   await first.enqueue({ key: 'notice', payload: { text: 'hello' } });
   expect(await first.flush()).toBe(0);
   expect(sent).toEqual(['text', 'attachment']);
@@ -163,7 +167,10 @@ test('a receipt is kept as JSON.stringify writes it, not dropped for an undefine
   await outbox.enqueue({ key: 'k', payload: { text: 'hi' } });
   expect(await outbox.flush()).toBe(1);
   expect(projected).toEqual([
-    { action: 'telegram', receipt: { messageId: 42, sentAt: '1970-01-01T00:00:00.000Z' } },
+    {
+      action: 'telegram',
+      receipt: { messageId: 42, sentAt: '1970-01-01T00:00:00.000Z' },
+    },
   ]);
   expect(errors).toEqual([]);
 });
@@ -324,5 +331,7 @@ test('a store failure while recording a receipt is not mistaken for a receipt to
   await outbox.enqueue({ key: 'k', payload: { text: 'hi' } });
   await outbox.flush();
   expect(writes).toBeGreaterThan(0);
-  expect(projected).not.toContainEqual(expect.objectContaining({ unrecorded: 'too-large' }));
+  expect(projected).not.toContainEqual(
+    expect.objectContaining({ unrecorded: 'too-large' }),
+  );
 });

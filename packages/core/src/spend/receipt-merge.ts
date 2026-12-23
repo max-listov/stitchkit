@@ -10,7 +10,8 @@ import {
 const isFactual = (status: SpendCostStatus) => status === 'reported' || status === 'free';
 
 /** A real close from the gateway or provider, as opposed to `pending` or an orphan sweep. */
-const isRealClose = (outcome: SpendOutcome) => outcome !== 'pending' && outcome !== 'orphaned';
+const isRealClose = (outcome: SpendOutcome) =>
+  outcome !== 'pending' && outcome !== 'orphaned';
 
 /** Monotone finality order: `pending` < `orphaned` < real close. */
 function outcomeOrder(outcome: SpendOutcome): 0 | 1 | 2 {
@@ -23,7 +24,10 @@ const RECONCILER_FAILURE_FIELDS = new Set<string>(['failureCode', 'failureMessag
 
 function pickFacts(
   facts: SpendFacts,
-  options: { readonly dropReconcilerFailure: boolean; readonly dropOrphanFailure: boolean },
+  options: {
+    readonly dropReconcilerFailure: boolean;
+    readonly dropOrphanFailure: boolean;
+  },
 ): Partial<SpendFacts> {
   return Object.fromEntries(
     Object.entries(facts).filter(
@@ -65,7 +69,10 @@ function incomingWins(
   incomingAt: number,
 ): boolean {
   if (incoming.rank !== known.rank) return incoming.rank > known.rank;
-  if (incoming.rank === 1 && isRealClose(incoming.outcome) !== isRealClose(known.outcome)) {
+  if (
+    incoming.rank === 1 &&
+    isRealClose(incoming.outcome) !== isRealClose(known.outcome)
+  ) {
     return isRealClose(incoming.outcome);
   }
   if (incomingAt !== knownAt) return incomingAt > knownAt;
@@ -126,7 +133,9 @@ export function mergeSpendReceipt(
     costStatus: newer.facts.costStatus,
   };
   const outcome =
-    outcomeOrder(older.outcome) > outcomeOrder(newer.outcome) ? older.outcome : newer.outcome;
+    outcomeOrder(older.outcome) > outcomeOrder(newer.outcome)
+      ? older.outcome
+      : newer.outcome;
   const cost = mergedCost(older.facts, newer.facts);
   const { costUsd: _dropped, ...withoutCost } = facts;
   return SpendReceiptSchema.parse({

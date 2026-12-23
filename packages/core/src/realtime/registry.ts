@@ -14,7 +14,10 @@ export interface AuthorizedSocketRoom {
   readonly [authorizedRoom]: true;
 }
 
-export interface SocketRegistryConnection<TOutbound extends RealtimeEventRegistry, TIdentity> {
+export interface SocketRegistryConnection<
+  TOutbound extends RealtimeEventRegistry,
+  TIdentity,
+> {
   readonly raw: {
     readonly id: string;
     readonly data: TIdentity;
@@ -31,7 +34,10 @@ export interface SocketRegistryConnection<TOutbound extends RealtimeEventRegistr
   };
 }
 
-export interface SocketRegistryServer<TOutbound extends RealtimeEventRegistry, TIdentity> {
+export interface SocketRegistryServer<
+  TOutbound extends RealtimeEventRegistry,
+  TIdentity,
+> {
   onConnection(
     handler: (
       connection: SocketRegistryConnection<TOutbound, TIdentity>,
@@ -57,7 +63,10 @@ export interface SocketRegistrySnapshot<TIdentity> {
   readonly rooms: Readonly<Record<string, readonly string[]>>;
 }
 
-export interface SocketRegistryOptions<TOutbound extends RealtimeEventRegistry, TIdentity> {
+export interface SocketRegistryOptions<
+  TOutbound extends RealtimeEventRegistry,
+  TIdentity,
+> {
   /** Rooms this already-authenticated identity may join. */
   rooms(identity: TIdentity): Iterable<string> | Promise<Iterable<string>>;
   /**

@@ -35,7 +35,11 @@ test('the Claude CLI driver passes the engine conformance kit', async () => {
         cwd: root,
         async inputs(nativeThreadId) {
           const text = await readFile(
-            claudeTranscriptPath({ home: profile.home, cwd: root, sessionId: nativeThreadId }),
+            claudeTranscriptPath({
+              home: profile.home,
+              cwd: root,
+              sessionId: nativeThreadId,
+            }),
             'utf8',
           ).catch(() => '');
           return text.split('\n').filter((line) => line.includes('"uuid"')).length;
@@ -93,7 +97,10 @@ test('the driver passes its model and permission mode, after the prefix, and the
       'model-under-test',
     ]);
     expect(
-      args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2),
+      args.slice(
+        args.indexOf('--permission-mode'),
+        args.indexOf('--permission-mode') + 2,
+      ),
     ).toEqual(['--permission-mode', 'plan']);
     expect(args[0]).toBe('-p');
   } finally {
@@ -141,7 +148,8 @@ test('a transcript that cannot be read refuses the resume instead of starting a 
     }
     await fresh.close();
     const args: string[] = JSON.parse(
-      (await readFile(join(home, 'argv.jsonl'), 'utf8')).trim().split('\n').at(-1) ?? '[]',
+      (await readFile(join(home, 'argv.jsonl'), 'utf8')).trim().split('\n').at(-1) ??
+        '[]',
     );
     expect(args).toContain('--session-id');
   } finally {

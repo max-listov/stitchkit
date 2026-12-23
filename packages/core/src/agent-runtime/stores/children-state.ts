@@ -98,7 +98,9 @@ export interface ChildSettlement {
   arrived: boolean;
 }
 
-export function createChildManagerState(config: AgentChildManagerConfig): ChildManagerState {
+export function createChildManagerState(
+  config: AgentChildManagerConfig,
+): ChildManagerState {
   // Required by the type, checked here for a caller that is not typed: no
   // limit is not a default the model may spend.
   if (typeof config.remainingBudget !== 'function')
@@ -157,7 +159,9 @@ export async function askChildHost<VALUE>(
   );
   if (!outcome.settled) {
     onUnanswered?.(answer);
-    throw new Error(`The child host did not answer ${what} within ${CHILD_HOST_BOUND_MS} ms`);
+    throw new Error(
+      `The child host did not answer ${what} within ${CHILD_HOST_BOUND_MS} ms`,
+    );
   }
   if (!outcome.value.answered) throw outcome.value.cause;
   return outcome.value.value;
@@ -204,7 +208,10 @@ export function stopHandle(
   return delivery;
 }
 
-function deliverStop(handle: AgentChildHandle, policy: string): Promise<ChildStopDelivery> {
+function deliverStop(
+  handle: AgentChildHandle,
+  policy: string,
+): Promise<ChildStopDelivery> {
   return bounded<ChildStopDelivery>(
     Promise.resolve()
       .then(() => handle.stopPolicy(policy))
@@ -326,7 +333,13 @@ export function transitionChild(
           await scope.run(
             `UPDATE ${table} SET state = ?, result_reference = ?, updated_at = ?
              WHERE child_conversation_id = ? AND state IN (${from.map(() => '?').join(', ')})`,
-            [next, resultReference ?? null, updatedAt, record.childConversationId, ...from],
+            [
+              next,
+              resultReference ?? null,
+              updatedAt,
+              record.childConversationId,
+              ...from,
+            ],
           );
         }
         if (audience === 'both' || audience === 'parent') {

@@ -126,7 +126,10 @@ async function viaPublicChain(argv: string[]): Promise<Answer> {
     if (route.error !== undefined) return answer(2, '', `${route.error}\n`);
     if (route.topLevelHelp || route.command === undefined || isHelpToken(route.command)) {
       const filter = route.helpFilter;
-      if (filter !== undefined && ![...COMMAND_NAMES].some((name) => name.includes(filter))) {
+      if (
+        filter !== undefined &&
+        ![...COMMAND_NAMES].some((name) => name.includes(filter))
+      ) {
         return answer(4, '', `no command matches "${filter}"\n`);
       }
       return answer(0, 'top-level help');
@@ -162,7 +165,8 @@ async function viaPublicChain(argv: string[]): Promise<Answer> {
 /** Help and schema text are not compared byte for byte: the chain does not render them. */
 function comparable(answer: Answer): Omit<Answer, 'stderr'> {
   const help = answer.code === 0 && answer.calls === 0 && !answer.stdout.startsWith('{');
-  const schema = answer.stdout.startsWith('{"command":') && answer.stdout.includes('"input":');
+  const schema =
+    answer.stdout.startsWith('{"command":') && answer.stdout.includes('"input":');
   return {
     code: answer.code,
     calls: answer.calls,
@@ -303,7 +307,13 @@ describe('every public CLI projection answers like createCli', () => {
     expect(separatorFirst).toMatchObject({ code: 2, calls: 0 });
     expect(separatorFirst.stderr).toContain('A command is required before "--"');
 
-    const lifted = await viaCreateCli(['inspect', '--verbose', '--profile', 'demo', 'false']);
+    const lifted = await viaCreateCli([
+      'inspect',
+      '--verbose',
+      '--profile',
+      'demo',
+      'false',
+    ]);
     expect(lifted).toMatchObject({
       code: 0,
       calls: 1,
@@ -341,17 +351,24 @@ describe('every public CLI projection answers like createCli', () => {
       expect(printed.stderr).not.toContain('Unknown command');
       expect(printed.stderr).toContain('put it after the command name');
       const lifted = extractCliGlobalOptions(argv, appGlobals);
-      const route = routeCliArgv(lifted.argv, { separatedBefore: lifted.separatedBefore });
+      const route = routeCliArgv(lifted.argv, {
+        separatedBefore: lifted.separatedBefore,
+      });
       expect(route.command).toBeUndefined();
       expect(printed.stderr).toContain(route.error ?? 'no route error');
     }
     // A framework flag before the command still applies to it.
-    expect(await viaCreateCli(['--json', 'inspect'])).toMatchObject({ code: 0, calls: 1 });
+    expect(await viaCreateCli(['--json', 'inspect'])).toMatchObject({
+      code: 0,
+      calls: 1,
+    });
     expect(routeCliArgv(['--json', 'inspect'])).toMatchObject({ command: 'inspect' });
     // With a default command, a leading command option is that command's.
-    expect(routeCliArgv(['--verbose', 'x'], { defaultCommand: 'inspect' })).toMatchObject({
-      command: 'inspect',
-    });
+    expect(routeCliArgv(['--verbose', 'x'], { defaultCommand: 'inspect' })).toMatchObject(
+      {
+        command: 'inspect',
+      },
+    );
   });
 
   test('an argv lifted before the separator keeps the separator', () => {
@@ -402,7 +419,9 @@ describe('every public CLI projection answers like createCli', () => {
         .toolArgs,
     ).toEqual({ verbose: true, text: 'false' });
     // Nothing separated: the route has no boundary to carry.
-    expect('separatedBefore' in routeCliArgv(['inspect', '--verbose', 'false'])).toBe(false);
+    expect('separatedBefore' in routeCliArgv(['inspect', '--verbose', 'false'])).toBe(
+      false,
+    );
   });
 
   test('an entry point that lifts globals to choose its catalogue sees no command before "--"', async () => {
@@ -447,7 +466,9 @@ describe('every public CLI projection answers like createCli', () => {
       ['-x', '--schema=false'],
       ['--help', 'false', '-x'],
     ]) {
-      expect(() => parseCliArgs(argv, input), JSON.stringify(argv)).toThrow(CliArgumentError);
+      expect(() => parseCliArgs(argv, input), JSON.stringify(argv)).toThrow(
+        CliArgumentError,
+      );
     }
   });
 
@@ -512,7 +533,9 @@ describe('every public CLI projection answers like createCli', () => {
       // handing the raw argv to `createCli` which renders the unified exit-2 error.
       let remoteDiscoveryCalls = 0;
       if (!lifted.error) {
-        const route = routeCliArgv(lifted.argv, { separatedBefore: lifted.separatedBefore });
+        const route = routeCliArgv(lifted.argv, {
+          separatedBefore: lifted.separatedBefore,
+        });
         if (!route.error && route.command) remoteDiscoveryCalls += 1;
       }
       expect(remoteDiscoveryCalls).toBe(0);

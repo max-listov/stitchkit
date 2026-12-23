@@ -199,7 +199,9 @@ export function computeToolSurfaceRatchet(options: {
     runtimeTools,
     options.mcpSurfaces,
   )) {
-    const action = op.methodDef ? op.methodDef.key : (op.runtimeDef?.identity.action ?? '');
+    const action = op.methodDef
+      ? op.methodDef.key
+      : (op.runtimeDef?.identity.action ?? '');
     const toolName = op.methodDef ? op.methodDef.toolName : op.runtimeDef?.name;
     const listOp = isList({
       key: op.key,
@@ -214,14 +216,21 @@ export function computeToolSurfaceRatchet(options: {
     }
     const viewOutput = op.methodDef?.toolView?.output;
     if (viewOutput) {
-      for (const violation of inspectEnvelope(viewOutput, `${op.key} (toolView)`, listOp)) {
+      for (const violation of inspectEnvelope(
+        viewOutput,
+        `${op.key} (toolView)`,
+        listOp,
+      )) {
         envelopeViolations.add(violation);
       }
     }
   }
 
   const topTools = sizes
-    .sort((left, right) => right.bytes - left.bytes || compareCodeUnits(left.name, right.name))
+    .sort(
+      (left, right) =>
+        right.bytes - left.bytes || compareCodeUnits(left.name, right.name),
+    )
     .slice(0, 5);
 
   return {
@@ -248,7 +257,9 @@ export async function writeToolSurfaceBaseline(
     untypedProperties: [...new Set(parsed.untypedProperties)].sort(compareCodeUnits),
     envelopeViolations: [...new Set(parsed.envelopeViolations)].sort(compareCodeUnits),
   };
-  await writeFileAtomic(path, `${JSON.stringify(normalized, null, 2)}\n`, { mode: 0o644 });
+  await writeFileAtomic(path, `${JSON.stringify(normalized, null, 2)}\n`, {
+    mode: 0o644,
+  });
 }
 
 function diffSortedLists(
@@ -328,8 +339,11 @@ export async function runSchemaRatchetCheck(options: {
   const actual = snapshot.baseline;
 
   if (actual.agentSchemaBytes !== expected.agentSchemaBytes) {
-    const direction = actual.agentSchemaBytes > expected.agentSchemaBytes ? 'grew' : 'shrank';
-    const top = snapshot.topTools.map((tool) => `${tool.name} (${tool.bytes} B)`).join(', ');
+    const direction =
+      actual.agentSchemaBytes > expected.agentSchemaBytes ? 'grew' : 'shrank';
+    const top = snapshot.topTools
+      .map((tool) => `${tool.name} (${tool.bytes} B)`)
+      .join(', ');
     findings.push({
       check: 'schemaRatchet',
       subject: 'agentSchemaBytes',
@@ -338,10 +352,14 @@ export async function runSchemaRatchetCheck(options: {
     });
   }
 
-  const untypedDiff = diffSortedLists(expected.untypedProperties, actual.untypedProperties);
+  const untypedDiff = diffSortedLists(
+    expected.untypedProperties,
+    actual.untypedProperties,
+  );
   if (untypedDiff.added.length > 0 || untypedDiff.removed.length > 0) {
     const parts: string[] = [];
-    if (untypedDiff.added.length > 0) parts.push(`added: ${untypedDiff.added.join(', ')}`);
+    if (untypedDiff.added.length > 0)
+      parts.push(`added: ${untypedDiff.added.join(', ')}`);
     if (untypedDiff.removed.length > 0)
       parts.push(`removed: ${untypedDiff.removed.join(', ')}`);
     findings.push({
@@ -352,10 +370,14 @@ export async function runSchemaRatchetCheck(options: {
     });
   }
 
-  const envelopeDiff = diffSortedLists(expected.envelopeViolations, actual.envelopeViolations);
+  const envelopeDiff = diffSortedLists(
+    expected.envelopeViolations,
+    actual.envelopeViolations,
+  );
   if (envelopeDiff.added.length > 0 || envelopeDiff.removed.length > 0) {
     const parts: string[] = [];
-    if (envelopeDiff.added.length > 0) parts.push(`added: ${envelopeDiff.added.join(', ')}`);
+    if (envelopeDiff.added.length > 0)
+      parts.push(`added: ${envelopeDiff.added.join(', ')}`);
     if (envelopeDiff.removed.length > 0)
       parts.push(`removed: ${envelopeDiff.removed.join(', ')}`);
     findings.push({

@@ -17,6 +17,7 @@ import dotenv from 'dotenv';
 import { z } from 'zod';
 import { defineEnv, EnvError } from '../src/entrypoints/env';
 import { parseEnvFileText, readEnvFile } from '../src/entrypoints/env/file';
+import { loadOnDemand } from './support/load-on-demand';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -77,7 +78,10 @@ describe('load precedence', () => {
 
   test("precedence 'environment' keeps the process value and 'file' replaces it", () => {
     const environment = { PORT: '5000', LOG_LEVEL: 'debug' };
-    const kept = variables.load({ file: readEnvFile(path, { required: true }), environment });
+    const kept = variables.load({
+      file: readEnvFile(path, { required: true }),
+      environment,
+    });
     expect(kept).toEqual({
       DATABASE_URL: 'postgres://file/db',
       PORT: 5000,
@@ -135,7 +139,10 @@ describe('load precedence', () => {
         STITCHKIT_ENV_EMPTY: z.string().optional(),
         FROM_FILE_ONLY: z.string(),
       });
-      const file = envFile('only.env', 'FROM_FILE_ONLY=value\nSTITCHKIT_ENV_EMPTY=filled\n');
+      const file = envFile(
+        'only.env',
+        'FROM_FILE_ONLY=value\nSTITCHKIT_ENV_EMPTY=filled\n',
+      );
       expect(own.load({ file: readEnvFile(file, { required: true }) })).toEqual({
         STITCHKIT_ENV_EMPTY: 'filled',
         FROM_FILE_ONLY: 'value',
@@ -241,7 +248,10 @@ describe('load file', () => {
 
   test('a byte order mark does not become part of the first name', () => {
     const path = envFile('bom.env', '﻿FIRST=1\nSECOND=2\n');
-    expect(readEnvFile(path, { required: true }).values).toEqual({ FIRST: '1', SECOND: '2' });
+    expect(readEnvFile(path, { required: true }).values).toEqual({
+      FIRST: '1',
+      SECOND: '2',
+    });
   });
 
   test('the grammar reads plain, quoted, multiline, exported and commented assignments', () => {
@@ -273,7 +283,10 @@ describe('load file', () => {
     const script =
       "const {parseEnv}=require('node:util');" +
       "process.stdout.write(JSON.stringify(parseEnv(require('node:fs').readFileSync(process.argv[1],'utf8'))));";
-    const child = Bun.spawn([node, '-e', script, path], { stdout: 'pipe', stderr: 'pipe' });
+    const child = Bun.spawn([node, '-e', script, path], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
     trackProcess(child.pid);
     const [stdout, exitCode] = await Promise.all([
       new Response(child.stdout).text(),
@@ -301,10 +314,16 @@ describe('load file', () => {
       ['PASSWORD=`secret-word`\n', 'line 1: backtick quotes are not read'],
       ['secret-word=1\n', 'line 1: the name before = is not a variable name'],
       ['A=1\nA=2\n', 'line 2: A is already set on line 1'],
-      ['PASSWORD=secret-word\u00a0\n', 'line 1: holds whitespace other than a space or a tab'],
+      [
+        'PASSWORD=secret-word\u00a0\n',
+        'line 1: holds whitespace other than a space or a tab',
+      ],
       ['A=1\nPASSWORD= \nB=secret-word\n', 'line 2: an empty value has blanks after ='],
       ['export PASSWORD=\nB=secret-word\n', 'line 1: an exported variable has no value'],
-      ['A=\n  # secret-word=1\n', 'line 2: a comment starts at the beginning of its line'],
+      [
+        'A=\n  # secret-word=1\n',
+        'line 2: a comment starts at the beginning of its line',
+      ],
       ["PASSWORD='secret-word\\'\n", 'line 1: a backslash before a single quote'],
       ['__proto__=secret-word\n', 'line 1: __proto__ is not a variable name'],
     ];
@@ -316,7 +335,8 @@ describe('load file', () => {
       } catch (error) {
         refusal = error;
       }
-      if (!(refusal instanceof EnvError)) throw new Error(`accepted: ${JSON.stringify(text)}`);
+      if (!(refusal instanceof EnvError))
+        throw new Error(`accepted: ${JSON.stringify(text)}`);
       expect(refusal.issues.map((issue) => issue.reason)).toEqual(['file-invalid']);
       expect(refusal.message).toContain(expected);
       expect(refusal.message).not.toContain('secret-word');
@@ -340,7 +360,9 @@ describe('load file', () => {
 
   test('EnvError.is and instanceof recognize instances across module copies and realms while rejecting fakes', async () => {
     const brand = Symbol.for('stitchkit.EnvError');
-    const local = new EnvError([{ reason: 'missing', name: 'PORT', message: 'is not set' }]);
+    const local = new EnvError([
+      { reason: 'missing', name: 'PORT', message: 'is not set' },
+    ]);
     const descriptor = Object.getOwnPropertyDescriptor(local, brand);
     expect(descriptor).toEqual({
       value: true,
@@ -370,7 +392,7 @@ describe('load file', () => {
       issuesCopy,
       readFileSync(join(import.meta.dir, '../src/env/issues.ts'), 'utf8'),
     );
-    const otherModule = await import(pathToFileURL(issuesCopy).href);
+    const otherModule = await loadOnDemand(() => import(pathToFileURL(issuesCopy).href));
     const OtherEnvError: typeof EnvError = otherModule.EnvError;
     expect(OtherEnvError).not.toBe(EnvError);
     const fromOtherCopy = new OtherEnvError([

@@ -16,7 +16,11 @@ import {
   emptyHead,
 } from './store-driver-contract';
 import { agentStoreEventDraft } from './store-events';
-import { conflict, type ReducedApplied, type StoreOperation } from './store-reduce-shared';
+import {
+  conflict,
+  type ReducedApplied,
+  type StoreOperation,
+} from './store-reduce-shared';
 import { operationConversationId, reduceStore, transitionRecord } from './store-reducer';
 import { mergeRunRecords, referencedRunIds, snapshotOf } from './store-snapshot';
 

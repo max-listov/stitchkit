@@ -75,7 +75,9 @@ describe('spool-core encoding, cleanup and atomic compaction', () => {
       decode: (value) => RowSchema.parse(value),
     });
 
-    await expect(spool.write({ id: 'broken', group: 'g1' })).rejects.toThrow('encode boom');
+    await expect(spool.write({ id: 'broken', group: 'g1' })).rejects.toThrow(
+      'encode boom',
+    );
     expect(spool.pending()).toBe(0);
 
     const next = await spool.write({ id: 'after', group: 'g1' });
@@ -203,7 +205,8 @@ describe('createSpooledSink without double JSON round-trip', () => {
 });
 
 describe('createSpooledSink over a file larger than its bound (a 0.126 spool, a lowered bound)', () => {
-  const line = (spanId: string) => JSON.stringify({ k: spanId, e: sampleEvent({ spanId }) });
+  const line = (spanId: string) =>
+    JSON.stringify({ k: spanId, e: sampleEvent({ spanId }) });
   const ack = (spanId: string) => JSON.stringify({ a: spanId });
   const down = () => {
     throw new Error('db down');
@@ -310,7 +313,8 @@ describe('createSpooledSink over a file larger than its bound (a 0.126 spool, a 
     const owed = ['owed-1', 'owed-2', 'owed-3'];
     writeFileSync(path, `${owed.map(line).join('\n')}\n`);
     // The records fit the bound in memory; with their line breaks the file would not.
-    const maxFileBytes = owed.reduce((sum, id) => sum + Buffer.byteLength(line(id)), 0) + 1;
+    const maxFileBytes =
+      owed.reduce((sum, id) => sum + Buffer.byteLength(line(id)), 0) + 1;
     const errors: unknown[] = [];
     const sink = createSpooledSink({
       path,

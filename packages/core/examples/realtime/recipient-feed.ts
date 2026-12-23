@@ -81,7 +81,8 @@ export function createRecipientFeed(options: {
     const { queuedItems, queuedBytes } = queue.getSnapshot();
     maxQueuedItems = Math.max(maxQueuedItems, queuedItems);
     maxQueuedBytes = Math.max(maxQueuedBytes, queuedBytes);
-    if (offered.outcome === 'refused' && offered.reason !== 'not-open') end(offered.reason);
+    if (offered.outcome === 'refused' && offered.reason !== 'not-open')
+      end(offered.reason);
   };
   const seal = (): void => {
     if (unsent.size === 0) return;

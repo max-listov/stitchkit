@@ -69,9 +69,9 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
   });
 
   test('enforces strict I10 validation limits on targetExecutable, fixedArgs, and envOverrides', () => {
-    expect(() => renderMacosLauncherSource({ targetExecutable: 'relative/path' })).toThrow(
-      MacosLauncherError,
-    );
+    expect(() =>
+      renderMacosLauncherSource({ targetExecutable: 'relative/path' }),
+    ).toThrow(MacosLauncherError);
     expect(() =>
       renderMacosLauncherSource({ targetExecutable: '/usr/bin/true\0bad' }),
     ).toThrow(MacosLauncherError);

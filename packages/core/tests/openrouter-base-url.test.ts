@@ -14,9 +14,15 @@ import {
 
 const REFUSED: readonly (readonly [string, RegExp])[] = [
   ['http://evil.example/api/v1', /must use https: unless it names a loopback host/u],
-  ['http://localhost.evil.example/api/v1', /must use https: unless it names a loopback host/u],
+  [
+    'http://localhost.evil.example/api/v1',
+    /must use https: unless it names a loopback host/u,
+  ],
   ['http://128.0.0.1/api/v1', /must use https: unless it names a loopback host/u],
-  ['https://user:pass@gateway.example.test/api/v1', /must not contain embedded credentials/u],
+  [
+    'https://user:pass@gateway.example.test/api/v1',
+    /must not contain embedded credentials/u,
+  ],
   ['https://gateway.example.test/api/v1/?x=1', /must not contain a query string/u],
   ['https://gateway.example.test/api/v1?', /must not contain a query string/u],
   ['https://gateway.example.test/api/v1#x', /must not contain a URL fragment/u],
@@ -83,12 +89,12 @@ describe('OpenRouter baseUrl: one rule for chat and non-chat paths', () => {
       await expect(
         loadOpenRouterCatalogSnapshot({ baseUrl, fetch: async (url) => fetch(url) }),
       ).rejects.toThrow(reason);
-      expect(() => openRouterSpendProvider({ apiKey: () => 'sk-or-test', baseUrl })).toThrow(
-        reason,
-      );
-      expect(() => createOpenRouterSpendReconciler({ apiKey: 'sk-or-test', baseUrl })).toThrow(
-        reason,
-      );
+      expect(() =>
+        openRouterSpendProvider({ apiKey: () => 'sk-or-test', baseUrl }),
+      ).toThrow(reason);
+      expect(() =>
+        createOpenRouterSpendReconciler({ apiKey: 'sk-or-test', baseUrl }),
+      ).toThrow(reason);
       expect(urls).toEqual([]);
     });
   }

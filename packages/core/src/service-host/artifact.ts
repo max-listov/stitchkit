@@ -134,7 +134,12 @@ function hashRegularFileNoFollowSync(
           { cause, path: relPath },
         );
       }
-      if (code === 'ELOOP' || code === 'EISDIR' || code === 'ENXIO' || code === 'EOPNOTSUPP') {
+      if (
+        code === 'ELOOP' ||
+        code === 'EISDIR' ||
+        code === 'ENXIO' ||
+        code === 'EOPNOTSUPP'
+      ) {
         throw new ArtifactVerificationError(
           'UNSUPPORTED_ENTRY',
           `Refused non-regular or symlinked artifact file: ${relPath}`,
@@ -321,7 +326,9 @@ function readVerifiedManifestSync(
   for (const entry of parsed.data.files) {
     const issue = artifactRelativePathIssue(entry.path, manifestFileName);
     if (issue !== null) {
-      throw new ArtifactVerificationError('INVALID_MANIFEST', issue, { path: entry.path });
+      throw new ArtifactVerificationError('INVALID_MANIFEST', issue, {
+        path: entry.path,
+      });
     }
   }
   return parsed.data;

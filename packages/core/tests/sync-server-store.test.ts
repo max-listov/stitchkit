@@ -14,7 +14,10 @@ import type { PostgresSqlParameter } from '../src/internal/postgres-query';
 import type { SyncServerStore } from '../src/sync/server-store';
 import { checkSyncStore } from '../src/sync/server-store-check';
 import { memorySyncStore } from '../src/sync/server-store-memory';
-import { postgresSyncStore, postgresSyncStoreDdl } from '../src/sync/server-store-postgres';
+import {
+  postgresSyncStore,
+  postgresSyncStoreDdl,
+} from '../src/sync/server-store-postgres';
 
 const postgresUrl = Bun.env.SYNC_STORE_DATABASE_URL;
 
@@ -32,13 +35,19 @@ test('a scope starts after the version it is given, so existing cursors stay val
 test('the clock dates ledger records, so prune keeps a record newer than its cut', async () => {
   let clock = 1_000;
   const store = memorySyncStore({ now: () => clock });
-  await store.push({ scope: 's', replicaId: 'r', changes: [{ id: 'old' }] }, async () => ({
-    outcome: 'applied',
-  }));
+  await store.push(
+    { scope: 's', replicaId: 'r', changes: [{ id: 'old' }] },
+    async () => ({
+      outcome: 'applied',
+    }),
+  );
   clock = 5_000;
-  await store.push({ scope: 's', replicaId: 'r', changes: [{ id: 'new' }] }, async () => ({
-    outcome: 'applied',
-  }));
+  await store.push(
+    { scope: 's', replicaId: 'r', changes: [{ id: 'new' }] },
+    async () => ({
+      outcome: 'applied',
+    }),
+  );
   expect(await store.prune({ before: 2_000 })).toBe(1);
   const again = await store.push(
     { scope: 's', replicaId: 'r', changes: [{ id: 'old' }, { id: 'new' }] },
@@ -83,7 +92,9 @@ describe('the check names a store that breaks a rule', () => {
         () => memorySyncStore(),
       ),
     );
-    expect(failures.some((failure) => failure.startsWith('a change runs once'))).toBe(true);
+    expect(failures.some((failure) => failure.startsWith('a change runs once'))).toBe(
+      true,
+    );
   });
 
   test('a feed that lists deleted entities in a full read is named', async () => {
@@ -204,9 +215,9 @@ test('postgresSyncStore guards DDL with a prefix-keyed advisory lock, to_regclas
   expect(ddlCalls[0]?.text).toContain('to_regclass');
   expect(ddlCalls[lockIndex - 1]?.parameters).toEqual(['750ms']);
   expect(ddlCalls[lockIndex + 1]?.text).toContain('to_regclass');
-  expect(ddlCalls.findIndex((call) => call.text.startsWith('CREATE TABLE'))).toBeGreaterThan(
-    lockIndex + 1,
-  );
+  expect(
+    ddlCalls.findIndex((call) => call.text.startsWith('CREATE TABLE')),
+  ).toBeGreaterThan(lockIndex + 1);
   expect(ddlCalls.at(-1)?.parameters).toEqual(['10s']);
 
   // Second `store.transaction` after successful init skips to_regclass, advisory lock and DDL.
@@ -226,10 +237,12 @@ test('postgresSyncStore guards DDL with a prefix-keyed advisory lock, to_regclas
 
   // Different prefix takes a different key pair.
   const otherPrefix = runRecorder('sync_beta');
-  await otherPrefix.store.transaction((tx) => otherPrefix.store.allocateVersions(tx, 's', 1));
-  expect(otherPrefix.calls.find((call) => call.text === LOCK_SQL)?.parameters).not.toEqual(
-    lockCall?.parameters,
+  await otherPrefix.store.transaction((tx) =>
+    otherPrefix.store.allocateVersions(tx, 's', 1),
   );
+  expect(
+    otherPrefix.calls.find((call) => call.text === LOCK_SQL)?.parameters,
+  ).not.toEqual(lockCall?.parameters);
 
   // Warm `within(tx)` fast-path: `to_regclass` ready=true skips advisory lock and DDL completely.
   const warm = runRecorder('sync_alpha', { readyReplies: [true] });
@@ -238,7 +251,10 @@ test('postgresSyncStore guards DDL with a prefix-keyed advisory lock, to_regclas
   expect(warm.calls.some((call) => call.text.startsWith('CREATE TABLE'))).toBe(false);
 
   // Double-check after lock: first `to_regclass` false, second true -> skips DDL, restores lock_timeout.
-  const raced = runRecorder('sync_alpha', { readyReplies: [false, true], lockTimeoutMs: 500 });
+  const raced = runRecorder('sync_alpha', {
+    readyReplies: [false, true],
+    lockTimeoutMs: 500,
+  });
   await raced.store.allocateVersions(8, 's', 1);
   expect(raced.calls.some((call) => call.text === LOCK_SQL)).toBe(true);
   expect(raced.calls.some((call) => call.text.startsWith('CREATE TABLE'))).toBe(false);
@@ -302,9 +318,8 @@ describe('postgresSyncStoreDdl', () => {
 describe.skipIf(postgresUrl === undefined)('Postgres', () => {
   const sql = new SQL(postgresUrl ?? 'postgres://absent');
   afterAll(() => sql.close());
-  type Tx = SQL;
   const make = (prefix = `sync_${Math.random().toString(36).slice(2, 8)}`) =>
-    postgresSyncStore<Tx>({
+    postgresSyncStore<SQL>({
       transaction: (work) => sql.begin((tx) => work(tx)),
       query: (tx, text, parameters) => tx.unsafe(text, [...parameters]),
       prefix,
@@ -318,7 +333,7 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
 
   test('tables live under the prefix; without createTables the store uses only what a migration made', async () => {
     const prefix = `sync_${Math.random().toString(36).slice(2, 8)}`;
-    const migrated = postgresSyncStore<Tx>({
+    const migrated = postgresSyncStore<SQL>({
       transaction: (work) => sql.begin((tx) => work(tx)),
       query: (tx, text, parameters) => tx.unsafe(text, [...parameters]),
       prefix,
@@ -330,12 +345,15 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
       migrated.transaction((tx) => migrated.allocateVersions(tx, 's', 1)),
     ).rejects.toThrow(/does not exist/);
     await sql.unsafe(postgresSyncStoreDdl(prefix));
-    expect(await migrated.transaction((tx) => migrated.allocateVersions(tx, 's', 1))).toEqual([
-      101,
-    ]);
-    await migrated.push({ scope: 's', replicaId: 'r', changes: [{ id: 'c' }] }, async () => ({
-      outcome: 'applied',
-    }));
+    expect(
+      await migrated.transaction((tx) => migrated.allocateVersions(tx, 's', 1)),
+    ).toEqual([101]);
+    await migrated.push(
+      { scope: 's', replicaId: 'r', changes: [{ id: 'c' }] },
+      async () => ({
+        outcome: 'applied',
+      }),
+    );
     const [row] = await sql.unsafe(`SELECT recorded_at FROM ${prefix}_ledger`);
     expect(Number(row.recorded_at)).toBe(7);
   });
@@ -387,7 +405,9 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
       await firstHolds;
     });
     await tookFirst;
-    await sql.begin((tx) => tx.unsafe(`INSERT INTO ${name}_feed SELECT nextval('${name}')`));
+    await sql.begin((tx) =>
+      tx.unsafe(`INSERT INTO ${name}_feed SELECT nextval('${name}')`),
+    );
     const seen = await sql.unsafe(`SELECT version FROM ${name}_feed ORDER BY version`);
     releaseFirst();
     await first;
@@ -434,7 +454,7 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
   test('a writer waiting on the counter longer than its timeout fails instead of hanging', async () => {
     const prefix = `sync_${Math.random().toString(36).slice(2, 8)}`;
     const patient = make(prefix);
-    const hasty = postgresSyncStore<Tx>({
+    const hasty = postgresSyncStore<SQL>({
       transaction: (work) => sql.begin((tx) => work(tx)),
       query: (tx, text, parameters) => tx.unsafe(text, [...parameters]),
       prefix,
@@ -463,14 +483,24 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
       const storeA = make(pushPrefix);
       const storeB = make(pushPrefix);
       const [pushA, pushB] = await Promise.all([
-        storeA.push({ scope: 's', replicaId: 'r1', changes: [{ id: 'c1' }] }, async (tx) => {
-          await storeA.publish(tx, 's', [{ entity: 'item', entityId: 'a', deleted: false }]);
-          return { outcome: 'applied' };
-        }),
-        storeB.push({ scope: 's', replicaId: 'r2', changes: [{ id: 'c2' }] }, async (tx) => {
-          await storeB.publish(tx, 's', [{ entity: 'item', entityId: 'b', deleted: false }]);
-          return { outcome: 'applied' };
-        }),
+        storeA.push(
+          { scope: 's', replicaId: 'r1', changes: [{ id: 'c1' }] },
+          async (tx) => {
+            await storeA.publish(tx, 's', [
+              { entity: 'item', entityId: 'a', deleted: false },
+            ]);
+            return { outcome: 'applied' };
+          },
+        ),
+        storeB.push(
+          { scope: 's', replicaId: 'r2', changes: [{ id: 'c2' }] },
+          async (tx) => {
+            await storeB.publish(tx, 's', [
+              { entity: 'item', entityId: 'b', deleted: false },
+            ]);
+            return { outcome: 'applied' };
+          },
+        ),
       ]);
       expect(pushA.failures).toEqual([]);
       expect(pushB.failures).toEqual([]);
@@ -496,7 +526,7 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
 
     // Fresh store instances (`created = false`) must hit the lock-free `to_regclass` fast-path.
     const storeA = make(prefix);
-    const storeB = postgresSyncStore<Tx>({
+    const storeB = postgresSyncStore<SQL>({
       transaction: (work) => sql.begin((tx) => work(tx)),
       query: (tx, text, parameters) => tx.unsafe(text, [...parameters]),
       prefix,
@@ -514,7 +544,9 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
     let versionsA: readonly number[] | undefined;
     try {
       // Completes while txA is still open — would hit `lock timeout` if `within(tx)` took the prefix lock.
-      const versionsB = await sql.begin((tx) => storeB.allocateVersions(tx, 'scope_b', 1));
+      const versionsB = await sql.begin((tx) =>
+        storeB.allocateVersions(tx, 'scope_b', 1),
+      );
       expect(versionsB).toEqual([1]);
     } finally {
       release();
@@ -526,7 +558,7 @@ describe.skipIf(postgresUrl === undefined)('Postgres', () => {
   test('a cold-start writer waiting on the DDL advisory lock respects lockTimeoutMs', async () => {
     const prefix = `sync_cold_${Math.random().toString(36).slice(2, 8)}`;
     const holderStore = make(prefix);
-    const hasty = postgresSyncStore<Tx>({
+    const hasty = postgresSyncStore<SQL>({
       transaction: (work) => sql.begin((tx) => work(tx)),
       query: (tx, text, parameters) => tx.unsafe(text, [...parameters]),
       prefix,

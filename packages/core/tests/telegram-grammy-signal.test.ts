@@ -32,7 +32,9 @@ const {
 describe('platformSignal', () => {
   test('a native signal keeps its identity and abort reason', () => {
     const request = new AbortController();
-    const caller: PlatformSignal<AbortSignal> = platformSignal(grammySignal(request.signal));
+    const caller: PlatformSignal<AbortSignal> = platformSignal(
+      grammySignal(request.signal),
+    );
     const reason = new Error('request cancelled');
     expect(caller.signal).toBe(request.signal);
     request.abort(reason);
@@ -111,7 +113,10 @@ describe('grammySignal', () => {
     expect(calls[0]?.signal?.aborted).toBe(false);
 
     controller.abort(new Error('operator stopped'));
-    const outcome = await Promise.race([call, Bun.sleep(1_000).then(() => STILL_RUNNING)]);
+    const outcome = await Promise.race([
+      call,
+      Bun.sleep(1_000).then(() => STILL_RUNNING),
+    ]);
 
     expect(outcome).toBeInstanceOf(HttpError);
     expect(calls[0]?.signal?.aborted).toBe(true);
@@ -173,7 +178,12 @@ describe('grammySignal', () => {
     });
     const controller = new AbortController();
 
-    const sent = await api.sendMessage(1, 'sent', undefined, grammySignal(controller.signal));
+    const sent = await api.sendMessage(
+      1,
+      'sent',
+      undefined,
+      grammySignal(controller.signal),
+    );
 
     expect(sent).toMatchObject({ message_id: 7 });
     expect(calls).toHaveLength(1);

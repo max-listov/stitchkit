@@ -91,7 +91,9 @@ function githubHeaders(): Headers {
 function commitCount(response: Response, visibleCommits: number): number {
   const link = response.headers.get('link');
   const lastPage = link?.match(/<[^>]*[?&]page=(\d+)[^>]*>; rel="last"/)?.[1];
-  return lastPage ? z.coerce.number().int().nonnegative().parse(lastPage) : visibleCommits;
+  return lastPage
+    ? z.coerce.number().int().nonnegative().parse(lastPage)
+    : visibleCommits;
 }
 
 function serialize(
@@ -170,11 +172,14 @@ export class GitHubRepositoryCache {
         );
       }
 
-      const repository = GitHubRepositoryResponseSchema.parse(await repositoryResponse.json());
+      const repository = GitHubRepositoryResponseSchema.parse(
+        await repositoryResponse.json(),
+      );
       const commits = GitHubCommitResponseSchema.parse(await commitsResponse.json());
       const latest = commits[0];
       const committedAt = latest?.commit.author?.date ?? latest?.commit.committer?.date;
-      if (latest && !committedAt) throw new Error('The latest GitHub commit has no timestamp');
+      if (latest && !committedAt)
+        throw new Error('The latest GitHub commit has no timestamp');
 
       const fetchedAt = new Date();
       const snapshot = await this.store.write({
@@ -197,7 +202,9 @@ export class GitHubRepositoryCache {
     } catch (error) {
       if (previous) return serialize(previous, 'stale');
       throw domainErrors.GITHUB_UNAVAILABLE({
-        details: { cause: error instanceof Error ? error.message : 'Unknown upstream error' },
+        details: {
+          cause: error instanceof Error ? error.message : 'Unknown upstream error',
+        },
         hint: 'Retry after the upstream service recovers',
       });
     }

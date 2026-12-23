@@ -18,7 +18,12 @@ export const ApplicationLifecycleSchema = z.enum([
 ]);
 export type ApplicationLifecycle = z.infer<typeof ApplicationLifecycleSchema>;
 
-export const ApplicationHealthSchema = z.enum(['unknown', 'healthy', 'degraded', 'unhealthy']);
+export const ApplicationHealthSchema = z.enum([
+  'unknown',
+  'healthy',
+  'degraded',
+  'unhealthy',
+]);
 export type ApplicationHealth = z.infer<typeof ApplicationHealthSchema>;
 
 export const ManagedResourceStateSchema = z.enum([
@@ -41,7 +46,9 @@ export const ApplicationAdmissionSnapshotSchema = z
     pending: NonNegativeIntegerSchema,
   })
   .readonly();
-export type ApplicationAdmissionSnapshot = z.infer<typeof ApplicationAdmissionSnapshotSchema>;
+export type ApplicationAdmissionSnapshot = z.infer<
+  typeof ApplicationAdmissionSnapshotSchema
+>;
 
 export const ManagedResourceSnapshotSchema = z
   .object({
@@ -58,13 +65,13 @@ export type ManagedResourceSnapshot = z.infer<typeof ManagedResourceSnapshotSche
 export const ApplicationSnapshotSchema = z
   .object({
     id: ApplicationIdSchema,
-    epoch: z.string().uuid(),
+    epoch: z.uuid(),
     revision: NonNegativeIntegerSchema,
     lifecycle: ApplicationLifecycleSchema,
     health: ApplicationHealthSchema,
     ready: z.boolean(),
-    capturedAt: z.string().datetime({ offset: true }),
-    changedAt: z.string().datetime({ offset: true }),
+    capturedAt: z.iso.datetime({ offset: true }),
+    changedAt: z.iso.datetime({ offset: true }),
     admission: ApplicationAdmissionSnapshotSchema,
     resources: z.array(ManagedResourceSnapshotSchema).readonly(),
     /**
@@ -107,7 +114,7 @@ export const ApplicationStatusProjectionSchema = z
     lifecycle: ApplicationLifecycleSchema,
     health: ApplicationHealthSchema,
     ready: z.boolean(),
-    capturedAt: z.string().datetime({ offset: true }),
+    capturedAt: z.iso.datetime({ offset: true }),
     resources: z
       .object({
         total: NonNegativeIntegerSchema,
@@ -127,7 +134,9 @@ export const ApplicationStatusProjectionSchema = z
     restarting: NonNegativeIntegerSchema,
   })
   .readonly();
-export type ApplicationStatusProjection = z.infer<typeof ApplicationStatusProjectionSchema>;
+export type ApplicationStatusProjection = z.infer<
+  typeof ApplicationStatusProjectionSchema
+>;
 
 /** Project the internal snapshot onto what an endpoint may publish. */
 export function projectApplicationStatus(
@@ -164,11 +173,15 @@ export const ApplicationResourceShutdownSchema = z
     id: ApplicationIdSchema,
     state: z.enum(['not-started', 'closed', 'force-failed']),
     failures: z
-      .array(z.enum(['start', 'ready', 'completion', 'admission', 'drain', 'close', 'force']))
+      .array(
+        z.enum(['start', 'ready', 'completion', 'admission', 'drain', 'close', 'force']),
+      )
       .readonly(),
   })
   .readonly();
-export type ApplicationResourceShutdown = z.infer<typeof ApplicationResourceShutdownSchema>;
+export type ApplicationResourceShutdown = z.infer<
+  typeof ApplicationResourceShutdownSchema
+>;
 
 export const ApplicationShutdownResultSchema = z
   .object({

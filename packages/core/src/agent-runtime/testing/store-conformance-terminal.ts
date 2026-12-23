@@ -125,7 +125,9 @@ export async function abandonPhase(
     ownerId: 'abandoned-owner',
   });
   requireOutcome(recoveryAcquired, 'applied');
-  const abandonedRun = recoveryAcquired.snapshot.runs.find((run) => run.id === recoveryRun.id);
+  const abandonedRun = recoveryAcquired.snapshot.runs.find(
+    (run) => run.id === recoveryRun.id,
+  );
   if (!abandonedRun) throw new Error('Recovery run disappeared after acquisition');
   const abandoned = await store.recoverRun({
     conversationId: recoveryConversationId,
@@ -139,7 +141,9 @@ export async function abandonPhase(
     (message) => message.id === abandonedRun.assistantMessageId,
   );
   if (terminalRun?.state !== 'abandoned' || terminalMessage?.status !== 'failed') {
-    throw new Error('Abandon recovery did not atomically terminalize its assistant record');
+    throw new Error(
+      'Abandon recovery did not atomically terminalize its assistant record',
+    );
   }
   const abandonedView = await store.loadRun({
     conversationId: recoveryConversationId,
@@ -150,7 +154,9 @@ export async function abandonPhase(
     abandonedView.run.terminalReason !== 'abandoned' ||
     abandonedView.assistant?.status !== 'failed'
   ) {
-    throw new Error('The canonical run record disagrees with its abandoned index projection');
+    throw new Error(
+      'The canonical run record disagrees with its abandoned index projection',
+    );
   }
   const afterAbandon = await store.scanRecoverable({ limit: 100 });
   if (afterAbandon.items.some((item) => item.run.id === abandonedRun.id)) {

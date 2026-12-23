@@ -173,7 +173,7 @@ test('a genuine first-seed overflow is rejected and a partial import never repor
       inputs: [message('a'), message('b')],
     }),
   ).rejects.toThrow('Partial instruction seed collision');
-  expect((await store.loadSnapshot('seed')).messages.map((message) => message.id)).toEqual([
-    'a',
-  ]);
+  expect(
+    (await store.loadSnapshot('seed')).messages.map((message) => message.id),
+  ).toEqual(['a']);
 });

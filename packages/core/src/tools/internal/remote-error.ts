@@ -16,11 +16,16 @@ import { isRecord } from '../../internal/typed';
 export function projectRemoteError(err: ApiError): AppError {
   if (err.code === 'HTTP_ERROR' || err.code === 'UNKNOWN_ERROR') {
     const answered = err.status > 0;
-    const projected = new AppError(answered ? 'HTTP_ERROR' : 'CONNECTION_REQUEST_FAILED', {
-      message: answered ? 'Remote service answered with an error' : 'Remote request failed',
-      status: answered ? err.status : STITCH_ERROR_STATUS.CONNECTION_REQUEST_FAILED,
-      traceId: err.traceId,
-    });
+    const projected = new AppError(
+      answered ? 'HTTP_ERROR' : 'CONNECTION_REQUEST_FAILED',
+      {
+        message: answered
+          ? 'Remote service answered with an error'
+          : 'Remote request failed',
+        status: answered ? err.status : STITCH_ERROR_STATUS.CONNECTION_REQUEST_FAILED,
+        traceId: err.traceId,
+      },
+    );
     projected.cause = err;
     return projected;
   }

@@ -61,7 +61,9 @@ export type OperationRefusal<TEndpoint> =
 export function assertEndpointRefusals(where: string, refuses: unknown): void {
   if (refuses === undefined) return;
   if (!Array.isArray(refuses)) {
-    throw new Error(`${where}.refuses must be an array of error factories from defineErrors`);
+    throw new Error(
+      `${where}.refuses must be an array of error factories from defineErrors`,
+    );
   }
   const seen = new Set<string>();
   refuses.forEach((entry: unknown, index) => {

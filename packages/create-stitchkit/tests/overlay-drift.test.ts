@@ -28,15 +28,17 @@ const ALLOWED_DIVERGENCE: Record<string, { added: string[]; removed: string[] }>
     ],
     removed: [
       "<p className='mt-5 text-sm text-muted-foreground'>",
-      'One vertical feature, from schema to transport to UI. Open a second tab and post',
-      'from it — nothing on this page polls.',
+      'One vertical feature, from schema to transport to UI. Open a second tab and',
+      'post from it — nothing on this page polls.',
     ],
   },
 };
 
 for (const [relative, allowed] of Object.entries(ALLOWED_DIVERGENCE)) {
   test(`the repository overlay of ${relative} differs only where it means to`, async () => {
-    const template = (await readFile(join(root, 'template', relative), 'utf8')).split('\n');
+    const template = (await readFile(join(root, 'template', relative), 'utf8')).split(
+      '\n',
+    );
     const overlay = (
       await readFile(join(root, 'examples/repository', relative), 'utf8')
     ).split('\n');

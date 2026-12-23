@@ -25,6 +25,8 @@ export function swiftFile(body: string, access: 'internal' | 'public') {
     '$1nonisolated $2',
   );
   const visible =
-    access === 'public' ? isolated : isolated.replace(/^( *(?:nonisolated )?)public /gm, '$1');
+    access === 'public'
+      ? isolated
+      : isolated.replace(/^( *(?:nonisolated )?)public /gm, '$1');
   return `${HEADER}${visible.trimEnd()}\n`;
 }

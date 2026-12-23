@@ -70,7 +70,9 @@ export interface MultipartDescriptor {
   files: Record<string, MultipartFilePolicy>;
 }
 
-type MultipartClientValue<P> = P extends { multiple: true } ? MultipartFile[] : MultipartFile;
+type MultipartClientValue<P> = P extends { multiple: true }
+  ? MultipartFile[]
+  : MultipartFile;
 
 type RequiredMultipartKeys<F> = {
   [K in keyof F]: F[K] extends { required: false } ? never : K;
@@ -156,7 +158,9 @@ type InferredPathParams<E> = E extends { path: infer TPath extends string }
   : unknown;
 
 type EndpointParamsInput<E> =
-  Prop<E, 'params'> extends ZodType ? InferInput<Prop<E, 'params'>> : InferredPathParams<E>;
+  Prop<E, 'params'> extends ZodType
+    ? InferInput<Prop<E, 'params'>>
+    : InferredPathParams<E>;
 
 type EndpointArgs<E> = EndpointParamsInput<E> &
   InferInput<Prop<E, 'input'>> &
@@ -234,7 +238,11 @@ export type ScopedEndpointFn<E, Extra, Bound extends PropertyKey = never> = [
   keyof ArgsWith<E, Extra, Bound>,
 ] extends [never]
   ? ClientEndpointWithoutArgs<EndpointOutput<E>, OperationRefusal<E>>
-  : ClientEndpointWithArgs<ArgsWith<E, Extra, Bound>, EndpointOutput<E>, OperationRefusal<E>>;
+  : ClientEndpointWithArgs<
+      ArgsWith<E, Extra, Bound>,
+      EndpointOutput<E>,
+      OperationRefusal<E>
+    >;
 
 export type ScopedHttpClient<
   C extends Record<string, EndpointDef>,

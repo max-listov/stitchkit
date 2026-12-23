@@ -69,7 +69,9 @@ export function createReleaseMarker(config: ReleaseMarkerConfig): ReleaseMarker 
     if (trimmed === '') return null;
     if (!BUILD_ID.test(trimmed)) {
       report(
-        new Error(`release marker: not a build id: ${JSON.stringify(value).slice(0, 80)}`),
+        new Error(
+          `release marker: not a build id: ${JSON.stringify(value).slice(0, 80)}`,
+        ),
       );
       return null;
     }

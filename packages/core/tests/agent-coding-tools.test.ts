@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
@@ -12,13 +20,16 @@ import {
   createAgentCodingTools,
 } from '../src/entrypoints/agent-runtime/coding-tools';
 import { mountAgent } from '../src/entrypoints/tools/agent';
+import { shaped } from './support/narrow';
 import { processAlive } from './support/process-state';
 import { until } from './support/until';
 
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 function executable(tools: ToolSet, name: string) {
@@ -220,10 +231,16 @@ describe('host-authorized Agent coding tools', () => {
         ),
       ).rejects.toMatchObject({ output: { error: 'NOT_FOUND' } });
       await expect(
-        edit({ path: 'source.txt', oldText: 'x', newText: 'y', replaceAll: false }, options),
+        edit(
+          { path: 'source.txt', oldText: 'x', newText: 'y', replaceAll: false },
+          options,
+        ),
       ).rejects.toMatchObject({ output: { error: 'CONFLICT' } });
       await expect(
-        edit({ path: 'source.txt', oldText: 'x', newText: '$$', replaceAll: true }, options),
+        edit(
+          { path: 'source.txt', oldText: 'x', newText: '$$', replaceAll: true },
+          options,
+        ),
       ).rejects.toMatchObject({
         output: { error: 'BAD_REQUEST', details: { bytes: 5, maxWriteBytes: 4 } },
       });
@@ -231,7 +248,11 @@ describe('host-authorized Agent coding tools', () => {
       console.error = originalError;
     }
     // Reading is asked first, so a miss never tells a host's refused file apart; the edit is never asked.
-    expect(authorizations.map(({ operation }) => operation)).toEqual(['read', 'read', 'read']);
+    expect(authorizations.map(({ operation }) => operation)).toEqual([
+      'read',
+      'read',
+      'read',
+    ]);
     const unchanged = await readFile(path.join(root, 'source.txt'));
     expect(unchanged.equals(Buffer.from('x x'))).toBe(true);
     expect(createHash('sha256').update(unchanged).digest('hex')).toBe(
@@ -266,20 +287,32 @@ describe('host-authorized Agent coding tools', () => {
     for (const mode of ['content', 'path']) {
       const query = mode === 'content' ? 'needle' : 'match.ts';
       expect(
-        await executable(tools, 'search_files')({ query, mode, include: '*.ts' }, options),
+        await executable(tools, 'search_files')(
+          { query, mode, include: '*.ts' },
+          options,
+        ),
       ).toMatchObject({
         matches: [],
         scannedFiles: 0,
         hint: expect.stringContaining('pruned incompatible directories'),
       });
       expect(
-        await executable(tools, 'search_files')({ query, mode, include: '**/*.ts' }, options),
+        await executable(tools, 'search_files')(
+          { query, mode, include: '**/*.ts' },
+          options,
+        ),
       ).toMatchObject({
-        matches: [expect.objectContaining({ path: path.join('src', 'nested', 'match.ts') })],
+        matches: [
+          expect.objectContaining({ path: path.join('src', 'nested', 'match.ts') }),
+        ],
         scannedFiles: 1,
       });
-      expect(await executable(tools, 'search_files')({ query, mode }, options)).toMatchObject({
-        matches: [expect.objectContaining({ path: path.join('src', 'nested', 'match.ts') })],
+      expect(
+        await executable(tools, 'search_files')({ query, mode }, options),
+      ).toMatchObject({
+        matches: [
+          expect.objectContaining({ path: path.join('src', 'nested', 'match.ts') }),
+        ],
         scannedFiles: 1,
       });
     }
@@ -335,7 +368,10 @@ describe('host-authorized Agent coding tools', () => {
     });
     const options = { toolCallId: 'patch', messages: [], context: undefined };
     expect(
-      await executable(tools, 'search_files')({ query: 'beta', mode: 'content' }, options),
+      await executable(tools, 'search_files')(
+        { query: 'beta', mode: 'content' },
+        options,
+      ),
     ).toMatchObject({
       matches: [{ path: 'source.txt', line: 2, text: 'beta' }],
       truncated: false,
@@ -537,7 +573,10 @@ describe('host-authorized Agent coding tools', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-coding-allow-'));
     roots.push(root);
     await mkdir(path.join(root, 'src'));
-    await writeFile(path.join(root, 'src', 'index.ts'), 'export const ordinary = true;\n');
+    await writeFile(
+      path.join(root, 'src', 'index.ts'),
+      'export const ordinary = true;\n',
+    );
 
     const asked: string[] = [];
     const tools = mountAgent([], {
@@ -604,8 +643,14 @@ describe('host-authorized Agent coding tools', () => {
     await mkdir(path.join(root, 'credentials'));
     await writeFile(path.join(root, '.env'), 'SECRET_MARKER=env\n');
     await writeFile(path.join(root, 'credentials', 'token.txt'), 'SECRET_MARKER=token\n');
-    await writeFile(path.join(root, 'src', 'ordinary.ts'), 'export const ordinary = true;\n');
-    await writeFile(path.join(root, 'outside-include.txt'), 'ordinary but not included\n');
+    await writeFile(
+      path.join(root, 'src', 'ordinary.ts'),
+      'export const ordinary = true;\n',
+    );
+    await writeFile(
+      path.join(root, 'outside-include.txt'),
+      'ordinary but not included\n',
+    );
     await symlink('.env', path.join(root, 'public-link'));
 
     const admitted: string[] = [];
@@ -649,10 +694,9 @@ describe('host-authorized Agent coding tools', () => {
       { query: '.', mode: 'path', regex: true },
       options,
     );
-    expect(paths.matches.map(({ path: candidate }: { path: string }) => candidate)).toEqual([
-      'outside-include.txt',
-      path.join('src', 'ordinary.ts'),
-    ]);
+    expect(
+      paths.matches.map(({ path: candidate }: { path: string }) => candidate),
+    ).toEqual(['outside-include.txt', path.join('src', 'ordinary.ts')]);
     const listing = await executable(tools, 'list_directory')({ path: '.' }, options);
     expect(listing.entries.map(({ name }: { name: string }) => name)).toEqual([
       'src',
@@ -671,7 +715,10 @@ describe('host-authorized Agent coding tools', () => {
     expect(deniedPaths(glob.denied ?? [])).toEqual(['.env', 'credentials']);
     expect(deniedPaths(content.denied ?? [])).toEqual(['.env', 'credentials']);
     // The host's refusals are kept apart from the include pattern's own.
-    expect(content.denied).not.toContainEqual({ path: 'outside-include.txt', kind: 'file' });
+    expect(content.denied).not.toContainEqual({
+      path: 'outside-include.txt',
+      kind: 'file',
+    });
 
     const originalError = console.error;
     console.error = () => undefined;
@@ -754,9 +801,13 @@ describe('host-authorized Agent coding tools', () => {
           result.status === 'rejected' && result.reason?.output?.error === 'CONFLICT',
       ),
     ).toHaveLength(1);
-    expect(['one', 'two']).toContain(await readFile(path.join(root, 'source.txt'), 'utf8'));
+    expect(['one', 'two']).toContain(
+      await readFile(path.join(root, 'source.txt'), 'utf8'),
+    );
     const patchAuthorizations = authorizations.filter(
-      (request): request is Extract<AgentCodingToolAuthorization, { operation: 'edit' }> =>
+      (
+        request,
+      ): request is Extract<AgentCodingToolAuthorization, { operation: 'edit' }> =>
         request.operation === 'edit',
     );
     // One, not two: the loser's stale digest is refused inside the lock BEFORE
@@ -764,15 +815,17 @@ describe('host-authorized Agent coding tools', () => {
     // and an edit built on a superseded read never will.
     expect(patchAuthorizations).toHaveLength(1);
     expect(patchAuthorizations.every((request) => request.resultBytes === 3)).toBe(true);
-    expect(patchAuthorizations.every((request) => request.resultSha256.length === 64)).toBe(
-      true,
-    );
+    expect(
+      patchAuthorizations.every((request) => request.resultSha256.length === 64),
+    ).toBe(true);
   });
 
   if (process.platform !== 'win32') {
     test('refuses read, new-file write and patch when authorization loses parent identity', async () => {
       const operation = async (kind: 'read' | 'write' | 'edit') => {
-        const fixture = await mkdtemp(path.join(tmpdir(), `stitchkit-coding-parent-${kind}-`));
+        const fixture = await mkdtemp(
+          path.join(tmpdir(), `stitchkit-coding-parent-${kind}-`),
+        );
         roots.push(fixture);
         const root = path.join(fixture, 'workspace');
         const nested = path.join(root, 'nested');
@@ -796,7 +849,11 @@ describe('host-authorized Agent coding tools', () => {
             },
           }),
         });
-        const options = { toolCallId: `parent-${kind}`, messages: [], context: undefined };
+        const options = {
+          toolCallId: `parent-${kind}`,
+          messages: [],
+          context: undefined,
+        };
         const baseSha256 = createHash('sha256').update('inside').digest('hex');
         const call =
           kind === 'read'
@@ -834,7 +891,9 @@ describe('host-authorized Agent coding tools', () => {
         // directory. What must never change is that the refusal happens and that
         // it names nothing outside the workspace.
         expect(result).toMatchObject({ status: 'rejected' });
-        expect(String((result as { reason: unknown }).reason)).not.toContain(fixture);
+        expect(
+          String(shaped(result, z.looseObject({ reason: z.unknown() })).reason),
+        ).not.toContain(fixture);
         expect(await readFile(path.join(outside, 'source.txt'), 'utf8')).toBe('outside');
         expect(await readFile(path.join(original, 'source.txt'), 'utf8')).toBe('inside');
         expect(existsSync(path.join(outside, 'new.txt'))).toBeFalse();
@@ -847,7 +906,9 @@ describe('host-authorized Agent coding tools', () => {
     });
 
     test('search skips a parent replaced by an outside symlink after authorization', async () => {
-      const fixture = await mkdtemp(path.join(tmpdir(), 'stitchkit-coding-search-parent-'));
+      const fixture = await mkdtemp(
+        path.join(tmpdir(), 'stitchkit-coding-search-parent-'),
+      );
       roots.push(fixture);
       const root = path.join(fixture, 'workspace');
       const nested = path.join(root, 'nested');
@@ -956,7 +1017,8 @@ describe('host-authorized Agent coding tools', () => {
       access: {
         gate: {
           beforeHandle: (_context, operation) => {
-            if (!operation.toolName) throw new Error('expected direct coding tool identity');
+            if (!operation.toolName)
+              throw new Error('expected direct coding tool identity');
             lifecycle.push(operation.toolName);
           },
         },
@@ -1264,7 +1326,11 @@ describe('host-authorized Agent coding tools', () => {
         ),
       );
       expect(performance.now() - exitedAt).toBeLessThan(GRACE_MS + 420);
-      expect(exited).toMatchObject({ executable: 'bash', outcome: 'exited', exitCode: 0 });
+      expect(exited).toMatchObject({
+        executable: 'bash',
+        outcome: 'exited',
+        exitCode: 0,
+      });
       const exitedPid = await waitForDescendant(exitMarker);
       await expectProcessGone(exitedPid);
 
@@ -1442,7 +1508,10 @@ describe('host-authorized Agent coding tools', () => {
     await mkdir(path.join(root, 'src'));
     await writeFile(path.join(root, '.env'), 'SECRET_MARKER=root\n');
     await writeFile(path.join(root, 'src', 'secret.env'), 'SECRET_MARKER=inner\n');
-    await writeFile(path.join(root, 'src', 'allowed.ts'), 'export const allowed = true;\n');
+    await writeFile(
+      path.join(root, 'src', 'allowed.ts'),
+      'export const allowed = true;\n',
+    );
     const tools = mountAgent([], {
       access: { open: 'local-operator' },
       runtimeTools: createAgentCodingTools({
@@ -1454,7 +1523,10 @@ describe('host-authorized Agent coding tools', () => {
     });
     const options = { toolCallId: 'glob-denied', messages: [], context: undefined };
 
-    const glob = await executable(tools, 'glob')({ pattern: '*.ts', path: 'src' }, options);
+    const glob = await executable(tools, 'glob')(
+      { pattern: '*.ts', path: 'src' },
+      options,
+    );
     expect(glob.paths).toEqual([path.join('src', 'allowed.ts')]);
     // The root refusal lies outside the requested path and must not be named;
     // the refusal inside `src` still is.

@@ -1,5 +1,10 @@
 import type { ZodType, z } from 'zod';
-import type { ContractDef, EndpointDef, HttpMethod, Transport } from '../../contract/define';
+import type {
+  ContractDef,
+  EndpointDef,
+  HttpMethod,
+  Transport,
+} from '../../contract/define';
 import type {
   AsyncOperationCancelResultSchema,
   AsyncOperationCapability,
@@ -100,11 +105,20 @@ type CanonicalAsyncOperationCapabilities<TCancel, TResult, TArtifacts> = {
   ([TResult] extends [ZodType] ? { result: 'result' } : object) &
   ([TArtifacts] extends [ZodType] ? { artifacts: 'artifacts' } : object);
 
-type CanonicalAsyncOperationInputFor<TId extends ZodType, TCancel, TResult, TArtifacts> = {
+type CanonicalAsyncOperationInputFor<
+  TId extends ZodType,
+  TCancel,
+  TResult,
+  TArtifacts,
+> = {
   status: (id: z.output<TId>) => z.output<TId>;
   wait: (id: z.output<TId>) => z.output<TId>;
-} & ([TCancel] extends [true] ? { cancel: (id: z.output<TId>) => z.output<TId> } : object) &
-  ([TResult] extends [ZodType] ? { result: (id: z.output<TId>) => z.output<TId> } : object) &
+} & ([TCancel] extends [true]
+  ? { cancel: (id: z.output<TId>) => z.output<TId> }
+  : object) &
+  ([TResult] extends [ZodType]
+    ? { result: (id: z.output<TId>) => z.output<TId> }
+    : object) &
   ([TArtifacts] extends [ZodType]
     ? { artifacts: (id: z.output<TId>) => z.output<TId> }
     : object);
@@ -123,7 +137,9 @@ type CanonicalAsyncOperationSchemas<
   id: TId;
   snapshot: TSnapshot;
   cancelResult: typeof AsyncOperationCancelResultSchema;
-} & ([TCancel] extends [true] ? { cancel: typeof AsyncOperationCancelResultSchema } : object) &
+} & ([TCancel] extends [true]
+  ? { cancel: typeof AsyncOperationCancelResultSchema }
+  : object) &
   ([TResult] extends [ZodType] ? { result: TResult } : object) &
   ([TArtifacts] extends [ZodType] ? { artifacts: TArtifacts } : object);
 
@@ -138,7 +154,10 @@ export interface AsyncOperationContractBaseConfig<
   TResult extends ZodType | undefined = undefined,
   TArtifacts extends ZodType | undefined = undefined,
   TScope extends string = 'public',
-  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<never, never>,
+  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<
+    never,
+    never
+  >,
 > {
   prefix: string;
   scope?: TScope;
@@ -179,7 +198,10 @@ export type AsyncOperationContractConfig<
   TResult extends ZodType | undefined = undefined,
   TArtifacts extends ZodType | undefined = undefined,
   TScope extends string = 'public',
-  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<never, never>,
+  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<
+    never,
+    never
+  >,
 > = AsyncOperationContractBaseConfig<
   TStartInput,
   TId,
@@ -203,7 +225,10 @@ export type AsyncOperationContractWithStartOutputConfig<
   TResult extends ZodType | undefined = undefined,
   TArtifacts extends ZodType | undefined = undefined,
   TScope extends string = 'public',
-  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<never, never>,
+  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<
+    never,
+    never
+  >,
 > = AsyncOperationContractBaseConfig<
   TStartInput,
   TId,
@@ -227,7 +252,10 @@ export interface DefinedAsyncOperationContract<
   TResult extends ZodType | undefined,
   TArtifacts extends ZodType | undefined,
   TScope extends string = 'public',
-  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<never, never>,
+  TScopes extends Partial<Record<AsyncOperationCapability, string>> = Record<
+    never,
+    never
+  >,
 > {
   contract: ContractDef<
     EndpointRecord<

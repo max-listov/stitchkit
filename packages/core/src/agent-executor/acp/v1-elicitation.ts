@@ -81,7 +81,8 @@ export const AcpElicitationRequestSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['toolCallId'],
-        message: 'toolCallId is only allowed on session-scoped elicitation/create requests',
+        message:
+          'toolCallId is only allowed on session-scoped elicitation/create requests',
       });
     }
   });
@@ -172,7 +173,9 @@ export function assertAcpElicitationOptions(config: {
     | ((event: AcpElicitationRequestEvent) => Promise<void> | void)
     | undefined;
   readonly elicitationRequestDelivery?: 'external-only' | 'all' | undefined;
-  readonly onElicitationComplete?: ((event: AcpElicitationCompleteEvent) => void) | undefined;
+  readonly onElicitationComplete?:
+    | ((event: AcpElicitationCompleteEvent) => void)
+    | undefined;
 }): void {
   if (config.elicitation !== undefined) {
     const parsed = AcpElicitationCapabilitiesSchema.parse(config.elicitation);
@@ -258,7 +261,9 @@ export function buildAcpElicitationDeltaFields(asked: AcpElicitationRequest): {
     nonEmptyString(asked.toolCallId) ??
     (asked.mode === 'url' ? nonEmptyString(asked.elicitationId) : undefined);
   const fields =
-    asked.mode === 'form' ? projectAcpElicitationFormFields(asked.requestedSchema) : undefined;
+    asked.mode === 'form'
+      ? projectAcpElicitationFormFields(asked.requestedSchema)
+      : undefined;
   const payload: Record<string, unknown> = {
     mode: asked.mode,
     message: asked.message,
@@ -323,7 +328,9 @@ export function buildAcpElicitationAnswer(
     answer.content !== undefined &&
     answer.content !== null
   ) {
-    throw new TypeError('An ACP URL elicitation accept reply must not carry form content');
+    throw new TypeError(
+      'An ACP URL elicitation accept reply must not carry form content',
+    );
   }
   return {
     action: answer.action,

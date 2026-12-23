@@ -58,7 +58,9 @@ export function qualifyNeutralLibrary(author) {
           continue;
         }
         copyDeclaration(
-          resolve(dirname(source), specifier.replace(/\.js$/, '.d.ts')).slice(dist.length + 1),
+          resolve(dirname(source), specifier.replace(/\.js$/, '.d.ts')).slice(
+            dist.length + 1,
+          ),
         );
       }
     };
@@ -152,7 +154,9 @@ for (const asset of native?.assets ?? []) {
     copyFileSync(join(sources, 'json.mjs'), join(consumer, 'json.mjs'));
     writeFileSync(join(consumer, 'negative.mjs'), "import 'stitchkit/files';");
     for (const runtime of ['bun', 'node']) {
-      assert.ok(run(runtime, ['owners.mjs'], consumer).includes('packed native owners: ok'));
+      assert.ok(
+        run(runtime, ['owners.mjs'], consumer).includes('packed native owners: ok'),
+      );
       assert.ok(run(runtime, ['json.mjs'], consumer).includes('neutral JSON: ok'));
       assert.throws(
         () => run(runtime, ['negative.mjs'], consumer),

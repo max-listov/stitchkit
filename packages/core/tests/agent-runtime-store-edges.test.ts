@@ -25,7 +25,8 @@ describe('agent store and companion edges', () => {
     expect(
       postgresErrorState({
         code: 'P2010',
-        message: 'Raw query failed. Code: `54000`. Message: string is too long for tsvector',
+        message:
+          'Raw query failed. Code: `54000`. Message: string is too long for tsvector',
       }),
     ).toBe('54000');
     expect(
@@ -88,7 +89,8 @@ describe('agent store and companion edges', () => {
         return [];
       },
       run: async (sql) => {
-        if (sql.startsWith('INSERT INTO') && sql.includes('to_tsvector')) throw indexFailure;
+        if (sql.startsWith('INSERT INTO') && sql.includes('to_tsvector'))
+          throw indexFailure;
         if (sql.startsWith('ROLLBACK TO SAVEPOINT')) throw rollbackFailure;
       },
       appendEvent: async () => {
@@ -126,7 +128,10 @@ describe('agent store and companion edges', () => {
         host: owner.host,
         maxActiveChildren: 4,
         remainingBudget: () => ({ tokens: 1_000 }),
-        spawn: () => ({ result: new Promise(() => undefined), stopPolicy: () => undefined }),
+        spawn: () => ({
+          result: new Promise(() => undefined),
+          stopPolicy: () => undefined,
+        }),
       });
       await manager.spawnChild({
         parentConversationId: 'parent',
@@ -174,7 +179,10 @@ describe('agent store and companion edges', () => {
       await owner.store.purgeConversation?.({ conversationId: 'child-purged' });
       resolveChild?.({});
       await Bun.sleep(20);
-      const events = await owner.store.readEvents({ conversationId: 'parent', limit: 20 });
+      const events = await owner.store.readEvents({
+        conversationId: 'parent',
+        limit: 20,
+      });
       expect(
         events.items.some(
           (event) =>
@@ -247,7 +255,10 @@ describe('agent store and companion edges', () => {
       clock += 2_000;
       const [a, b] = await Promise.all([spills.cleanup(), spills.cleanup()]);
       expect(a.deleted + b.deleted).toBe(1);
-      const events = await owner.store.readEvents({ conversationId: 'spilled', limit: 20 });
+      const events = await owner.store.readEvents({
+        conversationId: 'spilled',
+        limit: 20,
+      });
       expect(events.items.filter((e) => e.kind === 'spill/deleted')).toHaveLength(1);
     } finally {
       await owner.close();

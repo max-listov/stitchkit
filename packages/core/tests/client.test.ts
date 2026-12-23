@@ -20,7 +20,13 @@ const users = defineContract(
       input: CreateSchema,
       output: UserSchema,
     },
-    get: { method: 'GET', path: '/:id', desc: 'Get', params: IdSchema, output: UserSchema },
+    get: {
+      method: 'GET',
+      path: '/:id',
+      desc: 'Get',
+      params: IdSchema,
+      output: UserSchema,
+    },
   },
 );
 

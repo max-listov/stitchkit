@@ -123,9 +123,11 @@ describe('logging config — shape and semantics', () => {
   test('a typed StitchLogger is rejected by the compiler, not at runtime', () => {
     const lines: Line[] = [];
     const logger = recordingLogger(lines);
-    // @ts-expect-error the pre-0.28 shape — weak-type detection catches it,
     // which is why the migration is loud for anyone whose logger has a type.
-    expect(() => createHandler({ services: [itemsService()], logging: logger })).toThrow();
+    expect(() =>
+      // @ts-expect-error the pre-0.28 shape — weak-type detection catches it,
+      createHandler({ services: [itemsService()], logging: logger }),
+    ).toThrow();
   });
 
   test('an untyped bare logger is refused at boot with the migration line', () => {
@@ -188,7 +190,9 @@ describe('enrich', () => {
       logger: recordingLogger(lines),
       enrich: (req) => ({ userAgent: req.headers.get('user-agent') ?? undefined }),
     });
-    await handler(new Request('http://x/items', { headers: { 'user-agent': 'probe/1' } }));
+    await handler(
+      new Request('http://x/items', { headers: { 'user-agent': 'probe/1' } }),
+    );
 
     const done = completions(lines);
     expect(done).toHaveLength(1);
@@ -258,7 +262,11 @@ describe('enrich', () => {
     const lines: Line[] = [];
     const handler = createHandler({
       rawRoutes: [
-        { method: 'GET', path: '/ok', handler: () => new Response(null, { status: 204 }) },
+        {
+          method: 'GET',
+          path: '/ok',
+          handler: () => new Response(null, { status: 204 }),
+        },
         {
           method: 'GET',
           path: '/cached',
@@ -497,7 +505,8 @@ describe('composition seam', () => {
     const events: Array<{ userAgent?: string; path?: string }> = [];
     const observability = createObservability({
       request: {
-        write: (event) => void events.push({ userAgent: event.userAgent, path: event.path }),
+        write: (event) =>
+          void events.push({ userAgent: event.userAgent, path: event.path }),
       },
     });
     const server = createServer({
@@ -578,7 +587,10 @@ describe('the trace id is readable', () => {
     // Pinned in a compiled file on purpose: the guide has shown this line for
     // a long time while the option demanded `string`, so it never typechecked.
     const handler = createHandler({ services: [itemsService()], traceId: getTraceId });
-    const res = await wrapInRequestContext(handler)(new Request('http://x/items'), undefined);
+    const res = await wrapInRequestContext(handler)(
+      new Request('http://x/items'),
+      undefined,
+    );
     expect(res.headers.get('x-request-id')).toBeTruthy();
   });
 

@@ -48,7 +48,8 @@ function channelRecording(ingested: ExternalIngress[]): ExternalChannelHarness {
   const unused = () => Promise.reject(new Error('not part of this example'));
   return {
     // The composition only ever calls `ingest`; the rest belongs to the harness.
-    application: undefined as never,
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    application: undefined,
     ingest: async (input) => {
       ingested.push(input);
       return { outcome: 'accepted', runId: `run-${input.updateId}` };

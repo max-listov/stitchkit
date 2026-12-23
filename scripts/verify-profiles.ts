@@ -29,7 +29,13 @@ export const VERIFY_STEPS: readonly string[] = [
  * `check` and `test` and is caught only by the build. The terminal package's own
  * check and tests read the framework's build, so it has to be this tree's.
  */
-export const FAST_STEPS: readonly string[] = ['lockfile', 'lint', 'build', 'check', 'test'];
+export const FAST_STEPS: readonly string[] = [
+  'lockfile',
+  'lint',
+  'build',
+  'check',
+  'test',
+];
 /**
  * Steps that run one after another, in profile order, before the heavy lanes run side by side.
  * Everything else in a profile is a heavy lane. Named rather than "up to the build": the build
@@ -61,10 +67,10 @@ export function splitProfile(steps: readonly string[]): {
 
 /** Steps that run a subset of a fast step, so a green fast record for the tree covers them. */
 export const FAST_SUBSET_STEPS: readonly string[] = ['test:release-metadata'];
-export const VERIFY_GATE = 'verify';
+const VERIFY_GATE = 'verify';
 export const FAST_GATE = 'verify:fast';
-export const HEAD_STEPS: readonly string[] = ['starter-head-lane'];
-export const HEAD_GATE = 'verify:head';
+const HEAD_STEPS: readonly string[] = ['starter-head-lane'];
+const HEAD_GATE = 'verify:head';
 export const VERIFY_FLAGS: readonly string[] = [
   '--if-changed',
   '--fast',

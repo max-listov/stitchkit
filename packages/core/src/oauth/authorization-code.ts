@@ -96,7 +96,9 @@ export interface ConsumedAuthorizationCode<TContext> {
 }
 
 export interface AuthorizationCodeClient<TContext> {
-  begin(input: BeginAuthorizationCodeInput<TContext>): Promise<BeginAuthorizationCodeResult>;
+  begin(
+    input: BeginAuthorizationCodeInput<TContext>,
+  ): Promise<BeginAuthorizationCodeResult>;
   consume(input: ConsumeAuthorizationCodeInput): ConsumedAuthorizationCode<TContext>;
 }
 
@@ -187,7 +189,8 @@ export function createAuthorizationCodeClient<TContext>(
   return {
     async begin({ context }) {
       const parsedContext = config.contextSchema.safeParse(context);
-      if (!parsedContext.success) throw new AuthorizationCodeClientError('INVALID_CONTEXT');
+      if (!parsedContext.success)
+        throw new AuthorizationCodeClientError('INVALID_CONTEXT');
       const crypto = config.crypto ?? runtimeCrypto();
       const state = randomToken(crypto);
       const nonce = randomToken(crypto);

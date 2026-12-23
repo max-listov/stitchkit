@@ -297,7 +297,9 @@ describe('a read withholds its result when the requested view is refused', () =>
     });
     expect(result.out).toBe('');
     expect(result.code).toBe(42);
-    expect(JSON.parse(result.err).details.cause.details.message).toContain('"nosuchcolumn"');
+    expect(JSON.parse(result.err).details.cause.details.message).toContain(
+      '"nosuchcolumn"',
+    );
   });
 });
 

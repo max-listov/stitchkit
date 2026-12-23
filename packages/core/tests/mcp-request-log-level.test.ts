@@ -21,7 +21,14 @@ const TOKEN = 'Bearer probe-token';
 function pingService() {
   const contract = defineContract(
     { prefix: 'ping' },
-    { get: { method: 'GET', path: '/', desc: 'Ping', output: z.object({ ok: z.boolean() }) } },
+    {
+      get: {
+        method: 'GET',
+        path: '/',
+        desc: 'Ping',
+        output: z.object({ ok: z.boolean() }),
+      },
+    },
   );
   return implement(contract, { get: () => ({ ok: true }) });
 }
@@ -60,7 +67,8 @@ function serverWith(sink: 'built-in' | 'logger'): {
   const record =
     (level: string): StitchLogger['info'] =>
     (_msg, fields) => {
-      if (typeof fields?.status === 'number') lines.push({ level, status: fields.status });
+      if (typeof fields?.status === 'number')
+        lines.push({ level, status: fields.status });
     };
   const logger: StitchLogger = {
     info: record('info'),
@@ -128,7 +136,10 @@ for (const sink of ['built-in', 'logger'] as const) {
     afterAll(server.stop);
 
     test('GET that opens the event stream is answered 405 and logged info', async () => {
-      expect(await server.probe('/mcp', STREAM_OPEN)).toEqual({ level: 'info', status: 405 });
+      expect(await server.probe('/mcp', STREAM_OPEN)).toEqual({
+        level: 'info',
+        status: 405,
+      });
     });
 
     test('DELETE that ends a session is answered 405 and logged info', async () => {

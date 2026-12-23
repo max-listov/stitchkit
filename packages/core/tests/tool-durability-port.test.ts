@@ -50,7 +50,8 @@ const method: MethodDef<unknown, unknown, unknown> = {
   inputSchema: z.object({ prompt: z.string() }),
   outputSchema: z.object({ asset: z.string() }),
   handler: async (ctx) => {
-    const durability = ctx.step as ToolDurability['step'] | undefined;
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const durability: ToolDurability['step'] | undefined = ctx.step;
     if (!durability) return { asset: 'no-durability' };
     const asset = await durability('render', () => `asset-for-${String(ctx.input)}`);
     return { asset };
@@ -70,15 +71,17 @@ function ledger(): { durability: ToolDurability; ran: string[] } {
   return {
     ran,
     durability: {
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       step: async (name, body) => {
-        if (recorded.has(name)) return recorded.get(name) as never;
+        if (recorded.has(name)) return recorded.get(name);
         ran.push(name);
         const value = await body();
         recorded.set(name, value);
         return value;
       },
       sleep: async () => undefined,
-      waitFor: async () => undefined as never,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      waitFor: async () => undefined,
     },
   };
 }
@@ -92,7 +95,10 @@ describe('a mounted tool body can be made restartable without agent-runtime', ()
     });
     const execute = executable(tools, 'render_media');
 
-    const result = await execute({ prompt: 'forest' }, { toolCallId: 'call-1', messages: [] });
+    const result = await execute(
+      { prompt: 'forest' },
+      { toolCallId: 'call-1', messages: [] },
+    );
     expect(result).toEqual({ asset: 'asset-for-[object Object]' });
     expect(ran).toEqual(['render']);
   });
@@ -175,7 +181,9 @@ describe('a mounted tool body can be made restartable without agent-runtime', ()
   test('without the option the tool body sees no durability at all', async () => {
     const tools = mountAgentTools(service, { access: { open: 'local-operator' } });
     const execute = executable(tools, 'render_media');
-    expect(await execute({ prompt: 'a' }, { toolCallId: 'call-9', messages: [] })).toEqual({
+    expect(
+      await execute({ prompt: 'a' }, { toolCallId: 'call-9', messages: [] }),
+    ).toEqual({
       asset: 'no-durability',
     });
   });
@@ -235,7 +243,8 @@ describe('the durability engine runs over a two-method ledger the application ow
       inputSchema: z.object({ prompt: z.string() }),
       outputSchema: z.object({ asset: z.string() }),
       handler: async (ctx) => {
-        const step = ctx.step as ToolDurability['step'];
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        const step: ToolDurability['step'] = ctx.step;
         const asset = await step('render', () => {
           bodies += 1;
           return 'asset-1';
@@ -364,7 +373,10 @@ describe('fromAiSdkTools(mountAgent(...)) preserves durability and progress', ()
         '{"prompt":"forest"}',
       );
       return createAgentRuntime({
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         store,
         durability: true,
         models: {

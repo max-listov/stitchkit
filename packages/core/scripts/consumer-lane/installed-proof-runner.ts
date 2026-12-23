@@ -18,7 +18,10 @@ export async function runInstalledConsumerProofs(input: {
    * directories, so independent proofs overlap and the slowest one bounds the lane.
    */
   concurrency?: number;
-  run: (proof: InstalledConsumerProof, runtime: 'bun' | 'node' | 'types') => Promise<string>;
+  run: (
+    proof: InstalledConsumerProof,
+    runtime: 'bun' | 'node' | 'types',
+  ) => Promise<string>;
   verdict: (
     proof: InstalledConsumerProof,
     runtime: 'bun' | 'node' | 'types' | 'platform',
@@ -30,7 +33,10 @@ export async function runInstalledConsumerProofs(input: {
     if (input.ids && !input.ids.includes(proof.id)) continue;
     if (input.fixture && proof.fixture !== input.fixture) continue;
     if (input.fixtures && !input.fixtures.includes(proof.fixture)) continue;
-    if (proof.capability === 'linux-root' && (input.platform !== 'linux' || input.uid !== 0)) {
+    if (
+      proof.capability === 'linux-root' &&
+      (input.platform !== 'linux' || input.uid !== 0)
+    ) {
       if (input.requireCapabilities) {
         input.verdict(proof, 'platform', 'failed');
         throw new Error(`Installed proof ${proof.id} requires Linux UID0`);

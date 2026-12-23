@@ -15,6 +15,7 @@
  * against `maxRounds`. One thing is added, because computing the questions
  * makes it necessary — see the plan-digest test below.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import {
@@ -26,6 +27,7 @@ import {
 import { createImplement } from '../src/server/implement';
 import type { ToolCallHooks } from '../src/tools/execute-hooks';
 import { createMcpHandler } from '../src/tools/mcp/handler';
+import { shaped } from './support/narrow';
 
 const MODERN = '2026-07-28';
 const KEY = '0123456789abcdef0123456789abcdef';
@@ -69,8 +71,9 @@ function call(
 }
 
 async function body(response: Response): Promise<Record<string, unknown>> {
-  return z.object({ result: z.record(z.string(), z.unknown()) }).parse(await response.json())
-    .result;
+  return z
+    .object({ result: z.record(z.string(), z.unknown()) })
+    .parse(await response.json()).result;
 }
 
 /** The one question the host is being asked, by key. */
@@ -131,7 +134,7 @@ function handlerFor(
 
 /** The questions this model needs — the shape a consumer actually writes. */
 const perModel = ({ input }: { input: unknown }) => {
-  const model = (input as { model: string }).model;
+  const model = shaped(input, z.looseObject({ model: z.string() })).model;
   if (model === 'image')
     return [{ key: 'ratio', message: 'Which aspect ratio?', schema: ratioSchema }];
   if (model === 'video')
@@ -169,7 +172,9 @@ describe('elicitation rounds can be chosen from the arguments', () => {
           { model: 'image' },
           {
             requestState,
-            inputResponses: { ratio: { action: 'accept', content: { aspectRatio: '16:9' } } },
+            inputResponses: {
+              ratio: { action: 'accept', content: { aspectRatio: '16:9' } },
+            },
           },
         ),
       ),
@@ -217,7 +222,9 @@ describe('elicitation rounds can be chosen from the arguments', () => {
           { model: 'image' },
           {
             requestState,
-            inputResponses: { ratio: { action: 'accept', content: { aspectRatio: '16:9' } } },
+            inputResponses: {
+              ratio: { action: 'accept', content: { aspectRatio: '16:9' } },
+            },
           },
         ),
       ),
@@ -326,7 +333,8 @@ describe('elicitation rounds can be chosen from the arguments', () => {
           afterToolCall: ({ error, result }) => {
             after.push(error);
             if (error === undefined) expect(result).toMatchObject({ ok: true });
-            else expect(result).toMatchObject({ ok: false, code: 'INTERNAL_SERVER_ERROR' });
+            else
+              expect(result).toMatchObject({ ok: false, code: 'INTERNAL_SERVER_ERROR' });
           },
         },
       ),

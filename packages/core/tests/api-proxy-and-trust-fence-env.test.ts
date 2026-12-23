@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import { createApiProxy, forwardToApi } from '../src/internal/api-proxy';
 import type { TrustRefusal } from '../src/server/middleware/trust-fence';
 import {
   createTrustFenceFromEnv,
   trustedBrowserAuthorities,
 } from '../src/server/middleware/trust-fence-env';
+import { shaped } from './support/narrow';
 
 const FILE_NAME = 'Report №7.xlsx';
 const FILE = new TextEncoder().encode('binary file payload');
@@ -179,7 +181,9 @@ describe('forwardToApi and createApiProxy', () => {
       new Request('http://web.test/api/outside'),
       apiUrl,
     );
-    expect(outsideRedirect.headers.get('location')).toBe('https://provider.example/login');
+    expect(outsideRedirect.headers.get('location')).toBe(
+      'https://provider.example/login',
+    );
 
     // SSRF guard: protocol-relative request path //evil.test/steal must return 400 and never call fetch.
     let fetchCalled = false;
@@ -201,8 +205,12 @@ describe('forwardToApi and createApiProxy', () => {
     expect(() =>
       createApiProxy({ apiUrl, extraRequestHeaders: ['x-forwarded-for'] }),
     ).toThrow();
-    expect(() => createApiProxy({ apiUrl, extraRequestHeaders: ['x-real-ip'] })).toThrow();
-    expect(() => createApiProxy({ apiUrl, extraRequestHeaders: ['connection'] })).toThrow();
+    expect(() =>
+      createApiProxy({ apiUrl, extraRequestHeaders: ['x-real-ip'] }),
+    ).toThrow();
+    expect(() =>
+      createApiProxy({ apiUrl, extraRequestHeaders: ['connection'] }),
+    ).toThrow();
     for (const badResp of [
       'set-cookie',
       'location',
@@ -230,17 +238,20 @@ describe('forwardToApi and createApiProxy', () => {
       expect(nullBodyRes.status).toBe(status);
       expect(nullBodyRes.body).toBeNull();
       expect(capturedInit?.body).toBeUndefined();
-      expect((capturedInit as Record<string, unknown> | undefined)?.duplex).toBeUndefined();
+      expect(
+        shaped(capturedInit, z.record(z.string(), z.unknown()).optional())?.duplex,
+      ).toBeUndefined();
     }
 
     const fallbackSetCookieRes = await forwardToApi(
       new Request('http://web.test/api/rn'),
       apiUrl,
       {
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         fetch: async () => {
           const headers = new Headers({ 'set-cookie': 'rn=1; Path=/' });
           Object.defineProperty(headers, 'getSetCookie', { value: undefined });
-          return { status: 200, headers, body: null } as unknown as Response;
+          return { status: 200, headers, body: null };
         },
       },
     );

@@ -35,7 +35,10 @@ export async function mountConnections(
   }
   const schemaLimit = options.budget?.maxSchemaBytes;
   if (schemaLimit !== undefined) {
-    const schemaBytes = tools.reduce((total, tool) => total + foreignSchemaBytes(tool), 0);
+    const schemaBytes = tools.reduce(
+      (total, tool) => total + foreignSchemaBytes(tool),
+      0,
+    );
     if (schemaBytes > schemaLimit) {
       throw new ConnectionBudgetExceededError(schemaLimit, schemaBytes, 'schema bytes');
     }

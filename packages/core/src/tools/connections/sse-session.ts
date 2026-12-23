@@ -88,7 +88,8 @@ export class SseSession {
   }
 
   private async waitForEndpoint(signal?: AbortSignal): Promise<string> {
-    const onAbort = () => this.close(signal === undefined ? undefined : abortReason(signal));
+    const onAbort = () =>
+      this.close(signal === undefined ? undefined : abortReason(signal));
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       signal?.throwIfAborted();
@@ -117,7 +118,8 @@ export class SseSession {
     context: ConnectionReadContext,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    const abort = () => this.close(signal === undefined ? undefined : abortReason(signal));
+    const abort = () =>
+      this.close(signal === undefined ? undefined : abortReason(signal));
     signal?.addEventListener('abort', abort, { once: true });
     try {
       signal?.throwIfAborted();
@@ -126,7 +128,8 @@ export class SseSession {
       const response = Promise.withResolvers<unknown>();
       void response.promise.catch(() => undefined);
       this.active.add(context);
-      if (message.id !== undefined) this.pending.set(message.id, { ...response, context });
+      if (message.id !== undefined)
+        this.pending.set(message.id, { ...response, context });
       const post = await fetchConnection(
         endpoint,
         {

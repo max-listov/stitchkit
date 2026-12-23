@@ -5,6 +5,11 @@
  * Node-safe) `createSocketIOServer`.
  */
 
+export type { LoopbackPeer, UnixPeer } from '../internal/local-peer';
+export {
+  type LoopbackConnection,
+  loopbackPeerOf,
+} from '../internal/loopback-peer';
 export {
   createSafeFetch,
   type SafeFetch,
@@ -13,7 +18,6 @@ export {
 export { SafeFetchError, type SafeFetchErrorReason } from '../internal/safe-fetch-error';
 export type { SafeFetchLookup } from '../internal/safe-fetch-policy';
 export { secretsEqual } from '../internal/secret-equal';
-export type { UnixPeer } from '../internal/unix-peer';
 export { createHandler } from '../server/create';
 export {
   createHttpRateLimitHook,
@@ -243,7 +247,9 @@ export {
   ShutdownStatusSchema,
 } from '../server/shutdown';
 export {
+  // alias: each runtime's entrypoint publishes its own under the one name.
   createNodeSocketIOServer as createSocketIOServer,
+  // alias: each runtime's entrypoint publishes its own under the one name.
   type NodeSocketIOServerHandle as SocketIOServerHandle,
   type SocketIOHandshakeConfig,
   type SocketIOPeerLoaders,

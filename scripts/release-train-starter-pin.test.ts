@@ -31,7 +31,9 @@ describe('a train cannot publish the framework its own starter must pin', () => 
         ]),
         starterTree('^0.90.5'),
       ),
-    ).rejects.toThrow(/publishes stitchkit 0\.90\.6 and create-stitchkit 0\.6\.1 together/);
+    ).rejects.toThrow(
+      /publishes stitchkit 0\.90\.6 and create-stitchkit 0\.6\.1 together/,
+    );
   });
 
   test('a starter targeting an older minor rides along with a new one', async () => {

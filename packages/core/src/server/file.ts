@@ -195,12 +195,17 @@ function asciiFilename(filename: string): string {
     const code = filename.charCodeAt(i);
     // Printable ASCII, minus the quote and backslash that break the quoted form.
     out +=
-      code >= 0x20 && code < 0x7f && code !== 0x22 && code !== 0x5c ? filename.charAt(i) : '_';
+      code >= 0x20 && code < 0x7f && code !== 0x22 && code !== 0x5c
+        ? filename.charAt(i)
+        : '_';
   }
   return out;
 }
 
-function contentDisposition(disposition: 'inline' | 'attachment', filename: string): string {
+function contentDisposition(
+  disposition: 'inline' | 'attachment',
+  filename: string,
+): string {
   // ASCII `filename=` for old clients + RFC 5987 `filename*=` for the real name.
   return `${disposition}; filename="${asciiFilename(filename)}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }

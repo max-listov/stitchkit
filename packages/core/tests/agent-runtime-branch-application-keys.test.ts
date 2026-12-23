@@ -160,8 +160,12 @@ async function refusedAtomically(
   await expect(branch(store, input)).rejects.toThrow(message);
   expect((await store.loadSnapshot(input.destinationConversationId)).version).toBe(0);
   expect(
-    (await store.readEvents({ conversationId: input.destinationConversationId, limit: 10 }))
-      .items,
+    (
+      await store.readEvents({
+        conversationId: input.destinationConversationId,
+        limit: 10,
+      })
+    ).items,
   ).toEqual([]);
   expect(Buffer.compare(before, await store.exportConversation('source'))).toBe(0);
 }
@@ -189,7 +193,8 @@ async function carriesTheRecord(
   const command = parts.find(
     (part) => part.type === 'tool-result' && part.toolName === 'run_command',
   );
-  if (command?.type !== 'tool-result') throw new Error('the branch lost its command output');
+  if (command?.type !== 'tool-result')
+    throw new Error('the branch lost its command output');
   const { artifact } = BranchArtifact.parse(command.output);
   const read = await createAgentSpillStore({ host: sqlite.host, conversationId }).read({
     reference: artifact.reference,
@@ -211,7 +216,11 @@ test('a host record naming the source run refuses under a refusing key, as the c
   const directory = mkdtempSync(join(tmpdir(), 'stitchkit-branch-history-'));
   const { sqlite } = await sourceOnDisk(directory);
   try {
-    await refusedAtomically(sqlite.store, request('copy'), 'declare it in applicationKeys');
+    await refusedAtomically(
+      sqlite.store,
+      request('copy'),
+      'declare it in applicationKeys',
+    );
     const refusing = {
       ...request('copy'),
       applicationKeys: [{ key: 'runId' }, { key: 'conversationId' }],
@@ -226,7 +235,10 @@ test('a host record naming the source run refuses under a refusing key, as the c
       sqlite.store,
       {
         ...refusing,
-        source: { kind: 'archive', bytes: await sqlite.store.exportConversation('source') },
+        source: {
+          kind: 'archive',
+          bytes: await sqlite.store.exportConversation('source'),
+        },
       },
       'under the application key runId at intake.runId',
     );
@@ -373,7 +385,13 @@ test('a retained key names an application file or a call and still refuses', asy
   const calls = createMemoryAgentRuntimeStore();
   await branchTurn(calls, 'source', 'first', [
     { type: 'tool-call', callId: 'call', toolName: 'note', input: {} },
-    { type: 'tool-result', callId: 'call', toolName: 'note', outcome: 'success', output: {} },
+    {
+      type: 'tool-result',
+      callId: 'call',
+      toolName: 'note',
+      outcome: 'success',
+      output: {},
+    },
   ]);
   await branchTurn(calls, 'source', 'second', [
     { type: 'tool-call', callId: 'later', toolName: 'note', input: {} },
@@ -389,7 +407,9 @@ test('a retained key names an application file or a call and still refuses', asy
     requestKey: 'copy',
     destinationConversationId: 'copy',
     source: { kind: 'conversation', conversationId: 'source' },
-    applicationFiles: [{ reference: 'uploads/a.png', destinationReference: 'copy/a.png' }],
+    applicationFiles: [
+      { reference: 'uploads/a.png', destinationReference: 'copy/a.png' },
+    ],
   } satisfies BranchAgentConversationInput;
   await refusedAtomically(
     store,
@@ -406,7 +426,10 @@ test('a retained key names an application file or a call and still refuses', asy
     store,
     {
       ...base,
-      applicationKeys: [{ key: 'reference' }, { key: 'callId', sourceIdentity: 'retain' }],
+      applicationKeys: [
+        { key: 'reference' },
+        { key: 'callId', sourceIdentity: 'retain' },
+      ],
     },
     'source identity under the application key reference',
   );
@@ -442,15 +465,22 @@ test('an application key is one of the runtime reference names, declared once', 
     }).success,
   ).toBe(false);
   expect(
-    BranchAgentConversationInputSchema.parse({ ...base, applicationKeys: [{ key: 'runId' }] })
-      .applicationKeys,
+    BranchAgentConversationInputSchema.parse({
+      ...base,
+      applicationKeys: [{ key: 'runId' }],
+    }).applicationKeys,
   ).toEqual([{ key: 'runId', sourceIdentity: 'refuse' }]);
 });
 
 test('a key the application declares as its own data crosses a branch; a source identity under it does not', async () => {
   const store = createMemoryAgentRuntimeStore();
   await branchTurn(store, 'source', 'first', [
-    { type: 'tool-call', callId: 'call', toolName: 'send_message', input: { text: 'hi' } },
+    {
+      type: 'tool-call',
+      callId: 'call',
+      toolName: 'send_message',
+      input: { text: 'hi' },
+    },
     {
       type: 'tool-result',
       callId: 'call',
@@ -486,7 +516,13 @@ test('a key the application declares as its own data crosses a branch; a source 
   const leaking = createMemoryAgentRuntimeStore();
   await branchTurn(leaking, 'source', 'first', [
     { type: 'tool-call', callId: 'call', toolName: 'note', input: { runId: 'first' } },
-    { type: 'tool-result', callId: 'call', toolName: 'note', outcome: 'success', output: {} },
+    {
+      type: 'tool-result',
+      callId: 'call',
+      toolName: 'note',
+      outcome: 'success',
+      output: {},
+    },
   ]);
   await refusedAtomically(
     leaking,

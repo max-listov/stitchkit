@@ -37,7 +37,10 @@ const contract = defineContract(
       method: 'GET',
       path: '/apps/:slug/*filePath',
       desc: 'Serve an app deep link',
-      params: z.object({ slug: z.string(), filePath: z.string().describe('Nested path') }),
+      params: z.object({
+        slug: z.string(),
+        filePath: z.string().describe('Nested path'),
+      }),
       output: z.object({ ok: z.boolean() }),
     },
     toolOnly: {
@@ -208,9 +211,9 @@ describe('generateOpenApiDocument', () => {
 
   test('marks a trailing wildcard honestly without an invalid OpenAPI path param', () => {
     const operation = spec.paths['/api/apps/{slug}/*filePath'].get;
-    expect(operation.parameters.map((parameter: { name: string }) => parameter.name)).toEqual([
-      'slug',
-    ]);
+    expect(
+      operation.parameters.map((parameter: { name: string }) => parameter.name),
+    ).toEqual(['slug']);
     expect(operation['x-stitchkit-trailing-wildcard']).toEqual({
       parameter: 'filePath',
       required: true,
@@ -345,6 +348,9 @@ describe('generateOpenApiDocument — includeMethod', () => {
       info: { title: 'Internal API', version: '1.0.0' },
       services: [curatedService],
     });
-    expect(Object.keys(full.paths).sort()).toEqual(['/acct/balance', '/acct/rotate-keys']);
+    expect(Object.keys(full.paths).sort()).toEqual([
+      '/acct/balance',
+      '/acct/rotate-keys',
+    ]);
   });
 });

@@ -160,28 +160,32 @@ describe('consumer-lane bun install transient retry', () => {
     const notices: Array<{ attempt: number; maxAttempts: number; delayMs: number }> = [];
     let calls = 0;
 
-    const output = await runBunInstallAsync('/tmp/fixture-full', ['install', '--no-save'], {
-      delaysMs: [50, 125],
-      sleep: async (ms: number) => {
-        delays.push(ms);
+    const output = await runBunInstallAsync(
+      '/tmp/fixture-full',
+      ['install', '--no-save'],
+      {
+        delaysMs: [50, 125],
+        sleep: async (ms: number) => {
+          delays.push(ms);
+        },
+        onRetry: (info) => {
+          notices.push({
+            attempt: info.attempt,
+            maxAttempts: info.maxAttempts,
+            delayMs: info.delayMs,
+          });
+        },
+        exec: async () => {
+          calls += 1;
+          if (calls < 3) {
+            throw makeInstallFailure(
+              'error: GET https://registry.npmjs.org/ai/-/ai-7.0.184.tgz - 503',
+            );
+          }
+          return 'Installed 42 packages';
+        },
       },
-      onRetry: (info) => {
-        notices.push({
-          attempt: info.attempt,
-          maxAttempts: info.maxAttempts,
-          delayMs: info.delayMs,
-        });
-      },
-      exec: async () => {
-        calls += 1;
-        if (calls < 3) {
-          throw makeInstallFailure(
-            'error: GET https://registry.npmjs.org/ai/-/ai-7.0.184.tgz - 503',
-          );
-        }
-        return 'Installed 42 packages';
-      },
-    });
+    );
 
     expect(output).toBe('Installed 42 packages');
     expect(calls).toBe(3);
@@ -223,17 +227,21 @@ describe('consumer-lane bun install transient retry', () => {
     }, 5);
 
     try {
-      const output = await runBunInstallAsync('/tmp/fixture-async', ['install', '--no-save'], {
-        delaysMs: [40],
-        onRetry: () => undefined,
-        exec: async () => {
-          calls += 1;
-          if (calls === 1) {
-            throw makeInstallFailure('error: GET https://registry.npmjs.org/zod - 502');
-          }
-          return 'ok';
+      const output = await runBunInstallAsync(
+        '/tmp/fixture-async',
+        ['install', '--no-save'],
+        {
+          delaysMs: [40],
+          onRetry: () => undefined,
+          exec: async () => {
+            calls += 1;
+            if (calls === 1) {
+              throw makeInstallFailure('error: GET https://registry.npmjs.org/zod - 502');
+            }
+            return 'ok';
+          },
         },
-      });
+      );
       expect(output).toBe('ok');
       expect(calls).toBe(2);
       expect(interleavedTimerFired).toBe(true);

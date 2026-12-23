@@ -106,7 +106,11 @@ function toStructuredItem(
 }
 
 function headerStructuredItem(header: string): ContextHandoffStructuredItem {
-  return { type: 'message', role: 'user', content: [{ type: 'input_text', text: header }] };
+  return {
+    type: 'message',
+    role: 'user',
+    content: [{ type: 'input_text', text: header }],
+  };
 }
 
 function formatOmittedClause(ids: readonly string[], omittedTotal: number): string {
@@ -134,7 +138,10 @@ function formatHeader(input: {
 function resolveCandidateEntries(
   entries: readonly ContextHandoffEntry[],
   strategy: ContextHandoffInput['strategy'],
-): { readonly strategy: 'full' | 'delta'; readonly entries: readonly ContextHandoffEntry[] } {
+): {
+  readonly strategy: 'full' | 'delta';
+  readonly entries: readonly ContextHandoffEntry[];
+} {
   const lastClearIndex = entries.findLastIndex((entry) => entry.kind === 'clear');
   const postClearStart = lastClearIndex + 1;
   if (strategy.mode === 'full') {
@@ -184,7 +191,10 @@ interface PreparedHandoffItem {
 }
 
 /** Keep the widest IDs in bounded batches. A stable sort retains input order on ties. */
-function widestOmittedIds(prepared: readonly PreparedHandoffItem[], limit: number): string[] {
+function widestOmittedIds(
+  prepared: readonly PreparedHandoffItem[],
+  limit: number,
+): string[] {
   if (limit === 0) return [];
   const widest: Array<{ id: string; width: number }> = [];
   const trim = () => {
@@ -302,7 +312,10 @@ export function buildContextHandoff(rawInput: ContextHandoffInput): ContextHando
     const nextInline = runningInlineBytes + candidate.inlineDeltaBytes;
     const nextStructured = runningStructuredBytes + candidate.structuredDeltaBytes;
     const nextBytes = Math.max(nextInline, nextStructured);
-    if (nextBytes > input.budget.maxBytes || estimateTokensFromBytes(nextBytes) > tokenCap)
+    if (
+      nextBytes > input.budget.maxBytes ||
+      estimateTokensFromBytes(nextBytes) > tokenCap
+    )
       return;
     selectedIndices.add(index);
     runningInlineBytes = nextInline;
@@ -327,7 +340,8 @@ export function buildContextHandoff(rawInput: ContextHandoffInput): ContextHando
     index--
   ) {
     const entry = prepared[index];
-    if (entry !== undefined && !selectedIndices.has(index)) omittedItemIds.push(entry.item.id);
+    if (entry !== undefined && !selectedIndices.has(index))
+      omittedItemIds.push(entry.item.id);
   }
   omittedItemIds.reverse();
 
@@ -356,7 +370,8 @@ export function buildContextHandoff(rawInput: ContextHandoffInput): ContextHando
   let built = assemble(omittedItemIds);
   // Hard invariant guard: trim oldest listed omitted IDs if serialized payload ever exceeds caps.
   while (
-    (built.bytes > input.budget.maxBytes || estimateTokensFromBytes(built.bytes) > tokenCap) &&
+    (built.bytes > input.budget.maxBytes ||
+      estimateTokensFromBytes(built.bytes) > tokenCap) &&
     omittedItemIds.length > 0
   ) {
     omittedItemIds.shift();

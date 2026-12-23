@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   createQuantitySchema,
   DecimalInputSchema,
@@ -14,6 +15,7 @@ import {
   roundDecimal,
   roundMoney,
 } from '../src/entrypoints/primitives';
+import { shaped } from './support/narrow';
 
 const kopeck = defineRoundingPolicy({ mode: 'half-up', tiers: [{ step: '1' }] });
 const banker = defineRoundingPolicy({ mode: 'half-even', tiers: [{ step: '1' }] });
@@ -62,9 +64,9 @@ describe('rounding', () => {
     ['down', '-2.9', '-2'],
     ['up', '2', '2'],
   ] as const)('%s takes %s to %s', (mode, value, expected) => {
-    expect(roundDecimal(value, defineRoundingPolicy({ mode, tiers: [{ step: '1' }] }))).toBe(
-      expected,
-    );
+    expect(
+      roundDecimal(value, defineRoundingPolicy({ mode, tiers: [{ step: '1' }] })),
+    ).toBe(expected);
   });
 
   test.each([
@@ -164,7 +166,7 @@ describe('money across decimals', () => {
   test('every new entry refuses a number at run time', () => {
     const price = moneyFromDecimal('RUB', '1', 2);
     const float: unknown = 0.1 + 0.2;
-    const asString = (value: unknown): string => value as string;
+    const asString = (value: unknown): string => shaped(value, z.string());
     expect(() => moneyFromDecimal('RUB', asString(float), 2)).toThrow();
     expect(() => multiplyMoneyByDecimal(price, asString(float), kopeck)).toThrow();
     expect(() => roundDecimal(asString(float), kopeck)).toThrow();
@@ -172,7 +174,10 @@ describe('money across decimals', () => {
 
   test('no float arithmetic lives in these modules', async () => {
     for (const name of ['rounding.ts', 'decimal.ts']) {
-      const source = await readFile(join(import.meta.dir, '../src/primitives', name), 'utf8');
+      const source = await readFile(
+        join(import.meta.dir, '../src/primitives', name),
+        'utf8',
+      );
       expect(source).not.toMatch(/parseFloat|toFixed|Math\.round|Number\(/);
     }
   });

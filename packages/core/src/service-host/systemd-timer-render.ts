@@ -131,7 +131,9 @@ export function renderSystemdTimerUnit(config: SystemdTimerUnitConfig): string {
     );
   }
   if (parsed.onActiveSec !== undefined) {
-    timerLines.push(`OnActiveSec=${formatSystemdDuration('onActiveSec', parsed.onActiveSec)}`);
+    timerLines.push(
+      `OnActiveSec=${formatSystemdDuration('onActiveSec', parsed.onActiveSec)}`,
+    );
   }
   if (parsed.onUnitActiveSec !== undefined) {
     timerLines.push(
@@ -144,7 +146,9 @@ export function renderSystemdTimerUnit(config: SystemdTimerUnitConfig): string {
     );
   }
   if (parsed.accuracySec !== undefined) {
-    timerLines.push(`AccuracySec=${formatSystemdDuration('accuracySec', parsed.accuracySec)}`);
+    timerLines.push(
+      `AccuracySec=${formatSystemdDuration('accuracySec', parsed.accuracySec)}`,
+    );
   }
   if (parsed.randomizedDelaySec !== undefined) {
     timerLines.push(

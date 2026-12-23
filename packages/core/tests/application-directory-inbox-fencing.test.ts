@@ -17,10 +17,9 @@ import {
   openInbox,
   removeInboxDirectoriesAfterEach,
 } from './application-directory-inbox-fixture';
+import { until } from './support/until';
 
 removeInboxDirectoriesAfterEach();
-
-import { until } from './support/until';
 
 test('concurrent inboxes share one claim and a long handler renews its lease', async () => {
   const dir = await inboxDirectory();
@@ -229,7 +228,8 @@ test('delayed cleanup cannot delete a newly accepted file after receipt eviction
       }
       return base.update(async (current, context) => {
         const next = await transition(current, context);
-        if (next.state.receipts.length > (current?.receipts.length ?? 0)) pauseNext = true;
+        if (next.state.receipts.length > (current?.receipts.length ?? 0))
+          pauseNext = true;
         return next;
       });
     },
@@ -240,19 +240,25 @@ test('delayed cleanup cannot delete a newly accepted file after receipt eviction
   await cleanupEntered.promise;
   const receipt = (await first.inbox.state()).receipts[0];
   expect(receipt).toBeDefined();
-  const successor = await openInbox(dir, () => undefined, { store: base, clock: time.now });
+  const successor = await openInbox(dir, () => undefined, {
+    store: base,
+    clock: time.now,
+  });
   expect(await successor.inbox.flush()).toBe(0); // Completes the old generation's recovery cleanup.
   await base.update((current) => ({
     state: { ...DirectoryInboxStateSchema.parse(current), receipts: [] },
     result: undefined,
   }));
-  expect((await successor.inbox.accept({ ...identity, entry: { text: 'new' } })).status).toBe(
-    'accepted',
-  );
+  expect(
+    (await successor.inbox.accept({ ...identity, entry: { text: 'new' } })).status,
+  ).toBe('accepted');
   // Crash trace: this generation committed its receipt at the same clock tick,
   // and stopped before cleanup. The old cleanup must also compare the file inode.
   await base.update((current) => ({
-    state: { ...DirectoryInboxStateSchema.parse(current), receipts: receipt ? [receipt] : [] },
+    state: {
+      ...DirectoryInboxStateSchema.parse(current),
+      receipts: receipt ? [receipt] : [],
+    },
     result: undefined,
   }));
   cleanupRelease.resolve();

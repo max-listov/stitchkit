@@ -74,7 +74,9 @@ const Tabs = forwardRef<ComponentRef<typeof TabsPrimitive.Root>, TabsProps>(func
   const layoutId = layoutIdProp ?? `tabs-indicator-${reactId}`;
 
   const isControlled = value !== undefined;
-  const [uncontrolledValue, setUncontrolledValue] = useState<string | undefined>(defaultValue);
+  const [uncontrolledValue, setUncontrolledValue] = useState<string | undefined>(
+    defaultValue,
+  );
 
   const handleValueChange = useCallback(
     (nextValue: string) => {
@@ -119,7 +121,10 @@ const TabsList = forwardRef<
   return (
     <TabsPrimitive.List
       ref={ref}
-      className={cn('inline-flex items-center gap-1 rounded-xl bg-muted p-1 w-fit', className)}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-xl bg-muted p-1 w-fit',
+        className,
+      )}
       {...props}
     />
   );

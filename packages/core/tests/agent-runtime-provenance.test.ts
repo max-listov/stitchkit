@@ -19,7 +19,13 @@ import {
  * side — `measured` on one, `provider-reported` on the other, describing token
  * counts for the same request.
  */
-const VOCABULARY = ['provider-reported', 'measured', 'computed', 'estimated', 'unavailable'];
+const VOCABULARY = [
+  'provider-reported',
+  'measured',
+  'computed',
+  'estimated',
+  'unavailable',
+];
 /** After a request: the provider may have reported. Nothing is `measured`. */
 const SPEND = ['provider-reported', 'computed', 'estimated', 'unavailable'];
 /** Before a request: this process may have counted. Nobody has reported yet. */
@@ -61,17 +67,20 @@ describe('one provenance vocabulary', () => {
   });
 
   test('neither surface accepts the other exclusive word', () => {
-    expect(AgentUsageValueSchema.safeParse({ provenance: 'measured' }).success).toBe(false);
-    expect(AgentTokenCountSchema.safeParse({ provenance: 'provider-reported' }).success).toBe(
+    expect(AgentUsageValueSchema.safeParse({ provenance: 'measured' }).success).toBe(
       false,
     );
+    expect(
+      AgentTokenCountSchema.safeParse({ provenance: 'provider-reported' }).success,
+    ).toBe(false);
   });
 });
 
 describe('a token is an integer', () => {
   test('a fractional token count is refused wherever tokens are counted', () => {
     expect(
-      AgentUsageValueSchema.safeParse({ value: 3.5, provenance: 'provider-reported' }).success,
+      AgentUsageValueSchema.safeParse({ value: 3.5, provenance: 'provider-reported' })
+        .success,
     ).toBe(false);
     expect(
       AgentTokenCountSchema.safeParse({ value: 3.5, provenance: 'measured' }).success,

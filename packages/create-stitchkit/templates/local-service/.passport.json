@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "example/stitchkit-local-service-starter",
+    "project": "stitchkit-local-service-starter"
+  },
+  "rules": {
+    "scan": {
+      "roots": ["packages", "macos"]
+    },
+    "boundaries": {
+      "uiPrimitives": [],
+      "mcpAdapter": [],
+      "mcpClientAdapter": [],
+      "mcpAppsAdapter": [],
+      "apiPathPrefix": null
+    },
+    "biomeProfile": "strict"
+  }
+}

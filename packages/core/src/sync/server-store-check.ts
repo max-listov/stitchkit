@@ -27,16 +27,23 @@ function feedRules<TX>(): Record<string, Rule<TX>> {
       const a = scope('a');
       const first = await store.transaction((tx) => store.allocateVersions(tx, a, 2));
       const second = await store.transaction((tx) => store.allocateVersions(tx, a, 1));
-      const other = await store.transaction((tx) => store.allocateVersions(tx, scope('b'), 1));
+      const other = await store.transaction((tx) =>
+        store.allocateVersions(tx, scope('b'), 1),
+      );
       const none = await store.transaction((tx) => store.allocateVersions(tx, a, 0));
       const all = [...first, ...second];
-      if (all.some((version, index) => index > 0 && version !== (all[index - 1] ?? 0) + 1))
+      if (
+        all.some((version, index) => index > 0 && version !== (all[index - 1] ?? 0) + 1)
+      )
         return `versions ${JSON.stringify(all)} are not consecutive`;
       if (other[0] !== first[0]) return 'another scope did not start from the same place';
       if (none.length !== 0) return 'zero versions returned some';
       return undefined;
     },
-    'a rolled-back transaction leaves no version and no feed row': async (store, scope) => {
+    'a rolled-back transaction leaves no version and no feed row': async (
+      store,
+      scope,
+    ) => {
       const s = scope('rollback');
       await store
         .transaction(async (tx) => {
@@ -86,7 +93,11 @@ function feedRules<TX>(): Record<string, Rule<TX>> {
         store.publish(
           tx,
           s,
-          ['a', 'b', 'c'].map((entityId) => ({ entity: 'task', entityId, deleted: false })),
+          ['a', 'b', 'c'].map((entityId) => ({
+            entity: 'task',
+            entityId,
+            deleted: false,
+          })),
         ),
       );
       const first = await store.changesAfter(s, null, { limit: 2 });
@@ -122,7 +133,11 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
       const again = await store.push(request, counting);
       if (first.results[0]?.outcome !== 'applied' || first.effects.join() !== 'c1')
         return `the first push was ${JSON.stringify(first)}`;
-      if (again.results[0]?.outcome !== 'replayed' || again.effects.length > 0 || runs !== 1)
+      if (
+        again.results[0]?.outcome !== 'replayed' ||
+        again.effects.length > 0 ||
+        runs !== 1
+      )
         return `the repeat was ${JSON.stringify(again)} after ${runs} runs`;
       const otherReplica = await store.push({ ...request, replicaId: 'r2' }, counting);
       if (otherReplica.results[0]?.outcome !== 'applied')
@@ -172,7 +187,10 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
         return `a reused id got ${JSON.stringify(result)}`;
       return undefined;
     },
-    'a rejection is recorded; a throw rolls back and is retried': async (store, scope) => {
+    'a rejection is recorded; a throw rolls back and is retried': async (
+      store,
+      scope,
+    ) => {
       const s = scope('reject');
       let runs = 0;
       const reject: SyncApply<TX, Change, string> = async () => {
@@ -190,7 +208,9 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
       if (repeat.results[0]?.code !== 'not_allowed' || runs !== 1)
         return 'a recorded rejection ran again';
       const failing: SyncApply<TX, Change, string> = async (tx) => {
-        await store.publish(tx, s, [{ entity: 'task', entityId: 'half', deleted: false }]);
+        await store.publish(tx, s, [
+          { entity: 'task', entityId: 'half', deleted: false },
+        ]);
         throw new Error('database hiccup');
       };
       const failed = await store.push(
@@ -205,10 +225,14 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
         { scope: s, replicaId: 'r', changes: [{ id: 'f', text: '' }] },
         applied,
       );
-      if (retried.results[0]?.outcome !== 'applied') return 'a failed change was recorded';
+      if (retried.results[0]?.outcome !== 'applied')
+        return 'a failed change was recorded';
       return undefined;
     },
-    'a replica the authentication does not name changes nothing': async (store, scope) => {
+    'a replica the authentication does not name changes nothing': async (
+      store,
+      scope,
+    ) => {
       let runs = 0;
       const result = await store.push(
         {
@@ -251,7 +275,8 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
         { scope: other, replicaId: 'r', changes: [{ id: 'k', text: '' }] },
         applied,
       );
-      if (untouched.results[0]?.outcome !== 'replayed') return 'prune reached another scope';
+      if (untouched.results[0]?.outcome !== 'replayed')
+        return 'prune reached another scope';
       return undefined;
     },
     'a rejection rolls back what apply wrote': async (store, scope) => {
@@ -259,16 +284,22 @@ function pushRules<TX>(): Record<string, Rule<TX>> {
       const result = await store.push(
         { scope: s, replicaId: 'r', changes: [{ id: 'no', text: '' }] },
         async (tx) => {
-          await store.publish(tx, s, [{ entity: 'task', entityId: 'half', deleted: false }]);
+          await store.publish(tx, s, [
+            { entity: 'task', entityId: 'half', deleted: false },
+          ]);
           return { outcome: 'terminal_rejected', code: 'not_allowed' };
         },
       );
-      if (result.results[0]?.code !== 'not_allowed') return 'the rejection was not returned';
+      if (result.results[0]?.code !== 'not_allowed')
+        return 'the rejection was not returned';
       if ((await store.changesAfter(s, null, { limit: 10 })).changes.length > 0)
         return 'a rejected change kept its writes';
       return undefined;
     },
-    'a failure carries its cause for the server, not in the result': async (store, scope) => {
+    'a failure carries its cause for the server, not in the result': async (
+      store,
+      scope,
+    ) => {
       const failed = await store.push(
         { scope: scope('cause'), replicaId: 'r', changes: [{ id: 'f', text: '' }] },
         async () => {
@@ -295,7 +326,9 @@ function concurrencyRules<TX>(): Record<string, Rule<TX>> {
       const hold = Promise.withResolvers<void>();
       const took = Promise.withResolvers<void>();
       const first = store.transaction(async (tx) => {
-        await store.publish(tx, s, [{ entity: 'task', entityId: 'first', deleted: false }]);
+        await store.publish(tx, s, [
+          { entity: 'task', entityId: 'first', deleted: false },
+        ]);
         took.resolve();
         await hold.promise;
       });
@@ -329,7 +362,8 @@ function concurrencyRules<TX>(): Record<string, Rule<TX>> {
       if (outcomes.filter((outcome) => outcome === 'applied').length !== 1)
         return `outcomes were ${JSON.stringify(outcomes)}`;
       const again = await store.push(request, applied);
-      if (again.results[0]?.outcome !== 'replayed') return 'the change was not recorded once';
+      if (again.results[0]?.outcome !== 'replayed')
+        return 'the change was not recorded once';
       return undefined;
     },
   };

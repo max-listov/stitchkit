@@ -1,5 +1,9 @@
 import { scheduleAt } from '../internal/timers';
-import { type DurabilityClock, ParkAbortedError, type StepDurabilityLedger } from './contract';
+import {
+  type DurabilityClock,
+  ParkAbortedError,
+  type StepDurabilityLedger,
+} from './contract';
 /** The wall clock and an unreferenced timer; a wait past the timer ceiling steps through `scheduleAt`. */
 export const systemClock: DurabilityClock = {
   now: () => Date.now(),
@@ -28,7 +32,10 @@ export interface InFlightDurability {
 }
 export const stores = new WeakMap<StepDurabilityLedger, InFlightDurability>();
 
-export function notifyWaiters(parkWaiters: InFlightDurability['waiters'], key: string): void {
+export function notifyWaiters(
+  parkWaiters: InFlightDurability['waiters'],
+  key: string,
+): void {
   const waiters = parkWaiters.get(key);
   if (!waiters) return;
   for (const wake of [...waiters]) wake();

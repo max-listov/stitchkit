@@ -25,7 +25,9 @@ const frame = (sequence: number) =>
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 async function journalRoot() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'sk-journal-scan-')));
@@ -89,7 +91,10 @@ test('the tail reader reports exactly what the full reader reports for the final
     clean: Buffer.from(frame(1) + frame(2)),
     'valid but unterminated': Buffer.from(frame(1) + frame(2).trimEnd()),
     'nul tail': Buffer.concat([Buffer.from(frame(1)), Buffer.alloc(40)]),
-    'invalid utf8': Buffer.concat([Buffer.from(frame(1)), Buffer.from([0xff, 0xfe, 0x0a])]),
+    'invalid utf8': Buffer.concat([
+      Buffer.from(frame(1)),
+      Buffer.from([0xff, 0xfe, 0x0a]),
+    ]),
     'bad terminated json': Buffer.from(`${frame(1)}{nope}\n`),
     'only a line feed': Buffer.from('\n'),
     'oversized unterminated': Buffer.from(frame(1) + 'a'.repeat(5000)),

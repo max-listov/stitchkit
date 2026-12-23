@@ -191,13 +191,21 @@ export function createSdkCanUseTool(state: {
             input: safeInput,
           };
         },
-        refusal: { behavior: 'deny', message: 'The turn was interrupted', interrupt: true },
+        refusal: {
+          behavior: 'deny',
+          message: 'The turn was interrupted',
+          interrupt: true,
+        },
         resolve: finish,
       });
       if (turn.pending.has(interactionId)) {
         if (state.isClosed()) {
           turn.pending.delete(interactionId);
-          finish({ behavior: 'deny', message: 'The session was closed', interrupt: true });
+          finish({
+            behavior: 'deny',
+            message: 'The session was closed',
+            interrupt: true,
+          });
           return;
         }
         options.signal.addEventListener('abort', onToolAbort, { once: true });
@@ -212,16 +220,26 @@ export function createSdkCanUseTool(state: {
             ...(options.decisionReason !== undefined && {
               decisionReason: options.decisionReason,
             }),
-            ...(options.blockedPath !== undefined && { blockedPath: options.blockedPath }),
+            ...(options.blockedPath !== undefined && {
+              blockedPath: options.blockedPath,
+            }),
             ...(options.title !== undefined && { title: options.title }),
-            ...(options.displayName !== undefined && { displayName: options.displayName }),
-            ...(options.description !== undefined && { description: options.description }),
+            ...(options.displayName !== undefined && {
+              displayName: options.displayName,
+            }),
+            ...(options.description !== undefined && {
+              description: options.description,
+            }),
             ...(options.suggestions !== undefined && {
               suggestions: [...options.suggestions],
             }),
             ...(options.agentID !== undefined && { agentID: options.agentID }),
-            ...(options.mcpServer !== undefined && { mcpServer: { ...options.mcpServer } }),
-            ...(options.defaultToNo !== undefined && { defaultToNo: options.defaultToNo }),
+            ...(options.mcpServer !== undefined && {
+              mcpServer: { ...options.mcpServer },
+            }),
+            ...(options.defaultToNo !== undefined && {
+              defaultToNo: options.defaultToNo,
+            }),
             ...(options.suppressAlwaysAllowRule !== undefined && {
               suppressAlwaysAllowRule: options.suppressAlwaysAllowRule,
             }),
@@ -251,22 +269,27 @@ export function sdkTurnHandle(
         tell: () => query.interrupt(),
       }),
     async respond(interactionId, rawReply) {
-      respondToEngineRequest(turn, liveness, interactionId, (detail): PermissionResult => {
-        const decision = resolveClaudePermissionReply(detail, rawReply);
-        if (decision.behavior !== 'allow') return decision;
-        return {
-          behavior: 'allow',
-          updatedInput: decision.input,
-          ...(decision.updatedPermissions !== undefined && {
-            updatedPermissions: decision.updatedPermissions.map((rule) => ({
-              type: rule.type,
-              rules: rule.rules.map((entry) => ({ toolName: entry.toolName })),
-              behavior: rule.behavior,
-              destination: rule.destination,
-            })),
-          }),
-        };
-      });
+      respondToEngineRequest(
+        turn,
+        liveness,
+        interactionId,
+        (detail): PermissionResult => {
+          const decision = resolveClaudePermissionReply(detail, rawReply);
+          if (decision.behavior !== 'allow') return decision;
+          return {
+            behavior: 'allow',
+            updatedInput: decision.input,
+            ...(decision.updatedPermissions !== undefined && {
+              updatedPermissions: decision.updatedPermissions.map((rule) => ({
+                type: rule.type,
+                rules: rule.rules.map((entry) => ({ toolName: entry.toolName })),
+                behavior: rule.behavior,
+                destination: rule.destination,
+              })),
+            }),
+          };
+        },
+      );
     },
   };
 }
@@ -301,7 +324,9 @@ export function runSdkQueryLoop(input: {
           },
           onEvent(event) {
             if (input.onEvent !== undefined)
-              invokeObserver(input.onObserverError, 'onEvent', () => input.onEvent?.(event));
+              invokeObserver(input.onObserverError, 'onEvent', () =>
+                input.onEvent?.(event),
+              );
           },
           onInterruptQueuedSteer() {
             // A queued steer started after `turn.interrupt()` was already requested: cancel it too

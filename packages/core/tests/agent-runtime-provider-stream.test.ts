@@ -107,7 +107,12 @@ describe('agent runtime provider stream ownership', () => {
           return {
             stream: simulateReadableStream({
               chunks: [
-                { type: 'tool-call', toolCallId: 'effect-1', toolName: 'effect', input: '{}' },
+                {
+                  type: 'tool-call',
+                  toolCallId: 'effect-1',
+                  toolName: 'effect',
+                  input: '{}',
+                },
                 {
                   type: 'finish',
                   finishReason: { unified: 'tool-calls', raw: undefined },
@@ -131,7 +136,11 @@ describe('agent runtime provider stream ownership', () => {
                 );
                 controller.enqueue({ type: 'stream-start', warnings: [] });
                 controller.enqueue({ type: 'text-start', id: 'answer' });
-                controller.enqueue({ type: 'text-delta', id: 'answer', delta: 'partial' });
+                controller.enqueue({
+                  type: 'text-delta',
+                  id: 'answer',
+                  delta: 'partial',
+                });
               },
             }),
           };
@@ -142,7 +151,11 @@ describe('agent runtime provider stream ownership', () => {
               { type: 'text-start', id: 'answer' },
               { type: 'text-delta', id: 'answer', delta: 'next' },
               { type: 'text-end', id: 'answer' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              },
             ],
           }),
         };

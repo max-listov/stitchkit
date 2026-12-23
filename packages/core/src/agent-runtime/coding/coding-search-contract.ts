@@ -51,7 +51,9 @@ export const SearchOutputSchema = z
     denied: z.array(CodingDeniedEntrySchema).optional(),
     deniedTruncated: z.boolean().optional(),
     errors: z
-      .array(z.object({ path: z.string(), operation: z.string(), code: z.string() }).strict())
+      .array(
+        z.object({ path: z.string(), operation: z.string(), code: z.string() }).strict(),
+      )
       .optional(),
     errorsTruncated: z.boolean().optional(),
     hint: z.string().min(1).optional(),

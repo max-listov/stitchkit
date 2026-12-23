@@ -206,7 +206,8 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
     fallbackPhase: DiagnosticJournalTerminalPhase,
     sequence?: number,
   ): void => {
-    const phase = error instanceof DiagnosticJournalStorageError ? error.phase : fallbackPhase;
+    const phase =
+      error instanceof DiagnosticJournalStorageError ? error.phase : fallbackPhase;
     if (phase === 'rotation') counters.rotationFailures += 1;
     counters.lastFailure = { phase, ...(sequence !== undefined && { sequence }) };
     counters.state = 'failed';
@@ -271,7 +272,9 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
     notifyProgress();
   });
 
-  const refuse = (reason: DiagnosticJournalRefusalReason): DiagnosticJournalSubmitResult => {
+  const refuse = (
+    reason: DiagnosticJournalRefusalReason,
+  ): DiagnosticJournalSubmitResult => {
     counters.refused += 1;
     counters.refusals[reason] += 1;
     return REFUSED_SUBMIT_RESULTS[reason];
@@ -285,7 +288,11 @@ export function createDiagnosticJournalManager<SCHEMA extends z.ZodType>(
       counters.received += 1;
       if (counters.state === 'failed') return refuse('failed');
       if (counters.state !== 'open') return refuse('closed');
-      const json = admittedEventJson(config.eventSchema, event, serializer.idempotentSchema);
+      const json = admittedEventJson(
+        config.eventSchema,
+        event,
+        serializer.idempotentSchema,
+      );
       if (json === undefined) return refuse('invalid');
       const { text: eventJson, bytes: eventBytes } = serializer.measureEventJson(json);
       if (eventBytes > limits.maxEventBytes) return refuse('oversized');

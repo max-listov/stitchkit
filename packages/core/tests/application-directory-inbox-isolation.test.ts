@@ -37,7 +37,9 @@ test('a reused rejected filename is set aside under its content name and never b
   expect(aside[0]).toBe('job.json');
   expect(aside[1]).toMatch(/^job\.json\.[0-9a-f]{16}$/);
   expect(await readFile(join(dir, 'rejected', 'job.json'), 'utf8')).toBe('not json');
-  expect(await readFile(join(dir, 'rejected', aside[1] ?? ''), 'utf8')).toBe('still not json');
+  expect(await readFile(join(dir, 'rejected', aside[1] ?? ''), 'utf8')).toBe(
+    'still not json',
+  );
   expect((await readdir(dir)).filter((name) => /^[^.].*\.json$/.test(name))).toEqual([]);
 
   // The same bytes again, under either name, are an entry already set aside: removed, nothing new kept.
@@ -61,7 +63,8 @@ test('a hard-linked entry is rejected with its reason and the next entry is deli
         seen.push(key);
       },
       {
-        onRejected: (rejection) => void rejected.push(`${rejection.key}:${rejection.detail}`),
+        onRejected: (rejection) =>
+          void rejected.push(`${rejection.key}:${rejection.detail}`),
       },
     );
     await writeFile(join(dir, 'a-hard.json'), good);
@@ -126,9 +129,9 @@ test('an entry that cannot be read is released for a later attempt, not thrown o
   // The first entry becomes a directory between the listing and the read.
   expect(await inbox.flush()).toBe(1);
   const state = await inbox.state();
-  expect(state.claims.map((claim) => [claim.key, claim.attempts, claim.leaseId])).toEqual([
-    ['a-changed.json', 1, null],
-  ]);
+  expect(state.claims.map((claim) => [claim.key, claim.attempts, claim.leaseId])).toEqual(
+    [['a-changed.json', 1, null]],
+  );
   expect(failures).toHaveLength(1);
   expect(String(failures[0])).toContain('not a regular file');
 });

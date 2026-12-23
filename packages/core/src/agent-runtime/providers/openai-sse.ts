@@ -120,7 +120,8 @@ function* handleOutputItemDone(
   if (item.type === 'function_call') {
     const found = lookupItem(state, rawItemId, outputIndex);
     const entry = found?.kind === 'function_call' ? found : undefined;
-    const toolCallId = nonEmptyString(item.call_id) ?? entry?.callId ?? crypto.randomUUID();
+    const toolCallId =
+      nonEmptyString(item.call_id) ?? entry?.callId ?? crypto.randomUUID();
     const itemId = rawItemId ?? entry?.itemId;
     const toolName = nonEmptyString(item.name) ?? entry?.name ?? '';
     const args =
@@ -162,7 +163,8 @@ function* flushAndBackfill(
     const existing = lookupItem(state, itemId, index);
     if (existing?.kind === 'reasoning') {
       if (itemId !== undefined) existing.itemId = itemId;
-      const summary = rawSummary.length > 0 ? rawSummary : resolveSummary(existing, undefined);
+      const summary =
+        rawSummary.length > 0 ? rawSummary : resolveSummary(existing, undefined);
       const merged = encrypted ?? existing.encryptedContent;
       if (!existing.closed) yield* closeReasoningItem(existing, summary, merged);
       continue;
@@ -174,7 +176,11 @@ function* flushAndBackfill(
   }
   for (const item of state.itemsById.values()) {
     if (item.kind === 'reasoning' && (item.opened || item.pendingDone) && !item.closed) {
-      yield* closeReasoningItem(item, resolveSummary(item, undefined), item.encryptedContent);
+      yield* closeReasoningItem(
+        item,
+        resolveSummary(item, undefined),
+        item.encryptedContent,
+      );
     }
   }
 }
@@ -190,7 +196,10 @@ function* decodeOpenAiEvent(
   switch (eventType) {
     case 'response.created':
     case 'response.in_progress':
-      yield* emitMetadata(state, isRecord(payload.response) ? payload.response : undefined);
+      yield* emitMetadata(
+        state,
+        isRecord(payload.response) ? payload.response : undefined,
+      );
       return;
     case 'response.output_item.added':
       yield* handleOutputItemAdded(state, payload);
@@ -222,7 +231,9 @@ function* decodeOpenAiEvent(
         if (phase !== undefined) found.phase = phase;
         const contentIndex = intField(payload, 'content_index');
         const targetId =
-          contentIndex !== undefined ? `${found.id}:${contentIndex}` : found.activeSegmentId;
+          contentIndex !== undefined
+            ? `${found.id}:${contentIndex}`
+            : found.activeSegmentId;
         if (targetId !== undefined) yield* closeTextSegment(found, targetId);
       }
       return;
@@ -290,7 +301,9 @@ function* decodeOpenAiEvent(
         sawText: state.sawText,
         sawRefusal: state.sawRefusal,
         ...(state.responseId !== undefined && { responseId: state.responseId }),
-        ...(state.responseModelId !== undefined && { responseModelId: state.responseModelId }),
+        ...(state.responseModelId !== undefined && {
+          responseModelId: state.responseModelId,
+        }),
         ...(state.responseTimestamp !== undefined && {
           responseTimestamp: state.responseTimestamp,
         }),

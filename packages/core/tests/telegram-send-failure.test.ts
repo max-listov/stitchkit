@@ -19,8 +19,14 @@ function botApiError(
   description: string,
   parameters?: Record<string, number>,
 ): Error {
-  const error = new Error(`Call to 'sendMessage' failed! (${error_code}: ${description})`);
-  return Object.assign(error, { error_code, description, ...(parameters && { parameters }) });
+  const error = new Error(
+    `Call to 'sendMessage' failed! (${error_code}: ${description})`,
+  );
+  return Object.assign(error, {
+    error_code,
+    description,
+    ...(parameters && { parameters }),
+  });
 }
 
 describe('a refused Telegram send is classified', () => {
@@ -185,7 +191,10 @@ describe('a refused Telegram send is classified', () => {
     expect(neg.retryAfterSeconds).toBeUndefined();
 
     const wrappedError = Object.assign(new Error('HTTP 403'), {
-      response: { error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+      response: {
+        error_code: 403,
+        description: 'Forbidden: bot was blocked by the user',
+      },
     });
     const classified = classifyTelegramSendFailure(wrappedError);
     expect(classified.reason).toBe('blocked-by-user');

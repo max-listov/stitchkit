@@ -119,7 +119,11 @@ try {
         JSON.parse(
           run(
             'bun',
-            [join(fixture, 'universal-native-recipe.mjs'), JSON.stringify(options), directory],
+            [
+              join(fixture, 'universal-native-recipe.mjs'),
+              JSON.stringify(options),
+              directory,
+            ],
             fixture,
           ),
         ),

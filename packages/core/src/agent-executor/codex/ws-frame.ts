@@ -138,7 +138,10 @@ export function encodeUnmaskedWsFrame(opcode: number, payload: Uint8Array): Buff
     frame.writeUInt32BE(hi, 2);
     frame.writeUInt32BE(lo, 6);
   }
-  Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength).copy(frame, headerLen);
+  Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength).copy(
+    frame,
+    headerLen,
+  );
   return frame;
 }
 
@@ -189,7 +192,8 @@ export function createWsFrameDecoder(handlers: {
         if ((b0 & 0x70) !== 0) return fail('WebSocket frame set reserved RSV bits');
         const masked = (b1 & 0x80) !== 0;
         if (expectMasked && !masked) return fail('Client WebSocket frame must be masked');
-        if (!expectMasked && masked) return fail('Server WebSocket frame must not be masked');
+        if (!expectMasked && masked)
+          return fail('Server WebSocket frame must not be masked');
         const fin = (b0 & 0x80) !== 0;
         const opcode = b0 & 0x0f;
         const len7 = b1 & 0x7f;
@@ -232,11 +236,15 @@ export function createWsFrameDecoder(handlers: {
             return fail('Interleaved WebSocket text frame during fragmented message');
           }
           if (opcode === 0x0 && fragments === undefined) {
-            return fail('Unexpected WebSocket continuation frame without an active message');
+            return fail(
+              'Unexpected WebSocket continuation frame without an active message',
+            );
           }
           if (fragments !== undefined) {
             if (fragments.length + 1 > MAX_WS_FRAGMENTS) {
-              return fail(`Fragmented WebSocket message exceeded ${MAX_WS_FRAGMENTS} frames`);
+              return fail(
+                `Fragmented WebSocket message exceeded ${MAX_WS_FRAGMENTS} frames`,
+              );
             }
             if (fragmentBytes + payloadLen > handlers.maxFrameBytes) {
               return fail(

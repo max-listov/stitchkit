@@ -32,7 +32,10 @@ try {
     { ...owner.process, startId: `${owner.process.startId}0` },
   ]) {
     await writeFile(lockPath, JSON.stringify({ ...owner, process: processIdentity }));
-    assert.equal(await withExclusiveLock(lockPath, (lock) => lock.reclaimed, options), true);
+    assert.equal(
+      await withExclusiveLock(lockPath, (lock) => lock.reclaimed, options),
+      true,
+    );
   }
   await writeFile(lockPath, JSON.stringify({ ...owner, process: null }));
   await assert.rejects(

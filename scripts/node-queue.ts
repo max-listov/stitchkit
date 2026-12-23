@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 export const NODE_QUEUE_ACTIVE_ENV = 'STITCHKIT_NODE_QUEUE_ACTIVE';
 export const NODE_QUEUE_DISABLE_ENV = 'STITCHKIT_NODE_QUEUE';
-export const NODE_QUEUE_PROJECT = 'stitchkit';
+const NODE_QUEUE_PROJECT = 'stitchkit';
 
 const HOST_QUEUE_BINARY = 'devkit';
 const PROBE_TIMEOUT_MS = 3_000;
@@ -96,7 +96,10 @@ export interface ReexecNodeQueueOptions extends NodeQueueTarget {
 }
 
 export type ParsedNodeQueueArgs =
-  | (NodeQueueTarget & { readonly command: readonly string[]; readonly steps?: undefined })
+  | (NodeQueueTarget & {
+      readonly command: readonly string[];
+      readonly steps?: undefined;
+    })
   | (NodeQueueTarget & {
       readonly steps: readonly NodeQueueStep[];
       readonly command?: undefined;
@@ -144,7 +147,8 @@ function queuePrefix(
 }
 
 function resolveTarget(target: NodeQueueTarget): string {
-  if (target.label.trim().length === 0) throw new Error('node-queue: label must be non-empty');
+  if (target.label.trim().length === 0)
+    throw new Error('node-queue: label must be non-empty');
   const project = (target.project ?? NODE_QUEUE_PROJECT).trim();
   if (project.length === 0) throw new Error('node-queue: project must be non-empty');
   return project;
@@ -153,9 +157,11 @@ function resolveTarget(target: NodeQueueTarget): string {
 /** Purely decides whether to run directly or delegate through `devkit run`. */
 export function planNodeQueueExecution(input: NodeQueuePlanInput): NodeQueuePlan {
   const project = resolveTarget(input);
-  if (input.command.length === 0) throw new Error('node-queue: command must not be empty');
+  if (input.command.length === 0)
+    throw new Error('node-queue: command must not be empty');
   const env = input.env ?? process.env;
-  const bypassed = env[NODE_QUEUE_ACTIVE_ENV] === '1' || env[NODE_QUEUE_DISABLE_ENV] === '0';
+  const bypassed =
+    env[NODE_QUEUE_ACTIVE_ENV] === '1' || env[NODE_QUEUE_DISABLE_ENV] === '0';
   if (bypassed) return { mode: 'direct' };
   const lookup =
     input.which ?? ((binary: string) => Bun.which(binary, { PATH: env.PATH ?? '' }));
@@ -182,7 +188,8 @@ export function planNodeQueueStepsExecution(
     steps: input.steps,
   });
   const env = input.env ?? process.env;
-  const bypassed = env[NODE_QUEUE_ACTIVE_ENV] === '1' || env[NODE_QUEUE_DISABLE_ENV] === '0';
+  const bypassed =
+    env[NODE_QUEUE_ACTIVE_ENV] === '1' || env[NODE_QUEUE_DISABLE_ENV] === '0';
   if (bypassed) return { mode: 'direct-steps', steps: plan.steps };
   const lookup =
     input.which ?? ((binary: string) => Bun.which(binary, { PATH: env.PATH ?? '' }));
@@ -259,7 +266,9 @@ export async function reexecInNodeQueueIfAvailable(
     command: options.argv ?? [process.execPath, ...process.argv.slice(1)],
     env: process.env,
   });
-  return plan.mode === 'queued' ? runWithForwardedSignals(plan.argv, plan.env) : undefined;
+  return plan.mode === 'queued'
+    ? runWithForwardedSignals(plan.argv, plan.env)
+    : undefined;
 }
 
 /**
@@ -380,7 +389,12 @@ export function parseNodeQueueArgs(argv: readonly string[]): ParsedNodeQueueArgs
     }
     const eq = token.indexOf('=');
     const flag = eq === -1 ? token : token.slice(0, eq);
-    if (flag !== '--label' && flag !== '--kind' && flag !== '--project' && flag !== '--step')
+    if (
+      flag !== '--label' &&
+      flag !== '--kind' &&
+      flag !== '--project' &&
+      flag !== '--step'
+    )
       throw new Error(`${USAGE} (unexpected argument: ${token})`);
     const value = eq === -1 ? argv[index + 1] : token.slice(eq + 1);
     if (value === undefined || (eq === -1 && value === '--'))

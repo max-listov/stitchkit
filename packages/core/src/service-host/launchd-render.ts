@@ -158,7 +158,8 @@ export const LaunchdPlistConfigSchema = z
 /** Input configuration accepted by {@link renderLaunchdPlist}. */
 export type LaunchdPlistConfig = z.input<typeof LaunchdPlistConfigSchema>;
 
-const configError = (message: string): Error => new LaunchdJobError('INVALID_CONFIG', message);
+const configError = (message: string): Error =>
+  new LaunchdJobError('INVALID_CONFIG', message);
 
 /**
  * `launchctl print` shows arguments and environment values unescaped, so a line
@@ -173,7 +174,11 @@ function assertSingleLine(field: string, value: string): void {
     );
 }
 
-function xmlString(field: string, value: string, allowWhitespaceControls = false): string {
+function xmlString(
+  field: string,
+  value: string,
+  allowWhitespaceControls = false,
+): string {
   return renderPlistStringElement(field, value, {
     allowWhitespaceControls,
     createError: configError,
@@ -195,7 +200,9 @@ function renderCalendarIntervalDict(
   const lines: string[] = [];
   for (const [key, value] of fields) {
     if (value !== undefined) {
-      lines.push(`${innerIndent}<key>${key}</key>\n${innerIndent}<integer>${value}</integer>`);
+      lines.push(
+        `${innerIndent}<key>${key}</key>\n${innerIndent}<integer>${value}</integer>`,
+      );
     }
   }
   if (lines.length === 0) return `${indent}<dict/>`;
@@ -217,7 +224,9 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
     );
   }
   const parsed = parsedResult.data;
-  const entries: string[] = [`    <key>Label</key>\n    ${xmlString('label', parsed.label)}`];
+  const entries: string[] = [
+    `    <key>Label</key>\n    ${xmlString('label', parsed.label)}`,
+  ];
 
   if (parsed.associatedBundleIdentifiers !== undefined) {
     if (typeof parsed.associatedBundleIdentifiers === 'string') {
@@ -273,7 +282,9 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
   }
 
   if (typeof parsed.keepAlive === 'boolean') {
-    entries.push(`    <key>KeepAlive</key>\n    <${parsed.keepAlive ? 'true' : 'false'}/>`);
+    entries.push(
+      `    <key>KeepAlive</key>\n    <${parsed.keepAlive ? 'true' : 'false'}/>`,
+    );
   } else {
     const keepLines: string[] = [];
     if (parsed.keepAlive.successfulExit !== undefined) {
@@ -291,7 +302,9 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
         `      <key>NetworkState</key>\n      <${parsed.keepAlive.networkState ? 'true' : 'false'}/>`,
       );
     }
-    entries.push(`    <key>KeepAlive</key>\n    <dict>\n${keepLines.join('\n')}\n    </dict>`);
+    entries.push(
+      `    <key>KeepAlive</key>\n    <dict>\n${keepLines.join('\n')}\n    </dict>`,
+    );
   }
 
   entries.push(`    <key>RunAtLoad</key>\n    <${parsed.runAtLoad ? 'true' : 'false'}/>`);

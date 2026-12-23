@@ -22,7 +22,8 @@ import {
 
 /** `raw` as `JSON.stringify` writes it, `''` for what it writes as nothing; never throws. */
 function jsonText(raw: unknown): string {
-  if (raw === undefined || typeof raw === 'function' || typeof raw === 'symbol') return '';
+  if (raw === undefined || typeof raw === 'function' || typeof raw === 'symbol')
+    return '';
   return JSON.stringify(toAgentJsonValue(raw));
 }
 
@@ -42,7 +43,10 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
     ...(topOpts && { providerOptions: topOpts }),
     ...(parsedCc.success && { cacheControl: parsedCc.data }),
   };
-  if ((raw.type === 'text' || raw.type === 'error-text') && typeof raw.value === 'string') {
+  if (
+    (raw.type === 'text' || raw.type === 'error-text') &&
+    typeof raw.value === 'string'
+  ) {
     return { type: raw.type, value: raw.value, ...topFields };
   }
   if ((raw.type === 'json' || raw.type === 'error-json') && 'value' in raw) {
@@ -124,7 +128,8 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
         parts.push({
           type: 'file',
           data: { type: 'reference', reference },
-          mediaType: entry.type === 'image-file-id' ? 'image/*' : 'application/octet-stream',
+          mediaType:
+            entry.type === 'image-file-id' ? 'image/*' : 'application/octet-stream',
           ...optField,
         });
       }
@@ -135,13 +140,19 @@ function normalizeExternalToolOutput(raw: unknown): AgentToolModelOutput {
           type: 'file',
           data: { type: 'reference', reference },
           mediaType:
-            entry.type === 'image-file-reference' ? 'image/*' : 'application/octet-stream',
+            entry.type === 'image-file-reference'
+              ? 'image/*'
+              : 'application/octet-stream',
           ...optField,
         });
       }
     }
   }
-  return AgentToolModelOutputSchema.parse({ type: 'content', value: parts, ...topFields });
+  return AgentToolModelOutputSchema.parse({
+    type: 'content',
+    value: parts,
+    ...topFields,
+  });
 }
 
 /**

@@ -145,7 +145,11 @@ test('a valid block reaches the server unchanged', async () => {
 });
 
 test('a refusal outside the union still stops the call locally, without union noise', async () => {
-  const { err, code } = await lessonsCli(['put_lesson', '--blocks', imageWithoutArtifact]);
+  const { err, code } = await lessonsCli([
+    'put_lesson',
+    '--blocks',
+    imageWithoutArtifact,
+  ]);
   expect(code).not.toBe(0);
   expect(err).toContain('lessonId');
   expect(err).not.toContain('No union branch matched');

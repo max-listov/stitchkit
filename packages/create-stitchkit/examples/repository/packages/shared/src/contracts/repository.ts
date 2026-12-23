@@ -3,7 +3,9 @@ import { RepositorySnapshotSchema } from '../schemas/repository';
 
 export type AppScope = 'public';
 
-const { defineContract } = createContractFactory<AppScope>();
+const { defineContract } = createContractFactory<AppScope>().configure({
+  toolExposure: { default: ['HTTP', 'MCP', 'AGENT', 'CLI'] },
+});
 
 export const repositoryContract = defineContract(
   { prefix: 'repository', scope: 'public' },
@@ -13,7 +15,6 @@ export const repositoryContract = defineContract(
       path: '/',
       desc: 'Read the server-cached repository snapshot',
       output: RepositorySnapshotSchema,
-      expose: ['HTTP', 'MCP', 'AGENT', 'CLI'],
       tool: { name: 'repository_read' },
     },
     refresh: {
@@ -22,7 +23,6 @@ export const repositoryContract = defineContract(
       desc: 'Refresh the repository snapshot from GitHub',
       effect: 'write',
       output: RepositorySnapshotSchema,
-      expose: ['HTTP', 'MCP', 'AGENT', 'CLI'],
       tool: { name: 'repository_refresh' },
     },
   },

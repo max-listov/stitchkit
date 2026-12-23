@@ -85,7 +85,8 @@ export function createStandaloneToolHooks(
         output,
         preliminary: false,
       }),
-    onError: (error) => sink.onToolError({ toolCallId, toolName, input: parsedInput, error }),
+    onError: (error) =>
+      sink.onToolError({ toolCallId, toolName, input: parsedInput, error }),
   };
 }
 
@@ -287,7 +288,8 @@ export async function recordInvalidToolCall(input: {
 }): Promise<void> {
   const { entry, callSlot, collector, sink } = input;
   const { raw, kind, toolName, parsedInput, error, providerOptions } = entry;
-  const wireInput = kind === 'invalid-input' ? {} : isRecord(parsedInput) ? parsedInput : {};
+  const wireInput =
+    kind === 'invalid-input' ? {} : isRecord(parsedInput) ? parsedInput : {};
   const callRecord: AgentStepToolCall = {
     type: 'tool-call',
     toolCallId: raw.toolCallId,

@@ -25,7 +25,7 @@ export interface ClientBoundaryScan {
   declaration: string;
 }
 
-export function sourceFiles(directory: string): string[] {
+function sourceFiles(directory: string): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(directory)) {
     const path = join(directory, entry);
@@ -74,7 +74,10 @@ function firstExistingFile(base: string): string | undefined {
   return undefined;
 }
 
-function resolveWorkspace(scan: ClientBoundaryScan, specifier: string): string | undefined {
+function resolveWorkspace(
+  scan: ClientBoundaryScan,
+  specifier: string,
+): string | undefined {
   const packagesRoot = join(scan.root, 'packages');
   if (!existsSync(packagesRoot)) return undefined;
   for (const entry of readdirSync(packagesRoot, { withFileTypes: true })) {
@@ -102,7 +105,7 @@ function resolveWorkspace(scan: ClientBoundaryScan, specifier: string): string |
   return undefined;
 }
 
-export function resolveSpecifier(
+function resolveSpecifier(
   scan: ClientBoundaryScan,
   from: string,
   specifier: string,
@@ -116,12 +119,14 @@ export function resolveSpecifier(
 }
 
 /** The import chain from a client entry to the declaration, if one exists. */
-export function pathToDeclaration(
+function pathToDeclaration(
   scan: ClientBoundaryScan,
   entry: string,
 ): string[] | undefined {
   const seen = new Set<string>();
-  const queue: Array<{ file: string; chain: string[] }> = [{ file: entry, chain: [entry] }];
+  const queue: Array<{ file: string; chain: string[] }> = [
+    { file: entry, chain: [entry] },
+  ];
   while (queue.length > 0) {
     const step = queue.shift();
     if (!step || seen.has(step.file)) continue;
@@ -130,7 +135,8 @@ export function pathToDeclaration(
     for (const specifier of specifiers(source)) {
       const next = resolveSpecifier(scan, step.file, specifier);
       if (next === scan.declaration) return [...step.chain, next];
-      if (next && !seen.has(next)) queue.push({ file: next, chain: [...step.chain, next] });
+      if (next && !seen.has(next))
+        queue.push({ file: next, chain: [...step.chain, next] });
     }
   }
   return undefined;

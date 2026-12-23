@@ -33,7 +33,11 @@ export async function runFakeClaudeEngine(input: {
           const next = await input.lines.next();
           if (next.done) input.exit(0);
           const record = ClaudeInputRecordSchema.parse(JSON.parse(next.value));
-          if (record.type === 'user' && record.uuid !== undefined && scenario.keepTranscript) {
+          if (
+            record.type === 'user' &&
+            record.uuid !== undefined &&
+            scenario.keepTranscript
+          ) {
             await input.onInput(record.uuid);
           }
           const subtype = record.request?.subtype ?? record.response?.subtype;

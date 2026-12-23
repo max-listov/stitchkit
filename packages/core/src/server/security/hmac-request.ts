@@ -166,7 +166,9 @@ function deriveHmacKeys(
         : undefined;
     if (prevId !== undefined) {
       if (seenKeyIds.has(prevId)) {
-        throw new Error(`[stitchkit] HmacRequestSignerConfig has duplicate keyId "${prevId}"`);
+        throw new Error(
+          `[stitchkit] HmacRequestSignerConfig has duplicate keyId "${prevId}"`,
+        );
       }
       seenKeyIds.add(prevId);
     }
@@ -298,7 +300,9 @@ function verifyAfterPrecheck(
  * HKDF key derivation (`<channel>/v1`), per-request 128-bit CSPRNG nonces,
  * key rotation, body-free header prechecking, and optional replay protection.
  */
-export function createHmacRequestSigner(config: HmacRequestSignerConfig): HmacRequestSigner {
+export function createHmacRequestSigner(
+  config: HmacRequestSignerConfig,
+): HmacRequestSigner {
   const channel = assertSafeLabel(config.channel, 'HmacRequestSignerConfig.channel');
   const maxSkewMs = config.maxSkewMs ?? DEFAULT_MAX_SKEW_MS;
   assertTimerMs('HmacRequestSignerConfig.maxSkewMs', maxSkewMs);
@@ -313,9 +317,13 @@ export function createHmacRequestSigner(config: HmacRequestSignerConfig): HmacRe
   const ctx: ResolvedHmacContext = {
     channel,
     maxSkewMs,
-    timestampHeader: (config.headers?.timestamp ?? DEFAULT_TIMESTAMP_HEADER).toLowerCase(),
+    timestampHeader: (
+      config.headers?.timestamp ?? DEFAULT_TIMESTAMP_HEADER
+    ).toLowerCase(),
     nonceHeader: (config.headers?.nonce ?? DEFAULT_NONCE_HEADER).toLowerCase(),
-    signatureHeader: (config.headers?.signature ?? DEFAULT_SIGNATURE_HEADER).toLowerCase(),
+    signatureHeader: (
+      config.headers?.signature ?? DEFAULT_SIGNATURE_HEADER
+    ).toLowerCase(),
     keyIdHeader: (config.headers?.keyId ?? DEFAULT_KEY_ID_HEADER).toLowerCase(),
     activeEntry,
     keys,
@@ -387,7 +395,10 @@ export function createHmacRequestSigner(config: HmacRequestSignerConfig): HmacRe
 
   async function verifyRequest(
     request: Request,
-    options?: { readonly maxBodyBytes?: number; readonly body?: string | Uint8Array | null },
+    options?: {
+      readonly maxBodyBytes?: number;
+      readonly body?: string | Uint8Array | null;
+    },
   ): Promise<HmacRequestVerifyResult> {
     if (options?.maxBodyBytes !== undefined) {
       assertPositiveSafeInteger(

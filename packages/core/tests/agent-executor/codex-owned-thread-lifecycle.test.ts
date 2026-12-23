@@ -15,7 +15,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 
 function startInput(id: string, text: string) {
   return { turnId: id, clientId: `c-${id}`, input: [{ type: 'text' as const, text }] };

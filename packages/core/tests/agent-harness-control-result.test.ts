@@ -22,7 +22,11 @@ function fixtureHarness() {
           contextWindow: 8_000,
           capabilities: [],
         },
-        driver: createScriptedModelDriver({ provider: 'fixture', modelId: 'm', steps: [] }),
+        driver: createScriptedModelDriver({
+          provider: 'fixture',
+          modelId: 'm',
+          steps: [],
+        }),
       }),
     },
     resources: { load: () => ({ resources: [], diagnostics: [] }) },
@@ -114,7 +118,10 @@ test('a rejected control request answers with a safe code and hands its cause to
     }
   };
   const response = await attach((error) => observed.push(error));
-  expect(response).toMatchObject({ outcome: 'error', error: { code: 'REQUEST_REJECTED' } });
+  expect(response).toMatchObject({
+    outcome: 'error',
+    error: { code: 'REQUEST_REJECTED' },
+  });
   expect(JSON.stringify(response)).not.toContain('unreachable');
   expect(observed).toEqual([cause]);
   // An observer that throws changes nothing the client sees.

@@ -44,7 +44,9 @@ export interface ApplicationSnapshotSinkConfig<
   onSinkError?(failure: ApplicationSnapshotSinkError<TSnapshot>): void | Promise<void>;
 }
 
-export interface ApplicationSnapshotSink<TSnapshot extends RevisionedApplicationSnapshot> {
+export interface ApplicationSnapshotSink<
+  TSnapshot extends RevisionedApplicationSnapshot,
+> {
   /** Admit a newer absolute snapshot. Returns false after close or for a stale revision. */
   publish(snapshot: TSnapshot): boolean;
   getStatus(): ApplicationSnapshotSinkStatus;
@@ -65,9 +67,9 @@ export interface ApplicationSnapshotSink<TSnapshot extends RevisionedApplication
  * Deliver absolute state without growing a queue: one write runs while one newer
  * revision may wait, and that pending value is replaced by every still-newer one.
  */
-export function createApplicationSnapshotSink<TSnapshot extends RevisionedApplicationSnapshot>(
-  config: ApplicationSnapshotSinkConfig<TSnapshot>,
-): ApplicationSnapshotSink<TSnapshot> {
+export function createApplicationSnapshotSink<
+  TSnapshot extends RevisionedApplicationSnapshot,
+>(config: ApplicationSnapshotSinkConfig<TSnapshot>): ApplicationSnapshotSink<TSnapshot> {
   let accepting = true;
   let received = 0;
   let accepted = 0;

@@ -54,7 +54,9 @@ export async function resolveToolCallInput(input: {
     rawArgs: string,
   ): Promise<ToolCallResolution> => {
     const tool =
-      activeSet.has(name) && Object.hasOwn(input.tools, name) ? input.tools[name] : undefined;
+      activeSet.has(name) && Object.hasOwn(input.tools, name)
+        ? input.tools[name]
+        : undefined;
     if (!tool) {
       return {
         ok: false,

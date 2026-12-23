@@ -22,7 +22,10 @@ export const ZOD = realpathSync(join(MODULES, 'zod'));
 export const TSC = join(realpathSync(join(MODULES, 'typescript')), 'bin/tsc');
 
 /** Write files under `root`, creating their directories. */
-export async function writeFiles(root: string, files: Record<string, string>): Promise<void> {
+export async function writeFiles(
+  root: string,
+  files: Record<string, string>,
+): Promise<void> {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), content);
@@ -33,7 +36,9 @@ export async function writeFiles(root: string, files: Record<string, string>): P
  * A client project. `imports` is how its modules name each other: without an extension, the way
  * bundler-resolved source does, or with `.ts`.
  */
-export async function createClientProject(imports: 'extensionless' | 'ts'): Promise<string> {
+export async function createClientProject(
+  imports: 'extensionless' | 'ts',
+): Promise<string> {
   const project = await mkdtemp(join(tmpdir(), 'sk-client-package-'));
   const ext = imports === 'ts' ? '.ts' : '';
   await writeFiles(project, {

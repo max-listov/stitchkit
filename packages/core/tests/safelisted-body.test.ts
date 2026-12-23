@@ -7,6 +7,7 @@
  * with the flag — every request whose `Origin` the server did not name.
  * → ADR 0165.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
@@ -16,6 +17,7 @@ import { isOriginAllowed } from '../src/server/middleware/cors';
 import { generateOpenApiDocument } from '../src/server/openapi';
 import type { HandlerConfig } from '../src/server/types';
 import { listToolNames } from '../src/tools/list-names';
+import { shaped } from './support/narrow';
 
 const Event = z.object({ type: z.string(), page: z.string() });
 
@@ -75,36 +77,37 @@ const beaconHeaders = (origin?: string): Record<string, string> => ({
 });
 
 describe('contract-time refusals', () => {
-  const refused: Array<{ name: string; def: Record<string, unknown>; message?: string }> = [
-    { name: 'GET', def: { method: 'GET', input: z.object({}) } },
-    { name: 'PUT', def: { method: 'PUT', input: z.object({}) } },
-    { name: 'PATCH', def: { method: 'PATCH', input: z.object({}) } },
-    { name: 'DELETE', def: { method: 'DELETE', input: z.object({}) } },
-    {
-      name: 'HEAD',
-      def: { method: 'HEAD', rawResponse: true, safelistedBody: true },
-      message: 'must use POST',
-    },
-    {
-      name: 'without input',
-      def: { method: 'POST' },
-      message: 'must declare an input schema',
-    },
-    {
-      name: 'multipart',
-      def: {
-        method: 'POST',
-        input: z.object({}),
-        multipart: { files: { file: { maxBytes: 10 } } },
+  const refused: Array<{ name: string; def: Record<string, unknown>; message?: string }> =
+    [
+      { name: 'GET', def: { method: 'GET', input: z.object({}) } },
+      { name: 'PUT', def: { method: 'PUT', input: z.object({}) } },
+      { name: 'PATCH', def: { method: 'PATCH', input: z.object({}) } },
+      { name: 'DELETE', def: { method: 'DELETE', input: z.object({}) } },
+      {
+        name: 'HEAD',
+        def: { method: 'HEAD', rawResponse: true, safelistedBody: true },
+        message: 'must use POST',
       },
-      message: 'cannot be multipart',
-    },
-    {
-      name: 'streaming',
-      def: { method: 'POST', input: z.object({}), stream: { item: z.object({}) } },
-      message: 'cannot be a streaming response',
-    },
-  ];
+      {
+        name: 'without input',
+        def: { method: 'POST' },
+        message: 'must declare an input schema',
+      },
+      {
+        name: 'multipart',
+        def: {
+          method: 'POST',
+          input: z.object({}),
+          multipart: { files: { file: { maxBytes: 10 } } },
+        },
+        message: 'cannot be multipart',
+      },
+      {
+        name: 'streaming',
+        def: { method: 'POST', input: z.object({}), stream: { item: z.object({}) } },
+        message: 'cannot be a streaming response',
+      },
+    ];
 
   test.each(refused)('$name is refused', ({ def, message = 'must use POST' }) => {
     expect(() =>
@@ -113,7 +116,8 @@ describe('contract-time refusals', () => {
         {
           // The shapes a type-level `never` cannot reach — `EndpointDefBase`
           // admits every method — are exactly what the runtime assertion is for.
-          bad: { path: '/', desc: 'bad', safelistedBody: true, ...def } as never,
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          bad: { path: '/', desc: 'bad', safelistedBody: true, ...def },
         },
       ),
     ).toThrow(message);
@@ -161,14 +165,19 @@ describe('with the flag', () => {
   test('application/json still works and is never subject to the origin check', async () => {
     const { handler } = handlerWith({ origin: ALLOWED });
     const response = await handler(
-      post('/events', { 'content-type': 'application/json', origin: 'https://evil.example' }),
+      post('/events', {
+        'content-type': 'application/json',
+        origin: 'https://evil.example',
+      }),
     );
     expect(response.status).toBe(200);
   });
 
   test('a text/plain body from a foreign origin is refused before parsing', async () => {
     const { handler, seen } = handlerWith({ origin: ALLOWED });
-    const response = await handler(post('/events', beaconHeaders('https://evil.example')));
+    const response = await handler(
+      post('/events', beaconHeaders('https://evil.example')),
+    );
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
       error: {
@@ -200,7 +209,8 @@ describe('with the flag', () => {
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
       error: {
-        message: 'A text/plain body requires an explicit cors.origin allow-list on the server',
+        message:
+          'A text/plain body requires an explicit cors.origin allow-list on the server',
       },
     });
   });
@@ -232,7 +242,9 @@ describe('with the flag', () => {
     // The origin check guards a body; an empty one is what an ordinary empty
     // POST already is, so it reaches validation and fails there like any other.
     const { handler } = handlerWith({ origin: ALLOWED });
-    const response = await handler(post('/events', beaconHeaders('https://evil.example'), ''));
+    const response = await handler(
+      post('/events', beaconHeaders('https://evil.example'), ''),
+    );
     expect(response.status).toBe(400);
     expect((await response.json()).error.code).toBe('VALIDATION_ERROR');
   });
@@ -290,20 +302,29 @@ describe('what the flag is visible through', () => {
       track: () => ({ accepted: 0 }),
       plain: () => ({ accepted: 0 }),
     });
-    const spec = generateOpenApiDocument({
-      info: { title: 'x', version: '1' },
-      services: [service],
-    }) as never as {
-      paths: Record<
-        string,
-        { post: { requestBody: { content: Record<string, { schema: unknown }> } } }
-      >;
-    };
+    const spec = shaped(
+      generateOpenApiDocument({
+        info: { title: 'x', version: '1' },
+        services: [service],
+      }),
+      z.looseObject({
+        paths: z.record(
+          z.string(),
+          z.looseObject({
+            post: z.looseObject({
+              requestBody: z.looseObject({
+                content: z.record(z.string(), z.looseObject({ schema: z.unknown() })),
+              }),
+            }),
+          }),
+        ),
+      }),
+    );
     const content = spec.paths['/tracking/events']?.post.requestBody.content ?? {};
     expect(Object.keys(content).sort()).toEqual(['application/json', 'text/plain']);
     expect(content['text/plain']?.schema).toEqual(content['application/json']?.schema);
-    expect(Object.keys(spec.paths['/tracking/plain']?.post.requestBody.content ?? {})).toEqual(
-      ['application/json'],
-    );
+    expect(
+      Object.keys(spec.paths['/tracking/plain']?.post.requestBody.content ?? {}),
+    ).toEqual(['application/json']);
   });
 });

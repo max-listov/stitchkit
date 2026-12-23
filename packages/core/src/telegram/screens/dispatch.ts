@@ -11,7 +11,12 @@
 import type { Context } from 'grammy';
 import type { MaybeInaccessibleMessage, Message } from 'grammy/types';
 import { classifyTelegramEditRefusal } from '../send-failure';
-import { type ActionValue, decodeInput, decodeParams, parseCallback } from './callback-codec';
+import {
+  type ActionValue,
+  decodeInput,
+  decodeParams,
+  parseCallback,
+} from './callback-codec';
 import {
   type DisplayBase,
   type ScreenOrigin,
@@ -116,7 +121,8 @@ function decodePress<C extends Context>(
   if (!values || values.length !== names.length) return 'invalid-params';
   const rest = parsed.segments.slice(names.length);
   const input = parsed.action === undefined ? undefined : decodeInput(rest);
-  if (parsed.action === undefined ? rest.length > 0 : input === null) return 'invalid-input';
+  if (parsed.action === undefined ? rest.length > 0 : input === null)
+    return 'invalid-input';
   const params: Record<string, ActionValue> = {};
   for (const [index, name] of names.entries()) params[name] = values[index] ?? null;
   return {
@@ -303,7 +309,8 @@ export async function dispatchPress<C extends Context>(
           }
           await answer(settled);
           const known =
-            state.view?.messages.some((shown) => shown.id === message.message_id) ?? false;
+            state.view?.messages.some((shown) => shown.id === message.message_id) ??
+            false;
           const pressed: ShownMessage = {
             key: `pressed-${message.message_id}`,
             id: message.message_id,
@@ -379,7 +386,8 @@ export async function dispatchInput<C extends Context>(
       if (!definition.keepsInput(kind)) {
         // Before any load or handler, whatever they do: input can be a secret.
         const kept = await deleteMessages(ctx.api, chatId, [message.message_id]);
-        if (kept.length > 0) runtime.emit({ type: 'message-kept', chat, messageIds: kept });
+        if (kept.length > 0)
+          runtime.emit({ type: 'message-kept', chat, messageIds: kept });
       }
       const resolved = await definition.resolve(ctx, origin.params);
       if (resolved === 'invalid-params') {

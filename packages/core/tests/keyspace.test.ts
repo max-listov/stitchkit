@@ -20,7 +20,7 @@ import {
   openKeyspace,
 } from '../src/application/keyspace';
 import { sqliteKeyspaceBackend } from '../src/application/keyspace-sqlite';
-import type { ManagedResource, ManagedResourceContext } from '../src/application/resource';
+import type { ManagedResource } from '../src/application/resource';
 
 const NoteSchema = z.object({ id: z.string(), body: z.string() });
 type Note = z.infer<typeof NoteSchema>;
@@ -32,10 +32,12 @@ const notes = defineKeyspace('notes', {
 
 /** Start a resource outside the kernel — the graph is not what is under test here. */
 async function open(resource: ManagedResource): Promise<OpenKeyspace<Note>> {
-  const started = await resource.start({} as ManagedResourceContext);
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const started = await resource.start({});
   const value = started && 'value' in started ? started.value : undefined;
   if (!value) throw new Error('the keyspace published no handle');
-  return value as OpenKeyspace<Note>;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  return value;
 }
 
 /** A backend whose writes settle when the test says so. */
@@ -105,7 +107,9 @@ describe('the change is announced after it is durable, never before', () => {
       }),
     );
 
-    await expect(keyspace.put({ id: 'a', body: 'first' })).rejects.toThrow('disk is full');
+    await expect(keyspace.put({ id: 'a', body: 'first' })).rejects.toThrow(
+      'disk is full',
+    );
     expect(keyspace.get('a')).toBeUndefined();
     expect(changes).toEqual([]);
   });
@@ -166,7 +170,9 @@ describe('writes are one chain', () => {
 
   test('the queue is bounded, and the refusal says so rather than growing', async () => {
     const { backend, gate } = heldBackend();
-    const keyspace = await open(keyspaceResource(notes, { backend, maxPendingWrites: 2 }));
+    const keyspace = await open(
+      keyspaceResource(notes, { backend, maxPendingWrites: 2 }),
+    );
     const first = keyspace.put({ id: 'a', body: '1' });
     const second = keyspace.put({ id: 'b', body: '2' });
     // Asserted against a deadline rather than with `.rejects`: without the
@@ -199,13 +205,15 @@ describe('shutdown says what it lost', () => {
     const keyspace = await open(resource);
 
     const accepted = keyspace.put({ id: 'a', body: 'one' });
-    await resource.stopAdmission?.({} as ManagedResourceContext);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await resource.stopAdmission?.({});
     await expect(keyspace.put({ id: 'b', body: 'two' })).rejects.toThrow(
       /not accepting writes/,
     );
 
     (await gate(0)).resolve();
-    await resource.drain?.({} as ManagedResourceContext);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await resource.drain?.({});
     await accepted;
     expect(keyspace.get('a')).toEqual({ id: 'a', body: 'one' });
   });
@@ -223,7 +231,8 @@ describe('shutdown says what it lost', () => {
     void keyspace.put({ id: 'a', body: 'one' });
     void keyspace.put({ id: 'b', body: 'two' });
     await Bun.sleep(5);
-    await resource.close?.({} as ManagedResourceContext);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await resource.close?.({});
     expect(unwritten).toEqual([2]);
   });
 
@@ -238,7 +247,8 @@ describe('shutdown says what it lost', () => {
       },
     });
     await open(resource);
-    await resource.close?.({} as ManagedResourceContext);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await resource.close?.({});
     expect(closed).toBe(1);
   });
 });
@@ -313,7 +323,10 @@ describe('opened directly, by an application that owns its lifecycle', () => {
       backend: sqliteKeyspaceBackend(notes, { database }),
     });
     // Loaded before it returned: the first read answers without awaiting.
-    expect(opened.keyspace.get('a')).toEqual({ id: 'a', body: 'written before the restart' });
+    expect(opened.keyspace.get('a')).toEqual({
+      id: 'a',
+      body: 'written before the restart',
+    });
 
     opened.stopAdmission();
     await expect(opened.keyspace.put({ id: 'b', body: 'after' })).rejects.toThrow(
@@ -390,7 +403,8 @@ describe('the sqlite backend', () => {
       backend: sqliteKeyspaceBackend(notes, { database }),
     });
     await open(resource);
-    await resource.close?.({} as ManagedResourceContext);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await resource.close?.({});
     expect(() => database.prepare('SELECT 1').get()).not.toThrow();
   });
 });

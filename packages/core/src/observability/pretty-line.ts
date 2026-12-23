@@ -36,7 +36,11 @@ function key(name: string): string {
   return `${ANSI.cyan}${text(name)}${ANSI.reset}`;
 }
 
-function errorLines(name: string, error: Record<string, unknown>, indent: string): string[] {
+function errorLines(
+  name: string,
+  error: Record<string, unknown>,
+  indent: string,
+): string[] {
   const title = text(`${String(error.name)}: ${String(error.message)}`);
   const lines = [`${indent}${key(name)}: ${ANSI.red}${title}${ANSI.reset}`];
   if (typeof error.stack === 'string') {
@@ -66,7 +70,10 @@ function fieldLines(name: string, value: unknown, indent: string): string[] {
   if (isRecord(value) && value._type === 'error') return errorLines(name, value, indent);
   if (typeof value === 'string') {
     const [first, ...rest] = text(value).split('\n');
-    return [`${indent}${key(name)}: ${first}`, ...rest.map((line) => `${indent}  ${line}`)];
+    return [
+      `${indent}${key(name)}: ${first}`,
+      ...rest.map((line) => `${indent}  ${line}`),
+    ];
   }
   const compact = JSON.stringify(value) ?? String(value);
   if (compact.length <= INLINE_WIDTH || !isRecord(value)) {

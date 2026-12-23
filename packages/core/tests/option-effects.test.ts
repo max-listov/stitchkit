@@ -227,6 +227,8 @@ const COVERED: Record<string, string> = {
   InstallMacosAppOptions: 'entrypoints/service-host/macos.ts',
   VerifyPeerAppOptions: 'entrypoints/service-host/macos.ts',
   MacosServiceOptions: 'entrypoints/service-host/macos.ts',
+  NotarizeMacosAppOptions: 'entrypoints/service-host/macos.ts',
+  LoopbackConnection: 'entrypoints/server.ts',
   VerifyArtifactOptions: 'entrypoints/service-host.ts',
   SignManifestOptions: 'entrypoints/service-host.ts',
   VerifyManifestSignatureOptions: 'entrypoints/service-host.ts',
@@ -481,7 +483,11 @@ describe('a declared option is load-bearing', () => {
     ).toBe(true);
     // Negative control 1: mentioning the option name only in the test title fails.
     expect(
-      checkOptionReferencesInSource(synthetic, 'mentions ghostOpt only in title', 'ghostOpt'),
+      checkOptionReferencesInSource(
+        synthetic,
+        'mentions ghostOpt only in title',
+        'ghostOpt',
+      ),
     ).toBe(false);
     // Negative control 2: option referenced only in a sibling test in the same file fails.
     expect(

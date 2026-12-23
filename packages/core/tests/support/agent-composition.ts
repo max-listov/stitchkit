@@ -36,7 +36,11 @@ export function compositionHarness(
               parts: {
                 async *[Symbol.asyncIterator]() {
                   yield { type: 'text-start', id: 'answer' };
-                  yield { type: 'text-delta', id: 'answer', delta: `Hello ${context.owner}` };
+                  yield {
+                    type: 'text-delta',
+                    id: 'answer',
+                    delta: `Hello ${context.owner}`,
+                  };
                   yield { type: 'text-end', id: 'answer' };
                   yield {
                     type: 'finish',

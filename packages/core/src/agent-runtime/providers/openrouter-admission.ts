@@ -72,10 +72,12 @@ export type OpenRouterModelAdmission = z.infer<typeof OpenRouterModelAdmissionSc
 
 /** Ids whose meaning moves: `~author/…` routers, `-latest`, `:batch`, `stealth/…`. */
 function floatingAlias(modelId: string): string | undefined {
-  if (modelId.startsWith('~')) return 'a `~` router id follows whatever its author routes to';
+  if (modelId.startsWith('~'))
+    return 'a `~` router id follows whatever its author routes to';
   if (modelId === 'openrouter/auto')
     return '`openrouter/auto` picks a different model per request';
-  if (/-latest(?:$|:)/.test(modelId)) return 'a `-latest` id changes model without notice';
+  if (/-latest(?:$|:)/.test(modelId))
+    return 'a `-latest` id changes model without notice';
   if (modelId.endsWith(':batch')) return 'a `:batch` variant is not an interactive model';
   if (modelId.startsWith('stealth/')) return 'a `stealth/` model has no stated identity';
   return undefined;
@@ -180,7 +182,11 @@ export function evaluateOpenRouterModelAdmission(input: {
         (endpoint) => endpoint.status === undefined || endpoint.status === 0,
       )
     )
-      return { state: 'rejected', reason: 'no-live-endpoint', detail: 'no upstream is up' };
+      return {
+        state: 'rejected',
+        reason: 'no-live-endpoint',
+        detail: 'no upstream is up',
+      };
   }
   return { state: 'admitted' };
 }

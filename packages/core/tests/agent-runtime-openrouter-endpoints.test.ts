@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { AgentProviderError, classifyProviderFailure } from '../src/entrypoints/agent-runtime';
+import {
+  AgentProviderError,
+  classifyProviderFailure,
+} from '../src/entrypoints/agent-runtime';
 import {
   createOpenRouterCatalogCache,
   createOpenRouterSpendReconciler,
@@ -25,6 +28,7 @@ import {
   openRouterSystemOne,
 } from '../src/entrypoints/agent-runtime/openrouter';
 import { createSpendGateway, runWithSpendAttribution } from '../src/entrypoints/spend';
+import { instanceOf, shaped } from './support/narrow';
 import { memorySpendLedger } from './support/spend-ledger';
 
 function readBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
@@ -47,7 +51,8 @@ describe('OPENROUTER_API_BASE_URL and OpenRouterFetch', () => {
 
 describe('openRouterRequestJson', () => {
   test('resolves path, query, headers, schema, generationId, requestId and BYOK/zero costUsd', async () => {
-    const seen: { url: string; method: string; headers: Headers; body: string | null }[] = [];
+    const seen: { url: string; method: string; headers: Headers; body: string | null }[] =
+      [];
     const customFetch: OpenRouterFetch = async (input, init) => {
       const url = input.toString();
       seen.push({
@@ -97,7 +102,9 @@ describe('openRouterRequestJson', () => {
     });
 
     // Proves proxy prefix ending in `/key` + path `/key` is NOT collapsed.
-    expect(seen[0]?.url).toBe('https://proxy.example/key/key?include_disabled=true&limit=5');
+    expect(seen[0]?.url).toBe(
+      'https://proxy.example/key/key?include_disabled=true&limit=5',
+    );
     expect(seen[0]?.method).toBe('GET');
     expect(seen[0]?.headers.get('authorization')).toBe('Bearer sk-or-dynamic');
     expect(seen[0]?.headers.get('http-referer')).toBe('https://demo.example');
@@ -277,7 +284,10 @@ describe('openRouterRequestJson', () => {
       path: '/credits',
       apiKey: 'sk-or-1',
       fetch: async () =>
-        new Response(null, { status: 302, headers: { location: 'https://evil.example' } }),
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://evil.example' },
+        }),
     }).catch((error: unknown) => error);
     expect(err302).toBeInstanceOf(AgentProviderError);
     if (err302 instanceof AgentProviderError) {
@@ -313,7 +323,10 @@ describe('openRouterRequestJson', () => {
       openRouterRequestJson({
         path: '/credits',
         fetch: async () =>
-          new Response('', { status: 200, headers: { 'content-type': 'application/json' } }),
+          new Response('', {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
       }),
     ).rejects.toThrow(/empty JSON response body/i);
 
@@ -378,7 +391,7 @@ describe('openRouterRequestJson', () => {
         }),
     }).catch((error: unknown) => error);
     expect(timedOut).toBeInstanceOf(Error);
-    expect((timedOut as Error).name).toBe('TimeoutError');
+    expect(instanceOf(timedOut, Error).name).toBe('TimeoutError');
   });
 });
 
@@ -396,7 +409,7 @@ describe('openRouterRequestStream', () => {
         }),
     }).catch((error: unknown) => error);
     expect(openTimeout).toBeInstanceOf(Error);
-    expect((openTimeout as Error).name).toBe('TimeoutError');
+    expect(instanceOf(openTimeout, Error).name).toBe('TimeoutError');
 
     // 2) After headers arrive, reading past timeoutMs succeeds
     const slowStream = new ReadableStream<Uint8Array>({
@@ -486,7 +499,10 @@ describe('openRouterSystemOne', () => {
       extraBody: { trace_tag: 'wake-check' },
       fetch: async (input, init) => {
         sentUrl = String(input);
-        sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sentBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             model: 'typesafe/jev-1.13',
@@ -551,7 +567,9 @@ describe('openRouterSystemOne', () => {
         apiKey: 'sk-or-1',
         model: 'typesafe/jev-1.13',
         state: 'hello',
-        questions: { q: { type: 'choice', instructions: 'pick', criteria: { only: 'one' } } },
+        questions: {
+          q: { type: 'choice', instructions: 'pick', criteria: { only: 'one' } },
+        },
         fetch: async () => Response.json({}),
       }),
     ).rejects.toThrow();
@@ -586,7 +604,10 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
       provider: { sort: 'latency' },
       extraBody: { custom_hint: 'abc' },
       fetch: async (_input, init) => {
-        base64Body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        base64Body = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             text: '',
@@ -595,7 +616,9 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
             // Diarized words carry an integer `speaker` and an optional `speaker_label`
             // (OpenRouter STT API reference, `STTWord`).
             segments: [{ id: 0, start: 0, end: 0, text: '', speaker: 0 }],
-            words: [{ word: '', start: 0, end: 0, speaker: 0, speaker_label: 'speaker_0' }],
+            words: [
+              { word: '', start: 0, end: 0, speaker: 0, speaker_label: 'speaker_0' },
+            ],
             usage: { seconds: 0, total_tokens: 10, cost: 0.0001 },
           },
           { headers: { 'x-generation-id': 'gen-stt-1' } },
@@ -622,7 +645,10 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
       model: 'openai/whisper-large-v3',
       audio: { kind: 'url', url: 'https://cdn.example/clip.mp3' },
       fetch: async (_input, init) => {
-        urlBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        urlBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json({ text: 'hello' });
       },
     });
@@ -657,7 +683,10 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
     expect(receivedContentType).toBeNull();
     expect(receivedForm).toBeInstanceOf(FormData);
     expect(receivedForm?.get('model')).toBe('openai/whisper-large-v3');
-    expect(receivedForm?.getAll('timestamp_granularities[]')).toEqual(['segment', 'word']);
+    expect(receivedForm?.getAll('timestamp_granularities[]')).toEqual([
+      'segment',
+      'word',
+    ]);
     expect(receivedForm?.get('diarize')).toBe('true');
     expect(receivedForm?.get('temperature')).toBe('0.2');
     expect(receivedForm?.get('provider')).toBe('{"only":["groq"]}');
@@ -712,7 +741,10 @@ describe('openRouterAudioTranscription and openRouterAudioSpeech', () => {
       provider: { dataCollection: 'deny' },
       extraBody: { sample_rate: 24000 },
       fetch: async (_input, init) => {
-        speechBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        speechBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return new Response(new Uint8Array([10, 20, 30]), {
           status: 200,
           headers: { 'content-type': 'audio/pcm', 'x-generation-id': 'gen-speech-7' },
@@ -746,7 +778,10 @@ describe('openRouterGenerateImages, videos, embeddings, and rerank', () => {
       extraBody: { seed: 42 },
       fetch: async (input, init) => {
         expect(String(input)).toBe(`${OPENROUTER_API_BASE_URL}/images`);
-        sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sentBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             created: 1748372400,
@@ -791,7 +826,10 @@ describe('openRouterGenerateImages, videos, embeddings, and rerank', () => {
       extraBody: { seed: 7 },
       fetch: async (input, init) => {
         expect(String(input)).toBe(`${OPENROUTER_API_BASE_URL}/videos`);
-        submitBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        submitBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             id: 'gen-vid-123',
@@ -833,7 +871,9 @@ describe('openRouterGenerateImages, videos, embeddings, and rerank', () => {
       apiKey: 'sk-or-1',
       jobId: 'gen-vid-123',
       fetch: async (input) => {
-        expect(String(input)).toBe(`${OPENROUTER_API_BASE_URL}/videos/gen-vid-123/content`);
+        expect(String(input)).toBe(
+          `${OPENROUTER_API_BASE_URL}/videos/gen-vid-123/content`,
+        );
         return new Response(new Uint8Array([0x00, 0x00, 0x00, 0x18]), {
           status: 200,
           headers: { 'content-type': 'video/mp4', 'x-generation-id': 'gen-video-final' },
@@ -872,7 +912,10 @@ describe('openRouterGenerateImages, videos, embeddings, and rerank', () => {
       extraBody: { input_type: 'document' },
       fetch: async (input, init) => {
         expect(String(input)).toBe(`${OPENROUTER_API_BASE_URL}/embeddings`);
-        embBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        embBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             model: 'openai/text-embedding-3-small',
@@ -901,7 +944,10 @@ describe('openRouterGenerateImages, videos, embeddings, and rerank', () => {
       extraBody: { max_tokens_per_doc: 512 },
       fetch: async (input, init) => {
         expect(String(input)).toBe(`${OPENROUTER_API_BASE_URL}/rerank`);
-        rerankBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        rerankBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return Response.json(
           {
             results: [{ index: 1, relevance_score: 0.999, document: { text: 'Paris' } }],
@@ -1071,7 +1117,10 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
       });
     };
 
-    const catalog = await openRouterModelCatalog({ baseUrl: fakeBase, fetch: fetcher }).load();
+    const catalog = await openRouterModelCatalog({
+      baseUrl: fakeBase,
+      fetch: fetcher,
+    }).load();
     expect(catalog.models).toHaveLength(1);
 
     const endpoints = await fetchOpenRouterModelEndpoints('author/demo', {
@@ -1093,10 +1142,12 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
 
     expect(seenUrls.every((u) => u.startsWith(`${fakeBase}/`))).toBe(true);
     expect(() => openRouterModelCatalog({ baseUrl: 'ftp://bad' })).toThrow(TypeError);
-    expect(() => createOpenRouterCatalogCache({ baseUrl: 'ftp://bad' })).toThrow(TypeError);
-    expect(() => openRouterSpendProvider({ apiKey: () => 'k', baseUrl: 'ftp://bad' })).toThrow(
+    expect(() => createOpenRouterCatalogCache({ baseUrl: 'ftp://bad' })).toThrow(
       TypeError,
     );
+    expect(() =>
+      openRouterSpendProvider({ apiKey: () => 'k', baseUrl: 'ftp://bad' }),
+    ).toThrow(TypeError);
     expect(() =>
       createOpenRouterSpendReconciler({ apiKey: 'k', baseUrl: 'ftp://bad' }),
     ).toThrow(TypeError);
@@ -1200,7 +1251,7 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
         }),
     }).catch((e: unknown) => e);
     const lateErr = await latePromise;
-    expect((lateErr as Error).name).toBe('TimeoutError');
+    expect(instanceOf(lateErr, Error).name).toBe('TimeoutError');
     resolveLate?.(
       new Response(
         new ReadableStream<Uint8Array>({
@@ -1258,7 +1309,11 @@ describe('SpendGateway, reconciler, usage normalization, and catalog baseUrl ove
       openRouterAudioTranscription({
         apiKey: 'sk-or-1',
         model: 'openai/whisper-large-v3',
-        audio: { kind: 'file', data: new Uint8Array([1]).buffer, filename: 'clip\u0000.wav' },
+        audio: {
+          kind: 'file',
+          data: new Uint8Array([1]).buffer,
+          filename: 'clip\u0000.wav',
+        },
         fetch: async () => Response.json({ text: '' }),
       }),
     ).rejects.toThrow(TypeError);

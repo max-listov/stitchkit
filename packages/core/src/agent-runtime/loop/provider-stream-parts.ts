@@ -1,6 +1,9 @@
 import { recordedJson } from '../../internal/json-stringify';
 import type { AgentModelStreamPart } from '../providers/models-driver';
-import type { AgentStepToolCall, AgentStepToolResult } from '../providers/models-driver-step';
+import type {
+  AgentStepToolCall,
+  AgentStepToolResult,
+} from '../providers/models-driver-step';
 import { envelopeToProviderOptions } from '../providers/provider-media';
 import { agentToolErrorDetail } from '../schemas-json-projection';
 import {
@@ -33,7 +36,9 @@ async function handleProviderToolResult(
   part: Extract<AgentModelStreamPart, { type: 'tool-result' }>,
   emit: (event: AgentLoopEvent) => Promise<void>,
 ): Promise<void> {
-  const matchingCall = result.rawToolCalls.find((call) => call.toolCallId === part.toolCallId);
+  const matchingCall = result.rawToolCalls.find(
+    (call) => call.toolCallId === part.toolCallId,
+  );
   const matchingInput = matchingCall ? parseProviderToolInput(matchingCall.input) : {};
   const providerOptions = envelopeToProviderOptions(part.provider);
   if (part.isError === true) {
@@ -179,7 +184,8 @@ async function handleTextOrReasoningPart(
     }
     acc.textById.delete(part.id);
   } else {
-    const existing = acc.reasoningById.get(part.id) ?? acc.closedReasoningById.get(part.id);
+    const existing =
+      acc.reasoningById.get(part.id) ?? acc.closedReasoningById.get(part.id);
     if (existing) {
       const merged = mergeEnvelope(existing.provider, part.provider);
       if (merged !== undefined) existing.provider = merged;
@@ -354,7 +360,11 @@ export async function handleStreamPart(
         input: matchingCall ? parseProviderToolInput(matchingCall.input) : {},
         providerExecuted: true,
       };
-      await emit({ type: 'tool-approval-request', approvalId: part.approvalId, toolCall });
+      await emit({
+        type: 'tool-approval-request',
+        approvalId: part.approvalId,
+        toolCall,
+      });
       result.segments.push({
         kind: 'provider-part',
         assistantPart: {
@@ -409,7 +419,8 @@ export async function handleStreamPart(
     case 'finish':
       result.finishPart = part;
       if (part.response?.id !== undefined) result.responseId = part.response.id;
-      if (part.response?.modelId !== undefined) result.responseModelId = part.response.modelId;
+      if (part.response?.modelId !== undefined)
+        result.responseModelId = part.response.modelId;
       if (part.response?.timestamp !== undefined) {
         result.responseTimestamp = part.response.timestamp;
       }

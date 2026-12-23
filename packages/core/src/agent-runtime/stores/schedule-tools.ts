@@ -84,7 +84,10 @@ export interface AgentScheduleToolsConfig {
    * active schedules per conversation, the shortest repeat — bound what the
    * model may ask for: the tools add none of their own.
    */
-  service: Pick<AgentScheduleService, 'scheduleInput' | 'cancelSchedule' | 'listSchedules'>;
+  service: Pick<
+    AgentScheduleService,
+    'scheduleInput' | 'cancelSchedule' | 'listSchedules'
+  >;
   /** The run context `tools()` received: every tool acts for its conversation and no other. */
   run: AgentRuntimeRunContext<unknown>;
 }

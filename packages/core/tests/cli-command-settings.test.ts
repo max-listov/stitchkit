@@ -171,12 +171,12 @@ describe('CLI commandSettings validation and legacy key refusal', () => {
         'commandSettings',
       );
 
-      expect(() => buildCliSurface(legacyConfig, undefined, {}, new Map(), new Set())).toThrow(
-        TypeError,
-      );
-      expect(() => buildCliSurface(legacyConfig, undefined, {}, new Map(), new Set())).toThrow(
-        'commandSettings',
-      );
+      expect(() =>
+        buildCliSurface(legacyConfig, undefined, {}, new Map(), new Set()),
+      ).toThrow(TypeError);
+      expect(() =>
+        buildCliSurface(legacyConfig, undefined, {}, new Map(), new Set()),
+      ).toThrow('commandSettings');
     }
 
     // Even an explicit `undefined` value on a removed top-level key is refused loudly.

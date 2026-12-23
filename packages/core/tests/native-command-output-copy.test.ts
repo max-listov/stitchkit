@@ -37,7 +37,10 @@ function createStructuralChild() {
   const stderr = createStructuralOutput();
   let exitCode: number | null = null;
   let signalCode: string | null = null;
-  function on(event: 'error', listener: (error: Error) => void): NativeCommandLaunchedProcess;
+  function on(
+    event: 'error',
+    listener: (error: Error) => void,
+  ): NativeCommandLaunchedProcess;
   function on(
     event: 'exit' | 'close',
     listener: (code: number | null, signal: string | null) => void,
@@ -126,7 +129,8 @@ test('createOutputDrain copies each pooled Buffer chunk before reuse or in-fligh
 
 test('structural launch outputStream isolates reused pooled Buffers and enforces truncation without capture', async () => {
   const fake = createStructuralChild();
-  const received: { channel: 'stdout' | 'stderr'; bytes: Uint8Array; text: string }[] = [];
+  const received: { channel: 'stdout' | 'stderr'; bytes: Uint8Array; text: string }[] =
+    [];
 
   const owner = startNativeCommand(
     {

@@ -159,7 +159,8 @@ function admittedTypes(
     types = intersect(types, new Set(node.type.filter((t) => typeof t === 'string')));
   }
   if ('const' in node) types = intersect(types, new Set([typeOfValue(node.const)]));
-  if (Array.isArray(node.enum)) types = intersect(types, new Set(node.enum.map(typeOfValue)));
+  if (Array.isArray(node.enum))
+    types = intersect(types, new Set(node.enum.map(typeOfValue)));
   for (const key of ['anyOf', 'oneOf']) {
     const branches = node[key];
     if (!Array.isArray(branches)) continue;

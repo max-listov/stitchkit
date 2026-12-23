@@ -31,8 +31,8 @@ async function catalogRange(): Promise<string> {
   const manifest: unknown = JSON.parse(
     await readFile(join(root, 'packages/create-stitchkit/template/package.json'), 'utf8'),
   );
-  return z.object({ catalog: z.object({ stitchkit: z.string() }) }).parse(manifest).catalog
-    .stitchkit;
+  return z.object({ catalog: z.object({ stitchkit: z.string() }) }).parse(manifest)
+    .catalog.stitchkit;
 }
 
 async function run(command: string[], cwd: string): Promise<void> {
@@ -49,17 +49,21 @@ try {
     if (needs && Bun.semver.order(range.replace(/^[^\d]*/, ''), needs) < 0) {
       const why = `${template} needs StitchKit ${needs}, and the starter catalog names ${range}`;
       // Between trains this is the ordinary order: the framework first, the starter after it.
-      if (releases.some(({ target }) => target === 'create-stitchkit')) throw new Error(why);
-      console.log(`[generated-templates-lane] ${why}: not checked until the catalog moves`);
+      if (releases.some(({ target }) => target === 'create-stitchkit'))
+        throw new Error(why);
+      console.log(
+        `[generated-templates-lane] ${why}: not checked until the catalog moves`,
+      );
       continue;
     }
     const destination = join(parent, `generated-${template}`);
     const started = performance.now();
     await run(['bun', cli, destination, '--template', template], parent);
     await run(['bun', 'run', 'check'], destination);
+    await run(['bun', 'run', 'lint'], destination);
     await run(['bun', 'test'], destination);
     console.log(
-      `[generated-templates-lane] ${template}: generated, installed, checked, tested in ${Math.round(performance.now() - started)} ms`,
+      `[generated-templates-lane] ${template}: generated, installed, checked, linted, tested in ${Math.round(performance.now() - started)} ms`,
     );
   }
 } finally {

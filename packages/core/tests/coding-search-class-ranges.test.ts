@@ -96,9 +96,10 @@ function generated(): string[] {
   ];
   const result: string[] = [];
   while (result.length < 300) {
-    const body = Array.from({ length: 1 + random(6) }, () => items[random(items.length)]).join(
-      '',
-    );
+    const body = Array.from(
+      { length: 1 + random(6) },
+      () => items[random(items.length)],
+    ).join('');
     const source = `[${random(4) === 0 ? '^' : ''}${body}]`;
     try {
       new RegExp(source);
@@ -134,7 +135,13 @@ test('class ranges equal native membership over every unit, or defer to the engi
   );
   // Escapes inside classes are expanded, not handed back to the engine wholesale.
   expect(exact.length).toBeGreaterThan(320);
-  for (const source of ['[\\u4e00-\\u9fff]', '[\\d\\s]', '[\\0123]', '[\\c1]', '[\\s-a-z]'])
+  for (const source of [
+    '[\\u4e00-\\u9fff]',
+    '[\\d\\s]',
+    '[\\0123]',
+    '[\\c1]',
+    '[\\s-a-z]',
+  ])
     expect(agreesWithEngine(source, 0xffff)).toBe(true);
 });
 

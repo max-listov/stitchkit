@@ -1,4 +1,7 @@
-import { type ExclusiveLockOptions, writeFileAtomic } from 'neutral-library-fixture/files';
+import {
+  type ExclusiveLockOptions,
+  writeFileAtomic,
+} from 'neutral-library-fixture/files';
 import { canonicalJson } from 'neutral-library-fixture/primitives';
 import {
   observeProcessInstance,

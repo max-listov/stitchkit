@@ -6,7 +6,13 @@
  * in `FAKE_ENGINE_SCENARIO` once a turn starts.
  */
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -123,7 +129,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
         !sharedResolved.has(String(message.id))
       ) {
         sharedResolved.add(String(message.id));
-        broadcast({ method: 'serverRequest/resolved', params: { requestId: message.id } });
+        broadcast({
+          method: 'serverRequest/resolved',
+          params: { requestId: message.id },
+        });
       }
       seen('response');
       return;
@@ -142,7 +151,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
       );
     switch (message.method) {
       case 'initialize': {
-        appendFileSync(join(home, 'initialize.jsonl'), `${JSON.stringify(message.params)}\n`);
+        appendFileSync(
+          join(home, 'initialize.jsonl'),
+          `${JSON.stringify(message.params)}\n`,
+        );
         if (process.env.FAKE_CODEX_INITIALIZE_REPLY !== undefined) {
           reply(JSON.parse(process.env.FAKE_CODEX_INITIALIZE_REPLY));
         } else if (process.env.FAKE_CODEX_USER_AGENT === '__OMIT__') {
@@ -160,7 +172,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
           join(home, 'thread-start.jsonl'),
           `${JSON.stringify(message.params)}\n`,
         );
-        reply({ thread: { id: 'fake-thread', ...extraThreadFields }, ...extraThreadContext });
+        reply({
+          thread: { id: 'fake-thread', ...extraThreadFields },
+          ...extraThreadContext,
+        });
         break;
       case 'thread/resume':
         appendFileSync(
@@ -173,7 +188,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
         });
         break;
       case 'thread/fork':
-        appendFileSync(join(home, 'thread-fork.jsonl'), `${JSON.stringify(message.params)}\n`);
+        appendFileSync(
+          join(home, 'thread-fork.jsonl'),
+          `${JSON.stringify(message.params)}\n`,
+        );
         reply({
           thread: { id: 'forked-thread', ...extraThreadFields },
           ...extraThreadContext,
@@ -188,7 +206,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
         break;
       case 'turn/start':
         buffered.length = 0;
-        appendFileSync(join(home, 'turn-start.jsonl'), `${JSON.stringify(message.params)}\n`);
+        appendFileSync(
+          join(home, 'turn-start.jsonl'),
+          `${JSON.stringify(message.params)}\n`,
+        );
         appendFileSync(ledger, `${message.params.clientUserMessageId}\n`);
         reply({
           turn: {
@@ -200,7 +221,10 @@ function createSessionHandler(writeLine: (line: string) => void) {
         void play();
         break;
       case 'turn/steer':
-        appendFileSync(join(home, 'turn-steer.jsonl'), `${JSON.stringify(message.params)}\n`);
+        appendFileSync(
+          join(home, 'turn-steer.jsonl'),
+          `${JSON.stringify(message.params)}\n`,
+        );
         reply({ turnId: message.params?.expectedTurnId ?? 'fake-turn' });
         break;
       case 'turn/interrupt':

@@ -182,7 +182,10 @@ async function viewedTool(args: Record<string, unknown>) {
 
 describe('a tool view is the declared divergence, not a parity gap', () => {
   test('the answer differs only by the declaration', async () => {
-    expect(await viewedHttp({})).toEqual({ status: 200, json: { id: 'r1', secret: 's' } });
+    expect(await viewedHttp({})).toEqual({
+      status: 200,
+      json: { id: 'r1', secret: 's' },
+    });
     expect(await viewedTool({})).toEqual({ ok: true, data: { id: 'r1' } });
     // With the detail loaded the full answer carries the secret, and the view
     // still does not: the slice, not the default, is what removes it.

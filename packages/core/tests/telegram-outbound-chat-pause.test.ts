@@ -4,14 +4,17 @@
  * that chat, several at once hold the token, and a call may refuse to queue
  * past a stated wait. The loopback case sends through grammY and a real socket.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { Api } from 'grammy';
+import { z } from 'zod';
 import {
   classifyTelegramSendFailure,
   telegramOutboundBudget,
 } from '../src/entrypoints/telegram';
 import { telegramBudgetTransformer } from '../src/entrypoints/telegram/grammy';
 import { createManualClock } from '../src/entrypoints/testing';
+import { shaped } from './support/narrow';
 import { manualBudget, refusal } from './support/telegram-budget-clock';
 
 const limited = (seconds: number) =>
@@ -96,7 +99,10 @@ describe('Telegram outbound budget, chat scope', () => {
 
   test("refusals spread wider than the window stay each chat's own", async () => {
     const clock = createManualClock();
-    const { budget } = manualBudget(clock, { tokenPauseChats: 2, tokenPauseWindowMs: 1_000 });
+    const { budget } = manualBudget(clock, {
+      tokenPauseChats: 2,
+      tokenPauseWindowMs: 1_000,
+    });
     await budget
       .run('sendMessage', { chat_id: 1 }, undefined, refuse(1))
       .catch(() => undefined);
@@ -115,7 +121,9 @@ describe('Telegram outbound budget, chat scope', () => {
   test('a 429 with no chat in the payload still pauses the token', async () => {
     const clock = createManualClock();
     const { budget } = manualBudget(clock);
-    await budget.run('answerWebAppQuery', {}, undefined, refuse(2)).catch(() => undefined);
+    await budget
+      .run('answerWebAppQuery', {}, undefined, refuse(2))
+      .catch(() => undefined);
     expect(budget.stats().pausedForMs).toBe(2_000);
   });
 
@@ -180,7 +188,9 @@ describe('Telegram outbound budget, chat scope', () => {
     );
     await clock.advance(2_000);
     expect(called).toBe(1);
-    await expect(budget.acquire(1, undefined, { maxWaitMs: 0 })).rejects.toThrow(RangeError);
+    await expect(budget.acquire(1, undefined, { maxWaitMs: 0 })).rejects.toThrow(
+      RangeError,
+    );
     for (const bad of [0, 1.5, 2_147_483_648]) {
       await expect(budget.acquire(1, undefined, { maxWaitMs: bad })).rejects.toThrow(
         `maxWaitMs must be an integer from 1 to 2147483647 milliseconds, received ${bad}`,
@@ -262,7 +272,7 @@ describe('a group on its limit over a real socket', () => {
     port: 0,
     hostname: '127.0.0.1',
     async fetch(request) {
-      const body = (await request.json()) as { chat_id: number };
+      const body = shaped(await request.json(), z.looseObject({ chat_id: z.number() }));
       if (body.chat_id === GROUP && !groupRefused) {
         groupRefused = true;
         return Response.json(
@@ -298,12 +308,16 @@ describe('a group on its limit over a real socket', () => {
 
     await replies.sendMessage(GROUP, 'over the limit').catch(() => undefined);
     const started = performance.now();
-    const group = replies.sendMessage(GROUP, 'after the pause').then(() => performance.now());
+    const group = replies
+      .sendMessage(GROUP, 'after the pause')
+      .then(() => performance.now());
     await replies.sendMessage(PERSON, 'an answer');
     await campaign.sendMessage(PERSON + 1, 'a campaign');
     const othersMs = performance.now() - started;
     expect(othersMs).toBeLessThan(500);
-    expect((await group) - started).toBeGreaterThanOrEqual(RETRY_AFTER_SECONDS * 1_000 - 100);
+    expect((await group) - started).toBeGreaterThanOrEqual(
+      RETRY_AFTER_SECONDS * 1_000 - 100,
+    );
   });
 });
 
@@ -312,7 +326,10 @@ describe('a pause longer than a timer can wait', () => {
   const LONG = 2 ** 31 + 5_000;
 
   for (const [name, pause] of [
-    ['the token', (budget: ReturnType<typeof manualBudget>['budget']) => budget.pause(LONG)],
+    [
+      'the token',
+      (budget: ReturnType<typeof manualBudget>['budget']) => budget.pause(LONG),
+    ],
     [
       'one chat',
       (budget: ReturnType<typeof manualBudget>['budget']) =>
@@ -374,9 +391,9 @@ describe('a pause longer than a timer can wait', () => {
     const broken = new Error('the sleeper broke');
     const { budget } = manualBudget(clock, { sleep: () => Promise.reject(broken) });
     budget.pause(1_000);
-    await expect(budget.run('sendMessage', {}, undefined, async () => 'sent')).rejects.toBe(
-      broken,
-    );
+    await expect(
+      budget.run('sendMessage', {}, undefined, async () => 'sent'),
+    ).rejects.toBe(broken);
     await expect(budget.waitUntilResumed()).rejects.toBe(broken);
   });
 });

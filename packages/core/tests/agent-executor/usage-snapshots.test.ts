@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test';
 import { CodexLimitBook } from '../../src/agent-executor/codex/limits';
 import { claudeUsagePlanLimits as cliUsage } from '../../src/entrypoints/agent-executor/claude';
 import { claudeUsagePlanLimits as sdkUsage } from '../../src/entrypoints/agent-executor/claude-sdk';
-import { codexPlanLimits, codexPlanWindows } from '../../src/entrypoints/agent-executor/codex';
+import {
+  codexPlanLimits,
+  codexPlanWindows,
+} from '../../src/entrypoints/agent-executor/codex';
 
 const account = {
   limitId: 'codex',
@@ -49,10 +52,12 @@ test('Codex preserves the account and model windows across bare, wrapped and inl
 
 test('Codex keeps real account measurements through partial duplicates and the window cap', () => {
   const invalid = { primary: { usedPercent: -1 } };
-  expect(codexPlanLimits({ ...invalid, rateLimitsByLimitId: { invalid } })).toMatchObject({
-    answer: 'unpublished',
-    windows: [],
-  });
+  expect(codexPlanLimits({ ...invalid, rateLimitsByLimitId: { invalid } })).toMatchObject(
+    {
+      answer: 'unpublished',
+      windows: [],
+    },
+  );
   for (const duplicate of [{}, invalid, account]) {
     expect(
       codexPlanWindows({ ...account, rateLimitsByLimitId: { codex: duplicate } }),
@@ -210,7 +215,12 @@ test('Codex preserves bucket label, resetsAt, and partial durations in both dire
       },
     }),
   ).toEqual([
-    { name: 'codex:300m', usedPercent: 15, windowDurationMins: 300, label: 'Header Only' },
+    {
+      name: 'codex:300m',
+      usedPercent: 15,
+      windowDurationMins: 300,
+      label: 'Header Only',
+    },
   ]);
 
   // Partial windowDurationMins in either order reconciles into one window without duplicates.
@@ -401,8 +411,14 @@ test('Codex never collapses sibling slots when inheriting partial duration, whit
 
   // Same-duration pair with only one slot omitting duration in the second view updates both slots cleanly.
   for (const mapped of [
-    { primary: { usedPercent: 45 }, secondary: { usedPercent: 12, windowDurationMins: 300 } },
-    { primary: { usedPercent: 45, windowDurationMins: 300 }, secondary: { usedPercent: 12 } },
+    {
+      primary: { usedPercent: 45 },
+      secondary: { usedPercent: 12, windowDurationMins: 300 },
+    },
+    {
+      primary: { usedPercent: 45, windowDurationMins: 300 },
+      secondary: { usedPercent: 12 },
+    },
   ]) {
     expect(
       codexPlanWindows({
@@ -428,7 +444,10 @@ test('Codex never collapses sibling slots when inheriting partial duration, whit
         primary: { usedPercent: 40, windowDurationMins: 10_080 },
       },
       rateLimitsByLimitId: {
-        codex: { limitId: 'codex', primary: { usedPercent: 15, windowDurationMins: 300 } },
+        codex: {
+          limitId: 'codex',
+          primary: { usedPercent: 15, windowDurationMins: 300 },
+        },
         extra: { limitId: 'codex', primary: { usedPercent: 25 } },
       },
     }),
@@ -490,9 +509,9 @@ test('Codex quota pushes past the window cap truncate instead of refusing the up
   // Before the fix, merging these by name past 32 windows threw `too_big` and lost the update.
   const pushed = book.update('p', { rateLimitsByLimitId: buckets(15, 10) }, now);
   expect(pushed.windows.length).toBeLessThanOrEqual(32);
-  expect(pushed.windows.find((window) => window.name === 'codex:10080m')?.usedPercent).toBe(
-    91,
-  );
+  expect(
+    pushed.windows.find((window) => window.name === 'codex:10080m')?.usedPercent,
+  ).toBe(91);
   // A second push for a known bucket updates its windows, it adds none.
   const again = book.update(
     'p',
@@ -500,5 +519,7 @@ test('Codex quota pushes past the window cap truncate instead of refusing the up
     now,
   );
   expect(again.windows.length).toBe(pushed.windows.length);
-  expect(again.windows.find((window) => window.name === 'codex:10080m')?.usedPercent).toBe(92);
+  expect(
+    again.windows.find((window) => window.name === 'codex:10080m')?.usedPercent,
+  ).toBe(92);
 });

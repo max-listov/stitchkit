@@ -16,13 +16,17 @@ function toOwnedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return copy;
 }
 
-function safeJsonValueInternal(value: unknown, seen: WeakSet<object>): AgentModelJsonValue {
+function safeJsonValueInternal(
+  value: unknown,
+  seen: WeakSet<object>,
+): AgentModelJsonValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return value;
   }
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'bigint') return value.toString();
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
   if (value instanceof URL) return value.toString();
   if (Array.isArray(value)) {
     if (seen.has(value)) return '[Circular]';
@@ -97,7 +101,8 @@ function adaptAiSdkFileData(raw: unknown): AgentModelFileData | undefined {
   }
   if (!isRecord(raw)) return undefined;
   if (raw.type === 'data') {
-    if (raw.data instanceof Uint8Array) return { type: 'data', data: toOwnedBytes(raw.data) };
+    if (raw.data instanceof Uint8Array)
+      return { type: 'data', data: toOwnedBytes(raw.data) };
     if (raw.data instanceof ArrayBuffer)
       return { type: 'data', data: new Uint8Array(raw.data) };
     return typeof raw.data === 'string' ? { type: 'data', data: raw.data } : undefined;
@@ -140,7 +145,9 @@ function adaptAiSdkToolContentPart(raw: unknown): AgentToolModelContentPart | un
   if (!isRecord(raw) || typeof raw.type !== 'string') return undefined;
   const opt = providerOpt(raw.providerOptions);
   if (raw.type === 'text') {
-    return typeof raw.text === 'string' ? { type: 'text', text: raw.text, ...opt } : undefined;
+    return typeof raw.text === 'string'
+      ? { type: 'text', text: raw.text, ...opt }
+      : undefined;
   }
   if (raw.type === 'custom') return { type: 'custom', ...opt };
   if (
@@ -172,7 +179,8 @@ function adaptAiSdkToolContentPart(raw: unknown): AgentToolModelContentPart | un
   if (raw.type === 'image-file-id' || raw.type === 'file-id') {
     const reference = normalizeProviderReference(raw.fileId);
     if (!reference) return undefined;
-    const fallback = raw.type === 'image-file-id' ? 'image/*' : 'application/octet-stream';
+    const fallback =
+      raw.type === 'image-file-id' ? 'image/*' : 'application/octet-stream';
     return {
       type: 'file',
       data: { type: 'reference', reference },
@@ -222,7 +230,8 @@ function adaptToolResultPart(
   raw: Record<string, unknown>,
   opt: Record<string, unknown>,
 ): unknown {
-  if (typeof raw.toolCallId !== 'string' || typeof raw.toolName !== 'string') return undefined;
+  if (typeof raw.toolCallId !== 'string' || typeof raw.toolName !== 'string')
+    return undefined;
   return {
     type: 'tool-result',
     toolCallId: raw.toolCallId,
@@ -247,7 +256,8 @@ function adaptAiSdkUserPart(raw: unknown): unknown {
     type: 'file',
     data,
     mediaType: resolveMediaType(raw, source, fallback),
-    ...(raw.type === 'file' && typeof raw.filename === 'string' && { filename: raw.filename }),
+    ...(raw.type === 'file' &&
+      typeof raw.filename === 'string' && { filename: raw.filename }),
     ...opt,
   };
 }
@@ -385,7 +395,9 @@ function adaptAiSdkMessage(item: unknown): AgentModelMessage | undefined {
     candidate = {
       role: 'assistant',
       content:
-        typeof item.content === 'string' ? item.content : adaptParts(adaptAiSdkAssistantPart),
+        typeof item.content === 'string'
+          ? item.content
+          : adaptParts(adaptAiSdkAssistantPart),
       ...opt,
     };
   } else if (item.role === 'tool' && Array.isArray(item.content)) {

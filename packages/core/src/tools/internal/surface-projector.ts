@@ -8,7 +8,12 @@ import type {
   EndpointUiMeta,
 } from '../../contract/tool-options';
 import type { MethodDef, ServiceDef } from '../../server/types';
-import { assertToolName, assertUniqueToolName, hasUsableChars, toToolName } from '../names';
+import {
+  assertToolName,
+  assertUniqueToolName,
+  hasUsableChars,
+  toToolName,
+} from '../names';
 import type { ToolPresentationSchema } from '../schema/flatten';
 import { buildToolPresentationSchema } from '../schema/presentation';
 import { mergeSchemas } from '../schema/schema';
@@ -41,7 +46,9 @@ export interface SurfaceToolExtension<
   TContext extends Record<string, unknown> = Record<string, unknown>,
 > {
   schema: Record<string, ZodType>;
-  resolve: (args: Record<string, unknown>) => Partial<TContext> | Promise<Partial<TContext>>;
+  resolve: (
+    args: Record<string, unknown>,
+  ) => Partial<TContext> | Promise<Partial<TContext>>;
   filter?: (service: ServiceDef, method: MethodDef) => boolean;
 }
 
@@ -174,7 +181,9 @@ export function projectedRuntimeToolSupports(
 ): boolean {
   assertNoLegacyTransports(definition, `Runtime tool "${definition.name}"`);
   if (definition.expose?.length === 0) {
-    throw new Error(`Runtime tool "${definition.name}" must expose at least one transport`);
+    throw new Error(
+      `Runtime tool "${definition.name}" must expose at least one transport`,
+    );
   }
   return definition.expose ? definition.expose.includes(transport) : transport !== 'CLI';
 }

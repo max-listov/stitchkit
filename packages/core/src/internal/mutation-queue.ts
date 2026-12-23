@@ -1,7 +1,9 @@
 /** FIFO mutations with caller-visible failures and an optional finite admission bound. */
 export type MutationQueue = <T>(mutation: () => Promise<T>) => Promise<T>;
 
-export function createMutationQueue(maxPending = Number.POSITIVE_INFINITY): MutationQueue {
+export function createMutationQueue(
+  maxPending = Number.POSITIVE_INFINITY,
+): MutationQueue {
   if (
     maxPending !== Number.POSITIVE_INFINITY &&
     (!Number.isInteger(maxPending) || maxPending < 1)

@@ -11,7 +11,7 @@ import {
 import { runAdmitted } from './admission-run';
 import type { ApplicationAdmission, ApplicationOperationLease } from './kernel-contract';
 
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = z.number().int().positive();
 
 export const BoundedRateBudgetSchema = z
   .object({
@@ -29,7 +29,9 @@ export const BoundedAdmissionPerKeyLimitsSchema = z
   })
   .strict()
   .readonly();
-export type BoundedAdmissionPerKeyLimits = z.infer<typeof BoundedAdmissionPerKeyLimitsSchema>;
+export type BoundedAdmissionPerKeyLimits = z.infer<
+  typeof BoundedAdmissionPerKeyLimitsSchema
+>;
 
 /**
  * A ceiling declared per key rather than once for all keys.
@@ -221,7 +223,9 @@ export class BoundedAdmissionRefusalError extends Error {
 export class BoundedOperationWaitError extends Error {
   constructor(public readonly reason: 'cancelled' | 'timed-out') {
     super(
-      reason === 'cancelled' ? 'Operation wait was cancelled' : 'Operation wait timed out',
+      reason === 'cancelled'
+        ? 'Operation wait was cancelled'
+        : 'Operation wait timed out',
     );
     this.name = 'BoundedOperationWaitError';
   }
@@ -295,7 +299,8 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
 
   const now = (): number => {
     const value = clock.now();
-    if (!Number.isFinite(value)) throw new TypeError('Bounded admission clock must be finite');
+    if (!Number.isFinite(value))
+      throw new TypeError('Bounded admission clock must be finite');
     if (value < lastNow) throw new Error('Bounded admission clock moved backwards');
     lastNow = value;
     return value;
@@ -308,7 +313,8 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
       : staticPerKeyLimits;
   };
 
-  const prune = (at: number): void => pruneExpired(policy, globalRate, keys, keysWithRate, at);
+  const prune = (at: number): void =>
+    pruneExpired(policy, globalRate, keys, keysWithRate, at);
 
   const refuse = (
     reason: BoundedAdmissionRefusalReason,

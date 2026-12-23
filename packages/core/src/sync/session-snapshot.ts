@@ -14,9 +14,14 @@ export class RebaseFailed {
 /** A saved snapshot position as `readCursor` returned it, refused when it names no page. */
 export function checkedResume(saved: SyncSnapshotResume): SyncSnapshotResume {
   if (saved.from !== null)
-    assertNonNegativeSafeInteger('a saved snapshot position: from', saved.from, TypeError, {
-      absent: 'refused',
-    });
+    assertNonNegativeSafeInteger(
+      'a saved snapshot position: from',
+      saved.from,
+      TypeError,
+      {
+        absent: 'refused',
+      },
+    );
   if (typeof saved.snapshot !== 'string' || saved.snapshot.length === 0)
     throw new TypeError('a saved snapshot position has no snapshot id');
   if ('token' in saved) {
@@ -24,9 +29,14 @@ export function checkedResume(saved: SyncSnapshotResume): SyncSnapshotResume {
       throw new TypeError('a saved snapshot position has no token');
     return saved;
   }
-  assertNonNegativeSafeInteger('a saved snapshot position: after', saved.after, TypeError, {
-    absent: 'refused',
-  });
+  assertNonNegativeSafeInteger(
+    'a saved snapshot position: after',
+    saved.after,
+    TypeError,
+    {
+      absent: 'refused',
+    },
+  );
   return saved;
 }
 

@@ -71,7 +71,8 @@ export function parseToolCallArguments(
 
   // The view's defaults join the arguments before the one parse, so the
   // handler receives an ordinary `input` value. → ADR 0196.
-  if (toolSurface) inputArgs = applyToolViewDefaults(inputArgs, method.toolView?.defaults);
+  if (toolSurface)
+    inputArgs = applyToolViewDefaults(inputArgs, method.toolView?.defaults);
 
   let params: unknown;
   if (method.paramsSchema) {
@@ -99,7 +100,8 @@ export function parseToolCallArguments(
     else {
       // A restored foreign schema leaves unions and string formats to its remote owner.
       const refused = localVerdict(method.inputSchema, result.error);
-      if (refused) return { ok: false, message: `Invalid input: ${formatZodError(refused)}` };
+      if (refused)
+        return { ok: false, message: `Invalid input: ${formatZodError(refused)}` };
       input = inputArgs;
     }
   }

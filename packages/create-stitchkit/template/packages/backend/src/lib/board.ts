@@ -2,7 +2,13 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { env } from '@app/config';
-import { type Board, boardEvents, type Note, NoteSchema, type PostNote } from '@app/shared';
+import {
+  type Board,
+  boardEvents,
+  type Note,
+  NoteSchema,
+  type PostNote,
+} from '@app/shared';
 import {
   defineKeyspace,
   type OpenedKeyspace,

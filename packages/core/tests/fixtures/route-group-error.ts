@@ -18,7 +18,9 @@ export const groupErrorContract = defineContract(
     },
   },
 );
-export const groupErrorService = implement(groupErrorContract, { save: () => ({ ok: true }) });
+export const groupErrorService = implement(groupErrorContract, {
+  save: () => ({ ok: true }),
+});
 export function groupErrorRequest(id = 'abc', body: unknown = { name: 'item' }) {
   return new Request(`http://localhost/group/items/${id}`, {
     method: 'POST',

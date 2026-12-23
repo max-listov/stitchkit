@@ -45,7 +45,8 @@ function steps(node: Record<string, unknown>): Step[] {
 /** The deepest level any step below `node` reaches, counted from `node` itself. */
 function reach(node: Record<string, unknown>): number {
   let deepest = 0;
-  for (const { child, cost } of steps(node)) deepest = Math.max(deepest, cost + reach(child));
+  for (const { child, cost } of steps(node))
+    deepest = Math.max(deepest, cost + reach(child));
   return deepest;
 }
 

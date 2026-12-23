@@ -63,7 +63,13 @@ describe('createAuthHook — HTTP surface', () => {
     expect(await rejected(hook(httpCtx(), endpoint('admin')))).toBe(false);
   });
 
-  for (const scope of ['toString', 'constructor', 'valueOf', '__proto__', 'hasOwnProperty']) {
+  for (const scope of [
+    'toString',
+    'constructor',
+    'valueOf',
+    '__proto__',
+    'hasOwnProperty',
+  ]) {
     test(`prototype key ${scope} is not treated as an auth rule`, async () => {
       await expect(hook(httpCtx(), endpoint(scope))).rejects.toThrow(
         `[stitchkit] auth: no rule for scope "${scope}"`,
@@ -96,9 +102,9 @@ describe('createAuthHook — tool surface', () => {
       resolveFromContext: (ctx) => (ctx.identity ? { admin: true } : null),
       rules: { admin: (i) => i.admin },
     });
-    expect(await rejected(hook(toolCtx({ identity: 'present' }), endpoint('admin')))).toBe(
-      false,
-    );
+    expect(
+      await rejected(hook(toolCtx({ identity: 'present' }), endpoint('admin'))),
+    ).toBe(false);
   });
 
   test('resolveFromContext returns null — scoped call rejected', async () => {
@@ -116,7 +122,9 @@ describe('createAuthHook — tool surface', () => {
       resolveFromContext: () => ({ admin: false }),
       rules: { admin: (i) => i.admin },
     });
-    expect(await rejected(hook(toolCtx({ identity: 'x' }), endpoint('admin')))).toBe(true);
+    expect(await rejected(hook(toolCtx({ identity: 'x' }), endpoint('admin')))).toBe(
+      true,
+    );
   });
 
   test('resolveFromContext may be async', async () => {
@@ -167,11 +175,19 @@ describe('createAuthHook — scoped rules with typed inject', () => {
   });
 
   test('a public rule injects for a logged-in caller and passes the anonymous one', async () => {
-    const loggedIn: RuntimeContext = { params: undefined, input: undefined, source: 'http' };
+    const loggedIn: RuntimeContext = {
+      params: undefined,
+      input: undefined,
+      source: 'http',
+    };
     await hookFor(alice)(loggedIn, endpoint('public'));
     expect(loggedIn.userId).toBe('u1');
 
-    const anonymous: RuntimeContext = { params: undefined, input: undefined, source: 'http' };
+    const anonymous: RuntimeContext = {
+      params: undefined,
+      input: undefined,
+      source: 'http',
+    };
     await hookFor(null)(anonymous, endpoint('public'));
     expect(anonymous.userId).toBeUndefined();
   });
@@ -308,7 +324,9 @@ describe('createAuthHook — scoped rule edges', () => {
       input: undefined,
       source: 'http',
     };
-    await expect(failed(failedCtx, endpoint('resource'))).rejects.toThrow('domain failure');
+    await expect(failed(failedCtx, endpoint('resource'))).rejects.toThrow(
+      'domain failure',
+    );
     expect(failedCtx.resourceId).toBeUndefined();
   });
 
@@ -334,7 +352,9 @@ describe('createAuthHook — scoped rule edges', () => {
     });
     const ctx: RuntimeContext = { params: undefined, input: undefined, source: 'http' };
 
-    await expect(hook(ctx, endpoint('resource'))).rejects.toThrow('reserved key "source"');
+    await expect(hook(ctx, endpoint('resource'))).rejects.toThrow(
+      'reserved key "source"',
+    );
     expect(ctx.accepted).toBeUndefined();
     expect(ctx.source).toBe('http');
   });
@@ -393,7 +413,9 @@ describe('createAuthHook — scoped rule edges', () => {
     });
     const ctx: RuntimeContext = { params: undefined, input: undefined, source: 'http' };
 
-    await expect(hook(ctx, endpoint('resource'))).rejects.toThrow('record inspection failed');
+    await expect(hook(ctx, endpoint('resource'))).rejects.toThrow(
+      'record inspection failed',
+    );
   });
 });
 
@@ -615,15 +637,17 @@ describe('composeAuthHooks', () => {
     const auth = composeAuthHooks({ hooks: [first, second] });
     const ctx: RuntimeContext = { ...httpCtx(), signal: abort.signal };
 
-    await expect(auth(ctx, endpoint('shared'))).rejects.toThrow('cancelled between owners');
+    await expect(auth(ctx, endpoint('shared'))).rejects.toThrow(
+      'cancelled between owners',
+    );
     expect(secondCalls).toBe(0);
     expect(ctx.userId).toBeUndefined();
   });
 
   test('rejects a non-canonical hook from an untyped caller', () => {
     const foreign = async (): Promise<void> => undefined;
-    expect(() => Reflect.apply(composeAuthHooks, undefined, [{ hooks: [foreign] }])).toThrow(
-      'accepts only hooks created by createAuthHook or composeAuthHooks',
-    );
+    expect(() =>
+      Reflect.apply(composeAuthHooks, undefined, [{ hooks: [foreign] }]),
+    ).toThrow('accepts only hooks created by createAuthHook or composeAuthHooks');
   });
 });

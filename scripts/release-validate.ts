@@ -1,4 +1,7 @@
-import type { AsyncPublicChangelogRule, PublicChangelogFinding } from 'stitchdevkit/release';
+import type {
+  AsyncPublicChangelogRule,
+  PublicChangelogFinding,
+} from 'stitchdevkit/release';
 import type { RelativeLinkExistsCheck } from 'stitchdevkit/release/library';
 import { extractBreakingSection } from '../packages/core/src/internal/upgrade-plan';
 import { git } from './local-git';
@@ -18,7 +21,10 @@ import {
   parsePublicSurfaceProducers,
   previousCoreSurface,
 } from './release-affects-names';
-import { assertTrainCarriesItsCompanions, readFromReleaseTags } from './release-companions';
+import {
+  assertTrainCarriesItsCompanions,
+  readFromReleaseTags,
+} from './release-companions';
 import {
   assertStarterMigrationMarkers,
   STARTER_MIGRATION_MARKERS_SINCE,
@@ -66,7 +72,10 @@ import {
   readFromWorkingTree,
   readStarterResolution,
 } from './starter-lockfile';
-import { assertBreakingReleaseMetadata, BREAKING_METADATA_SINCE } from './surface-cadence';
+import {
+  assertBreakingReleaseMetadata,
+  BREAKING_METADATA_SINCE,
+} from './surface-cadence';
 
 export interface ReleaseCandidateIdentity extends ReleasePlan {
   schemaVersion: 1;
@@ -141,7 +150,9 @@ export const MATURITY_TABLE_PATH = 'docs/guide/getting-started.md';
 export function publishedEntrypoints(manifest: string): Set<string> {
   const parsed: unknown = JSON.parse(manifest);
   const exports =
-    typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'exports') : undefined;
+    typeof parsed === 'object' && parsed !== null
+      ? Reflect.get(parsed, 'exports')
+      : undefined;
   const names = new Set<string>();
   if (typeof exports !== 'object' || exports === null) return names;
   for (const key of Object.keys(exports))
@@ -189,7 +200,10 @@ export async function validateReleaseTag(
     // A release from before a package existed is checked too, and its lockfile does not name it.
     if (directory !== plan.packageDir && lockedWorkspaceVersion(lock, directory) === null)
       continue;
-    manifests[directory] = manifestVersion(await read(`${directory}/package.json`), directory);
+    manifests[directory] = manifestVersion(
+      await read(`${directory}/package.json`),
+      directory,
+    );
   }
   assertLockfileWorkspaceVersions(lock, manifests);
   return { ...plan, notes };
@@ -285,7 +299,12 @@ export async function assertReleaseNotesMetadata(
       plan,
       changelog,
       exists: options.exists ?? existsFromReader(read),
-      extraRules: stitchkitChangelogExtraRules({ plan, changelog, read, previousSurface }),
+      extraRules: stitchkitChangelogExtraRules({
+        plan,
+        changelog,
+        read,
+        previousSurface,
+      }),
       ...(options.onWarning !== undefined ? { onWarning: options.onWarning } : {}),
     });
     return validated.sectionBody;
@@ -343,7 +362,9 @@ export async function validateReleaseCommit(
   options: ValidateReleaseCommitOptions = {},
 ): Promise<ReleasePlan & { notes: string }> {
   if (!isReleaseCommitSubject(commit.subject)) {
-    throw new Error(`not a release commit subject: ${JSON.stringify(commit.subject.trim())}`);
+    throw new Error(
+      `not a release commit subject: ${JSON.stringify(commit.subject.trim())}`,
+    );
   }
   const read = options.read ?? readFromCommit(root, commit.sha);
   const exists =

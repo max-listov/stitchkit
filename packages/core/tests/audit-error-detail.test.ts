@@ -42,7 +42,9 @@ describe('audit — structured error detail', () => {
     const event = events[0];
     expect(event?.ok).toBe(false);
     expect(event?.errorCode).toBe('VALIDATION_ERROR');
-    expect(event?.errorDetail).toEqual({ issues: [{ path: 'name', message: 'Required' }] });
+    expect(event?.errorDetail).toEqual({
+      issues: [{ path: 'name', message: 'Required' }],
+    });
   });
 
   test('a success carries no errorDetail', async () => {

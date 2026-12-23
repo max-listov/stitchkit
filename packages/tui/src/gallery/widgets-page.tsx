@@ -7,7 +7,11 @@ import {
 import { TerminalSpinnerKindSchema } from '../core/progress';
 import { TerminalToneSchema } from '../core/theme';
 import { TerminalChart, TerminalSparkline } from '../widgets/chart';
-import { TerminalDetails, TerminalProgressBar, TerminalSpinner } from '../widgets/feedback';
+import {
+  TerminalDetails,
+  TerminalProgressBar,
+  TerminalSpinner,
+} from '../widgets/feedback';
 import { TerminalPanel } from '../widgets/layout';
 import { TerminalMeter } from '../widgets/meter';
 import { useTerminalPalette } from '../widgets/theme';
@@ -119,15 +123,16 @@ export function WidgetsDemo({
           />
         </TerminalPanel>
         <TerminalPanel title='Palette' width={half}>
-          {[TerminalToneSchema.options.slice(0, 3), TerminalToneSchema.options.slice(3)].map(
-            (tones) => (
-              <text key={tones.join()} wrapMode='none'>
-                {tones.map((tone) => (
-                  <span key={tone} fg={palette[tone]}>{`■ ${tone.padEnd(9)}`}</span>
-                ))}
-              </text>
-            ),
-          )}
+          {[
+            TerminalToneSchema.options.slice(0, 3),
+            TerminalToneSchema.options.slice(3),
+          ].map((tones) => (
+            <text key={tones.join()} wrapMode='none'>
+              {tones.map((tone) => (
+                <span key={tone} fg={palette[tone]}>{`■ ${tone.padEnd(9)}`}</span>
+              ))}
+            </text>
+          ))}
         </TerminalPanel>
       </box>
     </box>

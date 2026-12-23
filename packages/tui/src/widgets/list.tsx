@@ -41,7 +41,15 @@ export function terminalListKeymap(
       priority: 0,
     },
     ...(options.back
-      ? [{ id: 'back', keys: ['escape'], display: 'Esc', label: labels.back, priority: 1 }]
+      ? [
+          {
+            id: 'back',
+            keys: ['escape'],
+            display: 'Esc',
+            label: labels.back,
+            priority: 1,
+          },
+        ]
       : []),
     ...(options.searchable
       ? [
@@ -55,10 +63,30 @@ export function terminalListKeymap(
         ]
       : []),
     ...(options.multiple
-      ? [{ id: 'pick', keys: ['space'], display: 'Space', label: labels.pick, priority: 1 }]
+      ? [
+          {
+            id: 'pick',
+            keys: ['space'],
+            display: 'Space',
+            label: labels.pick,
+            priority: 1,
+          },
+        ]
       : []),
-    { id: 'page-up', keys: ['pageup'], display: 'PgUp/PgDn', label: labels.page, priority: 3 },
-    { id: 'page-down', keys: ['pagedown'], display: 'PgDn', label: labels.page, hidden: true },
+    {
+      id: 'page-up',
+      keys: ['pageup'],
+      display: 'PgUp/PgDn',
+      label: labels.page,
+      priority: 3,
+    },
+    {
+      id: 'page-down',
+      keys: ['pagedown'],
+      display: 'PgDn',
+      label: labels.page,
+      hidden: true,
+    },
     { id: 'section-up', keys: ['['], display: '[ ]', label: labels.move, hidden: true },
     { id: 'section-down', keys: [']'], display: ']', label: labels.move, hidden: true },
   ]);
@@ -141,7 +169,8 @@ export function TerminalList({
       else if (searchable) {
         // Any printable key types into the query; the hint only names it.
         const edit = terminalTextEdit(key);
-        if (edit === null || edit.kind === 'commit' || edit.kind === 'clear') return false;
+        if (edit === null || edit.kind === 'commit' || edit.kind === 'clear')
+          return false;
         onAction({ type: 'query-edit', edit });
       } else return false;
       return true;
@@ -190,7 +219,9 @@ export function TerminalList({
             const isSelected = line.key === state.collection.selectedKey;
             const mark = state.multiple ? (state.picked.has(item.key) ? '◉ ' : '○ ') : '';
             const badge =
-              item.badge === undefined ? '' : ` ${sanitizeTerminalText(String(item.badge))}`;
+              item.badge === undefined
+                ? ''
+                : ` ${sanitizeTerminalText(String(item.badge))}`;
             const meta = item.meta ? `  ${sanitizeTerminalText(item.meta)}` : '';
             const room = Math.max(
               1,

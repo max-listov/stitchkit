@@ -93,7 +93,10 @@ export async function entryBoundaryControls({ createAgentCodingTools, mountAgent
       options,
     );
     assert.deepEqual(plans, [['approved', path.join('approved', 'nested')], []]);
-    assert.equal(await readFile(path.join(root, 'approved/nested/file'), 'utf8'), 'created');
+    assert.equal(
+      await readFile(path.join(root, 'approved/nested/file'), 'utf8'),
+      'created',
+    );
     for (const missingChild of [false, true]) {
       const ancestor = missingChild ? 'with-child' : 'existing';
       await mkdir(path.join(root, ancestor));
@@ -139,10 +142,13 @@ export async function entryBoundaryControls({ createAgentCodingTools, mountAgent
       [],
     );
     await symlink(path.join(root, 'occupied'), path.join(root, 'linked'));
-    await assert.rejects(writer({ path: 'linked/file', content: 'x' }, options), (error) => {
-      assert.ok(['CONFLICT', 'FORBIDDEN'].includes(error.output.error));
-      return true;
-    });
+    await assert.rejects(
+      writer({ path: 'linked/file', content: 'x' }, options),
+      (error) => {
+        assert.ok(['CONFLICT', 'FORBIDDEN'].includes(error.output.error));
+        return true;
+      },
+    );
     assert.equal(existsSync(path.join(root, 'occupied/file')), false);
 
     // A file the host refuses is no oracle, and what moved during the host's answer is a conflict.
@@ -241,7 +247,9 @@ export async function entryBoundaryControls({ createAgentCodingTools, mountAgent
 
     // Ancestors of a root need search permission, never read; the superuser has both regardless.
     if (process.getuid?.() === 0) {
-      console.log('search-only ancestor control skipped: the superuser bypasses permissions');
+      console.log(
+        'search-only ancestor control skipped: the superuser bypasses permissions',
+      );
     } else {
       const ancestor = path.join(root, 'search-only');
       const workspace = path.join(ancestor, 'workspace');
@@ -277,7 +285,10 @@ export async function entryBoundaryControls({ createAgentCodingTools, mountAgent
         refuses(error, 'BAD_REQUEST', /not a regular file/),
       );
     }
-    assert.equal(await readFile(path.join(root, 'approved/nested/file'), 'utf8'), 'edited');
+    assert.equal(
+      await readFile(path.join(root, 'approved/nested/file'), 'utf8'),
+      'edited',
+    );
     console.log('packed contained entry boundaries: ok');
   } finally {
     await rm(root, { recursive: true, force: true });

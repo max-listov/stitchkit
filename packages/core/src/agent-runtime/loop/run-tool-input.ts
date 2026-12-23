@@ -6,7 +6,10 @@ import {
   AgentToolInputPromptSchema,
   validateAgentInputAnswer,
 } from '../../agent-parts/input';
-import type { AgentModelMessage, AgentModelToolContentPart } from '../../agent-parts/model';
+import type {
+  AgentModelMessage,
+  AgentModelToolContentPart,
+} from '../../agent-parts/model';
 import { omitUndefinedProperties } from '../../internal/json-stringify';
 import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
 import {
@@ -60,7 +63,10 @@ export function resolveToolInputSecret(loop?: {
   return undefined;
 }
 
-function normalizedPromptForHmac(prompt: string, questions?: readonly AgentInputQuestion[]) {
+function normalizedPromptForHmac(
+  prompt: string,
+  questions?: readonly AgentInputQuestion[],
+) {
   return normalizePersistedToolInput({
     prompt,
     ...(questions !== undefined && { questions }),
@@ -171,7 +177,8 @@ export async function collectInputContinuations(input: {
 }> {
   const last = input.messages.at(-1);
   if (last?.role !== 'tool') return { continuations: [], assistantIndices: new Set() };
-  const responses: Extract<AgentModelToolContentPart, { type: 'tool-input-response' }>[] = [];
+  const responses: Extract<AgentModelToolContentPart, { type: 'tool-input-response' }>[] =
+    [];
   const seenInputIds = new Set<string>();
   for (const part of last.content) {
     if (part.type === 'tool-input-response') {
@@ -190,9 +197,12 @@ export async function collectInputContinuations(input: {
   for (const response of responses) {
     const bound = inputRequests.get(response.inputId);
     if (!bound?.callEntry) {
-      throw new AgentToolInputError(`Tool call not found for input "${response.inputId}"`, {
-        reason: 'call-not-found',
-      });
+      throw new AgentToolInputError(
+        `Tool call not found for input "${response.inputId}"`,
+        {
+          reason: 'call-not-found',
+        },
+      );
     }
     const { request, callEntry } = bound;
     if (isSettled(callEntry) || seenCallOrders.has(callEntry.order)) continue;
@@ -244,7 +254,9 @@ export async function collectInputContinuations(input: {
     }
     const verdict = validateAgentInputAnswer(parsedPrompt.data, parsedAnswer.data);
     if (!verdict.ok) {
-      throw new AgentToolInputError(verdict.message, { reason: 'answer-validation-failed' });
+      throw new AgentToolInputError(verdict.message, {
+        reason: 'answer-validation-failed',
+      });
     }
 
     const validatedInput =

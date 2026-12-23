@@ -135,7 +135,10 @@ describe('spawnEngineProcess stdin queue bounds', () => {
       // specifically because bytes.byteLength > available.
       const medium1 = JSON.stringify({ id: 'm1', pad: 'a'.repeat(380) });
       const medium2 = JSON.stringify({ id: 'm2', pad: 'b'.repeat(380) });
-      const largerThanRemaining = JSON.stringify({ id: 'over-window', pad: 'c'.repeat(680) });
+      const largerThanRemaining = JSON.stringify({
+        id: 'over-window',
+        pad: 'c'.repeat(680),
+      });
 
       engine.send(medium1);
       engine.send(medium2);

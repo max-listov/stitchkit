@@ -81,8 +81,8 @@ describe('defineErrors vocabulary mapping', () => {
       defineErrors({ GONE_APP: { status: 410 } }, { map: { NOT_FOUND: 'GONE_APP' } }),
     ).toThrow('maps "NOT_FOUND" (404) to "GONE_APP", declared with status 410');
     expect(
-      defineErrors({ MISSING: { status: 404 } }, { map: { NOT_FOUND: 'MISSING' } }).codeMap
-        .NOT_FOUND,
+      defineErrors({ MISSING: { status: 404 } }, { map: { NOT_FOUND: 'MISSING' } })
+        .codeMap.NOT_FOUND,
     ).toBe('MISSING');
   });
 
@@ -94,8 +94,13 @@ describe('defineErrors vocabulary mapping', () => {
     const render = () => ({});
     // A JavaScript caller can pass what the type forbids; the runtime says so
     // instead of silently preferring one of the two maps.
-    const config: Record<string, unknown> = { vocabulary, unmappedCode: 'CATCHALL', render };
-    expect(() => createErrorHook(config as never)).toThrow('cannot be combined');
+    const config: Record<string, unknown> = {
+      vocabulary,
+      unmappedCode: 'CATCHALL',
+      render,
+    };
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => createErrorHook(config)).toThrow('cannot be combined');
     expect(() => createErrorHook({ vocabulary, render })).not.toThrow();
   });
 });

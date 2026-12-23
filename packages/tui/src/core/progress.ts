@@ -14,7 +14,10 @@ export const terminalSpinners: Readonly<
 });
 
 /** The frame a spinner shows `elapsedMs` after it started. */
-export function terminalSpinnerFrame(kind: TerminalSpinnerKind, elapsedMs: number): string {
+export function terminalSpinnerFrame(
+  kind: TerminalSpinnerKind,
+  elapsedMs: number,
+): string {
   const spinner = terminalSpinners[kind];
   const index =
     Math.floor(Math.max(0, elapsedMs) / spinner.intervalMs) % spinner.frames.length;

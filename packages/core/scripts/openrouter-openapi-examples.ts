@@ -22,7 +22,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 const DEFAULT_SOURCE = 'https://openrouter.ai/docs/openapi/openapi.yaml';
-const OUTPUT = join(import.meta.dir, '../tests/fixtures/openrouter-openapi-examples.json');
+const OUTPUT = join(
+  import.meta.dir,
+  '../tests/fixtures/openrouter-openapi-examples.json',
+);
 const SCHEMAS_OUTPUT = join(
   import.meta.dir,
   '../tests/fixtures/openrouter-openapi-schemas.json',
@@ -58,7 +61,8 @@ function selfContained(
   defs: Set<string>,
   open: Set<string>,
 ): unknown {
-  if (Array.isArray(node)) return node.map((item) => selfContained(item, prefix, defs, open));
+  if (Array.isArray(node))
+    return node.map((item) => selfContained(item, prefix, defs, open));
   if (node === null || typeof node !== 'object') return node;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
@@ -102,7 +106,10 @@ const DocumentNode = z.looseObject({
 });
 type DocumentNode = z.infer<typeof DocumentNode>;
 
-function exampleOf(doc: DocumentNode, media: z.infer<typeof MediaNode> | undefined): unknown {
+function exampleOf(
+  doc: DocumentNode,
+  media: z.infer<typeof MediaNode> | undefined,
+): unknown {
   if (media === undefined) return undefined;
   if (media.example !== undefined) return media.example;
   const ref = media.schema?.$ref;
@@ -122,15 +129,20 @@ const source =
   sourceFlag >= 0 ? (process.argv[sourceFlag + 1] ?? DEFAULT_SOURCE) : DEFAULT_SOURCE;
 const doc = DocumentNode.parse(Bun.YAML.parse(await readSource(source)));
 
-const operations: Record<string, { status: number; request?: unknown; response?: unknown }> =
-  {};
+const operations: Record<
+  string,
+  { status: number; request?: unknown; response?: unknown }
+> = {};
 for (const key of OPERATIONS) {
   const [method = '', path = ''] = key.split(' ');
   const operation = OperationNode.parse(doc.paths[path]?.[method.toLowerCase()]);
   const success = Object.keys(operation.responses).find((code) => /^2\d\d$/u.test(code));
   if (success === undefined) throw new Error(`${key} documents no 2xx response`);
   const request = exampleOf(doc, operation.requestBody?.content?.['application/json']);
-  const response = exampleOf(doc, operation.responses[success]?.content?.['application/json']);
+  const response = exampleOf(
+    doc,
+    operation.responses[success]?.content?.['application/json'],
+  );
   operations[key] = {
     status: Number(success),
     ...(request !== undefined && { request }),
@@ -166,7 +178,8 @@ for (const { name, prefix } of SCHEMA_ROOTS) {
     pending = [...defs].filter((d) => !(d in collected))
   ) {
     for (const def of pending) {
-      if (doc.components.schemas[def] === undefined) throw new Error(`no component ${def}`);
+      if (doc.components.schemas[def] === undefined)
+        throw new Error(`no component ${def}`);
       collected[def] = selfContained(doc.components.schemas[def], prefix, defs, openRefs);
     }
   }

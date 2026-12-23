@@ -95,7 +95,10 @@ describe('close() waits for the admissions already inside', () => {
     const release = Promise.withResolvers<void>();
     const store = blockingStore(release.promise, entered.resolve);
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -149,7 +152,10 @@ describe('close() waits for the admissions already inside', () => {
     const release = Promise.withResolvers<void>();
     const store = blockingStore(release.promise, entered.resolve);
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -344,7 +350,10 @@ describe('close() stops recovery mid-item, and waits for the one inside', () => 
       ownerId: 'crashed-owner',
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({

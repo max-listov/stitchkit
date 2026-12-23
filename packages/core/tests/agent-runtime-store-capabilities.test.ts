@@ -260,7 +260,9 @@ describe('agent store optional capabilities', () => {
   test('the memory store keeps companion projections through import and export', async () => {
     const store = createMemoryAgentRuntimeStore();
     await store.importConversation(await withCompanions('kept'));
-    const exported = decodeAgentConversationArchive(await store.exportConversation('kept'));
+    const exported = decodeAgentConversationArchive(
+      await store.exportConversation('kept'),
+    );
     expect(exported.projections).toContainEqual({
       name: 'companion',
       version: 1,
@@ -353,7 +355,9 @@ test('the memory store refuses two companion projections with one name, as a dur
   await expect(
     store.importConversation(encodeAgentConversationArchive(archive)),
   ).rejects.toThrow('Conversation archive projection name is repeated');
-  expect((await store.readEvents({ conversationId: 'twice', limit: 1 })).items).toEqual([]);
+  expect((await store.readEvents({ conversationId: 'twice', limit: 1 })).items).toEqual(
+    [],
+  );
 });
 
 describe('refusals and the kit, one check at a time', () => {
@@ -421,7 +425,9 @@ describe('refusals and the kit, one check at a time', () => {
   test('without archive, an import carrying only a companion projection is refused', async () => {
     const bare = sqliteStore({ archive: false, restore: true });
     try {
-      const archive = decodeAgentConversationArchive(await withCompanions('companion-only'));
+      const archive = decodeAgentConversationArchive(
+        await withCompanions('companion-only'),
+      );
       archive.spills = [];
       await expectRefusedEmpty(
         bare.store,
@@ -491,7 +497,9 @@ describe('refusals and the kit, one check at a time', () => {
       },
     }));
     try {
-      await expect(kit(dropsSpills.store, true, true)).rejects.toThrow('changed its spill');
+      await expect(kit(dropsSpills.store, true, true)).rejects.toThrow(
+        'changed its spill',
+      );
       await expect(kit(revives.store, true, true)).rejects.toThrow(
         'a compacted baseline row came back active',
       );
@@ -549,7 +557,8 @@ describe('refusals and the kit, one check at a time', () => {
       expect(() =>
         createAgentRuntimeStore({
           ...driver,
-          history: { ...driver.history, restore: Object.freeze({}) as never },
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          history: { ...driver.history, restore: Object.freeze({}) },
         }),
       ).toThrow('history.restore must be a function');
     } finally {

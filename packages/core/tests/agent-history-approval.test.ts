@@ -37,7 +37,10 @@ const response = (id: string, approved = true): AgentMessagePart => ({
   approvalId: `approve-${id}`,
   approved,
 });
-const result = (id: string, outcome: 'success' | 'error' = 'success'): AgentMessagePart => ({
+const result = (
+  id: string,
+  outcome: 'success' | 'error' = 'success',
+): AgentMessagePart => ({
   type: 'tool-result',
   callId: id,
   toolName: id,
@@ -134,7 +137,10 @@ describe('approval history chronology', () => {
   const invalidCases: Array<{ name: string; parts: AgentMessagePart[] }> = [
     { name: 'unmatched result', parts: [result('absent')] },
     { name: 'duplicate result', parts: [call('read'), result('read'), result('read')] },
-    { name: 'result before approval', parts: [call('read'), request('read'), result('read')] },
+    {
+      name: 'result before approval',
+      parts: [call('read'), request('read'), result('read')],
+    },
     { name: 'unknown approval', parts: [response('unknown')] },
     {
       name: 'duplicate response',
@@ -146,7 +152,10 @@ describe('approval history chronology', () => {
         result('read'),
       ],
     },
-    { name: 'duplicate request', parts: [call('read'), request('read'), request('read')] },
+    {
+      name: 'duplicate request',
+      parts: [call('read'), request('read'), request('read')],
+    },
     {
       name: 'successful denied result',
       parts: [call('read'), request('read'), response('read', false), result('read')],
@@ -267,11 +276,18 @@ describe('approval history chronology', () => {
         { type: 'text', text: 'lighthouse' },
       ]),
       record('again', 'user', [{ type: 'text', text: 'plan every morning' }]),
-      record('asked-again', 'assistant', [call('s4'), result('s4'), call('q2'), ask('q2')]),
+      record('asked-again', 'assistant', [
+        call('s4'),
+        result('s4'),
+        call('q2'),
+        ask('q2'),
+      ]),
       record('answered', 'tool', [answer('q2')]),
       record('continued', 'assistant', [result('q2')]),
     ]);
-    expect(projected.decisions.map(({ messageId, action }) => [messageId, action])).toEqual([
+    expect(
+      projected.decisions.map(({ messageId, action }) => [messageId, action]),
+    ).toEqual([
       ['user', 'projected'],
       ['asked', 'projected'],
       ['wrote-on', 'projected'],

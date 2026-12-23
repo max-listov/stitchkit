@@ -36,7 +36,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       write(chunk('first '));
       continue;
     }
-    write({ id: message.id, error: { code: -32603, message: 'a prompt is already running' } });
+    write({
+      id: message.id,
+      error: { code: -32603, message: 'a prompt is already running' },
+    });
     if (mode === 'burst') endFirst();
     else {
       const poll = setInterval(() => {

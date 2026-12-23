@@ -14,7 +14,11 @@ import {
   type LiveFeedItem,
   liveFeedStream,
 } from '../src/entrypoints/live';
-import { createServer, createUnixClientTransport, implement } from '../src/entrypoints/server';
+import {
+  createServer,
+  createUnixClientTransport,
+  implement,
+} from '../src/entrypoints/server';
 import { until } from './support/until';
 
 const HomeSchema = z.object({ lamps: z.record(z.string(), z.boolean()) });
@@ -104,7 +108,7 @@ function follow(path: string, config: Partial<FollowLiveFeedConfig<Home, Change>
 function pull<TState, TChange>(feed: LiveFeed<TState, TChange>) {
   const items = feed.open()[Symbol.asyncIterator]();
   return {
-    next: async () => (await items.next()).value as LiveFeedItem<TState, TChange> | undefined,
+    next: async () => (await items.next()).value,
     leave: () => items.return?.(),
   };
 }
@@ -177,7 +181,10 @@ describe('over a Unix socket', () => {
       text += chunk;
     });
     stuck.resume();
-    await until(() => text.includes('"reason":"behind"'), 'the state for the slow reader');
+    await until(
+      () => text.includes('"reason":"behind"'),
+      'the state for the slow reader',
+    );
     stuck.destroy();
     await until(() => home.feed.readers === 1, 'the slow reader to be gone');
   });
@@ -265,7 +272,9 @@ describe('the declaration', () => {
   test('gives the stream its largest item and its heartbeat, and only when they are asked for', () => {
     const shape = { state: HomeSchema, change: ChangeSchema };
     expect(Object.keys(liveFeedStream(shape))).toEqual(['item']);
-    expect(liveFeedStream({ ...shape, maxFrameBytes: 1_000, heartbeatMs: 50 })).toMatchObject({
+    expect(
+      liveFeedStream({ ...shape, maxFrameBytes: 1_000, heartbeatMs: 50 }),
+    ).toMatchObject({
       maxFrameBytes: 1_000,
       heartbeatMs: 50,
     });
@@ -273,12 +282,16 @@ describe('the declaration', () => {
     const place = { epoch: 'a', seq: 1 };
     const change = { lamp: 'x', on: true };
     expect(item.safeParse({ kind: 'change', ...place, change }).success).toBe(true);
-    expect(item.safeParse({ kind: 'change', ...place, change: { lamp: 1 } }).success).toBe(
-      false,
-    );
     expect(
-      item.safeParse({ kind: 'snapshot', ...place, reason: 'opened', state: { lamps: 1 } })
-        .success,
+      item.safeParse({ kind: 'change', ...place, change: { lamp: 1 } }).success,
+    ).toBe(false);
+    expect(
+      item.safeParse({
+        kind: 'snapshot',
+        ...place,
+        reason: 'opened',
+        state: { lamps: 1 },
+      }).success,
     ).toBe(false);
   });
 });
@@ -290,7 +303,11 @@ describe('the reader', () => {
     seq,
     change: seq,
   });
-  const state = (value: number, seq: number, epoch = 'a'): LiveFeedItem<number, number> => ({
+  const state = (
+    value: number,
+    seq: number,
+    epoch = 'a',
+  ): LiveFeedItem<number, number> => ({
     kind: 'snapshot',
     epoch,
     seq,
@@ -306,7 +323,7 @@ describe('the reader', () => {
         opened += 1;
         yield* items;
         if (opened >= streams.length) await new Promise(() => undefined);
-      } as FollowLiveFeedConfig<number, number>['open'],
+      },
       apply: (held, given) => held + given,
       retry: { minDelayMs: 1, maxDelayMs: 1, jitter: 0 },
     });
@@ -345,7 +362,8 @@ describe('the reader', () => {
   test('the state in the middle of a stream replaces what it holds', async () => {
     const { reader, opened } = reading([
       state(100, 1),
-      { ...state(50, 9), reason: 'behind' } as LiveFeedItem<number, number>,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { ...state(50, 9), reason: 'behind' },
       change(10),
     ]);
     await settled(reader, 60);
@@ -394,7 +412,10 @@ describe('the feed', () => {
 
   test('keeps a bounded queue for a reader that is behind, then owes it the newest state', async () => {
     let value = 0;
-    const feed = createLiveFeed<number, number>({ state: () => value, maxQueuedChanges: 3 });
+    const feed = createLiveFeed<number, number>({
+      state: () => value,
+      maxQueuedChanges: 3,
+    });
     const slow = pull(feed);
     const quick = pull(feed);
     await slow.next();
@@ -447,7 +468,8 @@ describe('the feed', () => {
     const guest = feed
       .open({
         state: (state) => (may.guard ? state : { lamp: state.lamp }),
-        change: (change) => (may.guard || change.guard === undefined ? change : undefined),
+        change: (change) =>
+          may.guard || change.guard === undefined ? change : undefined,
       })
       [Symbol.asyncIterator]();
     const owner = pull(feed);

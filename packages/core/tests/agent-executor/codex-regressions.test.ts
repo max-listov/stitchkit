@@ -2,6 +2,7 @@
  * Codex driver regressions: a resumed thread keeps its policy, items classify by kind,
  * requests the interrupt answers or races, an honest `raw.type`, and empty ids.
  */
+
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import {
@@ -47,7 +48,10 @@ import {
 } from '../../src/agent-executor/json-rpc-peer';
 import { createTurnDeltaChannel } from '../../src/agent-executor/session-primitives';
 import type { FakeEngineStep } from '../../src/agent-executor/testing/fake-engine';
-import { type ExecutorDelta, ExecutorDeltaSchema } from '../../src/agent-executor/vocabulary';
+import {
+  type ExecutorDelta,
+  ExecutorDeltaSchema,
+} from '../../src/agent-executor/vocabulary';
 import {
   ambientIn,
   drain,
@@ -59,11 +63,15 @@ import {
   trackedPidFile,
   writeScenario,
 } from '../support/engine-driver-harness';
+import { instanceOf } from '../support/narrow';
 import { reapAfterEachTest, trackProcess } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-type CodexDriverOptions = Omit<CodexDriverConfig, 'executable' | 'prefixArgs' | 'ambient'>;
+type CodexDriverOptions = Omit<
+  CodexDriverConfig,
+  'executable' | 'prefixArgs' | 'ambient'
+>;
 
 function codexDriver(root: string, options: CodexDriverOptions = {}) {
   return createCodexDriver({
@@ -205,13 +213,21 @@ describe('Codex driver: a resumed thread whose turn calls tools and fails rate-l
 
   test('a dynamicToolCall item is a tool call named by its tool', () => {
     expect(deltas).toContainEqual(
-      expect.objectContaining({ type: 'tool-call', callId: 'dt-1', toolName: 'lookup_docs' }),
+      expect.objectContaining({
+        type: 'tool-call',
+        callId: 'dt-1',
+        toolName: 'lookup_docs',
+      }),
     );
   });
 
   test('a completed webSearch item is a successful tool result', () => {
     expect(deltas).toContainEqual(
-      expect.objectContaining({ type: 'tool-result', callId: 'ws-1', outcome: 'success' }),
+      expect.objectContaining({
+        type: 'tool-result',
+        callId: 'ws-1',
+        outcome: 'success',
+      }),
     );
   });
 
@@ -307,7 +323,10 @@ describe('Codex driver: requests and the interrupt', () => {
         },
         {
           do: 'emit',
-          record: { method: 'serverRequest/resolved', params: { requestId: 'appr-closed' } },
+          record: {
+            method: 'serverRequest/resolved',
+            params: { requestId: 'appr-closed' },
+          },
         },
         { do: 'delay', ms: 50 },
         turnCompleted('completed'),
@@ -336,7 +355,9 @@ describe('Codex driver: requests and the interrupt', () => {
         const answered = join(home, 'responses.jsonl');
         // The fake writes this file only once the executor answers something.
         const responses = existsSync(answered) ? await readJsonLines(answered) : [];
-        expect(responses).not.toContainEqual(expect.objectContaining({ id: 'appr-closed' }));
+        expect(responses).not.toContainEqual(
+          expect.objectContaining({ id: 'appr-closed' }),
+        );
       } finally {
         await session.close();
       }
@@ -428,7 +449,10 @@ describe('Codex driver: requests and the interrupt', () => {
     });
 
     test('an approval is cancelled at once', () => {
-      expect(responses).toContainEqual({ id: 'race-appr', result: { decision: 'cancel' } });
+      expect(responses).toContainEqual({
+        id: 'race-appr',
+        result: { decision: 'cancel' },
+      });
     });
 
     test('a user-input request is answered with empty answers at once', () => {
@@ -758,7 +782,11 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       const earlySock = join(sockDir, 'early.sock');
       const startedAt = Date.now();
       const earlyDriver = codexDriver(root, {
-        transport: { kind: 'unix-listen', socketPath: earlySock, listenTimeoutMs: 10_000 },
+        transport: {
+          kind: 'unix-listen',
+          socketPath: earlySock,
+          listenTimeoutMs: 10_000,
+        },
       });
       await expect(
         earlyDriver.open({
@@ -826,7 +854,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       // Interleaved text frame, unexpected continuation, fragmented control, control >125B, 1-byte close
       assertProtoErr(Buffer.from([0x01, 1, 0x61, 0x81, 1, 0x62]), /Interleaved/);
       assertProtoErr(Buffer.from([0x80, 1, 0x61]), /Unexpected WebSocket continuation/);
-      assertProtoErr(Buffer.from([0x09, 0]), /Control WebSocket frame must not be fragmented/);
+      assertProtoErr(
+        Buffer.from([0x09, 0]),
+        /Control WebSocket frame must not be fragmented/,
+      );
       assertProtoErr(Buffer.from([0x89, 126, 0, 126]), /exceeds 125 bytes/);
       assertProtoErr(Buffer.from([0x88, 1, 0x03]), /cannot be 1 byte/);
       // >1024 fragments & total fragmented bytes exceeding maxFrameBytes
@@ -1205,8 +1236,12 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         { primary: { usedPercent: number; windowDurationMins: number } }
       > = {};
       for (let i = 0; i < 20; i += 1) {
-        batchA[`bucket_a_${i}`] = { primary: { usedPercent: 10, windowDurationMins: 300 } };
-        batchB[`bucket_b_${i}`] = { primary: { usedPercent: 20, windowDurationMins: 300 } };
+        batchA[`bucket_a_${i}`] = {
+          primary: { usedPercent: 10, windowDurationMins: 300 },
+        };
+        batchB[`bucket_b_${i}`] = {
+          primary: { usedPercent: 20, windowDurationMins: 300 },
+        };
       }
       const scenarioPath = await writeScenario(root, [
         {
@@ -1255,7 +1290,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       });
       try {
         // Inspection RPCs
-        expect(await session.readConfig({ includeLayers: true })).toHaveProperty('config');
+        expect(await session.readConfig({ includeLayers: true })).toHaveProperty(
+          'config',
+        );
         expect(await session.listMcpServerStatus()).toEqual({ data: [] });
         expect(await session.listSkills()).toEqual({ data: [] });
         expect(await session.listModels({ includeHidden: true })).toMatchObject({
@@ -1418,7 +1455,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           do: 'emit',
           record: {
             method: 'thread/status/changed',
-            params: { threadId: 'fake-thread', status: { type: 'active', activeFlags: [] } },
+            params: {
+              threadId: 'fake-thread',
+              status: { type: 'active', activeFlags: [] },
+            },
           },
         },
         {
@@ -1642,7 +1682,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         const tuiSession = await tuiDriver.open({
           profile: {
             ...profile,
-            env: { ...profile.env, FAKE_ENGINE_PID_FILE: trackedPidFile(root, 'tui-client') },
+            env: {
+              ...profile.env,
+              FAKE_ENGINE_PID_FILE: trackedPidFile(root, 'tui-client'),
+            },
           },
           cwd: root,
           nativeThreadId: ownerSession.nativeThreadId,
@@ -1654,7 +1697,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
             input: [{ type: 'text', text: 'run from tui' }],
           });
           const tuiDeltas = await drain(tuiTurn);
-          expect(tuiDeltas.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
+          expect(tuiDeltas.at(-1)).toMatchObject({
+            type: 'turn-end',
+            outcome: 'completed',
+          });
         } finally {
           await tuiSession.close();
         }
@@ -1676,13 +1722,17 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
             'turn/completed',
           ]),
         );
-        const textNotif = notifications.find((n) => n.method === 'item/agentMessage/delta');
+        const textNotif = notifications.find(
+          (n) => n.method === 'item/agentMessage/delta',
+        );
         expect(textNotif).toMatchObject({
           duringActiveTurn: false,
           deltaTypes: ['text'],
           turnIds: ['tui-turn-1'],
         });
-        const usageNotif = notifications.find((n) => n.method === 'thread/tokenUsage/updated');
+        const usageNotif = notifications.find(
+          (n) => n.method === 'thread/tokenUsage/updated',
+        );
         expect(usageNotif?.usage).toMatchObject({
           type: 'usage',
           turnId: 'tui-turn-1',
@@ -1811,7 +1861,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           return pngBytes;
         },
         prepareThread: async (ctx) => {
-          prepareCalls.push({ nativeThreadId: ctx.nativeThreadId, forkFrom: ctx.forkFrom });
+          prepareCalls.push({
+            nativeThreadId: ctx.nativeThreadId,
+            forkFrom: ctx.forkFrom,
+          });
           return undefined;
         },
       });
@@ -1833,7 +1886,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       const ctrl = await driver.connectControl({
         profile: {
           ...profile,
-          env: { ...profile.env, FAKE_ENGINE_PID_FILE: trackedPidFile(root, 'rpcs-ctrl') },
+          env: {
+            ...profile.env,
+            FAKE_ENGINE_PID_FILE: trackedPidFile(root, 'rpcs-ctrl'),
+          },
         },
         cwd: root,
       });
@@ -1867,9 +1923,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         await expect(
           ctrl.listTurns({ threadId: 't-ext', limit: 0x1_0000_0000 }),
         ).rejects.toThrow(TypeError);
-        await expect(ctrl.listItems({ threadId: 't-ext', turnId: '   ' })).rejects.toThrow(
-          TypeError,
-        );
+        await expect(
+          ctrl.listItems({ threadId: 't-ext', turnId: '   ' }),
+        ).rejects.toThrow(TypeError);
         await expect(
           ctrl.listItems({ threadId: 't-ext', cursor: { type: 'item', itemId: '  ' } }),
         ).rejects.toThrow(TypeError);
@@ -1899,10 +1955,12 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
 
       // 2. Eager open() and CodexSkillInputSchema validation refusals before spawn.
       expect(
-        CodexSkillInputSchema.safeParse({ type: 'skill', name: '   ', path: '/a' }).success,
+        CodexSkillInputSchema.safeParse({ type: 'skill', name: '   ', path: '/a' })
+          .success,
       ).toBe(false);
       expect(
-        CodexSkillInputSchema.safeParse({ type: 'skill', name: 'ok', path: '/a\0b' }).success,
+        CodexSkillInputSchema.safeParse({ type: 'skill', name: 'ok', path: '/a\0b' })
+          .success,
       ).toBe(false);
       await expect(
         driver.open({
@@ -1959,7 +2017,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         expect(await forkedSession.readThread()).toMatchObject({
           thread: { id: 'forked-thread' },
         });
-        expect(await forkedSession.listTurns({ itemsView: 'full' })).toHaveProperty('data');
+        expect(await forkedSession.listTurns({ itemsView: 'full' })).toHaveProperty(
+          'data',
+        );
         expect(await forkedSession.listItems()).toHaveProperty('data');
 
         // forkThread supports deferGoalContinuation and refuses beforeTurnId + lastTurnId.
@@ -2050,7 +2110,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           id: 'appr-restricted',
           result: { decision: 'cancel' },
         });
-        expect(responses).toContainEqual({ id: 'appr-human', result: { decision: 'accept' } });
+        expect(responses).toContainEqual({
+          id: 'appr-human',
+          result: { decision: 'accept' },
+        });
         expect(responses).toContainEqual({
           id: 'appr-file',
           result: { decision: 'acceptForSession' },
@@ -2285,7 +2348,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           expect(closeObserverDisconnects).toEqual([]);
           await Bun.sleep(30);
           const answeredFile = join(home, 'responses.jsonl');
-          const responses = existsSync(answeredFile) ? await readJsonLines(answeredFile) : [];
+          const responses = existsSync(answeredFile)
+            ? await readJsonLines(answeredFile)
+            : [];
           expect(responses).not.toContainEqual({
             id: 'ext-unanswered-1',
             result: { decision: 'cancel' },
@@ -2296,7 +2361,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
             await Bun.sleep(10);
           }
           expect(dropObserverDisconnects).toHaveLength(1);
-          const afterDrop = existsSync(answeredFile) ? await readJsonLines(answeredFile) : [];
+          const afterDrop = existsSync(answeredFile)
+            ? await readJsonLines(answeredFile)
+            : [];
           expect(afterDrop).not.toContainEqual({
             id: 'ext-unanswered-1',
             result: { decision: 'cancel' },
@@ -2322,7 +2389,8 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       deltas: readonly ExecutorDelta[];
     }> = [];
     const seenRequests: Array<{ interactionId: string; method: string }> = [];
-    let observerBehavior: 'hold' | 'sync-throw' | 'async-reject' | 'json-rpc-error' = 'hold';
+    let observerBehavior: 'hold' | 'sync-throw' | 'async-reject' | 'json-rpc-error' =
+      'hold';
 
     // 1. Without onServerRequest, known request outside turn throws -32601 BEFORE parsing params.
     const noObserverHandlers = createCodexHandlers({
@@ -2349,7 +2417,7 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       );
     } catch (error) {
       expect(error).toBeInstanceOf(JsonRpcError);
-      expect((error as JsonRpcError).code).toBe(JSON_RPC_METHOD_NOT_FOUND);
+      expect(instanceOf(error, JsonRpcError).code).toBe(JSON_RPC_METHOD_NOT_FOUND);
     }
 
     // 2. With onServerRequest configured, test unknown method (-32601), observer error isolation,
@@ -2392,7 +2460,7 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       throw new Error('expected throw');
     } catch (error) {
       expect(error).toBeInstanceOf(JsonRpcError);
-      expect((error as JsonRpcError).code).toBe(JSON_RPC_METHOD_NOT_FOUND);
+      expect(instanceOf(error, JsonRpcError).code).toBe(JSON_RPC_METHOD_NOT_FOUND);
     }
     expect(seenRequests).toEqual([]);
 
@@ -2515,7 +2583,11 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
     }
     const seenCountAtCap = seenRequests.length;
     expect(() =>
-      handlers.onRequest('item/commandExecution/requestApproval', 'bad-params', 'req-cap-257'),
+      handlers.onRequest(
+        'item/commandExecution/requestApproval',
+        'bad-params',
+        'req-cap-257',
+      ),
     ).toThrow(/limit 256/);
     expect(seenRequests.length).toBe(seenCountAtCap);
     externalPending.clear();
@@ -2527,7 +2599,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       pending: new Map(),
       settled: false,
     };
-    handlers.onNotification('turn/completed', { turn: { id: 'ct-1', status: 'completed' } });
+    handlers.onNotification('turn/completed', {
+      turn: { id: 'ct-1', status: 'completed' },
+    });
     expect(activeTurn).toBeUndefined();
     expect(notifications.at(-1)).toMatchObject({
       method: 'turn/completed',
@@ -2730,9 +2804,15 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
             await expect(
               turn.respond(delta.interactionId, { kind: 'input', value: {} }),
             ).rejects.toThrow(TypeError);
-            await turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' });
+            await turn.respond(delta.interactionId, {
+              kind: 'approve',
+              scope: 'session',
+            });
           } else if (delta.interactionId === 'perm-deny') {
-            await turn.respond(delta.interactionId, { kind: 'deny', message: 'no network' });
+            await turn.respond(delta.interactionId, {
+              kind: 'deny',
+              message: 'no network',
+            });
           } else if (delta.interactionId === 'elicit-form') {
             expect(delta.kind).toBe('input');
             expect(delta.toolName).toBe('github-mcp');
@@ -2755,7 +2835,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
               },
             });
           } else if (delta.interactionId === 'elicit-oai-slash') {
-            expect(delta.input).toMatchObject({ mode: 'openai/form', serverName: 'oai-mcp' });
+            expect(delta.input).toMatchObject({
+              mode: 'openai/form',
+              serverName: 'oai-mcp',
+            });
             await turn.respond(delta.interactionId, {
               kind: 'deny',
               message: 'user declined',
@@ -2804,43 +2887,47 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       }
 
       // Interrupt while permissions approval and elicitation are pending sends {} and cancel.
-      const { session: intSession, home: intHome } = await codexSession(root, 'pe-interrupt', [
-        {
-          do: 'emit',
-          record: {
-            id: 'perm-int',
-            method: 'item/permissions/requestApproval',
-            params: {
-              threadId: 'fake-thread',
-              turnId: 'fake-turn',
-              itemId: 'p-int',
-              cwd: root,
-              permissions: { network: { enabled: true } },
-              startedAtMs: 1,
+      const { session: intSession, home: intHome } = await codexSession(
+        root,
+        'pe-interrupt',
+        [
+          {
+            do: 'emit',
+            record: {
+              id: 'perm-int',
+              method: 'item/permissions/requestApproval',
+              params: {
+                threadId: 'fake-thread',
+                turnId: 'fake-turn',
+                itemId: 'p-int',
+                cwd: root,
+                permissions: { network: { enabled: true } },
+                startedAtMs: 1,
+              },
             },
           },
-        },
-        {
-          do: 'emit',
-          record: {
-            id: 'elicit-int',
-            method: 'mcpServer/elicitation/request',
-            params: {
-              serverName: 'srv',
-              threadId: 'fake-thread',
-              turnId: 'fake-turn',
-              mode: 'url',
-              message: 'Open URL',
-              elicitationId: 'el-int',
-              url: 'https://example.invalid',
+          {
+            do: 'emit',
+            record: {
+              id: 'elicit-int',
+              method: 'mcpServer/elicitation/request',
+              params: {
+                serverName: 'srv',
+                threadId: 'fake-thread',
+                turnId: 'fake-turn',
+                mode: 'url',
+                message: 'Open URL',
+                elicitationId: 'el-int',
+                url: 'https://example.invalid',
+              },
             },
           },
-        },
-        { do: 'expect', type: 'response' },
-        { do: 'expect', type: 'response' },
-        { do: 'expect', type: 'turn/interrupt' },
-        turnCompleted('interrupted'),
-      ]);
+          { do: 'expect', type: 'response' },
+          { do: 'expect', type: 'response' },
+          { do: 'expect', type: 'turn/interrupt' },
+          turnCompleted('interrupted'),
+        ],
+      );
       try {
         const intTurn = await intSession.startTurn({
           turnId: 't-int-pe',
@@ -2855,7 +2942,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           }
         }
         const intResponses = await readJsonLines(join(intHome, 'responses.jsonl'));
-        expect(intResponses).toContainEqual({ id: 'perm-int', result: { permissions: {} } });
+        expect(intResponses).toContainEqual({
+          id: 'perm-int',
+          result: { permissions: {} },
+        });
         expect(intResponses).toContainEqual({
           id: 'elicit-int',
           result: { action: 'cancel' },
@@ -3025,7 +3115,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           nextCursor: null,
         });
         expect(await session.archiveThread()).toBeUndefined();
-        expect(await session.unarchiveThread()).toEqual({ thread: { id: 'fake-thread' } });
+        expect(await session.unarchiveThread()).toEqual({
+          thread: { id: 'fake-thread' },
+        });
         expect(
           await session.updateThreadMetadata({
             gitInfo: { branch: 'main', originUrl: null, sha: 'abc123' },
@@ -3034,7 +3126,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         expect(await session.setThreadName({ name: 'My Thread' })).toBeUndefined();
 
         // Validation guards fail eagerly with TypeError before RPC.
-        await expect(session.revertThread({ beforeTurnId: '   ' })).rejects.toThrow(TypeError);
+        await expect(session.revertThread({ beforeTurnId: '   ' })).rejects.toThrow(
+          TypeError,
+        );
         await expect(
           session.listThreads({
             includedThreadIds: Array.from({ length: 101 }, (_, i) => `t-${i}`),
@@ -3049,7 +3143,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           TypeError,
         );
         await expect(session.listThreads({ limit: -1 })).rejects.toThrow(TypeError);
-        await expect(session.listThreads({ limit: 0x1_0000_0000 })).rejects.toThrow(TypeError);
+        await expect(session.listThreads({ limit: 0x1_0000_0000 })).rejects.toThrow(
+          TypeError,
+        );
         await expect(session.listLoadedThreads({ limit: 0x1_0000_0000 })).rejects.toThrow(
           TypeError,
         );
@@ -3102,7 +3198,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
             gitInfo: { branch: 'main', originUrl: null, sha: 'abc123' },
           },
         },
-        { method: 'thread/name/set', params: { threadId: 'fake-thread', name: 'My Thread' } },
+        {
+          method: 'thread/name/set',
+          params: { threadId: 'fake-thread', name: 'My Thread' },
+        },
       ]);
 
       // 2. CodexControlConnection requires explicit threadId and propagates -32601 untouched on injectItems.
@@ -3288,9 +3387,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         'ignore',
       );
     }
-    expect(classifyCodexNotification('future/unheardOfNotification', {}, state).kind).toBe(
-      'unhandled',
-    );
+    expect(
+      classifyCodexNotification('future/unheardOfNotification', {}, state).kind,
+    ).toBe('unhandled');
 
     // Negative controls: unknown codexErrorInfo (string & object) with empty or generic message never crashes and preserves the code.
     const emptyMsgUnknownString = classifyCodexNotification(
@@ -3406,19 +3505,25 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
 
       // 1. CodexLocalImageInputSchema validation (positive & negative controls).
       expect(
-        CodexLocalImageInputSchema.safeParse({ type: 'localImage', path: '/tmp/shot.png' })
-          .success,
+        CodexLocalImageInputSchema.safeParse({
+          type: 'localImage',
+          path: '/tmp/shot.png',
+        }).success,
       ).toBe(true);
       expect(
-        CodexLocalImageInputSchema.safeParse({ type: 'localImage', path: 'relative/shot.png' })
-          .success,
+        CodexLocalImageInputSchema.safeParse({
+          type: 'localImage',
+          path: 'relative/shot.png',
+        }).success,
       ).toBe(false);
       expect(
         CodexLocalImageInputSchema.safeParse({ type: 'localImage', path: '   ' }).success,
       ).toBe(false);
       expect(
-        CodexLocalImageInputSchema.safeParse({ type: 'localImage', path: '/tmp/a\0b.png' })
-          .success,
+        CodexLocalImageInputSchema.safeParse({
+          type: 'localImage',
+          path: '/tmp/a\0b.png',
+        }).success,
       ).toBe(false);
 
       const driver = codexDriver(root, {
@@ -3451,12 +3556,12 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       //    resumeThread (default excludeTurns: true + false + overrides), compactThread, nullable cursors.
       const ctrl = await driver.connectControl({ profile: baseProfile, cwd: root });
       try {
-        await expect(ctrl.interruptTurn({ threadId: '  ', turnId: 't-1' })).rejects.toThrow(
-          TypeError,
-        );
-        await expect(ctrl.interruptTurn({ threadId: 'th-1', turnId: '   ' })).rejects.toThrow(
-          TypeError,
-        );
+        await expect(
+          ctrl.interruptTurn({ threadId: '  ', turnId: 't-1' }),
+        ).rejects.toThrow(TypeError);
+        await expect(
+          ctrl.interruptTurn({ threadId: 'th-1', turnId: '   ' }),
+        ).rejects.toThrow(TypeError);
         await ctrl.interruptTurn({ threadId: 'th-ext', turnId: 'tui-turn-9' });
 
         // Eager steerTurn validation rejects BEFORE resolveFile is called.
@@ -3527,7 +3632,8 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
           ctrl.resumeThread({ threadId: 'th-ext', cwd: '/bad\0path' }),
         ).rejects.toThrow(TypeError);
         await expect(
-          ctrl.resumeThread({ threadId: 'th-ext', excludeTurns: 'yes' as unknown as boolean }),
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          ctrl.resumeThread({ threadId: 'th-ext', excludeTurns: 'yes' }),
         ).rejects.toThrow(TypeError);
         await ctrl.resumeThread({ threadId: 'th-ext' });
         await ctrl.resumeThread({
@@ -3545,12 +3651,13 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         await ctrl.listTurns({ threadId: 'th-ext', cursor: null });
         await ctrl.listTurns({ threadId: 'th-ext', cursor: '' });
         await expect(
-          ctrl.listTurns({ threadId: 'th-ext', cursor: 42 as unknown as string }),
+          // @ts-expect-error a value the type refuses, handed over to see it refused at run time
+          ctrl.listTurns({ threadId: 'th-ext', cursor: 42 }),
         ).rejects.toThrow(TypeError);
         await ctrl.listItems({ threadId: 'th-ext', cursor: null });
-        await expect(ctrl.listItems({ threadId: 'th-ext', cursor: '   ' })).rejects.toThrow(
-          TypeError,
-        );
+        await expect(
+          ctrl.listItems({ threadId: 'th-ext', cursor: '   ' }),
+        ).rejects.toThrow(TypeError);
       } finally {
         await ctrl.close();
       }
@@ -3860,7 +3967,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       });
 
       const stdioCtrl = await codexDriver(root).connectControl({
-        profile: uaProfile('ua-stdio', { FAKE_CODEX_USER_AGENT: 'codex-cli/0.171.0 (linux)' }),
+        profile: uaProfile('ua-stdio', {
+          FAKE_CODEX_USER_AGENT: 'codex-cli/0.171.0 (linux)',
+        }),
         cwd: root,
       });
       try {
@@ -3961,7 +4070,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       try {
         expect(wsOwner.userAgent).toBe('codex-ws/0.171.0');
         // Owner with 32 KiB limit succeeds on 8 KiB reply.
-        expect(await wsOwner.readThread()).toMatchObject({ thread: { id: 'fake-thread' } });
+        expect(await wsOwner.readThread()).toMatchObject({
+          thread: { id: 'fake-thread' },
+        });
 
         // unix-connect client with 2 KiB maxFrameBytes sees userAgent on small initialize, then fails on 8 KiB reply.
         const smallWs = await codexDriver(root, {
@@ -4006,10 +4117,13 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
   test('Codex serverRequestDelivery delivers active-turn requests to onServerRequest with requestId, duringActiveTurn, and shared single-shot respond', () =>
     inScratch('codex-server-request-delivery', async (root) => {
       // 1. Eager validation: 'all' without onServerRequest and invalid delivery strings throw TypeError.
-      expect(() => codexDriver(root, { serverRequestDelivery: 'all' })).toThrow(TypeError);
+      expect(() => codexDriver(root, { serverRequestDelivery: 'all' })).toThrow(
+        TypeError,
+      );
       expect(() =>
         codexDriver(root, {
-          serverRequestDelivery: 'unknown' as unknown as 'all',
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          serverRequestDelivery: 'unknown',
           onServerRequest: () => undefined,
         }),
       ).toThrow(TypeError);
@@ -4112,7 +4226,9 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         for await (const delta of turn.deltas) {
           if (delta.type === 'request' && delta.interactionId === '42') {
             // Already answered through onServerRequest.respond -> duplicate answer throws TypeError!
-            await expect(turn.respond('42', { kind: 'approve' })).rejects.toThrow(TypeError);
+            await expect(turn.respond('42', { kind: 'approve' })).rejects.toThrow(
+              TypeError,
+            );
           } else if (delta.type === 'request' && delta.interactionId === 'req-str-9') {
             // Observer threw, but turn.pending stayed intact and turn.respond answers cleanly.
             await turn.respond('req-str-9', { kind: 'approve' });
@@ -4155,7 +4271,8 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       // 4. Unit checks: post-interrupt request is NOT delivered to onServerRequest;
       //    async observer rejection during active turn is isolated without disturbing turn.pending;
       //    external request delivers duringActiveTurn: false with numeric requestId preserved.
-      const unitEvents: Array<{ requestId: string | number; duringActiveTurn: boolean }> = [];
+      const unitEvents: Array<{ requestId: string | number; duringActiveTurn: boolean }> =
+        [];
       let currentTurn: CodexTurnSlot | undefined = {
         state: { turnId: 'local-int', interruptRequested: true },
         channel: createTurnDeltaChannel(),
@@ -4174,7 +4291,10 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
         },
         serverRequestDelivery: 'all',
         onServerRequest: (ev) => {
-          unitEvents.push({ requestId: ev.requestId, duringActiveTurn: ev.duringActiveTurn });
+          unitEvents.push({
+            requestId: ev.requestId,
+            duringActiveTurn: ev.duringActiveTurn,
+          });
           if (ev.duringActiveTurn) {
             return Promise.reject(new Error('async active-turn observer rejection'));
           }
@@ -4232,7 +4352,11 @@ describe('Codex Unix socket transport, policy, and live session controls', () =>
       mkdirSync(extSockDir, { mode: 0o700 });
       const extSockPath = join(extSockDir, 'ext-int.sock');
       const extOwner = await codexDriver(root, {
-        transport: { kind: 'unix-listen', socketPath: extSockPath, listenTimeoutMs: 5_000 },
+        transport: {
+          kind: 'unix-listen',
+          socketPath: extSockPath,
+          listenTimeoutMs: 5_000,
+        },
       }).open({
         profile: {
           profileId: 'ext-int-owner',

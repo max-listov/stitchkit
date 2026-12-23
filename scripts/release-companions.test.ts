@@ -78,7 +78,9 @@ describe('a train carries the siblings whose published range would refuse it', (
         tree('0.105.0'),
         published('dependencies'),
       ),
-    ).rejects.toThrow(/stitchkit 0\.105\.0.*stitchkit-tui@0\.1\.4 accepts only "\^0\.94\.0"/);
+    ).rejects.toThrow(
+      /stitchkit 0\.105\.0.*stitchkit-tui@0\.1\.4 accepts only "\^0\.94\.0"/,
+    );
   });
 
   test('a peer dependency freezes its range the same way', async () => {
@@ -102,9 +104,9 @@ describe('a train carries the siblings whose published range would refuse it', (
       tree('0.105.0'),
       published('dependencies'),
     );
-    expect(missing.map(({ companion, requiredBy }) => ({ companion, requiredBy }))).toEqual([
-      { companion: 'tui', requiredBy: { target: 'core', version: '0.105.0' } },
-    ]);
+    expect(
+      missing.map(({ companion, requiredBy }) => ({ companion, requiredBy })),
+    ).toEqual([{ companion: 'tui', requiredBy: { target: 'core', version: '0.105.0' } }]);
   });
 
   test('the same train with tui in it is accepted: tui is repacked from the workspace', async () => {
@@ -187,12 +189,19 @@ describe('a train publishes whole', () => {
   });
 
   test("a package waits for the siblings of its train it publishes a range for, at the train's version", () => {
-    const tui = manifest({ version: '0.5.0', peerDependencies: { stitchkit: 'workspace:^' } });
+    const tui = manifest({
+      version: '0.5.0',
+      peerDependencies: { stitchkit: 'workspace:^' },
+    });
     expect(trainRequirements(both, 'tui', tui)).toEqual([
       { packageName: 'stitchkit', version: '0.127.0' },
     ]);
     expect(
-      trainRequirements(both, 'tui', manifest({ dependencies: { stitchkit: 'workspace:*' } })),
+      trainRequirements(
+        both,
+        'tui',
+        manifest({ dependencies: { stitchkit: 'workspace:*' } }),
+      ),
     ).toEqual([{ packageName: 'stitchkit', version: '0.127.0' }]);
   });
 

@@ -55,18 +55,18 @@ export function createNotificationOutboxStateSchema<TPayload>(
         key: z.string().min(1).max(512),
         payload,
         delivery: NotificationDeliveryStateSchema.optional(),
-        createdAt: z.string().datetime({ offset: true }),
+        createdAt: z.iso.datetime({ offset: true }),
         attempts: z.number().int().nonnegative(),
-        nextAttemptAt: z.string().datetime({ offset: true }),
+        nextAttemptAt: z.iso.datetime({ offset: true }),
         leaseOwner: z.string().min(1).max(128).nullable(),
         leaseId: z.string().min(1).max(128).nullable(),
-        leaseUntil: z.string().datetime({ offset: true }).nullable(),
+        leaseUntil: z.iso.datetime({ offset: true }).nullable(),
       }),
     ),
     receipts: z.array(
       z.strictObject({
         key: z.string().min(1).max(512),
-        completedAt: z.string().datetime({ offset: true }),
+        completedAt: z.iso.datetime({ offset: true }),
         delivery: NotificationDeliveryStateSchema.optional(),
       }),
     ),
@@ -109,7 +109,9 @@ export interface NotificationOutboxConfig<TPayload> {
   readonly maxStateBytes?: number;
   readonly retainReceipts?: number;
   readonly backoffMs?: (attempt: number) => number;
-  readonly onDropped?: (notification: DroppedNotification<TPayload>) => void | Promise<void>;
+  readonly onDropped?: (
+    notification: DroppedNotification<TPayload>,
+  ) => void | Promise<void>;
   readonly onError?: (error: unknown) => void | Promise<void>;
 }
 
@@ -152,7 +154,9 @@ function notificationRejection<TPayload>(
   parse: (
     state: NotificationOutboxState<TPayload> | null,
   ) => NotificationOutboxState<TPayload>,
-  bounded: (state: NotificationOutboxState<TPayload>) => NotificationOutboxState<TPayload>,
+  bounded: (
+    state: NotificationOutboxState<TPayload>,
+  ) => NotificationOutboxState<TPayload>,
   clock: () => Date,
   backoffMs: (attempt: number) => number,
   pollIntervalMs: number,
@@ -217,7 +221,8 @@ export function createNotificationOutbox<TPayload>(
   const { pollIntervalMs, leaseMs, maxQueue, maxStateBytes, retainReceipts } =
     resolveOutboxLimits(config);
   const backoffMs =
-    config.backoffMs ?? ((attempt: number) => backoffDelay(DEFAULT_OUTBOX_BACKOFF, attempt));
+    config.backoffMs ??
+    ((attempt: number) => backoffDelay(DEFAULT_OUTBOX_BACKOFF, attempt));
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   // Set by `stop()`: the pass in flight finishes the send it is in and claims
@@ -280,7 +285,9 @@ export function createNotificationOutbox<TPayload>(
     });
   };
 
-  const acknowledge = async (claimed: NotificationOutboxItem<TPayload>): Promise<void> => {
+  const acknowledge = async (
+    claimed: NotificationOutboxItem<TPayload>,
+  ): Promise<void> => {
     await config.store.update((current) => {
       const state = parse(current);
       const live = state.queue.find(

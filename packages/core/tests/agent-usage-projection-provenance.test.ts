@@ -17,7 +17,10 @@ import {
 describe('agentUsageProjection provenance and lifecycle edge cases', () => {
   test('preserves unavailable provenance instead of fabricating zeros or partial cost floors', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
 
     const empty = await projections.advance('conv-empty', agentUsageProjection);
     expect(empty.value).toEqual({
@@ -58,17 +61,29 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     const mixedRun = createUsageTestRuntime({
       sqlite,
       model: scriptedModel([
-        { usage: sdkUsage({ input: 50, output: 10 }), cost: { value: 0.5, currency: 'USD' } },
+        {
+          usage: sdkUsage({ input: 50, output: 10 }),
+          cost: { value: 0.5, currency: 'USD' },
+        },
         { usage: sdkUsage({ input: 30, output: 20 }) },
-        { usage: sdkUsage({ input: 20, output: 5 }), cost: { value: 0.25, currency: 'USD' } },
+        {
+          usage: sdkUsage({ input: 20, output: 5 }),
+          cost: { value: 0.25, currency: 'USD' },
+        },
       ]),
     });
     try {
       for (const key of ['m1', 'm2', 'm3']) await mixedRun.submit('conv-mixed-cost', key);
       const mixed = await projections.advance('conv-mixed-cost', agentUsageProjection);
       expect(mixed.value.records).toBe(3);
-      expect(mixed.value.usage.inputTokens).toEqual({ value: 100, provenance: 'computed' });
-      expect(mixed.value.usage.outputTokens).toEqual({ value: 35, provenance: 'computed' });
+      expect(mixed.value.usage.inputTokens).toEqual({
+        value: 100,
+        provenance: 'computed',
+      });
+      expect(mixed.value.usage.outputTokens).toEqual({
+        value: 35,
+        provenance: 'computed',
+      });
       expect(mixed.value.usage.cost).toEqual({ provenance: 'unavailable' });
     } finally {
       await mixedRun.runtime.close();
@@ -78,15 +93,28 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
       sqlite,
       model: scriptedModel([
         { usage: sdkUsage({ input: 10, output: 5 }) },
-        { usage: sdkUsage({ input: 20, output: 15 }), cost: { value: 0.5, currency: 'USD' } },
+        {
+          usage: sdkUsage({ input: 20, output: 15 }),
+          cost: { value: 0.5, currency: 'USD' },
+        },
       ]),
     });
     try {
-      for (const key of ['r1', 'r2']) await reversedRun.submit('conv-unpriced-first', key);
-      const reversed = await projections.advance('conv-unpriced-first', agentUsageProjection);
+      for (const key of ['r1', 'r2'])
+        await reversedRun.submit('conv-unpriced-first', key);
+      const reversed = await projections.advance(
+        'conv-unpriced-first',
+        agentUsageProjection,
+      );
       expect(reversed.value.records).toBe(2);
-      expect(reversed.value.usage.inputTokens).toEqual({ value: 30, provenance: 'computed' });
-      expect(reversed.value.usage.outputTokens).toEqual({ value: 20, provenance: 'computed' });
+      expect(reversed.value.usage.inputTokens).toEqual({
+        value: 30,
+        provenance: 'computed',
+      });
+      expect(reversed.value.usage.outputTokens).toEqual({
+        value: 20,
+        provenance: 'computed',
+      });
       expect(reversed.value.usage.cost).toEqual({ provenance: 'unavailable' });
     } finally {
       await reversedRun.runtime.close();
@@ -95,15 +123,27 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     const currencyRun = createUsageTestRuntime({
       sqlite,
       model: scriptedModel([
-        { usage: sdkUsage({ input: 10, output: 10 }), cost: { value: 0.5, currency: 'USD' } },
-        { usage: sdkUsage({ input: 10, output: 10 }), cost: { value: 0.25, currency: 'EUR' } },
-        { usage: sdkUsage({ input: 15, output: 5 }), cost: { value: 0, currency: 'USD' } },
+        {
+          usage: sdkUsage({ input: 10, output: 10 }),
+          cost: { value: 0.5, currency: 'USD' },
+        },
+        {
+          usage: sdkUsage({ input: 10, output: 10 }),
+          cost: { value: 0.25, currency: 'EUR' },
+        },
+        {
+          usage: sdkUsage({ input: 15, output: 5 }),
+          cost: { value: 0, currency: 'USD' },
+        },
       ]),
     });
     try {
       await currencyRun.submit('conv-currencies', 'c1', 'usd');
       await currencyRun.submit('conv-currencies', 'c2', 'eur');
-      const currencies = await projections.advance('conv-currencies', agentUsageProjection);
+      const currencies = await projections.advance(
+        'conv-currencies',
+        agentUsageProjection,
+      );
       expect(currencies.value.usage.cost).toEqual({ provenance: 'unavailable' });
 
       await currencyRun.submit('conv-free', 'f1', 'free');
@@ -121,9 +161,15 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
   test('treats direct commitRunTerminal without usage as unknownUsage and poisons cost', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const model = scriptedModel([
-      { usage: sdkUsage({ input: 50, output: 20 }), cost: { value: 0.25, currency: 'USD' } },
+      {
+        usage: sdkUsage({ input: 50, output: 20 }),
+        cost: { value: 0.25, currency: 'USD' },
+      },
     ]);
     const { runtime, submit } = createUsageTestRuntime({ sqlite, model });
     try {
@@ -180,7 +226,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
       const projected = await projections.advance('conv-omitted', agentUsageProjection);
       expect(projected.value.records).toBe(2);
-      expect(projected.value.usage.inputTokens).toEqual({ value: 50, provenance: 'computed' });
+      expect(projected.value.usage.inputTokens).toEqual({
+        value: 50,
+        provenance: 'computed',
+      });
       expect(projected.value.usage.outputTokens).toEqual({
         value: 20,
         provenance: 'computed',
@@ -194,12 +243,18 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
   test('does not poison conversation cost on pre-provider context_overflow', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     let call = 0;
     const { runtime, submit } = createUsageTestRuntime({
       sqlite,
       model: scriptedModel([
-        { usage: sdkUsage({ input: 80, output: 20 }), cost: { value: 0.25, currency: 'USD' } },
+        {
+          usage: sdkUsage({ input: 80, output: 20 }),
+          cost: { value: 0.25, currency: 'USD' },
+        },
       ]),
       contextDecision: () => (++call === 1 ? 'fits' : 'oversized'),
     });
@@ -231,10 +286,19 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     // A refused connection and an error before any output are runs nobody was billed for.
     // The paid run before them and the paid run after them still add up to a price.
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const paid = scriptedModel([
-      { usage: sdkUsage({ input: 80, output: 20 }), cost: { value: 0.25, currency: 'USD' } },
-      { usage: sdkUsage({ input: 40, output: 10 }), cost: { value: 0.5, currency: 'USD' } },
+      {
+        usage: sdkUsage({ input: 80, output: 20 }),
+        cost: { value: 0.25, currency: 'USD' },
+      },
+      {
+        usage: sdkUsage({ input: 40, output: 10 }),
+        cost: { value: 0.5, currency: 'USD' },
+      },
     ]);
     let call = 0;
     const model = new MockLanguageModelV4({
@@ -260,7 +324,9 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
       expect((await submit('conv-refused', 'rf-2', 'refused')).reason).toBe(
         'provider_failure',
       );
-      expect((await submit('conv-refused', 'rf-3', 'empty')).reason).toBe('provider_failure');
+      expect((await submit('conv-refused', 'rf-3', 'empty')).reason).toBe(
+        'provider_failure',
+      );
       expect((await submit('conv-refused', 'rf-4', 'paid again')).reason).toBe('success');
 
       const projected = await projections.advance('conv-refused', agentUsageProjection);
@@ -284,9 +350,15 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     // One delta is a provider that spoke. What it charged for the cut answer is not known,
     // and the conversation says so instead of showing the earlier price as the whole bill.
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const paid = scriptedModel([
-      { usage: sdkUsage({ input: 80, output: 20 }), cost: { value: 0.25, currency: 'USD' } },
+      {
+        usage: sdkUsage({ input: 80, output: 20 }),
+        cost: { value: 0.25, currency: 'USD' },
+      },
     ]);
     let call = 0;
     const model = new MockLanguageModelV4({
@@ -321,7 +393,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
   test('retains step 1 usage when step 2 fails mid-run', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     let step = 0;
     const model = new MockLanguageModelV4({
       doStream: async () => {
@@ -347,7 +422,9 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     });
     const { runtime, submit } = createUsageTestRuntime({ sqlite, model });
     try {
-      expect((await submit('conv-midfail', 'mf-1', 'run')).reason).toBe('provider_failure');
+      expect((await submit('conv-midfail', 'mf-1', 'run')).reason).toBe(
+        'provider_failure',
+      );
       const projected = await projections.advance('conv-midfail', agentUsageProjection);
       expect(projected.value).toEqual({
         records: 1,
@@ -368,7 +445,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
   test('includes retried abandonedUsage and compaction usage without loss or double counting', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     let attempt = 0;
     const model = new MockLanguageModelV4({
       doStream: async () => {
@@ -377,7 +457,11 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
           return {
             stream: simulateReadableStream({
               chunks: [
-                { type: 'response-metadata', id: 'resp-retry-1', modelId: 'priced-model' },
+                {
+                  type: 'response-metadata',
+                  id: 'resp-retry-1',
+                  modelId: 'priced-model',
+                },
                 { type: 'text-start', id: 't1' },
                 { type: 'text-delta', id: 't1', delta: 'partial' },
                 { type: 'error', error: new AgentProviderStreamCutError() },
@@ -421,7 +505,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
     });
     try {
       expect((await submit('conv-retry-compact', 'rc-1', 'go')).reason).toBe('success');
-      const projected = await projections.advance('conv-retry-compact', agentUsageProjection);
+      const projected = await projections.advance(
+        'conv-retry-compact',
+        agentUsageProjection,
+      );
       expect(projected.value).toEqual({
         records: 1,
         usage: {
@@ -441,7 +528,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
 
   test('counts checkpointed usage on recoverRun(abandon), skips uncheckpointed abandons, and survives branch', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const now = new Date().toISOString();
     try {
       // Run 1: acquired, checkpointed with spend, then abandoned.
@@ -550,7 +640,8 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
       });
 
       // Branching the conversation preserves abandoned run usage on the branch ledger too.
-      if (!sqlite.store.branchConversation) throw new Error('expected branchConversation');
+      if (!sqlite.store.branchConversation)
+        throw new Error('expected branchConversation');
       await sqlite.store.branchConversation({
         requestKey: 'branch-abandon-1',
         source: {
@@ -560,7 +651,10 @@ describe('agentUsageProjection provenance and lifecycle edge cases', () => {
         },
         destinationConversationId: 'conv-abandon-branch',
       });
-      const branched = await projections.advance('conv-abandon-branch', agentUsageProjection);
+      const branched = await projections.advance(
+        'conv-abandon-branch',
+        agentUsageProjection,
+      );
       expect(branched.value).toEqual(projected.value);
     } finally {
       await sqlite.close();

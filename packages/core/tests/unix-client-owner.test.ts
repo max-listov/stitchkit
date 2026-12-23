@@ -7,6 +7,7 @@
  *   `UNIX_TARGET_REFUSED`, `0600` socket -> `UNIX_CONNECT_FAILED`), group-writable dir refusal,
  *   and symlinked socket refusal.
  */
+
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import {
@@ -21,8 +22,10 @@ import {
 import { createServer as createNodeServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { createUnixClientTransport } from '../src/entrypoints/server';
 import * as unixClientBun from '../src/server/unix-client-bun';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 import { UNPRIVILEGED_ID } from './support/unprivileged';
 
@@ -85,7 +88,10 @@ describe('createUnixClientTransport expectedOwnerUid', () => {
         ? spyOn(unixClientBun, 'hasBunUnixRuntime').mockReturnValue(false)
         : undefined;
       try {
-        const okClient = createUnixClientTransport({ socketPath, expectedOwnerUid: selfUid });
+        const okClient = createUnixClientTransport({
+          socketPath,
+          expectedOwnerUid: selfUid,
+        });
         try {
           const res = await okClient.fetch('http://local/ping');
           expect(res.status).toBe(200);
@@ -206,7 +212,9 @@ try {
               return;
             }
             try {
-              resolve(JSON.parse(stdout.trim()) as Record<string, unknown>);
+              resolve(
+                shaped(JSON.parse(stdout.trim()), z.record(z.string(), z.unknown())),
+              );
             } catch (error) {
               reject(error);
             }

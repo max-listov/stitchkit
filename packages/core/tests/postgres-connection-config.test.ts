@@ -76,7 +76,9 @@ describe('postgresConnectionConfig', () => {
 
     // Conflicting ?options= with unrelated params preserves unrelated params verbatim and puts enforced options last.
     const conflicting = `postgres://${rawPercentAuth}@localhost/app?host=/var/run/postgresql&options=-c%20statement_timeout=5000%20-c%20TimeZone=Asia/Tokyo%20-c%20search_path=public&sslmode=disable`;
-    const merged = postgresConnectionConfig(conflicting, { searchPath: 'tenant_1, public' });
+    const merged = postgresConnectionConfig(conflicting, {
+      searchPath: 'tenant_1, public',
+    });
     expect(merged).toEqual({
       connectionString: `postgres://${rawPercentAuth}@localhost/app?host=/var/run/postgresql&sslmode=disable`,
       options:
@@ -98,7 +100,9 @@ describe('postgresConnectionConfig', () => {
       options: '-c TimeZone=UTC',
     });
     expect(
-      postgresConnectionConfig('postgres://localhost/db?%6fptions=-c%20TimeZone=Asia/Tokyo'),
+      postgresConnectionConfig(
+        'postgres://localhost/db?%6fptions=-c%20TimeZone=Asia/Tokyo',
+      ),
     ).toEqual({
       connectionString: 'postgres://localhost/db',
       options: '-c TimeZone=Asia/Tokyo -c TimeZone=UTC',
@@ -211,7 +215,9 @@ describe('postgresConnectionConfig', () => {
       [' public '],
       ['""'],
     ]) {
-      expect(() => postgresConnectionConfig(url, { searchPath: badPath })).toThrow(TypeError);
+      expect(() => postgresConnectionConfig(url, { searchPath: badPath })).toThrow(
+        TypeError,
+      );
     }
 
     // Parity with pg-connection-string: `??options=` and `&?options=` have key `?options`, not `options`.
@@ -324,9 +330,9 @@ describe('postgresConnectionConfig', () => {
         connectionString = 'postgres://localhost/app';
       })(),
     ]) {
-      expect(() => Reflect.apply(postgresConnectionConfig, undefined, [nonPlain])).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        Reflect.apply(postgresConnectionConfig, undefined, [nonPlain]),
+      ).toThrow(TypeError);
     }
     expect(() =>
       Reflect.apply(postgresConnectionConfig, undefined, [url, new Date()]),

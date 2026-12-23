@@ -50,7 +50,11 @@ function collectNodeRefs(node: ts.Node, out: Set<string>): void {
   } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
     out.add(node.text);
     addTokensFromText(node.text, out);
-  } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+  } else if (
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddle(node) ||
+    ts.isTemplateTail(node)
+  ) {
     addTokensFromText(node.text, out);
   }
   ts.forEachChild(node, (child) => collectNodeRefs(child, out));

@@ -36,7 +36,11 @@ const budget = telegramOutboundBudget({ token: `packed-widget-${crypto.randomUUI
 const results = {
   sendWidget: {
     ok: true,
-    result: { message_id: 9, chat: { id: 5, type: 'private' }, widget: { html: '<b>w</b>' } },
+    result: {
+      message_id: 9,
+      chat: { id: 5, type: 'private' },
+      widget: { html: '<b>w</b>' },
+    },
   },
   editMessageWidgetData: {
     ok: false,

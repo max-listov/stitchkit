@@ -25,7 +25,9 @@ export function resolveResourceGraph(
   const byId = new Map<string, ResolvedManagedResource>();
   for (const entry of entries) {
     if (byId.has(entry.id)) {
-      throw new Error(`[stitchkit] createApplication: duplicate resource id "${entry.id}"`);
+      throw new Error(
+        `[stitchkit] createApplication: duplicate resource id "${entry.id}"`,
+      );
     }
     byId.set(entry.id, entry);
   }

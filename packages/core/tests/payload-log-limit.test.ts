@@ -41,8 +41,9 @@ test('the audit payload read does not drain a body the handler refused at its ow
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body,
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
     duplex: 'half',
-  } as RequestInit);
+  });
 
   const response = await handler(request);
   expect(await observability.flush()).toBe(true);
@@ -55,10 +56,17 @@ test('the audit payload read does not drain a body the handler refused at its ow
   expect(events[0]?.payloadTruncated).toBe(true);
 });
 
-function auditedHandler(request: { payloadMaxBytes?: number }, maxJsonBodyBytes?: number) {
+function auditedHandler(
+  request: { payloadMaxBytes?: number },
+  maxJsonBodyBytes?: number,
+) {
   const events: RequestEvent[] = [];
   const observability = createObservability({
-    request: { write: (event) => void events.push(event), includePayload: true, ...request },
+    request: {
+      write: (event) => void events.push(event),
+      includePayload: true,
+      ...request,
+    },
   });
   const handler = createHandler({
     services: [implement(contract, { create: ({ input }) => ({ name: input.name }) })],

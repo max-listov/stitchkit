@@ -95,9 +95,12 @@ function parseApiBaseUrl(apiUrl: string): URL {
   try {
     parsed = new URL(apiUrl);
   } catch (cause) {
-    throw new TypeError(`[stitchkit] api proxy: invalid apiUrl ${JSON.stringify(apiUrl)}`, {
-      cause,
-    });
+    throw new TypeError(
+      `[stitchkit] api proxy: invalid apiUrl ${JSON.stringify(apiUrl)}`,
+      {
+        cause,
+      },
+    );
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new TypeError(
@@ -125,7 +128,8 @@ function validateHeaderList(
     }
     if (
       forbidden.has(name) ||
-      (forbidForwardedPrefix && (name.startsWith('x-forwarded-') || name.startsWith('proxy-')))
+      (forbidForwardedPrefix &&
+        (name.startsWith('x-forwarded-') || name.startsWith('proxy-')))
     ) {
       throw new Error(
         `[stitchkit] api proxy: forbidden hop-by-hop or spoofing header "${name}" in ${label}`,
@@ -181,7 +185,8 @@ function compileProxy(config: ApiProxyConfig): (request: Request) => Promise<Res
     false,
     'extraResponseHeaders',
   );
-  const fetcher: ProxyFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetcher: ProxyFetch =
+    config.fetch ?? ((input, init) => globalThis.fetch(input, init));
 
   return async (request: Request): Promise<Response> => {
     const incoming = new URL(request.url);

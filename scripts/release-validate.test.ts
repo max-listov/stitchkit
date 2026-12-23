@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
-import { PUBLIC_SURFACE_PATH, PUBLIC_SURFACE_PRODUCERS_PATH } from './release-affects-names';
+import {
+  PUBLIC_SURFACE_PATH,
+  PUBLIC_SURFACE_PRODUCERS_PATH,
+} from './release-affects-names';
 import { isReleaseCommitSubject } from './release-subject';
 import {
   RELEASE_TARGETS,
@@ -59,17 +62,23 @@ const SUMMARY = 'Ship validated release metadata changes for synthetic testing.'
 const coreTree = (changelogSection: string, migration: string) =>
   treeOf({
     'packages/core/package.json': JSON.stringify({ version: '0.999.0' }),
-    'CHANGELOG.md': ['## [0.999.0] — x', '', SUMMARY, '', changelogSection, ''].join('\n'),
+    'CHANGELOG.md': ['## [0.999.0] — x', '', SUMMARY, '', changelogSection, ''].join(
+      '\n',
+    ),
     'docs/guide/upgrading.md': migration,
   });
 
-const ADDITIVE = ['### Added', '', '- One genuinely new export nobody had before.'].join('\n');
+const ADDITIVE = ['### Added', '', '- One genuinely new export nobody had before.'].join(
+  '\n',
+);
 const BREAKING_NO_AUDIENCE = [
   '### ⚠️ Breaking changes',
   '',
   '- **Something moved**, and this section never says who has to act on it.',
 ].join('\n');
-const RELEASED_MIGRATION = ['## Released migration: 0.999.0', '', 'Do the thing.'].join('\n');
+const RELEASED_MIGRATION = ['## Released migration: 0.999.0', '', 'Do the thing.'].join(
+  '\n',
+);
 
 describe('a release commit is checked before it costs a gate', () => {
   test('one table names the tag, directory and changelog of every target', () => {
@@ -86,7 +95,9 @@ describe('a release commit is checked before it costs a gate', () => {
       });
     }
     expect(releaseTagForTarget('core', '1.2.3')).toBe('v1.2.3');
-    expect(releaseTagForTarget('create-stitchkit', '1.2.3')).toBe('create-stitchkit-v1.2.3');
+    expect(releaseTagForTarget('create-stitchkit', '1.2.3')).toBe(
+      'create-stitchkit-v1.2.3',
+    );
     expect(releaseTagForTarget('tui', '1.2.3')).toBe('stitchkit-tui-v1.2.3');
     expect(targetForTag('other-v1')).toBeUndefined();
     expect(() => releasePlanForTag('other-v1')).toThrow('Unsupported release tag');
@@ -259,7 +270,9 @@ describe('a release commit: its breaking metadata', () => {
         '',
         breaking(STABLE_ENTRY),
       ].join('\n');
-      const validated = await validateReleaseCommit(root, commit, { read: tree(changelog) });
+      const validated = await validateReleaseCommit(root, commit, {
+        read: tree(changelog),
+      });
       expect(validated.version).toBe('0.999.0');
     });
 
@@ -308,7 +321,9 @@ describe('a release commit: its breaking metadata', () => {
           '',
           item,
         ].join('\n'),
-        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join('\n'),
+        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join(
+          '\n',
+        ),
         'docs/guide/getting-started.md':
           '| `stitchkit/live` | browser **and** server | evolving | watched reads |',
       });
@@ -316,7 +331,9 @@ describe('a release commit: its breaking metadata', () => {
     const entry = '- `stitchkit/live` — **a read moved**, because a reason.';
 
     test('an item without an Affects line is refused, naming the item', async () => {
-      await expect(validateReleaseCommit(root, commit, { read: tree(entry) })).rejects.toThrow(
+      await expect(
+        validateReleaseCommit(root, commit, { read: tree(entry) }),
+      ).rejects.toThrow(
         /0\.999\.0: breaking item "- `stitchkit\/live` — \*\*a read moved\*\*, because a reason\." has no "\*\*Affects:\*\*" line/,
       );
     });
@@ -413,7 +430,9 @@ describe("a release commit: the starter's migrations, producers and the last rea
           '',
           `${entry}\n  **Affects:** ${affects}`,
         ].join('\n'),
-        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join('\n'),
+        'docs/guide/upgrading.md': ['## Released migration: 0.999.0', '', 'Do it.'].join(
+          '\n',
+        ),
         'docs/guide/getting-started.md':
           '| `stitchkit/live` | browser **and** server | evolving | watched reads |',
       });
@@ -431,7 +450,10 @@ describe("a release commit: the starter's migrations, producers and the last rea
     ).resolves.toMatchObject({ version: '0.999.0' });
   });
   test('a starter release refuses unmarked migrations and unknown core versions in UPGRADING.md', async () => {
-    const starterCommit = { sha: SHA, subject: 'release(train): update starter in 0.6.24' };
+    const starterCommit = {
+      sha: SHA,
+      subject: 'release(train): update starter in 0.6.24',
+    };
     const starterTree = (upgrading: string) =>
       treeOf({
         'release-train.json': JSON.stringify({

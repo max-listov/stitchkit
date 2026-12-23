@@ -69,7 +69,8 @@ function normalizeToolOutput(output: AgentToolModelOutput): AgentToolModelOutput
       return {
         ...output,
         value: output.value.map((part) => {
-          if (part.type === 'text') return { ...part, text: sanitizeSurrogates(part.text) };
+          if (part.type === 'text')
+            return { ...part, text: sanitizeSurrogates(part.text) };
           if (part.type === 'file' && part.filename !== undefined) {
             return { ...part, filename: sanitizeSurrogates(part.filename) };
           }
@@ -163,7 +164,10 @@ export function normalizeProviderHistory(
           }
           settledIds.add(part.toolCallId);
           cleanedContent.push({ ...part, output });
-        } else if (part.type === 'tool-approval-response' && part.providerExecuted === true) {
+        } else if (
+          part.type === 'tool-approval-response' &&
+          part.providerExecuted === true
+        ) {
           cleanedContent.push(part);
         }
       }
@@ -197,7 +201,8 @@ export function normalizeProviderHistory(
         result.push({
           ...message,
           content: message.content.map((part) => {
-            if (part.type === 'text') return { ...part, text: sanitizeSurrogates(part.text) };
+            if (part.type === 'text')
+              return { ...part, text: sanitizeSurrogates(part.text) };
             if (part.type === 'file' && part.filename !== undefined) {
               return { ...part, filename: sanitizeSurrogates(part.filename) };
             }

@@ -23,7 +23,12 @@ createHeadlessAgentHarness({
   resources: {
     load: ({ context }) => ({
       resources: [
-        { kind: 'instruction', name: 'tenant', text: context.tenant, provenance: 'fixture' },
+        {
+          kind: 'instruction',
+          name: 'tenant',
+          text: context.tenant,
+          provenance: 'fixture',
+        },
       ],
       diagnostics: [],
     }),

@@ -22,7 +22,9 @@ export function registerCliInvokerErrors(
 }
 
 /** Internal lookup used by `runCliStream` / `defineCliBatchCommand` to map framing failures. */
-export function cliInvokerErrorMapping(invoker: CliInvoker): ErrorCodeMapping | undefined {
+export function cliInvokerErrorMapping(
+  invoker: CliInvoker,
+): ErrorCodeMapping | undefined {
   return cliInvokerErrors.get(invoker);
 }
 
@@ -31,7 +33,9 @@ export function assertCliAuthConfig<
   TAuth,
   TContext extends Record<string, unknown>,
   TGlobals extends ZodObject,
->(config: Pick<CliInvokerConfig<TAuth, TContext, TGlobals>, 'auth' | 'resolveAuth'>): void {
+>(
+  config: Pick<CliInvokerConfig<TAuth, TContext, TGlobals>, 'auth' | 'resolveAuth'>,
+): void {
   if (config.auth !== undefined && config.resolveAuth !== undefined) {
     throw new Error('[stitchkit] createCli: use either auth or resolveAuth, not both');
   }

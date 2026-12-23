@@ -110,7 +110,10 @@ describe('telegram screens: why a press is stale', () => {
       const home = tg
         .screen('/')
         .action('rename', z.object({ n: z.string() }), () => undefined)
-        .view(({ act }) => ({ text: 'home', keyboard: [[act.rename('Rename', { n: 'a' })]] }));
+        .view(({ act }) => ({
+          text: 'home',
+          keyboard: [[act.rename('Rename', { n: 'a' })]],
+        }));
       return { screens: [home], start: home };
     });
     chat.restart(after.bot);
@@ -178,9 +181,9 @@ describe('telegram screens: buttons whose address is kept in the record', () => 
     const chat = createScreenTestChat(bot);
     await chat.send('/start');
     const data = chat.messages[1]?.markup?.inline_keyboard[0]?.[0];
-    expect(data && 'callback_data' in data ? data.callback_data.startsWith('~#') : false).toBe(
-      true,
-    );
+    expect(
+      data && 'callback_data' in data ? data.callback_data.startsWith('~#') : false,
+    ).toBe(true);
     chat.clearCalls();
     await chat.press('Rename');
     await chat.press('Rename');
@@ -258,7 +261,10 @@ describe('telegram screens: screen ids', () => {
     const one = tg.screen('/one', { id: 'same' }).view(() => ({ text: '1' }));
     const two = tg.screen('/two', { id: 'same' }).view(() => ({ text: '2' }));
     expect(() =>
-      tg.create({ screens: [one, two], storage: new MemorySessionStorage<ScreenChatState>() }),
+      tg.create({
+        screens: [one, two],
+        storage: new MemorySessionStorage<ScreenChatState>(),
+      }),
     ).toThrow(/share the id/);
   });
 });
@@ -320,7 +326,11 @@ describe('telegram screens: params schemas and the test chat', () => {
       },
       { chats: 'all' },
     );
-    const chat = createScreenTestChat(bot, { chatId: -77, chatType: 'supergroup', userId: 5 });
+    const chat = createScreenTestChat(bot, {
+      chatId: -77,
+      chatType: 'supergroup',
+      userId: 5,
+    });
     await chat.send('/start');
     await chat.press('Who');
     expect(users).toEqual([5]);

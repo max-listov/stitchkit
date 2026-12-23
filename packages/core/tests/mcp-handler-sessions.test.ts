@@ -197,7 +197,10 @@ describe('createMcpHandler v2 stateless transport', () => {
 
     const wrongContentType = new Request('http://localhost/mcp', {
       method: 'POST',
-      headers: { accept: 'application/json, text/event-stream', 'content-type': 'text/plain' },
+      headers: {
+        accept: 'application/json, text/event-stream',
+        'content-type': 'text/plain',
+      },
       body: '{}',
     });
     expect((await handler.fetch(wrongContentType)).status).toBe(415);
@@ -237,8 +240,8 @@ describe('createMcpHandler v2 stateless transport', () => {
     });
     const route = createMcpHttpRoute({ path: '/mcp', handler });
     expect(route.method).toBe('ALL');
-    expect((await route.handler(legacyRequest('tools/list'), { params: {} })).status).toBe(
-      401,
-    );
+    expect(
+      (await route.handler(legacyRequest('tools/list'), { params: {} })).status,
+    ).toBe(401);
   });
 });

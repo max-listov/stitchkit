@@ -7,7 +7,11 @@ import {
   extractAssistantErrorFallback,
   isSyntheticAssistantError,
 } from './failure';
-import { type ClaudeRecord, ClaudeRecordSchema, ClaudeUnknownRecordSchema } from './protocol';
+import {
+  type ClaudeRecord,
+  ClaudeRecordSchema,
+  ClaudeUnknownRecordSchema,
+} from './protocol';
 import { type ClaudeAccumulatedUsage, classifyClaudeResult } from './result';
 
 const MAX_MODEL_KEY_CHARS = 256;
@@ -30,7 +34,10 @@ export interface ClaudeTurnState {
   accumulatedUsage?: ClaudeAccumulatedUsage;
 }
 
-export function newClaudeTurnState(turnId: string, initialClientId?: string): ClaudeTurnState {
+export function newClaudeTurnState(
+  turnId: string,
+  initialClientId?: string,
+): ClaudeTurnState {
   return {
     turnId,
     toolNames: new Map(),
@@ -59,7 +66,11 @@ export type ClaudeVerdict =
       /** When `true`, the engine asked not to persist a session-scoped allow rule. */
       suppressSessionRule: boolean;
     }
-  | { kind: 'end'; deltas: ExecutorDelta[]; outcome: 'completed' | 'interrupted' | 'failed' }
+  | {
+      kind: 'end';
+      deltas: ExecutorDelta[];
+      outcome: 'completed' | 'interrupted' | 'failed';
+    }
   | { kind: 'continue' }
   | { kind: 'steer-started-after-interrupt'; commandUuid: string }
   | { kind: 'limits'; info: Record<string, unknown> }
@@ -80,7 +91,12 @@ interface UnhandledClaudeVerdict {
 }
 
 /** System subtypes that carry nothing for the turn. */
-const QUIET_SYSTEM = new Set(['hook_started', 'hook_response', 'status', 'thinking_tokens']);
+const QUIET_SYSTEM = new Set([
+  'hook_started',
+  'hook_response',
+  'status',
+  'thinking_tokens',
+]);
 /** Stream events whose content arrives in a delta or the final message. */
 const QUIET_STREAM = new Set([
   'message_start',
@@ -146,13 +162,18 @@ function classifyClaudeAssistant(
       raw: raw('assistant', 'tool_use'),
       callId,
       toolName,
-      input: safeJsonValue('input' in block && block.input !== undefined ? block.input : null),
+      input: safeJsonValue(
+        'input' in block && block.input !== undefined ? block.input : null,
+      ),
     });
   });
   return { kind: 'deltas', deltas };
 }
 
-export function classifyClaudeRecord(value: unknown, state: ClaudeTurnState): ClaudeVerdict {
+export function classifyClaudeRecord(
+  value: unknown,
+  state: ClaudeTurnState,
+): ClaudeVerdict {
   const parsed = ClaudeRecordSchema.safeParse(value);
   if (!parsed.success) {
     const shape = ClaudeUnknownRecordSchema.safeParse(value);

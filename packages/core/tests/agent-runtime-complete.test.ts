@@ -16,8 +16,14 @@ import {
   completeText,
   streamComplete,
 } from '../src/entrypoints/agent-runtime';
+import { anthropicProvider } from '../src/entrypoints/agent-runtime/anthropic';
+import { openAiProvider } from '../src/entrypoints/agent-runtime/openai';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { type AgentTool, AgentToolError, defineAgentTool } from '../src/entrypoints/tools';
+import {
+  type AgentTool,
+  AgentToolError,
+  defineAgentTool,
+} from '../src/entrypoints/tools';
 
 function reportedUsage(input: number, output: number, costUsd?: number): AgentUsage {
   return {
@@ -115,8 +121,14 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(result.text).toBe('A crisp PNG header.');
     expect(result.finishReason).toBe('stop');
     expect(result.rawFinishReason).toBe('end_turn');
-    expect(result.usage.inputTokens).toEqual({ value: 120, provenance: 'provider-reported' });
-    expect(result.usage.outputTokens).toEqual({ value: 14, provenance: 'provider-reported' });
+    expect(result.usage.inputTokens).toEqual({
+      value: 120,
+      provenance: 'provider-reported',
+    });
+    expect(result.usage.outputTokens).toEqual({
+      value: 14,
+      provenance: 'provider-reported',
+    });
     expect(result.usage.cost).toEqual({
       value: 0.002,
       currency: 'USD',
@@ -601,7 +613,8 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
 
   test('completeText retries transient failures, reports onAttemptDiscarded, and throws AgentRetryExhaustedError with accumulated usage', async () => {
     let calls = 0;
-    const discarded: Array<{ attempt: number; reason: string; inputTokens?: number }> = [];
+    const discarded: Array<{ attempt: number; reason: string; inputTokens?: number }> =
+      [];
     const flakyDriver: AgentModelDriver = {
       provider: 'test',
       modelId: 'flaky',
@@ -787,11 +800,13 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
             [Symbol.asyncIterator]() {
               return {
                 next: () =>
-                  new Promise<IteratorResult<AgentModelStreamPart>>((_resolve, reject) => {
-                    signal.addEventListener('abort', () => reject(signal.reason), {
-                      once: true,
-                    });
-                  }),
+                  new Promise<IteratorResult<AgentModelStreamPart>>(
+                    (_resolve, reject) => {
+                      signal.addEventListener('abort', () => reject(signal.reason), {
+                        once: true,
+                      });
+                    },
+                  ),
               };
             },
           },
@@ -887,7 +902,8 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       'finish',
     ]);
     const validatedCall = seen.find(
-      (p): p is Extract<CompleteStreamPart, { type: 'tool-call' }> => p.type === 'tool-call',
+      (p): p is Extract<CompleteStreamPart, { type: 'tool-call' }> =>
+        p.type === 'tool-call',
     );
     expect(validatedCall?.input).toEqual({ label: 'go' });
     const finalPart = seen.at(-1);
@@ -899,8 +915,10 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     const toolResults = seen.filter(
       (
         p,
-      ): p is Extract<CompleteStreamPart, { type: 'tool-result'; providerExecuted: false }> =>
-        p.type === 'tool-result' && p.providerExecuted === false,
+      ): p is Extract<
+        CompleteStreamPart,
+        { type: 'tool-result'; providerExecuted: false }
+      > => p.type === 'tool-result' && p.providerExecuted === false,
     );
     expect(toolResults.map((r) => [r.preliminary, r.result])).toEqual([
       [true, { pct: 50, label: 'go' }],
@@ -967,7 +985,12 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     const driver = createScriptedModelDriver({
       steps: [
         [
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'emptyGen', input: '{"id":"1"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'emptyGen',
+            input: '{"id":"1"}',
+          },
           {
             type: 'tool-call',
             toolCallId: 'c2',
@@ -996,7 +1019,10 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       strict: false,
       cacheControl: { type: 'ephemeral' },
       providerOptions: { acme: { tier: 'fast' } },
-      toModelOutput: ({ output }) => ({ type: 'text', value: `custom:${String(output)}` }),
+      toModelOutput: ({ output }) => ({
+        type: 'text',
+        value: `custom:${String(output)}`,
+      }),
       execute: async (input) => (input.kind === 'a' ? input.val : input.count),
     });
     expect(unionTool.strict).toBe(false);
@@ -1032,11 +1058,18 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       signal: controller.signal,
       repairToolCall: ({ toolCall }) =>
         toolCall.toolName === 'union_typo'
-          ? { toolCallId: toolCall.toolCallId, toolName: 'unionTool', input: toolCall.input }
+          ? {
+              toolCallId: toolCall.toolCallId,
+              toolName: 'unionTool',
+              input: toolCall.input,
+            }
           : null,
     });
     expect(res.text).toBe('{"ok":true}');
-    expect(driver.requests[0]?.toolChoice).toEqual({ type: 'tool', toolName: 'unionTool' });
+    expect(driver.requests[0]?.toolChoice).toEqual({
+      type: 'tool',
+      toolName: 'unionTool',
+    });
     expect(driver.requests[0]?.responseFormat).toEqual({ type: 'json-object' });
     expect(driver.requests[0]?.tools[0]).toMatchObject({
       name: 'unionTool',
@@ -1203,7 +1236,11 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
                   statusCode: 529,
                 }),
               };
-              yield { type: 'finish', finishReason: 'error', usage: reportedUsage(12, 4) };
+              yield {
+                type: 'finish',
+                finishReason: 'error',
+                usage: reportedUsage(12, 4),
+              };
             })(),
           };
         }
@@ -1282,8 +1319,17 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         if (totalCalls === 1) {
           return {
             parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-              yield { type: 'tool-call', toolCallId: 'c1', toolName: 'ping', input: '{}' };
-              yield { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 3) };
+              yield {
+                type: 'tool-call',
+                toolCallId: 'c1',
+                toolName: 'ping',
+                input: '{}',
+              };
+              yield {
+                type: 'finish',
+                finishReason: 'tool-calls',
+                usage: reportedUsage(5, 3),
+              };
             })(),
           };
         }
@@ -1322,9 +1368,9 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     const stepFinishes = multiParts.filter((p) => p.type === 'finish-step');
     expect(stepFinishes).toHaveLength(2);
     expect(multiParts.some((p) => p.type === 'attempt-reset')).toBe(true);
-    expect(multiParts.some((p) => p.type === 'text-delta' && p.delta === 'stale-step1')).toBe(
-      false,
-    );
+    expect(
+      multiParts.some((p) => p.type === 'text-delta' && p.delta === 'stale-step1'),
+    ).toBe(false);
   });
 
   test('streamComplete emits validated/repaired tool-call with parsed input, preserves provider-executed calls, and emits one final finish', async () => {
@@ -1357,7 +1403,12 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
             providerExecuted: true,
           },
           // Client tool call needing repair (typo) and one invalid-input call.
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'lookup_typo', input: '{"id":7}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'lookup_typo',
+            input: '{"id":7}',
+          },
           { type: 'tool-call', toolCallId: 'c2', toolName: 'lookup', input: '{"id":-5}' },
           { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(10, 6) },
         ],
@@ -1412,13 +1463,16 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     // Provider-executed tool-call and tool-result forwarded untouched.
     expect(
       parts.some(
-        (p) => p.type === 'tool-call' && p.toolCallId === 'p1' && p.providerExecuted === true,
+        (p) =>
+          p.type === 'tool-call' && p.toolCallId === 'p1' && p.providerExecuted === true,
       ),
     ).toBe(true);
     expect(
       parts.some(
         (p) =>
-          p.type === 'tool-result' && p.toolCallId === 'p1' && p.providerExecuted === true,
+          p.type === 'tool-result' &&
+          p.toolCallId === 'p1' &&
+          p.providerExecuted === true,
       ),
     ).toBe(true);
 
@@ -1481,9 +1535,23 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         driverCalls += 1;
         return {
           parts: (async function* (): AsyncIterable<AgentModelStreamPart> {
-            yield { type: 'tool-call', toolCallId: 'c-slow', toolName: 'slow', input: '{}' };
-            yield { type: 'tool-call', toolCallId: 'c-fast', toolName: 'fast', input: '{}' };
-            yield { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 3) };
+            yield {
+              type: 'tool-call',
+              toolCallId: 'c-slow',
+              toolName: 'slow',
+              input: '{}',
+            };
+            yield {
+              type: 'tool-call',
+              toolCallId: 'c-fast',
+              toolName: 'fast',
+              input: '{}',
+            };
+            yield {
+              type: 'finish',
+              finishReason: 'tool-calls',
+              usage: reportedUsage(5, 3),
+            };
           })(),
         };
       },
@@ -1523,7 +1591,9 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         };
       },
     };
-    const networkLikeCallbackError = new Error('fetch failed: downstream UI socket closed');
+    const networkLikeCallbackError = new Error(
+      'fetch failed: downstream UI socket closed',
+    );
     await expect(
       completeText({
         driver: textDriver,
@@ -1565,7 +1635,10 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     });
     expect(natural.stoppedByPolicy).toBeUndefined();
     expect(policyEvaluated).toBe(false);
-    expect(natural.steps[0]?.model).toEqual({ provider: 'primary', modelId: 'm-primary' });
+    expect(natural.steps[0]?.model).toEqual({
+      provider: 'primary',
+      modelId: 'm-primary',
+    });
 
     // 2. prepareStep.driver applies to that single step only and reverts to input.driver on subsequent steps.
     const driverA = createScriptedModelDriver({
@@ -1617,7 +1690,9 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
 
     // 3. completeObject maps finishReason: 'interrupted' to AgentStructuredOutputError('interrupted').
     const interruptedDriver = createScriptedModelDriver({
-      steps: [[{ type: 'finish', finishReason: 'interrupted', usage: reportedUsage(4, 1) }]],
+      steps: [
+        [{ type: 'finish', finishReason: 'interrupted', usage: reportedUsage(4, 1) }],
+      ],
     });
     try {
       await completeObject({
@@ -1747,9 +1822,24 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
             toolName: 'transformTool',
             input: '{"raw":"42"}',
           },
-          { type: 'tool-call', toolCallId: 'c-st', toolName: 'liveStreamTool', input: '{}' },
-          { type: 'tool-call', toolCallId: 'c-em', toolName: 'emptyStrictTool', input: '{}' },
-          { type: 'tool-call', toolCallId: 'c-hb', toolName: 'handBuiltTool', input: '{}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c-st',
+            toolName: 'liveStreamTool',
+            input: '{}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'c-em',
+            toolName: 'emptyStrictTool',
+            input: '{}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'c-hb',
+            toolName: 'handBuiltTool',
+            input: '{}',
+          },
           { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(10, 5) },
         ],
         [
@@ -1790,7 +1880,8 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     expect(toModelObserved).toEqual([{ n: 42, d: true }]);
     expect(
       parts.find(
-        (p) => p.type === 'tool-result' && p.toolCallId === 'c-tr' && p.preliminary === false,
+        (p) =>
+          p.type === 'tool-result' && p.toolCallId === 'c-tr' && p.preliminary === false,
       ),
     ).toMatchObject({ result: { n: 42, d: true } });
 
@@ -1801,22 +1892,27 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     ]);
     expect(
       parts.find(
-        (p) => p.type === 'tool-result' && p.toolCallId === 'c-st' && p.preliminary === false,
+        (p) =>
+          p.type === 'tool-result' && p.toolCallId === 'c-st' && p.preliminary === false,
       ),
     ).toMatchObject({ result: { n: 77, d: true } });
 
     // 3. Empty AsyncIterable emitted ZERO preliminary events and failed final validation cleanly.
     expect(
       parts.filter(
-        (p) => p.type === 'tool-result' && p.toolCallId === 'c-em' && p.preliminary === true,
+        (p) =>
+          p.type === 'tool-result' && p.toolCallId === 'c-em' && p.preliminary === true,
       ),
     ).toEqual([]);
-    expect(parts.some((p) => p.type === 'tool-error' && p.toolCallId === 'c-em')).toBe(true);
+    expect(parts.some((p) => p.type === 'tool-error' && p.toolCallId === 'c-em')).toBe(
+      true,
+    );
 
     // 4. Hand-constructed AgentTool literal with outputSchema was validated and transformed at finalization.
     expect(
       parts.find(
-        (p) => p.type === 'tool-result' && p.toolCallId === 'c-hb' && p.preliminary === false,
+        (p) =>
+          p.type === 'tool-result' && p.toolCallId === 'c-hb' && p.preliminary === false,
       ),
     ).toMatchObject({ result: { count: 12 } });
 
@@ -1834,14 +1930,20 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
   test('completeObject integrates z.discriminatedUnion + z.array(ObjWithOpt).nullable() and fails fast on z.record() through OpenAI/Anthropic strict schemas', async () => {
     const RichSchema = z.object({
       action: z.discriminatedUnion('kind', [
-        z.object({ kind: z.literal('reply'), body: z.string(), note: z.string().optional() }),
+        z.object({
+          kind: z.literal('reply'),
+          body: z.string(),
+          note: z.string().optional(),
+        }),
         z.object({
           kind: z.literal('escalate'),
           level: z.number(),
           tag: z.string().optional(),
         }),
       ]),
-      items: z.array(z.object({ id: z.string(), label: z.string().optional() })).nullable(),
+      items: z
+        .array(z.object({ id: z.string(), label: z.string().optional() }))
+        .nullable(),
     });
 
     // Strict-mode provider echoes `null` for optional fields inside both the discriminatedUnion branch and nullable array items.
@@ -1900,8 +2002,7 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
     });
 
     // Negative control: z.record() fails fast (I9) when passed to strict OpenAI or Anthropic providers.
-    const { openAiProvider } = await import('../src/entrypoints/agent-runtime/openai');
-    const { anthropicProvider } = await import('../src/entrypoints/agent-runtime/anthropic');
+
     let fetchCalled = false;
     const guardFetch = async () => {
       fetchCalled = true;
@@ -2028,7 +2129,9 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
       tools,
     });
     await expect(gatedStream.result).rejects.toBeInstanceOf(AgentToolApprovalError);
-    await expect(gatedStream.result).rejects.toMatchObject({ reason: 'approval-unsupported' });
+    await expect(gatedStream.result).rejects.toMatchObject({
+      reason: 'approval-unsupported',
+    });
     await expect(
       (async () => {
         for await (const _part of gatedStream.parts) {
@@ -2259,7 +2362,12 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
         steps: [
           [
             { type: 'tool-call', toolCallId: 'ca', toolName: 'floodA', input: '{}' },
-            { type: 'tool-call', toolCallId: 'cb', toolName: 'failingInputB', input: '{}' },
+            {
+              type: 'tool-call',
+              toolCallId: 'cb',
+              toolName: 'failingInputB',
+              input: '{}',
+            },
             { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(5, 3) },
           ],
         ],
@@ -2384,13 +2492,15 @@ describe('completeText & completeObject (B1 peer-free completion)', () => {
               [Symbol.asyncIterator]() {
                 return {
                   next: () =>
-                    new Promise<IteratorResult<AgentModelStreamPart>>((_resolve, reject) => {
-                      if (signal.aborted) reject(signal.reason);
-                      else
-                        signal.addEventListener('abort', () => reject(signal.reason), {
-                          once: true,
-                        });
-                    }),
+                    new Promise<IteratorResult<AgentModelStreamPart>>(
+                      (_resolve, reject) => {
+                        if (signal.aborted) reject(signal.reason);
+                        else
+                          signal.addEventListener('abort', () => reject(signal.reason), {
+                            once: true,
+                          });
+                      },
+                    ),
                 };
               },
             },

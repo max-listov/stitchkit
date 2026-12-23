@@ -56,7 +56,9 @@ export const ToolSurfaceGetReadsRegistrySchema = z.strictObject({
 });
 
 /** Input shape for the audited `GET` registry checked by `getReads`. */
-export type ToolSurfaceGetReadsRegistry = z.input<typeof ToolSurfaceGetReadsRegistrySchema>;
+export type ToolSurfaceGetReadsRegistry = z.input<
+  typeof ToolSurfaceGetReadsRegistrySchema
+>;
 
 /** Configuration for the `getReads` check. */
 export interface ToolSurfaceGetReadsConfig {
@@ -182,18 +184,26 @@ export function runGetReadsCheck(
     }
     if (reads.has(entry)) {
       findings.push(
-        finding('getReads', entry, `GET operation "${entry}" appears in both reads and debts`),
+        finding(
+          'getReads',
+          entry,
+          `GET operation "${entry}" appears in both reads and debts`,
+        ),
       );
     }
   }
 
   const liveGets = new Set<string>();
   for (const op of collectSurfaceOperations(services, runtimeTools, mcpSurfaces)) {
-    const httpMethod = op.methodDef ? op.methodDef.method : op.runtimeDef?.identity.method;
+    const httpMethod = op.methodDef
+      ? op.methodDef.method
+      : op.runtimeDef?.identity.method;
     if (httpMethod !== 'GET') continue;
     liveGets.add(op.key);
     const effect = op.methodDef ? op.methodDef.effect : op.runtimeDef?.identity.effect;
-    const annotations = op.methodDef ? op.methodDef.annotations : op.runtimeDef?.annotations;
+    const annotations = op.methodDef
+      ? op.methodDef.annotations
+      : op.runtimeDef?.annotations;
     const inReads = reads.has(op.key);
     const inDebts = Object.hasOwn(debts, op.key);
 
@@ -234,7 +244,11 @@ export function runGetReadsCheck(
 
     if (inDebts) {
       findings.push(
-        finding('getReads', op.key, `Read-only GET "${op.key}" must move from debts to reads`),
+        finding(
+          'getReads',
+          op.key,
+          `Read-only GET "${op.key}" must move from debts to reads`,
+        ),
       );
     } else if (!inReads) {
       findings.push(
@@ -265,7 +279,9 @@ function findSchemaRefKeywords(
   path = '',
 ): Array<{ path: string; keyword: string }> {
   if (Array.isArray(value)) {
-    return value.flatMap((entry, index) => findSchemaRefKeywords(entry, `${path}[${index}]`));
+    return value.flatMap((entry, index) =>
+      findSchemaRefKeywords(entry, `${path}[${index}]`),
+    );
   }
   if (!isRecord(value)) return [];
   const hits: Array<{ path: string; keyword: string }> = [];
@@ -311,7 +327,9 @@ export function runNoRefsCheck(options: {
       );
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
-      findings.push(finding('noRefs', label, `${label} surface projection threw: ${msg}`));
+      findings.push(
+        finding('noRefs', label, `${label} surface projection threw: ${msg}`),
+      );
       return;
     }
 
@@ -348,7 +366,13 @@ export function runNoRefsCheck(options: {
   } else {
     inspect('MCP', 'MCP', options.services, options.runtimeTools, options.mcpProjection);
   }
-  inspect('AGENT', 'AGENT', options.services, options.runtimeTools, options.agentProjection);
+  inspect(
+    'AGENT',
+    'AGENT',
+    options.services,
+    options.runtimeTools,
+    options.agentProjection,
+  );
   return findings;
 }
 

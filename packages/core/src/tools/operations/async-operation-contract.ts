@@ -80,15 +80,16 @@ export type AsyncOperationSnapshotSchemaWithProgress<
   ]
 >;
 
-export type AsyncOperationSnapshotSchema<TFailure extends ZodType> = z.ZodDiscriminatedUnion<
-  [
-    z.ZodObject<{ phase: z.ZodLiteral<'pending'> }, z.core.$strip>,
-    z.ZodObject<{ phase: z.ZodLiteral<'running'> }, z.core.$strip>,
-    z.ZodObject<{ phase: z.ZodLiteral<'succeeded'> }, z.core.$strip>,
-    z.ZodObject<{ phase: z.ZodLiteral<'failed'>; failure: TFailure }, z.core.$strip>,
-    z.ZodObject<{ phase: z.ZodLiteral<'cancelled'> }, z.core.$strip>,
-  ]
->;
+export type AsyncOperationSnapshotSchema<TFailure extends ZodType> =
+  z.ZodDiscriminatedUnion<
+    [
+      z.ZodObject<{ phase: z.ZodLiteral<'pending'> }, z.core.$strip>,
+      z.ZodObject<{ phase: z.ZodLiteral<'running'> }, z.core.$strip>,
+      z.ZodObject<{ phase: z.ZodLiteral<'succeeded'> }, z.core.$strip>,
+      z.ZodObject<{ phase: z.ZodLiteral<'failed'>; failure: TFailure }, z.core.$strip>,
+      z.ZodObject<{ phase: z.ZodLiteral<'cancelled'> }, z.core.$strip>,
+    ]
+  >;
 
 export function createAsyncOperationSnapshotSchema<TFailure extends ZodType>(config: {
   progress?: undefined;
@@ -110,6 +111,7 @@ export function createAsyncOperationSnapshotSchema(config: {
   const progress = config.progress ? { progress: config.progress.optional() } : {};
   // The one place the conditional shape still exists. It is a value here, where
   // it is correct, and never reaches a declaration.
+  // biome-ignore lint/plugin/no-type-assertions: the conditional shape exists only here, see above.
   return z.discriminatedUnion('phase', [
     z.object({ phase: z.literal('pending'), ...progress }),
     z.object({ phase: z.literal('running'), ...progress }),

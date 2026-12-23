@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -42,12 +42,68 @@ export function defaultProjectFormatter(): ProjectFormatter {
 }
 
 /**
- * Format the finished project and organise its imports with its own Biome
- * configuration. Lint fixes stay with the project's `lint`; the formatter only
+ * How `stitchdevkit/quality/biome` formats. A project extends that preset, and the preset arrives
+ * with the install, after the scaffold is formatted. A test holds the two together.
+ */
+export const PRESET_FORMAT = {
+  markdown: { parser: { frontmatter: true }, formatter: { enabled: false } },
+  formatter: {
+    enabled: true,
+    formatWithErrors: false,
+    indentStyle: 'space',
+    indentWidth: 2,
+    lineEnding: 'lf',
+    lineWidth: 90,
+    attributePosition: 'auto',
+    bracketSameLine: false,
+    bracketSpacing: true,
+    useEditorconfig: true,
+  },
+  javascript: {
+    globals: ['Bun'],
+    formatter: {
+      jsxQuoteStyle: 'single',
+      quoteProperties: 'asNeeded',
+      trailingCommas: 'all',
+      semicolons: 'always',
+      arrowParentheses: 'always',
+      bracketSameLine: false,
+      quoteStyle: 'single',
+      attributePosition: 'auto',
+      bracketSpacing: true,
+    },
+  },
+  assist: { enabled: true, actions: { source: { organizeImports: 'on' } } },
+};
+
+const ProjectConfigurationSchema = z.looseObject({
+  $schema: z.string().optional(),
+  files: z.looseObject({ includes: z.array(z.string()).default(['**']) }),
+  css: z.unknown().optional(),
+});
+
+/** The part of a project's configuration that formats, without what is not installed yet. */
+function formattingOf(source: string): string {
+  const { $schema, files, css } = ProjectConfigurationSchema.parse(JSON.parse(source));
+  return JSON.stringify({
+    $schema,
+    ...PRESET_FORMAT,
+    // The rules in `.devkit` are compared byte for byte with what StitchDevKit writes.
+    files: { ...files, includes: [...files.includes, '!!**/.devkit', '!!biome.json'] },
+    css,
+  });
+}
+
+/**
+ * Format the finished project and organise its imports as its own Biome
+ * configuration does. Lint fixes stay with the project's `lint`; the formatter only
  * makes the materialised text match the configuration it ships with.
  */
 export function formatProject(destination: string, formatter: ProjectFormatter): void {
-  if (!existsSync(join(destination, 'biome.json'))) return;
+  const configuration = join(destination, 'biome.json');
+  if (!existsSync(configuration)) return;
+  const own = readFileSync(configuration, 'utf8');
+  writeFileSync(configuration, formattingOf(own));
   execFileSync(formatter.binary, ['check', '--write', '--linter-enabled=false', '.'], {
     cwd: destination,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -56,4 +112,5 @@ export function formatProject(destination: string, formatter: ProjectFormatter):
     killSignal: 'SIGKILL',
     maxBuffer: 1024 * 1024,
   });
+  writeFileSync(configuration, own);
 }

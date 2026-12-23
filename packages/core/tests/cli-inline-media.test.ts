@@ -96,7 +96,9 @@ test('two viewed sources with one file name keep the first file and refuse the s
       'failed to save content[2]: another file of this batch is already saved as "shot.png"\n',
   );
   const { content } = JSON.parse(result.out);
-  expect(content[0]).toEqual(savedLink(output, 'shot.png', 'image/png', IMAGE_BYTES.length));
+  expect(content[0]).toEqual(
+    savedLink(output, 'shot.png', 'image/png', IMAGE_BYTES.length),
+  );
   // The refused block keeps its bytes: nothing the operation returned is lost.
   expect(content[2]).toMatchObject({
     type: 'image',
@@ -143,7 +145,11 @@ test('unnamed media use their type, full byte digest and MIME extension determin
   const data = { content: [IMAGE, AUDIO, { ...IMAGE, mimeType: 'image/unknown' }] };
   const digest = createHash('sha256').update(IMAGE_BYTES).digest('hex');
   const audioDigest = createHash('sha256').update(AUDIO_BYTES).digest('hex');
-  const expected = [`image-${digest}.png`, `audio-${audioDigest}.ogg`, `image-${digest}.bin`];
+  const expected = [
+    `image-${digest}.png`,
+    `audio-${audioDigest}.ogg`,
+    `image-${digest}.bin`,
+  ];
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await runMediaCli(data, ['media', '--output-dir', root, '--quiet']);
     expect(result.code).toBe(0);
@@ -152,9 +158,9 @@ test('unnamed media use their type, full byte digest and MIME extension determin
     expect(new Uint8Array(await readFile(join(root, expected[0] ?? 'missing')))).toEqual(
       IMAGE_BYTES,
     );
-    expect(JSON.parse(result.out).content.map((part: { name: string }) => part.name)).toEqual(
-      expected,
-    );
+    expect(
+      JSON.parse(result.out).content.map((part: { name: string }) => part.name),
+    ).toEqual(expected);
   }
 });
 
@@ -182,7 +188,13 @@ test('an embedded resource of any type is saved under the file name of its URI',
     ],
   };
   const digest = createHash('sha256').update(pdf).digest('hex');
-  const result = await runMediaCli(data, ['media', '--output-dir', root, '--json', '--quiet']);
+  const result = await runMediaCli(data, [
+    'media',
+    '--output-dir',
+    root,
+    '--json',
+    '--quiet',
+  ]);
   expect(result.code).toBe(1);
   expect(result.err).toBe('failed to save content[3]: invalid base64\n');
   expect((await readdir(root)).sort()).toEqual(
@@ -220,7 +232,9 @@ test('an embedded resource of any type is saved under the file name of its URI',
 
 test('a text resource is capped by its UTF-8 bytes', async () => {
   const text = (value: string) => ({
-    content: [{ type: 'resource', resource: { uri: 'app://notes/note.txt', text: value } }],
+    content: [
+      { type: 'resource', resource: { uri: 'app://notes/note.txt', text: value } },
+    ],
   });
   const argv = ['media', '--output-dir', root, '--quiet'];
   // "é" is two bytes: three characters fit a six-byte cap, four characters of it do not.
@@ -244,7 +258,13 @@ test('without output-dir inline media stay JSON and create no files', async () =
 test('a media block with broken bytes fails alone and keeps its bytes on stdout', async () => {
   const broken = { ...IMAGE, data: '!!' };
   const data = { content: [broken, named(AUDIO, 'voice.ogg')] };
-  const result = await runMediaCli(data, ['media', '--output-dir', root, '--quiet', '--json']);
+  const result = await runMediaCli(data, [
+    'media',
+    '--output-dir',
+    root,
+    '--quiet',
+    '--json',
+  ]);
   expect(result.code).toBe(1);
   expect(result.err).toBe('failed to save content[0]: invalid base64\n');
   expect(result.out).toBe(

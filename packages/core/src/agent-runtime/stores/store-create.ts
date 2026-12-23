@@ -23,7 +23,13 @@ import type { AgentRuntimeStoreDriver } from './store-driver-contract';
 import { appendEventOnce, findEventOnce } from './store-event-once';
 import { mutateStore } from './store-mutate';
 import { createStoreConversationPurge } from './store-purge';
-import { appendEvent, listActiveRuns, loadRun, loadSnapshot, readEvents } from './store-reads';
+import {
+  appendEvent,
+  listActiveRuns,
+  loadRun,
+  loadSnapshot,
+  readEvents,
+} from './store-reads';
 import type { StoreOperation } from './store-reduce-shared';
 
 const AgentRecoverableScanInputSchema = z.object({
@@ -42,7 +48,10 @@ export function createAgentRuntimeStore<TRANSACTION>(
   driver: AgentRuntimeStoreDriver<TRANSACTION>,
 ): AgentRuntimeStore &
   Required<
-    Pick<AgentRuntimeStore, 'branchConversation' | 'planConversationBranch' | 'capabilities'>
+    Pick<
+      AgentRuntimeStore,
+      'branchConversation' | 'planConversationBranch' | 'capabilities'
+    >
   > {
   const capabilities = driverCapabilities(driver);
   const mutate = (operation: StoreOperation) => mutateStore(driver, operation);
@@ -66,7 +75,8 @@ export function createAgentRuntimeStore<TRANSACTION>(
       async purgeExpiredPayloads(rawInput) {
         const parsed = PurgeInvocationPayloadsInputSchema.parse(rawInput);
         const redact = driver.events.redactExpiredPayloads;
-        if (!redact) throw new TypeError('Agent runtime store does not support payload purge');
+        if (!redact)
+          throw new TypeError('Agent runtime store does not support payload purge');
         const before = new Date(Date.parse(parsed.before)).toISOString();
         const expiredAt = new Date().toISOString();
         const result = await driver.transaction((tx) =>

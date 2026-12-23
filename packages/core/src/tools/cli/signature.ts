@@ -61,10 +61,12 @@ export type CliSignatureVerdict =
  * Requires at least one valid Ed25519 SPKI PEM or 32-byte base64 public key and rejects
  * empty, padded, or prototype-polluting key ids.
  */
+// alias: a public name of `stitchkit/cli` over the shared signing core (ADR 0357).
 export const CliTrustRootSchema = ManifestTrustRootSchema;
 
 /** The keys a build trusts, by id. Enforce non-empty keys with {@link CliTrustRootSchema}. */
-export type CliTrustRoot = ManifestTrustRoot;
+// biome-ignore lint/plugin/no-useless-type-alias: a public name of `stitchkit/cli` over the shared signing core (ADR 0357).
+export type CliTrustRoot = ManifestTrustRoot; // alias: a public name.
 
 /** True when a trust key id is a prototype property name that must be refused. */
 export function isUnsafeTrustKeyId(keyId: string): boolean {
@@ -125,7 +127,9 @@ function readOwnEnumerableData(
   return { ok: true, value: desc.value };
 }
 
-function tryCliManifestSignedDocument(manifest: unknown): Record<string, unknown> | undefined {
+function tryCliManifestSignedDocument(
+  manifest: unknown,
+): Record<string, unknown> | undefined {
   try {
     if (!isPlainObject(manifest)) return undefined;
     const nameField = readOwnEnumerableData(manifest, 'name');
@@ -224,7 +228,8 @@ export function cliManifestSigningPayload(manifest: CliBuildManifest): string {
  * Node types at all — the whole surface stops typechecking for them over a
  * function they never call.
  */
-export type CliSigningKey = ManifestSigningKey;
+// biome-ignore lint/plugin/no-useless-type-alias: a public name of `stitchkit/cli` over the shared signing core (ADR 0357).
+export type CliSigningKey = ManifestSigningKey; // alias: a public name.
 
 /** Sign a manifest — for the publisher, which is the only side that holds a key. */
 export function signCliManifest(

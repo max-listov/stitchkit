@@ -46,7 +46,12 @@ describe('starter lane options', () => {
       parseStarterLaneOptions(['--mode=head', '--variant=blank', '--browser=other']),
     ).toThrow('Unknown starter lane browser: other');
     expect(() =>
-      parseStarterLaneOptions(['--mode=head', '--variant=blank', '--browser=all', '--head']),
+      parseStarterLaneOptions([
+        '--mode=head',
+        '--variant=blank',
+        '--browser=all',
+        '--head',
+      ]),
     ).toThrow('Unknown starter lane arguments: --head');
   });
 
@@ -101,5 +106,7 @@ function librarySmokes(): string[] {
   );
   return [...helper.matchAll(/'(browser-[a-z-]+\.ts)'/g)]
     .map(([, name = '']) => name)
-    .filter((name) => existsSync(join(import.meta.dir, '../packages/core/scripts', name)));
+    .filter((name) =>
+      existsSync(join(import.meta.dir, '../packages/core/scripts', name)),
+    );
 }

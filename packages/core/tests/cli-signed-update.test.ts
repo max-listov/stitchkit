@@ -37,7 +37,11 @@ import {
   signCliManifest,
   verifyCliManifest,
 } from '../src/tools/cli/signature';
-import { applyCliUpdate, checkCliUpdate, rollbackCliUpdate } from '../src/tools/cli/update';
+import {
+  applyCliUpdate,
+  checkCliUpdate,
+  rollbackCliUpdate,
+} from '../src/tools/cli/update';
 
 const BINARY = Buffer.from('#!/bin/sh\necho new\n');
 const DIGEST = createHash('sha256').update(BINARY).digest('hex');
@@ -225,10 +229,11 @@ describe('a signature survives the schema and decides before the download', () =
     const tampered: CliBuildManifest = {
       ...manifest,
       assets: [
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         {
           ...manifest.assets[0],
           sha256: 'f'.repeat(64),
-        } as CliBuildManifest['assets'][number],
+        },
       ],
     };
     expect(verifyCliManifest(manifest, signature, trust)).toBe('valid');
@@ -289,10 +294,11 @@ describe('a signature survives the schema and decides before the download', () =
     const moved: CliBuildManifest = {
       ...manifest,
       assets: [
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         {
           ...manifest.assets[0],
           url: 'https://cdn.invalid/b',
-        } as CliBuildManifest['assets'][number],
+        },
       ],
     };
     expect(verifyCliManifest(moved, signature, trust)).toBe('valid');
@@ -490,9 +496,9 @@ describe('a signature survives the schema and decides before the download', () =
     const parsedPem = CliTrustRootSchema.parse({ keys: { 'release-2026': pem } });
     expect(parsedPem.keys['release-2026']).toBe(pem);
     expect(CliTrustRootSchema.safeParse({ keys: { raw: rawB64 } }).success).toBe(true);
-    expect(CliTrustRootSchema.safeParse({ keys: { unpadded: unpaddedRawB64 } }).success).toBe(
-      true,
-    );
+    expect(
+      CliTrustRootSchema.safeParse({ keys: { unpadded: unpaddedRawB64 } }).success,
+    ).toBe(true);
 
     // Non-Ed25519 SPKI PEM (EC P-256 and RSA) are refused by both schema and verifyCliManifest (without throwing).
     const ecPem = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
@@ -506,7 +512,9 @@ describe('a signature survives the schema and decides before the download', () =
 
     // Non-canonical trailing bits in 43rd base64 char of 32-byte key (0x00*32 -> 43 'A's + '='; changing last 'A' to 'B' sets unused low bit).
     const nonCanonical = `${'A'.repeat(42)}B=`;
-    expect(CliTrustRootSchema.safeParse({ keys: { nc: nonCanonical } }).success).toBe(false);
+    expect(CliTrustRootSchema.safeParse({ keys: { nc: nonCanonical } }).success).toBe(
+      false,
+    );
 
     // Reject empty map, extra fields, blank/padded/unsafe key ids (including mixed __proto__ + valid key),
     // private-key PEM smuggling, junk around PEM, and malformed keys.
@@ -543,8 +551,12 @@ describe('a signature survives the schema and decides before the download', () =
       keyId: 'k1',
       privateKey: privPem,
     });
-    expect(verifyCliManifest(manifest, signature, { keys: { k1: ecPem } })).toBe('invalid');
-    expect(verifyCliManifest(manifest, signature, { keys: { k1: rsaPem } })).toBe('invalid');
+    expect(verifyCliManifest(manifest, signature, { keys: { k1: ecPem } })).toBe(
+      'invalid',
+    );
+    expect(verifyCliManifest(manifest, signature, { keys: { k1: rsaPem } })).toBe(
+      'invalid',
+    );
     expect(verifyCliManifest(manifest, signature, { keys: { k1: nonCanonical } })).toBe(
       'invalid',
     );
@@ -615,7 +627,9 @@ describe('the build being replaced is kept, and can be put back', () => {
     const target = join(directory, 'app');
     writeFileSync(target, OLD_BINARY, { mode: 0o755 });
     const applied = await install(directory, join(directory, 'app.previous'));
-    writeFileSync(join(directory, 'app.previous'), Buffer.from('tampered'), { mode: 0o755 });
+    writeFileSync(join(directory, 'app.previous'), Buffer.from('tampered'), {
+      mode: 0o755,
+    });
 
     expect(() =>
       rollbackCliUpdate({
@@ -753,9 +767,9 @@ describe('a version is a promise across every channel it was published to', () =
     // that beta is told they are current, forever.
     const beta = at('1.2.3', 'a'.repeat(40));
     const stable = at('1.1.0', 'c'.repeat(40));
-    expect(() => assertCliPublishable([stable, beta], at('1.2.3', 'b'.repeat(40)))).toThrow(
-      'already published from commit',
-    );
+    expect(() =>
+      assertCliPublishable([stable, beta], at('1.2.3', 'b'.repeat(40))),
+    ).toThrow('already published from commit');
   });
 
   test('the same commit republished to a second channel is allowed', () => {

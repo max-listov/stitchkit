@@ -130,7 +130,10 @@ export function createSecretCipher(config: SecretCipherConfig): SecretCipher {
   keyRing.set(activeKeyId, activeDerivedKey);
 
   for (const [index, entry] of (config.previousKeys ?? []).entries()) {
-    const prevId = assertKeyId(entry.keyId, `SecretCipherConfig.previousKeys[${index}].keyId`);
+    const prevId = assertKeyId(
+      entry.keyId,
+      `SecretCipherConfig.previousKeys[${index}].keyId`,
+    );
     if (keyRing.has(prevId)) {
       throw new Error(`[stitchkit] SecretCipherConfig has duplicate keyId "${prevId}"`);
     }
@@ -138,7 +141,10 @@ export function createSecretCipher(config: SecretCipherConfig): SecretCipher {
       entry.secret,
       `SecretCipherConfig.previousKeys[${index}].secret`,
     );
-    keyRing.set(prevId, deriveHkdfKey(prevSecret, PRIMITIVE_TAG, `${context}\0${prevId}`, 32));
+    keyRing.set(
+      prevId,
+      deriveHkdfKey(prevSecret, PRIMITIVE_TAG, `${context}\0${prevId}`, 32),
+    );
   }
 
   function seal(plaintext: string, options?: SecretCipherAadOptions): string {

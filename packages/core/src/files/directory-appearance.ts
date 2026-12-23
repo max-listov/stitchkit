@@ -44,7 +44,11 @@ export interface DirectoryAppearanceIo {
   isDirectory(path: string): boolean;
   /** Whether any entry exists at `path` without following a final symlink (`lstat`). Required for `match: 'entry'`. */
   hasEntry?(path: string): boolean;
-  watch(path: string, onEvent: () => void, options: { persistent: boolean }): DirectoryWatcher;
+  watch(
+    path: string,
+    onEvent: () => void,
+    options: { persistent: boolean },
+  ): DirectoryWatcher;
 }
 
 const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
@@ -118,7 +122,9 @@ export function waitForDirectoryWith(
   }
   const hasEntry = io.hasEntry;
   if (match === 'entry' && typeof hasEntry !== 'function') {
-    throw new TypeError("DirectoryAppearanceIo.hasEntry is required when match is 'entry'");
+    throw new TypeError(
+      "DirectoryAppearanceIo.hasEntry is required when match is 'entry'",
+    );
   }
   assertTimerMs('settleMs', settleMs);
   const isSatisfied =

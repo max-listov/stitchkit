@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { MAX_TIMER_MS, monotonicTimerClock } from '../internal/timers';
 
-const NonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const NonNegativeSafeIntegerSchema = z.number().int().nonnegative();
+const PositiveSafeIntegerSchema = z.number().int().positive();
 const TimerDelaySchema = z.number().int().positive().max(MAX_TIMER_MS);
 
 export const RevisionSignalStateSchema = z.enum(['open', 'closed']);
@@ -33,7 +33,9 @@ export const RevisionSignalAdvanceResultSchema = z
   })
   .strict()
   .readonly();
-export type RevisionSignalAdvanceResult = z.infer<typeof RevisionSignalAdvanceResultSchema>;
+export type RevisionSignalAdvanceResult = z.infer<
+  typeof RevisionSignalAdvanceResultSchema
+>;
 
 export const RevisionSignalSnapshotSchema = z
   .object({
@@ -86,7 +88,10 @@ export interface RevisionSignal {
    * An already newer revision resolves immediately. The current revision parks the wait. A
    * future revision is a caller bug and is rejected before any waiter is retained.
    */
-  wait(after: number, options?: RevisionSignalWaitOptions): Promise<RevisionSignalWaitResult>;
+  wait(
+    after: number,
+    options?: RevisionSignalWaitOptions,
+  ): Promise<RevisionSignalWaitResult>;
   close(): RevisionSignalSnapshot;
   getSnapshot(): RevisionSignalSnapshot;
 }

@@ -38,7 +38,11 @@ export function dropPrefixBoundReasoning(
 ): readonly AgentMessage[] {
   const lastUser = messages.findLastIndex((message) => message.role === 'user');
   return messages.map((message, index) => {
-    if (index >= lastUser || message.role !== 'assistant' || !producedBeforeCut(message)) {
+    if (
+      index >= lastUser ||
+      message.role !== 'assistant' ||
+      !producedBeforeCut(message)
+    ) {
       return message;
     }
     const parts = message.parts.filter(

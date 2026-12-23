@@ -24,7 +24,9 @@ import {
 export const AgentStoreTransitionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('accept'), input: AcceptInputAndAssignRunSchema }).strict(),
   z.object({ type: z.literal('acquire'), input: AcquireAgentRunSchema }).strict(),
-  z.object({ type: z.literal('checkpoint'), input: CheckpointRunAssistantSchema }).strict(),
+  z
+    .object({ type: z.literal('checkpoint'), input: CheckpointRunAssistantSchema })
+    .strict(),
   z.object({ type: z.literal('operation'), input: RecordRunOperationSchema }).strict(),
   z.object({ type: z.literal('interrupt'), input: RequestRunInterruptSchema }).strict(),
   z
@@ -75,7 +77,8 @@ export const AgentStoreCheckpointRecordSchema = z
   .strict()
   .refine(
     (value) =>
-      Boolean(value.input.assistant.sha256) !== Boolean(value.input.assistant.sourceSha256),
+      Boolean(value.input.assistant.sha256) !==
+      Boolean(value.input.assistant.sourceSha256),
   );
 
 /** Persisted journal records: operations and compact hash-only checkpoint observations. */
@@ -178,19 +181,25 @@ export const AgentConversationArchiveSchema = z
 
 export type AgentConversationArchive = z.infer<typeof AgentConversationArchiveSchema>;
 
-export function encodeAgentConversationArchive(archive: AgentConversationArchive): Uint8Array {
+export function encodeAgentConversationArchive(
+  archive: AgentConversationArchive,
+): Uint8Array {
   const parsed = AgentConversationArchiveSchema.parse(archive);
   return new TextEncoder().encode(canonicalAgentJson(parsed));
 }
 
-export function decodeAgentConversationArchive(bytes: Uint8Array): AgentConversationArchive {
+export function decodeAgentConversationArchive(
+  bytes: Uint8Array,
+): AgentConversationArchive {
   const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   const archive = AgentConversationArchiveSchema.parse(value);
   let previous = 0;
   const ids = new Set<string>();
   for (const event of archive.events) {
     if (event.conversationId !== archive.conversationId) {
-      throw new TypeError('Conversation archive contains an event for another conversation');
+      throw new TypeError(
+        'Conversation archive contains an event for another conversation',
+      );
     }
     if (event.seq <= previous)
       throw new TypeError('Conversation archive event sequence is not increasing');

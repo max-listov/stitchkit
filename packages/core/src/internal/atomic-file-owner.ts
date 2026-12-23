@@ -46,7 +46,10 @@ const MAX_POSIX_MODE = 0xffff_ffff;
 /** Exclusive create flags for staging files: refuses existing files and symbolic links. */
 export function stagingOpenFlags(): number {
   return (
-    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+    constants.O_WRONLY |
+    constants.O_CREAT |
+    constants.O_EXCL |
+    (constants.O_NOFOLLOW ?? 0)
   );
 }
 
@@ -105,7 +108,9 @@ export function resolveAtomicOwnerPolicy(
     policy = { kind: 'preserve' };
   } else {
     if (!isRecord(rawOwner)) {
-      throw new TypeError('writeFileAtomic option "owner" must be "preserve" or { uid, gid }');
+      throw new TypeError(
+        'writeFileAtomic option "owner" must be "preserve" or { uid, gid }',
+      );
     }
     const rawUid = Object.hasOwn(rawOwner, 'uid') ? rawOwner.uid : undefined;
     const rawGid = Object.hasOwn(rawOwner, 'gid') ? rawOwner.gid : undefined;
@@ -240,10 +245,15 @@ export function resolveAtomicWriteOptions(
   const idempotent = options.idempotent ?? false;
   const durability = options.durability ?? 'file';
   if (idempotent && replace) {
-    throw new TypeError('writeFileAtomic option "idempotent: true" requires "replace: false"');
+    throw new TypeError(
+      'writeFileAtomic option "idempotent: true" requires "replace: false"',
+    );
   }
   const mode = assertWriteMode(options.mode, defaultMode);
-  const ownerPolicy = resolveAtomicOwnerPolicy({ replace, owner: options.owner }, platform);
+  const ownerPolicy = resolveAtomicOwnerPolicy(
+    { replace, owner: options.owner },
+    platform,
+  );
   return { mode, replace, idempotent, durability, ownerPolicy };
 }
 

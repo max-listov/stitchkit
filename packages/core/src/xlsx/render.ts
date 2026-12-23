@@ -136,7 +136,9 @@ function sheetXml(
     })
     .join('');
   const header = sheet.columns
-    .map((column, index) => textCell(`${columnName(index)}1`, column.header, STYLE_HEADER))
+    .map((column, index) =>
+      textCell(`${columnName(index)}1`, column.header, STYLE_HEADER),
+    )
     .join('');
   const rows = sheet.rows.map((row, rowIndex) => {
     const rowNumber = rowIndex + 2;

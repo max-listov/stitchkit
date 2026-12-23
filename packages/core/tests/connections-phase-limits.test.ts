@@ -46,8 +46,12 @@ test('discovery.maxResponseBytes admits a large catalog while call keeps its def
           }
         : {},
   });
-  await expect(mounted(fixture.url)).rejects.toBeInstanceOf(ConnectionResponseTooLargeError);
-  const definitions = await mounted(fixture.url, { discovery: { maxResponseBytes: 2 * MiB } });
+  await expect(mounted(fixture.url)).rejects.toBeInstanceOf(
+    ConnectionResponseTooLargeError,
+  );
+  const definitions = await mounted(fixture.url, {
+    discovery: { maxResponseBytes: 2 * MiB },
+  });
   let cause: unknown;
   const invoker = await createCliInvoker({
     access: { open: 'local-operator' },
@@ -150,13 +154,16 @@ test('call.timeoutMs admits a slow call and managed-call initialize stays discov
       },
     },
   });
-  expect(fixture.seen.filter((method) => method === 'tools/call')).toHaveLength(callCount);
+  expect(fixture.seen.filter((method) => method === 'tools/call')).toHaveLength(
+    callCount,
+  );
 });
 
 test('discovery.timeoutMs admits a slow catalog while a slow call keeps its call deadline', async () => {
   const fixture = mcpFixture({
     reply: (message) => ({
-      delayMs: message.method === 'tools/list' || message.method === 'tools/call' ? 70 : 0,
+      delayMs:
+        message.method === 'tools/list' || message.method === 'tools/call' ? 70 : 0,
     }),
   });
   const definitions = await mounted(fixture.url, {
@@ -243,11 +250,13 @@ test.each([400, 404, 405])(
     const connection = client(fixture.url);
     try {
       await connection.initialize(undefined);
-      await expect(connection.request('tools/call', {}, undefined)).rejects.toMatchObject({
-        status,
-        operation: 'tools/call',
-        phase: 'call',
-      });
+      await expect(connection.request('tools/call', {}, undefined)).rejects.toMatchObject(
+        {
+          status,
+          operation: 'tools/call',
+          phase: 'call',
+        },
+      );
     } finally {
       connection.teardown();
     }
@@ -269,7 +278,11 @@ test('tools/list status 404 cannot negotiate after initialize', async () => {
 });
 
 test('one initialize deadline spans Streamable-to-legacy fallback', async () => {
-  const fixture = mcpFixture({ mode: 'legacy', negotiateDelayMs: 45, endpointDelayMs: 45 });
+  const fixture = mcpFixture({
+    mode: 'legacy',
+    negotiateDelayMs: 45,
+    endpointDelayMs: 45,
+  });
   const bounded = client(fixture.url, { discovery: { timeoutMs: 70 } });
   try {
     await expect(bounded.initialize(undefined)).rejects.toMatchObject({
@@ -323,7 +336,9 @@ test('best-effort initialized notifications preserve deadline and size refusals'
         operation: 'notifications/initialized',
         phase: 'discovery',
         name:
-          failure === 'size' ? 'ConnectionResponseTooLargeError' : 'ConnectionTimeoutError',
+          failure === 'size'
+            ? 'ConnectionResponseTooLargeError'
+            : 'ConnectionTimeoutError',
       });
     } finally {
       bounded.teardown();
@@ -361,7 +376,10 @@ test.each([0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])(
     const config = { name: 'invalid', transport: { url: 'http://127.0.0.1:1/mcp' } };
     for (const phase of ['discovery', 'call']) {
       expect(() =>
-        defineMcpClientConnection({ ...config, limits: { [phase]: { timeoutMs: value } } }),
+        defineMcpClientConnection({
+          ...config,
+          limits: { [phase]: { timeoutMs: value } },
+        }),
       ).toThrow(RangeError);
       expect(() =>
         defineMcpClientConnection({
@@ -373,9 +391,9 @@ test.each([0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])(
     expect(() => defineMcpClientConnection({ ...config, timeoutMs: value })).toThrow(
       RangeError,
     );
-    expect(() => defineMcpClientConnection({ ...config, maxResponseBytes: value })).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      defineMcpClientConnection({ ...config, maxResponseBytes: value }),
+    ).toThrow(RangeError);
   },
 );
 
@@ -385,7 +403,10 @@ test('a connection timeout is refused by the one timer rule, naming the option a
     'Connection timeoutMs must be an integer from 1 to 2147483647 milliseconds, received 0',
   );
   expect(() =>
-    defineMcpClientConnection({ ...config, limits: { discovery: { idleTimeoutMs: 1.5 } } }),
+    defineMcpClientConnection({
+      ...config,
+      limits: { discovery: { idleTimeoutMs: 1.5 } },
+    }),
   ).toThrow(
     'Connection idleTimeoutMs must be an integer from 1 to 2147483647 milliseconds, received 1.5',
   );

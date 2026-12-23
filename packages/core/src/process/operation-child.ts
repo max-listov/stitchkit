@@ -94,7 +94,9 @@ export async function runOperationProcess(
 ): Promise<number> {
   const write = io.write ?? writeStdout;
   const signal = io.signal ?? stopSignal();
-  const call = OperationCallSchema.parse(safeJsonParse(await (io.readCall ?? readStdin)()));
+  const call = OperationCallSchema.parse(
+    safeJsonParse(await (io.readCall ?? readStdin)()),
+  );
   const method = services
     .flatMap((service) => Object.values(service.methods))
     .find((candidate) => `${candidate.serviceName}.${candidate.key}` === call.operation);

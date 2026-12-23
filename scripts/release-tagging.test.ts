@@ -97,7 +97,10 @@ test('the entrypoint refuses unsupported CI before every tag/push/retirement', a
 });
 
 test('the entrypoint accepts exact successful push reruns and tags every target', async () => {
-  const { calls, invoke } = await fixture([{ ...green, id: 2, conclusion: 'failure' }, green]);
+  const { calls, invoke } = await fixture([
+    { ...green, id: 2, conclusion: 'failure' },
+    green,
+  ]);
   await invoke();
   const firstTag = calls.findIndex((call) => call[1] === 'tag');
   const ci = calls.findIndex((call) => call[0] === 'ci');
@@ -149,6 +152,11 @@ test('failure of the second package metadata leaves zero tags and never asks CI'
 
 test('CI disk/API boundary rejects malformed summaries', () => {
   expect(CiRunListSchema.safeParse([green]).success).toBe(true);
-  for (const bad of [null, {}, [{ ...green, id: -1 }], [{ ...green, conclusion: undefined }]])
+  for (const bad of [
+    null,
+    {},
+    [{ ...green, id: -1 }],
+    [{ ...green, conclusion: undefined }],
+  ])
     expect(CiRunListSchema.safeParse(bad).success).toBe(false);
 });

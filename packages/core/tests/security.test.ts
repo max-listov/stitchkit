@@ -8,7 +8,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createManagedFileBoundary, type ManagedFileBoundary } from '../src/files/boundary';
+import { z } from 'zod';
+import {
+  createManagedFileBoundary,
+  type ManagedFileBoundary,
+} from '../src/files/boundary';
 import { parseQueryParams } from '../src/internal/request';
 import { isUnsafeKey, safeJsonParse } from '../src/internal/safe-json';
 import { isWithinDir } from '../src/internal/within-dir';
@@ -17,22 +21,23 @@ import { parseCookies } from '../src/server/middleware/cookies';
 import { assertCorsConfig, corsHeaders } from '../src/server/middleware/cors';
 import { resolveMedia } from '../src/tools/transfer/view-file';
 import { MCP_FILE_NAME_META_KEY } from '../src/tools/transfer/view-file-contract';
+import { shaped } from './support/narrow';
 
 describe('safeJsonParse — prototype pollution', () => {
   test('drops __proto__ from a parsed object', () => {
     const parsed = safeJsonParse('{"__proto__":{"polluted":true},"ok":1}');
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Reflect.get({}, 'polluted')).toBeUndefined();
     expect(Object.getPrototypeOf(parsed) === Object.prototype).toBe(true);
-    expect((parsed as Record<string, unknown>).ok).toBe(1);
+    expect(shaped(parsed, z.record(z.string(), z.unknown())).ok).toBe(1);
   });
 
   test('keeps legitimate data named constructor / prototype', () => {
     // Only `__proto__` pollutes via assignment; `constructor` / `prototype`
     // as own data keys are inert and must not be dropped.
     const parsed = safeJsonParse('{"constructor":1,"prototype":2,"safe":3}');
-    expect(Object.hasOwn(parsed as object, 'constructor')).toBe(true);
-    expect(Object.hasOwn(parsed as object, 'prototype')).toBe(true);
-    expect((parsed as Record<string, unknown>).safe).toBe(3);
+    expect(Object.hasOwn(Object(parsed), 'constructor')).toBe(true);
+    expect(Object.hasOwn(Object(parsed), 'prototype')).toBe(true);
+    expect(shaped(parsed, z.record(z.string(), z.unknown())).safe).toBe(3);
   });
 
   test('throws on invalid JSON, like JSON.parse', () => {
@@ -111,7 +116,10 @@ describe('corsHeaders — no credentials on a rejected origin', () => {
   });
 
   test('origin match is case-insensitive', () => {
-    const headers = corsHeaders({ origin: ['https://App.Example'] }, 'https://app.example');
+    const headers = corsHeaders(
+      { origin: ['https://App.Example'] },
+      'https://app.example',
+    );
     expect(headers['Access-Control-Allow-Origin']).toBe('https://app.example');
   });
 });
@@ -170,18 +178,24 @@ describe('staticRoute — real path containment', () => {
 
   test('serves an ordinary in-root file', async () => {
     const route = staticRoute('/assets', root);
-    const response = await route.handler(new Request('http://localhost/assets/inside.txt'), {
-      params: { filePath: 'inside.txt' },
-    });
+    const response = await route.handler(
+      new Request('http://localhost/assets/inside.txt'),
+      {
+        params: { filePath: 'inside.txt' },
+      },
+    );
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('public');
   });
 
   test('does not follow an in-root symlink outside the root', async () => {
     const route = staticRoute('/assets', root);
-    const response = await route.handler(new Request('http://localhost/assets/escape.txt'), {
-      params: { filePath: 'escape.txt' },
-    });
+    const response = await route.handler(
+      new Request('http://localhost/assets/escape.txt'),
+      {
+        params: { filePath: 'escape.txt' },
+      },
+    );
     expect(response.status).not.toBe(200);
     expect(await response.text()).not.toContain('private');
   });
@@ -217,7 +231,9 @@ describe('resolveMedia — local-file sandbox', () => {
       hostname: '127.0.0.1',
       port: 0,
       fetch: () =>
-        new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
+        new Response(new Uint8Array([1, 2, 3]), {
+          headers: { 'content-type': 'image/png' },
+        }),
     });
     try {
       // A URL takes its download name: the path's base name and the body's extension.
@@ -226,7 +242,9 @@ describe('resolveMedia — local-file sandbox', () => {
         const [block] = await resolveMedia(`http://127.0.0.1:${server.port}${path}`, {
           allowPrivateHosts: true,
         });
-        names.push(block?.type === 'image' ? block._meta?.[MCP_FILE_NAME_META_KEY] : block);
+        names.push(
+          block?.type === 'image' ? block._meta?.[MCP_FILE_NAME_META_KEY] : block,
+        );
       }
       expect(names).toEqual(['photo.png', 'photo.png', 'download.png']);
       // A managed file keeps its own name, without the directories that lead to it.
@@ -287,7 +305,10 @@ describe('resolveMedia — video bodies are never downloaded', () => {
       });
       expect(performance.now() - startedAt).toBeLessThan(2_000);
       expect(content).toEqual([
-        { type: 'text', text: `[video] video/mp4 — http://127.0.0.1:${server.port}/clip` },
+        {
+          type: 'text',
+          text: `[video] video/mp4 — http://127.0.0.1:${server.port}/clip`,
+        },
       ]);
     } finally {
       server.stop(true);

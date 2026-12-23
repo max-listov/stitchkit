@@ -36,7 +36,10 @@ export interface CacheBridgeContext {
 /** Payload of a socket.io-style event entry `(payload) => void`. */
 type EventPayload<T> = T extends (payload: infer P) => unknown ? P : never;
 
-export type CacheBridgeHandler<TPayload> = (data: TPayload, ctx: CacheBridgeContext) => void;
+export type CacheBridgeHandler<TPayload> = (
+  data: TPayload,
+  ctx: CacheBridgeContext,
+) => void;
 
 export type CacheBridgeHandlers<TEvents> = {
   [K in keyof TEvents & string]?: CacheBridgeHandler<EventPayload<TEvents[K]>>;
@@ -90,7 +93,9 @@ export interface RealtimeCacheBridgeConfig<TInbound extends RealtimeEventRegistr
   socket: ValidatedRealtimeSocket<TInbound, RealtimeEventRegistry>;
 }
 
-export function createCacheBridge<TEvents>(config: CacheBridgeConfig<TEvents>): CacheBridge {
+export function createCacheBridge<TEvents>(
+  config: CacheBridgeConfig<TEvents>,
+): CacheBridge {
   const freshWindow = config.freshWindow ?? 500;
   const maxFreshKeys = config.maxFreshKeys ?? 1_000;
   assertTimerMs('cacheBridge.freshWindow', freshWindow, { min: 0 });
@@ -136,14 +141,18 @@ export function createCacheBridge<TEvents>(config: CacheBridgeConfig<TEvents>): 
       // queryClient resolved lazily — a thunk is called here (browser, from an
       // effect), never at module evaluation → the bridge is SSR-safe as a const.
       const queryClient =
-        typeof config.queryClient === 'function' ? config.queryClient() : config.queryClient;
+        typeof config.queryClient === 'function'
+          ? config.queryClient()
+          : config.queryClient;
       connected = true;
       try {
         clearWatched = () => {
           for (const binding of config.watched ?? [])
             queryClient.removeQueries({ queryKey: binding.queryKey, exact: true });
         };
-        config.session?.signal.addEventListener('abort', invalidateSession, { once: true });
+        config.session?.signal.addEventListener('abort', invalidateSession, {
+          once: true,
+        });
         for (const binding of config.watched ?? []) {
           unsubscribers.push(
             binding.handle.subscribe({
@@ -154,6 +163,7 @@ export function createCacheBridge<TEvents>(config: CacheBridgeConfig<TEvents>): 
               state(state) {
                 if (config.session && !config.session.current()) return;
                 if (state.phase !== 'live')
+                  // biome-ignore lint/plugin/require-query-invalidation-reason: the watch lost its source, so the cached value is stale and nothing newer exists to write.
                   void queryClient.invalidateQueries({
                     queryKey: binding.queryKey,
                     exact: true,
@@ -169,10 +179,12 @@ export function createCacheBridge<TEvents>(config: CacheBridgeConfig<TEvents>): 
         // correlation. These casts bridge the typed config to the emitter's
         // loose per-event subscribe — sound at runtime (each handler is invoked
         // with exactly its own event's payload).
+        // biome-ignore lint/plugin/no-type-assertions: each handler gets only its own event's payload, see above.
         const handlers = config.handlers as Record<
           string,
           CacheBridgeHandler<unknown> | undefined
         >;
+        // biome-ignore lint/plugin/no-type-assertions: each handler gets only its own event's payload, see above.
         const socket = config.socket as CacheBridgeSocket<
           Record<string, (data: unknown) => void>
         >;

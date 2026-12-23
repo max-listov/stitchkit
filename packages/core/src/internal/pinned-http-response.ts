@@ -110,7 +110,8 @@ export function pinnedResponse(
     );
   }
   const shouldDecompress =
-    encodings.length > 0 && encodings.every((encoding) => SUPPORTED_ENCODINGS.has(encoding));
+    encodings.length > 0 &&
+    encodings.every((encoding) => SUPPORTED_ENCODINGS.has(encoding));
   if (shouldDecompress) {
     headers.delete('content-encoding');
     headers.delete('content-length');

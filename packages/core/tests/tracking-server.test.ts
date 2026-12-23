@@ -83,7 +83,10 @@ describe('disposition', () => {
       userAgent: 'Googlebot',
     });
     expect(result.accepted).toEqual([]);
-    expect(result.dispositions.map((d) => d.status)).toEqual(['excluded-bot', 'excluded-bot']);
+    expect(result.dispositions.map((d) => d.status)).toEqual([
+      'excluded-bot',
+      'excluded-bot',
+    ]);
   });
 
   test('a visit the browser does not own is identity-invalid', () => {
@@ -174,7 +177,11 @@ describe('active interval', () => {
       {
         type: 'PAGE_LEAVE',
         page: '/x',
-        metadata: { activeIntervalId: id, activeDurationMs: 2_500.4, intervalStartedAt: 1 },
+        metadata: {
+          activeIntervalId: id,
+          activeDurationMs: 2_500.4,
+          intervalStartedAt: 1,
+        },
       },
       now,
     );
@@ -190,7 +197,11 @@ describe('active interval', () => {
   test('refuses the wrong type, an unshaped id, a non-positive or implausible duration', () => {
     expect(
       activeIntervalOf(
-        { type: 'CLICK', page: '/', metadata: { activeIntervalId: id, activeDurationMs: 5 } },
+        {
+          type: 'CLICK',
+          page: '/',
+          metadata: { activeIntervalId: id, activeDurationMs: 5 },
+        },
         now,
       ),
     ).toBeNull();
@@ -251,7 +262,11 @@ describe('active interval', () => {
     ).toBeNull();
     expect(
       activeIntervalOf(
-        { type: 'CUSTOM', page: '/', metadata: { activeIntervalId: id, activeDurationMs: 5 } },
+        {
+          type: 'CUSTOM',
+          page: '/',
+          metadata: { activeIntervalId: id, activeDurationMs: 5 },
+        },
         now,
         { types: ['CUSTOM'] },
       ),
@@ -320,7 +335,11 @@ describe('visit lease', () => {
     };
     return { store, calls, active };
   }
-  const options = { idleMs: 1_000, now: () => new Date(5_000), randomUUID: () => 'new-visit' };
+  const options = {
+    idleMs: 1_000,
+    now: () => new Date(5_000),
+    randomUUID: () => 'new-visit',
+  };
 
   test('the visit the browser names is continued when still active', async () => {
     const { store, calls } = fakeStore([
@@ -350,14 +369,22 @@ describe('visit lease', () => {
     });
     expect(lease.outcome).toBe('continued');
     expect(lease.adopted?.id).toBe('v-anon');
-    expect(adopting.calls).toEqual(['find:*:adopting', 'adopt:v-anon:user-1', 'touch:v-anon']);
+    expect(adopting.calls).toEqual([
+      'find:*:adopting',
+      'adopt:v-anon:user-1',
+      'touch:v-anon',
+    ]);
 
     const owned = fakeStore([{ id: 'v-anon', ownerId: null, startedAt: new Date(0) }]);
     const fresh = await issueVisitLease(owned.store, { ownerId: 'user-1' }, entry, {
       ...options,
       ownership: 'owned',
     });
-    expect(fresh).toMatchObject({ visitId: 'new-visit', outcome: 'started', adopted: null });
+    expect(fresh).toMatchObject({
+      visitId: 'new-visit',
+      outcome: 'started',
+      adopted: null,
+    });
     expect(owned.calls).toEqual(['find:*:owned', 'endOpen', 'create:new-visit']);
   });
 
@@ -379,7 +406,11 @@ describe('visit lease', () => {
     const { store, calls } = fakeStore([]);
     const careless: TrackingVisitStore<'tx'> = {
       ...store,
-      findActive: async () => ({ id: 'v-other', ownerId: 'user-2', startedAt: new Date(0) }),
+      findActive: async () => ({
+        id: 'v-other',
+        ownerId: 'user-2',
+        startedAt: new Date(0),
+      }),
     };
     const lease = await issueVisitLease(careless, { ownerId: null }, entry, {
       ...options,

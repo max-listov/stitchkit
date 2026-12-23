@@ -166,7 +166,9 @@ async function dispatch<TServer>(
   // A policy that cannot answer grants nothing and runs nothing: the request
   // is refused through `onError` with the cause, and carries no allowance.
   if (corsFailed) {
-    return respondError(new Error('The CORS origin resolver failed', { cause: corsFailure }));
+    return respondError(
+      new Error('The CORS origin resolver failed', { cause: corsFailure }),
+    );
   }
   const request: RequestState<TServer> = {
     req,

@@ -149,7 +149,9 @@ describe('headless harness: a question left open while the person writes on', ()
       expect(finalPrompt).toContain('"day":"two"');
 
       // The first question was never withdrawn: answering it now still continues its call.
-      const q1 = (await harness.pendingInputs(conversationId)).find((p) => p.callId === 'q1');
+      const q1 = (await harness.pendingInputs(conversationId)).find(
+        (p) => p.callId === 'q1',
+      );
       if (!q1) throw new Error('Expected the first question to stay pending');
       const late = await (
         await harness.respondToInput({

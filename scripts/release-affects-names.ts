@@ -254,7 +254,9 @@ function missingProducersIn(
   const item = markdown.split('\n')[0] ?? '';
   const targets = readableTargets(markdown);
   const wholeEntrypoints = new Set(
-    targets.filter((target) => target.kind !== 'symbols').map((target) => target.entrypoint),
+    targets
+      .filter((target) => target.kind !== 'symbols')
+      .map((target) => target.entrypoint),
   );
   const namedByEntry = new Map<string, Set<string>>();
   for (const target of targets) {
@@ -327,14 +329,16 @@ export function assertAffectsNamesExist(
 ): void {
   const violations = affectsNameViolations(notes, surfaces);
   if (violations.length === 0) return;
-  const lines = violations.map(({ section, item, entrypoint, name, removed, exportedBy }) => {
-    const why = removed
-      ? 'removed by this release, so a fix to it ships to nobody'
-      : exportedBy.length > 0
-        ? `exported by ${exportedBy.map((owner) => `\`${owner}\``).join(', ')}`
-        : 'exported by no entrypoint, now or in the previous release';
-    return `  ${section} item ${JSON.stringify(item.slice(0, 120))}: \`${entrypoint}\` ${name} — ${why}`;
-  });
+  const lines = violations.map(
+    ({ section, item, entrypoint, name, removed, exportedBy }) => {
+      const why = removed
+        ? 'removed by this release, so a fix to it ships to nobody'
+        : exportedBy.length > 0
+          ? `exported by ${exportedBy.map((owner) => `\`${owner}\``).join(', ')}`
+          : 'exported by no entrypoint, now or in the previous release';
+      return `  ${section} item ${JSON.stringify(item.slice(0, 120))}: \`${entrypoint}\` ${name} — ${why}`;
+    },
+  );
   throw new Error(
     `${version}: an "**Affects:**" line names an export its entrypoint does not have (this tree: ${PUBLIC_SURFACE_PATH}; a breaking item may also name one the previous release had):\n${lines.join('\n')}\nName each export as its entrypoint exports it.`,
   );

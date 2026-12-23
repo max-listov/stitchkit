@@ -147,7 +147,11 @@ export function PrimitivesStory({ category }: { category: PrimitiveCategory }) {
               </div>
               <Checkbox defaultChecked label='Public roadmap' />
               <div className='flex items-center gap-2 text-sm'>
-                <Switch id='story-realtime' checked={enabled} onCheckedChange={setEnabled} />
+                <Switch
+                  id='story-realtime'
+                  checked={enabled}
+                  onCheckedChange={setEnabled}
+                />
                 <Label htmlFor='story-realtime'>Realtime updates</Label>
               </div>
               <TriStateCheckbox checked='indeterminate' label='Select visible rows' />
@@ -162,7 +166,10 @@ export function PrimitivesStory({ category }: { category: PrimitiveCategory }) {
             <Card>
               <CardContent className='flex items-center gap-4 pt-4'>
                 <Avatar>
-                  <AvatarImage src='https://github.com/github.png' alt='Example user avatar' />
+                  <AvatarImage
+                    src='https://github.com/github.png'
+                    alt='Example user avatar'
+                  />
                   <AvatarFallback>PB</AvatarFallback>
                 </Avatar>
                 <div>
@@ -193,14 +200,22 @@ export function PrimitivesStory({ category }: { category: PrimitiveCategory }) {
               <CardContent className='space-y-4 pt-4'>
                 <OtpInput value={otp} onChange={setOtp} />
                 <div className='grid grid-cols-2 gap-2'>
-                  <Button onClick={() => toast.success('Changes saved')}>Success toast</Button>
+                  <Button onClick={() => toast.success('Changes saved')}>
+                    Success toast
+                  </Button>
                   <Button variant='outline' onClick={() => toast.info('Sync is running')}>
                     Info toast
                   </Button>
-                  <Button variant='outline' onClick={() => toast.warning('Review required')}>
+                  <Button
+                    variant='outline'
+                    onClick={() => toast.warning('Review required')}
+                  >
                     Warning toast
                   </Button>
-                  <Button variant='destructive' onClick={() => toast.error('Action failed')}>
+                  <Button
+                    variant='destructive'
+                    onClick={() => toast.error('Action failed')}
+                  >
                     Error toast
                   </Button>
                 </div>

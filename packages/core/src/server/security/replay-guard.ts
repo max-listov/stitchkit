@@ -77,7 +77,9 @@ export function createReplayGuard(config: ReplayGuardConfig = {}): ReplayGuard {
 
   function consume(key: string, ttlOverrideMs?: number): ReplayConsumeResult {
     if (typeof key !== 'string' || key.length === 0) {
-      throw new TypeError('[stitchkit] ReplayGuard.consume key must be a non-empty string');
+      throw new TypeError(
+        '[stitchkit] ReplayGuard.consume key must be a non-empty string',
+      );
     }
     if (ttlOverrideMs !== undefined) {
       assertTimerMs('ReplayGuard.consume ttlOverrideMs', ttlOverrideMs);
@@ -100,7 +102,8 @@ export function createReplayGuard(config: ReplayGuardConfig = {}): ReplayGuard {
       const oldest = seen.keys().next().value;
       if (oldest !== undefined) seen.delete(oldest);
     }
-    const retention = ttlOverrideMs !== undefined ? Math.max(ttlMs, ttlOverrideMs) : ttlMs;
+    const retention =
+      ttlOverrideMs !== undefined ? Math.max(ttlMs, ttlOverrideMs) : ttlMs;
     seen.set(key, currentMs + retention);
     return 'accepted';
   }

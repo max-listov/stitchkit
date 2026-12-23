@@ -44,7 +44,9 @@ describe('env handle', () => {
     expect(fixed.env.BOT_TOKEN).toBe('live-token');
     const off = app.handle({ environment, allowOverride: false });
     expect(() => off.override({ BOT_TOKEN: 'x' })).toThrow(TypeError);
-    expect(() => app.handle({ environment, allowOverride: true }).override({})).not.toThrow();
+    expect(() =>
+      app.handle({ environment, allowOverride: true }).override({}),
+    ).not.toThrow();
   });
 
   test('override wins over the file whatever its precedence, and undefined or empty unsets', () => {
@@ -121,7 +123,10 @@ describe('env handle', () => {
     withBundledEnv({ NEXT_PUBLIC_API: 'https://api.example' }, () => {
       const server = site.handle({
         isServer: true,
-        environment: { API_SECRET: 'server-secret', NEXT_PUBLIC_API: 'https://stale.example' },
+        environment: {
+          API_SECRET: 'server-secret',
+          NEXT_PUBLIC_API: 'https://stale.example',
+        },
         file: { values: { PORT: '8080' }, precedence: 'environment' },
       });
       expect(server.env).toEqual(

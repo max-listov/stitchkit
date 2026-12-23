@@ -36,7 +36,10 @@ export interface FileStateStoreIO {
   readonly lock: typeof withExclusiveLock;
 }
 
-const NATIVE_IO: FileStateStoreIO = { write: writeAtomicFileData, lock: withExclusiveLock };
+const NATIVE_IO: FileStateStoreIO = {
+  write: writeAtomicFileData,
+  lock: withExclusiveLock,
+};
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 
 const encode = (state: unknown): string => `${JSON.stringify(state)}\n`;

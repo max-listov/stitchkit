@@ -26,7 +26,10 @@ export interface AnthropicProviderSettings {
   readonly apiVersion?: string;
   readonly betas?: readonly string[];
   readonly headers?: Readonly<Record<string, string>>;
-  readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => Promise<Response>;
   readonly extraBody?: Readonly<Record<string, unknown>>;
 }
 
@@ -73,7 +76,11 @@ export function anthropicProvider(
   settings: AnthropicProviderSettings,
   access: AnthropicProviderAccess = {},
 ): AgentModelDriverFactory {
-  assertNoExtraBodyClash('anthropicProvider', settings.extraBody, ANTHROPIC_OWNED_BODY_KEYS);
+  assertNoExtraBodyClash(
+    'anthropicProvider',
+    settings.extraBody,
+    ANTHROPIC_OWNED_BODY_KEYS,
+  );
   const defaultPolicy =
     access.defaultPolicy !== undefined
       ? resolveAnthropicPolicy(access.defaultPolicy)
@@ -97,7 +104,9 @@ export function anthropicProvider(
         async stream(request, signal) {
           const resolved = access.resolvePolicy?.(modelId);
           const basePolicy =
-            resolved !== undefined ? resolveAnthropicPolicy(resolved) : (defaultPolicy ?? {});
+            resolved !== undefined
+              ? resolveAnthropicPolicy(resolved)
+              : (defaultPolicy ?? {});
           const {
             headerBetas: requestBetas,
             headerApiVersion: requestHeaderApiVersion,
@@ -130,7 +139,9 @@ export function anthropicProvider(
             url: endpoint,
             headers,
             ...(extraHeaders !== undefined && { extraHeaders }),
-            ...(requestExtraHeaders !== undefined && { requestHeaders: requestExtraHeaders }),
+            ...(requestExtraHeaders !== undefined && {
+              requestHeaders: requestExtraHeaders,
+            }),
             body: built.body,
             signal,
             ...(settings.fetch !== undefined && { fetch: settings.fetch }),

@@ -27,7 +27,10 @@ function setup(options: ConfirmInTerminalOptions) {
       implement(contract, {
         allow: ({ input, req }) => {
           calls.push(req?.headers.get('x-stitchkit-confirmed') ?? null);
-          requireConfirmation(req, input.guard ? [`${input.program} will see the guard`] : []);
+          requireConfirmation(
+            req,
+            input.guard ? [`${input.program} will see the guard`] : [],
+          );
           return { allowed: input.program };
         },
       }),
@@ -83,19 +86,27 @@ describe('confirmInTerminal', () => {
     expect(await setup(yes).owner.allow(wide)).toEqual({ allowed: 'panel' });
     expect(yes.shown.join('')).toContain('  • panel will see the guard\n');
     for (const typed of ['no', '', 'yes please', undefined])
-      await expect(setup(terminal(typed)).owner.allow(wide)).rejects.toMatchObject(refused);
+      await expect(setup(terminal(typed)).owner.allow(wide)).rejects.toMatchObject(
+        refused,
+      );
   });
 
   test('a name with signs of its own cannot rewrite the question', async () => {
     const person = terminal('yes');
-    await setup(person).owner.allow({ program: 'panel\u001b[2K\rnobody\u202e', guard: true });
+    await setup(person).owner.allow({
+      program: 'panel\u001b[2K\rnobody\u202e',
+      guard: true,
+    });
     for (const sign of ['\u001b', '\r', '\u202e'])
       expect(person.shown.join('')).not.toContain(sign);
   });
 
   test('without a terminal nobody is asked, and the refusal is the answer', async () => {
     const { input, output, shown } = terminal('yes');
-    const { owner, calls } = setup({ input: Object.assign(input, { isTTY: false }), output });
+    const { owner, calls } = setup({
+      input: Object.assign(input, { isTTY: false }),
+      output,
+    });
     await expect(owner.allow(wide)).rejects.toMatchObject(refused);
     expect(shown).toEqual([]);
     expect(calls).toEqual([null]);

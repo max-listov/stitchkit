@@ -93,32 +93,46 @@ function validateMediaType(method: string, key: string, contentType: string): st
   return contentType;
 }
 
-function serializeJsonParam(method: string, key: string, value: unknown): string | undefined {
-  return JSON.stringify(value, function (this: unknown, property: string, current: unknown) {
-    // Inspect the pre-`toJSON` value so `Buffer` (whose `toJSON` runs before the replacer)
-    // is still rejected instead of turning into `{"type":"Buffer","data":[...]}`.
-    const raw: unknown =
-      property === ''
-        ? value
-        : typeof this === 'object' && this !== null
-          ? Reflect.get(this, property)
-          : current;
-    if (isBinaryValue(raw) || isBinaryValue(current)) {
-      throw new TypeError(
-        `Telegram ${method}: binary value in params["${key}"] must be passed via files and attach://<name>`,
-      );
-    }
-    if (
-      (typeof raw === 'number' && !Number.isFinite(raw)) ||
-      (typeof current === 'number' && !Number.isFinite(current))
-    ) {
-      throw new TypeError(`Telegram ${method}: params["${key}"] contains a non-finite number`);
-    }
-    return current;
-  });
+function serializeJsonParam(
+  method: string,
+  key: string,
+  value: unknown,
+): string | undefined {
+  return JSON.stringify(
+    value,
+    function (this: unknown, property: string, current: unknown) {
+      // Inspect the pre-`toJSON` value so `Buffer` (whose `toJSON` runs before the replacer)
+      // is still rejected instead of turning into `{"type":"Buffer","data":[...]}`.
+      const raw: unknown =
+        property === ''
+          ? value
+          : typeof this === 'object' && this !== null
+            ? Reflect.get(this, property)
+            : current;
+      if (isBinaryValue(raw) || isBinaryValue(current)) {
+        throw new TypeError(
+          `Telegram ${method}: binary value in params["${key}"] must be passed via files and attach://<name>`,
+        );
+      }
+      if (
+        (typeof raw === 'number' && !Number.isFinite(raw)) ||
+        (typeof current === 'number' && !Number.isFinite(current))
+      ) {
+        throw new TypeError(
+          `Telegram ${method}: params["${key}"] contains a non-finite number`,
+        );
+      }
+      return current;
+    },
+  );
 }
 
-function appendParamField(form: FormData, method: string, key: string, value: unknown): void {
+function appendParamField(
+  form: FormData,
+  method: string,
+  key: string,
+  value: unknown,
+): void {
   if (typeof value === 'string') {
     form.append(key, value);
     return;
@@ -147,7 +161,12 @@ function appendParamField(form: FormData, method: string, key: string, value: un
   throw new TypeError(`Telegram ${method}: unsupported multipart param "${key}"`);
 }
 
-function appendFilePart(form: FormData, method: string, key: string, file: unknown): void {
+function appendFilePart(
+  form: FormData,
+  method: string,
+  key: string,
+  file: unknown,
+): void {
   if (file instanceof Blob) {
     if (file.type !== '') {
       validateMediaType(method, key, file.type);
@@ -174,14 +193,18 @@ function appendFilePart(form: FormData, method: string, key: string, file: unkno
   let contentType: string | undefined;
   if (file.contentType !== undefined) {
     if (typeof file.contentType !== 'string') {
-      throw new TypeError(`Telegram ${method}: files["${key}"].contentType must be a string`);
+      throw new TypeError(
+        `Telegram ${method}: files["${key}"].contentType must be a string`,
+      );
     }
     contentType = validateMediaType(method, key, file.contentType);
   }
   const copy = new Uint8Array(file.bytes.byteLength);
   copy.set(file.bytes);
   const blob =
-    contentType !== undefined ? new Blob([copy], { type: contentType }) : new Blob([copy]);
+    contentType !== undefined
+      ? new Blob([copy], { type: contentType })
+      : new Blob([copy]);
   form.append(key, blob, filename);
 }
 

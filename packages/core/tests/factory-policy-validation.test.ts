@@ -44,9 +44,9 @@ describe('factory policy validation', () => {
       },
     );
     expect(contract.endpoints.read.expose).toEqual(['CLI']);
-    expect(Reflect.has(createClient(contract, { baseUrl: 'http://localhost' }), 'read')).toBe(
-      false,
-    );
+    expect(
+      Reflect.has(createClient(contract, { baseUrl: 'http://localhost' }), 'read'),
+    ).toBe(false);
     expect(
       Reflect.has(createUrlBuilder(contract, { baseUrl: 'http://localhost' }), 'read'),
     ).toBe(false);
@@ -169,9 +169,13 @@ describe('factory policy validation', () => {
       Object.assign(endpoints.feed, { expose, stream: { item: TextSchema } });
       return endpoints;
     };
-    expect(() => defineContract({ prefix: 'plain' }, stream(['HTTP', 'CLI']))).not.toThrow();
+    expect(() =>
+      defineContract({ prefix: 'plain' }, stream(['HTTP', 'CLI'])),
+    ).not.toThrow();
     for (const transport of ['MCP', 'AGENT']) {
-      expect(() => defineContract({ prefix: 'plain' }, stream(['HTTP', transport]))).toThrow(
+      expect(() =>
+        defineContract({ prefix: 'plain' }, stream(['HTTP', transport])),
+      ).toThrow(
         `Contract "plain": endpoint "feed" is a stream, carried by HTTP and CLI only — remove ${transport} from expose`,
       );
     }
@@ -275,7 +279,10 @@ describe('factory policy validation', () => {
       },
     });
     expect((await handler(new Request('http://localhost/secure'))).status).toBe(403);
-    expect(observed).toEqual({ scope: 'admin', meta: { category: 'base', action: 'read' } });
+    expect(observed).toEqual({
+      scope: 'admin',
+      meta: { category: 'base', action: 'read' },
+    });
     let code = -1;
     let error = '';
     await createCli({

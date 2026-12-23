@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const sourcePattern = /\.(?:ts|tsx|js|jsx|json|jsonc|css)$/;
-const paths = (await Bun.stdin.text()).split('\0').filter((path) => sourcePattern.test(path));
+const paths = (await Bun.stdin.text())
+  .split('\0')
+  .filter((path) => sourcePattern.test(path));
 
 /**
  * Templates that are Biome projects of their own: the root configuration
@@ -32,7 +34,9 @@ function biomeIgnoredPatterns(base: string): string[] {
       ? parsed.files.includes
       : [];
   return includes
-    .filter((entry): entry is string => typeof entry === 'string' && entry.startsWith('!!'))
+    .filter(
+      (entry): entry is string => typeof entry === 'string' && entry.startsWith('!!'),
+    )
     .map((entry) => entry.slice(2));
 }
 
@@ -57,11 +61,14 @@ async function check(pathsToCheck: string[], cwd?: string): Promise<number> {
   // No `--no-errors-on-unmatched`: a path biome cannot find is a REAL problem
   // (a staged file missing from the tree), not something to pass silently.
   // `--` keeps a path that starts with a dash from being read as a flag.
-  const child = Bun.spawn(['bunx', 'biome', 'check', '--error-on-warnings', '--', ...active], {
-    cwd,
-    stdout: 'inherit',
-    stderr: 'inherit',
-  });
+  const child = Bun.spawn(
+    ['bunx', 'biome', 'check', '--error-on-warnings', '--', ...active],
+    {
+      cwd,
+      stdout: 'inherit',
+      stderr: 'inherit',
+    },
+  );
   return child.exited;
 }
 
@@ -71,7 +78,9 @@ const exits = [
 for (const root of nestedRoots) {
   exits.push(
     await check(
-      paths.filter((path) => path.startsWith(root)).map((path) => path.slice(root.length)),
+      paths
+        .filter((path) => path.startsWith(root))
+        .map((path) => path.slice(root.length)),
       `${repository}${root}`,
     ),
   );

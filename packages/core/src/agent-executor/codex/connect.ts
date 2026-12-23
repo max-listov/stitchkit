@@ -221,7 +221,9 @@ async function dialWithEngineRace(input: {
               // Long-lived connection follows the session signal; only connect/upgrade uses deadlineSignal.
               signal: input.signal,
               connectSignal: deadlineSignal,
-              ...(input.maxFrameBytes !== undefined && { maxFrameBytes: input.maxFrameBytes }),
+              ...(input.maxFrameBytes !== undefined && {
+                maxFrameBytes: input.maxFrameBytes,
+              }),
               onMessage: input.onMessage,
               onClose: input.onClose,
             }),
@@ -292,7 +294,9 @@ async function connectCodexStdio(
   const reading = (async () => {
     try {
       for await (const line of engine.lines) peer.receive(line);
-      finishEnd(new Error(`Codex app-server exited: ${engine.stderrTail().slice(-2000)}`));
+      finishEnd(
+        new Error(`Codex app-server exited: ${engine.stderrTail().slice(-2000)}`),
+      );
     } catch (error) {
       const failed = error instanceof Error ? error : new Error(String(error));
       finishEnd(failed);
@@ -414,7 +418,9 @@ export async function connectCodex(
       wsClient = await dialWithEngineRace({
         socketPath: transport.socketPath,
         listenTimeoutMs: transport.listenTimeoutMs ?? DEFAULT_LISTEN_TIMEOUT_MS,
-        ...(config.maxFrameBytes !== undefined && { maxFrameBytes: config.maxFrameBytes }),
+        ...(config.maxFrameBytes !== undefined && {
+          maxFrameBytes: config.maxFrameBytes,
+        }),
         signal,
         engine: spawnedEngine,
         onMessage,
@@ -433,7 +439,9 @@ export async function connectCodex(
           expectedOwnerUid: transport.expectedOwnerUid,
         }),
         signal,
-        ...(config.maxFrameBytes !== undefined && { maxFrameBytes: config.maxFrameBytes }),
+        ...(config.maxFrameBytes !== undefined && {
+          maxFrameBytes: config.maxFrameBytes,
+        }),
         onMessage,
         onClose,
       });

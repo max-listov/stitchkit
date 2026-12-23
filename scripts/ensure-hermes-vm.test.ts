@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import {
   defaultHermesVmPath,
   ensureHermesVm,
@@ -18,13 +19,20 @@ const ROOT = join(import.meta.dir, '..');
 
 describe('ensure-hermes-vm', () => {
   test('pinned Hermes V1 tag and commit match hermes-compiler in consumer-lane minimal fixture', () => {
-    const manifest = JSON.parse(
-      readFileSync(
-        join(ROOT, 'packages/core/scripts/consumer-lane/fixtures/minimal/package.json'),
-        'utf8',
-      ),
-    ) as { devDependencies?: Record<string, string> };
-    expect(manifest.devDependencies?.['hermes-compiler']).toBe(HERMES_V1_VERSION);
+    const manifest = z
+      .object({ devDependencies: z.record(z.string(), z.string()) })
+      .parse(
+        JSON.parse(
+          readFileSync(
+            join(
+              ROOT,
+              'packages/core/scripts/consumer-lane/fixtures/minimal/package.json',
+            ),
+            'utf8',
+          ),
+        ),
+      );
+    expect(manifest.devDependencies['hermes-compiler']).toBe(HERMES_V1_VERSION);
     expect(HERMES_V1_TAG).toBe(`hermes-v${HERMES_V1_VERSION}`);
     expect(HERMES_V1_COMMIT).toMatch(/^[0-9a-f]{40}$/);
   });

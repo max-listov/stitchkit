@@ -103,7 +103,11 @@ describe('createTelegramOperatorChannel', () => {
       await channel.drain();
       const label = `retry_after ${retryAfter}, maxRetryAfterMs ${maxRetryAfterMs}`;
       expect(drops, label).toMatchObject([
-        { text: 'held', reason: 'flood-wait', failure: { retryAfterSeconds: retryAfter } },
+        {
+          text: 'held',
+          reason: 'flood-wait',
+          failure: { retryAfterSeconds: retryAfter },
+        },
       ]);
       expect(sent, label).toEqual(['next']);
       expect(waits, label).toEqual([10]);
@@ -138,9 +142,9 @@ describe('createTelegramOperatorChannel', () => {
       expect(() =>
         createTelegramOperatorChannel({ chatId: 1, send, maxAttempts: bad }),
       ).toThrow(TypeError);
-      expect(() => createTelegramOperatorChannel({ chatId: 1, send, maxQueued: bad })).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        createTelegramOperatorChannel({ chatId: 1, send, maxQueued: bad }),
+      ).toThrow(TypeError);
     }
     for (const bad of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY, MAX_TIMER_MS + 1]) {
       expect(() =>
@@ -249,7 +253,9 @@ describe('the operator channel masks secrets', () => {
     await channel.drain();
     expect(sent.join(' ')).not.toContain(token);
     // The bot's id stays: it says which bot, and it is not a secret.
-    expect(sent[0]).toBe('cannot read /srv/bot-api/123456789:[redacted]/videos/file_1.mp4');
+    expect(sent[0]).toBe(
+      'cannot read /srv/bot-api/123456789:[redacted]/videos/file_1.mp4',
+    );
     expect(sent.at(-1)).toBe('paid with [redacted]');
     expect(drops.join(' ')).not.toContain(token);
   });
@@ -309,13 +315,17 @@ describe('callTelegramBotApi', () => {
     const token = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
     const fetcher: typeof fetch = Object.assign(
       async () => {
-        throw new TypeError(`fetch failed for https://api.telegram.org/bot${token}/getMe`);
+        throw new TypeError(
+          `fetch failed for https://api.telegram.org/bot${token}/getMe`,
+        );
       },
       { preconnect: fetch.preconnect },
     );
-    const failure = await callTelegramBotApi({ token, method: 'getMe', fetch: fetcher }).catch(
-      (error: unknown) => error,
-    );
+    const failure = await callTelegramBotApi({
+      token,
+      method: 'getMe',
+      fetch: fetcher,
+    }).catch((error: unknown) => error);
     expect(String(failure)).toContain('getMe');
     expect(String(failure)).not.toContain(token);
   });

@@ -154,7 +154,10 @@ describe('a retry is announced after its backoff', () => {
       ],
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -427,7 +430,9 @@ describe('both entries agree that a preliminary tool result means a tool has act
   ];
 
   test('the runtime does not repeat the call', async () => {
-    const driver = createScriptedModelDriver({ steps: [preliminaryThenFails, recovered] });
+    const driver = createScriptedModelDriver({
+      steps: [preliminaryThenFails, recovered],
+    });
     const runtime = scriptedRuntime(
       driver,
       { retry: { maxAttempts: 2, delayMs: () => 0 } },
@@ -443,7 +448,9 @@ describe('both entries agree that a preliminary tool result means a tool has act
   });
 
   test('a standalone completion does not repeat the call', async () => {
-    const driver = createScriptedModelDriver({ steps: [preliminaryThenFails, recovered] });
+    const driver = createScriptedModelDriver({
+      steps: [preliminaryThenFails, recovered],
+    });
     await expect(
       completeText({ driver, prompt: 'go', retry: { maxAttempts: 2, delayMs: () => 0 } }),
     ).rejects.toThrow('Temporary 503');

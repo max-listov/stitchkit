@@ -39,7 +39,9 @@ function mergeRawUsage(target: Record<string, unknown>, incoming: unknown): void
     if (value === undefined || value === null) continue;
     if (isRecord(value)) {
       const existing = Object.hasOwn(target, key) ? target[key] : undefined;
-      const mergedNested: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
+      const mergedNested: Record<string, unknown> = isRecord(existing)
+        ? { ...existing }
+        : {};
       for (const [nestedKey, nestedValue] of Object.entries(value)) {
         if (nestedValue !== undefined && nestedValue !== null) {
           setOwnMember(mergedNested, nestedKey, nestedValue);
@@ -263,7 +265,9 @@ export async function* decodeAnthropicSseStream(
           yield {
             type: 'response-metadata',
             ...(state.responseId !== undefined && { id: state.responseId }),
-            ...(state.responseModelId !== undefined && { modelId: state.responseModelId }),
+            ...(state.responseModelId !== undefined && {
+              modelId: state.responseModelId,
+            }),
             ...(responseTimestamp !== undefined && { timestamp: responseTimestamp }),
           };
         }
@@ -314,14 +318,18 @@ export async function* decodeAnthropicSseStream(
         yield {
           type: 'finish',
           finishReason: mapAnthropicStopReason(state.rawStopReason),
-          ...(state.rawStopReason !== undefined && { rawFinishReason: state.rawStopReason }),
+          ...(state.rawStopReason !== undefined && {
+            rawFinishReason: state.rawStopReason,
+          }),
           usage: normalizeAnthropicUsage(state.mergedUsage),
           ...((state.responseId !== undefined ||
             state.responseModelId !== undefined ||
             responseTimestamp !== undefined) && {
             response: {
               ...(state.responseId !== undefined && { id: state.responseId }),
-              ...(state.responseModelId !== undefined && { modelId: state.responseModelId }),
+              ...(state.responseModelId !== undefined && {
+                modelId: state.responseModelId,
+              }),
               ...(responseTimestamp !== undefined && { timestamp: responseTimestamp }),
             },
           }),
@@ -339,7 +347,9 @@ export async function* decodeAnthropicSseStream(
             provider: 'anthropic',
             ...(parsed.code !== undefined && { code: parsed.code }),
             ...(parsed.errorType !== undefined && { errorType: parsed.errorType }),
-            ...(parsed.failureReason !== undefined && { failureReason: parsed.failureReason }),
+            ...(parsed.failureReason !== undefined && {
+              failureReason: parsed.failureReason,
+            }),
           }),
         };
         return;

@@ -18,14 +18,22 @@ const FAST = { minDelayMs: 1, maxDelayMs: 4, jitter: 0 } as const;
 describe('createBackoff', () => {
   test('doubles to the ceiling and subtracts jitter without exceeding it', () => {
     const plain = createBackoff({ minDelayMs: 10, maxDelayMs: 40, jitter: 0 });
-    expect([plain.next(), plain.next(), plain.next(), plain.next()]).toEqual([10, 20, 40, 40]);
+    expect([plain.next(), plain.next(), plain.next(), plain.next()]).toEqual([
+      10, 20, 40, 40,
+    ]);
     plain.reset();
     expect(plain.next()).toBe(10);
 
     // Jitter only ever shortens: the declared ceiling stays a real bound.
-    const jittered = createBackoff({ minDelayMs: 100, maxDelayMs: 100, jitter: 0.5 }, () => 1);
+    const jittered = createBackoff(
+      { minDelayMs: 100, maxDelayMs: 100, jitter: 0.5 },
+      () => 1,
+    );
     expect(jittered.next()).toBe(50);
-    const unlucky = createBackoff({ minDelayMs: 100, maxDelayMs: 100, jitter: 0.5 }, () => 0);
+    const unlucky = createBackoff(
+      { minDelayMs: 100, maxDelayMs: 100, jitter: 0.5 },
+      () => 0,
+    );
     expect(unlucky.next()).toBe(100);
   });
 

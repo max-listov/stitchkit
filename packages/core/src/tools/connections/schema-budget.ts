@@ -12,7 +12,10 @@ import type { RuntimeToolDefinition } from '../runtime-tool-declaration';
 const schemaBytes = new WeakMap<RuntimeToolDefinition, number>();
 
 /** Record the byte size of the foreign schema behind one mounted tool. */
-export function recordForeignSchemaBytes(tool: RuntimeToolDefinition, size: number): void {
+export function recordForeignSchemaBytes(
+  tool: RuntimeToolDefinition,
+  size: number,
+): void {
   schemaBytes.set(tool, size);
 }
 

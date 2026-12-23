@@ -5,7 +5,16 @@
  * local network, the microphone or a folder to a signed identity; a bare file in a `bin`
  * directory has none that survives an update.
  */
-import { chmod, copyFile, cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  cp,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { serializeCanonicalJson } from '../../internal/canonical-json';
 import { computeSha256Hex } from '../artifact-manifest';
@@ -73,7 +82,11 @@ export interface BuildMacosAppOptions {
   readonly infoPlist?: Readonly<Record<string, PlistValue>>;
   readonly icon?: MacosIconSource;
   /** Draws an SVG icon; needed only for an SVG `icon`. */
-  readonly rasterizeSvg?: (svg: string, sizePx: number, outPngPath: string) => Promise<void>;
+  readonly rasterizeSvg?: (
+    svg: string,
+    sizePx: number,
+    outPngPath: string,
+  ) => Promise<void>;
   /** Files or directories for `Contents/Resources`, by the name they get there. */
   readonly resources?: Readonly<Record<string, string>>;
   readonly signing?: {
@@ -224,8 +237,11 @@ async function assemble(input: {
  * Builds and signs `<outputDirectory>/<name>.app`. The app is made beside its place and moved there
  * when it is signed and verified, so a build that fails leaves the previous one as it was.
  */
-export async function buildMacosApp(options: BuildMacosAppOptions): Promise<BuiltMacosApp> {
-  const executableName = options.executableName ?? options.name.replace(/[^A-Za-z0-9_]/g, '');
+export async function buildMacosApp(
+  options: BuildMacosAppOptions,
+): Promise<BuiltMacosApp> {
+  const executableName =
+    options.executableName ?? options.name.replace(/[^A-Za-z0-9_]/g, '');
   assertOptions(options, executableName);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const signing = options.signing ?? {};
@@ -248,7 +264,9 @@ export async function buildMacosApp(options: BuildMacosAppOptions): Promise<Buil
       timestamp: signing.timestamp ?? true,
       runner,
       ...(signing.identity !== undefined && { identity: signing.identity }),
-      ...(signing.teamIdentifier !== undefined && { expectedTeamId: signing.teamIdentifier }),
+      ...(signing.teamIdentifier !== undefined && {
+        expectedTeamId: signing.teamIdentifier,
+      }),
       ...(signing.entitlementsPath !== undefined && {
         bundleEntitlementsPath: signing.entitlementsPath,
       }),

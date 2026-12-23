@@ -8,14 +8,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import {
-  type AccountInfo,
-  type McpServerStatus,
   type ModelInfo,
   type Options,
-  type RewindFilesResult,
   query as realClaudeSdkQuery,
   type SDKControlInitializeResponse,
-  type SlashCommand,
   type SpawnedProcess,
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -29,7 +25,10 @@ import {
   ClaudeSdkTurnUsageSchema,
 } from '../../src/agent-executor/claude-sdk/turn-usage';
 import { projectExecutorDeltas } from '../../src/agent-executor/projection';
-import { type ExecutorDelta, ExecutorDeltaSchema } from '../../src/agent-executor/vocabulary';
+import {
+  type ExecutorDelta,
+  ExecutorDeltaSchema,
+} from '../../src/agent-executor/vocabulary';
 import { claudeTranscriptPath } from '../../src/entrypoints/agent-executor/claude';
 import {
   type ClaudeSdkFlagSettings,
@@ -53,7 +52,11 @@ import { reapAfterEachTest, trackProcess } from '../support/process-reaper';
 reapAfterEachTest();
 
 function sdkDriver(root: string, query: ClaudeSdkQuery) {
-  return createClaudeSdkDriver({ sdkVersion: '0.3.330', ambient: ambientIn(root), query });
+  return createClaudeSdkDriver({
+    sdkVersion: '0.3.330',
+    ambient: ambientIn(root),
+    query,
+  });
 }
 
 /** What Claude Code leaves on disk once it took a prompt: the session's transcript. */
@@ -134,7 +137,9 @@ describe('Claude SDK open', () => {
       });
       aborted.abort(new Error('aborted-after-open'));
       // The transcript is read when a query launches; an aborted session never gets that far.
-      await expect(session.startTurn(textTurn('t'))).rejects.toThrow('aborted-after-open');
+      await expect(session.startTurn(textTurn('t'))).rejects.toThrow(
+        'aborted-after-open',
+      );
       await session.close();
     }));
 });
@@ -191,7 +196,9 @@ describe('Claude SDK turns', () => {
       );
       const session = await driver.open({ profile: sdkProfile(root), cwd: root });
       try {
-        await expect(session.startTurn(textTurn('bad', 'not-a-uuid'))).rejects.toThrow(/UUID/);
+        await expect(session.startTurn(textTurn('bad', 'not-a-uuid'))).rejects.toThrow(
+          /UUID/,
+        );
         const deltas = await drainApproving(await session.startTurn(textTurn('ok')));
         expect(deltas.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
       } finally {
@@ -512,7 +519,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
 
@@ -593,7 +603,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             for await (const message of prompt) yield success(message.uuid);
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const session = await driver.open({ profile: sdkProfile(root), cwd: root });
@@ -633,7 +646,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             // unreachable
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const s2 = await throwingDriver.open({ profile: sdkProfile(root), cwd: root });
@@ -711,7 +727,11 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         },
       });
       await expect(
-        hooksUnapplied.open({ profile: sdkProfile(root), cwd: root, signal: caller.signal }),
+        hooksUnapplied.open({
+          profile: sdkProfile(root),
+          cwd: root,
+          signal: caller.signal,
+        }),
       ).rejects.toThrow(/hooks_applied/);
       expect(closedCount).toBe(1);
       expect(caller.listeners()).toBe(0);
@@ -730,15 +750,13 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             [Symbol.asyncIterator]: () => records,
             interrupt: async () => undefined,
             initializationResult: async () => makeInit(true),
-            mcpServerStatus: async () => [
-              { name: 'leak-mcp', status: 'connected' } as McpServerStatus,
-            ],
+            mcpServerStatus: async () => [{ name: 'leak-mcp', status: 'connected' }],
           };
         },
       });
-      await expect(mcpExposed.open({ profile: sdkProfile(root), cwd: root })).rejects.toThrow(
-        /exposed 1 MCP server/,
-      );
+      await expect(
+        mcpExposed.open({ profile: sdkProfile(root), cwd: root }),
+      ).rejects.toThrow(/exposed 1 MCP server/);
 
       // Case 2b: non-array mcpServerStatus response refuses fail-closed.
       const mcpMalformed = createClaudeSdkDriver({
@@ -772,12 +790,15 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             await new Promise<never>(() => undefined);
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
-      await expect(missingInit.open({ profile: sdkProfile(root), cwd: root })).rejects.toThrow(
-        /initializationResult/,
-      );
+      await expect(
+        missingInit.open({ profile: sdkProfile(root), cwd: root }),
+      ).rejects.toThrow(/initializationResult/);
 
       const timedOut = createClaudeSdkDriver({
         sdkVersion: '0.3.330',
@@ -796,9 +817,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           };
         },
       });
-      await expect(timedOut.open({ profile: sdkProfile(root), cwd: root })).rejects.toThrow(
-        /timed out/,
-      );
+      await expect(
+        timedOut.open({ profile: sdkProfile(root), cwd: root }),
+      ).rejects.toThrow(/timed out/);
 
       // Case 4: passes at open, crashes during turn 1, then re-verifies delegation on restart for turn 2.
       let attempt = 0;
@@ -826,7 +847,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
       });
       const session = await reverifyDriver.open({ profile: sdkProfile(root), cwd: root });
       try {
-        await expect(drain(await session.startTurn(textTurn('t1')))).rejects.toThrow(/boom/);
+        await expect(drain(await session.startTurn(textTurn('t1')))).rejects.toThrow(
+          /boom/,
+        );
         // Second query fails hooks_applied -> refused before turn 2 dispatches!
         await expect(session.startTurn(textTurn('t2'))).rejects.toThrow(/hooks_applied/);
         expect(attempt).toBe(2);
@@ -890,18 +913,16 @@ describe('Claude SDK host options, delegation verification, providerPid and live
                   value: 'claude-opus-4-6',
                   displayName: 'Opus',
                   description: 'Flagship',
-                } as ModelInfo,
+                },
               ];
             },
             supportedCommands: async () => {
               calls.push({ run: n, method: 'supportedCommands', args: [] });
-              return [
-                { name: 'compact', description: 'Compact', argumentHint: '' } as SlashCommand,
-              ];
+              return [{ name: 'compact', description: 'Compact', argumentHint: '' }];
             },
             accountInfo: async () => {
               calls.push({ run: n, method: 'accountInfo', args: [] });
-              return { email: 'dev@example.invalid', subscriptionType: 'max' } as AccountInfo;
+              return { email: 'dev@example.invalid', subscriptionType: 'max' };
             },
             getContextUsage: async (opts) => {
               calls.push({ run: n, method: 'getContextUsage', args: [opts] });
@@ -922,7 +943,7 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             },
             mcpServerStatus: async () => {
               calls.push({ run: n, method: 'mcpServerStatus', args: [] });
-              return [{ name: 'docs', status: 'connected' } as McpServerStatus];
+              return [{ name: 'docs', status: 'connected' }];
             },
             toggleMcpServer: async (name, enabled) => {
               calls.push({ run: n, method: 'toggleMcpServer', args: [name, enabled] });
@@ -932,7 +953,7 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             },
             rewindFiles: async (messageId, opts) => {
               calls.push({ run: n, method: 'rewindFiles', args: [messageId, opts] });
-              return { canRewind: true, filesChanged: ['a.ts'] } as RewindFilesResult;
+              return { canRewind: true, filesChanged: ['a.ts'] };
             },
           };
           return handle;
@@ -993,7 +1014,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           await new Promise<never>(() => undefined);
         }
         const records = run();
-        return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+        return {
+          [Symbol.asyncIterator]: () => records,
+          interrupt: async () => undefined,
+        };
       });
       const minSession = await minimal.open({ profile: sdkProfile(root), cwd: root });
       try {
@@ -1113,7 +1137,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
               yield {
                 type: 'rate_limit_event',
                 rate_limit_info: {
-                  unifiedWindows: { five_hour: { utilization: 0.3, resetsAt: 1796032800 } },
+                  unifiedWindows: {
+                    five_hour: { utilization: 0.3, resetsAt: 1796032800 },
+                  },
                 },
               };
               yield success(message.uuid);
@@ -1275,7 +1301,11 @@ describe('Claude SDK host options, delegation verification, providerPid and live
               await options?.canUseTool?.(
                 'Bash',
                 { command: 'echo ok' },
-                { signal: new AbortController().signal, toolUseID: 'tu-1', requestId: 'r1' },
+                {
+                  signal: new AbortController().signal,
+                  toolUseID: 'tu-1',
+                  requestId: 'r1',
+                },
               ),
             );
             permissions.push(
@@ -1294,7 +1324,11 @@ describe('Claude SDK host options, delegation verification, providerPid and live
               await options?.canUseTool?.(
                 '',
                 { path: 'y' },
-                { signal: new AbortController().signal, toolUseID: 'tu-3', requestId: 'r3' },
+                {
+                  signal: new AbortController().signal,
+                  toolUseID: 'tu-3',
+                  requestId: 'r3',
+                },
               ),
             );
             const overModels: Record<string, unknown> = {
@@ -1341,7 +1375,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           }
         }
         const records = run();
-        return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+        return {
+          [Symbol.asyncIterator]: () => records,
+          interrupt: async () => undefined,
+        };
       });
       const session = await driver.open({ profile: sdkProfile(root), cwd: root });
       try {
@@ -1354,7 +1391,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           if (delta.type === 'request') {
             reqIndex += 1;
             if (reqIndex === 1) {
-              await turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' });
+              await turn.respond(delta.interactionId, {
+                kind: 'approve',
+                scope: 'session',
+              });
             } else if (reqIndex === 2) {
               await expect(
                 turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' }),
@@ -1431,7 +1471,8 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         pidClearedBeforeCallback: boolean;
       }> = [];
       let triggerIdleExit: (() => void) | undefined;
-      let mode: 'idle-crash' | 'idle-eof' | 'turn-crash' | 'turn-eof' | 'wait' = 'idle-crash';
+      let mode: 'idle-crash' | 'idle-eof' | 'turn-crash' | 'turn-eof' | 'wait' =
+        'idle-crash';
       let attempt = 0;
       let queryClosedCount = 0;
       let throwSyncInExit = false;
@@ -1533,9 +1574,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
 
         // 4. Clean mid-turn EOF fires onQueryExit with honest mid-turn message.
         mode = 'turn-eof';
-        await expect(drain(await session.startTurn(textTurn('t-mid-eof')))).rejects.toThrow(
-          /The Agent SDK query ended during the turn/,
-        );
+        await expect(
+          drain(await session.startTurn(textTurn('t-mid-eof'))),
+        ).rejects.toThrow(/The Agent SDK query ended during the turn/);
         await promiseJobsRan();
         expect(exits[3]).toEqual({
           message: 'The Agent SDK query ended during the turn',
@@ -1686,7 +1727,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       expect(driver.capabilities.updatedToolInput).toBe(true);
@@ -1703,13 +1747,15 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             await expect(
               turn.respond(delta.interactionId, {
                 kind: 'approve',
-                updatedInput: 'bad' as never,
+                // @ts-expect-error not what the type asks for: the test hands over exactly this
+                updatedInput: 'bad',
               }),
             ).rejects.toThrow();
             await expect(
               turn.respond(delta.interactionId, {
                 kind: 'approve',
-                updatedInput: ['bad'] as never,
+                // @ts-expect-error not what the type asks for: the test hands over exactly this
+                updatedInput: ['bad'],
               }),
             ).rejects.toThrow();
             await turn.respond(delta.interactionId, {
@@ -1855,7 +1901,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           await new Promise<never>(() => undefined);
         }
         const records = run();
-        return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+        return {
+          [Symbol.asyncIterator]: () => records,
+          interrupt: async () => undefined,
+        };
       }).open({ profile: sdkProfile(root), cwd: root });
       try {
         await expect(minimalSession.setMcpServers({})).rejects.toThrow(/setMcpServers/);
@@ -2045,7 +2094,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       expect(driver.capabilities.backgroundWorkOutlivesTurn).toBe(true);
@@ -2062,8 +2114,12 @@ describe('Claude SDK host options, delegation verification, providerPid and live
           raw: { source: 'claude', type: 'system/compact_boundary' },
           reset: 'context',
         });
-        expect(projectExecutorDeltas(deltas)).toEqual([{ type: 'text', text: 'fresh-sdk' }]);
-        const unhandled = deltas.filter((d) => d.type === 'error' && d.kind === 'unhandled');
+        expect(projectExecutorDeltas(deltas)).toEqual([
+          { type: 'text', text: 'fresh-sdk' },
+        ]);
+        const unhandled = deltas.filter(
+          (d) => d.type === 'error' && d.kind === 'unhandled',
+        );
         expect(unhandled).toHaveLength(1);
         expect(unhandled[0]?.raw).toEqual({ source: 'claude', type: 'tool_progress' });
 
@@ -2252,7 +2308,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       expect(() => z.toJSONSchema(ClaudeSdkTurnUsageSchema)).not.toThrow();
@@ -2264,9 +2323,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         await drain(await session.startTurn(textTurn('t3')));
         await drain(await session.startTurn(textTurn('t4')));
         await drain(await session.startTurn(textTurn('t5')));
-        await expect(drain(await session.startTurn(textTurn('t6-crash')))).rejects.toThrow(
-          /query 1 died/,
-        );
+        await expect(
+          drain(await session.startTurn(textTurn('t6-crash'))),
+        ).rejects.toThrow(/query 1 died/);
         await drain(await session.startTurn(textTurn('t7-after-restart')));
 
         // Cumulative ExecutorUsageDelta.modelUsage stays intact for backward compatibility.
@@ -2318,9 +2377,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         // Turn 3 backwards -> undefined delta & otherUsage.
         expect(summaries[2]?.modelUsageDelta).toBeUndefined();
         expect(summaries[2]?.otherUsage).toBeUndefined();
-        expect(summaries[2]?.cumulativeModelUsage?.['claude-sonnet-4-6']?.inputTokens).toBe(
-          200,
-        );
+        expect(
+          summaries[2]?.cumulativeModelUsage?.['claude-sonnet-4-6']?.inputTokens,
+        ).toBe(200);
         // Turn 4 invalidated baseline -> undefined delta & otherUsage, re-anchors at 300/110.
         expect(summaries[3]?.modelUsageDelta).toBeUndefined();
         expect(summaries[3]?.otherUsage).toBeUndefined();
@@ -2472,7 +2531,11 @@ describe('Claude SDK host options, delegation verification, providerPid and live
       expect(deniedTool).toMatchObject({ behavior: 'deny', interrupt: true });
 
       // 2. With includeUsage: passes { skipBehaviors: true } and caches plan limits.
-      const res2 = await driver.probeCapabilities({ profile, cwd: root, includeUsage: true });
+      const res2 = await driver.probeCapabilities({
+        profile,
+        cwd: root,
+        includeUsage: true,
+      });
       expect(usageOpts).toEqual([{ skipBehaviors: true }]);
       expect(res2.usage?.supported).toBe(true);
       expect(res2.usage?.planLimits.windows).toMatchObject([
@@ -2483,7 +2546,11 @@ describe('Claude SDK host options, delegation verification, providerPid and live
 
       // 3. Init-only and missing usage RPC degrade cleanly without throwing.
       mode = 'init-only';
-      const res3 = await driver.probeCapabilities({ profile, cwd: root, includeUsage: true });
+      const res3 = await driver.probeCapabilities({
+        profile,
+        cwd: root,
+        includeUsage: true,
+      });
       expect(res3.models).toHaveLength(1);
       expect(res3.usage?.supported).toBe(false);
       expect(res3.usage?.planLimits.answer).toBe('unpublished');
@@ -2551,7 +2618,10 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const profile = sdkProfile(root);
@@ -2560,7 +2630,12 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         driver.open({ profile, cwd: root, resumeSessionAt: 'msg-1' }),
       ).rejects.toThrow(TypeError);
       await expect(
-        driver.open({ profile, cwd: root, nativeThreadId: 'sess-1', resumeSessionAt: '   ' }),
+        driver.open({
+          profile,
+          cwd: root,
+          nativeThreadId: 'sess-1',
+          resumeSessionAt: '   ',
+        }),
       ).rejects.toThrow(TypeError);
       await expect(
         driver.open({ profile, cwd: root, resumeDropsTurn: 'turn-prompt-2' }),
@@ -2595,9 +2670,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         resumeDropsTurn: 'prompt-drop-43',
       });
       try {
-        await expect(drain(await session.startTurn(textTurn('t1-trunc')))).rejects.toThrow(
-          /crash after truncated start/,
-        );
+        await expect(
+          drain(await session.startTurn(textTurn('t1-trunc'))),
+        ).rejects.toThrow(/crash after truncated start/);
         const deltas2 = await drain(await session.startTurn(textTurn('t2-plain-resume')));
         expect(deltas2.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
         expect(openedOptions).toHaveLength(2);
@@ -2666,9 +2741,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
       try {
         const res = await session.setPermissionMode('acceptEdits');
         expect(res).toEqual({ mode: 'plan' });
-        await expect(drainApproving(await session.startTurn(textTurn('t1')))).rejects.toThrow(
-          /restart-to-check-mode/,
-        );
+        await expect(
+          drainApproving(await session.startTurn(textTurn('t1'))),
+        ).rejects.toThrow(/restart-to-check-mode/);
         await drain(await session.startTurn(textTurn('t2')));
         expect(openedModes[1]).toBe('plan');
         expect(seenPermissionInputs).toEqual([
@@ -2708,7 +2783,7 @@ describe('Claude SDK host options, delegation verification, providerPid and live
             return {
               [Symbol.asyncIterator]: () => records,
               interrupt: async () => undefined,
-              setPermissionMode: async () => badReply as never,
+              setPermissionMode: async () => badReply,
             };
           },
         });
@@ -2732,8 +2807,6 @@ describe('Claude SDK host options, delegation verification, providerPid and live
         cwd: root,
         sessionId: 'sess-standalone',
       });
-      const { mkdirSync } = await import('node:fs');
-      const { dirname } = await import('node:path');
       mkdirSync(dirname(transcript), { recursive: true });
       writeFileSync(
         transcript,
@@ -2825,7 +2898,9 @@ describe('Claude SDK host options, delegation verification, providerPid and live
                   message: {
                     id: 'msg-sdk-ok',
                     model: 'claude-sonnet-4-6',
-                    content: [{ type: 'text', text: 'Ordinary reply that must not leak' }],
+                    content: [
+                      { type: 'text', text: 'Ordinary reply that must not leak' },
+                    ],
                   },
                 };
                 yield {

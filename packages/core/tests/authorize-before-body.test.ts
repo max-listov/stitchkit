@@ -26,7 +26,10 @@ const contract = defineContract(
   },
 );
 
-function bodyProbe(value: string): { body: ReadableStream<Uint8Array>; reads: () => number } {
+function bodyProbe(value: string): {
+  body: ReadableStream<Uint8Array>;
+  reads: () => number;
+} {
   let reads = 0;
   const bytes = new TextEncoder().encode(value);
   let offset = 0;
@@ -113,11 +116,14 @@ describe('HTTP authorize phase', () => {
     expect(order).toEqual([]);
 
     const validResponse = await handler(
-      new Request('http://localhost/v1/probes/550e8400-e29b-41d4-a716-446655440000/json', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ value: 'ok' }),
-      }),
+      new Request(
+        'http://localhost/v1/probes/550e8400-e29b-41d4-a716-446655440000/json',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ value: 'ok' }),
+        },
+      ),
     );
     expect(validResponse.status).toBe(200);
     expect(order).toEqual(['global', 'group']);

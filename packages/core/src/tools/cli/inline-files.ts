@@ -123,7 +123,9 @@ export function inlineFileName(file: InlineFile, digest: string): string {
 export function linkSavedFiles(
   data: unknown,
   blocks: readonly InlineFileBlock[],
-  saved: (block: InlineFileBlock) => { path: string; name: string; size: number } | undefined,
+  saved: (
+    block: InlineFileBlock,
+  ) => { path: string; name: string; size: number } | undefined,
 ): unknown {
   if (!isRecord(data) || !Array.isArray(data.content)) return data;
   const links = new Map<number, unknown>();
@@ -140,5 +142,8 @@ export function linkSavedFiles(
     });
   }
   if (links.size === 0) return data;
-  return { ...data, content: data.content.map((part, index) => links.get(index) ?? part) };
+  return {
+    ...data,
+    content: data.content.map((part, index) => links.get(index) ?? part),
+  };
 }

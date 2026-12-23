@@ -34,15 +34,20 @@ const openRouterSpendFacts: SpendFactsReader = {
       ) ?? (trimmedRawId?.startsWith('gen-') ? trimmedRawId : undefined);
     const usage = isRecord(value.usage) ? value.usage : undefined;
     const inputDetails =
-      usage && isRecord(usage.input_tokens_details) ? usage.input_tokens_details : undefined;
+      usage && isRecord(usage.input_tokens_details)
+        ? usage.input_tokens_details
+        : undefined;
     const outputDetails =
-      usage && isRecord(usage.output_tokens_details) ? usage.output_tokens_details : undefined;
+      usage && isRecord(usage.output_tokens_details)
+        ? usage.output_tokens_details
+        : undefined;
     const inputTokens =
       restBase.inputTokens ?? readOptional(NonNegativeInt, usage?.input_tokens);
     const outputTokens =
       restBase.outputTokens ?? readOptional(NonNegativeInt, usage?.output_tokens);
     const cacheReadTokens =
-      restBase.cacheReadTokens ?? readOptional(NonNegativeInt, inputDetails?.cached_tokens);
+      restBase.cacheReadTokens ??
+      readOptional(NonNegativeInt, inputDetails?.cached_tokens);
     const cacheWriteTokens =
       restBase.cacheWriteTokens ??
       readOptional(NonNegativeInt, inputDetails?.cache_write_tokens);
@@ -117,11 +122,14 @@ export function createOpenRouterSpendReconciler(options: {
   validateOpenRouterBaseUrl(options.baseUrl);
   return async (record) => {
     const id = record.receipt?.facts.providerRequestId;
-    if (id === undefined) return { costStatus: 'unknown', failureCode: 'no-generation-id' };
+    if (id === undefined)
+      return { costStatus: 'unknown', failureCode: 'no-generation-id' };
     let data: z.infer<typeof GenerationSchema>['data'];
     try {
       const apiKey =
-        typeof options.apiKey === 'string' ? options.apiKey : await options.apiKey(record);
+        typeof options.apiKey === 'string'
+          ? options.apiKey
+          : await options.apiKey(record);
       const response = await openRouterRequestJson({
         path: '/generation',
         query: { id },
@@ -134,7 +142,8 @@ export function createOpenRouterSpendReconciler(options: {
       });
       data = response.data.data;
     } catch (error) {
-      if (error instanceof AgentProviderError && error.statusCode === 404) return undefined;
+      if (error instanceof AgentProviderError && error.statusCode === 404)
+        return undefined;
       throw error;
     }
     if (data.total_cost == null) return undefined;
@@ -143,7 +152,9 @@ export function createOpenRouterSpendReconciler(options: {
       costUsd: data.total_cost,
       ...(data.provider_name && { provider: data.provider_name }),
       ...(data.model && { resolvedModel: data.model }),
-      ...(data.native_tokens_prompt != null && { inputTokens: data.native_tokens_prompt }),
+      ...(data.native_tokens_prompt != null && {
+        inputTokens: data.native_tokens_prompt,
+      }),
       ...(data.native_tokens_completion != null && {
         outputTokens: data.native_tokens_completion,
       }),

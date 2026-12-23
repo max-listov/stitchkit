@@ -93,7 +93,9 @@ export function createCodexReadMethods(
           'thread/read',
           {
             threadId,
-            ...(params.includeTurns !== undefined && { includeTurns: params.includeTurns }),
+            ...(params.includeTurns !== undefined && {
+              includeTurns: params.includeTurns,
+            }),
           },
           rpcOptions,
         ),
@@ -127,7 +129,9 @@ export function createCodexReadMethods(
             ...(params.cursor !== undefined && { cursor: params.cursor }),
             ...(params.limit !== undefined && { limit: params.limit }),
             ...(params.itemsView !== undefined && { itemsView: params.itemsView }),
-            ...(params.sortDirection !== undefined && { sortDirection: params.sortDirection }),
+            ...(params.sortDirection !== undefined && {
+              sortDirection: params.sortDirection,
+            }),
           },
           rpcOptions,
         ),
@@ -149,7 +153,9 @@ export function createCodexReadMethods(
             ...(params.turnId !== undefined && { turnId: params.turnId }),
             ...(params.cursor !== undefined && { cursor: safeJsonValue(params.cursor) }),
             ...(params.limit !== undefined && { limit: params.limit }),
-            ...(params.sortDirection !== undefined && { sortDirection: params.sortDirection }),
+            ...(params.sortDirection !== undefined && {
+              sortDirection: params.sortDirection,
+            }),
             ...(params.deferOutput !== undefined && {
               deferOutput: safeJsonValue(params.deferOutput),
             }),
@@ -216,7 +222,9 @@ export function createCodexReadMethods(
         await call(
           'account/read',
           {
-            ...(params?.refreshToken !== undefined && { refreshToken: params.refreshToken }),
+            ...(params?.refreshToken !== undefined && {
+              refreshToken: params.refreshToken,
+            }),
           },
           rpcOptions,
         ),

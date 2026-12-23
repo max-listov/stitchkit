@@ -19,9 +19,9 @@ import {
   removeInboxDirectoriesAfterEach,
 } from './application-directory-inbox-fixture';
 
-removeInboxDirectoriesAfterEach();
-
 import { resourceContext } from './session-delivery-fixture';
+
+removeInboxDirectoriesAfterEach();
 
 test('programmatic acceptance is durable, deduplicated across restart and delivers the original full identity', async () => {
   const dir = await inboxDirectory();
@@ -39,7 +39,9 @@ test('programmatic acceptance is durable, deduplicated across restart and delive
   const restarted = await openInbox(dir, ({ entry, identity: actual }) => {
     seen.push({ entry, identity: actual });
   });
-  expect(await restarted.inbox.accept({ ...identity, entry: { text: 'changed' } })).toEqual({
+  expect(
+    await restarted.inbox.accept({ ...identity, entry: { text: 'changed' } }),
+  ).toEqual({
     ...accepted,
     status: 'duplicate',
   });
@@ -59,7 +61,10 @@ test('same keys from different sources are distinct and concurrent acceptance ne
     first.inbox.accept({ ...identity, entry: { text: 'A' } }),
     second.inbox.accept({ ...identity, entry: { text: 'B' } }),
   ]);
-  expect(results.map((result) => result.status).sort()).toEqual(['accepted', 'duplicate']);
+  expect(results.map((result) => result.status).sort()).toEqual([
+    'accepted',
+    'duplicate',
+  ]);
   expect(results[0]?.filename).toBe(results[1]?.filename);
   const other = await second.inbox.accept({
     ...identity,
@@ -68,7 +73,9 @@ test('same keys from different sources are distinct and concurrent acceptance ne
   });
   expect(other.status).toBe('accepted');
   expect(other.filename).not.toBe(results[0]?.filename);
-  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(2);
+  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(
+    2,
+  );
 });
 
 test('UTF-8 bytes at N are accepted and N+1 is rejected without a queue file', async () => {
@@ -82,7 +89,9 @@ test('UTF-8 bytes at N are accepted and N+1 is rejected without a queue file', a
   expect(await exact.inbox.flush()).toBe(1);
   const smallDir = await inboxDirectory();
   const small = await openInbox(smallDir, () => undefined, { maxEntryBytes: bytes - 1 });
-  await expect(small.inbox.accept({ ...identity, entry })).rejects.toThrow('maxEntryBytes');
+  await expect(small.inbox.accept({ ...identity, entry })).rejects.toThrow(
+    'maxEntryBytes',
+  );
   expect(await readdir(smallDir)).toEqual([]);
 });
 
@@ -149,7 +158,9 @@ test('producer can buffer before activation and rejects acceptance after stopAdm
   ).rejects.toThrow('not accepting');
   await resource.close?.(resourceContext());
   expect(delivered).toBe(0);
-  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(1);
+  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(
+    1,
+  );
 });
 
 test('activation starts delivery of an entry buffered before it', async () => {
@@ -186,9 +197,9 @@ test('an expired rejected entry remains deduplicated by its durable rejected env
   time.advance(1_000);
   await resource.inbox.flush();
   expect(await readdir(join(dir, 'rejected'))).toEqual([accepted.filename]);
-  expect((await resource.inbox.accept({ ...identity, entry: { text: 'retry' } })).status).toBe(
-    'duplicate',
-  );
+  expect(
+    (await resource.inbox.accept({ ...identity, entry: { text: 'retry' } })).status,
+  ).toBe('duplicate');
 });
 
 test('an aborted uncooperative handler leaves its entry unsettled even if it returns later', async () => {
@@ -239,10 +250,12 @@ test('lost acceptance acknowledgement is recovered as duplicate without replacin
     },
     { store },
   );
-  await expect(inbox.accept({ ...identity, entry: { text: 'original' } })).rejects.toThrow(
-    'after publication',
+  await expect(
+    inbox.accept({ ...identity, entry: { text: 'original' } }),
+  ).rejects.toThrow('after publication');
+  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(
+    1,
   );
-  expect((await readdir(dir)).filter((name) => name.startsWith('intake-'))).toHaveLength(1);
   expect((await inbox.accept({ ...identity, entry: { text: 'changed' } })).status).toBe(
     'duplicate',
   );
@@ -289,7 +302,9 @@ test('inbox limits refuse nonfinite, fractional, zero and oversized configuratio
     ...[0, 9, 2_147_483_648, NaN].map((pollIntervalMs) => ({ pollIntervalMs })),
     ...[0, 99, 2_147_483_648, Infinity].map((leaseMs) => ({ leaseMs })),
     ...[0, 10_001, 1.5].map((maxAttempts) => ({ maxAttempts })),
-    ...[0, Infinity, Number.MAX_SAFE_INTEGER + 1].map((maxEntryBytes) => ({ maxEntryBytes })),
+    ...[0, Infinity, Number.MAX_SAFE_INTEGER + 1].map((maxEntryBytes) => ({
+      maxEntryBytes,
+    })),
     ...[0, 100_001, 1.5].map((maxPendingEntries) => ({ maxPendingEntries })),
     ...[0, 100_001, 1.5].map((retain) => ({ retain })),
   ];

@@ -8,6 +8,7 @@
  * Every applied migration is checked before anything runs, a ledger ahead of
  * the code is not an error, and a migration that fails leaves no trace.
  */
+
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -25,6 +26,7 @@ import {
   SqliteMigrationLedgerUnreadableError,
 } from '../src/application/sqlite-migrations';
 import type { SqliteDatabase, SqliteStatement } from '../src/internal/sqlite';
+import { instanceOf } from './support/narrow';
 
 const migrations = defineSqliteMigrations([
   {
@@ -46,7 +48,10 @@ describe('the plan', () => {
     new Map(
       versions.map((version) => {
         const migration = migrations.find((entry) => entry.version === version);
-        return [version, { name: migration?.name ?? '', checksum: migration?.checksum ?? '' }];
+        return [
+          version,
+          { name: migration?.name ?? '', checksum: migration?.checksum ?? '' },
+        ];
       }),
     );
 
@@ -79,7 +84,11 @@ describe('the plan', () => {
     const renamed = ledger(1, 2);
     renamed.set(2, { name: 'renamed', checksum: migrations[1]?.checksum ?? '' });
     expect(() =>
-      planSqliteMigrations({ scope: 'account:a1', applied: renamed, migrations: migrations }),
+      planSqliteMigrations({
+        scope: 'account:a1',
+        applied: renamed,
+        migrations: migrations,
+      }),
     ).toThrow('account:a1 migration 2 changed after application');
     const edited = ledger(1);
     edited.set(2, { name: 'second', checksum: '00000000' });
@@ -101,9 +110,9 @@ describe('the plan', () => {
         { version: 2, name: 'a', statements: ['SELECT 1'] },
       ]),
     ).toThrow('Migration name "a" is repeated');
-    expect(() => defineSqliteMigrations([{ version: 1, name: 'a', statements: [] }])).toThrow(
-      'Migration 1 has no statements',
-    );
+    expect(() =>
+      defineSqliteMigrations([{ version: 1, name: 'a', statements: [] }]),
+    ).toThrow('Migration 1 has no statements');
   });
 });
 
@@ -111,17 +120,20 @@ const tables = (database: SqliteDatabase) =>
   database
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     .all()
-    .map((row) => Reflect.get(row as object, 'name'));
+    .map((row) => Reflect.get(Object(row), 'name'));
 
 const drivers: [string, () => SqliteDatabase][] = [
   ['bun:sqlite', () => new Database(':memory:')],
-  ['node:sqlite', () => new DatabaseSync(':memory:') as unknown as SqliteDatabase],
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  ['node:sqlite', () => new DatabaseSync(':memory:')],
 ];
 
 describe.each(drivers)('running on %s', (_name, open) => {
   test('applies what is missing once, and a second run applies nothing', () => {
     const database = open();
-    expect(runSqliteMigrations(database, { scope: 'device', migrations })).toEqual([1, 2, 3]);
+    expect(runSqliteMigrations(database, { scope: 'device', migrations })).toEqual([
+      1, 2, 3,
+    ]);
     expect(runSqliteMigrations(database, { scope: 'device', migrations })).toEqual([]);
     expect(tables(database)).toEqual(['a', 'b', 'schema_migrations']);
   });
@@ -133,14 +145,20 @@ describe.each(drivers)('running on %s', (_name, open) => {
     database
       .prepare('INSERT INTO schema_migrations VALUES (?, ?, ?, ?)')
       .run(1, 'first', '0f830efd', '2026-11-01T00:00:00.000Z');
-    expect(runSqliteMigrations(database, { scope: 'device', migrations })).toEqual([2, 3]);
+    expect(runSqliteMigrations(database, { scope: 'device', migrations })).toEqual([
+      2, 3,
+    ]);
   });
 
   test('a migration that fails leaves neither its tables nor its ledger row', () => {
     const database = open();
     const broken = defineSqliteMigrations([
       ...migrations.slice(0, 1),
-      { version: 2, name: 'broken', statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'] },
+      {
+        version: 2,
+        name: 'broken',
+        statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'],
+      },
     ]);
     expect(() =>
       runSqliteMigrations(database, { scope: 'device', migrations: broken }),
@@ -193,7 +211,7 @@ test('a second connection that planned before the first one committed applies no
       second
         .prepare('SELECT "version" FROM "schema_migrations" ORDER BY "version"')
         .all()
-        .map((row) => Reflect.get(row as object, 'version')),
+        .map((row) => Reflect.get(Object(row), 'version')),
     ).toEqual([1, 2, 3]);
     expect(tables(second)).toEqual(['a', 'b', 'schema_migrations']);
   } finally {
@@ -221,9 +239,9 @@ test('each migration begins the way the host asks and is dated by its clock', ()
     now: () => new Date('2026-11-22T00:00:00.000Z'),
   });
   expect(begun).toEqual(['BEGIN EXCLUSIVE', 'BEGIN EXCLUSIVE', 'BEGIN EXCLUSIVE']);
-  expect(database.prepare('SELECT DISTINCT applied_at FROM schema_migrations').all()).toEqual([
-    { applied_at: '2026-11-22T00:00:00.000Z' },
-  ]);
+  expect(
+    database.prepare('SELECT DISTINCT applied_at FROM schema_migrations').all(),
+  ).toEqual([{ applied_at: '2026-11-22T00:00:00.000Z' }]);
 });
 
 test('the asynchronous runner applies the same plan through promises', async () => {
@@ -237,12 +255,12 @@ test('the asynchronous runner applies the same plan through promises', async () 
       database.prepare(sql).run(...parameters);
     },
   };
-  expect(await runSqliteMigrationsAsync(connection, { scope: 'phone', migrations })).toEqual([
-    1, 2, 3,
-  ]);
-  expect(await runSqliteMigrationsAsync(connection, { scope: 'phone', migrations })).toEqual(
-    [],
-  );
+  expect(
+    await runSqliteMigrationsAsync(connection, { scope: 'phone', migrations }),
+  ).toEqual([1, 2, 3]);
+  expect(
+    await runSqliteMigrationsAsync(connection, { scope: 'phone', migrations }),
+  ).toEqual([]);
   const edited = defineSqliteMigrations([
     { version: 1, name: 'first', statements: ['CREATE TABLE a (id TEXT);'] },
   ]);
@@ -264,7 +282,7 @@ test('a failed migration names its scope and version and keeps the driver’s er
   }
   expect(caught).toBeInstanceOf(SqliteMigrationFailedError);
   expect(caught).toMatchObject({ scope: 'account:a1', version: 7 });
-  expect((caught as Error).cause).toBeInstanceOf(Error);
+  expect(instanceOf(caught, Error).cause).toBeInstanceOf(Error);
 });
 
 test('the asynchronous runner begins as asked, rolls a failure back and names it', async () => {
@@ -282,7 +300,11 @@ test('the asynchronous runner begins as asked, rolls a failure back and names it
   };
   const broken = defineSqliteMigrations([
     { version: 1, name: 'first', statements: ['CREATE TABLE a (id INTEGER);'] },
-    { version: 2, name: 'broken', statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'] },
+    {
+      version: 2,
+      name: 'broken',
+      statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'],
+    },
   ]);
   await expect(
     runSqliteMigrationsAsync(connection, {
@@ -290,7 +312,11 @@ test('the asynchronous runner begins as asked, rolls a failure back and names it
       migrations: broken,
       begin: 'EXCLUSIVE',
     }),
-  ).rejects.toMatchObject({ name: 'SqliteMigrationFailedError', scope: 'phone', version: 2 });
+  ).rejects.toMatchObject({
+    name: 'SqliteMigrationFailedError',
+    scope: 'phone',
+    version: 2,
+  });
   expect(statements.filter((sql) => /^(BEGIN|COMMIT|ROLLBACK)/.test(sql))).toEqual([
     'BEGIN EXCLUSIVE',
     'COMMIT',
@@ -338,9 +364,9 @@ describe('ledger version validation', () => {
           database.exec(
             `INSERT INTO schema_migrations VALUES (${sqlLiteral}, 'first', '0f830efd', '2026-11-01T00:00:00.000Z')`,
           );
-          expect(() => runSqliteMigrations(database, { scope: 'device', migrations })).toThrow(
-            SqliteMigrationLedgerUnreadableError,
-          );
+          expect(() =>
+            runSqliteMigrations(database, { scope: 'device', migrations }),
+          ).toThrow(SqliteMigrationLedgerUnreadableError);
         } finally {
           database.close();
         }
@@ -352,16 +378,18 @@ describe('ledger version validation', () => {
     for (const [, open] of drivers) {
       const database = open();
       try {
-        database.exec('CREATE TABLE schema_migrations (version, name, checksum, applied_at)');
+        database.exec(
+          'CREATE TABLE schema_migrations (version, name, checksum, applied_at)',
+        );
         database
           .prepare('INSERT INTO schema_migrations VALUES (?, ?, ?, ?)')
           .run(1, 'tampered', 'deadbeef', '2026-11-01T00:00:00.000Z');
         database
           .prepare('INSERT INTO schema_migrations VALUES (?, ?, ?, ?)')
           .run(1, 'first', '0f830efd', '2026-11-01T00:00:00.000Z');
-        expect(() => runSqliteMigrations(database, { scope: 'device', migrations })).toThrow(
-          SqliteMigrationLedgerUnreadableError,
-        );
+        expect(() =>
+          runSqliteMigrations(database, { scope: 'device', migrations }),
+        ).toThrow(SqliteMigrationLedgerUnreadableError);
       } finally {
         database.close();
       }
@@ -424,9 +452,8 @@ describe('ledger version validation', () => {
       const database = new Database(':memory:');
       try {
         database.exec('CREATE TABLE a (id INTEGER); CREATE INDEX a_id ON a(id);');
-        const rows: Array<{ version: number | bigint; name: string; checksum: string }> = [
-          { version: validVersion, name: first.name, checksum: first.checksum },
-        ];
+        const rows: Array<{ version: number | bigint; name: string; checksum: string }> =
+          [{ version: validVersion, name: first.name, checksum: first.checksum }];
         const connection: AsyncSqliteConnection = {
           exec: async (sql) => {
             database.exec(sql);
@@ -511,7 +538,11 @@ describe('ledger version validation', () => {
 
 describe('a rollback that fails is part of the failure', () => {
   const broken = defineSqliteMigrations([
-    { version: 4, name: 'broken', statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'] },
+    {
+      version: 4,
+      name: 'broken',
+      statements: ['CREATE TABLE c (id INTEGER);', 'NOT SQL'],
+    },
   ]);
   const rollbackRefused = new Error('disk I/O error');
 
@@ -553,7 +584,8 @@ describe('a rollback that fails is part of the failure', () => {
     const connection: AsyncSqliteConnection = {
       exec: async (sql) => {
         if (sql === 'ROLLBACK' && rollback === 'refuse') throw rollbackRefused;
-        if (sql === 'ROLLBACK') throw new Error('cannot rollback - no transaction is active');
+        if (sql === 'ROLLBACK')
+          throw new Error('cannot rollback - no transaction is active');
         database.exec(sql);
       },
       all: async (sql) => database.prepare(sql).all(),

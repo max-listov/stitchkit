@@ -152,7 +152,10 @@ check(
     packedPromptOverflow.availableHistoryTokens === -1,
 );
 
-const packedApiError = new ApiError('CONFLICT', { status: 409, traceId: 'packed-trace-id' });
+const packedApiError = new ApiError('CONFLICT', {
+  status: 409,
+  traceId: 'packed-trace-id',
+});
 
 const emptyProtocol = defineAgentProtocol({
   context: z.object({}),
@@ -218,8 +221,9 @@ const packedRestoredStore = createMemoryAgentRuntimeStore();
 await packedRestoredStore.importConversation(packedArchive);
 check(
   'the packed agent ledger round-trips canonical archive bytes',
-  new TextDecoder().decode(await packedRestoredStore.exportConversation('packed-durable')) ===
-    new TextDecoder().decode(packedArchive),
+  new TextDecoder().decode(
+    await packedRestoredStore.exportConversation('packed-durable'),
+  ) === new TextDecoder().decode(packedArchive),
 );
 await packedDurableStore.appendEvent({
   conversationId: 'packed-durable',
@@ -292,7 +296,8 @@ const packedStepTerminal = await packedStepRuntime.submit({
 }).result;
 check(
   'the packed agent runtime preserves a typed step context refusal',
-  packedStepTerminal.reason === 'context_overflow' && packedStepDriver.requests.length === 0,
+  packedStepTerminal.reason === 'context_overflow' &&
+    packedStepDriver.requests.length === 0,
 );
 await packedStepRuntime.close();
 
@@ -775,9 +780,12 @@ check(
   packedRoute.method === 'ALL' && packedRoute.path === '/mcp',
 );
 
-const httpTransport = new StreamableHTTPClientTransport(new URL('http://consumer.test/mcp'), {
-  fetch: (input, init) => defaultMcpHandler.fetch(new Request(input, init)),
-});
+const httpTransport = new StreamableHTTPClientTransport(
+  new URL('http://consumer.test/mcp'),
+  {
+    fetch: (input, init) => defaultMcpHandler.fetch(new Request(input, init)),
+  },
+);
 const httpClient = new Client(
   { name: 'packed-bun-http', version: '1' },
   { versionNegotiation: { mode: { pin: '2026-07-28' } } },
@@ -911,8 +919,15 @@ const success: unknown = await execute(
 );
 console.error = originalError;
 
-check('the tool boundary keeps raw causes out of stderr', suppressed.length === 0, suppressed);
-check('a failing Agent tool rejects through the SDK error channel', failure !== undefined);
+check(
+  'the tool boundary keeps raw causes out of stderr',
+  suppressed.length === 0,
+  suppressed,
+);
+check(
+  'a failing Agent tool rejects through the SDK error channel',
+  failure !== undefined,
+);
 check('a working tool still returns', success !== undefined);
 
 check('onToolError fired once', seenByOnToolError.length === 1, seenByOnToolError.length);

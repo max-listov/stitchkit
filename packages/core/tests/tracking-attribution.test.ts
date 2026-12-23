@@ -34,7 +34,10 @@ interface PageOptions {
   withoutStorage?: boolean;
 }
 
-function trackingHost(options: PageOptions, held: ReturnType<typeof storage>): TrackingHost {
+function trackingHost(
+  options: PageOptions,
+  held: ReturnType<typeof storage>,
+): TrackingHost {
   return {
     page: () => ({
       pathname: '/catalog',
@@ -198,7 +201,12 @@ test('first-touch storage key, clock and TTL never supply a previous current cam
   expect(first.firstTouch.landingPage).toBe('/first');
   expect(held.getItem('tracking.attribution')).toBeNull();
   expect(held.getItem('custom-touch')).toContain('Mail');
-  const direct = resolveAttribution({ ...options, pathname: '/direct', search: '', now: 109 });
+  const direct = resolveAttribution({
+    ...options,
+    pathname: '/direct',
+    search: '',
+    now: 109,
+  });
   expect(direct.firstTouch.utm?.source).toBe('Mail');
   expect(direct.currentTouch).toMatchObject({
     landingPage: '/direct',
@@ -214,8 +222,14 @@ test('unversioned mixed attribution is discarded before it can become a real UTM
   held.setItem(
     'tracking.attribution',
     JSON.stringify({
-      firstTouch: { data: { utm: { source: 'yandex', medium: 'organic' } }, capturedAt: 1 },
-      currentTouch: { data: { utm: { source: 'yandex', medium: 'organic' } }, capturedAt: 1 },
+      firstTouch: {
+        data: { utm: { source: 'yandex', medium: 'organic' } },
+        capturedAt: 1,
+      },
+      currentTouch: {
+        data: { utm: { source: 'yandex', medium: 'organic' } },
+        capturedAt: 1,
+      },
     }),
   );
   const result = resolveAttribution({
@@ -267,13 +281,14 @@ test('click marker names reject invalid configuration and ignore empty values', 
   expect(() => resolveAttribution({ ...options, clickIdParams: [''] })).toThrow(
     'clickIdParams',
   );
-  expect(() => resolveAttribution({ ...options, clickIdParams: ['x'.repeat(201)] })).toThrow(
-    'clickIdParams',
-  );
+  expect(() =>
+    resolveAttribution({ ...options, clickIdParams: ['x'.repeat(201)] }),
+  ).toThrow('clickIdParams');
 });
 
 test('a click value in a same-site referrer reaches neither bootstrap, a page view nor storage', async () => {
-  const referrer = 'https://shop.example/?gclid=synthetic-click&fbclid=synthetic-fb&q=lamp';
+  const referrer =
+    'https://shop.example/?gclid=synthetic-click&fbclid=synthetic-fb&q=lamp';
   const clickIdParams = ['gclid', 'fbclid'];
   const result = await bootstrap({ referrer, clickIdParams });
   expect(result.entry?.referrer).toBe(

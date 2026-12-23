@@ -25,7 +25,11 @@ export async function assertInterruptPriorityOrder(
     queuePriority: 'interrupt-next',
   });
   requireOutcome(
-    await store.acceptInputAndAssignRun({ idempotencyKey: runA.id, input: inputA, run: runA }),
+    await store.acceptInputAndAssignRun({
+      idempotencyKey: runA.id,
+      input: inputA,
+      run: runA,
+    }),
     'applied',
   );
   const acquiredA = await store.acquireRun({
@@ -38,11 +42,19 @@ export async function assertInterruptPriorityOrder(
   const runningA = acquiredA.snapshot.runs.find((run) => run.id === runA.id);
   if (!runningA) throw new Error('Priority lead run disappeared after acquisition');
   requireOutcome(
-    await store.acceptInputAndAssignRun({ idempotencyKey: runB.id, input: inputB, run: runB }),
+    await store.acceptInputAndAssignRun({
+      idempotencyKey: runB.id,
+      input: inputB,
+      run: runB,
+    }),
     'applied',
   );
   requireOutcome(
-    await store.acceptInputAndAssignRun({ idempotencyKey: runC.id, input: inputC, run: runC }),
+    await store.acceptInputAndAssignRun({
+      idempotencyKey: runC.id,
+      input: inputC,
+      run: runC,
+    }),
     'applied',
   );
 
@@ -140,7 +152,9 @@ export async function assertActiveRunCausalOrder(
   }
   const active = await store.listActiveRuns(conversationId);
   if (active.map((run) => run.id).join(',') !== 'z-causal-run,a-causal-run') {
-    throw new Error('listActiveRuns must preserve causal history order for timestamp ties');
+    throw new Error(
+      'listActiveRuns must preserve causal history order for timestamp ties',
+    );
   }
 }
 

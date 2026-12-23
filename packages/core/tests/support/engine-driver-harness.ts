@@ -48,7 +48,10 @@ export function trackedPidFile(root: string, label: string): string {
 }
 
 /** Write a scenario for `FAKE_ENGINE_SCENARIO` and return its path. */
-export async function writeScenario(root: string, steps: FakeEngineStep[]): Promise<string> {
+export async function writeScenario(
+  root: string,
+  steps: FakeEngineStep[],
+): Promise<string> {
   const path = join(root, `scenario-${crypto.randomUUID()}.json`);
   await writeFile(path, JSON.stringify({ steps }));
   return path;
@@ -71,7 +74,8 @@ export async function drainApproving(turn: {
   const deltas: ExecutorDelta[] = [];
   for await (const delta of turn.deltas) {
     deltas.push(delta);
-    if (delta.type === 'request') await turn.respond(delta.interactionId, { kind: 'approve' });
+    if (delta.type === 'request')
+      await turn.respond(delta.interactionId, { kind: 'approve' });
   }
   return deltas;
 }

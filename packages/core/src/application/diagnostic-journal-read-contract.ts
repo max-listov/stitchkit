@@ -48,7 +48,9 @@ export function createDiagnosticJournalReadResultSchema<SCHEMA extends z.ZodType
     LocationSchema.extend({
       type: z.literal('frame'),
       bytes: ByteCountSchema,
-      frame: DiagnosticJournalFrameSchema.unwrap().extend({ event: eventSchema }).readonly(),
+      frame: DiagnosticJournalFrameSchema.unwrap()
+        .extend({ event: eventSchema })
+        .readonly(),
     })
       .strict()
       .readonly(),

@@ -128,7 +128,8 @@ describe('a schema rejection is visible to the sender', () => {
     }).clientToServer;
     const outcomes = [
       () => parseRealtimeRequestArguments(registry, 'missing', 'client-outbound', []),
-      () => parseRealtimeRequestArguments(registry, 'notice', 'client-outbound', ['ready']),
+      () =>
+        parseRealtimeRequestArguments(registry, 'notice', 'client-outbound', ['ready']),
     ];
 
     for (const [index, invoke] of outcomes.entries()) {
@@ -165,7 +166,11 @@ describe('a schema rejection is visible to the sender', () => {
     // a refusal would pass every assertion below.
     const client = await connect(SERVER_GENERATION);
     try {
-      const ack = await client.request('replicate', { v: 2, id: 'one' }, { timeoutMs: 5_000 });
+      const ack = await client.request(
+        'replicate',
+        { v: 2, id: 'one' },
+        { timeoutMs: 5_000 },
+      );
       expect(ack).toEqual({ stored: true });
     } finally {
       client.disconnect();
@@ -422,7 +427,11 @@ describe('a schema rejection is visible to the sender', () => {
     ).toBeNull();
     expect(
       asRealtimeRejection({
-        [REALTIME_REJECTION_KEY]: { event: 'x', reason: 'invalid-arguments', message: 'm' },
+        [REALTIME_REJECTION_KEY]: {
+          event: 'x',
+          reason: 'invalid-arguments',
+          message: 'm',
+        },
       }),
     ).toEqual({ event: 'x', reason: 'invalid-arguments', message: 'm' });
   });

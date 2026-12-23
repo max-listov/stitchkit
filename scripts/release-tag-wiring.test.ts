@@ -161,10 +161,13 @@ describe('the starter lockfile gate is attached to the starter channel', () => {
     // change being pushed, and would do it first on a release commit.
     const original = globalThis.fetch;
     let asked = '';
-    globalThis.fetch = ((input: string) => {
-      asked = String(input);
-      return Promise.resolve(Response.json({ versions: { '0.60.1': {} } }));
-    }) as typeof globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      (input: string | URL | Request) => {
+        asked = String(input);
+        return Promise.resolve(Response.json({ versions: { '0.60.1': {} } }));
+      },
+      { preconnect: original.preconnect },
+    );
     try {
       const root = await releaseTree(CURRENT);
       const plan = await validateReleaseTag(root, 'create-stitchkit-v0.4.2');

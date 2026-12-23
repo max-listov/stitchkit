@@ -103,7 +103,10 @@ export function RepositorySummary() {
           size='icon'
           variant='outline'
         >
-          <IconRefresh className={refresh.isPending ? 'animate-spin' : undefined} size={18} />
+          <IconRefresh
+            className={refresh.isPending ? 'animate-spin' : undefined}
+            size={18}
+          />
         </Button>
       </div>
     </div>

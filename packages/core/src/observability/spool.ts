@@ -132,7 +132,8 @@ export function createSpooledSink(config: SpooledSinkConfig): SpooledSink {
       // The store's refusal is the caller's to see: the row stays spooled for `recover`.
       if (result.outcome === 'spooled') throw result.storeError;
       // Neither on disk nor in the store: the caller is told the row is kept nowhere.
-      if (result.outcome === 'unspooled') throw new SpoolUnspooledError(result.storeError);
+      if (result.outcome === 'unspooled')
+        throw new SpoolUnspooledError(result.storeError);
     },
     flush: () => core.flush(),
     recover: () => core.recover(),

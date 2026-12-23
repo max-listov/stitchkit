@@ -1,4 +1,7 @@
-import { createApplication, managedServerResource } from '../../src/entrypoints/application';
+import {
+  createApplication,
+  managedServerResource,
+} from '../../src/entrypoints/application';
 import {
   bindProcessSignals,
   createServer,

@@ -79,12 +79,20 @@ const server = Bun.serve({
       if (flakyAttempts === 1)
         return Response.json({ error: { code: 'BUSY' } }, { status: 503 });
     }
-    return Response.json({ bytes: body.byteLength, declared, file, attempt: flakyAttempts });
+    return Response.json({
+      bytes: body.byteLength,
+      declared,
+      file,
+      attempt: flakyAttempts,
+    });
   },
 });
 const baseUrl = `http://localhost:${server.port}`;
 const socketPath = join(mkdtempSync(join(tmpdir(), 'sk-progress-')), 'api.sock');
-const unixServer = Bun.serve({ unix: socketPath, fetch: (request) => server.fetch(request) });
+const unixServer = Bun.serve({
+  unix: socketPath,
+  fetch: (request) => server.fetch(request),
+});
 afterAll(() => {
   server.stop(true);
   unixServer.stop(true);
@@ -95,13 +103,19 @@ const FILE = new File([new Uint8Array(300 * 1024).fill(7)], 'take.webm', {
   type: 'audio/webm',
 });
 
-function recorder(): { events: UploadProgress[]; listen: (progress: UploadProgress) => void } {
+function recorder(): {
+  events: UploadProgress[];
+  listen: (progress: UploadProgress) => void;
+} {
   const events: UploadProgress[] = [];
   return { events, listen: (progress) => events.push(progress) };
 }
 
 /** First 0, strictly growing, last equal to the total, one total per attempt. */
-function expectCompleteCount(events: readonly UploadProgress[], totalBytes: number): void {
+function expectCompleteCount(
+  events: readonly UploadProgress[],
+  totalBytes: number,
+): void {
   expect(events.length).toBeGreaterThan(2);
   expect(events[0]).toEqual({ sentBytes: 0, totalBytes, attempt: 1 });
   expect(events.at(-1)).toEqual({ sentBytes: totalBytes, totalBytes, attempt: 1 });
@@ -147,9 +161,9 @@ describe.each(transports)('onUploadProgress over the %s', (_name, makeClient) =>
   });
 
   test('a method without a body refuses the option at the call site', () => {
-    expect(() => makeClient().read.withOptions({ onUploadProgress: () => undefined })).toThrow(
-      'onUploadProgress needs a request body',
-    );
+    expect(() =>
+      makeClient().read.withOptions({ onUploadProgress: () => undefined }),
+    ).toThrow('onUploadProgress needs a request body');
   });
 
   test('a non-function listener is a programming error', () => {
@@ -168,7 +182,10 @@ describe('the path without the option', () => {
       seen.push(init?.body);
       return fetch(input, init);
     };
-    await createClient(contract, { baseUrl, fetch: spy }).upload({ file: FILE, title: 't' });
+    await createClient(contract, { baseUrl, fetch: spy }).upload({
+      file: FILE,
+      title: 't',
+    });
     expect(seen[0]).toBeInstanceOf(FormData);
   });
 
@@ -196,10 +213,10 @@ describe('an injected transport and a retry', () => {
       bodies.push(init?.body);
       return fetch(input, init);
     };
-    const received = await createClient(contract, { baseUrl, fetch: spy }).note.withOptions(
-      { text: 'y'.repeat(150_000) },
-      { onUploadProgress: listen },
-    );
+    const received = await createClient(contract, {
+      baseUrl,
+      fetch: spy,
+    }).note.withOptions({ text: 'y'.repeat(150_000) }, { onUploadProgress: listen });
     expect(bodies[0]).toBeInstanceOf(ReadableStream);
     expectCompleteCount(events, received.bytes);
   });
@@ -226,7 +243,11 @@ describe('an injected transport and a retry', () => {
       totalBytes: received.bytes,
       attempt: 1,
     });
-    expect(events[second]).toEqual({ sentBytes: 0, totalBytes: received.bytes, attempt: 2 });
+    expect(events[second]).toEqual({
+      sentBytes: 0,
+      totalBytes: received.bytes,
+      attempt: 2,
+    });
     expect(events.at(-1)).toEqual({
       sentBytes: received.bytes,
       totalBytes: received.bytes,

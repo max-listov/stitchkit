@@ -17,7 +17,12 @@ import {
   isActiveRunState,
 } from './store-driver-contract';
 import { agentStoreEventDraft } from './store-events';
-import { mergeRunRecords, orderRuns, referencedRunIds, snapshotOf } from './store-snapshot';
+import {
+  mergeRunRecords,
+  orderRuns,
+  referencedRunIds,
+  snapshotOf,
+} from './store-snapshot';
 
 /** The snapshot as one transaction sees it — shared by reads and the export. */
 export async function snapshotIn<TRANSACTION>(
@@ -42,9 +47,12 @@ export function loadSnapshot<TRANSACTION>(
   driver: AgentRuntimeStoreDriver<TRANSACTION>,
   conversationId: string,
 ): Promise<AgentSnapshot> {
-  return driver.transaction((transaction) => snapshotIn(driver, transaction, conversationId), {
-    access: 'read',
-  });
+  return driver.transaction(
+    (transaction) => snapshotIn(driver, transaction, conversationId),
+    {
+      access: 'read',
+    },
+  );
 }
 
 /**
@@ -75,7 +83,9 @@ export function loadRun<TRANSACTION>(
       ) {
         throw new TypeError('Stored run does not match the identity it was loaded by');
       }
-      const head = AgentRuntimeHeadSchema.parse(stored ?? emptyHead(input.conversationId));
+      const head = AgentRuntimeHeadSchema.parse(
+        stored ?? emptyHead(input.conversationId),
+      );
       return AgentRunViewSchema.parse({
         snapshotVersion: head.version,
         run: parsed.run,

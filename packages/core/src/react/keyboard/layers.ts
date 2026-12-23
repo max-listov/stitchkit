@@ -145,8 +145,16 @@ export interface KeyLayerHandle<E extends LayerKeyEvent, S extends LayerScope<S>
 
 /** Where the stack listens. A `Window` is one. */
 export interface KeyListenerTarget<E> {
-  addEventListener(type: 'keydown', listener: (event: E) => void, capture?: boolean): void;
-  removeEventListener(type: 'keydown', listener: (event: E) => void, capture?: boolean): void;
+  addEventListener(
+    type: 'keydown',
+    listener: (event: E) => void,
+    capture?: boolean,
+  ): void;
+  removeEventListener(
+    type: 'keydown',
+    listener: (event: E) => void,
+    capture?: boolean,
+  ): void;
 }
 
 export interface KeyLayerStack<E extends LayerKeyEvent, S extends LayerScope<S>> {

@@ -62,7 +62,10 @@ describe('operator channel dedupe', () => {
 
   test('a storm of different messages spends the budget; the overflow rides on the next one sent', async () => {
     const clock = { now: 0 };
-    const { operator, sent, drops } = channel({ windowMs: 1_000, maxPerWindow: 2 }, clock);
+    const { operator, sent, drops } = channel(
+      { windowMs: 1_000, maxPerWindow: 2 },
+      clock,
+    );
     for (const source of ['db', 'queue', 'cache', 'mail', 'search']) {
       operator.post(`${source} is down`);
     }

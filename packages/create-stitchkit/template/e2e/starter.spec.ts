@@ -88,8 +88,12 @@ test('publishes complete page metadata', async ({ page }) => {
     /View Transition/,
   );
 
-  const imageUrl = await page.locator('meta[property="og:image"]').getAttribute('content');
-  expect(imageUrl).toBe(new URL('/api/og/en/themes', toolingEnv.SMOKE_WEB_ORIGIN).toString());
+  const imageUrl = await page
+    .locator('meta[property="og:image"]')
+    .getAttribute('content');
+  expect(imageUrl).toBe(
+    new URL('/api/og/en/themes', toolingEnv.SMOKE_WEB_ORIGIN).toString(),
+  );
 });
 
 test('switches catalogue sections and component tabs', async ({ page }) => {
@@ -100,11 +104,11 @@ test('switches catalogue sections and component tabs', async ({ page }) => {
   const mobileNavigation = await navigationTrigger.isVisible();
   if (mobileNavigation) await navigationTrigger.click();
 
-  await expect(page.getByRole('link', { name: 'UI components', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  if (mobileNavigation) await page.getByRole('button', { name: 'Close navigation' }).click();
+  await expect(
+    page.getByRole('link', { name: 'UI components', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
+  if (mobileNavigation)
+    await page.getByRole('button', { name: 'Close navigation' }).click();
   await page.getByRole('tab', { name: 'Feedback' }).click();
   await expect(page.getByRole('tab', { name: 'Feedback' })).toHaveAttribute(
     'aria-selected',
@@ -162,7 +166,9 @@ test('has no serious accessibility violations on the main surfaces', async ({ pa
     const blocking = results.violations.filter(
       (violation) => violation.impact === 'critical' || violation.impact === 'serious',
     );
-    expect(blocking, `${path}: ${blocking.map((item) => item.id).join(', ')}`).toEqual([]);
+    expect(blocking, `${path}: ${blocking.map((item) => item.id).join(', ')}`).toEqual(
+      [],
+    );
   }
 });
 
@@ -222,7 +228,9 @@ test('keeps the starter header clear of the hero heading on short desktop viewpo
   await expect(page).toHaveURL(/\/en$/);
 });
 
-test('keeps long localized navigation labels inside the mobile drawer', async ({ page }) => {
+test('keeps long localized navigation labels inside the mobile drawer', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/de/ui/components');
   await page.getByRole('button', { name: 'Open navigation' }).click();
@@ -277,12 +285,18 @@ test('provides a server-first synchronized theme system', async ({
     await page.getByRole('button', { name: '400 ms', exact: true }).click();
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme-transition', 'radial');
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme-transition', 'radial');
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-theme-transition',
+      'radial',
+    );
   }
 
   await page.getByRole('button', { name: 'Dark', exact: true }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#242428');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    'content',
+    '#242428',
+  );
   await expect(
     page.getByAltText('Application shell selected by the resolved theme'),
   ).toHaveAttribute('src', '/theme-dark.svg');

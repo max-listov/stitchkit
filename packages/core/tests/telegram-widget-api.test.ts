@@ -141,7 +141,9 @@ describe('sendWidget', () => {
     expect(failure).not.toBeInstanceOf(ZodError);
     expect(failure).not.toBeInstanceOf(TelegramNotDispatchedError);
     expect(Reflect.get(Object(failure), 'cause')).toBeInstanceOf(ZodError);
-    expect(String(Reflect.get(Object(failure), 'message'))).toContain('outcome is unknown');
+    expect(String(Reflect.get(Object(failure), 'message'))).toContain(
+      'outcome is unknown',
+    );
     expect(calls).toHaveLength(1);
   });
 });
@@ -172,7 +174,11 @@ describe('editMessageWidgetData', () => {
         'Bad Request: message is not modified: specified new message content and reply markup are exactly the same',
       ),
     });
-    await same.widgets.editMessageWidgetData({ chat_id: 42, message_id: 7, chat_data: 'x' });
+    await same.widgets.editMessageWidgetData({
+      chat_id: 42,
+      message_id: 7,
+      chat_data: 'x',
+    });
     expect(same.calls).toHaveLength(1);
 
     const gone = widgetClient({
@@ -185,7 +191,9 @@ describe('editMessageWidgetData', () => {
   });
 
   test('a malformed success is refused by its schema as an unknown outcome', async () => {
-    const { widgets, calls } = widgetClient({ editMessageWidgetData: ok({ edited: 'yes' }) });
+    const { widgets, calls } = widgetClient({
+      editMessageWidgetData: ok({ edited: 'yes' }),
+    });
     const failure = await widgets
       .editMessageWidgetData({ chat_id: 42, message_id: 7, chat_data: 'x' })
       .catch((error: unknown) => error);
@@ -266,13 +274,20 @@ describe('cancellation', () => {
     controller.abort(reason);
     for (const call of [
       () =>
-        widgets.sendWidget({ chat_id: 1, html: '<b>w</b>' }, { signal: controller.signal }),
+        widgets.sendWidget(
+          { chat_id: 1, html: '<b>w</b>' },
+          { signal: controller.signal },
+        ),
       () =>
         widgets.editMessageWidgetData(
           { chat_id: 1, message_id: 2, chat_data: '' },
           { signal: controller.signal },
         ),
-      () => widgets.answerWidgetQuery({ widget_query_id: 'q' }, { signal: controller.signal }),
+      () =>
+        widgets.answerWidgetQuery(
+          { widget_query_id: 'q' },
+          { signal: controller.signal },
+        ),
     ]) {
       const failure = await call().catch((error: unknown) => error);
       expect(failure).toBeInstanceOf(TelegramNotDispatchedError);
@@ -355,14 +370,18 @@ describe('input refused before the network', () => {
     { name: 'empty HTML', run: (w) => w.sendWidget(html('')) },
     {
       name: 'HTML one byte over',
-      run: (w) => w.sendWidget(html(textOfBytes(TELEGRAM_WIDGET_LIMITS.htmlBytes + 1, 'é'))),
+      run: (w) =>
+        w.sendWidget(html(textOfBytes(TELEGRAM_WIDGET_LIMITS.htmlBytes + 1, 'é'))),
     },
     {
       name: 'HTML that compresses past 4096 bytes',
       run: (w) => w.sendWidget(html(incompressible(6_000))),
     },
     { name: 'HTML with NUL', run: (w) => w.sendWidget(html('<b>\0</b>')) },
-    { name: 'HTML with a lone surrogate', run: (w) => w.sendWidget(html('<b>\uD83D</b>')) },
+    {
+      name: 'HTML with a lone surrogate',
+      run: (w) => w.sendWidget(html('<b>\uD83D</b>')),
+    },
     {
       name: 'chat_data one byte over in emoji',
       run: (w) =>
@@ -387,9 +406,16 @@ describe('input refused before the network', () => {
     {
       name: 'chat_data one byte over on an edit',
       run: (w) =>
-        w.editMessageWidgetData({ chat_id: 1, message_id: 2, chat_data: 'x'.repeat(1_025) }),
+        w.editMessageWidgetData({
+          chat_id: 1,
+          message_id: 2,
+          chat_data: 'x'.repeat(1_025),
+        }),
     },
-    { name: 'an empty chat_id', run: (w) => w.sendWidget({ chat_id: '', html: '<b>w</b>' }) },
+    {
+      name: 'an empty chat_id',
+      run: (w) => w.sendWidget({ chat_id: '', html: '<b>w</b>' }),
+    },
     {
       name: 'an answer one byte over',
       run: (w) => w.answerWidgetQuery({ widget_query_id: 'q', data: 'x'.repeat(1_025) }),
@@ -398,10 +424,14 @@ describe('input refused before the network', () => {
       name: 'an answer with NUL',
       run: (w) => w.answerWidgetQuery({ widget_query_id: 'q', data: '\0' }),
     },
-    { name: 'an empty query id', run: (w) => w.answerWidgetQuery({ widget_query_id: '' }) },
+    {
+      name: 'an empty query id',
+      run: (w) => w.answerWidgetQuery({ widget_query_id: '' }),
+    },
     {
       name: 'an edit with nothing to change',
-      run: (w) => Reflect.apply(w.editMessageWidgetData, w, [{ chat_id: 1, message_id: 2 }]),
+      run: (w) =>
+        Reflect.apply(w.editMessageWidgetData, w, [{ chat_id: 1, message_id: 2 }]),
     },
     {
       name: 'an edit naming both a chat message and an inline one',

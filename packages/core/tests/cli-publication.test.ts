@@ -40,7 +40,9 @@ test('publication builds all targets with one stamp and promotes manifest last',
   for (const asset of result.manifest.assets) {
     const binary = JSON.parse(
       gunzipSync(
-        await readFile(join(f.storageRoot, '1.0.0', `app-${asset.platform}-${asset.arch}.gz`)),
+        await readFile(
+          join(f.storageRoot, '1.0.0', `app-${asset.platform}-${asset.arch}.gz`),
+        ),
       ).toString(),
     );
     expect(binary.stamp).toEqual({
@@ -69,9 +71,9 @@ test('same-version conflict, target mismatch and downgrade refuse before build',
   await f.publish();
   f.builds.length = 0;
   await expect(f.publish({ commit: 'b'.repeat(40) })).rejects.toThrow('bump the version');
-  await expect(f.publish({ targets: [{ platform: 'linux', arch: 'x64' }] })).rejects.toThrow(
-    'target set',
-  );
+  await expect(
+    f.publish({ targets: [{ platform: 'linux', arch: 'x64' }] }),
+  ).rejects.toThrow('target set');
   await expect(f.publish({ version: '0.9.0' })).rejects.toThrow('downgrade');
   await expect(f.publish({ baseUrl: 'https://other.invalid/cli/' })).rejects.toThrow(
     'asset URL',
@@ -206,7 +208,8 @@ test('replaced lock and changed public pointer refuse promotion', async () => {
     f.publish({
       version: '1.1.0',
       async admit({ phase }) {
-        if (phase === 'commit') await writeFile(join(f.storageRoot, 'manifest.json'), newer);
+        if (phase === 'commit')
+          await writeFile(join(f.storageRoot, 'manifest.json'), newer);
       },
     }),
   ).rejects.toThrow('manifest changed');
@@ -227,9 +230,9 @@ test('signed publication preserves the existing signature contract and refuses w
   expect(verifyCliManifest(published.manifest, published.manifest.signature, trust)).toBe(
     'valid',
   );
-  await expect(f.publish({ trust: { keys: { other: trust.keys.release } } })).rejects.toThrow(
-    'unknown-key',
-  );
+  await expect(
+    f.publish({ trust: { keys: { other: trust.keys.release } } }),
+  ).rejects.toThrow('unknown-key');
 });
 
 test('publishCli refuses empty or invalid trust roots, forged stored manifests, and mid-publish trust/signing mutation', async () => {

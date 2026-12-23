@@ -100,7 +100,10 @@ export function showAs(target: object, shown: () => Record<string, unknown>): vo
  * `util.inspect` and `console.log`. The values themselves stay readable by
  * property; a spread or `Object.entries` copies them as they are.
  */
-export function hideSecrets<T extends object>(values: T, secretNames: ReadonlySet<string>): T {
+export function hideSecrets<T extends object>(
+  values: T,
+  secretNames: ReadonlySet<string>,
+): T {
   showAs(values, () => maskedValues(values, secretNames));
   return Object.freeze(values);
 }

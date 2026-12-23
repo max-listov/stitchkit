@@ -40,7 +40,9 @@ export function ProblemsSection() {
     <section className='space-y-6 py-14'>
       <div className='max-w-2xl'>
         <p className='text-sm text-muted-foreground'>The repetitive work</p>
-        <h2 className='text-3xl font-medium'>Keep infrastructure from becoming the product</h2>
+        <h2 className='text-3xl font-medium'>
+          Keep infrastructure from becoming the product
+        </h2>
       </div>
       <div className='grid gap-3 md:grid-cols-3'>
         {problems.map(([title, copy], index) => (
@@ -65,10 +67,12 @@ export function BuilderSection() {
       </div>
       <div className='space-y-4'>
         <Badge variant='secondary'>Built for product teams</Badge>
-        <h2 className='text-3xl font-medium'>A neutral foundation, not a sample business</h2>
+        <h2 className='text-3xl font-medium'>
+          A neutral foundation, not a sample business
+        </h2>
         <p className='text-muted-foreground'>
-          Replace the example domain while retaining contracts, runtime boundaries, operational
-          tooling and the complete component vocabulary.
+          Replace the example domain while retaining contracts, runtime boundaries,
+          operational tooling and the complete component vocabulary.
         </p>
         <div className='flex items-center gap-2 text-sm'>
           <IconUsers /> Solo developers and teams
@@ -132,8 +136,14 @@ export function AudienceSection() {
     <section className='grid gap-3 py-14 md:grid-cols-3'>
       {[
         ['Start', 'Generate a complete system and learn it through one bounded domain.'],
-        ['Adapt', 'Keep the boundaries and replace fixtures with your own product model.'],
-        ['Scale', 'Split deployments without rewriting the contract or transport surface.'],
+        [
+          'Adapt',
+          'Keep the boundaries and replace fixtures with your own product model.',
+        ],
+        [
+          'Scale',
+          'Split deployments without rewriting the contract or transport surface.',
+        ],
       ].map(([title, copy]) => (
         <div className='rounded-2xl border border-border p-5' key={title}>
           <h3 className='text-xl font-medium'>{title}</h3>
@@ -151,8 +161,8 @@ export function LearningSection() {
         <IconBooks className='mb-4 size-10' />
         <h2 className='text-3xl font-medium'>Learn by tracing one operation</h2>
         <p className='mt-3 text-muted-foreground'>
-          Follow a project mutation from schema to contract, service, HTTP client, query cache,
-          Socket.IO event, MCP tool and CLI command.
+          Follow a project mutation from schema to contract, service, HTTP client, query
+          cache, Socket.IO event, MCP tool and CLI command.
         </p>
       </div>
       <ol className='space-y-3'>

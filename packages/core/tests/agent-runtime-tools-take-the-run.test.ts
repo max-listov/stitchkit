@@ -85,7 +85,11 @@ describe('the run reaches a tool factory only from the runtime', () => {
                 { type: 'text-start', id: 'text' },
                 { type: 'text-delta', id: 'text', delta: 'done' },
                 { type: 'text-end', id: 'text' },
-                { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+                {
+                  type: 'finish',
+                  finishReason: { unified: 'stop', raw: undefined },
+                  usage,
+                },
               ]
             : [
                 {
@@ -104,7 +108,10 @@ describe('the run reaches a tool factory only from the runtime', () => {
       }),
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -156,7 +163,10 @@ describe('the run reaches a tool factory only from the runtime', () => {
     closers.push(() => durable.close());
     const genuine = issuedRunContext('mine');
     // Every field a run context has, only not issued by a runtime.
-    const forged: AgentRuntimeRunContext<unknown> = { ...genuine, run: { ...genuine.run } };
+    const forged: AgentRuntimeRunContext<unknown> = {
+      ...genuine,
+      run: { ...genuine.run },
+    };
     const state = createAgentStateSlotStore({
       store: durable.store,
       definitions: [agentGoalStateSlot],
@@ -318,9 +328,13 @@ describe('the schedule service bounds what the model may ask for', () => {
     if (!every || !after) throw new Error('schedule tools are missing');
     await expect(
       every.handler({ input: { input: 'tick', everyMs: 1, timeZone: 'UTC' } }),
-    ).rejects.toThrow('A repeating schedule fires at most every 60000 ms, received everyMs 1');
+    ).rejects.toThrow(
+      'A repeating schedule fires at most every 60000 ms, received everyMs 1',
+    );
     await after.handler({ input: { input: 'later', afterMs: 1_000 } });
-    await expect(after.handler({ input: { input: 'again', afterMs: 1_000 } })).rejects.toThrow(
+    await expect(
+      after.handler({ input: { input: 'again', afterMs: 1_000 } }),
+    ).rejects.toThrow(
       'The conversation already holds 1 active schedules, the limit is 1',
     );
     // Another conversation has its own count.

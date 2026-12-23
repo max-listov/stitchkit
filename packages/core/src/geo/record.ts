@@ -21,7 +21,8 @@ function names(entry: Record<string, unknown> | undefined) {
   if (!source) return undefined;
   const entries = Object.entries(source).filter(
     (pair): pair is [string, string] =>
-      GeoTextSchema.safeParse(pair[0]).success && GeoTextSchema.safeParse(pair[1]).success,
+      GeoTextSchema.safeParse(pair[0]).success &&
+      GeoTextSchema.safeParse(pair[1]).success,
   );
   return entries.length > 0 ? Object.freeze(Object.fromEntries(entries)) : undefined;
 }
@@ -45,7 +46,9 @@ export function mapGeoIpRecord(value: unknown): GeoAttribution | null {
   const continent = record(root.continent);
   const country = record(root.country);
   const registeredCountry = record(root.registered_country);
-  const region = Array.isArray(root.subdivisions) ? record(root.subdivisions[0]) : undefined;
+  const region = Array.isArray(root.subdivisions)
+    ? record(root.subdivisions[0])
+    : undefined;
   const city = record(root.city);
   const postal = record(root.postal);
   const location = record(root.location);
@@ -63,7 +66,10 @@ export function mapGeoIpRecord(value: unknown): GeoAttribution | null {
     countryCode: field(FIELDS.countryCode, country?.iso_code),
     countryName: field(FIELDS.countryName, localizedNames.country?.en),
     countryGeonameId: field(FIELDS.countryGeonameId, country?.geoname_id),
-    registeredCountryCode: field(FIELDS.registeredCountryCode, registeredCountry?.iso_code),
+    registeredCountryCode: field(
+      FIELDS.registeredCountryCode,
+      registeredCountry?.iso_code,
+    ),
     registeredCountryName: field(
       FIELDS.registeredCountryName,
       localizedNames.registeredCountry?.en,

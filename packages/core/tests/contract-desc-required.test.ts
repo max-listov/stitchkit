@@ -12,7 +12,8 @@ import { compileSnippets, TYPECHECK_TIMEOUT_MS } from './support/guide-snippets'
 /** An endpoint as untyped code hands it over: the type system never saw it. */
 function untyped(endpoint: Record<string, unknown>): Record<string, EndpointDef> {
   // Boundary cast: this test stands in for JavaScript callers, which no type check reaches.
-  return { list: endpoint as unknown as EndpointDef };
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  return { list: endpoint };
 }
 
 describe('defineContract requires desc', () => {
@@ -27,13 +28,19 @@ describe('defineContract requires desc', () => {
 
   test('a desc that is not a string is refused the same way', () => {
     expect(() =>
-      defineContract({ prefix: 'notes' }, untyped({ method: 'GET', path: '/', desc: 42 })),
+      defineContract(
+        { prefix: 'notes' },
+        untyped({ method: 'GET', path: '/', desc: 42 }),
+      ),
     ).toThrow('Contract "notes": endpoint "list" requires desc');
   });
 
   test('an empty desc keeps its own refusal', () => {
     expect(() =>
-      defineContract({ prefix: 'notes' }, { list: { method: 'GET', path: '/', desc: '  ' } }),
+      defineContract(
+        { prefix: 'notes' },
+        { list: { method: 'GET', path: '/', desc: '  ' } },
+      ),
     ).toThrow('Contract "notes": endpoint "list" has an empty desc');
   });
 

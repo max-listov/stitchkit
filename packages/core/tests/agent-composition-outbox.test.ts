@@ -24,7 +24,10 @@ type Pending = Omit<Submit, 'operation'>;
 function createOutbox(
   agent: AgentController,
   entries: Pending[],
-  onRefused: (entry: Pending, error: { code: string; message: string }) => 'keep' | 'drop',
+  onRefused: (
+    entry: Pending,
+    error: { code: string; message: string },
+  ) => 'keep' | 'drop',
 ) {
   let draining = false;
   async function drain() {
@@ -35,7 +38,8 @@ function createOutbox(
         const next = entries[0];
         if (!next) return;
         const response = await agent.request({ operation: 'submit', ...next });
-        if (response.outcome === 'error' && onRefused(next, response.error) === 'keep') return;
+        if (response.outcome === 'error' && onRefused(next, response.error) === 'keep')
+          return;
         entries.shift(); // admitted (or dropped by the application), never before the answer
       }
     } catch {
@@ -202,7 +206,10 @@ test('a refused entry stays first when kept, and the next ready state sends it a
   await eventually(() => f.requests.length === 3);
   f.ok(2); // the new attach
   await eventually(() => f.requests.length === 4);
-  expect(f.requests[3]?.request).toMatchObject({ operation: 'submit', idempotencyKey: 'a' });
+  expect(f.requests[3]?.request).toMatchObject({
+    operation: 'submit',
+    idempotencyKey: 'a',
+  });
   expect(refused).toEqual(['a:REQUEST_REJECTED']);
   outbox.close();
   f.connection(false);

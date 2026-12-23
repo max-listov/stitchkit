@@ -113,7 +113,8 @@ export function updateAdmissionGate<C extends Context>(bot: Bot<C>): UpdateAdmis
     // Only a check: an idle long poll holds no operation.
     (await admitted(polling, stopped)).release();
     const answer = await previous(method, payload, signal);
-    if (answer.ok && batchSize(answer.result) > 0) batch = await admitted(polling, stopped);
+    if (answer.ok && batchSize(answer.result) > 0)
+      batch = await admitted(polling, stopped);
     return answer;
   });
 

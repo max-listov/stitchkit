@@ -30,7 +30,10 @@ interface NodeUnixRequestInput {
  * replace `node:http` with an empty shim can load `stitchkit/server` without evaluating
  * `extends undefined`, and Bun never allocates a Node `Agent` at all.
  */
-function createVerifiedNodeAgent(maxConnections: number, verifyTarget: () => void): Agent {
+function createVerifiedNodeAgent(
+  maxConnections: number,
+  verifyTarget: () => void,
+): Agent {
   class VerifiedUnixAgent extends Agent {
     override createConnection(
       options: Parameters<Agent['createConnection']>[0],
@@ -56,7 +59,8 @@ function createVerifiedNodeAgent(maxConnections: number, verifyTarget: () => voi
  * failure is classified by whether this request could have reached the server.
  */
 function nodeUnixRequest(input: NodeUnixRequestInput): Promise<IncomingMessage> {
-  const { request, url, headersTimeoutMs, maxHeaderBytes, activeRequests, socketPath } = input;
+  const { request, url, headersTimeoutMs, maxHeaderBytes, activeRequests, socketPath } =
+    input;
   return new Promise<IncomingMessage>((resolve, reject) => {
     let settled = false;
     const resolveOnce = (response: IncomingMessage): void => {
@@ -95,7 +99,8 @@ function nodeUnixRequest(input: NodeUnixRequestInput): Promise<IncomingMessage> 
       }
     });
     const isDispatched = (): boolean =>
-      connected && (outgoing.socket?.bytesWritten ?? requestStartBytes) > requestStartBytes;
+      connected &&
+      (outgoing.socket?.bytesWritten ?? requestStartBytes) > requestStartBytes;
     const abortOnClose = (): void => {
       const delivery = isDispatched() ? 'possibly-dispatched' : 'not-dispatched';
       const error = unixTransportError(
@@ -187,7 +192,10 @@ export interface NodeUnixDispatchInput {
   readonly body: Uint8Array | undefined;
   readonly maxResponseBytes: number | undefined;
   readonly headersTimeoutMs: number;
-  readonly checkRedirect: (status: number, location: string | null) => 'return' | 'follow';
+  readonly checkRedirect: (
+    status: number,
+    location: string | null,
+  ) => 'return' | 'follow';
 }
 
 export interface NodeUnixLane {
@@ -258,7 +266,10 @@ export function createNodeUnixLane(config: NodeUnixLaneConfig): NodeUnixLane {
       }
 
       const bodyless =
-        input.request.method === 'HEAD' || status === 204 || status === 205 || status === 304;
+        input.request.method === 'HEAD' ||
+        status === 204 ||
+        status === 205 ||
+        status === 304;
       if (bodyless) {
         incoming.resume();
         incoming.once('end', releaseResponse);

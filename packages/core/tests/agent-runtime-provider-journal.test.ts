@@ -93,7 +93,11 @@ async function runWriter(messages?: AgentModelMessage[], presenter = false) {
           type: 'content',
           value: [
             { type: 'text', text: 'rendered output' },
-            { type: 'file', data: { type: 'data', data: 'aGVsbG8=' }, mediaType: 'image/png' },
+            {
+              type: 'file',
+              data: { type: 'data', data: 'aGVsbG8=' },
+              mediaType: 'image/png',
+            },
           ],
         }),
       }),

@@ -125,7 +125,11 @@ describe('build manifest', () => {
   test('the build stamp says what the binary is rather than leaving it to be inferred', () => {
     expect(
       formatCliBuildStamp(
-        { version: '1.2.0', commit: 'abcdef1234567890', builtAt: '2026-09-16T00:00:00.000Z' },
+        {
+          version: '1.2.0',
+          commit: 'abcdef1234567890',
+          builtAt: '2026-09-16T00:00:00.000Z',
+        },
         'app',
       ),
     ).toBe('app 1.2.0 (abcdef123456, built 2026-09-16T00:00:00.000Z)');
@@ -413,12 +417,22 @@ describe('update check and apply', () => {
   test('the same version is current, and a newer local build is not "outdated"', async () => {
     const { manifestUrl } = startDistribution();
     expect(
-      (await checkCliUpdate({ manifestUrl, currentVersion: '1.2.0', allowPrivateHosts: true }))
-        .status,
+      (
+        await checkCliUpdate({
+          manifestUrl,
+          currentVersion: '1.2.0',
+          allowPrivateHosts: true,
+        })
+      ).status,
     ).toBe('current');
     expect(
-      (await checkCliUpdate({ manifestUrl, currentVersion: '1.3.0', allowPrivateHosts: true }))
-        .status,
+      (
+        await checkCliUpdate({
+          manifestUrl,
+          currentVersion: '1.3.0',
+          allowPrivateHosts: true,
+        })
+      ).status,
     ).toBe('current');
   });
 

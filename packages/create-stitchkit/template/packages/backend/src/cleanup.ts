@@ -72,7 +72,8 @@ export async function closeWithinBudget(
     ]);
     if (timer !== undefined) clearTimeout(timer);
     if (outcome.kind === 'expired') unfinished.push(step.name);
-    else if (outcome.kind === 'threw') failed.push({ name: step.name, cause: outcome.cause });
+    else if (outcome.kind === 'threw')
+      failed.push({ name: step.name, cause: outcome.cause });
   }
   return { unfinished, failed, durationMs: Math.round(now() - startedAt) };
 }

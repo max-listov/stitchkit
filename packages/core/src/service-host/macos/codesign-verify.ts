@@ -85,12 +85,14 @@ export function parseCodesignDetails(stderr: string): ParsedCodesignDetails {
   for (const rawLine of stderr.split('\n')) {
     const line = rawLine.trim();
     if (line.length === 0) continue;
-    if (line.startsWith('Identifier=')) identifier = line.slice('Identifier='.length).trim();
+    if (line.startsWith('Identifier='))
+      identifier = line.slice('Identifier='.length).trim();
     else if (line.startsWith('TeamIdentifier='))
       teamIdentifier = line.slice('TeamIdentifier='.length).trim();
     else if (line.startsWith('CDHash='))
       cdHash = line.slice('CDHash='.length).trim().toLowerCase();
-    else if (line.startsWith('Signature=')) signature = line.slice('Signature='.length).trim();
+    else if (line.startsWith('Signature='))
+      signature = line.slice('Signature='.length).trim();
     else if (line.startsWith('Authority=')) {
       const authority = line.slice('Authority='.length).trim();
       if (authority.length > 0) authorities.push(authority);
@@ -99,9 +101,11 @@ export function parseCodesignDetails(stderr: string): ParsedCodesignDetails {
       if (flagMatch?.[1] !== undefined) {
         flags = flagMatch[1];
         const hexMatch = /^0x([0-9a-fA-F]+)/.exec(flags);
-        const numeric = hexMatch?.[1] !== undefined ? Number.parseInt(hexMatch[1], 16) : 0;
+        const numeric =
+          hexMatch?.[1] !== undefined ? Number.parseInt(hexMatch[1], 16) : 0;
         hasHardenedRuntime =
-          (numeric & HARDENED_RUNTIME_FLAG) !== 0 || /\([^)]*\bruntime\b[^)]*\)/.test(flags);
+          (numeric & HARDENED_RUNTIME_FLAG) !== 0 ||
+          /\([^)]*\bruntime\b[^)]*\)/.test(flags);
       }
     }
   }
@@ -179,7 +183,11 @@ export async function verifyDeveloperIdArtifact(
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const cmdOpts = { timeoutMs: options.timeoutMs };
 
-  const displayResult = await runner.runCommand(CODESIGN_PATH, ['-dvvv', targetPath], cmdOpts);
+  const displayResult = await runner.runCommand(
+    CODESIGN_PATH,
+    ['-dvvv', targetPath],
+    cmdOpts,
+  );
   if (displayResult.exitCode !== 0) {
     failVerify(
       `codesign -dvvv failed for ${targetPath} (exit ${displayResult.exitCode}): ${displayResult.stderr.trim()}`,
@@ -216,7 +224,9 @@ export async function verifyDeveloperIdArtifact(
     );
   }
   if (details.cdHash === null || !CDHASH_PATTERN.test(details.cdHash)) {
-    failVerify(`Missing or malformed CDHash for ${targetPath}: ${details.cdHash ?? 'none'}`);
+    failVerify(
+      `Missing or malformed CDHash for ${targetPath}: ${details.cdHash ?? 'none'}`,
+    );
   }
   assertValidAuthorityChain(details.authorities);
   if (options.requireHardenedRuntime && !details.hasHardenedRuntime) {

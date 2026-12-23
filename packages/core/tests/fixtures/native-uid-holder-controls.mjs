@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the test names the module this process loads.
 // A holder that never acquires the lock, or an assertion that fails after it did, leaves no child behind.
 import assert from 'node:assert/strict';
 

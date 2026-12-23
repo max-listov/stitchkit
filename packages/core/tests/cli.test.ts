@@ -361,7 +361,8 @@ describe('createCli — --wait polling', () => {
           wait: {
             tool: 'get_job',
             poll: (r) => (isRecord(r) && typeof r.id === 'string' ? { id: r.id } : null),
-            done: (r) => isRecord(r) && ['COMPLETED', 'FAILED'].includes(String(r.status)),
+            done: (r) =>
+              isRecord(r) && ['COMPLETED', 'FAILED'].includes(String(r.status)),
             failed: (r) => isRecord(r) && r.status === 'FAILED',
             backoff: [0],
           },
@@ -455,12 +456,12 @@ describe('createCli — --output-dir download', () => {
       });
       expect(code).toBe(0);
       expect((await readdir(dir)).sort()).toEqual(['escaped.png', 'nested.bin']);
-      expect(new Uint8Array(await Bun.file(join(dir, 'escaped.png')).arrayBuffer())).toEqual(
-        new Uint8Array([1, 2, 3]),
-      );
-      expect(new Uint8Array(await Bun.file(join(dir, 'nested.bin')).arrayBuffer())).toEqual(
-        new Uint8Array([4, 5]),
-      );
+      expect(
+        new Uint8Array(await Bun.file(join(dir, 'escaped.png')).arrayBuffer()),
+      ).toEqual(new Uint8Array([1, 2, 3]));
+      expect(
+        new Uint8Array(await Bun.file(join(dir, 'nested.bin')).arrayBuffer()),
+      ).toEqual(new Uint8Array([4, 5]));
     } finally {
       server.stop(true);
       await rm(dir, { recursive: true, force: true });
@@ -831,7 +832,9 @@ describe('createCli — declarative command presentation policy', () => {
 
   test('managed commands accept aliases and explicit positionals after surface resolution', async () => {
     const result = await run(['create_widget', 'alpha', '-n', '3', '--json'], {
-      commandSettings: { create_widget: { aliases: { n: 'count' }, positionals: ['name'] } },
+      commandSettings: {
+        create_widget: { aliases: { n: 'count' }, positionals: ['name'] },
+      },
     });
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out)).toEqual({ id: 'w1', name: 'alpha', count: 3 });
@@ -1027,7 +1030,15 @@ describe('createCli — declarative command presentation policy', () => {
       handler: ({ input }) => input,
     });
     const orderedResult = await run(
-      ['ordered_values', '--first', 'fixed', '12', '["one","two"]', '{"retries":3}', '--json'],
+      [
+        'ordered_values',
+        '--first',
+        'fixed',
+        '12',
+        '["one","two"]',
+        '{"retries":3}',
+        '--json',
+      ],
       {
         commands: [ordered],
         commandSettings: {
@@ -1123,7 +1134,9 @@ describe('createCli — declarative command presentation policy', () => {
         commands: [optionalFirst],
         commandSettings: { ordered: { positionals: ['optional', 'required'] } },
       }),
-    ).rejects.toThrow('required positional "required" cannot follow an optional positional');
+    ).rejects.toThrow(
+      'required positional "required" cannot follow an optional positional',
+    );
 
     for (const name of ['constructor', '__proto__']) {
       const inheritedName = defineCliCommand({
@@ -1144,7 +1157,10 @@ describe('createCli — declarative command presentation policy', () => {
 });
 
 describe('createCli — native result presentation and exit policy', () => {
-  const StatusOutput = z.object({ status: z.enum(['ok', 'degraded']), checks: z.number() });
+  const StatusOutput = z.object({
+    status: z.enum(['ok', 'degraded']),
+    checks: z.number(),
+  });
   const status = defineCliCommand({
     name: 'status',
     description: 'Show native health',
@@ -1542,9 +1558,9 @@ describe('createCli — reserved names on intersection schemas', () => {
       },
     );
     const jobsService = implement(jobs, { schedule: () => undefined });
-    await expect(run(['schedule_job', '--help'], { services: [jobsService] })).rejects.toThrow(
-      /reserved option field/,
-    );
+    await expect(
+      run(['schedule_job', '--help'], { services: [jobsService] }),
+    ).rejects.toThrow(/reserved option field/);
   });
 
   test('an intersection command shows a real Arguments section in --help', async () => {
@@ -1563,7 +1579,9 @@ describe('createCli — reserved names on intersection schemas', () => {
       },
     );
     const jobsService = implement(jobs, { schedule: () => undefined });
-    const { out, code } = await run(['schedule_job', '--help'], { services: [jobsService] });
+    const { out, code } = await run(['schedule_job', '--help'], {
+      services: [jobsService],
+    });
     expect(code).toBe(0);
     expect(out).toContain('--slot');
   });
@@ -1718,7 +1736,9 @@ describe('createCli — help survives an unresolved dynamic surface', () => {
     const help = await run(['--help'], unreachable);
     expect(help.code).toBe(0);
     expect(help.out).toContain('serve');
-    expect(help.out).toContain('Managed commands are unavailable: UNREACHABLE: socket closed');
+    expect(help.out).toContain(
+      'Managed commands are unavailable: UNREACHABLE: socket closed',
+    );
     // The managed name is genuinely absent — the reason line is not decoration
     // over a list that quietly resolved anyway.
     expect(help.out).not.toContain('handoff_read');
@@ -1848,7 +1868,9 @@ describe('createCli — application global options', () => {
   });
 
   test('an invalid value is an argument error that names the flag', async () => {
-    const { cfg } = harness({ globalOptions: z.object({ depth: z.number().optional() }) });
+    const { cfg } = harness({
+      globalOptions: z.object({ depth: z.number().optional() }),
+    });
     const bad = await run(['handoff_read', '--depth', 'deep', '--handoffId', 'u'], cfg);
     expect(bad.code).toBe(2);
     expect(bad.err).toContain('--depth');
@@ -1921,7 +1943,11 @@ describe('createCli — application global options', () => {
       handler: ({ input }) => input,
     });
     await expect(
-      run(['push', '--root', '/x'], { globalOptions, commands: [clashing], services: [] }),
+      run(['push', '--root', '/x'], {
+        globalOptions,
+        commands: [clashing],
+        services: [],
+      }),
     ).rejects.toThrow('shadowed by application global options: root');
   });
 });

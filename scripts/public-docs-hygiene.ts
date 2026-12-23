@@ -20,7 +20,7 @@ export const AGENT_METADATA_RULE = 'agent metadata in a public document';
 const PUBLIC_DOCUMENT =
   /^(?:docs\/.+|(?:README|CHANGELOG|CONTRIBUTING|AGENTS)\.md|packages\/core\/(?:[^/]+\.md|llms[^/]*\.txt|llms\/.+))$/;
 
-export function isPublicDocumentPath(file: string): boolean {
+function isPublicDocumentPath(file: string): boolean {
   return PUBLIC_DOCUMENT.test(file);
 }
 

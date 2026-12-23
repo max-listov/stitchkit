@@ -146,7 +146,9 @@ describe('IANA time-zone schema and canonicalizer', () => {
         },
       ],
     });
-    expect(XlsxWorkbookSchema.safeParse(baseSheet('Asia/Kuala_Lumpur')).success).toBe(true);
+    expect(XlsxWorkbookSchema.safeParse(baseSheet('Asia/Kuala_Lumpur')).success).toBe(
+      true,
+    );
     expect(XlsxWorkbookSchema.safeParse(baseSheet('Mars/Olympus')).success).toBe(false);
     expect(XlsxWorkbookSchema.safeParse(baseSheet('+08:00')).success).toBe(false);
   });

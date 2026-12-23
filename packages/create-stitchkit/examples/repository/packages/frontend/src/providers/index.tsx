@@ -16,7 +16,9 @@ import { ClientProviders } from './client-providers';
  */
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ClientProviders origins={{ api: publicApiOrigin(), realtime: publicRealtimeOrigin() }}>
+    <ClientProviders
+      origins={{ api: publicApiOrigin(), realtime: publicRealtimeOrigin() }}
+    >
       {children}
     </ClientProviders>
   );

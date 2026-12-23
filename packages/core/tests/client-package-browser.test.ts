@@ -25,7 +25,12 @@ afterEach(async () => {
 });
 
 test('browser entries must be distinct declared modules before any tool runs', async () => {
-  for (const browserEntries of [['./missing'], ['./package.json'], ['.', '.'], []] as const) {
+  for (const browserEntries of [
+    ['./missing'],
+    ['./package.json'],
+    ['.', '.'],
+    [],
+  ] as const) {
     await expect(
       buildClientPackage({
         ...clientPackageOptions(project),
@@ -39,7 +44,8 @@ test('browser entries must be distinct declared modules before any tool runs', a
 
 test('only selected entries of the installed client are bundled and executed for browsers', async () => {
   await writeFiles(project, {
-    'src/socket.ts': 'declare const process: {pid: number}; export const pid = process.pid;',
+    'src/socket.ts':
+      'declare const process: {pid: number}; export const pid = process.pid;',
   });
   const base = clientPackageOptions(project);
   const options = {
@@ -214,7 +220,9 @@ test('a scoped peer subpath refuses a single file before browser initialization'
     module: expect.stringContaining(`/node_modules/${peer}/private.js`),
     importedBy: expect.stringContaining(`/node_modules/${peer}/browser.js`),
   });
-  expect(existsSync(join(options.outDir, 'example-control-client-1.4.0.tgz'))).toBe(false);
+  expect(existsSync(join(options.outDir, 'example-control-client-1.4.0.tgz'))).toBe(
+    false,
+  );
 }, 60_000);
 
 test('the browser build refuses a server import in the installed peer selected by browser conditions', async () => {

@@ -2,11 +2,13 @@
  * Completeness and behavioural verification of the single JSON Schema keyword
  * table (`JSON_SCHEMA_KEYWORDS`) across MCP and OpenAPI 3.0/3.1 connection paths.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import ts from '@typescript/typescript6';
+import { z } from 'zod';
 import { createCli } from '../src/entrypoints/cli';
 import {
   defineMcpClientConnection,
@@ -33,6 +35,7 @@ import {
   buildToolPresentationSchema,
   isObjectPresentationSchema,
 } from '../src/tools/schema/presentation';
+import { shaped } from './support/narrow';
 
 /** Canonical vocabulary inventories from draft-07, 2020-12 and OpenAPI 3.0 Schema Object. */
 const VOCABULARY_INVENTORY = {
@@ -211,13 +214,15 @@ function collectAstSchemaKeywords(
       else if (ts.isArrayLiteralExpression(init)) {
         for (const el of init.elements) {
           const item = unwrapExpression(el);
-          if (ts.isObjectLiteralExpression(item)) collectAstSchemaKeywords(item, found, file);
+          if (ts.isObjectLiteralExpression(item))
+            collectAstSchemaKeywords(item, found, file);
         }
       }
     } else if (meta?.subschema === 'list' && ts.isArrayLiteralExpression(init)) {
       for (const el of init.elements) {
         const item = unwrapExpression(el);
-        if (ts.isObjectLiteralExpression(item)) collectAstSchemaKeywords(item, found, file);
+        if (ts.isObjectLiteralExpression(item))
+          collectAstSchemaKeywords(item, found, file);
       }
     } else if (
       (meta?.subschema === 'map' || meta?.subschema === 'dependencies') &&
@@ -310,7 +315,10 @@ function startMcpWithSchema(
     port: 0,
     fetch: async (request) => {
       if (request.method === 'GET') return new Response('', { status: 404 });
-      const body = (await request.json()) as { id?: number; method: string };
+      const body = shaped(
+        await request.json(),
+        z.looseObject({ id: z.number().optional(), method: z.string() }),
+      );
       if (body.id === undefined) return new Response(null, { status: 202 });
       const result =
         body.method === 'initialize'
@@ -387,7 +395,10 @@ async function runDiscoveredCli(
   return { out, err, code };
 }
 
-async function mountOpenApi30Schema(bodySchema: Record<string, unknown>, openapi = '3.0.3') {
+async function mountOpenApi30Schema(
+  bodySchema: Record<string, unknown>,
+  openapi = '3.0.3',
+) {
   const skipped: SkippedConnectionTool[] = [];
   const tools = await mountConnections(
     [
@@ -397,7 +408,9 @@ async function mountOpenApi30Schema(bodySchema: Record<string, unknown>, openapi
         spec: {
           openapi,
           ...(bodySchema.$defs !== undefined && { $defs: bodySchema.$defs }),
-          ...(bodySchema.definitions !== undefined && { definitions: bodySchema.definitions }),
+          ...(bodySchema.definitions !== undefined && {
+            definitions: bodySchema.definitions,
+          }),
           paths: {
             '/probe': {
               post: {
@@ -496,7 +509,11 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
     good: { a: 'ok' },
   },
   $dynamicAnchor: {
-    schema: { type: 'object', $dynamicAnchor: 'root', properties: { a: { type: 'string' } } },
+    schema: {
+      type: 'object',
+      $dynamicAnchor: 'root',
+      properties: { a: { type: 'string' } },
+    },
     good: { a: 'ok' },
   },
   allOf: {
@@ -600,7 +617,11 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
       $schema: 'http://json-schema.org/draft-07/schema#',
       type: 'object',
       properties: {
-        a: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'number' } },
+        a: {
+          type: 'array',
+          items: [{ type: 'string' }],
+          additionalItems: { type: 'number' },
+        },
       },
     },
     good: { a: ['x', 2] },
@@ -622,7 +643,9 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
   patternProperties: {
     schema: {
       type: 'object',
-      properties: { a: { type: 'object', patternProperties: { '^x_': { type: 'number' } } } },
+      properties: {
+        a: { type: 'object', patternProperties: { '^x_': { type: 'number' } } },
+      },
     },
     good: { a: { x_1: 1 } },
     bad: { a: { x_1: 'bad' } },
@@ -698,7 +721,10 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
     bad: { a: 6 },
   },
   exclusiveMaximum: {
-    schema: { type: 'object', properties: { a: { type: 'number', exclusiveMaximum: 5 } } },
+    schema: {
+      type: 'object',
+      properties: { a: { type: 'number', exclusiveMaximum: 5 } },
+    },
     good: { a: 4 },
     bad: { a: 5 },
   },
@@ -708,7 +734,10 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
     bad: { a: 4 },
   },
   exclusiveMinimum: {
-    schema: { type: 'object', properties: { a: { type: 'number', exclusiveMinimum: 5 } } },
+    schema: {
+      type: 'object',
+      properties: { a: { type: 'number', exclusiveMinimum: 5 } },
+    },
     good: { a: 6 },
     bad: { a: 5 },
   },
@@ -723,7 +752,10 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
     bad: { a: 'ab' },
   },
   pattern: {
-    schema: { type: 'object', properties: { a: { type: 'string', pattern: '^[a-z]+$' } } },
+    schema: {
+      type: 'object',
+      properties: { a: { type: 'string', pattern: '^[a-z]+$' } },
+    },
     good: { a: 'abc' },
     remoteViolation: { a: '123' },
   },
@@ -825,7 +857,11 @@ const KEYWORD_SAMPLES: Record<keyof typeof JSON_SCHEMA_KEYWORDS, KeywordSample> 
     good: { a: 'ok' },
   },
   description: {
-    schema: { type: 'object', description: 'Probe', properties: { a: { type: 'string' } } },
+    schema: {
+      type: 'object',
+      description: 'Probe',
+      properties: { a: { type: 'string' } },
+    },
     good: { a: 'ok' },
   },
   default: {
@@ -913,9 +949,9 @@ describe('JSON Schema keyword table completeness', () => {
 
 describe('JSON Schema keyword outcomes on MCP and OpenAPI paths', () => {
   test('every table row satisfies its declared outcome on both MCP and OpenAPI 3.0', async () => {
-    const rows = Object.entries(JSON_SCHEMA_KEYWORDS) as Array<
-      [keyof typeof JSON_SCHEMA_KEYWORDS, KeywordRow]
-    >;
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const rows: Array<[keyof typeof JSON_SCHEMA_KEYWORDS, KeywordRow]> =
+      Object.entries(JSON_SCHEMA_KEYWORDS);
     for (const [keyword, meta] of rows) {
       const sample = KEYWORD_SAMPLES[keyword];
       // MCP path
@@ -937,9 +973,9 @@ describe('JSON Schema keyword outcomes on MCP and OpenAPI paths', () => {
         } else if (meta.readMcp === 'normalized') {
           if (sample.remoteViolation !== undefined) {
             const check = input.safeParse(sample.remoteViolation);
-            expect(check.success === true || localVerdict(input, check.error) === null).toBe(
-              true,
-            );
+            expect(
+              check.success === true || localVerdict(input, check.error) === null,
+            ).toBe(true);
           }
           if (keyword === 'nullable' && sample.bad !== undefined) {
             const failed = input.safeParse(sample.bad);
@@ -957,7 +993,8 @@ describe('JSON Schema keyword outcomes on MCP and OpenAPI paths', () => {
         expect(openapi.skipped[0]?.reason).toContain(keyword);
       } else {
         expect(openapi.skipped).toEqual([]);
-        if (!openapi.tool) throw new Error(`Expected OpenAPI tool mounted for ${keyword}`);
+        if (!openapi.tool)
+          throw new Error(`Expected OpenAPI tool mounted for ${keyword}`);
         const input = openapi.tool.input;
         expect(input.safeParse({ body: sample.good }).success).toBe(true);
         if (meta.readOpenApi === 'preserved') {
@@ -965,11 +1002,14 @@ describe('JSON Schema keyword outcomes on MCP and OpenAPI paths', () => {
           const failed = input.safeParse({ body: sample.bad });
           expect(failed.success).toBe(false);
           if (!failed.success) expect(localVerdict(input, failed.error)).not.toBeNull();
-        } else if (meta.readOpenApi === 'normalized' && sample.remoteViolation !== undefined) {
+        } else if (
+          meta.readOpenApi === 'normalized' &&
+          sample.remoteViolation !== undefined
+        ) {
           const check = input.safeParse({ body: sample.remoteViolation });
-          expect(check.success === true || localVerdict(input, check.error) === null).toBe(
-            true,
-          );
+          expect(
+            check.success === true || localVerdict(input, check.error) === null,
+          ).toBe(true);
         }
       }
     }
@@ -1091,7 +1131,9 @@ describe('foreign schema ingestion fixes (OpenAPI 3.0 nullable, top-level union,
     expect(withBranchProps.safeParse({ id: 'u1', email: 'a@b.test' }).success).toBe(true);
     expect(withBranchProps.safeParse({ id: 'u1', phone: 123 }).success).toBe(true);
     expect(withBranchProps.safeParse({ email: 'a@b.test' }).success).toBe(false);
-    expect(withBranchProps.safeParse({ id: 'u1', phone: 'not-a-number' }).success).toBe(false);
+    expect(withBranchProps.safeParse({ id: 'u1', phone: 'not-a-number' }).success).toBe(
+      false,
+    );
 
     const withRequiredOnlyBranches = zodObjectFromJsonSchema({
       type: 'object',
@@ -1106,7 +1148,9 @@ describe('foreign schema ingestion fixes (OpenAPI 3.0 nullable, top-level union,
     expect(withRequiredOnlyBranches.safeParse({ id: 'u1', a: 'x' }).success).toBe(true);
     expect(withRequiredOnlyBranches.safeParse({ id: 'u1', b: 2 }).success).toBe(true);
     expect(withRequiredOnlyBranches.safeParse({ a: 'x' }).success).toBe(false);
-    expect(withRequiredOnlyBranches.safeParse({ id: 'u1', b: 'bad' }).success).toBe(false);
+    expect(withRequiredOnlyBranches.safeParse({ id: 'u1', b: 'bad' }).success).toBe(
+      false,
+    );
   });
 
   test('nested draft-07 tuple items lists are recursively rewritten to prefixItems and keep served formats', () => {
@@ -1148,7 +1192,9 @@ describe('foreign schema ingestion fixes (OpenAPI 3.0 nullable, top-level union,
           items: [
             {
               type: 'array',
-              items: [{ type: 'string', format: 'uuid', 'x-stitchkit-served-format': 'uuid' }],
+              items: [
+                { type: 'string', format: 'uuid', 'x-stitchkit-served-format': 'uuid' },
+              ],
             },
           ],
         },
@@ -1189,7 +1235,10 @@ describe('foreign schema ingestion fixes (OpenAPI 3.0 nullable, top-level union,
 
   test('top-level oneOf/anyOf with a non-object branch is refused in onSkipped', async () => {
     const mounted = await mountMcpSchema({
-      oneOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'string' }],
+      oneOf: [
+        { type: 'object', properties: { a: { type: 'string' } } },
+        { type: 'string' },
+      ],
     });
     expect(mounted.tool).toBeUndefined();
     expect(mounted.skipped).toHaveLength(1);
@@ -1409,7 +1458,10 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
       });
       const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
       const client = new Client({ name: 'test-client', version: '1.0.0' });
-      await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
+      await Promise.all([
+        mcpServer.connect(serverTransport),
+        client.connect(clientTransport),
+      ]);
       try {
         const listed = await client.listTools();
         const listedTool = listed.tools.find((entry) => entry.name === 'probe');
@@ -1473,12 +1525,18 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
   test('irreconcilable or non-object allOf throws instead of silently returning an empty looseObject', async () => {
     expect(() =>
       zodObjectFromJsonSchema({
-        allOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'string' }],
+        allOf: [
+          { type: 'object', properties: { a: { type: 'string' } } },
+          { type: 'string' },
+        ],
       }),
     ).toThrow(/non-object/i);
 
     const mounted = await mountMcpSchema({
-      allOf: [{ type: 'object', properties: { a: { type: 'string' } } }, { type: 'number' }],
+      allOf: [
+        { type: 'object', properties: { a: { type: 'string' } } },
+        { type: 'number' },
+      ],
     });
     expect(mounted.tool).toBeUndefined();
     expect(mounted.skipped).toHaveLength(1);
@@ -1545,7 +1603,11 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
       propertyNames: { minLength: 2 },
       patternProperties: { '^x_': { type: 'number' } },
       oneOf: [
-        { type: 'object', properties: { alpha: { type: 'string' } }, required: ['alpha'] },
+        {
+          type: 'object',
+          properties: { alpha: { type: 'string' } },
+          required: ['alpha'],
+        },
         { type: 'object', properties: { beta: { type: 'string' } }, required: ['beta'] },
       ],
     });
@@ -1564,7 +1626,9 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
       ],
     });
     expect(withCatchall.safeParse({ alpha: 'ok', extra: 5 }).success).toBe(true);
-    expect(withCatchall.safeParse({ alpha: 'ok', extra: 'not-number' }).success).toBe(false);
+    expect(withCatchall.safeParse({ alpha: 'ok', extra: 'not-number' }).success).toBe(
+      false,
+    );
   });
 
   test('mutual allOf <-> oneOf/anyOf cyclic $ref, direct cyclic $ref, unresolvable $ref and empty allOf throw clear Errors', () => {
@@ -1710,7 +1774,9 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
     const recInput = zodObjectFromJsonSchema(recursiveDoc);
     const recOutput = zodOutputFromJsonSchema(recursiveDoc);
     for (const schema of [recInput, recOutput]) {
-      expect(schema.safeParse({ name: 'root', child: { name: 'leaf' } }).success).toBe(true);
+      expect(schema.safeParse({ name: 'root', child: { name: 'leaf' } }).success).toBe(
+        true,
+      );
       expect(schema.safeParse({ child: { name: 'leaf' } }).success).toBe(false);
     }
   });
@@ -1784,7 +1850,10 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
     // Schema-valued additionalProperties merges across allOf branches (propagating type)
     const catchallMerged = zodObjectFromJsonSchema({
       allOf: [
-        { properties: { a: { type: 'string' } }, additionalProperties: { type: 'number' } },
+        {
+          properties: { a: { type: 'string' } },
+          additionalProperties: { type: 'number' },
+        },
         { properties: { b: { type: 'string' } }, additionalProperties: { minimum: 5 } },
       ],
     });
@@ -1795,7 +1864,10 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
     // additionalProperties: false wins over schema-valued additionalProperties
     const strictMerged = zodObjectFromJsonSchema({
       allOf: [
-        { properties: { a: { type: 'string' } }, additionalProperties: { type: 'number' } },
+        {
+          properties: { a: { type: 'string' } },
+          additionalProperties: { type: 'number' },
+        },
         { properties: { b: { type: 'number' } }, additionalProperties: false },
       ],
     });
@@ -1843,7 +1915,10 @@ describe('root-level JSON Schema object keywords preserve shape, validation, CLI
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'test-client', version: '1.0.0' });
-    await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
+    await Promise.all([
+      mcpServer.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
     try {
       const listed = await client.listTools();
       const listedTool = listed.tools.find((entry) => entry.name === 'probe');

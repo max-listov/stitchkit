@@ -81,6 +81,7 @@ export function implementRemote<T extends Record<string, EndpointDef>>(
   // forwarder indexes them by the contract's own string keys. The typed
   // surface is for callers — the single boundary here mirrors the identical
   // cast `createClient` itself crosses when it assembles the client.
+  // biome-ignore lint/plugin/no-type-assertions: indexed by the contract's own keys, see above.
   const client = createClient(contract, http) as unknown as RemoteCalls;
   const groupScope = contract.meta.scope ?? 'public';
   const methods: Record<string, MethodDef<unknown, unknown, unknown>> = {};
@@ -105,7 +106,9 @@ export function implementRemote<T extends Record<string, EndpointDef>>(
           // comes back. → ADR 0038.
           const call = client[key];
           if (!call) {
-            throw new Error(`implementRemote: endpoint "${key}" is not exposed over HTTP`);
+            throw new Error(
+              `implementRemote: endpoint "${key}" is not exposed over HTTP`,
+            );
           }
           const args = toArgs(ctx);
           try {

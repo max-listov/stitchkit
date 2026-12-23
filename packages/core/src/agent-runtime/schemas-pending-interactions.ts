@@ -42,7 +42,8 @@ export function hasPendingInteractionParts(parts: readonly AgentMessagePart[]): 
   }
   return parts.some(
     (part) =>
-      (part.type === 'tool-approval-request' && !respondedApprovals.has(part.approvalId)) ||
+      (part.type === 'tool-approval-request' &&
+        !respondedApprovals.has(part.approvalId)) ||
       (part.type === 'tool-input-request' && !respondedInputs.has(part.inputId)),
   );
 }
@@ -71,14 +72,18 @@ export function scanSnapshotPendingApprovals(
     ) {
       continue;
     }
-    const calls = new Map<string, { readonly toolName: string; readonly input: unknown }>();
+    const calls = new Map<
+      string,
+      { readonly toolName: string; readonly input: unknown }
+    >();
     for (const part of message.parts) {
       if (part.type === 'tool-call') {
         calls.set(part.callId, { toolName: part.toolName, input: part.input });
       }
     }
     for (const part of message.parts) {
-      if (part.type !== 'tool-approval-request' || responded.has(part.approvalId)) continue;
+      if (part.type !== 'tool-approval-request' || responded.has(part.approvalId))
+        continue;
       const call = calls.get(part.callId);
       if (!call || !message.runId) continue;
       pending.push({

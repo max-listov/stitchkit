@@ -2,7 +2,10 @@ import { serializeCanonicalJson } from '../../internal/canonical-json';
 import { assertTimerMs } from '../../internal/deadline';
 import { hasAsciiControlChar } from './bundle-staging';
 import { MacosCodesignError } from './codesign';
-import { type CodesignEntitlementValue, parseCodesignEntitlements } from './entitlements-xml';
+import {
+  type CodesignEntitlementValue,
+  parseCodesignEntitlements,
+} from './entitlements-xml';
 import {
   CODESIGN_PATH,
   createDefaultMacosCommandRunner,

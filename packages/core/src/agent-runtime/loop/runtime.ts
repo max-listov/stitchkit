@@ -187,7 +187,10 @@ export interface AgentRuntimeRunContext<CONTEXT> {
   selectedModel?: AgentResolvedModel;
 }
 
-export type AgentRuntimePrepareStep<CONTEXT, TOOLS extends AgentToolSet = AgentToolSet> = (
+export type AgentRuntimePrepareStep<
+  CONTEXT,
+  TOOLS extends AgentToolSet = AgentToolSet,
+> = (
   input: AgentPrepareStepInput<TOOLS> & AgentRuntimeRunContext<CONTEXT>,
 ) =>
   | AgentPrepareStepResult<TOOLS>
@@ -333,7 +336,10 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
    */
   children?: Pick<AgentChildManager, 'stopChildren'>;
   publish?: AgentRuntimePublisher;
-  onPublishError?(input: { event: AgentRuntimeEvent; error: unknown }): void | Promise<void>;
+  onPublishError?(input: {
+    event: AgentRuntimeEvent;
+    error: unknown;
+  }): void | Promise<void>;
   /**
    * Observe each billed step (model step, abandoned retry attempt, or
    * compaction) after its ledger record is written. Awaited up to
@@ -350,7 +356,10 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
    * up to the same `stepSpendTimeoutMs`; a throw or timeout of its own is carried on the
    * `step-finished` event as `reportFailed`.
    */
-  onStepSpendError?(input: { spend: AgentStepSpend; error: unknown }): void | Promise<void>;
+  onStepSpendError?(input: {
+    spend: AgentStepSpend;
+    error: unknown;
+  }): void | Promise<void>;
   /** Maximum milliseconds to await `onStepSpend` before detaching. Default 5 000 ms. */
   stepSpendTimeoutMs?: number;
   observe?: AgentObservability;
@@ -371,7 +380,9 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
 export interface AgentRuntimeStopPolicy<CONTEXT = unknown> {
   name: string;
   when: (
-    input: { readonly steps: readonly AgentStepResult[] } & AgentRuntimeRunContext<CONTEXT>,
+    input: {
+      readonly steps: readonly AgentStepResult[];
+    } & AgentRuntimeRunContext<CONTEXT>,
   ) => boolean | Promise<boolean>;
 }
 
@@ -418,7 +429,9 @@ function assertRuntimeComposition<CONTEXT, TOOLS extends AgentToolSet>(
   config: AgentRuntimeConfig<CONTEXT, TOOLS>,
 ): void {
   const missing = [
-    typeof config.protocol === 'object' && config.protocol !== null ? undefined : 'protocol',
+    typeof config.protocol === 'object' && config.protocol !== null
+      ? undefined
+      : 'protocol',
     typeof config.store === 'object' && config.store !== null ? undefined : 'store',
     typeof config.models?.resolve === 'function' ? undefined : 'models.resolve',
     typeof config.prompt === 'function' ? undefined : 'prompt',

@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { defineContract } from '../src/entrypoints/contract';
+import { AppError, defineContract } from '../src/entrypoints/contract';
 import type { StitchLogger } from '../src/entrypoints/server';
 import { createHandler, implement } from '../src/entrypoints/server';
 
@@ -55,7 +55,9 @@ describe('a throwing onRequest', () => {
     );
 
     expect(res.status).toBe(500);
-    expect(res.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
+    expect(res.headers.get('access-control-allow-origin')).toBe(
+      'https://app.example.com',
+    );
     expect(res.headers.get('x-request-id')).toBeTruthy();
     // The framework's error shape, not whatever the runtime would have produced.
     expect(await res.json()).toMatchObject({ error: { code: 'INTERNAL_SERVER_ERROR' } });
@@ -82,7 +84,6 @@ describe('a throwing onRequest', () => {
   });
 
   test('an AppError thrown by the gate keeps its status', async () => {
-    const { AppError } = await import('../src/entrypoints/contract');
     const handler = createHandler({
       services: [itemsService()],
       hooks: {
@@ -130,7 +131,12 @@ describe('a throwing traceId resolver', () => {
     const handler = createHandler({
       services: [itemsService()],
       logging: {
-        logger: { info: noop, error: noop, debug: noop, warn: (m) => void warnings.push(m) },
+        logger: {
+          info: noop,
+          error: noop,
+          debug: noop,
+          warn: (m) => void warnings.push(m),
+        },
       },
       traceId: () => {
         throw new Error('no context');

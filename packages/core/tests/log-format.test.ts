@@ -183,7 +183,13 @@ describe('format: pretty, byte for byte', () => {
     try {
       const req = new Request('http://x.test/items/1', { method: 'POST' });
       const lines = await captured(async () => {
-        const log = logIncoming(req, '/items/1\x1b[2J', 'trace-1', 'pretty', '203.0.113.9');
+        const log = logIncoming(
+          req,
+          '/items/1\x1b[2J',
+          'trace-1',
+          'pretty',
+          '203.0.113.9',
+        );
         logOutgoing({
           req,
           pathname: '/items/1',

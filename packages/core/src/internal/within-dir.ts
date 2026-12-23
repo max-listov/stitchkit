@@ -21,7 +21,10 @@ export function isWithinDir(root: string, target: string): boolean {
  * when it remains inside the real root. The lexical check must run first at a
  * URL boundary; this second check closes symlink escapes.
  */
-export async function realPathWithinDir(root: string, target: string): Promise<string | null> {
+export async function realPathWithinDir(
+  root: string,
+  target: string,
+): Promise<string | null> {
   const [realRoot, realTarget] = await Promise.all([
     realpath(root).catch(() => null),
     realpath(target).catch(() => null),

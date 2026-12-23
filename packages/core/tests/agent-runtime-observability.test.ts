@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import { unknownUsage } from '../src/agent-runtime/runtime-internals';
 import {
   AgentRunEventSchema,
@@ -6,6 +7,7 @@ import {
   AgentStepFinishedEventSchema,
   createAgentObservability,
 } from '../src/entrypoints/agent-runtime';
+import { shaped } from './support/narrow';
 
 describe('agent observability', () => {
   test('isolates a failing operator sink from runtime callers', async () => {
@@ -77,7 +79,7 @@ describe('agent observability', () => {
     const observability = createAgentObservability({
       includeInternalCause: true,
       write: (event) => {
-        received.push(event as unknown as Record<string, unknown>);
+        received.push(shaped(event, z.record(z.string(), z.unknown())));
       },
     });
     observability.emit({

@@ -1,10 +1,11 @@
 /**
- * A service that launchd keeps running for one user, with its program inside a signed app: one
- * call installs it, one restarts it, one stops it, one reads it and one removes it.
+ * A service that launchd keeps running for one user, with its program inside a signed app or in a
+ * signed file of its own: one call installs it, one restarts it, one stops it, one reads it and one
+ * removes it.
  */
-import { mkdir } from 'node:fs/promises';
+import { access, constants, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { raceAbort } from '../../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
@@ -48,8 +49,8 @@ const DefinitionSchema = z.object({
 export interface MacosServiceOptions {
   /** The launchd label, for example `com.example.home`. */
   readonly label: string;
-  /** The signed app the program lives in. */
-  readonly bundle: {
+  /** The signed app the program lives in; left out when the program is a file of its own. */
+  readonly bundle?: {
     /** Absolute path of the installed app. */
     readonly path: string;
     readonly identifier: string;
@@ -59,11 +60,27 @@ export interface MacosServiceOptions {
      */
     install(): Promise<{ readonly state: string }>;
   };
-  readonly program: {
-    /** The file name in the app's `Contents/MacOS`. */
-    readonly executable: string;
-    readonly args?: readonly string[];
-  };
+  readonly program:
+    | {
+        /** The file name in the `Contents/MacOS` of `bundle`. */
+        readonly executable: string;
+        readonly args?: readonly string[];
+      }
+    | {
+        /** Absolute path of a signed program that needs no app around it. */
+        readonly path: string;
+        readonly args?: readonly string[];
+        /**
+         * Puts the program there; `state: 'current'` says nothing changed. Leave it out when
+         * something else updates the program, and let `ready` answer `outdated` after that.
+         */
+        install?(): Promise<{ readonly state: string }>;
+      };
+  /**
+   * Bundle identifier of the app whose name and icon macOS shows for the service in its settings,
+   * signed by the same developer. The app may be installed later or never. Default: `bundle`.
+   */
+  readonly associatedApp?: string;
   readonly environment?: Readonly<Record<string, string>>;
   /**
    * Which installation this is, when several could have the same app path: two checkouts behind one
@@ -125,7 +142,9 @@ export interface MacosService {
    */
   install(options?: {
     force?: boolean;
-  }): Promise<MacosServiceStatus & { readonly action: 'installed' | 'updated' | 'unchanged' }>;
+  }): Promise<
+    MacosServiceStatus & { readonly action: 'installed' | 'updated' | 'unchanged' }
+  >;
   /**
    * Stops the process if it runs, starts it from the same definition and waits until it is ready.
    */
@@ -137,11 +156,15 @@ export interface MacosService {
   stop(): Promise<MacosServiceStatus>;
   status(): Promise<MacosServiceStatus>;
   /**
-   * Stops and removes the service; `app: 'remove'` takes the app away too. Logs and data stay.
+   * Stops and removes the service; `app: 'remove'` takes the app of `bundle` away too. Logs, data
+   * and a program that is a file of its own stay.
    * Answers `false` when there was no service. `owner: 'any'` also removes the service of another
    * installation, for one that is gone and cannot remove it itself.
    */
-  uninstall(options?: { app?: 'keep' | 'remove'; owner?: 'own' | 'any' }): Promise<boolean>;
+  uninstall(options?: {
+    app?: 'keep' | 'remove';
+    owner?: 'own' | 'any';
+  }): Promise<boolean>;
 }
 
 function currentUid(): number {
@@ -151,20 +174,59 @@ function currentUid(): number {
   return uid;
 }
 
-/** Describes a service; nothing happens until one of its calls. */
-export function createMacosService(options: MacosServiceOptions): MacosService {
-  const { label, bundle, logPath } = options;
-  const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
-  assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
-  const exitTimeoutSeconds = options.exitTimeoutSeconds ?? DEFAULT_EXIT_TIMEOUT_SECONDS;
-  const home = options.homeDirectory ?? homedir();
-  const plistPath = join(home, 'Library', 'LaunchAgents', `${label}.plist`);
-  const program = join(bundle.path, 'Contents', 'MacOS', options.program.executable);
-  if (dirname(program) !== join(bundle.path, 'Contents', 'MacOS'))
-    throw new MacosAppError('INVALID_CONFIG', 'program.executable must be a file name');
-  const content = renderLaunchdPlist({
+interface ServiceProgram {
+  readonly path: string;
+  readonly args: readonly string[];
+  /** Puts the program, or the app around it, in its place and says whether anything changed. */
+  install(): Promise<{ readonly state: string }>;
+}
+
+function programOf({ bundle, program }: MacosServiceOptions): ServiceProgram {
+  const invalid = (message: string) => new MacosAppError('INVALID_CONFIG', message);
+  const { args = [] } = program;
+  if ('executable' in program) {
+    if (!bundle)
+      throw invalid('program.executable is a file of `bundle`, which is not given');
+    const directory = join(bundle.path, 'Contents', 'MacOS');
+    const path = join(directory, program.executable);
+    if (dirname(path) !== directory)
+      throw invalid('program.executable must be a file name');
+    return { path, args, install: () => bundle.install() };
+  }
+  const { path } = program;
+  if (bundle) throw invalid('program.path has no app around it, so leave `bundle` out');
+  if (!isAbsolute(path)) throw invalid('program.path must be absolute');
+  return {
+    path,
+    args,
+    async install() {
+      const placed = (await program.install?.()) ?? { state: 'current' };
+      // launchd would only say that the service did not start.
+      await access(path, constants.X_OK).catch((cause) => {
+        throw new MacosAppError(
+          'NOT_INSTALLED',
+          `There is no program to run at ${path}`,
+          {
+            cause,
+          },
+        );
+      });
+      return placed;
+    },
+  };
+}
+
+/** What launchd is told about the service. */
+function definitionOf(
+  options: MacosServiceOptions,
+  program: ServiceProgram,
+  { home, exitTimeoutSeconds }: { home: string; exitTimeoutSeconds: number },
+): string {
+  const { label, logPath } = options;
+  const associatedApp = options.associatedApp ?? options.bundle?.identifier;
+  return renderLaunchdPlist({
     label,
-    programArguments: [program, ...(options.program.args ?? [])],
+    programArguments: [program.path, ...program.args],
     workingDirectory: options.workingDirectory ?? home,
     environmentVariables: {
       HOME: home,
@@ -180,8 +242,21 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
     throttleInterval: RESTART_PAUSE_SECONDS,
     exitTimeoutSec: exitTimeoutSeconds,
     ...(options.processType !== undefined && { processType: options.processType }),
-    associatedBundleIdentifiers: [bundle.identifier],
+    ...(associatedApp !== undefined && { associatedBundleIdentifiers: [associatedApp] }),
   });
+}
+
+/** Describes a service; nothing happens until one of its calls. */
+export function createMacosService(options: MacosServiceOptions): MacosService {
+  const { label, bundle, logPath } = options;
+  const source = programOf(options);
+  const program = source.path;
+  const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
+  assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
+  const exitTimeoutSeconds = options.exitTimeoutSeconds ?? DEFAULT_EXIT_TIMEOUT_SECONDS;
+  const home = options.homeDirectory ?? homedir();
+  const plistPath = join(home, 'Library', 'LaunchAgents', `${label}.plist`);
+  const content = definitionOf(options, source, { home, exitTimeoutSeconds });
   const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
   const unloadTimeoutMs = exitTimeoutSeconds * 1_000 + UNLOAD_MARGIN_MS;
   assertTimerMs('createMacosService exitTimeoutSeconds in milliseconds', unloadTimeoutMs);
@@ -198,6 +273,7 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
     throw new MacosAppError(
       'FOREIGN_OWNER',
       `The service ${label} already runs ${owner}, not ${mine}. Uninstall it there first.`,
+      { owner },
     );
   }
 
@@ -295,13 +371,17 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
   return {
     async install({ force = false } = {}) {
       const before = await ownJob();
-      const app = await bundle.install();
+      const placed = await source.install();
       const standing = await adapter.readFile(plistPath);
       const same =
         standing !== null && computeSha256Hex(standing) === computeSha256Hex(content);
-      const untouched = !force && app.state === 'current' && same && before.pid !== null;
+      const untouched =
+        !force && placed.state === 'current' && same && before.pid !== null;
       if (untouched && (await isHealthy())) {
-        return { action: 'unchanged', ...(await statusFrom(await inspectLaunchdJob(job()))) };
+        return {
+          action: 'unchanged',
+          ...(await statusFrom(await inspectLaunchdJob(job()))),
+        };
       }
       await mkdir(dirname(plistPath), { recursive: true });
       await mkdir(dirname(logPath), { recursive: true });
@@ -327,6 +407,11 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
     status: async () => statusFrom(await ownJob()),
 
     async uninstall({ app = 'keep', owner = 'own' } = {}) {
+      if (app === 'remove' && !bundle)
+        throw new MacosAppError(
+          'INVALID_CONFIG',
+          `The service ${label} has no app to remove`,
+        );
       // Another home without a definition never had a service here, so there is nothing to refuse.
       if ((await isForeignHome()) && (await adapter.readFile(plistPath)) === null)
         return false;
@@ -335,7 +420,7 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
       if (loaded.loaded)
         await bootoutLaunchdJob({ ...job(), settleTimeoutMs: unloadTimeoutMs });
       if (installed) await adapter.removeFile(plistPath);
-      if (app === 'remove') {
+      if (app === 'remove' && bundle) {
         await uninstallMacosApp({
           bundlePath: bundle.path,
           bundleIdentifier: bundle.identifier,

@@ -74,7 +74,9 @@ export function HeroSection() {
               <feature.icon />
               <CardTitle>{feature.title}</CardTitle>
             </CardHeader>
-            <CardContent className='text-sm text-muted-foreground'>{feature.copy}</CardContent>
+            <CardContent className='text-sm text-muted-foreground'>
+              {feature.copy}
+            </CardContent>
           </Card>
         )}
       />
@@ -93,7 +95,9 @@ export function FeatureGrid() {
             </div>
             <CardTitle>{feature.title}</CardTitle>
           </CardHeader>
-          <CardContent className='text-sm text-muted-foreground'>{feature.copy}</CardContent>
+          <CardContent className='text-sm text-muted-foreground'>
+            {feature.copy}
+          </CardContent>
         </Card>
       ))}
     </section>
@@ -139,7 +143,9 @@ export function PricingSection() {
             <CardTitle className='pt-4 text-2xl'>{name}</CardTitle>
           </CardHeader>
           <CardContent className='space-y-5 text-sm text-muted-foreground'>
-            <p>A reusable layout demonstrating pricing, comparison and conversion patterns.</p>
+            <p>
+              A reusable layout demonstrating pricing, comparison and conversion patterns.
+            </p>
             <Button className='w-full' variant={index === 1 ? 'primary' : 'outline'}>
               Choose {name}
             </Button>

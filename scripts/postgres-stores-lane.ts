@@ -57,7 +57,13 @@ const database = await createStarterLaneDatabase('stores');
 let laneFailure: { error: unknown } | undefined;
 try {
   await run(
-    ['bunx', 'prisma', 'generate', '--config', 'examples/agent-store-prisma/prisma.config.ts'],
+    [
+      'bunx',
+      'prisma',
+      'generate',
+      '--config',
+      'examples/agent-store-prisma/prisma.config.ts',
+    ],
     database.url,
   );
   await run(

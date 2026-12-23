@@ -5,6 +5,7 @@
  * `import()` the Hermes compiler refuses. The source graph, the retained browser bundle
  * and a binding run in the React Native 0.88 realm each prove one part of that.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -14,6 +15,7 @@ import {
   defineRealtimeContract,
   type RealtimeClientTransport,
 } from '../../src/entrypoints/realtime';
+import { loadOnDemand } from '../support/load-on-demand';
 import { bundleBrowserIife, CORE_SRC, createRnRealm, ZOD_ENTRY } from './rn-realm';
 import { computedImports, DEFAULT_PEER, ROOT_ENTRY, sourceGraph } from './source-graph';
 
@@ -40,7 +42,7 @@ describe('stitchkit/realtime binds an existing transport without the root entry'
   test('a socket the caller created stays the one the binding uses', async () => {
     const socket = createSocketIOClient({
       url: 'http://127.0.0.1',
-      peers: { client: () => import('socket.io-client') },
+      peers: { client: () => loadOnDemand(() => import('socket.io-client')) },
     });
     const transport: RealtimeClientTransport = socket;
     const bound = bindRealtimeClient(contract, transport);

@@ -21,8 +21,8 @@ function subpathToEntrypoint(subpath: string): string {
 function runtimeEntrypointsForPeer(peer: string): string[] {
   return [
     ...new Set(
-      OPTIONAL_PEER_MATRIX.filter((entry) => entry.runtimePeers.includes(peer)).map((entry) =>
-        subpathToEntrypoint(entry.subpath),
+      OPTIONAL_PEER_MATRIX.filter((entry) => entry.runtimePeers.includes(peer)).map(
+        (entry) => subpathToEntrypoint(entry.subpath),
       ),
     ),
   ].sort();
@@ -129,7 +129,10 @@ describe('optional peer migration documentation', () => {
   const aiEntrypoints = runtimeEntrypointsForPeer('ai');
 
   test('0.134.0 peer-free upgrade guide names every ai-requiring entrypoint from OPTIONAL_PEER_MATRIX and its direct replacements', () => {
-    expect(aiEntrypoints).toEqual(['stitchkit/agent-runtime/ai-sdk', 'stitchkit/tools/agent']);
+    expect(aiEntrypoints).toEqual([
+      'stitchkit/agent-runtime/ai-sdk',
+      'stitchkit/tools/agent',
+    ]);
     // Mutation control: omitting an ai-requiring entrypoint must be caught explicitly.
     expect(
       missingBacktickedTokens(
@@ -161,7 +164,10 @@ describe('optional peer migration documentation', () => {
   });
 
   test('getting-started, reference and cli guide align with stitchkit/tools/toolkit MCP-only peer boundary', () => {
-    const gettingStarted = readFileSync(join(root, 'docs/guide/getting-started.md'), 'utf8');
+    const gettingStarted = readFileSync(
+      join(root, 'docs/guide/getting-started.md'),
+      'utf8',
+    );
     const mcpInstallLine = gettingStarted
       .split('\n')
       .find((line) => line.startsWith('bun add @modelcontextprotocol/server@'));
@@ -197,7 +203,9 @@ describe('optional peer migration documentation', () => {
         'mountAgentTools',
       ]),
     ).toEqual([]);
-    expect(toolkitRef).not.toContain('both the `@modelcontextprotocol/server` and `ai` peers');
+    expect(toolkitRef).not.toContain(
+      'both the `@modelcontextprotocol/server` and `ai` peers',
+    );
 
     const cliGuide = readFileSync(join(root, 'docs/guide/cli.md'), 'utf8');
     const typedContext = extractMarkdownSection(cliGuide, '## Typed context', '## ');
@@ -210,7 +218,9 @@ describe('optional peer migration documentation', () => {
         'stitchkit/tools/agent',
       ]),
     ).toEqual([]);
-    expect(typedContext).not.toContain('installs both `@modelcontextprotocol/server` and');
+    expect(typedContext).not.toContain(
+      'installs both `@modelcontextprotocol/server` and',
+    );
   });
 });
 

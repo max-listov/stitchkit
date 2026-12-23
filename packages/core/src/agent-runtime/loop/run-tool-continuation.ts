@@ -13,7 +13,10 @@ import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
 import { comparableApprovalJson } from './run-approval-signature';
 import type { RunExecution } from './run-execution-state';
 import type { AgentLoopEvent } from './run-loop-events';
-import { type createStepCallScheduler, stepToolCallLimitRefusal } from './run-step-barriers';
+import {
+  type createStepCallScheduler,
+  stepToolCallLimitRefusal,
+} from './run-step-barriers';
 import { runSingleToolExecution } from './run-tool-call';
 
 type StepCallScheduler = ReturnType<typeof createStepCallScheduler>;
@@ -25,12 +28,18 @@ export interface IndexedToolCall {
 }
 
 export interface BoundApprovalRequest {
-  readonly request: Extract<AgentModelAssistantContentPart, { type: 'tool-approval-request' }>;
+  readonly request: Extract<
+    AgentModelAssistantContentPart,
+    { type: 'tool-approval-request' }
+  >;
   readonly callEntry: IndexedToolCall | undefined;
 }
 
 export interface BoundInputRequest {
-  readonly request: Extract<AgentModelAssistantContentPart, { type: 'tool-input-request' }>;
+  readonly request: Extract<
+    AgentModelAssistantContentPart,
+    { type: 'tool-input-request' }
+  >;
   readonly callEntry: IndexedToolCall | undefined;
 }
 
@@ -86,7 +95,10 @@ export function indexToolInteractionHistory(messages: readonly AgentModelMessage
 
     // Pass 2: bind each approval/input request to its same-message call or latest prior call.
     for (const part of message.content) {
-      if (part.type === 'tool-approval-request' && !approvalRequests.has(part.approvalId)) {
+      if (
+        part.type === 'tool-approval-request' &&
+        !approvalRequests.has(part.approvalId)
+      ) {
         const callEntry =
           messageCallsById.get(part.toolCallId) ?? priorCallsById.get(part.toolCallId);
         approvalRequests.set(part.approvalId, { request: part, callEntry });
@@ -103,8 +115,9 @@ export function indexToolInteractionHistory(messages: readonly AgentModelMessage
     const resultIndices = resultMsgIndices.get(callEntry.part.toolCallId);
     if (!resultIndices) return false;
     const nextReuse =
-      callMsgIndices.get(callEntry.part.toolCallId)?.find((idx) => idx > callEntry.msgIndex) ??
-      Number.POSITIVE_INFINITY;
+      callMsgIndices
+        .get(callEntry.part.toolCallId)
+        ?.find((idx) => idx > callEntry.msgIndex) ?? Number.POSITIVE_INFINITY;
     return resultIndices.some((idx) => callEntry.msgIndex < idx && idx < nextReuse);
   };
 
@@ -187,7 +200,10 @@ export async function emitContinuationDenial(input: {
 }
 
 /** Execute one authorized continuation tool call under the step scheduler and append its result. */
-export async function runContinuationToolCall<CONTEXT, TOOLS extends AgentToolSet>(input: {
+export async function runContinuationToolCall<
+  CONTEXT,
+  TOOLS extends AgentToolSet,
+>(input: {
   readonly execution: RunExecution<CONTEXT, TOOLS>;
   readonly scheduler: StepCallScheduler;
   readonly tool: AgentTool | undefined;

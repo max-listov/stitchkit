@@ -111,8 +111,10 @@ class NativeXhr {
   response: unknown = null;
   sent: unknown = undefined;
   private responseHeaders = '';
-  readonly upload: { onprogress?: (event: ProgressEventLike) => void; onload?: () => void } =
-    {};
+  readonly upload: {
+    onprogress?: (event: ProgressEventLike) => void;
+    onload?: () => void;
+  } = {};
   onload?: () => void;
   onerror?: () => void;
   onabort?: () => void;
@@ -191,9 +193,14 @@ afterAll(() => {
   server.stop(true);
 });
 
-const FILE = new File([new Uint8Array(90_000).fill(5)], 'take.m4a', { type: 'audio/mp4' });
+const FILE = new File([new Uint8Array(90_000).fill(5)], 'take.m4a', {
+  type: 'audio/mp4',
+});
 
-function recorder(): { events: UploadProgress[]; listen: (progress: UploadProgress) => void } {
+function recorder(): {
+  events: UploadProgress[];
+  listen: (progress: UploadProgress) => void;
+} {
   const events: UploadProgress[] = [];
   return { events, listen: (progress) => events.push(progress) };
 }
@@ -250,7 +257,12 @@ describe.each(transports)('the React Native route of the %s', (_name, makeClient
       .busy.withOptions({ text: 'a' }, { onUploadProgress: () => undefined })
       .catch((error: unknown) => error);
     expect(
-      ApiError.is(failure) && [failure.code, failure.status, failure.message, failure.traceId],
+      ApiError.is(failure) && [
+        failure.code,
+        failure.status,
+        failure.message,
+        failure.traceId,
+      ],
     ).toEqual(['BUSY', 503, 'Busy ⏳', 'native-busy']);
   });
 
@@ -288,7 +300,10 @@ describe('credentials and transport on React Native', () => {
     const withCredentials = async (
       credentials?: RequestCredentials,
     ): Promise<string | null> => {
-      const api = createClient(contract, { baseUrl, ...(credentials && { credentials }) });
+      const api = createClient(contract, {
+        baseUrl,
+        ...(credentials && { credentials }),
+      });
       const { cookie } = await api.note.withOptions(
         { text: 'a' },
         { onUploadProgress: () => undefined },
@@ -317,10 +332,11 @@ describe('credentials and transport on React Native', () => {
   test('refusing an injected fetch with onUploadProgress does not start or leak a request timeout timer', async () => {
     const originalSetTimeout = globalThis.setTimeout;
     let scheduled = 0;
-    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    globalThis.setTimeout = (...args: Parameters<typeof setTimeout>) => {
       scheduled += 1;
       return originalSetTimeout(...args);
-    }) as typeof setTimeout;
+    };
     try {
       const api = createClient(contract, {
         baseUrl,

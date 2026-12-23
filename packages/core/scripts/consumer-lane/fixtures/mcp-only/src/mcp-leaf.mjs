@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { AppError } from 'stitchkit/contract';
-import { buildMcpServer, createMcpHandler, createMcpHttpRoute } from 'stitchkit/tools/mcp';
+import {
+  buildMcpServer,
+  createMcpHandler,
+  createMcpHttpRoute,
+} from 'stitchkit/tools/mcp';
 import { createToolkit } from 'stitchkit/tools/toolkit';
 import { z } from 'zod';
 
@@ -18,7 +22,8 @@ const definition = {
   output: z.object({ doubled: z.number() }),
   handler: ({ input }) => {
     calls++;
-    if (input.value === -1) throw new AppError('FORBIDDEN', { message: 'Operation refused' });
+    if (input.value === -1)
+      throw new AppError('FORBIDDEN', { message: 'Operation refused' });
     return { doubled: input.value * 2, removed: true };
   },
   present: {
@@ -93,14 +98,20 @@ try {
   const valid = await rpc('tools/call', { name: 'double', arguments: { value: 3 } });
   assert.deepEqual(valid.result.structuredContent, { doubled: 6 });
   assert.deepEqual(valid.result.content, [{ type: 'text', text: 'answer:6' }]);
-  const invalid = await rpc('tools/call', { name: 'double', arguments: { value: 'bad' } });
+  const invalid = await rpc('tools/call', {
+    name: 'double',
+    arguments: { value: 'bad' },
+  });
   assert.equal(invalid.result.isError, true);
   assert.equal(calls, 1);
   const forbidden = await rpc('tools/call', { name: 'double', arguments: { value: -1 } });
   assert.equal(forbidden.result.isError, true);
   assert.match(JSON.stringify(forbidden), /FORBIDDEN/);
   assert.deepEqual(observed, [true, false, false]);
-  const painted = await rpc('tools/call', { name: 'paint', arguments: { rgb: [1, 2, 3] } });
+  const painted = await rpc('tools/call', {
+    name: 'paint',
+    arguments: { rgb: [1, 2, 3] },
+  });
   assert.deepEqual(painted.result.structuredContent, { painted: true });
   const short = await rpc('tools/call', { name: 'paint', arguments: { rgb: [1, 2] } });
   assert.equal(short.result.isError, true);

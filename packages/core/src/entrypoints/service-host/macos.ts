@@ -14,7 +14,10 @@ export {
   type MacosAppHelper,
   type MacosBuiltProgram,
 } from '../../service-host/macos/app-build';
-export { MacosAppError, type MacosAppErrorCode } from '../../service-host/macos/app-error';
+export {
+  MacosAppError,
+  type MacosAppErrorCode,
+} from '../../service-host/macos/app-error';
 export {
   type InstalledMacosApp,
   type InstallMacosAppOptions,
@@ -163,6 +166,12 @@ export {
   type MacosLauncherErrorCode,
   renderMacosLauncherSource,
 } from '../../service-host/macos/launcher';
+export {
+  type NotarizedMacosApp,
+  type NotarizeMacosAppOptions,
+  type NotaryCredentials,
+  notarizeMacosApp,
+} from '../../service-host/macos/notarize';
 export {
   type VerifiedPeerApp,
   type VerifyPeerAppOptions,

@@ -12,6 +12,7 @@ import {
   outboundDeadlineHeaderValue,
   parseDeadlineBudgetHeader,
 } from '../src/internal/deadline-budget';
+import { instanceOf, shaped } from './support/narrow';
 
 const hopBContract = defineContract(
   { prefix: 'hop-b' },
@@ -207,7 +208,10 @@ describe('HTTP client/server deadline budget propagation', () => {
       }),
     );
     expect(clampedRes.status).toBe(200);
-    const clampedBody = (await clampedRes.json()) as { remainingMs: number | null };
+    const clampedBody = shaped(
+      await clampedRes.json(),
+      z.looseObject({ remainingMs: z.number().nullable() }),
+    );
     expect(clampedBody.remainingMs).not.toBeNull();
     expect(clampedBody.remainingMs ?? 0).toBeGreaterThan(0);
     expect(clampedBody.remainingMs ?? 0).toBeLessThanOrEqual(400);
@@ -221,7 +225,10 @@ describe('HTTP client/server deadline budget propagation', () => {
     );
     expect(expiredRes.status).toBe(408);
     expect(handlerCalls).toBe(callsBeforeExpired);
-    const expiredBody = (await expiredRes.json()) as { error: { code: string } };
+    const expiredBody = shaped(
+      await expiredRes.json(),
+      z.looseObject({ error: z.looseObject({ code: z.string() }) }),
+    );
     expect(expiredBody.error.code).toBe('REQUEST_TIMEOUT');
 
     // 4. Malformed header ('-10', 'not-a-number') is ignored: capped keeps 400ms, unbounded stays null.
@@ -231,7 +238,10 @@ describe('HTTP client/server deadline budget propagation', () => {
       }),
     );
     expect(badOnCapped.status).toBe(200);
-    const badCappedBody = (await badOnCapped.json()) as { remainingMs: number | null };
+    const badCappedBody = shaped(
+      await badOnCapped.json(),
+      z.looseObject({ remainingMs: z.number().nullable() }),
+    );
     expect(badCappedBody.remainingMs ?? 0).toBeLessThanOrEqual(400);
 
     const badOnUnbounded = await handler(
@@ -306,7 +316,9 @@ describe('HTTP client/server deadline budget propagation', () => {
     );
     expect(res.status).toBe(408);
     expect(signalAborted).toBe(true);
-    expect(admissionErrorName).toMatch(/^BoundedOperationWaitError:(timed-out|cancelled)$/);
+    expect(admissionErrorName).toMatch(
+      /^BoundedOperationWaitError:(timed-out|cancelled)$/,
+    );
   });
 
   test('createHttpClient and createClient honour propagateDeadline: true and false', async () => {
@@ -332,7 +344,10 @@ describe('HTTP client/server deadline budget propagation', () => {
     expect(Number(seenHeaders[0])).toBeLessThanOrEqual(4_000);
 
     // Explicit propagateDeadline: false suppresses header even when timeout is provided.
-    await httpPropagating.get('hop-b/unbounded', { timeout: 2_000, propagateDeadline: false });
+    await httpPropagating.get('hop-b/unbounded', {
+      timeout: 2_000,
+      propagateDeadline: false,
+    });
     expect(seenHeaders[1]).toBeNull();
 
     // Typed client with propagateDeadline: true sends header even on endpoints without declared timeout.
@@ -346,7 +361,10 @@ describe('HTTP client/server deadline budget propagation', () => {
     expect(seenHeaders[2]).not.toBeNull();
     expect(Number(seenHeaders[2])).toBeLessThanOrEqual(3_500);
 
-    await typedPropagating.unbounded.withOptions({ timeout: 1_200, propagateDeadline: false });
+    await typedPropagating.unbounded.withOptions({
+      timeout: 1_200,
+      propagateDeadline: false,
+    });
     expect(seenHeaders[3]).toBeNull();
   });
 
@@ -407,7 +425,9 @@ describe('HTTP client/server deadline budget propagation', () => {
     const typedOverHttpDefault = createClient(hopBContract, httpDefault);
     expect(await nextHeader(() => typedOverHttpDefault.capped())).toBeNull();
     expect(
-      await nextHeader(() => typedOverHttpDefault.unbounded.withOptions({ timeout: 5_000 })),
+      await nextHeader(() =>
+        typedOverHttpDefault.unbounded.withOptions({ timeout: 5_000 }),
+      ),
     ).toBeNull();
     const typedOverHttpCappedOptIn = await nextHeader(() =>
       typedOverHttpDefault.capped.withOptions({ propagateDeadline: true }),
@@ -416,7 +436,10 @@ describe('HTTP client/server deadline budget propagation', () => {
     expect(Number(typedOverHttpCappedOptIn)).toBeGreaterThan(0);
     expect(Number(typedOverHttpCappedOptIn)).toBeLessThanOrEqual(400);
     const typedOverHttpCallOptIn = await nextHeader(() =>
-      typedOverHttpDefault.unbounded.withOptions({ timeout: 5_000, propagateDeadline: true }),
+      typedOverHttpDefault.unbounded.withOptions({
+        timeout: 5_000,
+        propagateDeadline: true,
+      }),
     );
     expect(typedOverHttpCallOptIn).not.toBeNull();
     expect(Number(typedOverHttpCallOptIn)).toBeGreaterThan(0);
@@ -429,7 +452,9 @@ describe('HTTP client/server deadline budget propagation', () => {
       fetch: customFetch,
     });
     const typedOverHttpPropagating = createClient(hopBContract, httpPropagating);
-    const typedOverHttpPropHeader = await nextHeader(() => typedOverHttpPropagating.capped());
+    const typedOverHttpPropHeader = await nextHeader(() =>
+      typedOverHttpPropagating.capped(),
+    );
     expect(typedOverHttpPropHeader).not.toBeNull();
     expect(Number(typedOverHttpPropHeader)).toBeGreaterThan(0);
     expect(Number(typedOverHttpPropHeader)).toBeLessThanOrEqual(400);
@@ -456,7 +481,10 @@ describe('HTTP client/server deadline budget propagation', () => {
     expect(Number(typedFetchCappedOptIn)).toBeGreaterThan(0);
     expect(Number(typedFetchCappedOptIn)).toBeLessThanOrEqual(400);
     const typedFetchCallOptIn = await nextHeader(() =>
-      typedFetchDefault.unbounded.withOptions({ timeout: 5_000, propagateDeadline: true }),
+      typedFetchDefault.unbounded.withOptions({
+        timeout: 5_000,
+        propagateDeadline: true,
+      }),
     );
     expect(typedFetchCallOptIn).not.toBeNull();
     expect(Number(typedFetchCallOptIn)).toBeGreaterThan(0);
@@ -509,9 +537,9 @@ describe('HTTP client/server deadline budget propagation', () => {
       baseUrl: 'http://example.local',
       fetch: slowFetch,
     });
-    await expect(localOnlyClient.unbounded.withOptions({ timeout: 30 })).rejects.toMatchObject(
-      { code: 'REQUEST_TIMEOUT', status: 0 },
-    );
+    await expect(
+      localOnlyClient.unbounded.withOptions({ timeout: 30 }),
+    ).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT', status: 0 });
     expect(slowHeader).toBeNull();
   });
 
@@ -524,14 +552,17 @@ describe('HTTP client/server deadline budget propagation', () => {
     const deadlineAt = performance.now() + 2_000;
     const first = applyOutboundDeadlineHeader(originalReq, undefined, deadlineAt);
     expect(originalReq.headers.get(DEADLINE_BUDGET_HEADER)).toBeNull();
-    expect(first.input).toBeInstanceOf(Request);
-    const firstMs = Number((first.input as Request).headers.get(DEADLINE_BUDGET_HEADER));
+    const firstMs = Number(
+      instanceOf(first.input, Request).headers.get(DEADLINE_BUDGET_HEADER),
+    );
     expect(firstMs).toBeGreaterThan(0);
 
     await new Promise((resolve) => setTimeout(resolve, 40));
     const second = applyOutboundDeadlineHeader(originalReq, undefined, deadlineAt);
     expect(originalReq.headers.get(DEADLINE_BUDGET_HEADER)).toBeNull();
-    const secondMs = Number((second.input as Request).headers.get(DEADLINE_BUDGET_HEADER));
+    const secondMs = Number(
+      instanceOf(second.input, Request).headers.get(DEADLINE_BUDGET_HEADER),
+    );
     expect(secondMs).toBeLessThan(firstMs);
 
     // Caller-supplied header on Request wins untouched.
@@ -539,7 +570,9 @@ describe('HTTP client/server deadline budget propagation', () => {
       headers: { [DEADLINE_BUDGET_HEADER]: '777' },
     });
     const preserved = applyOutboundDeadlineHeader(callerReq, undefined, deadlineAt);
-    expect((preserved.input as Request).headers.get(DEADLINE_BUDGET_HEADER)).toBe('777');
+    expect(instanceOf(preserved.input, Request).headers.get(DEADLINE_BUDGET_HEADER)).toBe(
+      '777',
+    );
 
     // 3. Live transport retries on BOTH createHttpClient and createClient recompute remaining budget.
     const runRetryProbe = async (mode: 'http' | 'typed') => {
@@ -551,7 +584,7 @@ describe('HTTP client/server deadline budget propagation', () => {
         attemptHeaders.push(Number(req.headers.get(DEADLINE_BUDGET_HEADER)));
         if (attempt === 1) {
           await new Promise((resolve) => setTimeout(resolve, 40));
-          const err = new Error('connection reset') as Error & { code?: string };
+          const err: Error & { code?: string } = new Error('connection reset');
           err.code = 'ECONNRESET';
           throw err;
         }

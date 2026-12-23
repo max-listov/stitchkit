@@ -170,7 +170,9 @@ export function reduceSeed(
       message.status !== 'committed' ||
       message.runId !== undefined
     ) {
-      throw new TypeError('Seeded conversation input must be committed unowned user messages');
+      throw new TypeError(
+        'Seeded conversation input must be committed unowned user messages',
+      );
     }
   }
   // Prepend: user instructions lead the durable conversation they were seeded
@@ -199,7 +201,9 @@ export function reduceCompact(
   if (current.conversationId !== input.conversationId) return { outcome: 'not_found' };
   if (current.version !== input.expectedVersion) return conflict(current.version);
   const replaced = new Set(input.replacedMessageIds);
-  if (!input.replacedMessageIds.every((id) => current.messages.some((m) => m.id === id))) {
+  if (
+    !input.replacedMessageIds.every((id) => current.messages.some((m) => m.id === id))
+  ) {
     return { outcome: 'not_found' };
   }
   // A live run's assistant message is not history yet. Deleting it left the
@@ -231,7 +235,9 @@ export function reduceCompact(
     current.messages.some((message) => message.id === input.summary.id) ||
     current.runs.some((candidate) => candidate.assistantMessageId === input.summary.id)
   ) {
-    throw new TypeError('Compaction replacement must be one valid contiguous history range');
+    throw new TypeError(
+      'Compaction replacement must be one valid contiguous history range',
+    );
   }
   const messages = [
     ...current.messages.slice(0, first),

@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import type { StitchLogger } from '../src/internal/logger';
 import { createBoundedLogger } from '../src/observability/bounded-logger';
 import { runWithRequestContext } from '../src/observability/context';
 import { createTraceContext } from '../src/observability/trace';
+import { shaped } from './support/narrow';
 
 function capturingSink(rows: unknown[][]): StitchLogger {
   const push = (level: string) => (message: string, data?: Record<string, unknown>) => {
@@ -110,9 +112,12 @@ describe('bounded logger', () => {
     if (!row) throw new Error('logger sink row was not written');
     expect(row[0]).toBe('[truncated log entry]');
     expect(row[1]).toMatchObject({ _truncated: true });
-    expect((row[1] as { preview?: string }).preview).toContain('larg');
     expect(
-      new TextEncoder().encode(JSON.stringify({ message: row[0], data: row[1] })).byteLength,
+      shaped(row[1], z.looseObject({ preview: z.string().optional() })).preview,
+    ).toContain('larg');
+    expect(
+      new TextEncoder().encode(JSON.stringify({ message: row[0], data: row[1] }))
+        .byteLength,
     ).toBeLessThanOrEqual(128);
   });
 });

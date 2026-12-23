@@ -82,6 +82,8 @@ export function listToolNames(
  * services — structurally guaranteed (both read only the mounted method
  * definitions) and pinned by a deep-equality test.
  */
-export function listContractToolNames(contracts: readonly ContractDef[]): ToolNameEntry[] {
+export function listContractToolNames(
+  contracts: readonly ContractDef[],
+): ToolNameEntry[] {
   return listToolNames({ services: contracts.map(contractOnlyService) });
 }

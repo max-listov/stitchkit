@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
 import { AppError } from '../src/contract/errors';
-import { AgentRunSchema, type AgentRuntimeRunContext } from '../src/entrypoints/agent-runtime';
+import {
+  AgentRunSchema,
+  type AgentRuntimeRunContext,
+} from '../src/entrypoints/agent-runtime';
 import { composeToolLifecycle, defineRuntimeTool } from '../src/entrypoints/tools';
 import { mountAgent } from '../src/entrypoints/tools/agent';
 
@@ -40,7 +43,8 @@ test('the one-line harness composition retains mapped identity, mount options, h
           {
             beforeHandle: () => {
               seen.push('auth');
-              if (denied) throw new AppError('DENIED', { message: 'denied', status: 403 });
+              if (denied)
+                throw new AppError('DENIED', { message: 'denied', status: 403 });
             },
           },
           input.toolFenceLifecycle,

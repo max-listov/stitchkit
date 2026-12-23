@@ -111,7 +111,9 @@ function assertRelativeGitPath(
     value.includes('\\') ||
     value.includes('//')
   ) {
-    throw new TypeError(`${label} contains an unsafe git path or magic pathspec: ${value}`);
+    throw new TypeError(
+      `${label} contains an unsafe git path or magic pathspec: ${value}`,
+    );
   }
   if (!options.allowGlob && (value.endsWith('/') || GLOB_CHAR_PATTERN.test(value))) {
     throw new TypeError(
@@ -131,7 +133,9 @@ function assertGitPathList(
   options: { readonly allowGlob: boolean },
 ): readonly string[] {
   if (!Array.isArray(paths) || paths.length === 0) {
-    throw new TypeError(`${label} must be a non-empty array of repository-relative paths`);
+    throw new TypeError(
+      `${label} must be a non-empty array of repository-relative paths`,
+    );
   }
   return paths.map((entry, index) =>
     assertRelativeGitPath(entry, `${label}[${index}]`, options),
@@ -186,7 +190,10 @@ async function runGit(
   return { exitCode: result.exitCode, stdout, rawStdout };
 }
 
-async function assertWorktreeRoot(repository: string, signal: AbortSignal): Promise<string> {
+async function assertWorktreeRoot(
+  repository: string,
+  signal: AbortSignal,
+): Promise<string> {
   const inside = await runGit(repository, ['rev-parse', '--is-inside-work-tree'], signal);
   if (inside.stdout !== 'true') {
     throw new Error(`CLI repository is not a git working tree: ${repository}`);
@@ -268,9 +275,13 @@ export async function deriveCliVersionFromShippingInputs(
 ): Promise<string> {
   const repository = assertAbsolutePath(options.repository, 'repository');
   const commit = assertCommitSha(options.commit, 'commit');
-  const packageJsonPath = assertRelativeGitPath(options.packageJsonPath, 'packageJsonPath', {
-    allowGlob: false,
-  });
+  const packageJsonPath = assertRelativeGitPath(
+    options.packageJsonPath,
+    'packageJsonPath',
+    {
+      allowGlob: false,
+    },
+  );
   const shippingPaths = assertGitPathList(options.shippingPaths, 'shippingPaths', {
     allowGlob: false,
   });
@@ -279,7 +290,11 @@ export async function deriveCliVersionFromShippingInputs(
 
   return withPublicationDeadline(timeoutMs, options.signal, async (signal) => {
     await assertGitRepositoryRoot(repository, signal);
-    const shallow = await runGit(repository, ['rev-parse', '--is-shallow-repository'], signal);
+    const shallow = await runGit(
+      repository,
+      ['rev-parse', '--is-shallow-repository'],
+      signal,
+    );
     if (shallow.stdout !== 'false') {
       throw new Error(
         'CLI version requires the full git history of its shipping inputs (shallow repository refused)',
@@ -349,7 +364,9 @@ export async function cliShippingInputsChanged(
  * tracked changes, no disallowed untracked files, and optional `servingSource` realpath identity.
  * Returns the verified 40-lowercase-hex `HEAD` commit SHA.
  */
-export async function assertCleanCliSource(options: CleanCliSourceOptions): Promise<string> {
+export async function assertCleanCliSource(
+  options: CleanCliSourceOptions,
+): Promise<string> {
   const repository = assertAbsolutePath(options.repository, 'repository');
   const expectedCommit =
     options.expectedCommit === undefined
@@ -386,7 +403,9 @@ export async function assertCleanCliSource(options: CleanCliSourceOptions): Prom
         signal,
       );
       if (dirty.rawStdout.byteLength > 0) {
-        throw new Error(`CLI publication requires a clean working tree:\n${dirty.stdout}`);
+        throw new Error(
+          `CLI publication requires a clean working tree:\n${dirty.stdout}`,
+        );
       }
     } else {
       const tracked = await runGit(

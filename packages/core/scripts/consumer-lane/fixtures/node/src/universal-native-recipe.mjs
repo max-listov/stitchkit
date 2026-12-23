@@ -16,8 +16,10 @@ const built = await Bun.build({
   splitting: false,
   plugins: [packaging.plugin],
 });
-if (!built.success) throw new AggregateError(built.logs, 'Universal companion build failed');
-if (built.outputs.length !== 1) throw new Error('Expected exactly one complete JS bundle');
+if (!built.success)
+  throw new AggregateError(built.logs, 'Universal companion build failed');
+if (built.outputs.length !== 1)
+  throw new Error('Expected exactly one complete JS bundle');
 // The bytes were checked against the published digest; they are written, never read again.
 for (const asset of packaging.assets) {
   const destination = join(outdir, asset.outputPath);

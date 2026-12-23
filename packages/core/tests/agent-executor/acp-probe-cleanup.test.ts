@@ -44,7 +44,10 @@ test.each(['ok', 'close', 'delete', 'close-delete', 'invalid-delete', 'unsupport
         cwd: root,
       });
       if (mode === 'ok' || mode === 'unsupported') {
-        expect(await probe).toMatchObject({ initialized: { protocolVersion: 1 }, models: [] });
+        expect(await probe).toMatchObject({
+          initialized: { protocolVersion: 1 },
+          models: [],
+        });
       } else {
         const error: unknown = await probe.catch((cause: unknown) => cause);
         expect(error).toBeInstanceOf(Error);

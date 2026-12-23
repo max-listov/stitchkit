@@ -39,7 +39,8 @@ export function createManagedSchedule(config: ManagedScheduleConfig): ManagedSch
   let timer: ManagedScheduleTimer | null = null;
   let activationContext: ManagedResourceContext | null = null;
   let nextRunAt: number | null = null;
-  let queued: { readonly at: number; readonly trigger: ManagedScheduleTrigger } | null = null;
+  let queued: { readonly at: number; readonly trigger: ManagedScheduleTrigger } | null =
+    null;
   const counts = emptyCounts();
   let changedAt = clock.wallNow().toISOString();
   const active = new Set<Promise<void>>();
@@ -81,8 +82,8 @@ export function createManagedSchedule(config: ManagedScheduleConfig): ManagedSch
     });
   };
 
-  let startExecution: (scheduledAt: number, trigger: ManagedScheduleTrigger) => void = () =>
-    undefined;
+  let startExecution: (scheduledAt: number, trigger: ManagedScheduleTrigger) => void =
+    () => undefined;
 
   /** Start the one pending run once a slot is free. */
   const settleExecution = (): void => {
@@ -164,8 +165,10 @@ export function createManagedSchedule(config: ManagedScheduleConfig): ManagedSch
     });
   };
 
-  const waitForActive = (context: ManagedResourceContext, deadlineAt: number | undefined) =>
-    waitForSettled(active, clock, context, deadlineAt);
+  const waitForActive = (
+    context: ManagedResourceContext,
+    deadlineAt: number | undefined,
+  ) => waitForSettled(active, clock, context, deadlineAt);
 
   const drain = async (context: ManagedResourceContext): Promise<void> => {
     stopAdmission();
@@ -218,7 +221,9 @@ export function createManagedSchedule(config: ManagedScheduleConfig): ManagedSch
       stopAdmission();
       await waitForActive(context, context.forceDeadlineAt);
       if (active.size > 0) {
-        throw new Error(`[stitchkit] schedule "${descriptor.id}" still has active executions`);
+        throw new Error(
+          `[stitchkit] schedule "${descriptor.id}" still has active executions`,
+        );
       }
     },
   };

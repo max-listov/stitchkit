@@ -7,7 +7,8 @@ const MAX_ERROR_MESSAGE_CHARS = 1024;
  * trailing ellipsis when truncated) without splitting a surrogate pair.
  */
 export function truncateSurrogateSafe(text: string, maxChars: number): string {
-  if (!Number.isFinite(maxChars)) return maxChars === Number.POSITIVE_INFINITY ? text : '';
+  if (!Number.isFinite(maxChars))
+    return maxChars === Number.POSITIVE_INFINITY ? text : '';
   const limit = Math.floor(maxChars);
   if (limit <= 0) return '';
   if (text.length <= limit) return text;

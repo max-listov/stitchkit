@@ -75,7 +75,8 @@ export function terminalGraphemeWidth(grapheme: string): number {
 
 export function terminalTextWidth(text: string): number {
   let width = 0;
-  for (const grapheme of terminalGraphemes(text)) width += terminalGraphemeWidth(grapheme);
+  for (const grapheme of terminalGraphemes(text))
+    width += terminalGraphemeWidth(grapheme);
   return width;
 }
 

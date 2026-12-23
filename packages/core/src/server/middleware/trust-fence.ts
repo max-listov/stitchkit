@@ -197,7 +197,9 @@ export interface TrustFenceConfig {
    * Preserves `trustedHosts` first and never inspects peer IP addresses (ADR 0151).
    * Presence of `Origin`, `Sec-Fetch-Site`, or `Cookie` always enforces full browser CSRF checks.
    */
-  readonly allowNonBrowserBearer?: boolean | ((request: Request, lane: TrustLane) => boolean);
+  readonly allowNonBrowserBearer?:
+    | boolean
+    | ((request: Request, lane: TrustLane) => boolean);
   /**
    * When {@link strictWriteOrigin} is enabled, optional synchronous predicate
    * `(request: Request, lane: TrustLane) => boolean` admitting non-browser
@@ -275,7 +277,8 @@ export function createTrustFence(config: TrustFenceConfig): TrustFence {
     if (
       publicReads !== undefined &&
       (request.method === 'GET' || request.method === 'HEAD') &&
-      evaluateFencePredicate('publicReads', publicReads, request, config.logger) === 'allow'
+      evaluateFencePredicate('publicReads', publicReads, request, config.logger) ===
+        'allow'
     ) {
       return true;
     }

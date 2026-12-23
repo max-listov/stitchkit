@@ -147,7 +147,16 @@ describe('service-host/macos resolveMacosBundleStagingRoot', () => {
       await mkdir(appsDir, { recursive: true });
       const target = join(appsDir, 'Example.app');
 
-      for (const badId of ['', '.', '..', 'a/b', 'a\\b', 'bad id', 'bad\0id', 'bad\nid']) {
+      for (const badId of [
+        '',
+        '.',
+        '..',
+        'a/b',
+        'a\\b',
+        'bad id',
+        'bad\0id',
+        'bad\nid',
+      ]) {
         await expect(
           resolveMacosBundleStagingRoot({
             bundlePath: target,
@@ -506,7 +515,8 @@ describe('service-host/macos replaceAppBundle', () => {
         caughtDouble = err;
       }
       expect(caughtDouble).toBeInstanceOf(MacosBundleInstallError);
-      const rbFailed = caughtDouble instanceof MacosBundleInstallError ? caughtDouble : null;
+      const rbFailed =
+        caughtDouble instanceof MacosBundleInstallError ? caughtDouble : null;
       expect(rbFailed?.code).toBe('ROLLBACK_FAILED');
       expect(rbFailed?.rolledBack).toBe(false);
       expect(rbFailed?.preservedPreviousBundlePath).toBeDefined();
@@ -536,7 +546,10 @@ describe('service-host/macos replaceAppBundle', () => {
             registerBundle: async () => undefined,
           },
         }),
-      ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED', recoveryMarkerPath: markerPath });
+      ).rejects.toMatchObject({
+        code: 'RECOVERY_REQUIRED',
+        recoveryMarkerPath: markerPath,
+      });
       expect(stageRan).toBe(false);
 
       // Removing recovery dir allows installs again, and a legacy fallback RECOVERY marker also blocks!
@@ -559,7 +572,10 @@ describe('service-host/macos replaceAppBundle', () => {
             registerBundle: async () => undefined,
           },
         }),
-      ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED', recoveryMarkerPath: legacyMarker });
+      ).rejects.toMatchObject({
+        code: 'RECOVERY_REQUIRED',
+        recoveryMarkerPath: legacyMarker,
+      });
       expect(stageRan).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -588,7 +604,11 @@ describe('service-host/macos replaceAppBundle', () => {
           staging: { watchedDirs: [appsDir], cachesDir },
           async stage(stagedApp) {
             await mkdir(join(stagedApp, 'Contents'), { recursive: true });
-            await writeFile(join(stagedApp, 'Contents', 'v.txt'), 'new-step2-fail', 'utf8');
+            await writeFile(
+              join(stagedApp, 'Contents', 'v.txt'),
+              'new-step2-fail',
+              'utf8',
+            );
           },
           adapter: {
             swapDirectories: swapTwoDirs,
@@ -603,7 +623,9 @@ describe('service-host/macos replaceAppBundle', () => {
         }),
       ).rejects.toMatchObject({ code: 'SWAP_FAILED', rolledBack: true });
       expect(await readdir(appsDir)).toEqual(['example.app']);
-      expect(await readFile(join(wrongCase, 'Contents', 'v.txt'), 'utf8')).toBe('old-lower');
+      expect(await readFile(join(wrongCase, 'Contents', 'v.txt'), 'utf8')).toBe(
+        'old-lower',
+      );
 
       // 2. Post-swap verification failure restores wrongCase and swallows throwing LS recovery outside rollback try
       const caseRbTrace: string[] = [];
@@ -638,11 +660,13 @@ describe('service-host/macos replaceAppBundle', () => {
       expect(caseRbTrace[3]).toBe('verify:post-swap');
       expect(caseRbTrace[4]).toBe(`forget:${expectedTarget}`);
       expect(caseRbTrace.at(-3)).toBe(`register:${wrongCase}`);
-      expect(caseRbTrace.slice(-2).every((step) => step.includes('install.noindex'))).toBe(
-        true,
-      );
+      expect(
+        caseRbTrace.slice(-2).every((step) => step.includes('install.noindex')),
+      ).toBe(true);
       expect(await readdir(appsDir)).toEqual(['example.app']);
-      expect(await readFile(join(wrongCase, 'Contents', 'v.txt'), 'utf8')).toBe('old-lower');
+      expect(await readFile(join(wrongCase, 'Contents', 'v.txt'), 'utf8')).toBe(
+        'old-lower',
+      );
 
       // 3. Successful case-only rename produces exact Example.app, unregisters old case AND stagedApp while on disk before rename, unregisters backup before rm, registers Example.app
       const okTrace: string[] = [];
@@ -754,7 +778,10 @@ describe('service-host/macos replaceAppBundle', () => {
       await mkdir(join(wrongCase, 'Contents'), { recursive: true });
 
       // 1. RECOVERY marker inside ${existingPath}.install.noindex (wrong-case sibling root) blocks case-only rename
-      const wrongCaseRecoveryDir = join(`${wrongCase}.install.noindex`, 'candidate-stuck');
+      const wrongCaseRecoveryDir = join(
+        `${wrongCase}.install.noindex`,
+        'candidate-stuck',
+      );
       await mkdir(wrongCaseRecoveryDir, { recursive: true });
       const wrongCaseMarker = join(wrongCaseRecoveryDir, MACOS_BUNDLE_RECOVERY_MARKER);
       await writeFile(wrongCaseMarker, 'wrong-case recovery\n', 'utf8');
@@ -793,7 +820,10 @@ describe('service-host/macos replaceAppBundle', () => {
             registerBundle: async () => undefined,
           },
         }),
-      ).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED', recoveryMarkerPath: directMarker });
+      ).rejects.toMatchObject({
+        code: 'RECOVERY_REQUIRED',
+        recoveryMarkerPath: directMarker,
+      });
       await rm(join(cachesDir, 'com.example.edge'), { recursive: true, force: true });
 
       // 3. Symlinked staging root, symlinked <bundleId> cache parent, and regular-file staging root fail with INVALID_PATH (never RECOVERY_REQUIRED)
@@ -884,7 +914,8 @@ describe('service-host/macos replaceAppBundle', () => {
         step2Double = err;
       }
       expect(step2Double).toBeInstanceOf(MacosBundleInstallError);
-      const step2Err = step2Double instanceof MacosBundleInstallError ? step2Double : null;
+      const step2Err =
+        step2Double instanceof MacosBundleInstallError ? step2Double : null;
       expect(step2Err?.code).toBe('ROLLBACK_FAILED');
       expect(step2Err?.preservedPreviousBundlePath).toContain(join('backup', 'edge.app'));
       expect(step2Err?.recoveryMarkerPath).toBeDefined();
@@ -955,7 +986,10 @@ describe('service-host/macos replaceAppBundle', () => {
       await mkdir(join(customDir, 'edge.app', 'Contents'), { recursive: true });
       const legacySibling = join(customDir, 'edge.app.install.noindex');
       await mkdir(legacySibling, { recursive: true });
-      await writeFile(join(legacySibling, MACOS_BUNDLE_RECOVERY_MARKER), 'previous failure\n');
+      await writeFile(
+        join(legacySibling, MACOS_BUNDLE_RECOVERY_MARKER),
+        'previous failure\n',
+      );
 
       let caught: unknown;
       try {

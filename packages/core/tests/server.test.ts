@@ -25,7 +25,12 @@ const users = defineContract(
       params: IdParamsSchema,
       output: UserSchema,
     },
-    delete: { method: 'DELETE', path: '/:id', desc: 'Delete user', params: IdParamsSchema },
+    delete: {
+      method: 'DELETE',
+      path: '/:id',
+      desc: 'Delete user',
+      params: IdParamsSchema,
+    },
   },
 );
 

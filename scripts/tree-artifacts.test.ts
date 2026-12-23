@@ -37,7 +37,9 @@ function sampleFor(templateDirectory: string, pattern: string): string {
 }
 
 function isIgnored(path: string): boolean {
-  const child = Bun.spawnSync(['git', 'check-ignore', '--quiet', '--', path], { cwd: root });
+  const child = Bun.spawnSync(['git', 'check-ignore', '--quiet', '--', path], {
+    cwd: root,
+  });
   return child.exitCode === 0;
 }
 
@@ -56,7 +58,8 @@ describe("the repository ignores its template workspace's output", () => {
 
   test('every rule a generated project gets, this repository has too', () => {
     const uncovered = declarations.filter(
-      ({ pattern, templateDirectory }) => !isIgnored(sampleFor(templateDirectory, pattern)),
+      ({ pattern, templateDirectory }) =>
+        !isIgnored(sampleFor(templateDirectory, pattern)),
     );
     expect(uncovered).toEqual([]);
   });

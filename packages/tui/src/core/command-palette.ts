@@ -19,12 +19,16 @@ export const TerminalCommandPaletteStateSchema = z
   .strict();
 
 export type TerminalCommandDescriptor = z.infer<typeof TerminalCommandDescriptorSchema>;
-export type TerminalCommandPaletteState = z.infer<typeof TerminalCommandPaletteStateSchema>;
+export type TerminalCommandPaletteState = z.infer<
+  typeof TerminalCommandPaletteStateSchema
+>;
 
 export function validateTerminalCommands(
   commands: readonly TerminalCommandDescriptor[],
 ): readonly TerminalCommandDescriptor[] {
-  const parsed = commands.map((command) => TerminalCommandDescriptorSchema.parse(command));
+  const parsed = commands.map((command) =>
+    TerminalCommandDescriptorSchema.parse(command),
+  );
   const owners = new Map<string, string>();
   for (const command of parsed) {
     for (const name of [command.id, ...command.aliases]) {
@@ -81,7 +85,8 @@ export function moveTerminalCommandSelection(
   if (matchCount <= 0) return { ...current, selectedIndex: 0 };
   return {
     ...current,
-    selectedIndex: (((current.selectedIndex + delta) % matchCount) + matchCount) % matchCount,
+    selectedIndex:
+      (((current.selectedIndex + delta) % matchCount) + matchCount) % matchCount,
   };
 }
 

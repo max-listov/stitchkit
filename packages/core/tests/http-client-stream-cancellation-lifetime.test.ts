@@ -147,7 +147,12 @@ const factories: Array<[string, ClientFactory]> = [
     (baseUrl, fetch) =>
       createClient(
         cancellationContract,
-        createHttpClient({ baseUrl, fetch, timeout: OPEN_TIMEOUT_MS, retry: { limit: 0 } }),
+        createHttpClient({
+          baseUrl,
+          fetch,
+          timeout: OPEN_TIMEOUT_MS,
+          retry: { limit: 0 },
+        }),
       ),
   ],
   [
@@ -157,64 +162,69 @@ const factories: Array<[string, ClientFactory]> = [
   ],
 ];
 
-describe.each(factories)('response-body cancellation lifetime — %s', (_name, makeClient) => {
-  test('all terminal paths release server admission and the finite Unix slot', async () => {
-    const { socketPath, active } = await startServer();
-    const transport = createUnixClientTransport({
-      socketPath,
-      responseBodyMode: 'streaming',
-      maxConnections: 1,
+describe.each(factories)(
+  'response-body cancellation lifetime — %s',
+  (_name, makeClient) => {
+    test('all terminal paths release server admission and the finite Unix slot', async () => {
+      const { socketPath, active } = await startServer();
+      const transport = createUnixClientTransport({
+        socketPath,
+        responseBodyMode: 'streaming',
+        maxConnections: 1,
+      });
+      const client = makeClient('http://local', transport.fetch, socketPath);
+
+      const quietAfterYield = await client.quiet();
+      expect(await quietAfterYield.next()).toEqual({ done: false, value: { value: 1 } });
+      // Stay open beyond the configured headers deadline. The margin keeps the
+      // proof about timer lifetime without making a busy full-suite scheduler
+      // race a 40ms local-server admission window.
+      await Bun.sleep(AFTER_HEADERS_RETENTION_MS);
+      expect(active.has('/lifetime/quiet')).toBe(true);
+      await quietAfterYield.return?.();
+      await waitForRelease(active, '/lifetime/quiet');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      const pendingController = new AbortController();
+      const quietPending = await client.quiet.withOptions({
+        signal: pendingController.signal,
+      });
+      expect(await quietPending.next()).toEqual({ done: false, value: { value: 1 } });
+      const pendingNext = quietPending.next();
+      pendingController.abort(new Error('caller stopped the subscription'));
+      await pendingNext.catch(() => undefined);
+      await waitForRelease(active, '/lifetime/quiet');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      const beforeFirstNext = await client.quiet();
+      await beforeFirstNext.return?.();
+      await waitForRelease(active, '/lifetime/quiet');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      const normal = await client.normal();
+      await expect(Array.fromAsync(normal)).resolves.toEqual([{ value: 1 }]);
+      await waitForRelease(active, '/lifetime/normal');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      const failed = await client.failed();
+      expect(await failed.next()).toEqual({ done: false, value: { value: 1 } });
+      await expect(failed.next()).rejects.toMatchObject({ code: 'STREAM_FAILED' });
+      await waitForRelease(active, '/lifetime/failed');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      const rawController = new AbortController();
+      const raw = await client.raw.withOptions({ signal: rawController.signal });
+      const reader = raw.body?.getReader();
+      expect(reader).toBeDefined();
+      if (!reader) throw new Error('Raw response has no body');
+      expect((await reader.read()).done).toBe(false);
+      const pendingRawRead = reader.read();
+      rawController.abort(new Error('caller stopped the raw body'));
+      await pendingRawRead.catch(() => undefined);
+      await waitForRelease(active, '/lifetime/raw');
+      await expect(client.ping()).resolves.toEqual({ ok: true });
+
+      await transport.close();
     });
-    const client = makeClient('http://local', transport.fetch, socketPath);
-
-    const quietAfterYield = await client.quiet();
-    expect(await quietAfterYield.next()).toEqual({ done: false, value: { value: 1 } });
-    // Stay open beyond the configured headers deadline. The margin keeps the
-    // proof about timer lifetime without making a busy full-suite scheduler
-    // race a 40ms local-server admission window.
-    await Bun.sleep(AFTER_HEADERS_RETENTION_MS);
-    expect(active.has('/lifetime/quiet')).toBe(true);
-    await quietAfterYield.return?.();
-    await waitForRelease(active, '/lifetime/quiet');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    const pendingController = new AbortController();
-    const quietPending = await client.quiet.withOptions({ signal: pendingController.signal });
-    expect(await quietPending.next()).toEqual({ done: false, value: { value: 1 } });
-    const pendingNext = quietPending.next();
-    pendingController.abort(new Error('caller stopped the subscription'));
-    await pendingNext.catch(() => undefined);
-    await waitForRelease(active, '/lifetime/quiet');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    const beforeFirstNext = await client.quiet();
-    await beforeFirstNext.return?.();
-    await waitForRelease(active, '/lifetime/quiet');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    const normal = await client.normal();
-    await expect(Array.fromAsync(normal)).resolves.toEqual([{ value: 1 }]);
-    await waitForRelease(active, '/lifetime/normal');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    const failed = await client.failed();
-    expect(await failed.next()).toEqual({ done: false, value: { value: 1 } });
-    await expect(failed.next()).rejects.toMatchObject({ code: 'STREAM_FAILED' });
-    await waitForRelease(active, '/lifetime/failed');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    const rawController = new AbortController();
-    const raw = await client.raw.withOptions({ signal: rawController.signal });
-    const reader = raw.body?.getReader();
-    expect(reader).toBeDefined();
-    if (!reader) throw new Error('Raw response has no body');
-    expect((await reader.read()).done).toBe(false);
-    const pendingRawRead = reader.read();
-    rawController.abort(new Error('caller stopped the raw body'));
-    await pendingRawRead.catch(() => undefined);
-    await waitForRelease(active, '/lifetime/raw');
-    await expect(client.ping()).resolves.toEqual({ ok: true });
-
-    await transport.close();
-  });
-});
+  },
+);

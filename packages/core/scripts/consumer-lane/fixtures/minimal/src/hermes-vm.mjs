@@ -64,7 +64,10 @@ export function rnPreludeSource() {
     fileURLToPath(new URL('./handler-hermes-rn-url.js', import.meta.url)),
     'utf8',
   );
-  const whatwgFetch = readFileSync(require.resolve('whatwg-fetch/dist/fetch.umd.js'), 'utf8');
+  const whatwgFetch = readFileSync(
+    require.resolve('whatwg-fetch/dist/fetch.umd.js'),
+    'utf8',
+  );
   const bindFetch = `
 (function (g) {
   g.fetch = g.WHATWGFetch.fetch;

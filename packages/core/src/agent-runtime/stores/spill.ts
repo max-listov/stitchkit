@@ -20,7 +20,9 @@ const SpillMetadataRowSchema = z.object({
   created_at: z.string(),
 });
 
-function decodeAuthorization(value: string | null): AgentCodingToolAuthorization | undefined {
+function decodeAuthorization(
+  value: string | null,
+): AgentCodingToolAuthorization | undefined {
   if (value === null) return undefined;
   return AgentCodingToolAuthorizationSchema.parse(JSON.parse(value));
 }
@@ -116,7 +118,11 @@ export function createAgentSpillStore(input: {
       ...(rowAuthorization !== undefined && { authorization: rowAuthorization }),
     };
   };
-  const search = async (request: { reference: string; query: string; maxMatches: number }) => {
+  const search = async (request: {
+    reference: string;
+    query: string;
+    maxMatches: number;
+  }) => {
     const row = await rowFor(request.reference);
     const matches: { line: number; text: string }[] = [];
     new TextDecoder('utf-8', { fatal: true })

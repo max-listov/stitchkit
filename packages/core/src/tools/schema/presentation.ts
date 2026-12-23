@@ -87,7 +87,11 @@ function rewriteReference(
   }
   const segments = reference.slice(2).split('/');
   const [keyword, name, ...rest] = segments;
-  if (keyword !== undefined && name !== undefined && DEFINITION_KEYWORDS.includes(keyword)) {
+  if (
+    keyword !== undefined &&
+    name !== undefined &&
+    DEFINITION_KEYWORDS.includes(keyword)
+  ) {
     const renamed = `${namespace}${NAMESPACE_SEPARATOR}${name}`;
     return ['#', 'definitions', renamed, ...rest].join('/');
   }
@@ -149,7 +153,9 @@ function namespaceLocalReferences(
 }
 
 function objectProperties(schema: ToolPresentationSchema): ToolPresentationSchema | null {
-  return schema.type === 'object' && isRecord(schema.properties) ? schema.properties : null;
+  return schema.type === 'object' && isRecord(schema.properties)
+    ? schema.properties
+    : null;
 }
 
 function requiredKeys(schema: ToolPresentationSchema): string[] {
@@ -194,7 +200,8 @@ function mergeObjectSchemas(
 ): ToolPresentationSchema {
   const leftProperties = objectProperties(left);
   const rightProperties = objectProperties(right);
-  if (!leftProperties || !rightProperties) return hoistDefinitions({ allOf: [left, right] });
+  if (!leftProperties || !rightProperties)
+    return hoistDefinitions({ allOf: [left, right] });
 
   const conflicts = Object.keys(leftProperties).filter((key) => key in rightProperties);
   if (conflicts.length > 0) {
@@ -255,12 +262,22 @@ function buildPreDefaultsPresentation(
   const cachedBase = getCachedPreDefaultsPresentation(preKey);
   if (cachedBase !== undefined) return cachedBase;
 
-  const params = namespaceLocalReferences(schemaFromZod(config.paramsSchema, steps), 'params');
-  const input = namespaceLocalReferences(schemaFromZod(config.inputSchema, steps), 'input');
+  const params = namespaceLocalReferences(
+    schemaFromZod(config.paramsSchema, steps),
+    'params',
+  );
+  const input = namespaceLocalReferences(
+    schemaFromZod(config.inputSchema, steps),
+    'input',
+  );
 
   let presentation: ToolPresentationSchema;
   if (params && input) {
-    presentation = mergeObjectSchemas(withoutDialect(params), withoutDialect(input), true);
+    presentation = mergeObjectSchemas(
+      withoutDialect(params),
+      withoutDialect(input),
+      true,
+    );
   } else if (input) {
     presentation = input;
   } else if (params) {
@@ -280,7 +297,8 @@ function buildPreDefaultsPresentation(
       steps.unrepresentable,
       steps.flatten,
       steps.recursionDepth,
-      () => namespaceLocalReferences(schemaFromZod(z.object(extendSchema), steps), 'extend'),
+      () =>
+        namespaceLocalReferences(schemaFromZod(z.object(extendSchema), steps), 'extend'),
     );
     if (extra) {
       presentation = mergeObjectSchemas(
@@ -418,6 +436,8 @@ export function isObjectPresentationSchema(schema: ToolPresentationSchema): bool
  * is not a schema there, so a client that validates tool schemas drops the tool.
  * → ADR 0185, ADR 0268.
  */
-export function presentationMetadata(schema: ToolPresentationSchema): ToolPresentationSchema {
+export function presentationMetadata(
+  schema: ToolPresentationSchema,
+): ToolPresentationSchema {
   return withDraft2020Keywords(withoutDialect(schema));
 }

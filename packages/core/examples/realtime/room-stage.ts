@@ -162,7 +162,11 @@ export async function ready(entry: RoomEntry): Promise<void> {
 }
 
 /** Both see one room, and it is the one the check names. */
-export async function agree(left: RoomEntry, right: RoomEntry, expected?: Partial<Place>) {
+export async function agree(
+  left: RoomEntry,
+  right: RoomEntry,
+  expected?: Partial<Place>,
+) {
   const same = (): boolean => {
     const [a, b] = [placeOf(left.getState()), placeOf(right.getState())];
     if (!a || !b) return false;

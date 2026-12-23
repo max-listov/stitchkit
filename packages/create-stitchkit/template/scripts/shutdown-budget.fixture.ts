@@ -17,7 +17,10 @@ const mode = Bun.argv[3] ?? 'hang';
 
 const steps = {
   hang: { name: 'database', close: () => new Promise<void>(() => undefined) },
-  throw: { name: 'database', close: () => Promise.reject(new Error('pool already gone')) },
+  throw: {
+    name: 'database',
+    close: () => Promise.reject(new Error('pool already gone')),
+  },
   clean: { name: 'database', close: () => Promise.resolve() },
 };
 const step = steps[mode === 'throw' ? 'throw' : mode === 'clean' ? 'clean' : 'hang'];

@@ -79,7 +79,8 @@ async function series(runs: number, bind: (path: string) => Promise<Stop> | Stop
   return births;
 }
 
-const bunListen = (path: string) => Bun.serve({ unix: path, fetch: () => new Response('ok') });
+const bunListen = (path: string) =>
+  Bun.serve({ unix: path, fetch: () => new Response('ok') });
 
 describe('a unix socket is private from birth', () => {
   test('the observer sees umask rights on a socket bound without narrowing', async () => {
@@ -171,9 +172,9 @@ describe('bindUnixSocket refuses what it cannot guarantee', () => {
   });
 
   test('a bind that leaves no socket at the path is refused', () => {
-    expect(() => bindUnixSocket({ path: socketPath(), mode: 0o600 }, () => undefined)).toThrow(
-      'no socket at',
-    );
+    expect(() =>
+      bindUnixSocket({ path: socketPath(), mode: 0o600 }, () => undefined),
+    ).toThrow('no socket at');
     const file = socketPath();
     expect(() =>
       bindUnixSocket({ path: file, mode: 0o600 }, (path) => writeFileSync(path, '')),

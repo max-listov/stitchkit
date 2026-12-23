@@ -259,7 +259,9 @@ export function createMcpHandler<
       '[stitchkit] createMcpHandler: `sessions` cannot be combined with `legacy: "reject"` because stateful Streamable HTTP sessions require the initialize handshake and Mcp-Session-Id',
     );
   }
-  assertTimerMs('[stitchkit] createMcpHandler: keepAliveMs', config.keepAliveMs, { min: 0 });
+  assertTimerMs('[stitchkit] createMcpHandler: keepAliveMs', config.keepAliveMs, {
+    min: 0,
+  });
   const keepAliveMs = config.keepAliveMs ?? DEFAULT_KEEP_ALIVE_MS;
   const buildPrepared = prepareStaticSurface(config);
   const buildServer = (auth: TAuth): McpServer =>
@@ -287,7 +289,9 @@ export function createMcpHandler<
           ({ authInfo }) => {
             const resolved = authInfo ? authByCarrier.get(authInfo) : undefined;
             if (!resolved) {
-              throw new Error('[stitchkit] MCP request reached the SDK without resolved auth');
+              throw new Error(
+                '[stitchkit] MCP request reached the SDK without resolved auth',
+              );
             }
             const server = buildServer(resolved.value);
             resolved.served = servedMcpCatalog(server);
@@ -319,7 +323,10 @@ export function createMcpHandler<
   return {
     fetch: async (request) => {
       if (closed) {
-        return observeRejection(request, jsonRpcError(-32000, 'MCP handler is closed', 503));
+        return observeRejection(
+          request,
+          jsonRpcError(-32000, 'MCP handler is closed', 503),
+        );
       }
       const allowedHosts = config.security?.allowedHosts ?? localhostAllowedHostnames();
       const hostRejection = hostValidationResponse(request, allowedHosts);
@@ -339,7 +346,10 @@ export function createMcpHandler<
         throw error;
       });
       if (closed) {
-        return observeRejection(request, jsonRpcError(-32000, 'MCP handler is closed', 503));
+        return observeRejection(
+          request,
+          jsonRpcError(-32000, 'MCP handler is closed', 503),
+        );
       }
       if (auth == null) return observeRejection(request, unauthorized());
       if (sessionRuntime !== undefined) {
@@ -352,14 +362,19 @@ export function createMcpHandler<
         return observeRejection(request, response);
       }
       if (sdkHandler === undefined) {
-        return observeRejection(request, jsonRpcError(-32000, 'MCP handler is closed', 503));
+        return observeRejection(
+          request,
+          jsonRpcError(-32000, 'MCP handler is closed', 503),
+        );
       }
       const authCarrier: AuthInfo = {
         token: '',
         clientId: config.multiRound?.state.principal(auth) ?? 'stitchkit',
         scopes: [],
       };
-      const resolved: { value: TAuth; served?: McpCatalogStamp | undefined } = { value: auth };
+      const resolved: { value: TAuth; served?: McpCatalogStamp | undefined } = {
+        value: auth,
+      };
       authByCarrier.set(authCarrier, resolved);
       try {
         const response = await sdkHandler.fetch(request, { authInfo: authCarrier });
@@ -400,7 +415,10 @@ function markSessionOperationRefusal(request: Request, response: Response): Resp
  * Carry the served catalog's stamp on the response, so a client holding a stored catalog can
  * tell from `initialize` alone whether `tools/list` would answer anything new.
  */
-function withCatalogHeader(response: Response, served: McpCatalogStamp | undefined): Response {
+function withCatalogHeader(
+  response: Response,
+  served: McpCatalogStamp | undefined,
+): Response {
   if (!served) return response;
   const headers = new Headers(response.headers);
   headers.set(MCP_CATALOG_HEADER, mcpCatalogHeaderValue(served));

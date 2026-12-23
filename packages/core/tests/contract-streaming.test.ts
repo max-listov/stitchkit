@@ -87,7 +87,7 @@ describe('contract-first bounded streams', () => {
               framing: 'item',
               completion: 'stream-end',
               terminal: z.object({ kind: z.literal('complete') }),
-            } as never,
+            },
           },
         },
       ),
@@ -105,7 +105,7 @@ describe('contract-first bounded streams', () => {
               item: ItemFramedStreamItem,
               format: 'sse',
               finalLine: 'require-newline',
-            } as never,
+            },
           },
         },
       ),
@@ -146,8 +146,9 @@ describe('contract-first bounded streams', () => {
           yield { revision: 1 };
         },
         // The runtime check covers JavaScript and contracts assembled past TypeScript.
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         invalid: async function* () {
-          yield { value: 'private-secret' } as never;
+          yield { value: 'private-secret' };
         },
       }),
     );
@@ -198,9 +199,9 @@ describe('contract-first bounded streams', () => {
     await expect(parseNDJSON(invalidUtf8).next()).rejects.toBeInstanceOf(TypeError);
 
     const oversized = new Response('123456');
-    await expect(parseNDJSON(oversized, { maxLineBytes: 5 }).next()).rejects.toBeInstanceOf(
-      RangeError,
-    );
+    await expect(
+      parseNDJSON(oversized, { maxLineBytes: 5 }).next(),
+    ).rejects.toBeInstanceOf(RangeError);
 
     const unterminated = new Response('{"kind":"complete"}');
     await expect(
@@ -286,7 +287,10 @@ describe('contract-first bounded streams', () => {
     });
     expect(requestSignal?.aborted).toBe(true);
     await expect(
-      Promise.race([sourceClosed.then(() => 'closed'), Bun.sleep(1_000).then(() => 'leaked')]),
+      Promise.race([
+        sourceClosed.then(() => 'closed'),
+        Bun.sleep(1_000).then(() => 'leaked'),
+      ]),
     ).resolves.toBe('closed');
     await expect(stream.next()).resolves.toEqual({ done: true, value: undefined });
   });
@@ -304,7 +308,9 @@ describe('contract-first bounded streams', () => {
       done: false,
       value: { kind: 'line', text: 'only' },
     });
-    await expect(stream.next()).rejects.toMatchObject({ code: 'STREAM_TERMINAL_MISSING' });
+    await expect(stream.next()).rejects.toMatchObject({
+      code: 'STREAM_TERMINAL_MISSING',
+    });
   });
 
   test('schema-owned producer failure closes without leaking a foreign error frame', async () => {

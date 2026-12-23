@@ -68,7 +68,10 @@ export interface RuntimeOperationSurface<
 > {
   config: RuntimeOperationSurfaceConfig<TId, TState, TSnapshot>;
   common: (capability: AsyncOperationCapability) => RuntimeOperationCommon;
-  identity: (capability: AsyncOperationCapability, method: HttpMethod) => RuntimeToolIdentity;
+  identity: (
+    capability: AsyncOperationCapability,
+    method: HttpMethod,
+  ) => RuntimeToolIdentity;
   inspect: (
     capability: FollowCapability,
     context: RuntimeToolHandlerContext<TId>,

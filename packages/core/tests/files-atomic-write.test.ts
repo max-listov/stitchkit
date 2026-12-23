@@ -27,7 +27,8 @@ const forms = [
   ['async', writeFileAtomic],
   [
     'sync',
-    async (...args: Parameters<typeof writeFileAtomicSync>) => writeFileAtomicSync(...args),
+    async (...args: Parameters<typeof writeFileAtomicSync>) =>
+      writeFileAtomicSync(...args),
   ],
 ] as const;
 

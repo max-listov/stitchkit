@@ -1,6 +1,14 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { z } from 'zod';
@@ -19,7 +27,8 @@ reapAfterEachTest();
 const temporary: string[] = [];
 
 afterAll(async () => {
-  for (const directory of temporary) await rm(directory, { recursive: true, force: true });
+  for (const directory of temporary)
+    await rm(directory, { recursive: true, force: true });
 });
 
 function addedRootEntries(before: readonly string[], after: readonly string[]): string[] {
@@ -109,7 +118,8 @@ describe('client package declaration host outside the project tree', () => {
       executables: { tsc: wrapper },
     }).catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(ClientPackageError);
-    if (refusal instanceof ClientPackageError) expect(refusal.reason).toBe('declarations');
+    if (refusal instanceof ClientPackageError)
+      expect(refusal.reason).toBe('declarations');
     const afterRefusalCalls = await readEmitCalls();
     expect(afterRefusalCalls.length).toBe(2);
     const refusalCall = afterRefusalCalls[1];
@@ -130,7 +140,8 @@ describe('client package declaration host outside the project tree', () => {
     const app = join(mono, 'packages/app');
     const realAppModules = join(outer, 'real-app-node-modules');
     await writeFiles(outer, {
-      'mono/node_modules/@types/mono-only/index.d.ts': 'declare const MONO_GLOBAL: string;\n',
+      'mono/node_modules/@types/mono-only/index.d.ts':
+        'declare const MONO_GLOBAL: string;\n',
       'mono/node_modules/@types/shadowed/index.d.ts':
         'declare const SHADOWED_GLOBAL: number;\n',
       'mono/node_modules/plain-types/package.json': JSON.stringify({
@@ -139,7 +150,8 @@ describe('client package declaration host outside the project tree', () => {
         types: 'index.d.ts',
         exports: { '.': { types: './index.d.ts' }, './sub': { types: './sub.d.ts' } },
       }),
-      'mono/node_modules/plain-types/index.d.ts': 'declare const PLAIN_GLOBAL: boolean;\n',
+      'mono/node_modules/plain-types/index.d.ts':
+        'declare const PLAIN_GLOBAL: boolean;\n',
       'mono/node_modules/plain-types/sub.d.ts': 'declare const PLAIN_SUB: boolean;\n',
       'real-app-node-modules/@types/shadowed/index.d.ts':
         'declare const SHADOWED_GLOBAL: string;\n',
@@ -190,7 +202,10 @@ describe('client package declaration host outside the project tree', () => {
     });
     await symlink(dirname(dirname(TSC)), join(mono, 'node_modules/typescript'));
     // A dangling `node_modules` symlink on an ancestor must be ignored cleanly.
-    await symlink(join(outer, 'missing-node-modules'), join(mono, 'packages/node_modules'));
+    await symlink(
+      join(outer, 'missing-node-modules'),
+      join(mono, 'packages/node_modules'),
+    );
     await symlink(realAppModules, join(app, 'node_modules'));
 
     const appBefore = (await readdir(app)).sort();
@@ -203,7 +218,9 @@ describe('client package declaration host outside the project tree', () => {
       proof: { exports: { '.': ['summary'] } },
     });
     expect(monoBuilt.exports['.']).toEqual(['summary']);
-    expect(await readFile(join(realAppModules, 'sentinel.txt'), 'utf8')).toBe('untouched\n');
+    expect(await readFile(join(realAppModules, 'sentinel.txt'), 'utf8')).toBe(
+      'untouched\n',
+    );
     expect((await readdir(app)).sort()).toEqual(appBefore);
 
     const customBuilt = await buildClientPackage({
@@ -226,7 +243,9 @@ describe('client package declaration host outside the project tree', () => {
     });
     expect(compositeBuilt.exports['.']).toEqual(['scaled']);
     expect(existsSync(join(app, '.tsbuildinfo'))).toBe(false);
-    expect(compositeBuilt.files.some((file) => file.path.includes('tsbuildinfo'))).toBe(false);
+    expect(compositeBuilt.files.some((file) => file.path.includes('tsbuildinfo'))).toBe(
+      false,
+    );
     expect((await readdir(app)).sort()).toEqual(appBefore);
 
     // Zero ancestor `node_modules` (`k === 0`): declaration host works directly without symlinks.
@@ -279,7 +298,8 @@ describe('client package declaration host outside the project tree', () => {
         },
         include: ['src'],
       }),
-      'workspace/mid/leaf/src/index.ts': 'export const prioLabel = (): string => PRIO_VAL;\n',
+      'workspace/mid/leaf/src/index.ts':
+        'export const prioLabel = (): string => PRIO_VAL;\n',
     });
     await symlink(sharedX, join(dedup, 'workspace/node_modules'));
     await symlink(middleY, join(dedup, 'workspace/mid/node_modules'));

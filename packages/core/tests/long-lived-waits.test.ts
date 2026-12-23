@@ -43,7 +43,9 @@ async function* idle(): AsyncGenerator<{ n: number }> {
   yield* [];
 }
 
-async function holdOpenStream(frames: number): Promise<{ read: number; retained: number }> {
+async function holdOpenStream(
+  frames: number,
+): Promise<{ read: number; retained: number }> {
   const items: WeakRef<object>[] = [];
   const handler = createHandler({
     services: [
@@ -188,7 +190,12 @@ describe('an MCP handler', () => {
               'content-type': 'application/json',
               host: 'localhost',
             },
-            body: JSON.stringify({ jsonrpc: '2.0', id: n, method: 'tools/list', params: {} }),
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: n,
+              method: 'tools/list',
+              params: {},
+            }),
           }),
         );
         await response.text();
@@ -209,7 +216,9 @@ describe('an MCP handler', () => {
       access: { open: 'local-operator' },
       serverInfo: { name: 'test', version: '1' },
       auth: () =>
-        new Promise<{ owner: string }>((resolve) => (release = () => resolve({ owner: 'a' }))),
+        new Promise<{ owner: string }>(
+          (resolve) => (release = () => resolve({ owner: 'a' })),
+        ),
       context: (auth) => auth,
       services: [],
     });
@@ -254,12 +263,15 @@ describe('the grammY update gate', () => {
       },
     });
     // A Bot API that answers every call with an empty batch; the transformer type is generic.
-    bot.api.config.use((async () => ({ ok: true, result: [] })) as never);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    bot.api.config.use(async () => ({ ok: true, result: [] }));
     const gate = updateAdmissionGate(bot);
     gate.bind({
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       acquire: () => undefined,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       acquireWhenAccepting: async () => ({ release: () => undefined }),
-    } as never);
+    });
     // Shaped like the `abort-controller` signal grammY's poller holds: not a platform signal, so
     // the gate follows it through a listener. A platform signal is used as it is, with none.
     let listeners = 0;
@@ -271,7 +283,8 @@ describe('the grammY update gate', () => {
       removeEventListener: () => undefined,
     };
     for (let poll = 0; poll < 200; poll++) {
-      await bot.api.raw.getUpdates({ timeout: 0 }, polyfill as never);
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      await bot.api.raw.getUpdates({ timeout: 0 }, polyfill);
     }
     expect(listeners).toBe(1);
   });

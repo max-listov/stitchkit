@@ -106,10 +106,13 @@ async function importHmacKey(
   const raw = typeof secret === 'string' ? encoder.encode(secret) : secret;
   const keyBytes = new Uint8Array(raw.byteLength);
   keyBytes.set(raw);
-  return crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, [
-    'sign',
-    'verify',
-  ]);
+  return crypto.subtle.importKey(
+    'raw',
+    keyBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
 }
 
 /** Compute base64url SHA-256 digest of a canonical JSON payload (shared by approval and input HMACs). */
@@ -158,7 +161,13 @@ function v1PayloadText(
   toolName: string,
   digest: string,
 ): string {
-  return JSON.stringify(['ai-sdk-tool-approval-v1', approvalId, toolCallId, toolName, digest]);
+  return JSON.stringify([
+    'ai-sdk-tool-approval-v1',
+    approvalId,
+    toolCallId,
+    toolName,
+    digest,
+  ]);
 }
 
 function legacyPayload(
@@ -209,8 +218,14 @@ export async function verifyToolApprovalSignature(input: {
   const primary = encoder.encode(
     v1PayloadText(input.approvalId, input.toolCallId, input.toolName, digest),
   );
-  if (await crypto.subtle.verify('HMAC', key, sigCopy, new Uint8Array(primary))) return true;
-  const legacy = legacyPayload(input.approvalId, input.toolCallId, input.toolName, digest);
+  if (await crypto.subtle.verify('HMAC', key, sigCopy, new Uint8Array(primary)))
+    return true;
+  const legacy = legacyPayload(
+    input.approvalId,
+    input.toolCallId,
+    input.toolName,
+    digest,
+  );
   if (!legacy) return false;
   return crypto.subtle.verify('HMAC', key, sigCopy, new Uint8Array(legacy));
 }

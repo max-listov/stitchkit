@@ -13,7 +13,12 @@ import {
   sanitizeSurrogates,
 } from './provider-media';
 
-const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const SUPPORTED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+]);
 
 /** Encode one multimodal file part into an Anthropic `image` or `document` content block. */
 export function encodeAnthropicFileBlock(
@@ -30,7 +35,8 @@ export function encodeAnthropicFileBlock(
   if (mime.startsWith('audio/') || mime.startsWith('video/')) {
     throw new TypeError(`anthropicProvider does not support ${mime} media inputs`);
   }
-  const sanitizedFilename = filename !== undefined ? sanitizeSurrogates(filename) : undefined;
+  const sanitizedFilename =
+    filename !== undefined ? sanitizeSurrogates(filename) : undefined;
   const title =
     sanitizedFilename !== undefined && sanitizedFilename.length > 0
       ? { title: sanitizedFilename }
@@ -57,7 +63,9 @@ export function encodeAnthropicFileBlock(
     }
     if (resolved.kind === 'base64') {
       if (!SUPPORTED_IMAGE_TYPES.has(mime)) {
-        throw new TypeError(`anthropicProvider does not support image media type "${mime}"`);
+        throw new TypeError(
+          `anthropicProvider does not support image media type "${mime}"`,
+        );
       }
       return {
         type: 'image',
@@ -131,7 +139,9 @@ export function encodeAnthropicToolOutput(
     case 'execution-denied':
       return {
         content:
-          output.reason && output.reason.length > 0 ? output.reason : 'Tool execution denied',
+          output.reason && output.reason.length > 0
+            ? output.reason
+            : 'Tool execution denied',
         isError: true,
       };
     case 'content': {
@@ -148,7 +158,10 @@ export function encodeAnthropicToolOutput(
         }
       }
       if (blocks.length === 0) {
-        return { content: isError ? 'Tool execution failed' : '(no tool output)', isError };
+        return {
+          content: isError ? 'Tool execution failed' : '(no tool output)',
+          isError,
+        };
       }
       return { content: blocks, isError };
     }

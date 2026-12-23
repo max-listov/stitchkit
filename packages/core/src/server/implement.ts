@@ -36,7 +36,9 @@ type StreamingReturn<E extends EndpointDef> = E extends { output: ZodType<infer 
   ? O | Promise<O>
   : void | Promise<void>;
 
-function isStreamingImplementation(value: unknown): value is StreamingMultipartImplementation {
+function isStreamingImplementation(
+  value: unknown,
+): value is StreamingMultipartImplementation {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -103,7 +105,9 @@ function buildMultipartStream(
     declared.length !== configured.length ||
     declared.some((field) => !Object.hasOwn(receivers, field))
   ) {
-    throw new Error('Streaming multipart receivers must exactly match declared file fields');
+    throw new Error(
+      'Streaming multipart receivers must exactly match declared file fields',
+    );
   }
 
   return {

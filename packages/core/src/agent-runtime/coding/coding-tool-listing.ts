@@ -40,7 +40,9 @@ const diagnostics = {
   denied: z.array(CodingDeniedEntrySchema).optional(),
   deniedTruncated: z.boolean().optional(),
   errors: z
-    .array(z.object({ path: z.string(), operation: z.string(), code: z.string() }).strict())
+    .array(
+      z.object({ path: z.string(), operation: z.string(), code: z.string() }).strict(),
+    )
     .optional(),
   errorsTruncated: z.boolean().optional(),
   coverage: DiscoveryCoverageSchema,
@@ -80,11 +82,17 @@ export function createListingCodingTools(
   config: AgentCodingToolConfig,
   limits: AgentCodingToolLimits,
 ): readonly AgentCodingToolDefinition[] {
-  const excluded = new Set(config.search?.excludeDirectories ?? DEFAULT_EXCLUDED_DIRECTORIES);
+  const excluded = new Set(
+    config.search?.excludeDirectories ?? DEFAULT_EXCLUDED_DIRECTORIES,
+  );
   const relativePath = (requested: string) =>
     requested === '.'
       ? '.'
-      : boundedCodingRelativePath(path.resolve(config.root), requested, limits.maxPathBytes);
+      : boundedCodingRelativePath(
+          path.resolve(config.root),
+          requested,
+          limits.maxPathBytes,
+        );
   const dispose = (handle: ContainedFileHandle) => {
     void handle.close().catch(() => undefined);
   };
@@ -130,7 +138,8 @@ export function createListingCodingTools(
             maxDiagnostics: limits.maxListEntries,
             authorizePath: (candidate) => isCodingPathAuthorized(config, candidate),
             visitEntry: async (parent, entry) => {
-              if (output.entries.length >= limits.maxListEntries) budget.stop('max-results');
+              if (output.entries.length >= limits.maxListEntries)
+                budget.stop('max-results');
               const metadata =
                 entry.kind === 'file'
                   ? await budget.wait(() =>

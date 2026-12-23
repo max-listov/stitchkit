@@ -180,7 +180,9 @@ function validateCacheOptions(options: OpenRouterCatalogCacheOptions): {
     freshMs,
     retryBackoffMs,
     concurrency,
-    ...(options.endpointsFor !== undefined && { endpointsFor: [...options.endpointsFor] }),
+    ...(options.endpointsFor !== undefined && {
+      endpointsFor: [...options.endpointsFor],
+    }),
   };
 }
 
@@ -214,7 +216,10 @@ export function createOpenRouterCatalogCache(
     }
   };
 
-  const isSnapshotFresh = (candidate: OpenRouterCatalogSnapshot, nowMs: number): boolean => {
+  const isSnapshotFresh = (
+    candidate: OpenRouterCatalogSnapshot,
+    nowMs: number,
+  ): boolean => {
     const ageMs = nowMs - Date.parse(candidate.observedAt);
     return ageMs >= 0 && ageMs < freshMs;
   };
@@ -352,7 +357,11 @@ export function createOpenRouterCatalogCache(
     }
 
     const flight = inFlight ?? startFlight();
-    const outcome = await waitForCatalogFlight(flight, input.signal, cancelOrphanedFlight);
+    const outcome = await waitForCatalogFlight(
+      flight,
+      input.signal,
+      cancelOrphanedFlight,
+    );
     return buildResult(outcome.succeeded);
   };
 

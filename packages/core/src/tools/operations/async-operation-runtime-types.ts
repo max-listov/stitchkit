@@ -130,7 +130,12 @@ export type RuntimeAsyncOperation<
   };
 } & ([TCancel] extends [never]
   ? object
-  : { cancel: AsyncOperationFollowDefinition<TId, typeof AsyncOperationCancelResultSchema> }) &
+  : {
+      cancel: AsyncOperationFollowDefinition<
+        TId,
+        typeof AsyncOperationCancelResultSchema
+      >;
+    }) &
   ([TResult] extends [never]
     ? object
     : TResult extends { output: infer TOutput extends ZodType }

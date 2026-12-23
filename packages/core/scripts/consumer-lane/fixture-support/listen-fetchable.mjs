@@ -41,7 +41,8 @@ export async function listenFetchable(server, host = '127.0.0.1') {
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     await listenOnce(server, host);
     const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('HTTP fixture did not bind');
+    if (!address || typeof address === 'string')
+      throw new Error('HTTP fixture did not bind');
     if (address.port > HIGHEST_FETCH_BLOCKED_PORT) return address.port;
     await closeOnce(server);
   }

@@ -140,7 +140,9 @@ describe('ManagedResource.afterActivate and lifecycleLedgerResource readiness or
     ]);
     await Promise.resolve();
     expect(readyFacts).toHaveLength(1);
-    expect(await boundedAdmission.run(undefined, async () => 'accepted')).toBe('accepted');
+    expect(await boundedAdmission.run(undefined, async () => 'accepted')).toBe(
+      'accepted',
+    );
 
     await application.shutdown();
     expect((await ledger.current())?.termination).toBe('clean');

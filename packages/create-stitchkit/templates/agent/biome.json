@@ -1,33 +1,25 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "markdown": {
-    "formatter": { "enabled": false }
-  },
+  "extends": ["stitchdevkit/quality/biome", "./.devkit/plugins/restricted-imports.json"],
   "files": {
     "includes": ["**", "!!node_modules", "!!dist", "!!project.json", "!!**/.stitchkit"]
   },
-  "formatter": {
-    "enabled": true,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 96
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "single",
-      "jsxQuoteStyle": "single",
-      "trailingCommas": "all",
-      "semicolons": "always"
-    }
-  },
   "linter": {
-    "enabled": true,
-    "rules": {
-      "preset": "recommended",
-      "suspicious": {
-        "noExplicitAny": "error",
-        "noUnknownAttribute": "off"
-      }
-    }
-  }
+    "enabled": true
+  },
+  "plugins": [
+    "./node_modules/stitchdevkit/quality/plugins/no-domain-empty-default.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-inline-contract-schema.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-mkdir-mode.grit",
+    "./.devkit/plugins/no-native-inline-style.grit",
+    "./.devkit/plugins/no-raw-ui-primitives.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-shadowed-global-process.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-sparkles.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-type-assertions.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-unapproved-dynamic-import.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-useless-type-alias.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-write-file-mode.grit",
+    "./node_modules/stitchdevkit/quality/plugins/require-query-invalidation-reason.grit",
+    "./.devkit/plugins/stitchkit-consumer-contract.grit"
+  ]
 }

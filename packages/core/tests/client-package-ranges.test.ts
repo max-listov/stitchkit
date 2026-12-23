@@ -2,7 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { chmod, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildClientPackage, ClientPackageError } from '../src/entrypoints/files/packaging';
+import {
+  buildClientPackage,
+  ClientPackageError,
+} from '../src/entrypoints/files/packaging';
 import {
   hasPrereleaseComparatorForBase,
   parsePrereleaseBase,
@@ -64,7 +67,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const directory of temporary) await rm(directory, { recursive: true, force: true });
+  for (const directory of temporary)
+    await rm(directory, { recursive: true, force: true });
 });
 
 describe('client package prerelease range helpers', () => {
@@ -138,7 +142,9 @@ describe('client package prerelease range helpers', () => {
     const external = new Set(['@example/kit']);
     expect([...planAllowPrerelease(undefined, external)]).toEqual([]);
     expect([...planAllowPrerelease([], external)]).toEqual([]);
-    expect([...planAllowPrerelease(['@example/kit'], external)]).toEqual(['@example/kit']);
+    expect([...planAllowPrerelease(['@example/kit'], external)]).toEqual([
+      '@example/kit',
+    ]);
 
     for (const bad of [
       ['@example/missing'],
@@ -164,10 +170,12 @@ describe('client package prerelease range helpers', () => {
       {},
     ]) {
       expect(() =>
-        planAllowPrerelease(bad as readonly string[] | undefined, external),
+        // @ts-expect-error a value the type refuses, handed over to see it refused at run time
+        planAllowPrerelease(bad, external),
       ).toThrow(/proof\.allowPrerelease/);
       expect(() =>
-        planAllowPrerelease(bad as readonly string[] | undefined, external),
+        // @ts-expect-error a value the type refuses, handed over to see it refused at run time
+        planAllowPrerelease(bad, external),
       ).toThrow(TypeError);
     }
   });
@@ -176,7 +184,11 @@ describe('client package prerelease range helpers', () => {
     const empty = await proveRanges({
       options: { ...clientPackageOptions(project), peerDependencies: {} },
       step: { timeoutMs: 5_000 },
-      tools: { bun: join(project, 'never-run-bun'), node: 'node', tsc: { executable: 'tsc' } },
+      tools: {
+        bun: join(project, 'never-run-bun'),
+        node: 'node',
+        tsc: { executable: 'tsc' },
+      },
       consumer: project,
       staged: project,
       tarball,
@@ -218,9 +230,14 @@ describe('buildClientPackage proof.allowPrerelease', () => {
   test('invalid proof.allowPrerelease throws TypeError before running bun or deleting an existing archive', async () => {
     const sentinel = join(project, 'bun-was-called');
     const fakeBun = join(project, 'marker-bun');
-    await writeFile(fakeBun, `#!/bin/sh\necho called > ${JSON.stringify(sentinel)}\nexit 9\n`);
+    await writeFile(
+      fakeBun,
+      `#!/bin/sh\necho called > ${JSON.stringify(sentinel)}\nexit 9\n`,
+    );
     await chmod(fakeBun, 0o755);
-    await writeFiles(project, { 'dist/example-control-client-1.4.0.tgz': 'prior-archive' });
+    await writeFiles(project, {
+      'dist/example-control-client-1.4.0.tgz': 'prior-archive',
+    });
     await rm(sentinel, { force: true });
 
     for (const allowPrerelease of [
@@ -234,7 +251,8 @@ describe('buildClientPackage proof.allowPrerelease', () => {
         buildClientPackage({
           ...clientPackageOptions(project),
           executables: { bun: fakeBun },
-          proof: { allowPrerelease: allowPrerelease as readonly string[] },
+          // @ts-expect-error a value the type refuses, handed over to see it refused at run time
+          proof: { allowPrerelease },
         }),
       ).rejects.toThrow(TypeError);
     }
@@ -250,7 +268,9 @@ describe('buildClientPackage proof.allowPrerelease', () => {
     await installFakeExternal(project, '@example/kit', '0.145.2-dev.s0252e04e0f1e');
 
     // Without the flag, and with an empty array, a prerelease is refused and hints when base fits.
-    await writeFiles(project, { 'dist/example-control-client-1.4.0.tgz': 'stale-archive' });
+    await writeFiles(project, {
+      'dist/example-control-client-1.4.0.tgz': 'stale-archive',
+    });
     for (const proof of [undefined, { allowPrerelease: [] }]) {
       const refusal = await refusalOf(
         buildClientPackage({
@@ -283,7 +303,9 @@ describe('buildClientPackage proof.allowPrerelease', () => {
         peerDependencies: { '@example/kit': range },
         proof: { allowPrerelease: ['@example/kit'] },
       });
-      expect(built.proof.externals).toEqual({ '@example/kit': '0.145.2-dev.s0252e04e0f1e' });
+      expect(built.proof.externals).toEqual({
+        '@example/kit': '0.145.2-dev.s0252e04e0f1e',
+      });
       if (range === '^0.145.0') {
         const peerConsumer = await installConsumer({
           [NAME]: `file:${built.tarball}`,
@@ -291,7 +313,10 @@ describe('buildClientPackage proof.allowPrerelease', () => {
         });
         temporary.push(peerConsumer);
         const peerManifest = JSON.parse(
-          await readFile(join(peerConsumer, 'node_modules', NAME, 'package.json'), 'utf8'),
+          await readFile(
+            join(peerConsumer, 'node_modules', NAME, 'package.json'),
+            'utf8',
+          ),
         );
         expect(peerManifest.peerDependencies).toEqual({ '@example/kit': '^0.145.0' });
       }
@@ -303,7 +328,9 @@ describe('buildClientPackage proof.allowPrerelease', () => {
       dependencies: { '@example/kit': '^0.145.0' },
       proof: { allowPrerelease: ['@example/kit'] },
     });
-    expect(builtDep.proof.externals).toEqual({ '@example/kit': '0.145.2-dev.s0252e04e0f1e' });
+    expect(builtDep.proof.externals).toEqual({
+      '@example/kit': '0.145.2-dev.s0252e04e0f1e',
+    });
     const consumer = await installConsumer(
       { [NAME]: `file:${builtDep.tarball}` },
       { '@example/kit': `file:${join(project, 'node_modules/@example/kit')}` },
@@ -348,7 +375,11 @@ describe('buildClientPackage proof.allowPrerelease', () => {
 
     // Explicit prerelease comparator on the same tuple is not bypassed, including with `||` or leading zeroes.
     await installFakeExternal(project, '@example/kit', '0.145.2-rc.1');
-    for (const range of ['^0.145.2-rc.2', '^0.145.2-rc.2 || ^0.145.0', '>=0.145.02-rc.2']) {
+    for (const range of [
+      '^0.145.2-rc.2',
+      '^0.145.2-rc.2 || ^0.145.0',
+      '>=0.145.02-rc.2',
+    ]) {
       const noFlag = await refusalOf(
         buildClientPackage({ ...base, peerDependencies: { '@example/kit': range } }),
       );
@@ -410,7 +441,11 @@ describe('buildClientPackage proof.allowPrerelease', () => {
         }),
       );
       expect(refusal.reason).toBe('peer-range');
-      expect(refusal.details).toEqual({ package: '@example/kit', range, installed: version });
+      expect(refusal.details).toEqual({
+        package: '@example/kit',
+        range,
+        installed: version,
+      });
       expect(refusal.message).not.toContain('proof.allowPrerelease');
       expect(existsSync(tarball)).toBe(false);
     }
@@ -446,7 +481,9 @@ describe('buildClientPackage proof.allowPrerelease', () => {
     list.length = 0;
     proof.allowPrerelease = [];
     const built = await allowedBuild;
-    expect(built.proof.externals).toEqual({ '@example/kit': '0.145.2-dev.s0252e04e0f1e' });
+    expect(built.proof.externals).toEqual({
+      '@example/kit': '0.145.2-dev.s0252e04e0f1e',
+    });
 
     const deniedList: string[] = [];
     const deniedBuild = buildClientPackage({

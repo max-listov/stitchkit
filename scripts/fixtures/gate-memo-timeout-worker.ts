@@ -7,11 +7,13 @@ const owner = new URL(
   '../../packages/core/src/internal/with-exclusive-lock.ts',
   import.meta.url,
 ).pathname;
+// biome-ignore lint/plugin/no-unapproved-dynamic-import: loaded before it is replaced below.
 const { withExclusiveLock: actual } = await import(owner);
 mock.module(owner, () => ({
   withExclusiveLock: (lockPath: string, run: () => unknown, options: object) =>
     actual(lockPath, run, { ...options, timeoutMs: 30 }),
 }));
+// biome-ignore lint/plugin/no-unapproved-dynamic-import: loaded after the lock it depends on has been replaced.
 const { writeGreenGate } = await import('../gate-memo');
 const record = { tree: 'one', toolchain: 'bun:test', at: 'now', commit: '(no commit)' };
 try {

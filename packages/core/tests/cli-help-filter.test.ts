@@ -117,7 +117,11 @@ describe('createCli — a narrower question than "all of them"', () => {
 
   test('every form of the same question routes the same way', async () => {
     const dashDash = await run(['--help', 'broadcast']);
-    for (const argv of [['-h', 'broadcast'], ['help', 'broadcast'], ['--help=broadcast']]) {
+    for (const argv of [
+      ['-h', 'broadcast'],
+      ['help', 'broadcast'],
+      ['--help=broadcast'],
+    ]) {
       expect((await run(argv)).out).toBe(dashDash.out);
     }
   });

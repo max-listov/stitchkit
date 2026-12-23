@@ -57,7 +57,9 @@ async function runScenario(
   const trace = new ManagedResourceConformanceTrace();
   const gates = createManagedResourceConformanceGates(trace);
   const fixture = await withWatchdog(
-    Promise.resolve().then(() => config.createFixture({ scenario, controls: gates.controls })),
+    Promise.resolve().then(() =>
+      config.createFixture({ scenario, controls: gates.controls }),
+    ),
     watchdogTimeoutMs,
     'factory',
   ).catch((error: unknown) => {
@@ -96,7 +98,11 @@ async function runScenario(
     }
     trace.record('dispose', 'enter');
     try {
-      await withWatchdog(Promise.resolve(fixture.dispose()), watchdogTimeoutMs, 'dispose');
+      await withWatchdog(
+        Promise.resolve(fixture.dispose()),
+        watchdogTimeoutMs,
+        'dispose',
+      );
       trace.record('dispose', 'resolve');
     } catch (error) {
       trace.record('dispose', 'reject');
@@ -143,7 +149,8 @@ export async function runManagedResourceConformance(
   );
   const selected = new Set(
     (
-      config.scenarios ?? MANAGED_RESOURCE_CONFORMANCE_SCENARIOS.map((scenario) => scenario.id)
+      config.scenarios ??
+      MANAGED_RESOURCE_CONFORMANCE_SCENARIOS.map((scenario) => scenario.id)
     ).map((scenario) => ManagedResourceConformanceScenarioIdSchema.parse(scenario)),
   );
   if (selected.size === 0) {

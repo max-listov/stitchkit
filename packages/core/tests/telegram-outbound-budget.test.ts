@@ -80,7 +80,9 @@ describe('the token outbound budget', () => {
     // No burst: a quarter-second window can hold at most 7 grants at 24/s.
     // The elapsed band above, not this count, is what separates 24/s from 25/s.
     const busiest = Math.max(
-      ...times.map((start) => times.filter((at) => at >= start && at < start + 250).length),
+      ...times.map(
+        (start) => times.filter((at) => at >= start && at < start + 250).length,
+      ),
     );
     expect(busiest).toBeLessThanOrEqual(7);
     expect(clock.pending()).toBe(0);
@@ -93,9 +95,14 @@ describe('the token outbound budget', () => {
     const ctaAt: number[] = [];
     const readAt: number[] = [];
 
-    const album = budget.run('sendMediaGroup', { media: [1, 2, 3] }, undefined, async () => {
-      albumAt.push(clock.now());
-    });
+    const album = budget.run(
+      'sendMediaGroup',
+      { media: [1, 2, 3] },
+      undefined,
+      async () => {
+        albumAt.push(clock.now());
+      },
+    );
     const cta = budget.run('sendMessage', { chat_id: 1 }, undefined, async () => {
       ctaAt.push(clock.now());
     });
@@ -255,9 +262,9 @@ describe('the token outbound budget', () => {
     for (const answer of answers) {
       // Its own token, so the first send is immediate and the stats are this answer's alone.
       const calm = manualBudget(clock);
-      expect(await calm.budget.run('sendMessage', {}, undefined, async () => answer)).toBe(
-        answer,
-      );
+      expect(
+        await calm.budget.run('sendMessage', {}, undefined, async () => answer),
+      ).toBe(answer);
       expect(calm.budget.stats().pausedForMs).toBe(0);
     }
   });

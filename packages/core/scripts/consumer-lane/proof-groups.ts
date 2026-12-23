@@ -12,7 +12,12 @@ export const proofGroups: InstalledConsumerProof[] = [
     fixture: 'node',
     entry: 'contained-files.mjs',
     files: ['contained-entry-controls.mjs'],
-    peers: ['zod', 'ai', '@modelcontextprotocol/server', '@modelcontextprotocol/ext-apps'],
+    peers: [
+      'zod',
+      'ai',
+      '@modelcontextprotocol/server',
+      '@modelcontextprotocol/ext-apps',
+    ],
     platforms: ['linux', 'darwin'],
     runtimes: ['bun', 'node'],
     kind: 'runtime',

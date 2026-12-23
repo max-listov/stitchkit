@@ -7,6 +7,7 @@ import { defineEnv, EnvError, type EnvIssue } from '../src/entrypoints/env';
 import { loadEnvForBundler, readEnvFile } from '../src/entrypoints/env/file';
 import { bundledSite } from './fixtures/env-bundle-entry';
 import { BUNDLED_VARIABLE, withBundledEnv, withProcessEnv } from './support/env-bundle';
+import { loadOnDemand } from './support/load-on-demand';
 
 /** The one expression a bundler's `define` replaces. */
 const BUNDLED_EXPRESSION = 'process.env.STITCHKIT_BROWSER_ENV';
@@ -26,7 +27,10 @@ function issues(run: () => unknown): Pick<EnvIssue, 'reason' | 'message'>[] {
     run();
   } catch (error) {
     if (!(error instanceof EnvError)) throw error;
-    return error.issues.map((issue) => ({ reason: issue.reason, message: issue.message }));
+    return error.issues.map((issue) => ({
+      reason: issue.reason,
+      message: issue.message,
+    }));
   }
   return [];
 }
@@ -137,7 +141,9 @@ describe('loadEnvForBundler', () => {
       });
       expect(env.STKT_PUBLIC_API).toBe('https://computed.example');
       expect(env.STKT_SECRET).toBe('file-secret');
-      expect(definedValues(define)).toEqual({ STKT_PUBLIC_API: 'https://computed.example' });
+      expect(definedValues(define)).toEqual({
+        STKT_PUBLIC_API: 'https://computed.example',
+      });
       expect(process.env.STKT_PUBLIC_API).toBe('https://computed.example');
       expect(process.env.STKT_SECRET).toBe('file-secret');
     });
@@ -157,7 +163,10 @@ describe('loadEnvForBundler', () => {
       const before = { ...process.env };
       const { env, define } = loadEnvForBundler(web, {
         file: readEnvFile(rootFile),
-        environment: { STKT_PUBLIC_API: 'https://given.example', STKT_SECRET: 'given-secret' },
+        environment: {
+          STKT_PUBLIC_API: 'https://given.example',
+          STKT_SECRET: 'given-secret',
+        },
       });
       expect(env.STKT_PUBLIC_API).toBe('https://given.example');
       expect(env.STKT_SECRET).toBe('given-secret');
@@ -208,9 +217,12 @@ describe('the bundled values', () => {
         outdir: join(dir, form),
       });
       const [output] = built.outputs;
-      if (!built.success || output === undefined) throw new Error(`the ${form} build failed`);
+      if (!built.success || output === undefined)
+        throw new Error(`the ${form} build failed`);
       expect(await output.text()).not.toContain('server-secret');
-      const bundle: Record<string, unknown> = await import(output.path);
+      const bundle: Record<string, unknown> = await loadOnDemand(
+        () => import(output.path),
+      );
       const { bundledForm, browserValues } = bundle;
       if (typeof bundledForm !== 'function' || typeof browserValues !== 'function') {
         throw new Error('the bundle does not export the entry');
@@ -225,7 +237,9 @@ describe('the bundled values', () => {
 
   test('a bundled value that is not the define refuses to load', () => {
     withProcessEnv({ [BUNDLED_VARIABLE]: '{not json' }, () => {
-      expect(() => web.load({ isServer: false })).toThrow(/not the JSON loadEnvForBundler/);
+      expect(() => web.load({ isServer: false })).toThrow(
+        /not the JSON loadEnvForBundler/,
+      );
     });
     withProcessEnv({ [BUNDLED_VARIABLE]: '"a string"' }, () => {
       expect(() => web.load({ isServer: false })).toThrow(/must hold the browser values/);
@@ -246,7 +260,9 @@ describe('the bundled values', () => {
     });
     // Nothing bundled, the runtime's own variable is read by name, as in a test with a document.
     withProcessEnv({ ...clean, STKT_PUBLIC_API: 'https://process.example' }, () => {
-      expect(web.load({ isServer: false }).STKT_PUBLIC_API).toBe('https://process.example');
+      expect(web.load({ isServer: false }).STKT_PUBLIC_API).toBe(
+        'https://process.example',
+      );
     });
   });
 

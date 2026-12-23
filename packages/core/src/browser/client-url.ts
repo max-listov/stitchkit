@@ -123,7 +123,9 @@ export function createClientRouteMatcher<K extends string>(
 
   return (pathname: string): boolean => {
     const actualSegments = pathname.split('/').filter(Boolean);
-    if (wildcard ? actualSegments.length < fixedCount : actualSegments.length !== fixedCount) {
+    if (
+      wildcard ? actualSegments.length < fixedCount : actualSegments.length !== fixedCount
+    ) {
       return false;
     }
     for (let index = 0; index < fixedCount; index += 1) {
@@ -266,7 +268,11 @@ export function planClientRequest<K extends string>(
   let relativeUrl = fillPathParams(`${pathPrefix}${contractPrefix}${endpointPath}`, args);
   if (relativeUrl.endsWith('/')) relativeUrl = relativeUrl.slice(0, -1);
 
-  const remainingArgs = stripConsumedArgs(args, endpoint.path, config?.stripPrefixKeys ?? []);
+  const remainingArgs = stripConsumedArgs(
+    args,
+    endpoint.path,
+    config?.stripPrefixKeys ?? [],
+  );
   if (inputIsQuery(endpoint.method)) {
     relativeUrl = appendQuery(relativeUrl, collectQueryParams(remainingArgs, endpoint));
   }

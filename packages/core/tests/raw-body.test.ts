@@ -45,7 +45,8 @@ describe('rawBody contract endpoints', () => {
       services: [
         implement(webhookContract, {
           receive: async (context) => ({
-            verified: (await hmac(context.rawBody)) === context.req.headers.get('x-signature'),
+            verified:
+              (await hmac(context.rawBody)) === context.req.headers.get('x-signature'),
             label: context.input.label,
           }),
         }),
@@ -196,9 +197,9 @@ describe('rawBody contract endpoints', () => {
     const service = implement(contract, {
       receive: () => undefined,
     });
-    expect(Object.keys(mountAgent(service, { access: { open: 'local-operator' } }))).toEqual(
-      [],
-    );
+    expect(
+      Object.keys(mountAgent(service, { access: { open: 'local-operator' } })),
+    ).toEqual([]);
   });
 
   test('rejects incoherent rawBody declarations at definition time', () => {
@@ -207,7 +208,13 @@ describe('rawBody contract endpoints', () => {
         { prefix: 'bad', scope: 'public' },
         {
           // @ts-expect-error rawBody is only valid on body-bearing methods
-          get: { method: 'GET', path: '/', desc: 'Bad', rawBody: true, input: z.object({}) },
+          get: {
+            method: 'GET',
+            path: '/',
+            desc: 'Bad',
+            rawBody: true,
+            input: z.object({}),
+          },
         },
       );
     }).toThrow('must use POST, PUT or PATCH');

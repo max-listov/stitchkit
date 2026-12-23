@@ -23,7 +23,9 @@ function expectAccepted(parts: readonly string[]): void {
 describe('telegram html: cleaning', () => {
   test('keeps what Telegram accepts, renames synonyms and drops the rest with its words kept', () => {
     expect(
-      sanitizeTelegramHtml('<script>alert(1)</script><strong>Bold</strong><br><em>it</em>'),
+      sanitizeTelegramHtml(
+        '<script>alert(1)</script><strong>Bold</strong><br><em>it</em>',
+      ),
     ).toBe('alert(1)<b>Bold</b>\n<i>it</i>');
     expect(sanitizeTelegramHtml('<ins>u</ins><strike>s</strike><del>d</del>')).toBe(
       '<u>u</u><s>s</s><s>d</s>',
@@ -88,7 +90,9 @@ describe('telegram html: cleaning', () => {
       '<a href="https://x.test">l c</a>',
     );
     expect(
-      sanitizeTelegramHtml('<a href="https://x.test">l <a href="https://y.test">in</a></a>'),
+      sanitizeTelegramHtml(
+        '<a href="https://x.test">l <a href="https://y.test">in</a></a>',
+      ),
     ).toBe('<a href="https://x.test">l in</a>');
     expect(
       sanitizeTelegramHtml('<a href="https://x.test">l <blockquote>q</blockquote></a>'),
@@ -123,12 +127,14 @@ describe('telegram html: cleaning', () => {
       '<blockquote expandable>q</blockquote><tg-emoji emoji-id="5368324170671202286">👍</tg-emoji>' +
       '<tg-time unix="1647531900" format="wDT">then</tg-time>';
     expect(sanitizeTelegramHtml(markup)).toBe(markup);
-    expect(sanitizeTelegramHtml('<span class="tg-spoiler">s</span><span>plain</span>')).toBe(
-      '<tg-spoiler>s</tg-spoiler>plain',
-    );
+    expect(
+      sanitizeTelegramHtml('<span class="tg-spoiler">s</span><span>plain</span>'),
+    ).toBe('<tg-spoiler>s</tg-spoiler>plain');
     // A format Telegram would refuse is dropped; a time without its instant is text.
     expect(
-      sanitizeTelegramHtml('<tg-time unix="1" format="xyz">t</tg-time><tg-time>n</tg-time>'),
+      sanitizeTelegramHtml(
+        '<tg-time unix="1" format="xyz">t</tg-time><tg-time>n</tg-time>',
+      ),
     ).toBe('<tg-time unix="1">t</tg-time>n');
   });
 
@@ -168,7 +174,10 @@ describe('telegram html: cutting to the limit', () => {
       first,
       second,
     ]);
-    const lines = Array.from({ length: 60 }, (_, row) => `Line ${row} ${'x'.repeat(120)}`);
+    const lines = Array.from(
+      { length: 60 },
+      (_, row) => `Line ${row} ${'x'.repeat(120)}`,
+    );
     const parts = splitTelegramHtml(lines.join('\n'));
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.flatMap((part) => part.split('\n'))).toEqual(lines);
@@ -190,7 +199,8 @@ describe('telegram html: cutting to the limit', () => {
     expect(
       middle.every(
         (part) =>
-          part.startsWith('<a href="https://x.test/?a=1"><i>') && part.endsWith('</i></a>'),
+          part.startsWith('<a href="https://x.test/?a=1"><i>') &&
+          part.endsWith('</i></a>'),
       ),
     ).toBe(true);
     const text = parts.map(telegramHtmlText).join(' ');
@@ -243,9 +253,9 @@ describe('telegram html: cutting to the limit', () => {
     expect(truncateTelegramHtml('<i>short</i>')).toBe('<i>short</i>');
     // A paragraph break early on does not cost the rest: truncation keeps the most.
     expect(truncateTelegramHtml('a\n\nbb cc dd ee', { limit: 10 })).toBe('a\n\nbb cc…');
-    expect(truncateTelegramHtml('one two three', { limit: 11, ellipsis: ' [more]' })).toBe(
-      'one [more]',
-    );
+    expect(
+      truncateTelegramHtml('one two three', { limit: 11, ellipsis: ' [more]' }),
+    ).toBe('one [more]');
     const long = truncateTelegramHtml(`<code>${'y'.repeat(5_000)}</code>`);
     expect(telegramHtmlText(long).length).toBe(4_096);
     expectAccepted([long]);

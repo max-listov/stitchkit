@@ -196,7 +196,11 @@ export function createLocalConsentKeyIssuance<TAuth = unknown, TIssued = unknown
     readonly requestSchema?: undefined;
   },
 ): LocalConsentKeyIssuance;
-export function createLocalConsentKeyIssuance<TRequest, TAuth = unknown, TIssued = unknown>(
+export function createLocalConsentKeyIssuance<
+  TRequest,
+  TAuth = unknown,
+  TIssued = unknown,
+>(
   config: LocalConsentKeyConfig<TRequest, TAuth, TIssued> & {
     readonly requestSchema: z.ZodType<TRequest>;
   },
@@ -207,7 +211,10 @@ export function createLocalConsentKeyIssuance<
   TIssued = unknown,
 >(
   config:
-    | (Omit<LocalConsentKeyConfig<LocalConsentKeyRequest, TAuth, TIssued>, 'requestSchema'> & {
+    | (Omit<
+        LocalConsentKeyConfig<LocalConsentKeyRequest, TAuth, TIssued>,
+        'requestSchema'
+      > & {
         readonly requestSchema?: undefined;
       })
     | (LocalConsentKeyConfig<TRequest, TAuth, TIssued> & {
@@ -226,10 +233,18 @@ function buildLocalConsentKeyIssuance<TRequest, TAuth, TIssued>(
 ): LocalConsentKeyIssuance {
   const path = config.path ?? DEFAULT_INIT_KEY_PATH;
   if (typeof path !== 'string' || !path.startsWith('/')) {
-    throw new TypeError('[stitchkit] createLocalConsentKeyIssuance: path must start with "/"');
+    throw new TypeError(
+      '[stitchkit] createLocalConsentKeyIssuance: path must start with "/"',
+    );
   }
-  assertPositiveSafeInteger('createLocalConsentKeyIssuance maxBodyBytes', config.maxBodyBytes);
-  assertTimerMs('createLocalConsentKeyIssuance consentTimeoutMs', config.consentTimeoutMs);
+  assertPositiveSafeInteger(
+    'createLocalConsentKeyIssuance maxBodyBytes',
+    config.maxBodyBytes,
+  );
+  assertTimerMs(
+    'createLocalConsentKeyIssuance consentTimeoutMs',
+    config.consentTimeoutMs,
+  );
 
   const maxBodyBytes = config.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const consentTimeoutMs = config.consentTimeoutMs ?? DEFAULT_CONSENT_TIMEOUT_MS;
@@ -287,7 +302,8 @@ function buildLocalConsentKeyIssuance<TRequest, TAuth, TIssued>(
         return errorResponse(
           new AppError('ROLE_NOT_ALLOWED', {
             status: 403,
-            message: 'Roles with key-management privileges cannot be issued via local consent',
+            message:
+              'Roles with key-management privileges cannot be issued via local consent',
             retryable: false,
           }),
         );

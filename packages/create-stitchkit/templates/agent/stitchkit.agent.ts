@@ -11,5 +11,9 @@ export default defineAgentTui({
   modelCatalog: openRouterModelCatalog({ apiKey: environment.apiKey }),
   ...(environment.preferredModelId && { preferredModelId: environment.preferredModelId }),
   createRuntime: ({ catalog, selections, diagnostics }) =>
-    createStarterHarness(environment, process.cwd(), { catalog, selections, diagnostics }),
+    createStarterHarness(environment, process.cwd(), {
+      catalog,
+      selections,
+      diagnostics,
+    }),
 });

@@ -30,7 +30,8 @@ function isClientClosedRequest(req: Request, error: unknown): boolean {
   if (!req.signal.aborted) return false;
   if (isRecord(error) && error.name === 'AbortError') return true;
   return (
-    req.signal.reason !== undefined && containsRequestAbortReason(error, req.signal.reason)
+    req.signal.reason !== undefined &&
+    containsRequestAbortReason(error, req.signal.reason)
   );
 }
 

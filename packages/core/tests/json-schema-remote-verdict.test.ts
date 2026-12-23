@@ -14,6 +14,7 @@ import { projectRuntimeTool } from '../src/tools/internal/surface-projector';
 import { buildMcpServer } from '../src/tools/mcp/mount';
 import { defineRuntimeTool, runtimeToolMountable } from '../src/tools/runtime-tool';
 import { localVerdict } from '../src/tools/schema/json-schema-origin';
+import { shaped } from './support/narrow';
 
 function failure(schema: z.ZodType, value: unknown): z.ZodError {
   const result = schema.safeParse(value);
@@ -149,7 +150,10 @@ test('an authored schema keeps its entire verdict and parses transforms once', (
   const args = { at: '2026-10-12', count: 1 };
   const error = failure(schema, args);
   expect(localVerdict(schema, error)).toBe(error);
-  expect(error.issues.map((issue) => issue.code)).toEqual(['invalid_format', 'invalid_type']);
+  expect(error.issues.map((issue) => issue.code)).toEqual([
+    'invalid_format',
+    'invalid_type',
+  ]);
   transforms = 0;
   const result = parseToolCallArguments(
     {
@@ -185,7 +189,11 @@ test('delegation forwards coerced arguments rather than partially parsed default
     { rows: '["2026-10-12"]' },
     { coerceJson: true },
   );
-  expect(result).toEqual({ ok: true, params: undefined, input: { rows: ['2026-10-12'] } });
+  expect(result).toEqual({
+    ok: true,
+    params: undefined,
+    input: { rows: ['2026-10-12'] },
+  });
 });
 
 describe('remote outputSchema verdict across executeToolMethod, mountMcp and mountAgent', () => {
@@ -200,7 +208,10 @@ describe('remote outputSchema verdict across executeToolMethod, mountMcp and mou
       hostname: '127.0.0.1',
       fetch: async (request) => {
         if (request.method === 'GET') return new Response('', { status: 404 });
-        const body = (await request.json()) as { id?: number; method: string };
+        const body = shaped(
+          await request.json(),
+          z.looseObject({ id: z.number().optional(), method: z.string() }),
+        );
         if (body.id === undefined) return new Response(null, { status: 202 });
         const result =
           body.method === 'initialize'
@@ -285,7 +296,10 @@ describe('remote outputSchema verdict across executeToolMethod, mountMcp and mou
       if (!isRecord(outSchema) || !isRecord(outSchema.properties)) {
         throw new Error('Expected listed outputSchema with properties');
       }
-      expect(outSchema.properties.link).toEqual({ type: 'string', format: 'uri-reference' });
+      expect(outSchema.properties.link).toEqual({
+        type: 'string',
+        format: 'uri-reference',
+      });
 
       const called = await client.callTool({ name: 'fetch_link', arguments: {} });
       expect(called.isError).not.toBe(true);
@@ -350,7 +364,9 @@ describe('remote outputSchema verdict across executeToolMethod, mountMcp and mou
     expect(executed.ok).toBe(false);
     if (executed.ok) throw new Error('Expected structural output refusal');
     expect(executed.code).toBe('INTERNAL_SERVER_ERROR');
-    const message = isRecord(executed.details) ? String(executed.details.message ?? '') : '';
+    const message = isRecord(executed.details)
+      ? String(executed.details.message ?? '')
+      : '';
     expect(message).toContain('count');
     expect(message).not.toContain('Invalid URL');
     expect(message).not.toContain('link');

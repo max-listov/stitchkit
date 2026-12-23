@@ -147,11 +147,10 @@ export function emitRegistrySnapshot<TCaps extends DevicePresenceCapabilityMap, 
   return snapshot;
 }
 
-export function failPendingCommandsForSocket<TCaps extends DevicePresenceCapabilityMap, TData>(
-  state: PresenceRegistryState<TCaps, TData>,
-  socketId: string,
-  message: string,
-): void {
+export function failPendingCommandsForSocket<
+  TCaps extends DevicePresenceCapabilityMap,
+  TData,
+>(state: PresenceRegistryState<TCaps, TData>, socketId: string, message: string): void {
   for (const [scopedKey, pending] of [...state.pendingCommands]) {
     if (pending.targetSocketId !== socketId) continue;
     removePendingCommand(state, scopedKey);
@@ -196,7 +195,10 @@ export function validateCommandLimits<TCaps extends DevicePresenceCapabilityMap,
       ),
     };
   }
-  const maxTimeoutMs = Math.max(DEFAULT_MAX_COMMAND_TIMEOUT_MS, state.defaultCommandTimeoutMs);
+  const maxTimeoutMs = Math.max(
+    DEFAULT_MAX_COMMAND_TIMEOUT_MS,
+    state.defaultCommandTimeoutMs,
+  );
   if (payload.timeoutMs !== undefined && payload.timeoutMs > maxTimeoutMs) {
     return {
       ok: false,

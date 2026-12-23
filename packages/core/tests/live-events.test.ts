@@ -11,7 +11,11 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { bindRealtimeClient } from '../src/browser/realtime-client';
-import { defineEvents, type EventPayloads, toRealtimeContract } from '../src/entrypoints/live';
+import {
+  defineEvents,
+  type EventPayloads,
+  toRealtimeContract,
+} from '../src/entrypoints/live';
 import type { RealtimeRejectedEvent } from '../src/realtime';
 import { createEventBus } from '../src/server/event-bus';
 
@@ -69,20 +73,26 @@ describe('the declaration refuses what it could not deliver', () => {
     // The failure this refuses is not a typo — it is an option that would be
     // accepted, typechecked, and then read by nothing.
     expect(() =>
-      defineEvents({}, { t: { schema: z.object({}), mode: 'emit', whenAllDefer: 'allow' } }),
+      defineEvents(
+        {},
+        { t: { schema: z.object({}), mode: 'emit', whenAllDefer: 'allow' } },
+      ),
     ).toThrow(/declares whenAllDefer.*mode is 'emit'/s);
     expect(() =>
-      defineEvents({}, { t: { schema: z.object({}), mode: 'emit', listenerTimeoutMs: 10 } }),
+      defineEvents(
+        {},
+        { t: { schema: z.object({}), mode: 'emit', listenerTimeoutMs: 10 } },
+      ),
     ).toThrow(/mode 'emit' never waits/);
   });
 
   test('a topic name with whitespace, or none at all, is refused', () => {
-    expect(() => defineEvents({}, { 'a b': { schema: z.object({}), mode: 'emit' } })).toThrow(
-      /cannot contain whitespace/,
-    );
-    expect(() => defineEvents({}, { '': { schema: z.object({}), mode: 'emit' } })).toThrow(
-      /cannot be empty/,
-    );
+    expect(() =>
+      defineEvents({}, { 'a b': { schema: z.object({}), mode: 'emit' } }),
+    ).toThrow(/cannot contain whitespace/);
+    expect(() =>
+      defineEvents({}, { '': { schema: z.object({}), mode: 'emit' } }),
+    ).toThrow(/cannot be empty/);
   });
 });
 
@@ -359,7 +369,9 @@ describe('decision: a vote that never arrived is not consent', () => {
         },
       },
     );
-    const b = createEventBus<{ closing: Record<string, never> }>({ topics: denying.topics });
+    const b = createEventBus<{ closing: Record<string, never> }>({
+      topics: denying.topics,
+    });
     b.on('closing', () => ({ outcome: 'defer' }) as const);
     b.on('closing', () => ({ outcome: 'allow' }) as const);
     expect(await b.decide('closing', {})).toEqual({ outcome: 'allow' });

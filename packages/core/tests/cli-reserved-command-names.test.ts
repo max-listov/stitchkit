@@ -142,7 +142,10 @@ test('a discovered conflict refuses before managed execution and a rename restor
   );
   expect(calls.splice(0)).toEqual(['auth', 'catalog']);
   other = 'quiet-mode';
-  expect(await invoke(['--quiet', 'inspect'], config)).toMatchObject({ code: 0, err: '' });
+  expect(await invoke(['--quiet', 'inspect'], config)).toMatchObject({
+    code: 0,
+    err: '',
+  });
   expect(calls).toEqual(['auth', 'catalog', 'inspect']);
 });
 
@@ -172,7 +175,9 @@ test('leading flags before native commands stay offline even beside dynamic mana
     const first = await invoke(['inspect', '--quiet'], { ...config, ...factory });
     expect(first).toMatchObject({ code: 0, err: '' });
     expect(calls.splice(0)).toEqual(['inspect']);
-    expect(await invoke(['--quiet', 'inspect'], { ...config, ...factory })).toEqual(first);
+    expect(await invoke(['--quiet', 'inspect'], { ...config, ...factory })).toEqual(
+      first,
+    );
     expect(calls.splice(0)).toEqual(['inspect']);
     expect(
       await invoke(['--quiet', 'inspect'], {
@@ -199,7 +204,10 @@ test('the command-first migration keeps a bare dry-run apart from a positional f
   expect(refused.err).toContain('--dry-run=true');
   const preview = await invoke(['inspect', '--dry-run=true', 'false'], config);
   expect(preview).toMatchObject({ code: 0, err: '' });
-  expect(JSON.parse(preview.out)).toEqual({ command: 'inspect', args: { text: 'false' } });
+  expect(JSON.parse(preview.out)).toEqual({
+    command: 'inspect',
+    args: { text: 'false' },
+  });
   expect(calls).toEqual([]);
   expect(await invoke(['inspect', '--dry-run', 'false'], config)).toMatchObject({
     code: 0,

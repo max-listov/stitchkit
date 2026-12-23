@@ -108,12 +108,16 @@ export function pickOpenRouterTransport(
     ...(input.headers !== undefined && { headers: input.headers }),
     ...(input.appName !== undefined && { appName: input.appName }),
     ...(input.appUrl !== undefined && { appUrl: input.appUrl }),
-    ...(input.providerApiKeys !== undefined && { providerApiKeys: input.providerApiKeys }),
+    ...(input.providerApiKeys !== undefined && {
+      providerApiKeys: input.providerApiKeys,
+    }),
     ...(input.fetch !== undefined && { fetch: input.fetch }),
     ...(input.signal !== undefined && { signal: input.signal }),
     ...(input.timeoutMs !== undefined && { timeoutMs: input.timeoutMs }),
     ...(input.maxErrorBytes !== undefined && { maxErrorBytes: input.maxErrorBytes }),
-    ...(input.maxResponseBytes !== undefined && { maxResponseBytes: input.maxResponseBytes }),
+    ...(input.maxResponseBytes !== undefined && {
+      maxResponseBytes: input.maxResponseBytes,
+    }),
   };
 }
 
@@ -162,7 +166,9 @@ const OPENROUTER_API_HOST = new URL(OPENROUTER_API_BASE_URL).hostname;
 function isForeignBaseUrl(baseUrl: string | undefined): boolean {
   if (baseUrl === undefined || !URL.canParse(baseUrl)) return baseUrl !== undefined;
   // `openrouter.ai.` (the fully qualified name) is the same host as `openrouter.ai`.
-  return new URL(baseUrl).hostname.toLowerCase().replace(/\.$/u, '') !== OPENROUTER_API_HOST;
+  return (
+    new URL(baseUrl).hostname.toLowerCase().replace(/\.$/u, '') !== OPENROUTER_API_HOST
+  );
 }
 
 /**

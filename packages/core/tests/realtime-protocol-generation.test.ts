@@ -20,7 +20,9 @@ const ReplicationArguments = z.tuple([
  * to the sender with its issues already flattened, so the whole recipe is one
  * comparison against a dotted path.
  */
-function isProtocolGenerationMismatch(issues: RealtimeRejectionIssue[] | undefined): boolean {
+function isProtocolGenerationMismatch(
+  issues: RealtimeRejectionIssue[] | undefined,
+): boolean {
   return issues?.some((issue) => issue.path === '0.v') ?? false;
 }
 

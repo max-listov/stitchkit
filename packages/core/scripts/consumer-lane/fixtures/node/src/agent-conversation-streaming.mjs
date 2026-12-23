@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as runtimeRecords from 'stitchkit/agent-runtime';
@@ -13,16 +14,22 @@ import { z } from 'zod';
 import { streamingFixture } from './agent-conversation-streaming-fixture.mjs';
 
 const sqlite = process.versions.bun
-  ? (await import('stitchkit/agent-runtime/sqlite/bun')).createBunSqliteAgentRuntimeStore({
-      filename: ':memory:',
-    })
-  : (await import('stitchkit/agent-runtime/sqlite/node')).createNodeSqliteAgentRuntimeStore({
+  ? (await import('stitchkit/agent-runtime/sqlite/bun')).createBunSqliteAgentRuntimeStore(
+      {
+        filename: ':memory:',
+      },
+    )
+  : (
+      await import('stitchkit/agent-runtime/sqlite/node')
+    ).createNodeSqliteAgentRuntimeStore({
       filename: ':memory:',
     });
 try {
   const fresh = await streamingFixture(sqlite);
   const legacy = new Uint8Array(
-    readFileSync(new URL('./agent-conversation-streaming-v0.109.4.json', import.meta.url)),
+    readFileSync(
+      new URL('./agent-conversation-streaming-v0.109.4.json', import.meta.url),
+    ),
   );
   for (const [label, bytes] of [
     ['fresh', fresh.bytes],
@@ -49,13 +56,17 @@ try {
       const snapshot = await store.loadSnapshot(id);
       assert.equal(snapshot.messages[0].role, 'summary');
       assert.equal(snapshot.messages[0].parts[0].text, 'compacted streamed context');
-      assert.ok(snapshot.runs.every((run) => !run.ownerId && run.fencingToken === undefined));
+      assert.ok(
+        snapshot.runs.every((run) => !run.ownerId && run.fencingToken === undefined),
+      );
       const output = decodeAgentConversationArchive(await store.exportConversation(id));
       assert.equal(output.spills.length, 1);
       assert.notEqual(output.spills[0].reference, archive.spills[0].reference);
       assert.deepEqual(output.spills[0].authorization, request.artifactAuthorization);
       assert.equal(output.projections.length, 1);
-      assert.ok(output.events.some((event) => event.kind === 'runtime/branch-observation'));
+      assert.ok(
+        output.events.some((event) => event.kind === 'runtime/branch-observation'),
+      );
       const states = createAgentStateSlotStore({
         store,
         definitions: [defineStateSlot({ name: 'permission', schema: z.boolean() })],
@@ -74,7 +85,10 @@ try {
       if (event.kind !== 'runtime/transition') continue;
       const record = runtimeRecords.AgentStoreTransitionRecordSchema.parse(event.payload);
       assert.deepEqual(record, event.payload);
-      if (record.type === 'checkpoint' && typeof record.input.assistant.parts === 'number')
+      if (
+        record.type === 'checkpoint' &&
+        typeof record.input.assistant.parts === 'number'
+      )
         checkpoints++;
     }
     assert.ok(checkpoints > 0);
@@ -106,7 +120,10 @@ try {
       );
     }
   }
-  assert.deepEqual(await sqlite.store.exportConversation(fresh.conversationId), fresh.bytes);
+  assert.deepEqual(
+    await sqlite.store.exportConversation(fresh.conversationId),
+    fresh.bytes,
+  );
 } finally {
   await sqlite.close();
 }

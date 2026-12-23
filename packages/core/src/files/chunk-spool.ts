@@ -162,7 +162,11 @@ const nodeIo: ChunkSpoolIo = {
 /** Publish `bytes` at `path` unless something is already there; `false` if it was. */
 async function publishOnce(path: string, bytes: Uint8Array | string): Promise<boolean> {
   try {
-    await writeFileAtomic(path, bytes, { replace: false, durability: 'none', mode: 0o600 });
+    await writeFileAtomic(path, bytes, {
+      replace: false,
+      durability: 'none',
+      mode: 0o600,
+    });
     return true;
   } catch (error) {
     if (errnoOf(error) === 'EEXIST') return false;
@@ -216,7 +220,9 @@ function concatenated(
   });
 }
 
-export function createChunkSpool<TMeta>(config: ChunkSpoolConfig<TMeta>): ChunkSpool<TMeta> {
+export function createChunkSpool<TMeta>(
+  config: ChunkSpoolConfig<TMeta>,
+): ChunkSpool<TMeta> {
   return createChunkSpoolWith(config);
 }
 
@@ -240,7 +246,11 @@ export function createChunkSpoolWith<TMeta>(
     if (!UPLOAD_ID.test(uploadId)) {
       throw refuse('UPLOAD_INVALID', 'An upload id is 1–128 of [A-Za-z0-9_-]');
     }
-    const key = createHash('sha256').update(owner).update('\0').update(uploadId).digest('hex');
+    const key = createHash('sha256')
+      .update(owner)
+      .update('\0')
+      .update(uploadId)
+      .digest('hex');
     return join(directory, key);
   };
 
@@ -250,7 +260,10 @@ export function createChunkSpoolWith<TMeta>(
       return { ...stored, meta: config.meta.parse(stored.meta) };
     } catch (error) {
       if (errnoOf(error) === 'ENOENT') {
-        throw refuse('UPLOAD_NOT_FOUND', 'No such upload: open it first, or it was swept');
+        throw refuse(
+          'UPLOAD_NOT_FOUND',
+          'No such upload: open it first, or it was swept',
+        );
       }
       throw error;
     }
@@ -304,7 +317,11 @@ export function createChunkSpoolWith<TMeta>(
     async put(part) {
       const dir = uploadDir(part);
       const { totalBytes, chunkCount } = await declaration(dir);
-      if (!Number.isSafeInteger(part.index) || part.index < 0 || part.index >= chunkCount) {
+      if (
+        !Number.isSafeInteger(part.index) ||
+        part.index < 0 ||
+        part.index >= chunkCount
+      ) {
         throw refuse(
           'UPLOAD_CHUNK_OUT_OF_RANGE',
           `Part ${part.index} is outside 0…${chunkCount - 1}`,
@@ -327,8 +344,11 @@ export function createChunkSpoolWith<TMeta>(
       // The data first, named by its hash: whichever receipt wins names bytes that exist.
       await publishOnce(join(dir, `${part.index}.${sha256}.part`), bytes);
       const receipt = JSON.stringify({ size: bytes.byteLength, sha256 });
-      if (await publishOnce(join(dir, `${part.index}.receipt.json`), receipt)) return 'stored';
-      const existing = Receipt.parse(await readJson(join(dir, `${part.index}.receipt.json`)));
+      if (await publishOnce(join(dir, `${part.index}.receipt.json`), receipt))
+        return 'stored';
+      const existing = Receipt.parse(
+        await readJson(join(dir, `${part.index}.receipt.json`)),
+      );
       if (existing.sha256 === sha256) return 'repeated';
       await rm(join(dir, `${part.index}.${sha256}.part`), { force: true });
       throw refuse('UPLOAD_CONFLICT', `Part ${part.index} already holds other bytes`, {
@@ -354,11 +374,18 @@ export function createChunkSpoolWith<TMeta>(
         const path = join(dir, `${index}.${receipt.sha256}.part`);
         const { size } = await fs.stat(path);
         if (size !== receipt.size || size !== partSize(index, totalBytes, chunkCount)) {
-          throw new Error(`chunk spool: part ${index} on disk does not match its receipt`);
+          throw new Error(
+            `chunk spool: part ${index} on disk does not match its receipt`,
+          );
         }
         chunkPaths.push(path);
       }
-      return { meta, totalBytes, chunkPaths, stream: () => concatenated(chunkPaths, fs.open) };
+      return {
+        meta,
+        totalBytes,
+        chunkPaths,
+        stream: () => concatenated(chunkPaths, fs.open),
+      };
     },
 
     async discard(key) {

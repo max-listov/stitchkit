@@ -7,9 +7,12 @@
  * restart that quietly took the whole graph down would satisfy a test that only
  * checked the target came back.
  */
+
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import { createApplication } from '../src/application/kernel';
 import type { ManagedResource } from '../src/application/resource';
+import { shaped } from './support/narrow';
 
 /** A resource that writes down every phase it is put through. */
 function recorded(
@@ -214,7 +217,10 @@ describe('what a restart refuses to do', () => {
 describe('failure is reported, not hidden', () => {
   test('a resource that will not start again fails the restart and shows in the snapshot', async () => {
     const log: string[] = [];
-    const application = await ready([recorded('database', log, { failStartAfter: 1 })], log);
+    const application = await ready(
+      [recorded('database', log, { failStartAfter: 1 })],
+      log,
+    );
 
     const result = await application.restart({ resourceId: 'database' });
 
@@ -232,7 +238,10 @@ describe('failure is reported, not hidden', () => {
 
   test('each generation is closed once — the old one now, the failed one later', async () => {
     const log: string[] = [];
-    const application = await ready([recorded('database', log, { failStartAfter: 1 })], log);
+    const application = await ready(
+      [recorded('database', log, { failStartAfter: 1 })],
+      log,
+    );
 
     await application.restart({ resourceId: 'database' });
     // Once, for the generation that was running. Not twice: a second close of
@@ -343,7 +352,9 @@ describe('the result agrees with the snapshot', () => {
     // one question, and the caller reads the wrong one.
     expect(result.outcome).toBe('failed');
     expect(result.reason).toContain('flaky');
-    const record = application.getSnapshot().resources.find((entry) => entry.id === 'flaky');
+    const record = application
+      .getSnapshot()
+      .resources.find((entry) => entry.id === 'flaky');
     expect(record?.state).toBe('failed');
     await application.shutdown();
   });
@@ -392,8 +403,12 @@ describe('the close phase is bounded', () => {
     ]);
 
     expect(settled).not.toBe(NEVER);
-    expect((settled as { outcome: string }).outcome).toBe('failed');
-    expect((settled as { reason?: string }).reason).toContain('drain');
+    expect(shaped(settled, z.looseObject({ outcome: z.string() })).outcome).toBe(
+      'failed',
+    );
+    expect(
+      shaped(settled, z.looseObject({ reason: z.string().optional() })).reason,
+    ).toContain('drain');
   });
 
   test('the call may name its own budget', async () => {
@@ -423,6 +438,8 @@ describe('the close phase is bounded', () => {
     ]);
 
     expect(settled).not.toBe(NEVER);
-    expect((settled as { outcome: string }).outcome).toBe('failed');
+    expect(shaped(settled, z.looseObject({ outcome: z.string() })).outcome).toBe(
+      'failed',
+    );
   });
 });

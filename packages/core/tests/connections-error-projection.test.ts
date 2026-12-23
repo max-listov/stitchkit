@@ -108,7 +108,9 @@ test('expected connection failures have safe codes, registry statuses and serial
     }
     expect(logger).not.toHaveBeenCalled();
     expect(STITCH_ERROR_STATUS.UPSTREAM_TOOL_ERROR).toBe(502);
-    expect(toolErrorFromResult({ ok: false, code: 'UPSTREAM_TOOL_ERROR' }).status).toBe(502);
+    expect(toolErrorFromResult({ ok: false, code: 'UPSTREAM_TOOL_ERROR' }).status).toBe(
+      502,
+    );
   } finally {
     logger.mockRestore();
   }

@@ -80,14 +80,19 @@ test('unknown evidence never proves death; a boot mismatch does not depend on PI
   };
   const read = async (pid: number) => (pid === process.pid ? identity : null);
   expect(
-    await probeProcessOwnerWith(42, { ...identity, bootId: 'old-boot' }, { read, liveness }),
+    await probeProcessOwnerWith(
+      42,
+      { ...identity, bootId: 'old-boot' },
+      { read, liveness },
+    ),
   ).toEqual({ liveness: 'gone', identity: 'different-boot' });
   expect(probes).toBe(0);
   expect((await probeProcessOwnerWith(42, identity, { read, liveness })).liveness).toBe(
     'not-probed',
   );
   expect(
-    (await probeProcessOwnerWith(42, identity, { read: async () => null, liveness })).liveness,
+    (await probeProcessOwnerWith(42, identity, { read: async () => null, liveness }))
+      .liveness,
   ).toBe('not-probed');
   expect((await probeProcessOwnerWith(42, null, { read, liveness })).liveness).toBe(
     'not-probed',
@@ -108,7 +113,9 @@ test('EPERM and an unreadable process identity refuse; ESRCH is the distinct abs
     });
   const read = async (pid: number) => (pid === process.pid ? identity : null);
   expect(await denied(42)).toBe('alive');
-  expect(await probeProcessOwnerWith(42, identity, { read, liveness: denied })).toMatchObject({
+  expect(
+    await probeProcessOwnerWith(42, identity, { read, liveness: denied }),
+  ).toMatchObject({
     liveness: 'not-probed',
     identity: 'unavailable',
   });

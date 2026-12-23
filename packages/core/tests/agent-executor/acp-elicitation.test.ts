@@ -4,13 +4,19 @@
  * folding), active/external/request-scoped routing, URL mode, cancellation/liveness, and `-32601`
  * vs `-32602` protocol errors.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
-import { type ExecutorDelta, ExecutorDeltaSchema } from '../../src/agent-executor/vocabulary';
+import { createAcpHandlers } from '../../src/agent-executor/acp/v1-handlers';
+import { newAcpTurn } from '../../src/agent-executor/acp/v1-turn';
+import { createJsonRpcPeer, JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
+import {
+  type ExecutorDelta,
+  ExecutorDeltaSchema,
+} from '../../src/agent-executor/vocabulary';
 import {
   AcpElicitationAnswerSchema,
   AcpElicitationCapabilitiesSchema,
@@ -24,6 +30,7 @@ import {
   ambientIn,
   drain,
   inScratch,
+  promiseJobsRan,
   readJsonLines,
   trackedPidFile,
 } from '../support/engine-driver-harness';
@@ -39,7 +46,11 @@ const RecordedLineSchema = z.looseObject({
   error: z.looseObject({ code: z.number(), message: z.string() }).optional(),
 });
 
-async function writeElicitAgent(root: string, name: string, body: string): Promise<string> {
+async function writeElicitAgent(
+  root: string,
+  name: string,
+  body: string,
+): Promise<string> {
   const scriptPath = join(root, `${name}.mjs`);
   const source = [
     `import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';`,
@@ -78,7 +89,9 @@ async function waitForFileLine(
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     if (existsSync(path)) {
-      const entries = (await readJsonLines(path)).map((row) => RecordedLineSchema.parse(row));
+      const entries = (await readJsonLines(path)).map((row) =>
+        RecordedLineSchema.parse(row),
+      );
       if (entries.some((entry) => predicate(entry))) return entries;
     }
     await Bun.sleep(10);
@@ -134,7 +147,10 @@ describe('ACP elicitation option validation and capability advertisement', () =>
       ).toThrow(TypeError);
 
       // Explicit disabled flags are accepted and advertise nothing.
-      const disabled = createAcpDriver({ ...base, elicitation: { form: false, url: false } });
+      const disabled = createAcpDriver({
+        ...base,
+        elicitation: { form: false, url: false },
+      });
       expect(disabled.capabilities.backgroundWorkOutlivesTurn).toBe(false);
       expect(
         createAcpDriver({
@@ -397,7 +413,12 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
               kind: 'input',
               value: {
                 action: 'accept',
-                content: { q1_other: 'Custom A', q2: 'fast', q10: ['X'], q10_other: 'Extra' },
+                content: {
+                  q1_other: 'Custom A',
+                  q2: 'fast',
+                  q10: ['X'],
+                  q10_other: 'Extra',
+                },
               },
             });
             // Single-shot: a second answer fails with TypeError.
@@ -428,16 +449,21 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
               d.raw.type === 'session/elicitation',
           ),
         ).toBe(true);
-        const responses = (await readJsonLines(join(profile.home, 'responses.jsonl'))).map(
-          (r) => RecordedLineSchema.parse(r),
-        );
+        const responses = (
+          await readJsonLines(join(profile.home, 'responses.jsonl'))
+        ).map((r) => RecordedLineSchema.parse(r));
         expect(responses).toEqual([
           {
             jsonrpc: '2.0',
             id: 'el-form-1',
             result: {
               action: 'accept',
-              content: { q1_other: 'Custom A', q2: 'fast', q10: ['X'], q10_other: 'Extra' },
+              content: {
+                q1_other: 'Custom A',
+                q2: 'fast',
+                q10: ['X'],
+                q10_other: 'Extra',
+              },
             },
           },
           { jsonrpc: '2.0', id: 'el-form-2', result: { action: 'decline' } },
@@ -512,7 +538,9 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
             input: [{ type: 'text', text: 'go' }],
           }),
         );
-        expect(deltas.some((d) => d.type === 'error' && d.kind === 'unhandled')).toBe(true);
+        expect(deltas.some((d) => d.type === 'error' && d.kind === 'unhandled')).toBe(
+          true,
+        );
       } finally {
         await disabledSession.close();
       }
@@ -702,7 +730,9 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
         });
         const deltas = await drain(turn);
         expect(deltas.at(-1)).toMatchObject({ type: 'turn-end', outcome: 'completed' });
-        expect(deltas.some((d) => d.type === 'error' && d.kind === 'unhandled')).toBe(false);
+        expect(deltas.some((d) => d.type === 'error' && d.kind === 'unhandled')).toBe(
+          false,
+        );
 
         // Request-scoped elicitation survived end_turn and can be answered via session.respond!
         const midTurnEvent = await midTurnReqReady.promise;
@@ -731,7 +761,11 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
           },
         ]);
         expect(seenCompletes).toEqual([
-          { elicitationId: 'oauth-pre', duringActiveTurn: false, meta: { stage: 'pre-open' } },
+          {
+            elicitationId: 'oauth-pre',
+            duringActiveTurn: false,
+            meta: { stage: 'pre-open' },
+          },
           { elicitationId: 'oauth-act', duringActiveTurn: true },
         ]);
         expect(observerErrors).toEqual([
@@ -880,8 +914,8 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
       await session.close();
       await expect(iter3.next()).rejects.toThrow(/closing/i);
 
-      const responses = (await readJsonLines(join(profile.home, 'responses.jsonl'))).map((r) =>
-        RecordedLineSchema.parse(r),
+      const responses = (await readJsonLines(join(profile.home, 'responses.jsonl'))).map(
+        (r) => RecordedLineSchema.parse(r),
       );
       expect(responses).toContainEqual({
         jsonrpc: '2.0',
@@ -908,10 +942,6 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
   test('handles late elicitation/create during graceful close, rejects duplicate pending ids, reports unadvertised/malformed elicitation/complete, and writes zero frames after abort', async () => {
     // 1. Direct handler liveness: graceful close answers enabled elicitation with cancel, disabled with -32601,
     // and non-graceful abort/disconnect drops silently; duplicate interactionId across turn/external fails -32603.
-    const { createAcpHandlers } = await import('../../src/agent-executor/acp/v1-handlers');
-    const { createJsonRpcPeer } = await import('../../src/agent-executor/json-rpc-peer');
-    const { newAcpTurn } = await import('../../src/agent-executor/acp/v1-turn');
-    const { promiseJobsRan } = await import('../support/engine-driver-harness');
 
     const sent: string[] = [];
     let alive = true;
@@ -1325,7 +1355,9 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
           }
         }
         await externalDone.promise;
-        expect(seenExternal.map((event) => event.interactionId)).toEqual(['el-ext-unproj']);
+        expect(seenExternal.map((event) => event.interactionId)).toEqual([
+          'el-ext-unproj',
+        ]);
         const responses = await waitForFileLine(
           join(profile.home, 'responses.jsonl'),
           (entry) => entry.id === 'el-ext-unproj',
@@ -1574,7 +1606,11 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
         onElicitationRequest: (event) => {
           liveExtEvent.resolve(event);
         },
-      }).open({ profile: liveAbortProfile, cwd: root, signal: liveAbortController.signal });
+      }).open({
+        profile: liveAbortProfile,
+        cwd: root,
+        signal: liveAbortController.signal,
+      });
       const liveTurn = await liveSession.startTurn({
         turnId: 't-live-abort',
         clientId: crypto.randomUUID(),
@@ -1583,7 +1619,10 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
       const liveIter = liveTurn.deltas[Symbol.asyncIterator]();
       const firstLive = await liveIter.next();
       expect(firstLive.done).toBe(false);
-      expect(firstLive.value).toMatchObject({ type: 'request', interactionId: 'el-live-act' });
+      expect(firstLive.value).toMatchObject({
+        type: 'request',
+        interactionId: 'el-live-act',
+      });
       const heldLiveExt = await liveExtEvent.promise;
       liveAbortController.abort(liveAbortReason);
       await expect(liveIter.next()).rejects.toBe(liveAbortReason);
@@ -1591,10 +1630,16 @@ describe('ACP elicitation/create active-turn form, URL mode, and protocol error 
         heldLiveExt.respond({ kind: 'input', value: { action: 'accept' } }),
       ).rejects.toBe(liveAbortReason);
       await expect(
-        liveSession.respond('el-live-act', { kind: 'input', value: { action: 'accept' } }),
+        liveSession.respond('el-live-act', {
+          kind: 'input',
+          value: { action: 'accept' },
+        }),
       ).rejects.toBe(liveAbortReason);
       await expect(
-        liveSession.respond('el-live-ext', { kind: 'input', value: { action: 'accept' } }),
+        liveSession.respond('el-live-ext', {
+          kind: 'input',
+          value: { action: 'accept' },
+        }),
       ).rejects.toBe(liveAbortReason);
       await expect(
         liveTurn.respond('el-live-act', { kind: 'input', value: { action: 'accept' } }),
@@ -1673,12 +1718,17 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
     });
 
     // Omitted properties defaults to empty fields array.
-    expect(projectAcpElicitationFormFields({ type: 'object', required: null })).toEqual([]);
+    expect(projectAcpElicitationFormFields({ type: 'object', required: null })).toEqual(
+      [],
+    );
     // Unrelated keys preserve exact wire order.
     expect(
       projectAcpElicitationFormFields({
         type: 'object',
-        properties: { name: { type: 'string' }, email: { type: 'string', format: 'email' } },
+        properties: {
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+        },
       })?.map((f) => f.id),
     ).toEqual(['name', 'email']);
     // Unfolded companion stays attached to its parent slot when parent is reordered.
@@ -1747,7 +1797,11 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
     const requiredMulti = projectAcpElicitationFormFields({
       type: 'object',
       properties: {
-        strict: { type: 'array', items: { type: 'string', enum: ['a', 'b'] }, minItems: 1 },
+        strict: {
+          type: 'array',
+          items: { type: 'string', enum: ['a', 'b'] },
+          minItems: 1,
+        },
         strict_other: { type: 'string' },
         zero: { type: 'array', items: { type: 'string', enum: ['a', 'b'] }, minItems: 0 },
         zero_other: { type: 'string' },
@@ -1799,10 +1853,18 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
         oneOf: [{ required: ['a'] }, { required: ['b'] }],
         properties: { a: { type: 'string' }, b: { type: 'string' } },
       },
-      { type: 'object', anyOf: [{ required: ['a'] }], properties: { a: { type: 'string' } } },
+      {
+        type: 'object',
+        anyOf: [{ required: ['a'] }],
+        properties: { a: { type: 'string' } },
+      },
       { type: 'object', const: { a: '1' }, properties: { a: { type: 'string' } } },
       { type: 'object', enum: [{ a: '1' }], properties: { a: { type: 'string' } } },
-      { type: 'object', patternProperties: { '^x_': { type: 'string' } }, properties: {} },
+      {
+        type: 'object',
+        patternProperties: { '^x_': { type: 'string' } },
+        properties: {},
+      },
       {
         type: 'object',
         dependentRequired: { a: ['b'] },
@@ -1835,7 +1897,11 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
       {
         type: 'object',
         properties: {
-          arrEnum: { type: 'array', enum: [['a']], items: { type: 'string', enum: ['a'] } },
+          arrEnum: {
+            type: 'array',
+            enum: [['a']],
+            items: { type: 'string', enum: ['a'] },
+          },
         },
       },
       {
@@ -1846,7 +1912,9 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
       },
       {
         type: 'object',
-        properties: { arrItemConst: { type: 'array', items: { type: 'string', const: 'a' } } },
+        properties: {
+          arrItemConst: { type: 'array', items: { type: 'string', const: 'a' } },
+        },
       },
       {
         type: 'object',
@@ -1958,7 +2026,10 @@ describe('projectAcpElicitationFormFields and ACP elicitation schemas', () => {
         type: 'object',
         properties: { badRange: { type: 'number', minimum: 10, maximum: 5 } },
       },
-      { type: 'object', properties: { badArr: { type: 'array', items: { type: 'string' } } } },
+      {
+        type: 'object',
+        properties: { badArr: { type: 'array', items: { type: 'string' } } },
+      },
       {
         type: 'object',
         properties: {

@@ -9,9 +9,14 @@
  * strictly (React Native without `TextDecoder`), an untyped body is refused —
  * the bridge cannot show that it is text.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { type BridgeHostPort, createHandler, serveBridge } from '../src/entrypoints/handler';
+import {
+  type BridgeHostPort,
+  createHandler,
+  serveBridge,
+} from '../src/entrypoints/handler';
 import {
   BRIDGE_ORIGIN,
   type BridgeClientPort,
@@ -19,6 +24,7 @@ import {
   createBridgeFetch,
 } from '../src/entrypoints/http';
 import { bundleBrowserIife, CORE_SRC, createRnRealm } from './rn-realm/rn-realm';
+import { instanceOf } from './support/narrow';
 
 const ORIGIN = 'https://window.app.local';
 const NOT_UTF8 = [0xff, 0xfe, 0x00, 0x80];
@@ -112,11 +118,13 @@ describe('an untyped body over the bridge', () => {
     const bridgeFetch = createBridgeFetch(pair.clientPort);
     try {
       // The handler's bytes carry no type: Fetch adds none for a byte body.
-      expect(new Response(new Uint8Array(NOT_UTF8)).headers.get('content-type')).toBeNull();
+      expect(
+        new Response(new Uint8Array(NOT_UTF8)).headers.get('content-type'),
+      ).toBeNull();
 
       const binary = await refusal(bridgeFetch(`${BRIDGE_ORIGIN}/bytes`));
       expect(binary).toBeInstanceOf(BridgeFailureError);
-      expect((binary as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(binary, BridgeFailureError).code).toBe('unsupported');
 
       const text = await bridgeFetch(`${BRIDGE_ORIGIN}/text-bytes`);
       expect(text.status).toBe(200);
@@ -132,7 +140,7 @@ describe('an untyped body over the bridge', () => {
         ),
       );
       expect(binaryRequest).toBeInstanceOf(BridgeFailureError);
-      expect((binaryRequest as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(binaryRequest, BridgeFailureError).code).toBe('unsupported');
       expect(echoed).toBeUndefined();
 
       const textRequest = await bridgeFetch(
@@ -182,7 +190,7 @@ describe('an untyped body over the bridge', () => {
       try {
         const binary = await refusal(bridgeFetch(`${BRIDGE_ORIGIN}/bytes`));
         expect(binary).toBeInstanceOf(BridgeFailureError);
-        expect((binary as BridgeFailureError).code).toBe('unsupported');
+        expect(instanceOf(binary, BridgeFailureError).code).toBe('unsupported');
 
         const text = bridgeFetch(`${BRIDGE_ORIGIN}/text-bytes`);
         if (withTextEncoding) {
@@ -190,7 +198,7 @@ describe('an untyped body over the bridge', () => {
         } else {
           const refused = await refusal(text);
           expect(refused).toBeInstanceOf(BridgeFailureError);
-          expect((refused as BridgeFailureError).code).toBe('unsupported');
+          expect(instanceOf(refused, BridgeFailureError).code).toBe('unsupported');
         }
       } finally {
         bridgeFetch.close();

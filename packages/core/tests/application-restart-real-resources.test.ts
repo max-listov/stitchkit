@@ -136,7 +136,10 @@ describe('a managed schedule survives a restart', () => {
 
   test('a schedule under a restarted dependency comes back too', async () => {
     const clock = new TestClock();
-    const database: ManagedResource = { id: 'database', start: () => ({ value: { n: 1 } }) };
+    const database: ManagedResource = {
+      id: 'database',
+      start: () => ({ value: { n: 1 } }),
+    };
     const schedule = createManagedSchedule({
       id: 'ticker',
       everyMs: 1_000,
@@ -174,7 +177,8 @@ describe('a keyspace survives a restart', () => {
       id: 'writer',
       dependsOn: [keyspace.id],
       start(context) {
-        seen.push(context.use(keyspace) as never);
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        seen.push(context.use(keyspace));
       },
     };
     const application = createApplication({ id: 'ks', resources: [keyspace, writer] });

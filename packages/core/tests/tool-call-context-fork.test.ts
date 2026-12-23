@@ -11,6 +11,7 @@
  * survived from the first commit because every existing tool-audit test calls
  * `afterToolCall` directly, so nothing ever exercised the ALS interaction.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
@@ -27,6 +28,7 @@ import { createHandler, implement } from '../src/entrypoints/server';
 import type { ToolLifecycle } from '../src/entrypoints/tools';
 import { childSpan } from '../src/observability/trace';
 import { mountAgent } from '../src/tools/agent';
+import { shaped } from './support/narrow';
 
 const contract = defineContract(
   { prefix: 'widgets' },
@@ -57,7 +59,12 @@ function mount(lifecycle?: ToolLifecycle) {
   const write = (event: RequestEvent) => void events.push(event);
   const audit = createObservability({ request: { write }, tools: { write } });
   const access = lifecycle?.beforeHandle
-    ? { gate: { beforeHandle: lifecycle.beforeHandle, afterHandle: lifecycle.afterHandle } }
+    ? {
+        gate: {
+          beforeHandle: lifecycle.beforeHandle,
+          afterHandle: lifecycle.afterHandle,
+        },
+      }
     : { open: 'local-operator' as const, afterHandle: lifecycle?.afterHandle };
   const tools = mountAgent(service, { hooks: audit.toolCall, access });
   const execute = tools.widget_touch?.execute;
@@ -89,7 +96,8 @@ async function inRequest(
   await Bun.sleep(40);
 }
 
-const toolRows = (events: RequestEvent[]) => events.filter((e) => e.toolName !== undefined);
+const toolRows = (events: RequestEvent[]) =>
+  events.filter((e) => e.toolName !== undefined);
 const httpRow = (events: RequestEvent[]) => events.find((e) => e.toolName === undefined);
 /** The row for the call that was given this id. */
 const rowFor = (events: RequestEvent[], id: string) =>
@@ -99,7 +107,9 @@ describe('concurrent calls do not write into each other', () => {
   test('each row carries the entity its own call stamped', async () => {
     const { events, audit, call } = mount({
       beforeHandle: (ctx) => {
-        setRequestDimensions({ entityId: String((ctx.input as { id: string }).id) });
+        setRequestDimensions({
+          entityId: String(shaped(ctx.input, z.looseObject({ id: z.string() })).id),
+        });
       },
     });
 
@@ -122,7 +132,9 @@ describe('concurrent calls do not write into each other', () => {
       access: { open: 'local-operator' },
       hooks: {
         beforeToolCall: ({ args }) => {
-          setRequestDimensions({ stampedEarly: String((args as { id: string }).id) });
+          setRequestDimensions({
+            stampedEarly: String(shaped(args, z.looseObject({ id: z.string() })).id),
+          });
         },
         afterToolCall: audit.toolCall.afterToolCall,
       },
@@ -202,7 +214,9 @@ describe('what the fork deliberately stops doing', () => {
     // joinable by the shared traceId (asserted above).
     const { events, audit, call } = mount({
       beforeHandle: (ctx) => {
-        setRequestDimensions({ entityId: String((ctx.input as { id: string }).id) });
+        setRequestDimensions({
+          entityId: String(shaped(ctx.input, z.looseObject({ id: z.string() })).id),
+        });
       },
     });
 
@@ -219,7 +233,7 @@ describe('what the fork deliberately stops doing', () => {
     // criterion — a call produces the row it would produce alone.
     const { events, audit, call } = mount({
       beforeHandle: (ctx) => {
-        const id = String((ctx.input as { id: string }).id);
+        const id = String(shaped(ctx.input, z.looseObject({ id: z.string() })).id);
         setRequestDimensions({ [`key_${id}`]: id });
       },
     });
@@ -263,7 +277,9 @@ describe('the shape the incident actually had', () => {
     // which is the case a flat probe cannot produce.
     const { events, audit, call } = mount({
       beforeHandle: (ctx) => {
-        setRequestDimensions({ entityId: String((ctx.input as { id: string }).id) });
+        setRequestDimensions({
+          entityId: String(shaped(ctx.input, z.looseObject({ id: z.string() })).id),
+        });
       },
     });
 
@@ -381,7 +397,9 @@ describe('the fork starts before the call does', () => {
       extend: {
         schema: { tenantId: z.string() },
         resolve: async (args) => {
-          const tenantId = String((args as { tenantId: string }).tenantId);
+          const tenantId = String(
+            shaped(args, z.looseObject({ tenantId: z.string() })).tenantId,
+          );
           await new Promise((resolve) => setTimeout(resolve, 5));
           setRequestDimensions({ tenant: tenantId });
           return { tenantId };

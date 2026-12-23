@@ -69,7 +69,10 @@ describe('RN 0.88 realm — stitchkit/telegram/html', () => {
         href,
         out: markdownToTelegramHtml(markdown),
       });
-      expect({ href, out: sanitized }).toEqual({ href, out: sanitizeTelegramHtml(markup) });
+      expect({ href, out: sanitized }).toEqual({
+        href,
+        out: sanitizeTelegramHtml(markup),
+      });
       expect(sanitizeTelegramHtml(fromMarkdown)).toBe(fromMarkdown);
       expect(checkTelegramHtml(fromMarkdown).problem).toBeUndefined();
     }

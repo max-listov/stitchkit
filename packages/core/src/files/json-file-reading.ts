@@ -27,7 +27,11 @@ export type JsonFileReading<T> =
       /** Present when a file rule refused it (`not-regular`, `symbolic-link`, `rejected`, …); absent for an error of the operating system. */
       readonly reason?: Exclude<RegularFileRefusal, JsonValueRefusal>;
     }
-  | { readonly state: 'invalid'; readonly reason: JsonValueRefusal; readonly detail: string }
+  | {
+      readonly state: 'invalid';
+      readonly reason: JsonValueRefusal;
+      readonly detail: string;
+    }
   | { readonly state: 'read'; readonly text: string; readonly value: T };
 
 const VALUE_REFUSALS: ReadonlySet<RegularFileRefusal> = new Set([

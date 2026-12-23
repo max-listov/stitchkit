@@ -82,7 +82,13 @@ function scenario(script: readonly ScriptStep[]) {
     }),
   };
   const retry = { maxAttempts: 3, delayMs: () => 0 };
-  const onAttemptDiscarded = ({ attempt, reason }: { attempt: number; reason: string }) => {
+  const onAttemptDiscarded = ({
+    attempt,
+    reason,
+  }: {
+    attempt: number;
+    reason: string;
+  }) => {
     trace.push(`discarded attempt ${attempt} ${reason}`);
   };
   return { trace, driver, tools, retry, onAttemptDiscarded };
@@ -142,7 +148,9 @@ async function runtimeTrace(script: readonly ScriptStep[]): Promise<string[]> {
       .filter((part) => part.type === 'text')
       .map((part) => part.text)
       .join('');
-    trace.push(result.reason === 'success' ? `end stop ${text}` : `failed ${result.reason}`);
+    trace.push(
+      result.reason === 'success' ? `end stop ${text}` : `failed ${result.reason}`,
+    );
   } finally {
     await runtime.close();
   }
@@ -208,13 +216,13 @@ describe('one idle deadline when the caller sets none', () => {
 
   const watchTimers = () => {
     const original = globalThis.setTimeout;
-    spy = spyOn(globalThis, 'setTimeout').mockImplementation(((
-      handler: () => void,
-      ms?: number,
-    ) => {
-      if (typeof ms === 'number') timers.push(ms);
-      return original(handler, ms);
-    }) as typeof setTimeout);
+    spy = spyOn(globalThis, 'setTimeout').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (handler: () => void, ms?: number) => {
+        if (typeof ms === 'number') timers.push(ms);
+        return original(handler, ms);
+      },
+    );
   };
 
   test('completeText arms 60 000 ms by default, like the runtime, and null turns it off', async () => {
@@ -241,7 +249,10 @@ describe('one idle deadline when the caller sets none', () => {
     watchTimers();
     const { driver, opened } = hangingDriver();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({

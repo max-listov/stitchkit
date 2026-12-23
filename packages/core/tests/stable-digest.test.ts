@@ -7,10 +7,16 @@
  * and `localhost` is secure by definition, so a laptop, a test runner and CI all
  * agreed the code was fine right up until a browser opened the app by its name.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { CheckpointRunAssistantSchema } from '../src/agent-runtime/stores/store';
+import { canonicalAgentJson } from '../src/agent-runtime/stores/store-events';
+import { transitionRecord } from '../src/agent-runtime/stores/store-reducer';
+import { CanonicalJsonError, canonicalJson } from '../src/entrypoints/primitives';
 import { compareCodeUnits, serializeCanonicalJson } from '../src/internal/canonical-json';
 import { argumentsDigest } from '../src/internal/stable-digest';
+import { loadOnDemand } from './support/load-on-demand';
 
 describe('an identity that needs nothing from its surroundings', () => {
   test('a digest is computed where there is no crypto.subtle at all', () => {
@@ -25,7 +31,10 @@ describe('an identity that needs nothing from its surroundings', () => {
     try {
       expect(argumentsDigest({ folder: 'inbox' })).toMatch(/^[0-9a-f]{32}$/);
     } finally {
-      Object.defineProperty(globalThis, 'crypto', { value: original, configurable: true });
+      Object.defineProperty(globalThis, 'crypto', {
+        value: original,
+        configurable: true,
+      });
     }
   });
 
@@ -109,7 +118,7 @@ describe('serializeCanonicalJson', () => {
 
   test('reads own enumerable keys only, so nothing from a prototype leaks in', () => {
     const parent = { inherited: 'no' };
-    const child = Object.create(parent) as Record<string, unknown>;
+    const child: Record<string, unknown> = Object.create(parent);
     child.own = 'yes';
     expect(serializeCanonicalJson(child)).toBe('{"own":"yes"}');
   });
@@ -128,7 +137,6 @@ describe('one order behind every digest', () => {
   });
 
   test('the argument digest and the agent store take the same bytes', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const bytes = serializeCanonicalJson(value);
     expect(canonicalAgentJson(value)).toBe(bytes);
     expect(argumentsDigest(value)).toBe(
@@ -142,7 +150,6 @@ describe('one order behind every digest', () => {
     // comes back as {"9":…,"10":…}. The agent store's hashes and archives were
     // always taken in true string order ("10" < "9"); a tool call's arguments
     // with a numeric map in them must keep hashing to what 0.93 stored.
-    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
     const numeric = { a: 3, '9': 2, '10': 1, nested: [{ '2': 'b', '1': 'a' }] };
     const bytes = '{"10":1,"9":2,"a":3,"nested":[{"1":"a","2":"b"}]}';
     expect(serializeCanonicalJson(numeric)).toBe(bytes);
@@ -156,10 +163,6 @@ describe('one order behind every digest', () => {
   });
 
   test('the agent store and the public serializer share one admissibility table', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
-    const { canonicalJson, CanonicalJsonError } = await import(
-      '../src/entrypoints/primitives'
-    );
     const cycle: Record<string, unknown> = {};
     cycle.self = cycle;
     const outcome = (run: () => string): string => {
@@ -183,7 +186,10 @@ describe('one order behind every digest', () => {
     expect(outcome(() => canonicalJson({ a: [-0] }))).toBe('refused:negative-zero');
     expect(outcome(() => canonicalAgentJson({ a: [-0] }))).toBe('{"a":[0]}');
     for (const [label, value, expected] of table) {
-      expect([label, outcome(() => canonicalAgentJson(value))]).toEqual([label, expected]);
+      expect([label, outcome(() => canonicalAgentJson(value))]).toEqual([
+        label,
+        expected,
+      ]);
       expect([label, outcome(() => canonicalJson(value))]).toEqual([label, expected]);
     }
   });
@@ -191,9 +197,6 @@ describe('one order behind every digest', () => {
 
 describe('the agent store reads a value as z.json() does', () => {
   test('a tool-call input of -0 passes the checkpoint record and hashes like 0', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
-    const { transitionRecord } = await import('../src/agent-runtime/stores/store-reducer');
-    const { CheckpointRunAssistantSchema } = await import('../src/agent-runtime/stores/store');
     const record = (input: unknown) =>
       transitionRecord({
         type: 'checkpoint',
@@ -219,8 +222,9 @@ describe('the agent store reads a value as z.json() does', () => {
   });
 
   test('an own __proto__ member is dropped, as z.json() dropped it', async () => {
-    const { canonicalAgentJson } = await import('../src/agent-runtime/stores/store-events');
-    const { canonicalJson } = await import('../src/primitives/canonical-json');
+    const { canonicalJson } = await loadOnDemand(
+      () => import('../src/primitives/canonical-json'),
+    );
     const value = JSON.parse('{"a":1,"__proto__":{"x":1}}');
     expect(canonicalAgentJson(value)).toBe('{"a":1}');
     expect(canonicalJson(value)).toBe('{"__proto__":{"x":1},"a":1}');

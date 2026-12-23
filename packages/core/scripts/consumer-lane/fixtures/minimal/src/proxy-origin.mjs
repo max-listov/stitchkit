@@ -71,8 +71,11 @@ export async function verifyProxyOrigin() {
       });
     }
     assert.equal(
-      (await fetch(server.url, { headers: { ...headers, origin: 'https://other.invalid' } }))
-        .status,
+      (
+        await fetch(server.url, {
+          headers: { ...headers, origin: 'https://other.invalid' },
+        })
+      ).status,
       403,
     );
     const count = wrappers;
@@ -82,7 +85,10 @@ export async function verifyProxyOrigin() {
       { 'x-forwarded-host': 'other.invalid' },
       { 'x-forwarded-port': '443' },
     ]) {
-      assert.equal((await fetch(server.url, { headers: { ...headers, ...bad } })).status, 400);
+      assert.equal(
+        (await fetch(server.url, { headers: { ...headers, ...bad } })).status,
+        400,
+      );
     }
     assert.equal(wrappers, count);
     client = new WebSocket(`${server.url.replace('http:', 'ws:')}/ws`, { headers });

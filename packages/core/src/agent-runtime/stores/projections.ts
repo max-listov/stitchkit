@@ -31,7 +31,8 @@ export interface AgentProjectionValue<STATE> {
 export function defineAgentProjection<STATE>(
   definition: AgentProjectionDefinition<STATE>,
 ): AgentProjectionDefinition<STATE> {
-  if (definition.name.length === 0) throw new TypeError('Projection name must not be empty');
+  if (definition.name.length === 0)
+    throw new TypeError('Projection name must not be empty');
   if (!Number.isInteger(definition.version) || definition.version < 1) {
     throw new TypeError('Projection version must be a positive integer');
   }
@@ -145,7 +146,13 @@ export function createAgentProjectionStore(input: {
         ],
       );
     });
-    return { name: definition.name, version: definition.version, uptoSeq, updatedAt, value };
+    return {
+      name: definition.name,
+      version: definition.version,
+      uptoSeq,
+      updatedAt,
+      value,
+    };
   };
 
   const list = async <STATE>(
@@ -230,7 +237,8 @@ export const agentScheduleSummaryProjection = defineAgentProjection({
   schema: ScheduleSummarySchema,
   initial: () => ({ scheduled: 0, fired: 0, cancelled: 0, late: 0 }),
   fold: (state, event) => {
-    if (event.kind === 'schedule/set') return { ...state, scheduled: state.scheduled + 1 };
+    if (event.kind === 'schedule/set')
+      return { ...state, scheduled: state.scheduled + 1 };
     if (event.kind === 'schedule/fired') return { ...state, fired: state.fired + 1 };
     if (event.kind === 'schedule/cancelled')
       return { ...state, cancelled: state.cancelled + 1 };
@@ -265,7 +273,9 @@ export const agentSummaryProjection = defineAgentProjection({
               modelId: z.string().optional(),
               sent: z.looseObject({ modelId: z.string() }).optional(),
             })
-            .transform((payload) => ({ modelId: payload.modelId ?? payload.sent?.modelId }))
+            .transform((payload) => ({
+              modelId: payload.modelId ?? payload.sent?.modelId,
+            }))
             .safeParse(event.payload)
         : undefined;
     return {

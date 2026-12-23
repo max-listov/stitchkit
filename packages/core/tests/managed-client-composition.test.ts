@@ -23,7 +23,8 @@ function clientResource(create: () => Client) {
     async start({ signal }: ManagedResourceContext) {
       const client = create();
       let destruction: Promise<void> | undefined;
-      const destroy = () => (destruction ??= Promise.resolve().then(() => client.destroy()));
+      const destroy = () =>
+        (destruction ??= Promise.resolve().then(() => client.destroy()));
       generation = { client, destroy };
       let ready = false;
       let startFailure: unknown;

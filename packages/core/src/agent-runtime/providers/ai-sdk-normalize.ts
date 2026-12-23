@@ -19,7 +19,9 @@ export function toAgentJsonValue(value: unknown): AgentModelJsonValue {
   return recordedJson(value);
 }
 
-export function toAgentProviderOptions(raw: unknown): AgentModelProviderOptions | undefined {
+export function toAgentProviderOptions(
+  raw: unknown,
+): AgentModelProviderOptions | undefined {
   if (!isRecord(raw)) return undefined;
   const out: Record<string, Record<string, AgentModelJsonValue>> = {};
   for (const [ns, entry] of Object.entries(raw)) {
@@ -33,7 +35,9 @@ export function toAgentProviderOptions(raw: unknown): AgentModelProviderOptions 
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function normalizeProviderReference(raw: unknown): Record<string, string> | undefined {
+export function normalizeProviderReference(
+  raw: unknown,
+): Record<string, string> | undefined {
   if (typeof raw === 'string' && raw.length > 0) return { default: raw };
   if (!isRecord(raw)) return undefined;
   const out: Record<string, string> = {};
@@ -56,7 +60,8 @@ export function normalizeExternalFileData(raw: unknown): AgentModelFileData | un
   if (typeof raw === 'string') return { type: 'data', data: raw };
   if (!isRecord(raw)) return undefined;
   if (raw.type === 'data') {
-    if (raw.data instanceof Uint8Array) return { type: 'data', data: toOwnedBytes(raw.data) };
+    if (raw.data instanceof Uint8Array)
+      return { type: 'data', data: toOwnedBytes(raw.data) };
     if (raw.data instanceof ArrayBuffer)
       return { type: 'data', data: new Uint8Array(raw.data) };
     if (typeof raw.data === 'string') return { type: 'data', data: raw.data };

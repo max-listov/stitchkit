@@ -439,7 +439,11 @@ describe('summarizePerformanceMetric', () => {
   const hundred = Array.from({ length: 100 }, (_, index) => index + 1);
 
   test('p95 appears at the threshold, and a missing value is not a fast one', () => {
-    expect(summarizePerformanceMetric(hundred)).toEqual({ samples: 100, p75: 75, p95: 95 });
+    expect(summarizePerformanceMetric(hundred)).toEqual({
+      samples: 100,
+      p75: 75,
+      p95: 95,
+    });
     expect(summarizePerformanceMetric(hundred.slice(1))).toMatchObject({
       samples: 99,
       p95: null,
@@ -450,7 +454,11 @@ describe('summarizePerformanceMetric', () => {
   });
 
   test('no samples, no figures', () => {
-    expect(summarizePerformanceMetric([null])).toEqual({ samples: 0, p75: null, p95: null });
+    expect(summarizePerformanceMetric([null])).toEqual({
+      samples: 0,
+      p75: null,
+      p95: null,
+    });
   });
 });
 
@@ -527,7 +535,12 @@ describe('redaction', () => {
         keep: true,
         none: null,
       }),
-    ).toEqual({ token: '[masked]', list: ['/a?pwd=[masked]', 2], keep: true, none: null });
+    ).toEqual({
+      token: '[masked]',
+      list: ['/a?pwd=[masked]', 2],
+      keep: true,
+      none: null,
+    });
   });
 });
 
@@ -543,7 +556,12 @@ describe('stored attribution', () => {
   };
 
   test.each([
-    [{ firstTouch: { data: {}, capturedAt: 'x' }, currentTouch: { data: {}, capturedAt: 1 } }],
+    [
+      {
+        firstTouch: { data: {}, capturedAt: 'x' },
+        currentTouch: { data: {}, capturedAt: 1 },
+      },
+    ],
     [{ firstTouch: { data: {}, capturedAt: 1 } }],
     [
       {
@@ -582,7 +600,9 @@ describe('trackingTelemetryHealth', () => {
       dropped: 2,
       queued: 2,
     });
-    expect(trackingTelemetryHealth([report('a', 5)], new Map([['a', 5]])).status).toBe('ok');
+    expect(trackingTelemetryHealth([report('a', 5)], new Map([['a', 5]])).status).toBe(
+      'ok',
+    );
   });
 
   test('no reports, or only unknown ones, is not a clean bill of health', () => {
@@ -595,8 +615,9 @@ describe('trackingTelemetryHealth', () => {
 
   test('an unavailable outbox is a degradation', () => {
     expect(
-      trackingTelemetryHealth([{ stream: 'a', state: 'unavailable', queued: 0, dropped: 0 }])
-        .status,
+      trackingTelemetryHealth([
+        { stream: 'a', state: 'unavailable', queued: 0, dropped: 0 },
+      ]).status,
     ).toBe('degraded');
   });
 });

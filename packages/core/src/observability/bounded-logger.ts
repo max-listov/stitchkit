@@ -113,7 +113,8 @@ export function logFields(data: unknown): Record<string, unknown> | undefined {
     if (data instanceof Error) return { err: data };
     if (isRecord(data)) {
       const prototype: unknown = Object.getPrototypeOf(data);
-      if (prototype === Object.prototype || prototype === null) return readableFields(data);
+      if (prototype === Object.prototype || prototype === null)
+        return readableFields(data);
     }
   } catch {
     return { data: '[unreadable]' };
@@ -140,10 +141,14 @@ function swallowRejection(result: unknown): void {
 }
 
 /** Decorate any canonical logger with context, redaction, and hard bounds. */
-export function createBoundedLogger(options: BoundedLoggerOptions): StitchLogger<unknown> {
+export function createBoundedLogger(
+  options: BoundedLoggerOptions,
+): StitchLogger<unknown> {
   const entryBytes = options.bounds?.entryBytes ?? 65_536;
   if (!Number.isSafeInteger(entryBytes) || entryBytes < 128) {
-    throw new TypeError('createBoundedLogger entryBytes must be an integer of at least 128');
+    throw new TypeError(
+      'createBoundedLogger entryBytes must be an integer of at least 128',
+    );
   }
   const emitToSink =
     (level: LogLevel) =>

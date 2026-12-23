@@ -72,7 +72,9 @@ export interface RequestWindow {
 }
 
 function logPath(window: RequestWindow, config: LoggingConfig | null): string {
-  return config?.path === 'template' ? (window.template ?? 'unmatched') : window.url.pathname;
+  return config?.path === 'template'
+    ? (window.template ?? 'unmatched')
+    : window.url.pathname;
 }
 
 /** An open window: its closer, and the start of its audit read of the request body. */
@@ -99,7 +101,8 @@ export function openRequestCompletion<TServer>(
     logConfig && policy === 'all' && !shouldSkipLog(logConfig, req, url);
   let payloadRead: Promise<PayloadRead> | undefined;
   const capturePayload: CapturePayload = ({ textPlain }) => {
-    if (payloadRead || !observability?.includePayload || !BODY_METHODS.has(req.method)) return;
+    if (payloadRead || !observability?.includePayload || !BODY_METHODS.has(req.method))
+      return;
     // A body something already read cannot be cloned, and there is nothing left to record.
     if (req.body === null || req.bodyUsed) return;
     if (!isJsonPayload(req.headers.get('content-type'), textPlain)) return;

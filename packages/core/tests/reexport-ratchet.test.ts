@@ -8,7 +8,8 @@ import { join, relative } from 'node:path';
  * below is listed with how many `export … from` statements it holds and why they stay; a new
  * one is imported from its owner instead, and a module that drops one lowers its number here.
  */
-const FRONT_DOOR = 'the part’s front door: its entrypoint imports the part through this index';
+const FRONT_DOOR =
+  'the part’s front door: its entrypoint imports the part through this index';
 const SPLIT =
   'the names live in a sibling contract, schema or state file of this module; this module stays the one path its entrypoint and in-part callers import';
 const INTERNAL_TYPE =

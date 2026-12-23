@@ -11,7 +11,13 @@
 import { caseVariants } from './coding-search-case-fold';
 import { classRanges } from './coding-search-class-ranges';
 
-export type RegexAssertion = 'start' | 'end' | 'line-start' | 'line-end' | 'word' | 'not-word';
+export type RegexAssertion =
+  | 'start'
+  | 'end'
+  | 'line-start'
+  | 'line-end'
+  | 'word'
+  | 'not-word';
 
 /**
  * One single-unit atom. `ranges` is the exact inclusive set when the atom is a literal or a
@@ -117,8 +123,10 @@ export function parseSearchRegex(pattern: string, check: () => void): RegexNode 
       return 2 + digits.length;
     }
     if (next === 'c') return /[A-Za-z]/.test(pattern[start + 2] ?? '') ? 3 : 0;
-    if (next === 'x' && /^[0-9A-Fa-f]{2}$/.test(pattern.slice(start + 2, start + 4))) return 4;
-    if (next === 'u' && /^[0-9A-Fa-f]{4}$/.test(pattern.slice(start + 2, start + 6))) return 6;
+    if (next === 'x' && /^[0-9A-Fa-f]{2}$/.test(pattern.slice(start + 2, start + 4)))
+      return 4;
+    if (next === 'u' && /^[0-9A-Fa-f]{4}$/.test(pattern.slice(start + 2, start + 6)))
+      return 6;
     return 2;
   };
 
@@ -177,7 +185,10 @@ export function parseSearchRegex(pattern: string, check: () => void): RegexNode 
       index += length;
       const code = escapedUnit(source);
       // The decoded unit is confirmed by the engine itself before it becomes a range.
-      if (code !== undefined && new RegExp(`^${source}$`).test(String.fromCharCode(code))) {
+      if (
+        code !== undefined &&
+        new RegExp(`^${source}$`).test(String.fromCharCode(code))
+      ) {
         return literal(code);
       }
       // A class escape (`\\d`, `\\w`, `\\s`, negations) is the class holding it alone.
@@ -242,7 +253,9 @@ export function parseSearchRegex(pattern: string, check: () => void): RegexNode 
       index += 1;
       options.push(sequence());
     }
-    return options.length === 1 && options[0] ? options[0] : { kind: 'alternation', options };
+    return options.length === 1 && options[0]
+      ? options[0]
+      : { kind: 'alternation', options };
   }
 
   return alternation();

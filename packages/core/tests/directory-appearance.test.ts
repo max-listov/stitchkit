@@ -38,7 +38,9 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | 'timeout'> {
 }
 
 /** Real filesystem, with counters and an optional switch that drops every watch event. */
-function countingIo(options: { dropEvents?: boolean; onWatch?: (path: string) => void } = {}) {
+function countingIo(
+  options: { dropEvents?: boolean; onWatch?: (path: string) => void } = {},
+) {
   const counts = { checks: 0, watches: 0, closes: 0, open: 0 };
   const io: DirectoryAppearanceIo = {
     isDirectory(path) {
@@ -223,7 +225,8 @@ describe('waitForDirectory', () => {
       watch: () => {
         watches += 1;
         // A ceiling so the unfixed loop ends instead of hanging the runner.
-        if (watches > 10_000) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+        if (watches > 10_000)
+          throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
         throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       },
     };
@@ -299,7 +302,10 @@ describe('waitForDirectory keepAlive', () => {
       `import { waitForDirectory } from ${JSON.stringify(entrypoint)};\n` +
         `void waitForDirectory(${JSON.stringify(never)}, ${options}).catch(() => undefined);\n`,
     );
-    const child = Bun.spawn([process.execPath, script], { stdout: 'ignore', stderr: 'pipe' });
+    const child = Bun.spawn([process.execPath, script], {
+      stdout: 'ignore',
+      stderr: 'pipe',
+    });
     trackProcess(child.pid);
     const exited = await within(child.exited, ms);
     if (exited === 'timeout') {
@@ -342,7 +348,10 @@ describe('waitForDirectory match: entry', () => {
 
     // 4. Trailing slash resolves the normalized entry name
     const slashTarget = join(root, 'slash.d');
-    const waitSlash = waitForDirectory(`${slashTarget}/`, { match: 'entry', settleMs: 20 });
+    const waitSlash = waitForDirectory(`${slashTarget}/`, {
+      match: 'entry',
+      settleMs: 20,
+    });
     await sleep(30);
     writeFileSync(slashTarget, 'file');
     expect(await within(waitSlash, 2_000)).toBeUndefined();
@@ -375,7 +384,10 @@ describe('waitForDirectory match: entry', () => {
     const removableParent = join(root, 'rem-parent');
     mkdirSync(removableParent);
     const childEntry = join(removableParent, 'sock');
-    const waitAfterDelete = waitForDirectory(childEntry, { match: 'entry', settleMs: 20 });
+    const waitAfterDelete = waitForDirectory(childEntry, {
+      match: 'entry',
+      settleMs: 20,
+    });
     await sleep(30);
     rmSync(removableParent, { recursive: true });
     await sleep(40);
@@ -406,7 +418,8 @@ describe('waitForDirectory match: entry', () => {
   test('validates match and io.hasEntry synchronously and propagates EACCES from hasEntry', async () => {
     expect(() =>
       waitForDirectoryWith(countingIo().io, join(root, 'x'), {
-        match: 'other' as unknown as 'entry',
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        match: 'other',
       }),
     ).toThrow(TypeError);
     const noEntryIo: DirectoryAppearanceIo = {
@@ -420,9 +433,9 @@ describe('waitForDirectory match: entry', () => {
         },
       }),
     };
-    expect(() => waitForDirectoryWith(noEntryIo, join(root, 'x'), { match: 'entry' })).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      waitForDirectoryWith(noEntryIo, join(root, 'x'), { match: 'entry' }),
+    ).toThrow(TypeError);
     const eacces = Object.assign(new Error('permission denied'), { code: 'EACCES' });
     const failingIo: DirectoryAppearanceIo = {
       isDirectory: () => false,

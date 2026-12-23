@@ -127,7 +127,9 @@ export interface AgentTool<INPUT = unknown, OUTPUT = unknown> {
    */
   needsApproval?:
     | boolean
-    | { check(input: INPUT, call: AgentToolCall): boolean | PromiseLike<boolean> }['check'];
+    | {
+        check(input: INPUT, call: AgentToolCall): boolean | PromiseLike<boolean>;
+      }['check'];
   /**
    * Bivariant hook requesting structured user input before `execute` runs in a durable runtime.
    * Return an `AgentToolInputPrompt` to pause in `waiting-input`, or `undefined` to proceed.
@@ -143,7 +145,9 @@ export interface AgentTool<INPUT = unknown, OUTPUT = unknown> {
       | PromiseLike<AgentToolInputPrompt | undefined>
       | PromiseLike<void>;
   }['request'];
-  onInputAvailable?(options: AgentToolInputAvailableOptions<INPUT>): void | PromiseLike<void>;
+  onInputAvailable?(
+    options: AgentToolInputAvailableOptions<INPUT>,
+  ): void | PromiseLike<void>;
   toModelOutput?(
     options: AgentToolToModelOutputOptions<INPUT, OUTPUT>,
   ): AgentToolModelOutput | PromiseLike<AgentToolModelOutput>;
@@ -200,7 +204,10 @@ export function buildAgentTools(
     const execute = async (rawArgs: unknown, call: AgentToolCall): Promise<unknown> => {
       const inspectErr = inspectOnlyError(lifecycle);
       if (inspectErr) {
-        const result = applyToolErrorMapping(toolResultFromError(inspectErr), config.errors);
+        const result = applyToolErrorMapping(
+          toolResultFromError(inspectErr),
+          config.errors,
+        );
         throw new AgentToolError(
           formatToolError(result, mountable.name, config.errorHint),
           toolCauseFromResult(result),
@@ -234,14 +241,16 @@ export function buildAgentTools(
             errors: config.errors,
           })
         : runTool;
-      const result = await executeTool(mountable, args, callContext).catch((err: unknown) => {
-        if (isToolExecutionControlError(err)) throw err;
-        const failure = applyToolErrorMapping(toolResultFromError(err), config.errors);
-        throw new AgentToolError(
-          formatToolError(failure, mountable.name, config.errorHint),
-          err,
-        );
-      });
+      const result = await executeTool(mountable, args, callContext).catch(
+        (err: unknown) => {
+          if (isToolExecutionControlError(err)) throw err;
+          const failure = applyToolErrorMapping(toolResultFromError(err), config.errors);
+          throw new AgentToolError(
+            formatToolError(failure, mountable.name, config.errorHint),
+            err,
+          );
+        },
+      );
       if (result.ok) return result.data;
       throw new AgentToolError(
         formatToolError(result, mountable.name, config.errorHint),

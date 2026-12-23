@@ -128,7 +128,9 @@ export function refreshDelayMs(
   leadMs = DEFAULT_REFRESH_LEAD_MS,
 ): number {
   const effectiveLead =
-    receivedAt === undefined ? leadMs : effectiveRefreshLeadMs(expiresAt, receivedAt, leadMs);
+    receivedAt === undefined
+      ? leadMs
+      : effectiveRefreshLeadMs(expiresAt, receivedAt, leadMs);
   return Math.max(0, expiresAt - now - effectiveLead);
 }
 
@@ -144,7 +146,9 @@ export function refreshDue(
 ): boolean {
   if (expiresAt === null || !Number.isFinite(expiresAt)) return false;
   const effectiveLead =
-    receivedAt === undefined ? leadMs : effectiveRefreshLeadMs(expiresAt, receivedAt, leadMs);
+    receivedAt === undefined
+      ? leadMs
+      : effectiveRefreshLeadMs(expiresAt, receivedAt, leadMs);
   return expiresAt - now <= effectiveLead;
 }
 

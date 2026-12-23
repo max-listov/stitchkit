@@ -58,7 +58,11 @@ test('readers see complete documents while replacements publish', async () => {
     const writer = (async () => {
       try {
         for (let index = 0; index < 20; index += 1)
-          await writeGreenGate(`gate-${index}`, { ...record, tree: 'x'.repeat(16384) }, path);
+          await writeGreenGate(
+            `gate-${index}`,
+            { ...record, tree: 'x'.repeat(16384) },
+            path,
+          );
       } finally {
         finished = true;
       }
@@ -109,7 +113,9 @@ test('memo filesystem refusal is visible and never a partial proof', async () =>
   const root = await mkdtemp(join(tmpdir(), 'gate-memo-refusal-'));
   try {
     await mkdir(join(root, 'memo.json'));
-    await expect(writeGreenGate('refused', record, join(root, 'memo.json'))).rejects.toThrow();
+    await expect(
+      writeGreenGate('refused', record, join(root, 'memo.json')),
+    ).rejects.toThrow();
     expect(await readGreenGates('refused', join(root, 'memo.json'))).toEqual([]);
   } finally {
     await rm(root, { recursive: true, force: true });

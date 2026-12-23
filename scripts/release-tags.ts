@@ -1,5 +1,9 @@
 import { git } from './local-git';
-import { RELEASE_TARGETS, type ReleaseTarget, ReleaseTargetSchema } from './release-train';
+import {
+  RELEASE_TARGETS,
+  type ReleaseTarget,
+  ReleaseTargetSchema,
+} from './release-train';
 
 /**
  * The local release tags of a target. Every check that compares a release with the published ones

@@ -64,11 +64,15 @@ describe('create-stitchkit options', () => {
   });
 
   test('rejects unknown options', () => {
-    expect(() => parseOptions(['app', '--package-manager=npm'])).toThrow('Unknown option');
+    expect(() => parseOptions(['app', '--package-manager=npm'])).toThrow(
+      'Unknown option',
+    );
   });
 
   test('rejects missing and unknown examples', () => {
-    expect(() => parseOptions(['app', '--example'])).toThrow('--example requires a value');
+    expect(() => parseOptions(['app', '--example'])).toThrow(
+      '--example requires a value',
+    );
     expect(() => parseOptions(['app', '--example', 'notes'])).toThrow('Unknown example');
   });
 

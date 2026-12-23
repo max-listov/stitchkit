@@ -1,7 +1,11 @@
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import type { AgentMessagePart } from '../../agent-parts/parts';
-import { type DriverImageOptions, type InlinedPart, inlineOrderedParts } from '../image-input';
+import {
+  type DriverImageOptions,
+  type InlinedPart,
+  inlineOrderedParts,
+} from '../image-input';
 import type { JsonRpcPeer, JsonRpcValue } from '../json-rpc-peer';
 import { CodexTurnSteerResponseSchema, parseCodexResponse } from './protocol';
 import type { CodexRpcCallOptions } from './thread-controls';
@@ -16,9 +20,12 @@ const NonEmptyNoNulStringSchema = z
 const AbsolutePathNoNulSchema = z
   .string()
   .min(1)
-  .refine((value) => value.trim().length > 0 && !value.includes('\0') && isAbsolute(value), {
-    message: 'must be an absolute path without NUL bytes',
-  });
+  .refine(
+    (value) => value.trim().length > 0 && !value.includes('\0') && isAbsolute(value),
+    {
+      message: 'must be an absolute path without NUL bytes',
+    },
+  );
 
 /** Codex-native `skill` user input item forwarded verbatim in `turn/start` and `turn/steer`. */
 export const CodexSkillInputSchema = z.strictObject({
@@ -40,7 +47,10 @@ export const CodexLocalImageInputSchema = z.strictObject({
 export type CodexLocalImageInput = z.infer<typeof CodexLocalImageInputSchema>;
 
 /** Ordered input element accepted by {@link CodexSession.startTurn}, {@link CodexSession.steerTurn}, and {@link CodexControlClient.steerTurn}. */
-export type CodexTurnInputPart = AgentMessagePart | CodexSkillInput | CodexLocalImageInput;
+export type CodexTurnInputPart =
+  | AgentMessagePart
+  | CodexSkillInput
+  | CodexLocalImageInput;
 
 /** Validated, host-resolved Codex turn part ready for wire serialization. */
 export type InlinedCodexPart = InlinedPart | CodexSkillInput | CodexLocalImageInput;
@@ -95,7 +105,11 @@ export function inlineCodexParts(
 export function codexTurnInput(parts: readonly InlinedCodexPart[]): JsonRpcValue[] {
   if (parts.every((part) => part.type === 'text')) {
     return [
-      { type: 'text', text: parts.map((part) => part.text).join('\n'), text_elements: [] },
+      {
+        type: 'text',
+        text: parts.map((part) => part.text).join('\n'),
+        text_elements: [],
+      },
     ];
   }
   const out: JsonRpcValue[] = [];

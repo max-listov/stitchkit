@@ -28,7 +28,11 @@ interface Input {
 }
 
 function input(next: () => number): Input {
-  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+  const pick = <T>(items: readonly T[]): T => {
+    const [item] = items.slice(Math.floor(next() * items.length));
+    if (item === undefined) throw new Error('nothing to pick from');
+    return item;
+  };
   const limit = 3 + Math.floor(next() * 10);
   const atoms: string[] = [];
   let markup = '';
@@ -70,9 +74,17 @@ describe('telegram html: atoms across a cut', () => {
 
   test('an atom whose whole text is blank is a part of its own, not a blank part dropped', () => {
     const time = '<tg-time unix="1"> </tg-time>';
-    expect(splitTelegramHtml(`ab\n\n${time}\n\ncd`, { limit: 3 })).toEqual(['ab', time, 'cd']);
+    expect(splitTelegramHtml(`ab\n\n${time}\n\ncd`, { limit: 3 })).toEqual([
+      'ab',
+      time,
+      'cd',
+    ]);
     const emoji = '<tg-emoji emoji-id="1">\n</tg-emoji>';
-    expect(splitTelegramHtml(`ab ${emoji} cd`, { limit: 2 })).toEqual(['ab', emoji, 'cd']);
+    expect(splitTelegramHtml(`ab ${emoji} cd`, { limit: 2 })).toEqual([
+      'ab',
+      emoji,
+      'cd',
+    ]);
   });
 
   test('random inputs: no part is empty or over the limit, and every atom reaches one part whole', () => {
@@ -86,7 +98,10 @@ describe('telegram html: atoms across a cut', () => {
         expect(telegramHtmlText(part).length, label).toBeLessThanOrEqual(limit);
       }
       for (const atom of atoms)
-        expect(parts.filter((part) => part.includes(atom)).length, `${label} ${atom}`).toBe(1);
+        expect(
+          parts.filter((part) => part.includes(atom)).length,
+          `${label} ${atom}`,
+        ).toBe(1);
       expect(visible(parts.map(telegramHtmlText).join('')), label).toBe(
         visible(telegramHtmlText(markup)),
       );

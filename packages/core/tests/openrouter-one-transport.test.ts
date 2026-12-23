@@ -92,51 +92,53 @@ describe('OpenRouter: one transport for chat, catalog, spend and non-chat', () =
   });
 
   test('every path answers a non-2xx status with one error class, statusCode and a redacted body', async () => {
-    const paths: readonly (readonly [string, (fetch: OpenRouterFetch) => Promise<unknown>])[] =
+    const paths: readonly (readonly [
+      string,
+      (fetch: OpenRouterFetch) => Promise<unknown>,
+    ])[] = [
       [
-        [
-          'chat',
-          async (fetch) => {
-            const stream = await openRouterProvider({ apiKey: 'sk-or-test', fetch })
-              .create('openai/gpt-5')
-              .stream(
-                {
-                  instructions: [],
-                  messages: [{ role: 'user', content: 'hi' }],
-                  tools: [],
-                  settings: {},
-                  correlation: { conversationId: 'c', attemptId: 'a', step: 0 },
-                },
-                new AbortController().signal,
-              );
-            for await (const _ of stream.parts) {
-              // drain
-            }
-          },
-        ],
-        ['catalog', (fetch) => openRouterModelCatalog({ fetch: fetch }).load()],
-        ['snapshot', (fetch) => loadOpenRouterCatalogSnapshot({ fetch: fetch })],
-        [
-          'spend',
-          (fetch) =>
-            createOpenRouterSpendReconciler({ apiKey: 'sk-or-test', fetch: fetch })(
-              generationRecord,
-            ),
-        ],
-        [
-          'json',
-          (fetch) => openRouterRequestJson({ apiKey: 'sk-or-test', fetch, path: '/key' }),
-        ],
-        [
-          'stream',
-          (fetch) =>
-            openRouterRequestStream({
-              apiKey: 'sk-or-test',
-              fetch,
-              path: '/videos/v1/content',
-            }),
-        ],
-      ];
+        'chat',
+        async (fetch) => {
+          const stream = await openRouterProvider({ apiKey: 'sk-or-test', fetch })
+            .create('openai/gpt-5')
+            .stream(
+              {
+                instructions: [],
+                messages: [{ role: 'user', content: 'hi' }],
+                tools: [],
+                settings: {},
+                correlation: { conversationId: 'c', attemptId: 'a', step: 0 },
+              },
+              new AbortController().signal,
+            );
+          for await (const _ of stream.parts) {
+            // drain
+          }
+        },
+      ],
+      ['catalog', (fetch) => openRouterModelCatalog({ fetch: fetch }).load()],
+      ['snapshot', (fetch) => loadOpenRouterCatalogSnapshot({ fetch: fetch })],
+      [
+        'spend',
+        (fetch) =>
+          createOpenRouterSpendReconciler({ apiKey: 'sk-or-test', fetch: fetch })(
+            generationRecord,
+          ),
+      ],
+      [
+        'json',
+        (fetch) => openRouterRequestJson({ apiKey: 'sk-or-test', fetch, path: '/key' }),
+      ],
+      [
+        'stream',
+        (fetch) =>
+          openRouterRequestStream({
+            apiKey: 'sk-or-test',
+            fetch,
+            path: '/videos/v1/content',
+          }),
+      ],
+    ];
     for (const [name, run] of paths) {
       const transport = failing(503);
       const error = await failureOf(() => run(transport.fetch));

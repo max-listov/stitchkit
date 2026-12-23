@@ -106,7 +106,9 @@ export function canonicalizeRelayPath(
   try {
     parsed = new URL(raw, DEVICE_RELAY_ORIGIN);
   } catch (cause) {
-    throw new DeviceRelayError('INVALID_REQUEST', `Invalid relay path: ${raw}`, { cause });
+    throw new DeviceRelayError('INVALID_REQUEST', `Invalid relay path: ${raw}`, {
+      cause,
+    });
   }
   if (
     parsed.origin !== DEVICE_RELAY_ORIGIN ||
@@ -332,7 +334,8 @@ export function buildFetchRequestFromRelay(
   const method = request.method.toUpperCase();
   let body: BodyInit | undefined;
   if (request.body !== undefined && method !== 'GET' && method !== 'HEAD') {
-    body = request.bodyEncoding === 'base64' ? decodeRelayBase64(request.body) : request.body;
+    body =
+      request.bodyEncoding === 'base64' ? decodeRelayBase64(request.body) : request.body;
   }
   return new Request(`${DEVICE_RELAY_ORIGIN}${canonical.path}`, {
     method,
@@ -351,9 +354,17 @@ export function buildFetchResponseFromRelay(
   }
   const nullBody = frame.status === 204 || frame.status === 205 || frame.status === 304;
   if (nullBody || frame.body === undefined) {
-    return new Response(null, { status: frame.status, statusText: frame.statusText, headers });
+    return new Response(null, {
+      status: frame.status,
+      statusText: frame.statusText,
+      headers,
+    });
   }
   const body: BodyInit =
     frame.bodyEncoding === 'base64' ? decodeRelayBase64(frame.body) : frame.body;
-  return new Response(body, { status: frame.status, statusText: frame.statusText, headers });
+  return new Response(body, {
+    status: frame.status,
+    statusText: frame.statusText,
+    headers,
+  });
 }

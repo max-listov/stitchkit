@@ -28,7 +28,9 @@ export async function nextSteps(
   ];
   if (!shown.install) steps.push('bun install');
   if (scripts['env:ensure']) {
-    steps.push('bun run env:ensure   # writes .env and names the values still to replace');
+    steps.push(
+      'bun run env:ensure   # writes .env and names the values still to replace',
+    );
   } else {
     const blank = await requiredBlankVariables(destination);
     steps.push(

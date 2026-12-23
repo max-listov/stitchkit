@@ -84,7 +84,11 @@ interface CommandLimits {
  * A bounded command's stdout. The deadline and the caller's signal end the wait themselves,
  * whether or not the command's end is ever reported: the wait does not depend on the child.
  */
-function run(file: string, args: readonly string[], limits: CommandLimits): Promise<string> {
+function run(
+  file: string,
+  args: readonly string[],
+  limits: CommandLimits,
+): Promise<string> {
   const { timeout, maxBuffer, signal } = limits;
   const launch = limits.launch ?? launchWithBun ?? launchWithNode;
   return new Promise((resolve, reject) => {

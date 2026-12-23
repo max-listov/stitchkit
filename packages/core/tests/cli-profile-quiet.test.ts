@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCli } from '../src/entrypoints/cli';
 import { runNativeCommand } from '../src/process/command';
-import { profileGlobals, profileStore, profileTool } from './fixtures/cli-profile-executable';
+import {
+  profileGlobals,
+  profileStore,
+  profileTool,
+} from './fixtures/cli-profile-executable';
 import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -21,7 +25,10 @@ function soleProfile(announce?: (line: string) => void) {
   const directory = mkdtempSync(join(tmpdir(), 'stitchkit-quiet-profile-'));
   directories.push(directory);
   const store = profileStore(directory, announce);
-  const file = store.write('prod', { url: 'https://prod.example.test', token: 'fixture-key' });
+  const file = store.write('prod', {
+    url: 'https://prod.example.test',
+    token: 'fixture-key',
+  });
   return { store, file, notice: `[prod] using the only configured profile (${file})` };
 }
 
@@ -157,9 +164,9 @@ test('profile notices refuse a broken quiet boolean boundary and honour explicit
     expect(refused).toMatchObject({ code: 2, catalogBuilds: 0, out: '' });
     expect(refused.err).toContain('--quiet=false');
   }
-  expect(await runEmbedded(['--quiet=true', 'endpoint', 'false', '--json'], store)).toEqual(
-    quiet,
-  );
+  expect(
+    await runEmbedded(['--quiet=true', 'endpoint', 'false', '--json'], store),
+  ).toEqual(quiet);
   expect(
     await runEmbedded(
       ['endpoint', '--quiet=true', '--label', 'fixture', 'false', '--json'],
@@ -206,7 +213,9 @@ test('--quiet preserves profile refusals and their diagnostics', async () => {
   expect(unsafe.catalogBuilds).toBe(0);
   expect(JSON.parse(unsafe.err)).toMatchObject({
     error: 'FORBIDDEN',
-    details: { message: `profile "prod" is readable by other users — run: chmod 600 ${file}` },
+    details: {
+      message: `profile "prod" is readable by other users — run: chmod 600 ${file}`,
+    },
   });
 });
 

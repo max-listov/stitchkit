@@ -81,7 +81,13 @@ function appendUsageBucket(
   const trimmedKey = nonEmptyString(key)?.trim();
   if (trimmedKey === undefined) return;
   const resetsAt = parseIsoReset(entry.resets_at);
-  const name = clampUniqueWindowName(trimmedKey, '', seenNames, key, MAX_WINDOW_NAME_CHARS);
+  const name = clampUniqueWindowName(
+    trimmedKey,
+    '',
+    seenNames,
+    key,
+    MAX_WINDOW_NAME_CHARS,
+  );
   windows.push(
     PlanWindowSchema.parse({
       name,
@@ -151,7 +157,8 @@ export function claudeUsagePlanLimits(raw: unknown, now: Date = new Date()): Pla
   }
   const { subscription_type, rate_limits_available, rate_limits } = parsed.data;
   const plan = clampPlanName(subscription_type, MAX_WINDOW_NAME_CHARS);
-  const isEnvelope = isRecord(raw) && ('rate_limits' in raw || 'rate_limits_available' in raw);
+  const isEnvelope =
+    isRecord(raw) && ('rate_limits' in raw || 'rate_limits_available' in raw);
   if (rate_limits_available === false) {
     return PlanLimitsSchema.parse({
       answer: plan !== undefined ? 'unpublished' : 'no-plan-limit',

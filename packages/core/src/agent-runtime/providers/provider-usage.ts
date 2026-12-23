@@ -45,7 +45,9 @@ export function computedUsd(value: unknown): NonNullable<AgentUsage['cost']> {
 
 /** Read a finite non-negative number (e.g. USD sub-cost), or `undefined`. */
 export function nonNegativeNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 /**
@@ -81,7 +83,9 @@ export function buildProviderUsage(input: {
     inputTokens: input.inputTokens,
     outputTokens: input.outputTokens,
     reasoningTokens,
-    cacheReadTokens: cacheExceedsInput ? unavailable : (input.cacheReadTokens ?? unavailable),
+    cacheReadTokens: cacheExceedsInput
+      ? unavailable
+      : (input.cacheReadTokens ?? unavailable),
     cacheWriteTokens: cacheExceedsInput
       ? unavailable
       : (input.cacheWriteTokens ?? unavailable),

@@ -38,7 +38,9 @@ describe('managed file boundary', () => {
       expect(rootInfo.isDirectory()).toBe(true);
       expect(rootInfo.mode & 0o077).toBe(0);
       await boundaries[0]?.write('created.bin', new Uint8Array([1]));
-      expect((await boundaries[1]?.read('created.bin'))?.bytes).toEqual(new Uint8Array([1]));
+      expect((await boundaries[1]?.read('created.bin'))?.bytes).toEqual(
+        new Uint8Array([1]),
+      );
 
       await expect(
         createManagedFileBoundary({
@@ -103,7 +105,10 @@ describe('managed file boundary', () => {
         code: 'FILE_OUTSIDE_ROOT',
       });
     } finally {
-      await Promise.all([fixture.dispose(), rm(outside, { recursive: true, force: true })]);
+      await Promise.all([
+        fixture.dispose(),
+        rm(outside, { recursive: true, force: true }),
+      ]);
     }
   });
 
@@ -124,7 +129,10 @@ describe('managed file boundary', () => {
     const fixture = await sandbox();
     try {
       await mkdir(join(fixture.root, 'nested'));
-      await writeFile(join(fixture.root, 'nested', 'photo.bin'), new Uint8Array([1, 2, 3, 4]));
+      await writeFile(
+        join(fixture.root, 'nested', 'photo.bin'),
+        new Uint8Array([1, 2, 3, 4]),
+      );
       let inspectedPrefix = new Uint8Array();
       let inspectedName = '';
       let inspectedSignal: AbortSignal | undefined;
@@ -183,7 +191,9 @@ describe('managed file boundary', () => {
         },
       });
       const readController = new AbortController();
-      const pendingRead = readFiles.read('existing.bin', { signal: readController.signal });
+      const pendingRead = readFiles.read('existing.bin', {
+        signal: readController.signal,
+      });
       await readStarted;
       const readReason = new Error('stop read inspection');
       readController.abort(readReason);
@@ -265,9 +275,11 @@ describe('managed file boundary', () => {
       await expect(files.write('overflow.bin', stream)).rejects.toMatchObject({
         code: 'FILE_TOO_LARGE',
       });
-      await expect(files.write('blocked.bin', new Uint8Array([9]))).rejects.toMatchObject({
-        code: 'FILE_INSPECTION_REJECTED',
-      });
+      await expect(files.write('blocked.bin', new Uint8Array([9]))).rejects.toMatchObject(
+        {
+          code: 'FILE_INSPECTION_REJECTED',
+        },
+      );
       expect(await readdir(fixture.root)).toEqual([]);
     } finally {
       await fixture.dispose();

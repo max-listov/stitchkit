@@ -61,7 +61,8 @@ const explicitSurface = defineExplicitContract(
 const inferredUserScope: typeof users.meta.scope = 'user';
 const inferredAdminScope: typeof admins.meta.scope = 'admin';
 const requiredUserScope: 'user' = users.meta.scope;
-const materializedHttpExposure: readonly ['HTTP'] = explicitSurface.endpoints.profile.expose;
+const materializedHttpExposure: readonly ['HTTP'] =
+  explicitSurface.endpoints.profile.expose;
 void inferredUserScope;
 void inferredAdminScope;
 void requiredUserScope;

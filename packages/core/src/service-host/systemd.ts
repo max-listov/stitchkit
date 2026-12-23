@@ -10,7 +10,11 @@ import {
   systemdMainPid,
   systemdUnitActive,
 } from './systemd-inspect';
-import { type EnablementLinks, enablementNamesOf, readEnablementLinks } from './systemd-links';
+import {
+  type EnablementLinks,
+  enablementNamesOf,
+  readEnablementLinks,
+} from './systemd-links';
 import { type SystemdScope, SystemdUnitError } from './systemd-render-shared';
 import {
   assertNoForeignUnit,
@@ -97,13 +101,17 @@ async function waitForStableSystemdUnit(
         `Systemd unit ${unitName} did not reach active state with MainPID within ${startupTimeoutMs}ms`,
       );
     }
-    await adapter.sleep(Math.min(pollIntervalMs, Math.max(1, startDeadline - adapter.now())));
+    await adapter.sleep(
+      Math.min(pollIntervalMs, Math.max(1, startDeadline - adapter.now())),
+    );
   }
 
   const stableSince = adapter.now();
   const stableDeadline = stableSince + stabilityMs;
   while (adapter.now() < stableDeadline) {
-    await adapter.sleep(Math.min(pollIntervalMs, Math.max(1, stableDeadline - adapter.now())));
+    await adapter.sleep(
+      Math.min(pollIntervalMs, Math.max(1, stableDeadline - adapter.now())),
+    );
     const active = await systemdUnitActive({ unitName, scope, adapter });
     const pid = active ? await systemdMainPid({ unitName, scope, adapter }) : null;
     if (!active || pid !== candidatePid) {
@@ -153,7 +161,8 @@ async function restorePreviousUnit(
     linksBefore: point.linksBefore,
   };
   if (point.previousBytes === null) {
-    if (point.didRestart) await runSystemctlChecked(adapter, scope, ['stop', '--', unitName]);
+    if (point.didRestart)
+      await runSystemctlChecked(adapter, scope, ['stop', '--', unitName]);
     if (point.didEnable) await restoreUnitEnablement(adapter, enablementPoint);
     await adapter.removeFile(unitPath);
     await runSystemctlChecked(adapter, scope, ['daemon-reload']);
@@ -251,10 +260,18 @@ async function applySystemdUnit(
     if (enable) {
       // Set before the command: an `enable` that answers an error may still have linked.
       didEnable = true;
-      await runSystemctlChecked(adapter, options.scope, ['enable', '--', options.unitName]);
+      await runSystemctlChecked(adapter, options.scope, [
+        'enable',
+        '--',
+        options.unitName,
+      ]);
     }
     didRestart = true;
-    await runSystemctlChecked(adapter, options.scope, ['restart', '--', options.unitName]);
+    await runSystemctlChecked(adapter, options.scope, [
+      'restart',
+      '--',
+      options.unitName,
+    ]);
     const settled = await waitForStableSystemdUnit(
       options.unitName,
       options.scope,

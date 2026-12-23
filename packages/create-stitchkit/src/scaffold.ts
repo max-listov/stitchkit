@@ -1,6 +1,15 @@
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, extname, join, parse, relative, resolve, sep } from 'node:path';
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  parse,
+  relative,
+  resolve,
+  sep,
+} from 'node:path';
 import { z } from 'zod';
 import { defaultProjectFormatter, formatProject, type ProjectFormatter } from './format';
 import {
@@ -94,7 +103,6 @@ export const IGNORED_DIRECTORIES = new Set([
   '.build.noindex',
   // The reference board's database, written by every local run of the template.
   '.data',
-  '.devkit',
   '.next',
   '.stitchkit',
   'coverage',
@@ -105,7 +113,14 @@ export const IGNORED_DIRECTORIES = new Set([
 ]);
 
 /** Whole file names that are output, not source. */
-export const IGNORED_FILE_NAMES = new Set(['.env', '.build-stamp.json', 'next-env.d.ts']);
+export const IGNORED_FILE_NAMES = new Set([
+  '.env',
+  '.build-stamp.json',
+  'next-env.d.ts',
+  // What StitchDevKit writes for one machine; `.devkit/plugins` beside them is source.
+  'gates.json',
+  'consumer-update.lock',
+]);
 
 /** Suffixes with the same meaning. */
 export const IGNORED_FILE_SUFFIXES = ['.log', '.tsbuildinfo'];
@@ -127,7 +142,10 @@ export function isTemplateSourcePathIncluded(sourcePath: string): boolean {
   return !IGNORED_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix));
 }
 
-function shouldIncludeTemplatePath(templateDirectory: string, sourcePath: string): boolean {
+function shouldIncludeTemplatePath(
+  templateDirectory: string,
+  sourcePath: string,
+): boolean {
   return isTemplateSourcePathIncluded(relative(templateDirectory, sourcePath));
 }
 
@@ -167,7 +185,8 @@ async function assertDestinationAvailable(destination: string): Promise<boolean>
     }
     return true;
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return false;
     throw error;
   }
 }
@@ -301,10 +320,13 @@ export async function scaffoldProject(
       await writeFile(identityPath, renderAppIdentityModule(declaration.identity));
     }
     const passportPath = join(resolvedDestination, '.passport.json');
-    const passportSource = await readFile(passportPath, 'utf8').catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
-      throw error;
-    });
+    const passportSource = await readFile(passportPath, 'utf8').catch(
+      (error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+          return null;
+        throw error;
+      },
+    );
     if (passportSource !== null) {
       const passport = PassportManifestSchema.parse(JSON.parse(passportSource));
       const updatedPassport = {

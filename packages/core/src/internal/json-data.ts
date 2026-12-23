@@ -66,7 +66,12 @@ export function jsonDataRefusal(
   };
   const chargeText = (text: string): boolean =>
     byteLimit === undefined || charge(jsonStringSize(text, byteLimit - bytes));
-  const visit = (item: unknown, depth: number, target?: object, key?: string): boolean => {
+  const visit = (
+    item: unknown,
+    depth: number,
+    target?: object,
+    key?: string,
+  ): boolean => {
     if (++nodes > limits.maxNodes) return refuse('nodes');
     if (depth > limits.maxDepth) return refuse('depth');
     let captured = item;
@@ -126,10 +131,14 @@ export function jsonDataRefusal(
           if (!array && memberKey === '__proto__' && limits.rejectProtoKey)
             return refuse('not-json');
           if (limits.zodJson && !array && memberKey === '__proto__') continue;
-          if (array && (!/^(0|[1-9][0-9]*)$/.test(memberKey) || Number(memberKey) >= length))
+          if (
+            array &&
+            (!/^(0|[1-9][0-9]*)$/.test(memberKey) || Number(memberKey) >= length)
+          )
             return refuse('not-json');
           const descriptor = Object.getOwnPropertyDescriptor(item, memberKey);
-          if (!descriptor?.enumerable || !('value' in descriptor)) return refuse('not-json');
+          if (!descriptor?.enumerable || !('value' in descriptor))
+            return refuse('not-json');
           const memberValue: unknown = descriptor.value;
           if (!array && limits.omitObjectUndefined && memberValue === undefined) {
             if (++nodes > limits.maxNodes) return refuse('nodes');

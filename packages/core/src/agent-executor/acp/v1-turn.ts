@@ -130,7 +130,8 @@ export function runAcpPrompt(input: {
   checkOutcome?: AcpCheckPromptOutcome;
   done: () => void;
 }): void {
-  const { peer, sessionId, prompt, turn, generation, liveness, checkOutcome, done } = input;
+  const { peer, sessionId, prompt, turn, generation, liveness, checkOutcome, done } =
+    input;
   const settle = async (parsed: AcpPromptResult): Promise<void> => {
     const rawOverride =
       !turn.state.interruptRequested && checkOutcome !== undefined

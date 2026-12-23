@@ -21,7 +21,10 @@ import {
   TurnReportAckSchema,
   TurnReportSchema,
 } from '../../src/agent-executor/executor-contract';
-import { ExecutorHelloAckSchema, ExecutorHelloSchema } from '../../src/agent-executor/hello';
+import {
+  ExecutorHelloAckSchema,
+  ExecutorHelloSchema,
+} from '../../src/agent-executor/hello';
 import {
   ExecutorDeltaSchema,
   ExecutorStartupPhaseSchema,
@@ -41,7 +44,9 @@ const SnapshotSchema = z.record(
 type Snapshot = z.infer<typeof SnapshotSchema>;
 
 function released(version: string): Snapshot {
-  return SnapshotSchema.parse(JSON.parse(readFileSync(`${FIXTURES}/${version}.json`, 'utf8')));
+  return SnapshotSchema.parse(
+    JSON.parse(readFileSync(`${FIXTURES}/${version}.json`, 'utf8')),
+  );
 }
 
 /** Today's messages, under the names the snapshots use. */
@@ -65,7 +70,10 @@ const CURRENT_SCHEMAS: Record<Direction, Record<string, z.ZodType>> = {
 const current: Snapshot = { 'executor→server': {}, 'server→executor': {} };
 for (const direction of DIRECTIONS) {
   for (const [name, schema] of Object.entries(CURRENT_SCHEMAS[direction])) {
-    current[direction][name] = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
+    current[direction][name] = z.toJSONSchema(schema, {
+      io: 'input',
+      unrepresentable: 'any',
+    });
   }
 }
 
@@ -158,7 +166,10 @@ const toolResultPart = {
 };
 const usage = (extra: Record<string, unknown>) => ({
   ...BASELINE.report,
-  deltas: [{ type: 'usage', ...delta, inputTokens: 1, ...extra }, BASELINE.report.deltas[1]],
+  deltas: [
+    { type: 'usage', ...delta, inputTokens: 1, ...extra },
+    BASELINE.report.deltas[1],
+  ],
 });
 const reportWith = (deltas: unknown[]) => ({ ...BASELINE.report, deltas });
 const offerWith = (input: unknown[]) => ({ ...BASELINE.offer, input });
@@ -223,7 +234,12 @@ const SKEW: readonly {
           'turn-end.threadDisposition',
           'report',
           reportWith([
-            { type: 'turn-end', ...delta, outcome: 'failed', threadDisposition: 'broken' },
+            {
+              type: 'turn-end',
+              ...delta,
+              outcome: 'failed',
+              threadDisposition: 'broken',
+            },
           ]),
         ),
         add(
@@ -372,7 +388,9 @@ function documentedAdditions(): Map<string, string[]> {
       );
     if (!row) continue;
     const key = `${row[1]} ${row[2]}→${row[3]}`;
-    const named = [...(row[4] ?? '').matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+    const named = [...(row[4] ?? '').matchAll(/`([^`]+)`/g)].map(
+      (match) => match[1] ?? '',
+    );
     rows.set(key, [...(rows.get(key) ?? []), ...named]);
   }
   return rows;
@@ -398,16 +416,17 @@ describe('executor ↔ server version skew', () => {
     'what $release added to the wire is exactly what a reader on $olderSnapshot refuses',
     (skew) => {
       const older = released(skew.olderSnapshot);
-      const newer = skew.newerSnapshot === 'current' ? current : released(skew.newerSnapshot);
+      const newer =
+        skew.newerSnapshot === 'current' ? current : released(skew.newerSnapshot);
       for (const direction of DIRECTIONS) {
         const expected = skew.added[direction];
         // 1. The declared shapes differ by the stated additions, no more and no fewer; nothing left.
-        expect(addedWirePaths(pathsOf(older, direction), pathsOf(newer, direction))).toEqual(
-          expected.map((addition) => addition.path).sort(),
-        );
-        expect(addedWirePaths(pathsOf(newer, direction), pathsOf(older, direction))).toEqual(
-          [],
-        );
+        expect(
+          addedWirePaths(pathsOf(older, direction), pathsOf(newer, direction)),
+        ).toEqual(expected.map((addition) => addition.path).sort());
+        expect(
+          addedWirePaths(pathsOf(newer, direction), pathsOf(older, direction)),
+        ).toEqual([]);
         // 2. Each addition, alone in a real message: older reader refuses (or ignores non-strict part keys), today's validates.
         for (const addition of expected) {
           const olderSchema = z.fromJSONSchema(older[direction][addition.message] ?? {});
@@ -484,7 +503,11 @@ describe('the phase of a status delta', () => {
   test('is documented as the schema declares it, in the reference, the migration and the changelog', () => {
     const closedUnion = "'spawning' | 'initializing' | 'verifying'";
     const repository = `${import.meta.dir}/../../../..`;
-    for (const file of ['docs/api/reference.md', 'docs/guide/upgrading.md', 'CHANGELOG.md']) {
+    for (const file of [
+      'docs/api/reference.md',
+      'docs/guide/upgrading.md',
+      'CHANGELOG.md',
+    ]) {
       const text = readFileSync(`${repository}/${file}`, 'utf8');
       expect([file, text.includes(`phase: ${closedUnion}`)]).toEqual([file, false]);
       expect([file, text.includes('open label of 1–64 trimmed characters')]).toEqual([

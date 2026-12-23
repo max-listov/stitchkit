@@ -94,7 +94,9 @@ export const ReadAgentStoreEventsSchema = z
   .strict()
   .refine(
     (input) =>
-      input.fromSeq === undefined || input.toSeq === undefined || input.fromSeq <= input.toSeq,
+      input.fromSeq === undefined ||
+      input.toSeq === undefined ||
+      input.fromSeq <= input.toSeq,
     { message: 'fromSeq must not exceed toSeq' },
   );
 

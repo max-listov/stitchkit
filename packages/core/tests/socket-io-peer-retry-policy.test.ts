@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { z } from 'zod';
 import { ioOptions, reportPeerFailure } from '../src/browser/socket-io-connection';
 import { createSocketIOClient as createRootSocketIOClient } from '../src/entrypoints';
+import { loadOnDemand } from './support/load-on-demand';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest } from './support/process-reaper';
 import {
   type ConnectErrorReport,
@@ -63,7 +66,7 @@ describe('Socket.IO peer-load retry policy, limits, and error surface', () => {
           // after manual connect() to prove retry.reset() restored the full budget;
           // attempt 5 succeeds.
           if (attempts <= 4) return Promise.reject(new Error(`chunk fail ${attempts}`));
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => errors.push(error),
@@ -93,14 +96,14 @@ describe('Socket.IO peer-load retry policy, limits, and error surface', () => {
       reconnectionAttempts: number;
     }): Promise<number[]> => {
       const pauses: number[] = [];
-      const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
-        fn: (...args: unknown[]) => void,
-        ms?: number,
-      ) => {
-        pauses.push(Number(ms));
-        queueMicrotask(() => fn());
-        return 0 as unknown as ReturnType<typeof setTimeout>;
-      }) as typeof setTimeout);
+      const timer = spyOn(globalThis, 'setTimeout').mockImplementation(
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        (fn: (...args: unknown[]) => void, ms?: number) => {
+          pauses.push(Number(ms));
+          queueMicrotask(() => fn());
+          return 0;
+        },
+      );
       const client = createRootSocketIOClient({
         url: server.url,
         ...options,
@@ -177,7 +180,7 @@ describe('Socket.IO peer-load retry policy, limits, and error surface', () => {
           transientAttempts += 1;
           if (transientAttempts === 1)
             return Promise.reject(new Error('temporary chunk error'));
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
     });
@@ -220,11 +223,13 @@ describe('Socket.IO peer-load retry policy, limits, and error surface', () => {
       `;
       const run = await runBunProbe(script);
       expect(run.exitCode, run.stderr).toBe(0);
-      return JSON.parse(run.stdout.trim()) as string[];
+      return shaped(JSON.parse(run.stdout.trim()), z.array(z.string()));
     };
 
     expect(await runProbe('exhausted')).toEqual(['still offline after retries']);
-    expect((await runProbe('permanent'))[0]).toContain('the artifact does not contain it');
+    expect((await runProbe('permanent'))[0]).toContain(
+      'the artifact does not contain it',
+    );
   });
 
   test('invalid reconnectionAttempts values are refused upfront at client creation', () => {
@@ -236,7 +241,8 @@ describe('Socket.IO peer-load retry policy, limits, and error surface', () => {
     expect(() =>
       createRootSocketIOClient({
         url: server.url,
-        reconnectionAttempts: '2' as unknown as number,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        reconnectionAttempts: '2',
       }),
     ).toThrow(TypeError);
   });

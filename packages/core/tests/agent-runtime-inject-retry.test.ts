@@ -57,7 +57,10 @@ describe('an injected input survives a retried attempt', () => {
     const release = Promise.withResolvers<void>();
     let composed = 0;
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({

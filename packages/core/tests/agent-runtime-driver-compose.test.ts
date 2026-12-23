@@ -140,9 +140,9 @@ describe('wrapModelDriver & composeModelDrivers', () => {
       },
     });
 
-    await expect(wrapped.stream(sampleRequest(), new AbortController().signal)).rejects.toBe(
-      boom,
-    );
+    await expect(
+      wrapped.stream(sampleRequest(), new AbortController().signal),
+    ).rejects.toBe(boom);
     expect(innerCalled).toBe(false);
     expect(outcomes).toEqual([{ status: 'errored', error: boom }]);
   });
@@ -157,9 +157,9 @@ describe('wrapModelDriver & composeModelDrivers', () => {
       },
     });
 
-    await expect(wrapped.stream(sampleRequest(), new AbortController().signal)).rejects.toBe(
-      boom,
-    );
+    await expect(
+      wrapped.stream(sampleRequest(), new AbortController().signal),
+    ).rejects.toBe(boom);
     expect(outcomes).toEqual([{ status: 'errored', error: boom }]);
   });
 
@@ -312,19 +312,28 @@ describe('wrapModelDriver & composeModelDrivers', () => {
         },
       },
     );
-    const stream1 = await wrappedBefore.stream(sampleRequest(), new AbortController().signal);
+    const stream1 = await wrappedBefore.stream(
+      sampleRequest(),
+      new AbortController().signal,
+    );
     for await (const _part of stream1.parts) {
       break;
     }
     expect(beforeFinishOutcomes).toEqual([{ status: 'cancelled' }]);
 
     const afterFinishOutcomes: AgentModelDriverStreamOutcome[] = [];
-    const wrappedAfter = wrapModelDriver(makeInner([finishPart('length'), { type: 'ping' }]), {
-      onClose: (outcome) => {
-        afterFinishOutcomes.push(outcome);
+    const wrappedAfter = wrapModelDriver(
+      makeInner([finishPart('length'), { type: 'ping' }]),
+      {
+        onClose: (outcome) => {
+          afterFinishOutcomes.push(outcome);
+        },
       },
-    });
-    const stream2 = await wrappedAfter.stream(sampleRequest(), new AbortController().signal);
+    );
+    const stream2 = await wrappedAfter.stream(
+      sampleRequest(),
+      new AbortController().signal,
+    );
     for await (const part of stream2.parts) {
       if (part.type === 'finish') break;
     }
@@ -515,9 +524,9 @@ describe('wrapModelDriver & composeModelDrivers', () => {
       },
     ]);
 
-    await expect(composed.stream(sampleRequest(), new AbortController().signal)).rejects.toBe(
-      boom,
-    );
+    await expect(
+      composed.stream(sampleRequest(), new AbortController().signal),
+    ).rejects.toBe(boom);
     expect(inner.requests).toHaveLength(0);
     expect(trace).toEqual([
       'outer:before',
@@ -542,7 +551,11 @@ describe('wrapModelDriver & composeModelDrivers', () => {
                 finishReason: 'error',
                 rawFinishReason: 'error_finish',
                 usage: reportedUsage(120, 45),
-                costDetails: { promptCostUsd: 0.001, outputCostUsd: 0.002, isByok: false },
+                costDetails: {
+                  promptCostUsd: 0.001,
+                  outputCostUsd: 0.002,
+                  isByok: false,
+                },
                 responseProvider: 'OpenAI',
                 response: { id: 'resp-42', modelId: 'gpt-5-mini-2026' },
               };
@@ -575,7 +588,9 @@ describe('wrapModelDriver & composeModelDrivers', () => {
       if (part.type === 'finish') break;
     }
 
-    expect(seenContext).toEqual([{ provider: 'openrouter', modelId: 'openai/gpt-5-mini' }]);
+    expect(seenContext).toEqual([
+      { provider: 'openrouter', modelId: 'openai/gpt-5-mini' },
+    ]);
     expect(outcomes).toEqual([
       {
         status: 'finished',
@@ -609,13 +624,15 @@ describe('wrapModelDriver & composeModelDrivers', () => {
                       value: { type: 'text-delta' as const, id: 't1', delta: 'chunk' },
                     };
                   }
-                  return new Promise<IteratorResult<AgentModelStreamPart>>((_res, rej) => {
-                    if (signal.aborted) rej(signal.reason);
-                    else
-                      signal.addEventListener('abort', () => rej(signal.reason), {
-                        once: true,
-                      });
-                  });
+                  return new Promise<IteratorResult<AgentModelStreamPart>>(
+                    (_res, rej) => {
+                      if (signal.aborted) rej(signal.reason);
+                      else
+                        signal.addEventListener('abort', () => rej(signal.reason), {
+                          once: true,
+                        });
+                    },
+                  );
                 },
                 async return() {
                   return { done: true, value: undefined };
@@ -812,7 +829,10 @@ describe('wrapModelDriver & composeModelDrivers', () => {
         },
       },
     );
-    const cutStream = await cutDriver.stream(sampleRequest(), new AbortController().signal);
+    const cutStream = await cutDriver.stream(
+      sampleRequest(),
+      new AbortController().signal,
+    );
     for await (const _part of cutStream.parts) {
       // drain
     }

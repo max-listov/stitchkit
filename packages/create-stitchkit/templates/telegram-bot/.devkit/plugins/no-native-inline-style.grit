@@ -1,0 +1,101 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A value is static when a class could have expressed it: a literal, a negative
+// number, a template with nothing interpolated, or a choice between such values
+// — that last one is two classes through `cn`, so it stays caught.
+pattern static_style_value() {
+  or {
+    JsNumberLiteralExpression(),
+    JsStringLiteralExpression(),
+    JsUnaryExpression(argument=$operand) where {
+      $operand <: JsNumberLiteralExpression()
+    },
+    JsTemplateExpression(elements=$elements) where {
+      not $elements <: some JsTemplateElement()
+    },
+    JsConditionalExpression(consequent=$consequent, alternate=$alternate) where {
+      $consequent <: static_style_value(),
+      $alternate <: static_style_value()
+    }
+  }
+}
+
+// Matches an object literal whose every value is static, not the `style`
+// attribute itself.
+//
+// Naming properties was worse: a value the list did not mention passed freely
+// and a second property removed the match, so the rule caught two of six real
+// cases while looking like it worked. Matching any `style` was worse in the
+// other direction: it fired on positions from Floating UI, transforms from
+// dnd-kit and motion values, where no class exists and the only available
+// answer is a wrapper that returns its argument. A diagnostic whose only answer
+// is a ritual teaches people to stop reading diagnostics.
+//
+// So the criterion is the intention itself — presentation a class can carry.
+// One mixed value makes the object runtime, and runtime is not this rule's
+// business; `dynamicStyle` and `motionStyle` remain for that remainder and are
+// recognised anywhere in the attribute.
+// A module that renders for a target with no CSS pipeline is exempt, and it is
+// recognised by what it imports rather than by where it lives. Satori (`next/og`,
+// `@vercel/og`) rasterises JSX with no stylesheet and no Tailwind; an email
+// (`react-email`) is read by clients that support neither. In both, inline style
+// is the only expression available and the one the official examples use. The
+// boundary is the module, so helper components of the same render tree are
+// covered too. A directory name would have made the exemption a local secret and
+// left the next project to rediscover the same false diagnostic — which is
+// exactly what happened while the email case was a path.
+//
+// The attribute and its wrappers are matched on the tree, never on the source
+// text. Reading a span with `.` meant a newline ended the match, so an attribute
+// the formatter had broken across lines was not examined at all: coverage
+// followed line width, a fourth property silently deleted the check, and "how do
+// I silence this" answered itself with "reformat". Two of three consumer trees
+// were measured afterwards and had been almost entirely unexamined.
+//
+// The import clause below is the one place that still reads text, and it reads
+// it with `[\s\S]` for that same reason: a twelve-name import wraps, and `.`
+// would stop at the first newline — which is exactly how an email stopped being
+// an email for one consumer. The tree would be better, but this engine offers no
+// handle for an import's source: `JsModuleSource()`, `JsImport(source=…)` and a
+// string literal inside the import all bind nothing, and a snippet pattern binds
+// a single specifier, so it misses `import { A, B } from …`. All four were
+// probed, not assumed.
+//
+// The directory boundary is declared by the project and materialised into this
+// rule. A UI package or an SDK owns the primitives everyone else consumes and
+// cannot rely on the consuming application's CSS pipeline — its error fallback
+// renders exactly when that application has failed. Which directories those are
+// is not this package's business to guess.
+// Only a DOM element is judged. `style` on `<div>` is the CSS attribute, and a
+// class reaches the same node; `style` on `<BaseHandle>` or `<Image>` is an
+// ordinary prop whose contract belongs to that component — it may be anchor
+// data, and `className` may land on a different node or nowhere. The rule
+// cannot verify its own claim there, and a consumer's handle component proved
+// it: the demand was to express positioning data as a class that could never
+// arrive. A component that forwards `style` to its root node loses coverage;
+// that is the accepted price of never issuing a diagnostic nobody can satisfy.
+or {
+  JsxOpeningElement(name=$tag),
+  JsxSelfClosingElement(name=$tag)
+} as $element where {
+  $tag <: r"[a-z][A-Za-z0-9]*",
+  $element <: contains JsxAttribute(name=$name) as $attr where {
+  $name <: r"^style$",
+  not $attr <: contains JsCallExpression(callee=$wrapper) where {
+    $wrapper <: r"^(?:dynamicStyle|motionStyle)$"
+  },
+  not $attr <: within JsModule() as $module where {
+    $module <: contains JsImport() as $import where {
+      $import <: r"[\s\S]*['\"](?:next/og|@vercel/og|react-email|@react-email/[^'\"]+)['\"][\s\S]*"
+    }
+  },
+  $attr <: contains JsObjectExpression(members=$members),
+  not $members <: some $member where {
+    not $member <: JsPropertyObjectMember(value=$value) where {
+      $value <: static_style_value()
+    }
+  },
+    register_diagnostic(span=$attr, message="Every value here is one a class can carry: a literal, or a choice between two literals, which is two classes through cn(). Express it as a Tailwind class or a semantic token. If a class loses to a stylesheet you do not own, import that stylesheet into a lower cascade layer or use the important modifier — do not return to inline. A value computed at runtime is not this rule's business and needs no wrapper.")
+  }
+}

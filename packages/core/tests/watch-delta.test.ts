@@ -8,16 +8,23 @@
  * the array copy off by one element it fails within the first few hundred pairs.
  */
 import { describe, expect, spyOn, test } from 'bun:test';
-import { createWatchHub, type WatchSubscriber, watchKey } from '../src/application/watch-hub';
+import {
+  createWatchHub,
+  type WatchSubscriber,
+  watchKey,
+} from '../src/application/watch-hub';
 import * as canonicalJson from '../src/internal/canonical-json';
 import { serializeCanonicalJson } from '../src/internal/canonical-json';
 import { argumentsDigest } from '../src/internal/stable-digest';
 import type { WatchStateFrame, WatchValueFrame } from '../src/live/watch-contract';
-import { apply, deltaWins, diff } from '../src/live/watch-delta';
+import { applyWatchDelta, watchDeltaWins, watchDiff } from '../src/live/watch-delta';
 
 const notes = { service: 'notes', action: 'list' } as const;
 
-function recorder(): WatchSubscriber & { values: WatchValueFrame[]; held: () => unknown } {
+function recorder(): WatchSubscriber & {
+  values: WatchValueFrame[];
+  held: () => unknown;
+} {
   const values: WatchValueFrame[] = [];
   let held: unknown;
   return {
@@ -26,7 +33,7 @@ function recorder(): WatchSubscriber & { values: WatchValueFrame[]; held: () => 
     value: (frame) => {
       values.push(frame);
       if (frame.kind === 'full') held = frame.value;
-      else if (frame.kind === 'delta') held = apply(held, frame.delta);
+      else if (frame.kind === 'delta') held = applyWatchDelta(held, frame.delta);
     },
     state: (_frame: WatchStateFrame) => undefined,
   };
@@ -118,7 +125,7 @@ describe('a difference carries the news, not the answer', () => {
       await settle();
       const catchup = resumed.values.at(-1);
       if (catchup?.kind !== 'delta') throw new Error('expected catch-up delta');
-      expect(apply(original, catchup.delta)).toEqual(value);
+      expect(applyWatchDelta(original, catchup.delta)).toEqual(value);
       expect(resumed.held()).toEqual(value);
 
       value = [{ id: 'replacement', payload: 'short' }];
@@ -288,7 +295,9 @@ describe('rebuilding is exact', () => {
       if (pick === 3) return ['a', 'b', 'c', 'd'][Math.floor(Math.random() * 4)];
       if (pick === 4) return `t${Math.floor(Math.random() * 1000)}`;
       if (pick === 5) {
-        return Array.from({ length: Math.floor(Math.random() * 6) }, () => random(depth + 1));
+        return Array.from({ length: Math.floor(Math.random() * 6) }, () =>
+          random(depth + 1),
+        );
       }
       const object: Record<string, unknown> = {};
       for (const key of ['x', 'y', 'z', 'w'].slice(0, Math.floor(Math.random() * 5))) {
@@ -304,13 +313,13 @@ describe('rebuilding is exact', () => {
       // difference: a diff that never returned `undefined` would still pass a
       // test built only from unequal pairs.
       const next = Math.random() < 0.5 ? random() : JSON.parse(JSON.stringify(previous));
-      const delta = diff(previous, next);
+      const delta = watchDiff(previous, next);
       if (delta === undefined) {
         expect(sig(previous)).toBe(sig(next));
         continue;
       }
       differed += 1;
-      expect(sig(apply(previous, delta))).toBe(sig(next));
+      expect(sig(applyWatchDelta(previous, delta))).toBe(sig(next));
     }
     expect(differed).toBeGreaterThan(500);
   });
@@ -318,8 +327,9 @@ describe('rebuilding is exact', () => {
   test('an array that slid by one element costs one op, not a rewrite', () => {
     const previous = Array.from({ length: 50 }, (_, index) => ({ id: index }));
     const next = [...previous.slice(1), { id: 50 }];
-    const delta = diff(previous, next);
-    if (delta === undefined) throw new Error('two different arrays produced no difference');
+    const delta = watchDiff(previous, next);
+    if (delta === undefined)
+      throw new Error('two different arrays produced no difference');
     expect(delta).toEqual({
       t: 'arr',
       ops: [
@@ -327,21 +337,23 @@ describe('rebuilding is exact', () => {
         { o: 'put', v: { id: 50 } },
       ],
     });
-    expect(apply(previous, delta)).toEqual(next);
+    expect(applyWatchDelta(previous, delta)).toEqual(next);
   });
 
   test('a wholesale replacement loses the size comparison and is not sent', () => {
     const previous = Array.from({ length: 30 }, (_, index) => ({ id: index }));
     const next = Array.from({ length: 30 }, (_, index) => ({ other: `${index}` }));
-    const delta = diff(previous, next);
-    if (delta === undefined) throw new Error('two different arrays produced no difference');
-    expect(deltaWins(delta, next)).toBe(false);
+    const delta = watchDiff(previous, next);
+    if (delta === undefined)
+      throw new Error('two different arrays produced no difference');
+    expect(watchDeltaWins(delta, next)).toBe(false);
   });
 
   test('a difference applied to the wrong base throws rather than inventing an answer', () => {
-    const delta = diff([1, 2, 3], [2, 3, 4]);
-    if (delta === undefined) throw new Error('two different arrays produced no difference');
-    expect(() => apply([1], delta)).toThrow();
+    const delta = watchDiff([1, 2, 3], [2, 3, 4]);
+    if (delta === undefined)
+      throw new Error('two different arrays produced no difference');
+    expect(() => applyWatchDelta([1], delta)).toThrow();
   });
 
   test('the fingerprint is the value, whatever order its keys arrive in', () => {
@@ -353,7 +365,7 @@ describe('rebuilding is exact', () => {
   test('skips canonical serialization on Object.is subtrees and preserves canonical parity', () => {
     const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
     try {
-      const requireDelta = (delta: ReturnType<typeof diff>) => {
+      const requireDelta = (delta: ReturnType<typeof watchDiff>) => {
         if (delta === undefined) throw new Error('expected a difference');
         return delta;
       };
@@ -367,80 +379,88 @@ describe('rebuilding is exact', () => {
         },
       };
       spy.mockClear();
-      expect(diff(guardedShared, guardedShared)).toBeUndefined();
+      expect(watchDiff(guardedShared, guardedShared)).toBeUndefined();
       expect(guardedReads).toBe(0);
       const objDelta = requireDelta(
-        diff({ shared: guardedShared, count: 1 }, { shared: guardedShared, count: 2 }),
+        watchDiff(
+          { shared: guardedShared, count: 1 },
+          { shared: guardedShared, count: 2 },
+        ),
       );
       expect(guardedReads).toBe(0);
       expect(spy.mock.calls.length).toBe(0);
       expect(objDelta).toEqual({ t: 'obj', set: { count: { t: 'set', v: 2 } } });
-      expect(apply({ shared: guardedShared, count: 1 }, objDelta)).toEqual({
+      expect(applyWatchDelta({ shared: guardedShared, count: 1 }, objDelta)).toEqual({
         shared: guardedShared,
         count: 2,
       });
 
       // Key-order equivalence returns undefined with 0 canonical serializations.
       spy.mockClear();
-      expect(diff({ a: 1, b: { y: 2, x: 1 } }, { b: { x: 1, y: 2 }, a: 1 })).toBeUndefined();
+      expect(
+        watchDiff({ a: 1, b: { y: 2, x: 1 } }, { b: { x: 1, y: 2 }, a: 1 }),
+      ).toBeUndefined();
       expect(spy.mock.calls.length).toBe(0);
 
       // Primitives, special numbers, Dates, and omitted object properties keep canonical parity.
-      expect(diff(-0, +0)).toBeUndefined();
-      expect(diff(Number.NaN, null)).toBeUndefined();
-      expect(diff(Number.POSITIVE_INFINITY, Number.NaN)).toBeUndefined();
-      expect(diff(undefined, Symbol('s'))).toBeUndefined();
-      expect(diff(new Date(1), new Date(2))).toBeUndefined();
-      expect(diff(new Date(1), {})).toBeUndefined();
-      expect(diff({ a: 1, x: undefined }, { a: 1 })).toBeUndefined();
-      expect(diff({ a: 1 }, { a: 1, x: undefined })).toBeUndefined();
-      expect(diff({ a: 1, x: 5 }, { a: 1, x: undefined })).toEqual({ t: 'obj', drop: ['x'] });
-      expect(diff({ a: 1, x: undefined }, { a: 1, x: 5 })).toEqual({
+      expect(watchDiff(-0, +0)).toBeUndefined();
+      expect(watchDiff(Number.NaN, null)).toBeUndefined();
+      expect(watchDiff(Number.POSITIVE_INFINITY, Number.NaN)).toBeUndefined();
+      expect(watchDiff(undefined, Symbol('s'))).toBeUndefined();
+      expect(watchDiff(new Date(1), new Date(2))).toBeUndefined();
+      expect(watchDiff(new Date(1), {})).toBeUndefined();
+      expect(watchDiff({ a: 1, x: undefined }, { a: 1 })).toBeUndefined();
+      expect(watchDiff({ a: 1 }, { a: 1, x: undefined })).toBeUndefined();
+      expect(watchDiff({ a: 1, x: 5 }, { a: 1, x: undefined })).toEqual({
+        t: 'obj',
+        drop: ['x'],
+      });
+      expect(watchDiff({ a: 1, x: undefined }, { a: 1, x: 5 })).toEqual({
         t: 'obj',
         set: { x: { t: 'set', v: 5 } },
       });
 
       // Prototype-safe own keys and non-enumerable properties match Object.keys / canonical JSON.
-      const prevNullProto = Object.create(null) as Record<string, unknown>;
+      const prevNullProto: Record<string, unknown> = Object.create(null);
       Object.defineProperty(prevNullProto, '__proto__', {
         value: 1,
         enumerable: true,
         configurable: true,
         writable: true,
       });
-      const nextNullProto = Object.create(null) as Record<string, unknown>;
+      const nextNullProto: Record<string, unknown> = Object.create(null);
       Object.defineProperty(nextNullProto, '__proto__', {
         value: 2,
         enumerable: true,
         configurable: true,
         writable: true,
       });
-      const protoDelta = requireDelta(diff(prevNullProto, nextNullProto));
+      const protoDelta = requireDelta(watchDiff(prevNullProto, nextNullProto));
       expect(protoDelta.t).toBe('obj');
-      expect(sig(apply(prevNullProto, protoDelta))).toBe(sig(nextNullProto));
+      expect(sig(applyWatchDelta(prevNullProto, protoDelta))).toBe(sig(nextNullProto));
 
       const nonEnumPrev: Record<string, unknown> = { a: 1 };
       Object.defineProperty(nonEnumPrev, 'hidden', { value: 1, enumerable: false });
-      expect(diff(nonEnumPrev, { a: 1, hidden: 1 })).toEqual({
+      expect(watchDiff(nonEnumPrev, { a: 1, hidden: 1 })).toEqual({
         t: 'obj',
         set: { hidden: { t: 'set', v: 1 } },
       });
-      expect(diff({ a: 1, hidden: 1 }, nonEnumPrev)).toEqual({
+      expect(watchDiff({ a: 1, hidden: 1 }, nonEnumPrev)).toEqual({
         t: 'obj',
         drop: ['hidden'],
       });
 
       // Array element canonical parity: omitted elements match null, key-order-equal middle returns undefined.
-      expect(diff([undefined], [null])).toBeUndefined();
-      expect(diff([() => 1], [null])).toBeUndefined();
-      expect(diff([Symbol('x')], [null])).toBeUndefined();
-      expect(diff(new Array(1), [null])).toBeUndefined();
-      expect(diff([{ a: 1, b: 2 }], [{ b: 2, a: 1 }])).toBeUndefined();
+      expect(watchDiff([undefined], [null])).toBeUndefined();
+      expect(watchDiff([() => 1], [null])).toBeUndefined();
+      expect(watchDiff([Symbol('x')], [null])).toBeUndefined();
+      expect(watchDiff(new Array(1), [null])).toBeUndefined();
+      expect(watchDiff([{ a: 1, b: 2 }], [{ b: 2, a: 1 }])).toBeUndefined();
 
       // Array prefix/suffix fast-path: pure append and pure delete use 0 canonical serializations.
       const items = Array.from({ length: 80 }, (_, index) => ({ id: index }));
       spy.mockClear();
-      const appended = requireDelta(diff(items, [...items, { id: 80 }]));
+      const appended = requireDelta(watchDiff(items, [...items, { id: 80 }]));
       expect(spy.mock.calls.length).toBe(0);
       expect(appended).toEqual({
         t: 'arr',
@@ -449,10 +469,10 @@ describe('rebuilding is exact', () => {
           { o: 'put', v: { id: 80 } },
         ],
       });
-      expect(apply(items, appended)).toEqual([...items, { id: 80 }]);
+      expect(applyWatchDelta(items, appended)).toEqual([...items, { id: 80 }]);
 
       spy.mockClear();
-      const deleted = requireDelta(diff([1, 2, 1], [1, 1]));
+      const deleted = requireDelta(watchDiff([1, 2, 1], [1, 1]));
       expect(spy.mock.calls.length).toBe(0);
       expect(deleted).toEqual({
         t: 'arr',
@@ -461,28 +481,40 @@ describe('rebuilding is exact', () => {
           { o: 'copy', from: 2, count: 1 },
         ],
       });
-      expect(apply([1, 2, 1], deleted)).toEqual([1, 1]);
+      expect(applyWatchDelta([1, 2, 1], deleted)).toEqual([1, 1]);
 
       // Updating one middle element in an 80-item array serializes only the 2 middle elements.
       const middleUpdated = items.map((entry, index) =>
         index === 40 ? { id: 40, changed: true } : entry,
       );
       spy.mockClear();
-      const midDelta = requireDelta(diff(items, middleUpdated));
+      const midDelta = requireDelta(watchDiff(items, middleUpdated));
       expect(spy.mock.calls.length).toBe(2);
       expect(midDelta).toEqual({
         t: 'arr',
         ops: [
           { o: 'copy', from: 0, count: 40 },
-          { o: 'patch', from: 40, d: { t: 'obj', set: { changed: { t: 'set', v: true } } } },
+          {
+            o: 'patch',
+            from: 40,
+            d: { t: 'obj', set: { changed: { t: 'set', v: true } } },
+          },
           { o: 'copy', from: 41, count: 39 },
         ],
       });
-      expect(apply(items, midDelta)).toEqual(middleUpdated);
+      expect(applyWatchDelta(items, midDelta)).toEqual(middleUpdated);
 
       // Adjacent prefix+middle and middle+suffix copy runs merge cleanly and never overlap.
-      const swappedPrefixNeighbor = [items[0], { id: 1 }, items[2], { id: 999 }, items[3]];
-      const mergedDelta = requireDelta(diff(items.slice(0, 4), swappedPrefixNeighbor));
+      const swappedPrefixNeighbor = [
+        items[0],
+        { id: 1 },
+        items[2],
+        { id: 999 },
+        items[3],
+      ];
+      const mergedDelta = requireDelta(
+        watchDiff(items.slice(0, 4), swappedPrefixNeighbor),
+      );
       expect(mergedDelta).toEqual({
         t: 'arr',
         ops: [
@@ -491,10 +523,20 @@ describe('rebuilding is exact', () => {
           { o: 'copy', from: 3, count: 1 },
         ],
       });
-      expect(apply(items.slice(0, 4), mergedDelta)).toEqual(swappedPrefixNeighbor);
+      expect(applyWatchDelta(items.slice(0, 4), mergedDelta)).toEqual(
+        swappedPrefixNeighbor,
+      );
 
-      const swappedSuffixNeighbor = [items[0], { id: 999 }, { id: 1 }, { id: 2 }, items[3]];
-      const suffixMergedDelta = requireDelta(diff(items.slice(0, 4), swappedSuffixNeighbor));
+      const swappedSuffixNeighbor = [
+        items[0],
+        { id: 999 },
+        { id: 1 },
+        { id: 2 },
+        items[3],
+      ];
+      const suffixMergedDelta = requireDelta(
+        watchDiff(items.slice(0, 4), swappedSuffixNeighbor),
+      );
       expect(suffixMergedDelta).toEqual({
         t: 'arr',
         ops: [
@@ -503,7 +545,9 @@ describe('rebuilding is exact', () => {
           { o: 'copy', from: 1, count: 3 },
         ],
       });
-      expect(apply(items.slice(0, 4), suffixMergedDelta)).toEqual(swappedSuffixNeighbor);
+      expect(applyWatchDelta(items.slice(0, 4), suffixMergedDelta)).toEqual(
+        swappedSuffixNeighbor,
+      );
 
       // Shared object and array subtrees across middle-slice elements are traversed once per diff via WeakMap.
       let objectSubtreeReads = 0;
@@ -530,10 +574,10 @@ describe('rebuilding is exact', () => {
         { wrap: sharedElem, list: sharedList, id: 2 },
         { wrap: sharedElem, list: sharedList, id: 3 },
       ];
-      const sharedDelta = requireDelta(diff(sharedPrev, sharedNext));
+      const sharedDelta = requireDelta(watchDiff(sharedPrev, sharedNext));
       expect(objectSubtreeReads).toBe(1);
       expect(arraySubtreeReads).toBe(1);
-      expect(apply(sharedPrev, sharedDelta)).toEqual(sharedNext);
+      expect(applyWatchDelta(sharedPrev, sharedDelta)).toEqual(sharedNext);
 
       // Non-WeakMap second arguments (e.g. an Array.map index) are safely ignored.
       expect(Reflect.apply(serializeCanonicalJson, undefined, [{ b: 2, a: 1 }, 0])).toBe(

@@ -41,7 +41,11 @@ const server = createServer({
       handler: () =>
         new Response('ok', { headers: { Vary: 'Accept-Encoding', 'X-Own': 'kept' } }),
     },
-    { method: 'GET', path: '/go', handler: () => Response.redirect(`${base}/media`, 302) },
+    {
+      method: 'GET',
+      path: '/go',
+      handler: () => Response.redirect(`${base}/media`, 302),
+    },
   ],
 });
 afterAll(() => server.shutdown({ gracePeriodMs: 0 }));
@@ -49,7 +53,10 @@ afterAll(() => server.shutdown({ gracePeriodMs: 0 }));
 const base = `http://localhost:${server.port}`;
 
 const get = (path: string, headers: Record<string, string> = {}) =>
-  fetch(`${base}${path}`, { headers: { Origin: ORIGIN, ...headers }, redirect: 'manual' });
+  fetch(`${base}${path}`, {
+    headers: { Origin: ORIGIN, ...headers },
+    redirect: 'manual',
+  });
 
 describe('a ranged response survives CORS', () => {
   test('206 delivers exactly the requested bytes, not the whole file', async () => {
@@ -80,7 +87,10 @@ describe('a ranged response survives CORS', () => {
   });
 
   test('HEAD keeps an empty body and its headers', async () => {
-    const res = await fetch(`${base}/media`, { method: 'HEAD', headers: { Origin: ORIGIN } });
+    const res = await fetch(`${base}/media`, {
+      method: 'HEAD',
+      headers: { Origin: ORIGIN },
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get('Accept-Ranges')).toBe('bytes');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);

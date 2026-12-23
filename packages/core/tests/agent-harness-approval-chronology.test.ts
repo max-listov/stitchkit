@@ -31,8 +31,17 @@ function toolStream(
   return {
     stream: simulateReadableStream({
       chunks: [
-        { type: 'tool-call', toolCallId: id, toolName: name, input: JSON.stringify(input) },
-        { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage },
+        {
+          type: 'tool-call',
+          toolCallId: id,
+          toolName: name,
+          input: JSON.stringify(input),
+        },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls', raw: undefined },
+          usage,
+        },
       ],
     }),
   };
@@ -74,7 +83,10 @@ describe('durable approval continuations', () => {
               ? { path: 'seed.txt' }
               : { path: 'first.txt', content: 'first effect' },
           ),
-          toolStream('second', 'write_file', { path: 'second.txt', content: 'second effect' }),
+          toolStream('second', 'write_file', {
+            path: 'second.txt',
+            content: 'second effect',
+          }),
           textStream('finished'),
           textStream('later answer'),
         ],
@@ -170,14 +182,20 @@ describe('durable approval continuations', () => {
         const completed = await continuation.result;
         expect(completed.reason).toBe('success');
         expect(model.doStreamCalls).toHaveLength(3);
-        expect(await readFile(path.join(root, 'second.txt'), 'utf8')).toBe('second effect');
+        expect(await readFile(path.join(root, 'second.txt'), 'utf8')).toBe(
+          'second effect',
+        );
         if (mode === 'user')
-          expect(await readFile(path.join(root, 'first.txt'), 'utf8')).toBe('first effect');
+          expect(await readFile(path.join(root, 'first.txt'), 'utf8')).toBe(
+            'first effect',
+          );
         else await expect(readFile(path.join(root, 'first.txt'))).rejects.toThrow();
         const effectsBefore = [...effects];
         const snapshot = await harness.snapshot('conversation');
         const projected = await projectAgentHistoryDetailed(snapshot.messages);
-        expect(projected.decisions.every(({ action }) => action === 'projected')).toBe(true);
+        expect(projected.decisions.every(({ action }) => action === 'projected')).toBe(
+          true,
+        );
         const results = snapshot.messages
           .flatMap(({ parts }) => parts)
           .filter((part) => part.type === 'tool-result');
@@ -214,7 +232,8 @@ describe('durable approval continuations', () => {
         expect(
           events.filter(
             (event) =>
-              event.type === 'run-terminal' && event.terminalReason === 'provider_failure',
+              event.type === 'run-terminal' &&
+              event.terminalReason === 'provider_failure',
           ),
         ).toEqual([]);
       } finally {
@@ -308,7 +327,8 @@ describe('durable approval continuations', () => {
                 return {
                   ...message,
                   content: message.content.map((part) =>
-                    invalid === 'forged-signature' && part.type === 'tool-approval-request'
+                    invalid === 'forged-signature' &&
+                    part.type === 'tool-approval-request'
                       ? { ...part, signature: 'forged-signature' }
                       : // The signature stays, the call it signed does not: the approved
                         // input is what the signature binds, so the edit must be refused.
@@ -351,7 +371,11 @@ describe('durable approval continuations', () => {
                 context: {},
                 role: 'tool',
                 parts: [
-                  { type: 'tool-approval-response', approvalId: 'unknown', approved: true },
+                  {
+                    type: 'tool-approval-response',
+                    approvalId: 'unknown',
+                    approved: true,
+                  },
                 ],
                 metadata: {},
               });

@@ -10,11 +10,10 @@ import type { FileObservation } from '../internal/file-observation';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { isWithinDir } from '../internal/within-dir';
 
-export type { FileObservation } from '../internal/file-observation';
-
 import { inspectedRef, inspectFile, writeSource } from './file-io';
-
 import { readManagedDescriptor } from './read';
+
+export type { FileObservation } from '../internal/file-observation';
 
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 const DEFAULT_INSPECTION_BYTES = 64 * 1024;
@@ -109,7 +108,11 @@ export interface ManagedFileBoundary {
   ): Promise<ManagedFileRef>;
 }
 
-function positiveLimit(value: number | undefined, fallback: number, name: string): number {
+function positiveLimit(
+  value: number | undefined,
+  fallback: number,
+  name: string,
+): number {
   const resolved = value ?? fallback;
   assertPositiveSafeInteger(name, resolved);
   return resolved;
@@ -167,7 +170,10 @@ async function bindRoot(config: ManagedFileBoundaryConfig): Promise<string> {
       // bind and directory check below decide whether that winner is acceptable.
       if (errnoOf(error) !== 'EEXIST') {
         if (errnoOf(error) === 'ENOENT') {
-          throw new ManagedFileError('FILE_NOT_FOUND', 'managed-file root parent must exist');
+          throw new ManagedFileError(
+            'FILE_NOT_FOUND',
+            'managed-file root parent must exist',
+          );
         }
         throw ioError('failed to create managed-file root', error);
       }
@@ -182,7 +188,10 @@ async function bindRoot(config: ManagedFileBoundaryConfig): Promise<string> {
     throw ioError('failed to inspect managed-file root', error);
   });
   if (!info.isDirectory()) {
-    throw new ManagedFileError('FILE_NOT_REGULAR', 'managed-file root must be a directory');
+    throw new ManagedFileError(
+      'FILE_NOT_REGULAR',
+      'managed-file root must be a directory',
+    );
   }
   return canonical;
 }
@@ -193,16 +202,25 @@ async function existingParent(root: string, target: string): Promise<string> {
     'failed to resolve managed-file parent directory',
   );
   if (parent === null) {
-    throw new ManagedFileError('FILE_NOT_FOUND', 'managed-file parent directory not found');
+    throw new ManagedFileError(
+      'FILE_NOT_FOUND',
+      'managed-file parent directory not found',
+    );
   }
   if (!isWithinDir(root, parent)) {
-    throw new ManagedFileError('FILE_OUTSIDE_ROOT', 'managed-file path escapes its boundary');
+    throw new ManagedFileError(
+      'FILE_OUTSIDE_ROOT',
+      'managed-file path escapes its boundary',
+    );
   }
   const info = await stat(parent).catch((error: unknown) => {
     throw ioError('failed to inspect managed-file parent directory', error);
   });
   if (!info.isDirectory()) {
-    throw new ManagedFileError('FILE_NOT_REGULAR', 'managed-file parent is not a directory');
+    throw new ManagedFileError(
+      'FILE_NOT_REGULAR',
+      'managed-file parent is not a directory',
+    );
   }
   return parent;
 }
@@ -218,7 +236,11 @@ export async function createManagedFileBoundary(
   // Before the root is bound: the deadline of every inspection is a timer.
   assertTimerMs('inspectionTimeoutMs', config.inspectionTimeoutMs);
   const root = await bindRoot(config);
-  const maxReadBytes = positiveLimit(config.maxReadBytes, DEFAULT_MAX_BYTES, 'maxReadBytes');
+  const maxReadBytes = positiveLimit(
+    config.maxReadBytes,
+    DEFAULT_MAX_BYTES,
+    'maxReadBytes',
+  );
   const maxWriteBytes = positiveLimit(
     config.maxWriteBytes,
     DEFAULT_MAX_BYTES,
@@ -277,9 +299,13 @@ export async function createManagedFileBoundary(
       } catch (error) {
         if (options.signal?.aborted) throw abortReason(options.signal);
         if (errnoOf(error) === 'ELOOP')
-          throw new ManagedFileError('FILE_UNSAFE_LINK', 'managed file leaf is a symlink', {
-            cause: error,
-          });
+          throw new ManagedFileError(
+            'FILE_UNSAFE_LINK',
+            'managed file leaf is a symlink',
+            {
+              cause: error,
+            },
+          );
         if (errnoOf(error) === 'ENOENT')
           throw new ManagedFileError('FILE_NOT_FOUND', 'managed file not found');
         throw ioError('failed to read managed file', error);

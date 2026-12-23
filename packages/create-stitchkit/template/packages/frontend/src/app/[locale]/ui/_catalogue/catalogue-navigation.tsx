@@ -1,6 +1,11 @@
 'use client';
 
-import { IconArrowLeft, IconBox, IconLayoutDashboard, IconPalette } from '@tabler/icons-react';
+import {
+  IconArrowLeft,
+  IconBox,
+  IconLayoutDashboard,
+  IconPalette,
+} from '@tabler/icons-react';
 import { useLocale } from 'next-intl';
 import { LanguageSwitcher, ThemeToggle } from '@/components/system-controls';
 import { buttonVariants, Sidebar } from '@/components/ui';

@@ -84,7 +84,9 @@ export const SystemdTimespanSchema = z.union([
 export const SystemdTimeoutSchema = z.union([
   SystemdIntervalSecondsSchema,
   z.literal('infinity'),
-  z.string().regex(SYSTEMD_TIMESPAN_PATTERN, 'must be a valid systemd timespan or "infinity"'),
+  z
+    .string()
+    .regex(SYSTEMD_TIMESPAN_PATTERN, 'must be a valid systemd timespan or "infinity"'),
 ]);
 
 export const SystemdBindReadOnlyPathSchema = z.union([
@@ -101,7 +103,9 @@ export type SystemdBindReadOnlyPath = z.input<typeof SystemdBindReadOnlyPathSche
 
 export const SystemdSuccessExitStatusItemSchema = z.union([
   z.number().int().min(0).max(255),
-  z.string().regex(SYSTEMD_SIGNAL_PATTERN, 'must be an exit code 0..255 or POSIX signal name'),
+  z
+    .string()
+    .regex(SYSTEMD_SIGNAL_PATTERN, 'must be an exit code 0..255 or POSIX signal name'),
 ]);
 
 export const SystemdAddressFamilySchema = z.union([
@@ -131,7 +135,10 @@ export function assertNoWhitespace(field: string, value: string): void {
   }
 }
 
-export function escapeSystemdSpecifiers(value: string, allowHomeSpecifier: boolean): string {
+export function escapeSystemdSpecifiers(
+  value: string,
+  allowHomeSpecifier: boolean,
+): string {
   if (!allowHomeSpecifier) return value.replaceAll('%', '%%');
   let result = '';
   for (let index = 0; index < value.length; index += 1) {
@@ -279,7 +286,10 @@ function assertBindPathSegment(field: string, path: string): string {
 }
 
 /** Validate and render a single `BindReadOnlyPaths=` entry. */
-export function formatBindReadOnlyPath(field: string, entry: SystemdBindReadOnlyPath): string {
+export function formatBindReadOnlyPath(
+  field: string,
+  entry: SystemdBindReadOnlyPath,
+): string {
   if (typeof entry === 'string') {
     return assertBindPathSegment(field, entry);
   }

@@ -119,7 +119,9 @@ export const BranchAgentConversationInputSchema = z
   .strict();
 
 /** What a caller passes; `sourceIdentity` may be omitted. */
-export type BranchAgentConversationInput = z.input<typeof BranchAgentConversationInputSchema>;
+export type BranchAgentConversationInput = z.input<
+  typeof BranchAgentConversationInputSchema
+>;
 /** The parsed request the branch works from. */
 export type ParsedBranchAgentConversationInput = z.infer<
   typeof BranchAgentConversationInputSchema
@@ -177,4 +179,6 @@ export const AgentConversationBranchPlanSchema = z
   .strict();
 
 /** Dry-run branch plan inferred from `AgentConversationBranchPlanSchema`. */
-export type AgentConversationBranchPlan = z.infer<typeof AgentConversationBranchPlanSchema>;
+export type AgentConversationBranchPlan = z.infer<
+  typeof AgentConversationBranchPlanSchema
+>;

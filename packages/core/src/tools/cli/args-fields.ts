@@ -42,7 +42,8 @@ export function appendCliOptionValue(
   const existing = raw.get(name);
   // Explicitly untyped passthrough fields retain their raw-list grammar.
   // Dotted leaves and declared fields only repeat when the schema says array.
-  const repeatable = info?.kind === 'array' || (!name.includes('.') && info === undefined);
+  const repeatable =
+    info?.kind === 'array' || (!name.includes('.') && info === undefined);
   if (existing !== undefined) {
     if (!repeatable) {
       throw new CliArgumentError(`--${name} was passed ${existing.length + 1} times`);
@@ -64,7 +65,12 @@ function literalKind(field: z.core.$ZodType): FieldKind | undefined {
     const kinds = new Set<FieldKind>();
     for (const value of base.values) {
       const kind = typeof value;
-      if (kind !== 'boolean' && kind !== 'number' && kind !== 'bigint' && kind !== 'string')
+      if (
+        kind !== 'boolean' &&
+        kind !== 'number' &&
+        kind !== 'bigint' &&
+        kind !== 'string'
+      )
         return undefined;
       kinds.add(kind);
     }
@@ -73,7 +79,9 @@ function literalKind(field: z.core.$ZodType): FieldKind | undefined {
   if (base instanceof z.ZodUnion) {
     const kinds = base.def.options.map(literalKind);
     const first = kinds[0];
-    return first !== undefined && kinds.every((kind) => kind === first) ? first : undefined;
+    return first !== undefined && kinds.every((kind) => kind === first)
+      ? first
+      : undefined;
   }
   return undefined;
 }
@@ -161,7 +169,9 @@ function collectSchemaFields(
  * fields too, so a boolean member of a union stays reachable as a bare flag; a
  * scalar schema yields an empty map and every value is left as a string.
  */
-export function describeSchemaFields(schema: z.ZodType | undefined): Map<string, FieldInfo> {
+export function describeSchemaFields(
+  schema: z.ZodType | undefined,
+): Map<string, FieldInfo> {
   const fields = new Map<string, FieldInfo>();
   if (schema) collectSchemaFields(schema, fields);
   return fields;
@@ -220,7 +230,10 @@ function mergePathInfos(
     : { kind: 'other' };
 }
 
-function pathInfo(schema: z.core.$ZodType, path: readonly string[]): FieldInfo | undefined {
+function pathInfo(
+  schema: z.core.$ZodType,
+  path: readonly string[],
+): FieldInfo | undefined {
   const guarded = jsonSchemaObjectCoercionMembers(schema);
   if (guarded) {
     return mergePathInfos(
@@ -391,7 +404,10 @@ function looksLikeJson(value: string): boolean {
 }
 
 /** What a kind that has to be parsed out of a string is called in a refusal. */
-function expectedValue(kind: FieldKind, integer: boolean | undefined): string | undefined {
+function expectedValue(
+  kind: FieldKind,
+  integer: boolean | undefined,
+): string | undefined {
   if (kind === 'number') return integer ? 'a whole number' : 'a number';
   if (kind === 'bigint') return 'a whole number';
   if (kind === 'date') return 'a date';

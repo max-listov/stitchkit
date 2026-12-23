@@ -3,7 +3,11 @@ import {
   AgentRecordedToolModelOutputSchema,
   type AgentToolModelOutput,
 } from '../agent-parts/model';
-import { describeJsonRefusal, type JsonValue, projectJson } from '../internal/json-stringify';
+import {
+  describeJsonRefusal,
+  type JsonValue,
+  projectJson,
+} from '../internal/json-stringify';
 import { AgentToolError } from '../tools/agent-tool-error';
 
 /**

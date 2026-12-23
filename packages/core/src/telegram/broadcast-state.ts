@@ -35,7 +35,9 @@ export type TelegramBroadcastRecipient = z.infer<typeof ChatIdSchema>;
 const RecipientsSchema = z.array(ChatIdSchema);
 
 const JournalLineSchema = z.union([
-  z.object({ i: z.number().int().nonnegative(), s: z.enum(['sending', 'released']) }).strict(),
+  z
+    .object({ i: z.number().int().nonnegative(), s: z.enum(['sending', 'released']) })
+    .strict(),
   z
     .object({
       i: z.number().int().nonnegative(),

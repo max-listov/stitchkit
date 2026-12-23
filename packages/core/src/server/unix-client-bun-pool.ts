@@ -247,7 +247,10 @@ export function createBunUnixPool(config: BunUnixPoolConfig): BunUnixPool {
   const effectiveIdleTtlMs = (serverKeepAliveTimeoutMs?: number): number | undefined => {
     if (serverKeepAliveTimeoutMs === undefined) return DEFAULT_IDLE_TTL_MS;
     if (serverKeepAliveTimeoutMs <= IDLE_TTL_SAFETY_MARGIN_MS) return undefined;
-    return Math.min(DEFAULT_IDLE_TTL_MS, serverKeepAliveTimeoutMs - IDLE_TTL_SAFETY_MARGIN_MS);
+    return Math.min(
+      DEFAULT_IDLE_TTL_MS,
+      serverKeepAliveTimeoutMs - IDLE_TTL_SAFETY_MARGIN_MS,
+    );
   };
 
   const releaseEntry = (entry: PoolEntry, serverKeepAliveTimeoutMs?: number): void => {

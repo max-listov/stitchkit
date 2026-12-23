@@ -258,7 +258,9 @@ try {
 }
 check(
   'the packed kernel rejects startup and rolls back the attempted resource once',
-  startupRejected && rolledBack === 1 && failedStartApp.getSnapshot().lifecycle === 'failed',
+  startupRejected &&
+    rolledBack === 1 &&
+    failedStartApp.getSnapshot().lifecycle === 'failed',
   failedStartApp.getSnapshot(),
 );
 
@@ -289,7 +291,9 @@ function capture(): { lines: string[]; restore: () => void } {
   const lines: string[] = [];
   const original = console.log;
   console.log = (...args: unknown[]) => {
-    lines.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    lines.push(
+      args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '),
+    );
   };
   function restore(): void {
     console.log = original;
@@ -342,7 +346,11 @@ const enriched = await callWith(
   { format: 'json', enrich: () => ({ app: 'fixture' }) },
   '/widgets/w1',
 );
-check('enrich reaches the line', (enriched[0] ?? '').includes('"app":"fixture"'), enriched[0]);
+check(
+  'enrich reaches the line',
+  (enriched[0] ?? '').includes('"app":"fixture"'),
+  enriched[0],
+);
 
 const pretty = await callWith({ format: 'pretty' }, '/widgets/w1');
 check('pretty writes two lines', pretty.length === 2, pretty);
@@ -371,7 +379,11 @@ check(
 
 // A failure still produces a row, and the code reaches it.
 const failed = await callWith({ format: 'json' }, '/widgets/boom');
-check('a failed request logs its code', (failed[0] ?? '').includes('NOT_FOUND'), failed[0]);
+check(
+  'a failed request logs its code',
+  (failed[0] ?? '').includes('NOT_FOUND'),
+  failed[0],
+);
 
 if (failures > 0) {
   console.error(`minimal consumer: ${failures} check(s) failed`);

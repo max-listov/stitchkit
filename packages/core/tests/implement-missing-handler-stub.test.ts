@@ -2,12 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { createHandler } from '../src/server/create';
-import { createImplement, createScopedImplement, implement } from '../src/server/implement';
+import {
+  createImplement,
+  createScopedImplement,
+  implement,
+} from '../src/server/implement';
 import {
   createImplementRegistry,
   createScopedImplementRegistry,
   implementRegistry,
 } from '../src/server/implement-registry';
+import { instanceOf } from './support/narrow';
 
 /*
  * The invariant is right: a contract without its handler is a lie about the surface, and a
@@ -65,7 +70,7 @@ describe('an unimplemented endpoint can be a refusal instead of a dead applicati
       thrown = err;
     }
     expect(thrown).toMatchObject({ code: 'NOT_IMPLEMENTED', status: 501 });
-    expect((thrown as Error).message).toContain('memory.recall');
+    expect(instanceOf(thrown, Error).message).toContain('memory.recall');
   });
 
   test('the declared endpoint beside it is untouched', async () => {
@@ -77,7 +82,9 @@ describe('an unimplemented endpoint can be a refusal instead of a dead applicati
     );
     const store = services[0]?.methods.store;
     if (!store) throw new Error('Expected the declared endpoint to be mounted');
-    expect(await store.handler({ params: {}, input: { text: 'x' }, source: 'http' })).toEqual({
+    expect(
+      await store.handler({ params: {}, input: { text: 'x' }, source: 'http' }),
+    ).toEqual({
       stored: true,
     });
   });
@@ -91,8 +98,11 @@ describe('an unimplemented endpoint can be a refusal instead of a dead applicati
     expect(() =>
       implementRegistry(
         { memory },
-        // @ts-expect-error — the extra key is the whole scenario.
-        { memory: { ...stored, recall: () => ({ text: 'x' }) }, notes: { write: () => ({}) } },
+        {
+          memory: { ...stored, recall: () => ({ text: 'x' }) },
+          // @ts-expect-error — the extra key is the whole scenario.
+          notes: { write: () => ({}) },
+        },
         { onMissingHandler: 'stub' },
       ),
     ).not.toThrow();
@@ -116,38 +126,52 @@ describe('an unimplemented endpoint can be a refusal instead of a dead applicati
  */
 describe('the stub policy is honoured on every binding form', () => {
   const forms: Array<[string, () => unknown]> = [
-    ['implement', () => implement(memory, stored as never, { onMissingHandler: 'stub' })],
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    ['implement', () => implement(memory, stored, { onMissingHandler: 'stub' })],
     [
       'createImplement',
-      () => createImplement()(memory, stored as never, { onMissingHandler: 'stub' }),
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      () => createImplement()(memory, stored, { onMissingHandler: 'stub' }),
     ],
     [
       'createScopedImplement',
       () =>
-        createScopedImplement<{ public: object }>()(memory, stored as never, {
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        createScopedImplement<{ public: object }>()(memory, stored, {
           onMissingHandler: 'stub',
         }),
     ],
     [
       'implementRegistry',
       () =>
-        implementRegistry({ memory }, { memory: stored } as never, {
-          onMissingHandler: 'stub',
-        }),
+        implementRegistry(
+          { memory },
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          { memory: stored },
+          {
+            onMissingHandler: 'stub',
+          },
+        ),
     ],
     [
       'createImplementRegistry',
       () =>
-        createImplementRegistry()({ memory }, { memory: stored } as never, {
-          onMissingHandler: 'stub',
-        }),
+        createImplementRegistry()(
+          { memory },
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          { memory: stored },
+          {
+            onMissingHandler: 'stub',
+          },
+        ),
     ],
     [
       'createScopedImplementRegistry',
       () =>
         createScopedImplementRegistry<{ public: object }>()(
           { memory },
-          { memory: stored } as never,
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          { memory: stored },
           {
             onMissingHandler: 'stub',
           },
@@ -170,15 +194,22 @@ describe('the stub policy is honoured on every binding form', () => {
       // "Names itself in the log" is part of the request, not decoration: a stub
       // nobody can see is a hole nobody will close.
       expect(
-        warned.some((line) => line.includes('[stitchkit]') && line.includes('memory.recall')),
+        warned.some(
+          (line) => line.includes('[stitchkit]') && line.includes('memory.recall'),
+        ),
       ).toBe(true);
     });
   }
 
   test('over HTTP the stub is a real 501, not a scrubbed 500', async () => {
-    const services = implementRegistry({ memory }, { memory: stored } as never, {
-      onMissingHandler: 'stub',
-    });
+    const services = implementRegistry(
+      { memory },
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { memory: stored },
+      {
+        onMissingHandler: 'stub',
+      },
+    );
     const handler = createHandler({ services });
     const response = await handler(new Request('http://localhost/memory/recall'));
     expect(response.status).toBe(501);

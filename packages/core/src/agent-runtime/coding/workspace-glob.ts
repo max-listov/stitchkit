@@ -89,7 +89,9 @@ export function compileWorkspaceGlob(pattern: string, check?: () => void) {
       // A descendant starts with a nonempty entry name. Every constructed state can
       // reach acceptance; retaining extra viable prefixes is safe, pruning one is not.
       return [...active].some((index) =>
-        states[index]?.edges.some((edge) => edge.kind !== 'literal' || edge.value !== '/'),
+        states[index]?.edges.some(
+          (edge) => edge.kind !== 'literal' || edge.value !== '/',
+        ),
       );
     },
   };

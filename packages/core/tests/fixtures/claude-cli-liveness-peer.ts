@@ -7,7 +7,9 @@ if (root === undefined || mode === undefined) {
   throw new Error('Usage: claude-cli-liveness-peer.ts <root> <mode>');
 }
 if (process.argv.includes('auth') && process.argv.includes('status')) {
-  process.stdout.write(`${JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' })}\n`,
+  );
   process.exit(0);
 }
 
@@ -112,7 +114,12 @@ for await (const line of rl) {
       });
     } else if (mode === 'settled-interrupt') {
       if (userCount === 1) {
-        write({ type: 'result', subtype: 'success', is_error: false, result: 'turn-1-done' });
+        write({
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: 'turn-1-done',
+        });
       } else {
         write({
           type: 'stream_event',

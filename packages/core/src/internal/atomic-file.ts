@@ -125,7 +125,11 @@ function syncDirectorySync(dir: string): void {
 
 /** The staged file as a writer sees it; a `FileHandle` satisfies it. */
 export interface StagedFile {
-  write(bytes: Uint8Array, offset: number, length: number): Promise<{ bytesWritten: number }>;
+  write(
+    bytes: Uint8Array,
+    offset: number,
+    length: number,
+  ): Promise<{ bytesWritten: number }>;
   stat(): Promise<DescriptorOwnerView>;
   chown(uid: number, gid: number): Promise<void>;
   chmod(mode: number): Promise<void>;
@@ -209,7 +213,11 @@ async function publishMaybeIdempotent(
     await io.publish(staged, target, publishOptions);
     return;
   } catch (error) {
-    if (!resolved.idempotent || errnoOf(error) !== 'EEXIST' || expectedBytes === undefined) {
+    if (
+      !resolved.idempotent ||
+      errnoOf(error) !== 'EEXIST' ||
+      expectedBytes === undefined
+    ) {
       throw error;
     }
     const readExisting =
@@ -333,7 +341,12 @@ interface AtomicFileWriteSyncIO {
   readExisting?(
     target: string,
     maxBytes: number,
-  ): { bytes: Uint8Array; mode: number; uid?: number | undefined; gid?: number | undefined };
+  ): {
+    bytes: Uint8Array;
+    mode: number;
+    uid?: number | undefined;
+    gid?: number | undefined;
+  };
   syncDir?(dir: string): void;
   platform?: string;
 }

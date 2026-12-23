@@ -2,7 +2,10 @@ import type { z } from 'zod';
 import type { AgentToolModelOutput } from '../../agent-parts/model';
 import { assertTimerMs } from '../../internal/deadline';
 import { assertNoLegacyTransports } from '../internal/expose';
-import { type ManagedNativeToolConfig, managedNativeIdentity } from '../native-definition';
+import {
+  type ManagedNativeToolConfig,
+  managedNativeIdentity,
+} from '../native-definition';
 import {
   defineRuntimeTool,
   type RuntimeMcpPresentation,
@@ -12,7 +15,9 @@ import {
 import { runViewFileOperation, type ViewFileOptions } from './view-file';
 import { ViewFileInputSchema, ViewFileOutputSchema } from './view-file-contract';
 
-export interface DefineViewFileToolConfig extends ManagedNativeToolConfig, ViewFileOptions {
+export interface DefineViewFileToolConfig
+  extends ManagedNativeToolConfig,
+    ViewFileOptions {
   present?: RuntimeToolPresenters<z.output<typeof ViewFileOutputSchema>>;
 }
 

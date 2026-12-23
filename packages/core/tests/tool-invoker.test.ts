@@ -193,7 +193,9 @@ describe('createToolInvoker', () => {
       },
     };
 
-    expect(await invoker.invokeOrThrow('math_add', { left: 2, right: 3 }, options)).toEqual({
+    expect(
+      await invoker.invokeOrThrow('math_add', { left: 2, right: 3 }, options),
+    ).toEqual({
       total: 5,
     });
     try {
@@ -256,7 +258,9 @@ describe('createToolInvoker', () => {
         {
           hooks: {
             afterToolCall: ({ toolName, result, endpoint, durationMs }) => {
-              terminal.push(`${toolName}:${endpoint.key}:${result.ok}:${durationMs >= 0}`);
+              terminal.push(
+                `${toolName}:${endpoint.key}:${result.ok}:${durationMs >= 0}`,
+              );
             },
           },
           onOutputStrip: (toolName, paths) => stripped.push({ toolName, paths }),
@@ -408,7 +412,8 @@ describe('createToolInvoker', () => {
         startedAt: 0,
         trace: { traceId: 'c'.repeat(32), spanId: 'd'.repeat(16) },
       },
-      () => nestedInvoker?.invoke('nested_outer', { id: 'x' }, options) ?? Promise.resolve(),
+      () =>
+        nestedInvoker?.invoke('nested_outer', { id: 'x' }, options) ?? Promise.resolve(),
     );
 
     expect(dimensions).toEqual([

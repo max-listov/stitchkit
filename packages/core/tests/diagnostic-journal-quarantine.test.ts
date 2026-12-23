@@ -39,7 +39,9 @@ const torn = Buffer.concat([Buffer.from(frame), Buffer.alloc(839)]);
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 async function journalRoot() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'sk-journal-quarantine-')));
@@ -242,7 +244,11 @@ test('an unreadable retained file is quarantined with its code, with a readable 
     .parse(run(path, 'quarantine'));
   const [moved] = started.recovery.quarantined;
   expect(started.recovery.filesChecked).toBe(1);
-  expect(moved).toMatchObject({ file: `${path}.1`, reason: 'unreadable', code: 'EACCES' });
+  expect(moved).toMatchObject({
+    file: `${path}.1`,
+    reason: 'unreadable',
+    code: 'EACCES',
+  });
   const quarantined = z.string().parse(moved?.quarantinedAs);
   await chmod(quarantined, 0o644);
   expect(await readFile(quarantined, 'utf8')).toBe(frame);
@@ -293,14 +299,18 @@ test('a required journal resource starts over a damaged file and its dependants 
     dependsOn: [journal],
     start: ({ use, reportHealth }) => {
       const value = use(journal);
-      observed.accepted = value.submit({ message: 'owner started' }).outcome === 'accepted';
+      observed.accepted =
+        value.submit({ message: 'owner started' }).outcome === 'accepted';
       observed.quarantined = value
         .getStatus()
         .recovery?.quarantined?.map((entry) => entry.reason);
       reportHealth('healthy');
     },
   });
-  const app = createApplication({ id: 'journal-quarantine', resources: [journal, owner] });
+  const app = createApplication({
+    id: 'journal-quarantine',
+    resources: [journal, owner],
+  });
   const snapshot = await app.start();
   try {
     expect({ ready: snapshot.ready, health: snapshot.health, ...observed }).toEqual({

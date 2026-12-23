@@ -26,3 +26,8 @@ export const EnvSchema = z.object({
   ),
 });
 export type Env = z.infer<typeof EnvSchema>;
+
+/** What the place that started the service told it. */
+export function readEnvironment() {
+  return EnvSchema.parse(process.env);
+}

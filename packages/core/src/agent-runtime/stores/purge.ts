@@ -16,11 +16,18 @@ export const AgentConversationPurgeResultSchema = z.discriminatedUnion('outcome'
     outcome: z.literal('active'),
     runIds: z.array(AgentRecordIdSchema).min(1),
   }),
-  z.strictObject({ outcome: z.literal('conflict'), actualVersion: AgentRecordVersionSchema }),
+  z.strictObject({
+    outcome: z.literal('conflict'),
+    actualVersion: AgentRecordVersionSchema,
+  }),
 ]);
 
-export type AgentConversationPurgeInput = z.infer<typeof AgentConversationPurgeInputSchema>;
-export type AgentConversationPurgeResult = z.infer<typeof AgentConversationPurgeResultSchema>;
+export type AgentConversationPurgeInput = z.infer<
+  typeof AgentConversationPurgeInputSchema
+>;
+export type AgentConversationPurgeResult = z.infer<
+  typeof AgentConversationPurgeResultSchema
+>;
 
 /** A purged ID is permanently reserved; no runtime mutation may recreate its records. */
 export class AgentConversationPurgedError extends Error {

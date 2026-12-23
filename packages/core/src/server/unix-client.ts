@@ -88,7 +88,11 @@ export interface UnixClientTransport {
   close(): Promise<void>;
 }
 
-function positiveInteger(value: number | undefined, fallback: number, name: string): number {
+function positiveInteger(
+  value: number | undefined,
+  fallback: number,
+  name: string,
+): number {
   const resolved = value ?? fallback;
   assertPositiveSafeInteger(name, resolved);
   return resolved;
@@ -147,12 +151,17 @@ interface UnixClientLimits extends UnixRequestLimits {
   readonly maxRedirects: number;
 }
 
-function assertResponseBodyMode(mode: unknown, maxResponseBytes: number | undefined): void {
+function assertResponseBodyMode(
+  mode: unknown,
+  maxResponseBytes: number | undefined,
+): void {
   if (mode !== undefined && mode !== 'bounded' && mode !== 'streaming') {
     throw new TypeError("responseBodyMode must be 'bounded' or 'streaming'");
   }
   if (mode === 'streaming' && maxResponseBytes !== undefined) {
-    throw new TypeError('maxResponseBytes cannot be combined with responseBodyMode streaming');
+    throw new TypeError(
+      'maxResponseBytes cannot be combined with responseBodyMode streaming',
+    );
   }
 }
 
@@ -182,7 +191,11 @@ function resolveUnixClientLimits(config: UnixClientTransportConfig): UnixClientL
     maxResponseBytes:
       config.responseBodyMode === 'streaming'
         ? undefined
-        : positiveInteger(config.maxResponseBytes, DEFAULT_MAX_BODY_BYTES, 'maxResponseBytes'),
+        : positiveInteger(
+            config.maxResponseBytes,
+            DEFAULT_MAX_BODY_BYTES,
+            'maxResponseBytes',
+          ),
     headersTimeoutMs: config.headersTimeoutMs ?? DEFAULT_HEADERS_TIMEOUT_MS,
     maxConnections: positiveInteger(
       config.maxConnections,

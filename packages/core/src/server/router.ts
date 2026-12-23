@@ -72,7 +72,9 @@ function routeShapeCovers(earlier: RawRouteShape, later: RawRouteShape): boolean
   const earlierPrefixLength = earlier.wildcard
     ? earlier.segments.length - 1
     : earlier.segments.length;
-  const laterPrefixLength = later.wildcard ? later.segments.length - 1 : later.segments.length;
+  const laterPrefixLength = later.wildcard
+    ? later.segments.length - 1
+    : later.segments.length;
 
   if (earlier.wildcard) {
     if (earlierPrefixLength > laterPrefixLength) return false;
@@ -83,7 +85,11 @@ function routeShapeCovers(earlier: RawRouteShape, later: RawRouteShape): boolean
   for (let index = 0; index < earlierPrefixLength; index++) {
     const earlierSegment = earlier.segments[index];
     const laterSegment = later.segments[index];
-    if (!earlierSegment || !laterSegment || !segmentCovers(earlierSegment, laterSegment)) {
+    if (
+      !earlierSegment ||
+      !laterSegment ||
+      !segmentCovers(earlierSegment, laterSegment)
+    ) {
       return false;
     }
   }
@@ -347,7 +353,9 @@ export function matchRawRoute<TServer>(
  * Validate raw route structure and reject routes that the ordered matcher can
  * prove ambiguous or unreachable. Partial overlaps remain legal.
  */
-export function validateRawRoutes<TServer>(rawRoutes: RawRoute<TServer>[] | undefined): void {
+export function validateRawRoutes<TServer>(
+  rawRoutes: RawRoute<TServer>[] | undefined,
+): void {
   const routes = rawRoutes ?? [];
   for (const route of routes) {
     if (route.serviceName !== undefined && route.serviceName.trim().length === 0) {
@@ -381,7 +389,10 @@ export function validateRawRoutes<TServer>(rawRoutes: RawRoute<TServer>[] | unde
         continue;
       }
 
-      if (earlier.method === later.method && earlierShape.signature === laterShape.signature) {
+      if (
+        earlier.method === later.method &&
+        earlierShape.signature === laterShape.signature
+      ) {
         conflicts.push(
           `${later.method} ${later.path} has the same parameter shape as earlier ${earlier.method} ${earlier.path}`,
         );

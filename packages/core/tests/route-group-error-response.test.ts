@@ -31,7 +31,10 @@ test('group error response preserves CORS, trace and exactly one error completio
             throw new AppError('FORBIDDEN', { message: 'denied', status: 403 });
           },
           onError: () =>
-            new Response('group', { status: 403, headers: { 'cache-control': 'no-store' } }),
+            new Response('group', {
+              status: 403,
+              headers: { 'cache-control': 'no-store' },
+            }),
         },
       },
     ],
@@ -68,7 +71,8 @@ test('rawResponse contract handler errors still belong to the matched group', as
         pathPrefix: '/group',
         services: [service],
         hooks: {
-          onError: (_ctx, _error, endpoint) => new Response(endpoint?.key, { status: 503 }),
+          onError: (_ctx, _error, endpoint) =>
+            new Response(endpoint?.key, { status: 503 }),
         },
       },
     ],

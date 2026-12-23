@@ -47,7 +47,10 @@ export interface FollowLiveFeedConfig<TState, TChange> {
    */
   readonly isFinal?: (error: unknown) => boolean;
   /** Told about every break, and whether the reader goes on. */
-  readonly onBreak?: (event: { readonly error: unknown; readonly final: boolean }) => void;
+  readonly onBreak?: (event: {
+    readonly error: unknown;
+    readonly final: boolean;
+  }) => void;
 }
 
 /** A reader of a live feed, returned by {@link followLiveFeed}. */

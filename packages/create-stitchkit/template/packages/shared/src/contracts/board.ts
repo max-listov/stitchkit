@@ -2,7 +2,9 @@ import { createContractFactory } from 'stitchkit';
 import { defineEvents } from 'stitchkit/live';
 import { BoardChangedSchema, BoardSchema, PostNoteSchema } from '../schemas/board';
 
-const { defineContract } = createContractFactory<'public'>();
+const { defineContract } = createContractFactory<'public'>().configure({
+  toolExposure: { default: ['HTTP'] },
+});
 
 /**
  * The board: read it, add to it.
@@ -21,7 +23,6 @@ export const boardContract = defineContract(
       path: '/',
       desc: 'Read the board',
       output: BoardSchema,
-      expose: ['HTTP'],
     },
     post: {
       method: 'POST',
@@ -30,7 +31,6 @@ export const boardContract = defineContract(
       effect: 'write',
       input: PostNoteSchema,
       output: BoardSchema,
-      expose: ['HTTP'],
     },
   },
 );

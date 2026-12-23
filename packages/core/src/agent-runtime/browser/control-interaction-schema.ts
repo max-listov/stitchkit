@@ -3,7 +3,12 @@ import { AgentInputQuestionSchema } from '../../agent-parts/input';
 import { AgentTimestampSchema } from '../schemas-records';
 
 /** Runtime permission mode advertised or selected for an interactive agent session. */
-export const AgentPermissionModeSchema = z.enum(['default', 'plan', 'accept-edits', 'auto']);
+export const AgentPermissionModeSchema = z.enum([
+  'default',
+  'plan',
+  'accept-edits',
+  'auto',
+]);
 /** Runtime permission mode inferred from `AgentPermissionModeSchema`. */
 export type AgentPermissionMode = z.infer<typeof AgentPermissionModeSchema>;
 
@@ -61,9 +66,15 @@ export const AgentWriteOperationSchema = z.enum([
 export type AgentWriteOperation = z.infer<typeof AgentWriteOperationSchema>;
 
 /** Delivery reconciliation outcome for a mutating request (`unknown` blocks blind retries). */
-export const AgentControlDeliveryOutcomeSchema = z.enum(['confirmed', 'rejected', 'unknown']);
+export const AgentControlDeliveryOutcomeSchema = z.enum([
+  'confirmed',
+  'rejected',
+  'unknown',
+]);
 /** Delivery reconciliation outcome inferred from `AgentControlDeliveryOutcomeSchema`. */
-export type AgentControlDeliveryOutcome = z.infer<typeof AgentControlDeliveryOutcomeSchema>;
+export type AgentControlDeliveryOutcome = z.infer<
+  typeof AgentControlDeliveryOutcomeSchema
+>;
 
 /** Pending write delivery record retained until reconciled after a mid-flight disconnect. */
 export const AgentPendingDeliverySchema = z.strictObject({

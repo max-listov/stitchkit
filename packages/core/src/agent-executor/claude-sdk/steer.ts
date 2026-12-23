@@ -70,7 +70,10 @@ function validateSteerArguments(steerInput: ClaudeSdkSteerTurnInput): {
   }
   let clientId: ClaudeSdkUuid | undefined;
   if (steerInput.clientId !== undefined) {
-    if (typeof steerInput.clientId !== 'string' || !isClaudeSdkUuid(steerInput.clientId)) {
+    if (
+      typeof steerInput.clientId !== 'string' ||
+      !isClaudeSdkUuid(steerInput.clientId)
+    ) {
       throw new TypeError('The Agent SDK driver needs a UUID client id');
     }
     clientId = steerInput.clientId;
@@ -181,7 +184,10 @@ export function createSdkSteerTurn(input: {
         `Claude SDK steerTurn cannot queue more than ${MAX_PENDING_STEERS_PER_TURN} pending steers on one turn`,
       );
     }
-    if (clientId === turn.state.initialClientId || turn.state.pendingSteers.has(clientId)) {
+    if (
+      clientId === turn.state.initialClientId ||
+      turn.state.pendingSteers.has(clientId)
+    ) {
       throw new TypeError(
         `Claude SDK steerTurn clientId ${clientId} is already active on this turn`,
       );

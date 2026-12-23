@@ -176,7 +176,12 @@ const EntryRowSchema = z
         row.client_id === null
           ? null
           : { id: row.client_id, name: row.client_name ?? row.client_id },
-      origin: { via: row.via, agent: row.agent, session: row.session, project: row.project },
+      origin: {
+        via: row.via,
+        agent: row.agent,
+        session: row.session,
+        project: row.project,
+      },
       details: row.details === null ? null : DetailsSchema.parse(JSON.parse(row.details)),
     }),
   );
@@ -230,7 +235,10 @@ export function createActivityJournal(config: ActivityJournalConfig): ActivityJo
     'createActivityJournal retention.changes',
     config.retention?.changes,
   );
-  assertPositiveSafeInteger('createActivityJournal retention.reads', config.retention?.reads);
+  assertPositiveSafeInteger(
+    'createActivityJournal retention.reads',
+    config.retention?.reads,
+  );
   const limits: readonly (readonly [ActivityKind, number])[] = [
     ['change', config.retention?.changes ?? DEFAULT_KEPT_CHANGES],
     ['read', config.retention?.reads ?? DEFAULT_KEPT_READS],
@@ -306,7 +314,9 @@ export function createActivityJournal(config: ActivityJournalConfig): ActivityJo
         values.push(query.before);
       }
       const found = db
-        .prepare(`SELECT * FROM stitchkit_activity ${whereOf(where)} ORDER BY id DESC LIMIT ?`)
+        .prepare(
+          `SELECT * FROM stitchkit_activity ${whereOf(where)} ORDER BY id DESC LIMIT ?`,
+        )
         .all(...values, limit + 1)
         .map((row) => EntryRowSchema.parse(row));
       const entries = found.slice(0, limit);

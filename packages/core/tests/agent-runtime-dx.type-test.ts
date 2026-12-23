@@ -371,7 +371,11 @@ const providerOptsAll: AgentModelProviderOptions = {
   anthropic: antPolicy,
 };
 const providerOptsPartial: AgentModelProviderOptions = {
-  openrouter: { sessionId: 'sess-1', looseTools: true, provider: { order: ['anthropic'] } },
+  openrouter: {
+    sessionId: 'sess-1',
+    looseTools: true,
+    provider: { order: ['anthropic'] },
+  },
   openai: { store: false, reasoning: { effort: 'medium' } },
   anthropic: { effort: 'high', thinking: { type: 'adaptive' }, betas: ['b1'] },
 };
@@ -587,7 +591,10 @@ async function checkOpenRouterCatalogDx(
       res.snapshot,
       'anthropic/claude-sonnet-4.6',
     );
-    const filtered: OpenRouterSnapshotModel[] = listOpenRouterModels(res.snapshot, filter);
+    const filtered: OpenRouterSnapshotModel[] = listOpenRouterModels(
+      res.snapshot,
+      filter,
+    );
     if (res.status === 'current') {
       const noErr: undefined = res.lastError;
       void noErr;
@@ -614,7 +621,8 @@ async function checkOpenRouterCatalogDx(
   const endpoints: OpenRouterEndpoint[] = await fetchOpenRouterModelEndpoints(
     'anthropic/claude-sonnet-4.6',
   );
-  const endpointSummary: OpenRouterEndpointSummary = summarizeOpenRouterEndpoints(endpoints);
+  const endpointSummary: OpenRouterEndpointSummary =
+    summarizeOpenRouterEndpoints(endpoints);
   void [badCacheOptions, asyncCache, loaded, endpointSummary];
 }
 void checkOpenRouterCatalogDx;
@@ -896,9 +904,13 @@ void interactiveHarness.respondToInput;
 
 // 17. DeferredAgentToolMountConfig derives from AgentMountConfig: accepts `errors` and `durability`, refuses surface-owned keys.
 function checkDeferredMountConfig(
-  deferred: ReturnType<typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>>,
+  deferred: ReturnType<
+    typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>
+  >,
   runContext: Parameters<
-    ReturnType<typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>>['mount']
+    ReturnType<
+      typeof createDeferredAgentToolSurface<{ readonly tenantId: string }>
+    >['mount']
   >[0],
   durability: NonNullable<DeferredAgentToolMountConfig['durability']>,
 ) {

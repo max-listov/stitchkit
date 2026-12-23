@@ -23,7 +23,10 @@ function continuedCalls(snapshot: AgentSnapshot, run: AgentRun) {
           const call = callId === undefined ? undefined : next.calls.get(callId);
           if (callId !== undefined && call?.phase === 'approved')
             calls.push({ callId, toolName: call.toolName });
-        } else if (part.type === 'tool-input-response' && part.answer.cancelled !== true) {
+        } else if (
+          part.type === 'tool-input-response' &&
+          part.answer.cancelled !== true
+        ) {
           const callId = next.inputs.get(part.inputId);
           const call = callId === undefined ? undefined : next.calls.get(callId);
           if (callId !== undefined && call?.phase === 'input-responded')
@@ -43,7 +46,8 @@ export function inspectAgentRun(rawSnapshot: AgentSnapshot, runId: string) {
   if (!run) throw new Error(`Agent run ${runId} is absent from the snapshot`);
   const parts = snapshot.messages
     .filter(
-      (message) => message.runId === runId && ['assistant', 'tool'].includes(message.role),
+      (message) =>
+        message.runId === runId && ['assistant', 'tool'].includes(message.role),
     )
     .flatMap((message) => message.parts);
   const results = parts.filter((part) => part.type === 'tool-result');
@@ -68,10 +72,12 @@ export function inspectAgentRun(rawSnapshot: AgentSnapshot, runId: string) {
         );
     },
     calledTool(name: string) {
-      if (!calls.some((call) => call.toolName === name)) fail(`expected tool call ${name}`);
+      if (!calls.some((call) => call.toolName === name))
+        fail(`expected tool call ${name}`);
     },
     notCalledTool(name: string) {
-      if (calls.some((call) => call.toolName === name)) fail(`unexpected tool call ${name}`);
+      if (calls.some((call) => call.toolName === name))
+        fail(`unexpected tool call ${name}`);
     },
     toolSucceeded(name: string) {
       if (

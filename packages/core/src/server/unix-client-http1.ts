@@ -26,7 +26,11 @@ export function concatBytes(left: Uint8Array, right: Uint8Array): Uint8Array {
   return combined;
 }
 
-function indexOfInChunk(chunk: Uint8Array, needle: Uint8Array, fromOffset: number): number {
+function indexOfInChunk(
+  chunk: Uint8Array,
+  needle: Uint8Array,
+  fromOffset: number,
+): number {
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength).indexOf(
       needle,
@@ -156,7 +160,11 @@ export class WireBuffer {
     return this.matchesAt(this.headIndex, this.headOffset, toNeedle(sequence));
   }
 
-  private matchesAt(startChunkIdx: number, startOffset: number, needle: Uint8Array): boolean {
+  private matchesAt(
+    startChunkIdx: number,
+    startOffset: number,
+    needle: Uint8Array,
+  ): boolean {
     let chunkIdx = startChunkIdx;
     let offset = startOffset;
     for (let i = 0; i < needle.byteLength; i += 1) {
@@ -322,7 +330,9 @@ export function readResponseHead(wire: WireBuffer, maxHeaderBytes: number): Head
         throw new Error('Unix response has an unsupported Transfer-Encoding');
       }
       if (contentLength !== undefined) {
-        throw new Error('Unix response must not combine Transfer-Encoding and Content-Length');
+        throw new Error(
+          'Unix response must not combine Transfer-Encoding and Content-Length',
+        );
       }
       chunked = true;
     }
@@ -331,7 +341,9 @@ export function readResponseHead(wire: WireBuffer, maxHeaderBytes: number): Head
   }
   const connTokens = parseHeaderTokens(headers.get('connection'));
   const hasClose = connTokens.includes('close');
-  const { keepAliveTimeoutMs, keepAliveMax } = parseKeepAliveHeader(headers.get('keep-alive'));
+  const { keepAliveTimeoutMs, keepAliveMax } = parseKeepAliveHeader(
+    headers.get('keep-alive'),
+  );
   const keepAlive =
     !hasClose &&
     (httpMinor === '1' || connTokens.includes('keep-alive')) &&
@@ -381,7 +393,9 @@ export class BodyDecoder {
   ) {}
 
   next(wire: WireBuffer, peerEnded: boolean): BodyStep {
-    return this.chunked ? this.nextChunked(wire, peerEnded) : this.nextPlain(wire, peerEnded);
+    return this.chunked
+      ? this.nextChunked(wire, peerEnded)
+      : this.nextPlain(wire, peerEnded);
   }
 
   private nextPlain(wire: WireBuffer, peerEnded: boolean): BodyStep {
@@ -450,7 +464,8 @@ export class BodyDecoder {
         ? malformed('Unix chunked response ended inside chunk header')
         : { kind: 'more' };
     }
-    if (lineEnd > MAX_CHUNK_HEADER_BYTES) return malformed('Unix chunk header is too large');
+    if (lineEnd > MAX_CHUNK_HEADER_BYTES)
+      return malformed('Unix chunk header is too large');
     const headerBytes = wire.take(lineEnd);
     for (let i = 0; i < headerBytes.byteLength; i += 1) {
       const byte = headerBytes[i] ?? 0;
@@ -470,7 +485,8 @@ export class BodyDecoder {
       return malformed('Unix chunked response has an invalid chunk size');
     }
     const size = Number.parseInt(sizeText, 16);
-    if (!Number.isSafeInteger(size)) return malformed('Unix chunk size is not a safe integer');
+    if (!Number.isSafeInteger(size))
+      return malformed('Unix chunk size is not a safe integer');
     if (size === 0) this.trailers = true;
     else this.chunkRemaining = size;
     return undefined;

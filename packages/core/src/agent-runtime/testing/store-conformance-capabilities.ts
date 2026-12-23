@@ -172,7 +172,9 @@ export async function historyRestoreCapabilityScenario(
   }
   await store.importConversation(bytes);
   const active = async () =>
-    (await store.loadSnapshot(conversationId)).messages.map((message) => message.id).join(',');
+    (await store.loadSnapshot(conversationId)).messages
+      .map((message) => message.id)
+      .join(',');
   if ((await active()) !== summary.id)
     throw new Error(
       `Agent store conformance: capabilities.historyRestore is true, but a compacted baseline row came back active (${await active()})`,

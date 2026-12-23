@@ -198,7 +198,9 @@ describe('local step durability', () => {
     controller.abort();
 
     await expect(
-      replayed.step<string>('recorded', () => 'should-not-run', { signal: controller.signal }),
+      replayed.step<string>('recorded', () => 'should-not-run', {
+        signal: controller.signal,
+      }),
     ).resolves.toBe('kept');
     await expect(
       replayed.step('unrecorded', () => 'never', { signal: controller.signal }),
@@ -247,7 +249,10 @@ describe('local step durability', () => {
       signal: engine.signal,
     });
     const call = new AbortController();
-    const parking = durability.sleep({ seconds: 1, name: 'linked' }, { signal: call.signal });
+    const parking = durability.sleep(
+      { seconds: 1, name: 'linked' },
+      { signal: call.signal },
+    );
     await flushUntil(() => clock.pendingTimers() === 1, 'linked sleep timer');
     expect(attached).toBeGreaterThan(0);
     await clock.advanceBy(1_000);
@@ -295,7 +300,11 @@ describe('local step durability', () => {
     });
     await flushMicrotasks();
 
-    await replayed.deliver({ event: 'approval', id: 'req-1', payload: { approved: true } });
+    await replayed.deliver({
+      event: 'approval',
+      id: 'req-1',
+      payload: { approved: true },
+    });
     await expect(waiting).resolves.toEqual({ approved: true });
 
     // A waiter that arrives after delivery returns the recorded payload without
@@ -353,7 +362,9 @@ describe('local step durability', () => {
     // Delivering after abort must not trip over a stale waiter, and the park
     // record stays: the later waiter resolves from the durable delivery.
     await durability.deliver({ event: 'approval', id: 'req-2', payload: 'late' });
-    await expect(durability.waitFor({ event: 'approval', id: 'req-2' })).resolves.toBe('late');
+    await expect(durability.waitFor({ event: 'approval', id: 'req-2' })).resolves.toBe(
+      'late',
+    );
   });
 
   test('does not duplicate a park or waiter for two calls with the same key', async () => {
@@ -367,9 +378,9 @@ describe('local step durability', () => {
     ];
     await flushUntil(() => clock.pendingTimers() === 1, 'sleep timer');
 
-    const parks = (await store.readEvents({ conversationId, limit: 10_000 })).items.filter(
-      (event) => event.kind === 'durability/park',
-    );
+    const parks = (
+      await store.readEvents({ conversationId, limit: 10_000 })
+    ).items.filter((event) => event.kind === 'durability/park');
     expect(parks).toHaveLength(1);
 
     await clock.advanceBy(5_000);

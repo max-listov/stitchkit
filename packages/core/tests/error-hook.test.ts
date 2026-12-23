@@ -114,7 +114,10 @@ describe('an admission refusal travels as itself', () => {
     expect(res?.status).toBe(503);
     expect(await res?.json()).toEqual({
       ok: false,
-      error: { code: 'unavailable', message: 'Application is not accepting new operations' },
+      error: {
+        code: 'unavailable',
+        message: 'Application is not accepting new operations',
+      },
     });
   });
 

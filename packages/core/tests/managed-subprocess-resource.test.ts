@@ -5,6 +5,7 @@ import { connect as netConnect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import {
   type ApplicationResourceFailure,
   createActivityProjection,
@@ -20,6 +21,7 @@ import {
   NativeCommandError,
 } from '../src/entrypoints/process';
 import { runManagedResourceConformance } from '../src/entrypoints/testing';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest, trackPidFile, trackProcess } from './support/process-reaper';
 import { processAlive } from './support/process-state';
 import { observe, until } from './support/until';
@@ -70,7 +72,11 @@ function connectUnix(socketPath: string): Promise<string> {
   });
 }
 
-function makeDirectContext(applicationId: string, signal: AbortSignal, deadlineAt?: number) {
+function makeDirectContext(
+  applicationId: string,
+  signal: AbortSignal,
+  deadlineAt?: number,
+) {
   return {
     applicationId,
     signal,
@@ -154,7 +160,7 @@ describe('managedSubprocessResource', () => {
     expect(ManagedSubprocessError.is(err)).toBe(true);
     expect(err instanceof ManagedSubprocessError).toBe(true);
     expect(err.code).toBe('CRASH_LOOP_OPEN');
-    const fake = Object.create(ManagedSubprocessError.prototype) as unknown;
+    const fake = Object.create(ManagedSubprocessError.prototype);
     expect(ManagedSubprocessError.is(fake)).toBe(false);
     expect(fake instanceof ManagedSubprocessError).toBe(false);
 
@@ -184,7 +190,10 @@ describe('managedSubprocessResource', () => {
     // Double-start direct guard.
     const live = managedSubprocessResource({
       id: 'double-start',
-      command: { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
+      command: {
+        executable: process.execPath,
+        args: ['-e', 'setInterval(() => {}, 60000)'],
+      },
     });
     const controller = new AbortController();
     const ctx = makeDirectContext('double', controller.signal);
@@ -271,11 +280,14 @@ describe('managedSubprocessResource', () => {
       expect(seenStates).toContain('starting');
       expect(seenStates).toContain('running');
 
-      const parsed = JSON.parse(observedPayload) as {
-        cwd: string;
-        declared: string | null;
-        ambient: string | null;
-      };
+      const parsed = shaped(
+        JSON.parse(observedPayload),
+        z.looseObject({
+          cwd: z.string(),
+          declared: z.string().nullable(),
+          ambient: z.string().nullable(),
+        }),
+      );
       expect(parsed.declared).toBe('ok-token');
       expect(parsed.ambient).toBeNull();
       expect(parsed.cwd.endsWith(root.split('/').at(-1) ?? '')).toBe(true);
@@ -316,7 +328,10 @@ describe('managedSubprocessResource', () => {
       id: 'missing-bin',
       command: { executable: '/nonexistent/stitchkit-missing-subprocess-bin' },
     });
-    const missingApp = createApplication({ id: 'missing-bin-app', resources: [missingBin] });
+    const missingApp = createApplication({
+      id: 'missing-bin-app',
+      resources: [missingBin],
+    });
     let missingErr: unknown;
     try {
       await missingApp.start();
@@ -324,7 +339,9 @@ describe('managedSubprocessResource', () => {
       missingErr = error;
     }
     expect(ManagedSubprocessError.is(missingErr)).toBe(true);
-    expect(ManagedSubprocessError.is(missingErr) && missingErr.code).toBe('STARTUP_EXITED');
+    expect(ManagedSubprocessError.is(missingErr) && missingErr.code).toBe(
+      'STARTUP_EXITED',
+    );
     expect(
       missingErr instanceof Error &&
         missingErr.cause instanceof NativeCommandError &&
@@ -334,7 +351,10 @@ describe('managedSubprocessResource', () => {
     // 2. Readiness timeout preserves last probe error as cause
     const timeoutWorker = managedSubprocessResource({
       id: 'timeout-worker',
-      command: { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
+      command: {
+        executable: process.execPath,
+        args: ['-e', 'setInterval(() => {}, 60000)'],
+      },
       readiness: {
         // The process has to start within it too, on a machine that is busy, or no probe runs.
         timeoutMs: 1_500,
@@ -345,7 +365,10 @@ describe('managedSubprocessResource', () => {
         },
       },
     });
-    const timeoutApp = createApplication({ id: 'timeout-app', resources: [timeoutWorker] });
+    const timeoutApp = createApplication({
+      id: 'timeout-app',
+      resources: [timeoutWorker],
+    });
     let timeoutErr: unknown;
     try {
       await timeoutApp.start();
@@ -353,7 +376,9 @@ describe('managedSubprocessResource', () => {
       timeoutErr = error;
     }
     expect(ManagedSubprocessError.is(timeoutErr)).toBe(true);
-    expect(ManagedSubprocessError.is(timeoutErr) && timeoutErr.code).toBe('READINESS_TIMEOUT');
+    expect(ManagedSubprocessError.is(timeoutErr) && timeoutErr.code).toBe(
+      'READINESS_TIMEOUT',
+    );
     expect(
       timeoutErr instanceof Error &&
         timeoutErr.cause instanceof Error &&
@@ -365,7 +390,10 @@ describe('managedSubprocessResource', () => {
     let firstProbeAborted = false;
     const probeTimeoutWorker = managedSubprocessResource({
       id: 'probe-timeout-worker',
-      command: { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
+      command: {
+        executable: process.execPath,
+        args: ['-e', 'setInterval(() => {}, 60000)'],
+      },
       readiness: {
         timeoutMs: 4_000,
         intervalMs: 20,
@@ -401,7 +429,10 @@ describe('managedSubprocessResource', () => {
     const hungStates: ManagedSubprocessSnapshot[] = [];
     const hungWorker = managedSubprocessResource({
       id: 'hung-probe',
-      command: { executable: process.execPath, args: ['-e', 'setInterval(() => {}, 60000)'] },
+      command: {
+        executable: process.execPath,
+        args: ['-e', 'setInterval(() => {}, 60000)'],
+      },
       readiness: {
         timeoutMs: 15_000,
         intervalMs: 50,
@@ -445,7 +476,10 @@ describe('managedSubprocessResource', () => {
         hungCmdStates.push(snap);
       },
     });
-    const hungCmdApp = createApplication({ id: 'hung-cmd-app', resources: [hungCmdWorker] });
+    const hungCmdApp = createApplication({
+      id: 'hung-cmd-app',
+      resources: [hungCmdWorker],
+    });
     const cmdStart = hungCmdApp.start().catch(() => undefined);
     await until(
       () => hungCmdStates.some((s) => s.state === 'starting'),
@@ -453,7 +487,10 @@ describe('managedSubprocessResource', () => {
       3_000,
     );
     const cmdT0 = performance.now();
-    const cmdRes = await hungCmdApp.shutdown({ gracePeriodMs: 2_000, forceTimeoutMs: 1_000 });
+    const cmdRes = await hungCmdApp.shutdown({
+      gracePeriodMs: 2_000,
+      forceTimeoutMs: 1_000,
+    });
     await cmdStart;
     expect(cmdRes.outcome).toBe('clean');
     expect(factorySignalAborted).toBe(true);
@@ -545,12 +582,14 @@ describe('managedSubprocessResource', () => {
     );
     expect(handle?.getSnapshot().lastExit?.exitCode).toBe(42);
     expect(
-      seenErrors.some((e) => e instanceof Error && e.message === 'observer throw isolated'),
+      seenErrors.some(
+        (e) => e instanceof Error && e.message === 'observer throw isolated',
+      ),
     ).toBe(true);
     expect(snapshots.some((s) => s.state === 'restarting')).toBe(true);
-    expect(app.getSnapshot().resources.find((r) => r.id === 'restarting-worker')?.health).toBe(
-      'healthy',
-    );
+    expect(
+      app.getSnapshot().resources.find((r) => r.id === 'restarting-worker')?.health,
+    ).toBe('healthy');
     expect(activity.getSnapshot().stages.find((s) => s.id === 'live')?.active).toBe(1);
 
     // Switch to always-crash and trigger crash loop breaker opening!
@@ -560,7 +599,8 @@ describe('managedSubprocessResource', () => {
 
     await until(
       () =>
-        handle?.getSnapshot().breakerOpen === true && handle.getSnapshot().state === 'failed',
+        handle?.getSnapshot().breakerOpen === true &&
+        handle.getSnapshot().state === 'failed',
       'crash loop breaker opening',
       5_000,
     );
@@ -578,7 +618,11 @@ describe('managedSubprocessResource', () => {
           f.error.code === 'CRASH_LOOP_OPEN',
       ),
     ).toBe(true);
-    expect(activity.getSnapshot().totals).toMatchObject({ active: 0, queued: 0, failed: 1 });
+    expect(activity.getSnapshot().totals).toMatchObject({
+      active: 0,
+      queued: 0,
+      failed: 1,
+    });
 
     // Recover via application.restart({ resourceId }) after fixing the binary!
     await writeFile(modeFile, 'stay-up');
@@ -640,7 +684,8 @@ describe('managedSubprocessResource', () => {
     await app.start();
     await until(
       () =>
-        handle?.getSnapshot().breakerOpen === true && handle.getSnapshot().state === 'failed',
+        handle?.getSnapshot().breakerOpen === true &&
+        handle.getSnapshot().state === 'failed',
       'consecutiveFailures breaker opening despite short windowMs',
       20_000,
     );
@@ -1015,12 +1060,16 @@ describe('managedSubprocessResource', () => {
         handle = context.use(worker);
       },
     });
-    const app = createApplication({ id: 'backoff-discrim-app', resources: [worker, reader] });
+    const app = createApplication({
+      id: 'backoff-discrim-app',
+      resources: [worker, reader],
+    });
     await app.start();
 
     await until(
       () =>
-        handle?.getSnapshot().breakerOpen === true && handle.getSnapshot().state === 'failed',
+        handle?.getSnapshot().breakerOpen === true &&
+        handle.getSnapshot().state === 'failed',
       'exponential backoff and respawn command error breaker',
       5_000,
     );
@@ -1034,7 +1083,9 @@ describe('managedSubprocessResource', () => {
     expect(delay2).toBeGreaterThanOrEqual(200);
     expect(delay2).toBeGreaterThan(delay1 + 60);
     expect(
-      seenErrors.some((e) => e instanceof Error && e.message === 'respawn command failed'),
+      seenErrors.some(
+        (e) => e instanceof Error && e.message === 'respawn command failed',
+      ),
     ).toBe(true);
 
     const beforeShutdown = handle?.getSnapshot();
@@ -1159,7 +1210,11 @@ describe('managedSubprocessResource', () => {
         executable: process.execPath,
         args: ['-e', gracefulScript, gracefulReady, gracefulMarker],
       },
-      readiness: { timeoutMs: 5_000, intervalMs: 20, probe: () => fileExists(gracefulReady) },
+      readiness: {
+        timeoutMs: 5_000,
+        intervalMs: 20,
+        probe: () => fileExists(gracefulReady),
+      },
       stop: { target: 'leader', signal: 'SIGTERM', graceMs: 1_500 },
     });
     let gracefulHandle: ManagedSubprocessHandle | undefined;
@@ -1210,9 +1265,20 @@ describe('managedSubprocessResource', () => {
         id: tag,
         command: {
           executable: process.execPath,
-          args: ['-e', script, readyFile, grandchildPidFile, grandchildTermFile, verdictFile],
+          args: [
+            '-e',
+            script,
+            readyFile,
+            grandchildPidFile,
+            grandchildTermFile,
+            verdictFile,
+          ],
         },
-        readiness: { timeoutMs: 5_000, intervalMs: 20, probe: () => fileExists(readyFile) },
+        readiness: {
+          timeoutMs: 5_000,
+          intervalMs: 20,
+          probe: () => fileExists(readyFile),
+        },
         stop: { target, signal: 'SIGTERM', graceMs: 1_500 },
       });
       const app = createApplication({ id: `${tag}-app`, resources: [worker] });
@@ -1235,7 +1301,11 @@ describe('managedSubprocessResource', () => {
           clampReady,
         ],
       },
-      readiness: { timeoutMs: 5_000, intervalMs: 20, probe: () => fileExists(clampReady) },
+      readiness: {
+        timeoutMs: 5_000,
+        intervalMs: 20,
+        probe: () => fileExists(clampReady),
+      },
       stop: { target: 'leader', signal: 'SIGTERM', graceMs: 10_000 },
     });
     const clampCtrl = new AbortController();
@@ -1247,7 +1317,10 @@ describe('managedSubprocessResource', () => {
       makeDirectContext('direct-clamp', clampCtrl.signal, clampCtx.now() + 200),
     );
     expect(performance.now() - clampT0).toBeLessThan(1_500);
-    expect(clampStarted.value.getSnapshot()).toMatchObject({ state: 'stopped', pid: null });
+    expect(clampStarted.value.getSnapshot()).toMatchObject({
+      state: 'stopped',
+      pid: null,
+    });
 
     // Case D: standalone resource.force(context) immediately SIGKILLs and settles ActivityProjection.
     const forceReady = join(root, 'force-ready');
@@ -1265,7 +1338,11 @@ describe('managedSubprocessResource', () => {
           forceReady,
         ],
       },
-      readiness: { timeoutMs: 5_000, intervalMs: 20, probe: () => fileExists(forceReady) },
+      readiness: {
+        timeoutMs: 5_000,
+        intervalMs: 20,
+        probe: () => fileExists(forceReady),
+      },
       stop: { target: 'leader', signal: 'SIGTERM', graceMs: 10_000 },
       activity: forceActivity,
     });
@@ -1276,7 +1353,10 @@ describe('managedSubprocessResource', () => {
     const forceT0 = performance.now();
     await forceWorker.force?.(forceCtx);
     expect(performance.now() - forceT0).toBeLessThan(1_200);
-    expect(forceStarted.value.getSnapshot()).toMatchObject({ state: 'stopped', pid: null });
+    expect(forceStarted.value.getSnapshot()).toMatchObject({
+      state: 'stopped',
+      pid: null,
+    });
     expect(forceActivity.getSnapshot().totals).toMatchObject({
       active: 0,
       queued: 0,
@@ -1336,7 +1416,11 @@ describe('managedSubprocessResource', () => {
         executable: process.execPath,
         args: ['-e', drainScript, drainHolderPidFile, drainReadyFile],
       },
-      readiness: { timeoutMs: 5_000, intervalMs: 20, probe: () => fileExists(drainReadyFile) },
+      readiness: {
+        timeoutMs: 5_000,
+        intervalMs: 20,
+        probe: () => fileExists(drainReadyFile),
+      },
       drainTimeoutMs: 120,
       crashLoop: { maxRestarts: 0, windowMs: 10_000, stableAfterMs: 1_000 },
     });
@@ -1432,7 +1516,9 @@ describe('managedSubprocessResource', () => {
       const shutdown = await cleanupApp.shutdown();
       expect(shutdown.outcome).toBe('forced');
       expect(shutdown.cleanupComplete).toBe(false);
-      expect(shutdown.resources.find((r) => r.id === 'cleanup-bound-worker')).toMatchObject({
+      expect(
+        shutdown.resources.find((r) => r.id === 'cleanup-bound-worker'),
+      ).toMatchObject({
         state: 'force-failed',
         failures: ['close', 'force'],
       });
@@ -1533,14 +1619,17 @@ describe('managedSubprocessResource', () => {
       isolated.once('close', (code) => resolve(code));
     });
     expect(exitCode, `isolated cleanupTimeoutMs probe stderr: ${isoErr}`).toBe(0);
-    const parsedIso = JSON.parse(isoOut.trim()) as {
-      code: string | null;
-      restartCode: string | null;
-      elapsed: number;
-      state: string;
-      pid: number | null;
-      failed: number;
-    };
+    const parsedIso = shaped(
+      JSON.parse(isoOut.trim()),
+      z.looseObject({
+        code: z.string().nullable(),
+        restartCode: z.string().nullable(),
+        elapsed: z.number(),
+        state: z.string(),
+        pid: z.number().nullable(),
+        failed: z.number(),
+      }),
+    );
     expect(parsedIso.code).toBe('COMMAND_CLEANUP');
     expect(parsedIso.restartCode).toBe('ALREADY_STARTED');
     expect(parsedIso.elapsed).toBeGreaterThanOrEqual(80);

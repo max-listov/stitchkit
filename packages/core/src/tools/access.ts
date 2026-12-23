@@ -79,7 +79,9 @@ export function isInspectOnlyLifecycle(lifecycle: ToolLifecycle | undefined): bo
 }
 
 /** Return the `FORBIDDEN` `AppError` when `lifecycle` is inspect-only; otherwise `undefined`. */
-export function inspectOnlyError(lifecycle: ToolLifecycle | undefined): AppError | undefined {
+export function inspectOnlyError(
+  lifecycle: ToolLifecycle | undefined,
+): AppError | undefined {
   if (lifecycle === undefined) return undefined;
   const entryName = inspectOnlyLifecycles.get(lifecycle);
   return entryName !== undefined ? inspectForbiddenError(entryName) : undefined;
@@ -204,8 +206,12 @@ export function resolveOptionalCliToolAccess(
   if (Object.hasOwn(config, 'lifecycle')) {
     throw new TypeError(legacyLifecycleMessage(entryName));
   }
-  const hasManagedSurface = config.services !== undefined || config.runtimeTools !== undefined;
-  if (hasManagedSurface || (Object.hasOwn(config, 'access') && config.access !== undefined)) {
+  const hasManagedSurface =
+    config.services !== undefined || config.runtimeTools !== undefined;
+  if (
+    hasManagedSurface ||
+    (Object.hasOwn(config, 'access') && config.access !== undefined)
+  ) {
     return resolveToolAccess(entryName, config);
   }
   return {};

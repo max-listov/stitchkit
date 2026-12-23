@@ -62,7 +62,9 @@ function assertDatabasePath(key: MaxMindDatabaseKey, value: unknown): string {
 /** Validate runtime path shape: exactly one of `city` or `country`, plus optional `asn`. */
 function resolveMaxMindPaths(paths: MaxMindGeoIpPaths): ResolvedMaxMindPaths {
   if (!isRecord(paths)) {
-    throw new TypeError('GeoIP paths must be an object specifying either city or country');
+    throw new TypeError(
+      'GeoIP paths must be an object specifying either city or country',
+    );
   }
   const hasCity = paths.city !== undefined;
   const hasCountry = paths.country !== undefined;
@@ -77,6 +79,10 @@ function resolveMaxMindPaths(paths: MaxMindGeoIpPaths): ResolvedMaxMindPaths {
     : { key: 'country', path: assertDatabasePath('country', paths.country) };
   const asn = paths.asn === undefined ? undefined : assertDatabasePath('asn', paths.asn);
   return asn === undefined ? { primary } : { primary, asn };
+}
+
+function isMaxMindPeer(value: unknown): value is StructuralMaxMindPeer {
+  return isRecord(value) && typeof value.open === 'function';
 }
 
 /** The database one opened file is, refused when its metadata is unreadable or of the wrong type. */
@@ -145,9 +151,12 @@ async function revisionOfResolved(resolvedPaths: ResolvedMaxMindPaths): Promise<
         ].join(':');
       } catch (error) {
         const code = errnoOf(error);
-        throw new Error(`GeoIP database is unavailable: ${path}${code ? ` (${code})` : ''}`, {
-          cause: error,
-        });
+        throw new Error(
+          `GeoIP database is unavailable: ${path}${code ? ` (${code})` : ''}`,
+          {
+            cause: error,
+          },
+        );
       }
     }),
   );
@@ -166,6 +175,7 @@ async function revisionOf(paths: MaxMindGeoIpPaths): Promise<string> {
 export function createMaxMindGeoIpLoader(
   options: MaxMindGeoIpLoaderOptions = {},
 ): GeoIpReaderLoader<MaxMindGeoIpPaths> {
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: an optional peer, needed only when a database is opened.
   const loadPeer = options.loadPeer ?? (() => import(MAXMIND_PEER));
   return {
     revision: revisionOf,
@@ -177,8 +187,8 @@ export function createMaxMindGeoIpLoader(
       }
       // Boundary over the optional peer, loaded by name at runtime: the module
       // has no type here, and the one member used is checked structurally next.
-      const peer = (await loadPeer()) as StructuralMaxMindPeer;
-      if (!peer || typeof peer.open !== 'function') {
+      const peer = await loadPeer();
+      if (!isMaxMindPeer(peer)) {
         throw new Error('The optional maxmind peer does not expose open()');
       }
       const primaryReader = await peer.open(resolvedPaths.primary.path, {
@@ -221,7 +231,8 @@ export function createMaxMindGeoIpLoader(
             // colliding `2000::/3` with public `32.0.0.0/3` IPv4 ranges; skip IPv4-only readers.
             const geoRecord =
               isIpv6 && primaryIpVersion === 4 ? null : activePrimary.get(address);
-            const asnRecord = isIpv6 && asnIpVersion === 4 ? null : activeAsn?.get(address);
+            const asnRecord =
+              isIpv6 && asnIpVersion === 4 ? null : activeAsn?.get(address);
             if (!asnRecord || typeof asnRecord !== 'object') return geoRecord;
             if (!geoRecord || typeof geoRecord !== 'object') return asnRecord;
             return { ...geoRecord, ...asnRecord };
@@ -235,7 +246,8 @@ export function createMaxMindGeoIpLoader(
             closePromise = closeReadersSettled([primaryToClose, asnToClose]).then(
               (results) => {
                 const rejected = results.find(
-                  (result): result is PromiseRejectedResult => result.status === 'rejected',
+                  (result): result is PromiseRejectedResult =>
+                    result.status === 'rejected',
                 );
                 if (rejected) throw rejected.reason;
               },

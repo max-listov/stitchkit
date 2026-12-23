@@ -26,6 +26,7 @@ import { mountAgent } from '../src/entrypoints/tools/agent';
 import { createMcpHandler, mountMcp } from '../src/entrypoints/tools/mcp';
 import { createToolkit } from '../src/entrypoints/tools/toolkit';
 import { runCliStream } from '../src/tools/cli/stream';
+import { shaped } from './support/narrow';
 
 const notesContract = defineContract(
   { prefix: 'notes' },
@@ -127,7 +128,10 @@ async function callMcp(
   );
   const text = await res.text();
   const dataLine = text.split('\n').find((line) => line.startsWith('data: '));
-  return JSON.parse(dataLine ? dataLine.slice(6) : text) as Record<string, unknown>;
+  return shaped(
+    JSON.parse(dataLine ? dataLine.slice(6) : text),
+    z.record(z.string(), z.unknown()),
+  );
 }
 
 describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
@@ -141,19 +145,25 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
       hooks: {
         onError: createErrorHook({
           ...errors,
-          render: (info) => ({ ok: false, error: { code: info.code, message: info.message } }),
+          render: (info) => ({
+            ok: false,
+            error: { code: info.code, message: info.message },
+          }),
         }),
       },
     });
-    const httpBody = (await (
-      await http(
-        new Request('http://x/notes', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{"text":""}',
-        }),
-      )
-    ).json()) as { error: { code: string } };
+    const httpBody = shaped(
+      await (
+        await http(
+          new Request('http://x/notes', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{"text":""}',
+          }),
+        )
+      ).json(),
+      z.looseObject({ error: z.looseObject({ code: z.string() }) }),
+    );
 
     const agentInvoker = createToolInvoker([notesService], {
       transport: 'AGENT',
@@ -182,17 +192,25 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
       },
       1,
     );
-    const mcpAnswer = (await callMcp(
-      mcp,
-      'tools/call',
-      { name: 'notes_create', arguments: { text: '' } },
-      2,
-    )) as { result: { isError: boolean; content: Array<{ text: string }> } };
+    const mcpAnswer = shaped(
+      await callMcp(
+        mcp,
+        'tools/call',
+        { name: 'notes_create', arguments: { text: '' } },
+        2,
+      ),
+      z.looseObject({
+        result: z.looseObject({
+          isError: z.boolean(),
+          content: z.array(z.looseObject({ text: z.string() })),
+        }),
+      }),
+    );
     await mcp.close();
-    const mcpPayload = JSON.parse(mcpAnswer.result.content[0]?.text ?? '{}') as {
-      error: string;
-      retryable: boolean;
-    };
+    const mcpPayload = shaped(
+      JSON.parse(mcpAnswer.result.content[0]?.text ?? '{}'),
+      z.looseObject({ error: z.string(), retryable: z.boolean() }),
+    );
 
     let cliStderr = '';
     let cliExit = -1;
@@ -211,7 +229,10 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
         cliExit = code;
       },
     });
-    const cliPayload = JSON.parse(cliStderr.trim()) as { error: string; retryable: boolean };
+    const cliPayload = shaped(
+      JSON.parse(cliStderr.trim()),
+      z.looseObject({ error: z.string(), retryable: z.boolean() }),
+    );
 
     expect(httpBody.error.code).toBe('validation_error');
     expect(!agentRes.ok ? agentRes.code : '').toBe('validation_error');
@@ -251,17 +272,25 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
         }),
       },
     });
-    const httpCrash = (await (
-      await http(
-        new Request('http://x/notes/crash', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{"mode":"app"}',
+    const httpCrash = shaped(
+      await (
+        await http(
+          new Request('http://x/notes/crash', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{"mode":"app"}',
+          }),
+        )
+      ).json(),
+      z.looseObject({
+        error: z.looseObject({
+          code: z.string(),
+          message: z.string(),
+          details: z.unknown().optional(),
+          hint: z.unknown().optional(),
         }),
-      )
-    ).json()) as {
-      error: { code: string; message: string; details?: unknown; hint?: unknown };
-    };
+      }),
+    );
     expect(httpCrash.error).toEqual({
       code: 'internal_error',
       message: 'Internal server error',
@@ -320,7 +349,8 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
 
     const unmappedValidation = await unmappedInvoker.invoke('notes_create', { text: '' });
     expect(unmappedValidation.ok).toBe(false);
-    if (!unmappedValidation.ok) expect(unmappedValidation.code).toBe('framework_fallback');
+    if (!unmappedValidation.ok)
+      expect(unmappedValidation.code).toBe('framework_fallback');
 
     // UNKNOWN_OPERATION maps on invoke / invokeOrThrow
     const unknownInvoker = createToolInvoker([notesService], {
@@ -429,10 +459,18 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
         exitPres = c;
       },
     });
-    const presBody = JSON.parse(stderrPres.trim()) as {
-      error: string;
-      details: { cause: { error: string; details: { message: string } } };
-    };
+    const presBody = shaped(
+      JSON.parse(stderrPres.trim()),
+      z.looseObject({
+        error: z.string(),
+        details: z.looseObject({
+          cause: z.looseObject({
+            error: z.string(),
+            details: z.looseObject({ message: z.string() }),
+          }),
+        }),
+      }),
+    );
     expect(presBody.error).toBe('presentation_error');
     expect(presBody.details.cause.error).toBe('internal_error');
     expect(presBody.details.cause.details.message).toBe('Internal server error');
@@ -493,7 +531,9 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
     } catch (err) {
       durableErr = err;
     }
-    expect(isAgentToolError(durableErr) && durableErr.output.error).toBe('validation_error');
+    expect(isAgentToolError(durableErr) && durableErr.output.error).toBe(
+      'validation_error',
+    );
 
     // 2. inspectOnly on AGENT & MCP & CLI
     const inspectAgent = mountAgentTools([notesService], {
@@ -519,11 +559,14 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
     try {
       const tool = aiTools.notes_create;
       if (!tool?.execute) throw new Error('notes_create tool missing');
-      await tool.execute({ text: '' } as never, {
-        toolCallId: 'tc-ai',
-        messages: [],
-        context: undefined,
-      });
+      await tool.execute(
+        { text: '' },
+        {
+          toolCallId: 'tc-ai',
+          messages: [],
+          context: undefined,
+        },
+      );
     } catch (err) {
       aiErr = err;
     }
@@ -588,12 +631,17 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
       },
       1,
     );
-    const rtAnswer = (await callMcp(
-      mcpWithRuntime,
-      'tools/call',
-      { name: 'runtime_echo', arguments: { text: '' } },
-      2,
-    )) as { result: { content: Array<{ text: string }> } };
+    const rtAnswer = shaped(
+      await callMcp(
+        mcpWithRuntime,
+        'tools/call',
+        { name: 'runtime_echo', arguments: { text: '' } },
+        2,
+      ),
+      z.looseObject({
+        result: z.looseObject({ content: z.array(z.looseObject({ text: z.string() })) }),
+      }),
+    );
     await mcpWithRuntime.close();
     expect(JSON.parse(rtAnswer.result.content[0]?.text ?? '{}').error).toBe(
       'validation_error',
@@ -614,7 +662,9 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
       name: 'tool_search',
       arguments: { query: '' },
     });
-    const firstContent = Array.isArray(searchBad.content) ? searchBad.content[0] : undefined;
+    const firstContent = Array.isArray(searchBad.content)
+      ? searchBad.content[0]
+      : undefined;
     expect(
       firstContent && 'text' in firstContent ? JSON.parse(firstContent.text).error : '',
     ).toBe('validation_error');
@@ -623,10 +673,11 @@ describe('one error vocabulary across HTTP, MCP, AGENT and CLI', () => {
   });
 
   test('mixing vocabulary with codeMap or unmappedCode fails eagerly on every surface', async () => {
-    const invalid = {
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const invalid: ErrorCodeMapping = {
       vocabulary: appVocabulary,
       codeMap: { NOT_FOUND: 'x' },
-    } as unknown as ErrorCodeMapping;
+    };
 
     expect(() =>
       createErrorHook({

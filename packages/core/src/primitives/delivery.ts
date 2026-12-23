@@ -111,7 +111,9 @@ export function defineDomainEventDelivery(config: {
         if (!claim) return { eventId, attempts, exhausted: false };
         const parsedClaim = DomainEventDeliveryClaimSchema.parse(claim);
         if (parsedClaim.event.id !== eventId) {
-          throw new Error('[stitchkit] outbox claim event id does not match dispatch request');
+          throw new Error(
+            '[stitchkit] outbox claim event id does not match dispatch request',
+          );
         }
         const transport = config.transports[parsedClaim.destination.transport];
         let outcome: DomainEventDeliveryOutcome;

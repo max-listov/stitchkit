@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,8 +73,12 @@ async function exercise(store) {
   const before = await store.loadSnapshot('other');
   const current = await store.loadSnapshot('target');
   assert.equal(
-    (await purgeAgentConversation(store, { conversationId: 'target', expectedVersion: 0 }))
-      .outcome,
+    (
+      await purgeAgentConversation(store, {
+        conversationId: 'target',
+        expectedVersion: 0,
+      })
+    ).outcome,
     'conflict',
   );
   const request = AgentConversationPurgeInputSchema.parse({
@@ -81,11 +86,16 @@ async function exercise(store) {
     expectedVersion: current.version,
   });
   assert.deepEqual(
-    AgentConversationPurgeResultSchema.parse(await purgeAgentConversation(store, request)),
+    AgentConversationPurgeResultSchema.parse(
+      await purgeAgentConversation(store, request),
+    ),
     { outcome: 'purged' },
   );
   assert.deepEqual((await store.loadSnapshot('target')).messages, []);
-  assert.equal(await store.loadRun({ conversationId: 'target', runId: 'run-1' }), undefined);
+  assert.equal(
+    await store.loadRun({ conversationId: 'target', runId: 'run-1' }),
+    undefined,
+  );
   assert.deepEqual(await store.loadSnapshot('other'), before);
   assert.deepEqual(
     (await store.scanRecoverable({ limit: 10 })).items.map(
@@ -93,7 +103,10 @@ async function exercise(store) {
     ),
     ['other'],
   );
-  await assert.rejects(store.acceptInputAndAssignRun(input), AgentConversationPurgedError);
+  await assert.rejects(
+    store.acceptInputAndAssignRun(input),
+    AgentConversationPurgedError,
+  );
   await assert.rejects(
     store.acceptInputAndAssignRun(admission('target', 'new')),
     AgentConversationPurgedError,
@@ -120,9 +133,12 @@ async function exercise(store) {
 
 await exercise(createMemoryAgentRuntimeStore());
 const { purgeConversation: _purge, ...unsupported } = createMemoryAgentRuntimeStore();
-assert.deepEqual(await purgeAgentConversation(unsupported, { conversationId: 'target' }), {
-  outcome: 'unsupported',
-});
+assert.deepEqual(
+  await purgeAgentConversation(unsupported, { conversationId: 'target' }),
+  {
+    outcome: 'unsupported',
+  },
+);
 const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-packed-purge-'));
 const filename = path.join(root, 'runtime.sqlite');
 let handle = open({ filename });
@@ -146,9 +162,12 @@ try {
   );
   await handle.close();
   handle = open({ filename });
-  assert.deepEqual(await purgeAgentConversation(handle.store, { conversationId: 'target' }), {
-    outcome: 'already_purged',
-  });
+  assert.deepEqual(
+    await purgeAgentConversation(handle.store, { conversationId: 'target' }),
+    {
+      outcome: 'already_purged',
+    },
+  );
   await assert.rejects(
     handle.store.acceptInputAndAssignRun(admission('target')),
     AgentConversationPurgedError,
@@ -195,9 +214,12 @@ try {
     (await handle.store.acceptInputAndAssignRun(admission('other'))).outcome,
     'duplicate',
   );
-  assert.deepEqual(await purgeAgentConversation(handle.store, { conversationId: 'other' }), {
-    outcome: 'purged',
-  });
+  assert.deepEqual(
+    await purgeAgentConversation(handle.store, { conversationId: 'other' }),
+    {
+      outcome: 'purged',
+    },
+  );
   await handle.close();
 
   await exerciseFtsMaintenance(path.join(root, 'fts-maintenance.sqlite'));
@@ -307,7 +329,9 @@ async function exerciseFtsMaintenance(ftsFilename) {
     try {
       rawDelete.exec('BEGIN IMMEDIATE');
       rawDelete
-        .prepare('DELETE FROM stitchkit_agent_runtime_events WHERE conversation_id IN (?, ?)')
+        .prepare(
+          'DELETE FROM stitchkit_agent_runtime_events WHERE conversation_id IN (?, ?)',
+        )
         .run('opt-conv-0', 'opt-conv-1');
       rawDelete.exec('COMMIT');
     } finally {

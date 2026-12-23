@@ -50,7 +50,10 @@ export async function workCommandWith(
   const work: WorkRef = { launcher: owner.launcher, id: owner.id };
   if (placement.kind === 'process-root') {
     if (host.platform !== 'linux' && host.platform !== 'darwin')
-      throw new WorkLaunchError('platform-unsupported', 'A process root needs Linux or macOS');
+      throw new WorkLaunchError(
+        'platform-unsupported',
+        'A process root needs Linux or macOS',
+      );
     if (!host.canReplaceProcess)
       throw new WorkLaunchError(
         'platform-unsupported',

@@ -95,14 +95,20 @@ function methodItems(): TerminalListItemInput[] {
 }
 
 /** Values as they may be shown: a secret field stays hidden after the form, too. */
-function masked(method: Method, values: Record<string, unknown>): Record<string, unknown> {
+function masked(
+  method: Method,
+  values: Record<string, unknown>,
+): Record<string, unknown> {
   const secrets = new Set(
     terminalFormFieldsFromJsonSchema(method.schema)
       .filter(({ kind }) => kind === 'secret')
       .map(({ name }) => name),
   );
   return Object.fromEntries(
-    Object.entries(values).map(([name, value]) => [name, secrets.has(name) ? '••••' : value]),
+    Object.entries(values).map(([name, value]) => [
+      name,
+      secrets.has(name) ? '••••' : value,
+    ]),
   );
 }
 
@@ -210,7 +216,8 @@ export function CatalogueDemo({
           { id: 'n', keys: ['n', 'escape'], display: 'n/Esc', label: labels.no },
         ]),
       );
-    else onScreen([...crumbs, screen.method.name, 'result'], terminalTextViewKeymap(labels));
+    else
+      onScreen([...crumbs, screen.method.name, 'result'], terminalTextViewKeymap(labels));
   }, [active, screen, labels, onScreen]);
 
   if (screen.kind === 'list') {

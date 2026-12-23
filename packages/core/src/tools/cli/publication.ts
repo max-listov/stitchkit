@@ -4,10 +4,16 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { createManagedFileBoundary } from '../../files/boundary';
 import { writeFileAtomic } from '../../internal/atomic-file';
-import { AtomicFilePublicationError, syncDirectory } from '../../internal/atomic-publication';
+import {
+  AtomicFilePublicationError,
+  syncDirectory,
+} from '../../internal/atomic-publication';
 import { errnoOf } from '../../internal/errno';
 import { compareCliVersions } from '../../internal/version-order';
-import { type ExclusiveLock, withExclusiveLock } from '../../internal/with-exclusive-lock';
+import {
+  type ExclusiveLock,
+  withExclusiveLock,
+} from '../../internal/with-exclusive-lock';
 import {
   assertCliPublishable,
   type CliBuildManifest,
@@ -59,7 +65,8 @@ function trustPublication(manifest: CliBuildManifest, data: PublicationData): vo
       throw new Error('CLI publication trust.keys must contain at least one signing key');
     }
     const verdict = verifyCliManifest(manifest, manifest.signature, data.trust);
-    if (verdict !== 'valid') throw new Error(`CLI publication manifest signature ${verdict}`);
+    if (verdict !== 'valid')
+      throw new Error(`CLI publication manifest signature ${verdict}`);
   }
   if (data.signing && !manifest.signature)
     throw new Error('CLI publication requires a signed manifest');
@@ -109,7 +116,10 @@ async function unchanged(
   await lock.assertHeld();
   await storage.assertRoot();
   if (
-    !sameManifest(prior, await readPublicationManifest(storage, 'manifest.json', data, signal))
+    !sameManifest(
+      prior,
+      await readPublicationManifest(storage, 'manifest.json', data, signal),
+    )
   )
     throw new Error('CLI public manifest changed during publication');
 }
@@ -156,7 +166,11 @@ async function promote(
   await admission(options, data, 'promote', signal);
   trustPublication(record.manifest, data);
   await unchanged(storage, prior, data, lock, signal);
-  const names = await directoryNames(storage.root, data.limits.maxDirectoryEntries, signal);
+  const names = await directoryNames(
+    storage.root,
+    data.limits.maxDirectoryEntries,
+    signal,
+  );
   if (names.length + 1 > data.limits.maxDirectoryEntries)
     throw new RangeError('CLI publication directory entry cap leaves no pointer space');
   signal.throwIfAborted();
@@ -178,7 +192,11 @@ async function buildVersion(
   signal: AbortSignal,
 ): Promise<PublicationManifest> {
   // Staging becomes the version directory; pointer publication needs one additional temporary entry.
-  const names = await directoryNames(storage.root, data.limits.maxDirectoryEntries, signal);
+  const names = await directoryNames(
+    storage.root,
+    data.limits.maxDirectoryEntries,
+    signal,
+  );
   if (names.length + 2 > data.limits.maxDirectoryEntries)
     throw new RangeError('CLI publication directory entry cap leaves no commit space');
   const staged = await mkdtemp(join(storage.root, '.publish-'));
@@ -187,7 +205,10 @@ async function buildVersion(
   try {
     const files = await createManagedFileBoundary({
       root: staged,
-      maxWriteBytes: Math.max(data.limits.maxCompressedBytes, data.limits.maxManifestBytes),
+      maxWriteBytes: Math.max(
+        data.limits.maxCompressedBytes,
+        data.limits.maxManifestBytes,
+      ),
     });
     const stamp: Readonly<CliBuildStamp> = Object.freeze({
       version: data.version,
@@ -298,7 +319,9 @@ async function publishLocked(
     candidate,
   );
   if (prior) {
-    const pointed = history.find((item) => item.manifest.version === prior.manifest.version);
+    const pointed = history.find(
+      (item) => item.manifest.version === prior.manifest.version,
+    );
     if (!pointed || !sameManifest(prior, pointed))
       throw new Error('CLI public manifest differs from its stored version');
     assertPublicationManifest(prior, data, prior.manifest.version === data.version);
@@ -322,7 +345,8 @@ async function publishLocked(
     const protect = new Set(prior ? [prior.manifest.version] : []);
     const previous = newest(history).find(
       (item) =>
-        prior && (compareCliVersions(item.manifest.version, prior.manifest.version) ?? 0) < 0,
+        prior &&
+        (compareCliVersions(item.manifest.version, prior.manifest.version) ?? 0) < 0,
     );
     if (previous) protect.add(previous.manifest.version);
     stored = await retainVersions(
@@ -371,12 +395,16 @@ export async function publishCli(
   options: CliPublicationOptions,
 ): Promise<CliPublicationResult> {
   const data = publicationData(options);
-  return withPublicationDeadline(data.limits.timeoutMs, options.signal, async (signal) => {
-    const storage = await bindPublicationStorage(data, signal);
-    return withExclusiveLock(
-      join(storage.root, '.publication.lock'),
-      (lock) => publishLocked(storage, data, options, lock, signal),
-      { timeoutMs: data.limits.lockTimeoutMs, signal, label: 'CLI publication' },
-    );
-  });
+  return withPublicationDeadline(
+    data.limits.timeoutMs,
+    options.signal,
+    async (signal) => {
+      const storage = await bindPublicationStorage(data, signal);
+      return withExclusiveLock(
+        join(storage.root, '.publication.lock'),
+        (lock) => publishLocked(storage, data, options, lock, signal),
+        { timeoutMs: data.limits.lockTimeoutMs, signal, label: 'CLI publication' },
+      );
+    },
+  );
 }

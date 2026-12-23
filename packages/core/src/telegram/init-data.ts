@@ -97,7 +97,10 @@ export interface VerifyTelegramInitDataOptions {
 /** How old a signed `initData` may be when `maxAgeSeconds` is not given: one day. */
 const DEFAULT_INIT_DATA_MAX_AGE_SECONDS = 86_400;
 
-function optionalUser(raw: Record<string, string>, key: string): TelegramUser | undefined {
+function optionalUser(
+  raw: Record<string, string>,
+  key: string,
+): TelegramUser | undefined {
   const encoded = raw[key];
   if (encoded === undefined) return undefined;
   const user = parseTelegramUser(JSON.parse(encoded));

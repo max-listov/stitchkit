@@ -45,7 +45,13 @@ export interface ManagedResourceConformanceGates {
   releaseAll(): void;
 }
 
-export type GatePhase = 'start' | 'readiness' | 'completion' | 'activate' | 'close' | 'force';
+export type GatePhase =
+  | 'start'
+  | 'readiness'
+  | 'completion'
+  | 'activate'
+  | 'close'
+  | 'force';
 
 export class ManagedResourceConformanceTrace {
   readonly entries: ManagedResourceConformanceTraceEntry[] = [];
@@ -76,15 +82,18 @@ export class ManagedResourceConformanceTrace {
     phase: ManagedResourceConformancePhase,
     outcome: ManagedResourceConformanceTraceOutcome,
   ): boolean {
-    return this.entries.some((entry) => entry.phase === phase && entry.outcome === outcome);
+    return this.entries.some(
+      (entry) => entry.phase === phase && entry.outcome === outcome,
+    );
   }
 
   count(
     phase: ManagedResourceConformancePhase,
     outcome: ManagedResourceConformanceTraceOutcome,
   ): number {
-    return this.entries.filter((entry) => entry.phase === phase && entry.outcome === outcome)
-      .length;
+    return this.entries.filter(
+      (entry) => entry.phase === phase && entry.outcome === outcome,
+    ).length;
   }
 
   waitFor(

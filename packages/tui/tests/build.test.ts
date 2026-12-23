@@ -44,7 +44,10 @@ function project() {
     join(core, 'index.js'),
     `export const linux = () => import('@opentui/core-linux-arm64');\nexport const darwin = () => import('@opentui/core-darwin-arm64');\n`,
   );
-  writeFileSync(join(root, 'entry.js'), `export { linux, darwin } from '@opentui/core';\n`);
+  writeFileSync(
+    join(root, 'entry.js'),
+    `export { linux, darwin } from '@opentui/core';\n`,
+  );
   const staging = join(root, 'staging/package');
   mkdirSync(staging, { recursive: true });
   writeFileSync(
@@ -62,10 +65,13 @@ function project() {
   writeFileSync(join(root, 'bun.lock'), lock(integrity));
   const requests: string[] = [];
   const registry = (body: Uint8Array) =>
-    (async (url: string | URL | Request) => {
-      requests.push(String(url));
-      return new Response(Buffer.from(body));
-    }) as typeof fetch;
+    Object.assign(
+      async (url: string | URL | Request) => {
+        requests.push(String(url));
+        return new Response(Buffer.from(body));
+      },
+      { preconnect: fetch.preconnect },
+    );
   return { root, tarball, requests, registry, lock };
 }
 
@@ -154,7 +160,9 @@ describe('the OpenTUI native package for another platform', () => {
   });
 
   test('reads compile targets, and refuses musl, which OpenTUI picks at run time', () => {
-    expect(terminalNativeTarget('bun-linux-x64').packageName).toBe('@opentui/core-linux-x64');
+    expect(terminalNativeTarget('bun-linux-x64').packageName).toBe(
+      '@opentui/core-linux-x64',
+    );
     expect(terminalNativeTarget('bun-darwin-arm64-modern').packageName).toBe(
       '@opentui/core-darwin-arm64',
     );

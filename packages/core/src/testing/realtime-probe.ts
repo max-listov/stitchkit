@@ -1,4 +1,7 @@
-import type { RealtimeRejectedEvent, RealtimeRejectedEventHook } from '../realtime/contract';
+import type {
+  RealtimeRejectedEvent,
+  RealtimeRejectedEventHook,
+} from '../realtime/contract';
 import {
   RealtimeRequestDisconnectedError,
   RealtimeRequestInvalidAcknowledgementError,
@@ -59,7 +62,9 @@ export interface CreateRealtimeProbeDriverConfig<TFixture> {
   handlerCalls?: () => number;
 }
 
-function scenarioOutcome(scenario: RealtimeProbeScenario): TransportObservation['outcome'] {
+function scenarioOutcome(
+  scenario: RealtimeProbeScenario,
+): TransportObservation['outcome'] {
   if (scenario === 'event' || scenario === 'acknowledgement') return 'success';
   if (
     scenario === 'invalid_arguments' ||
@@ -80,7 +85,9 @@ function assertScenarioExpectation(
 ): void {
   const outcome = scenarioOutcome(scenario);
   if (expected.outcome !== outcome) {
-    throw new TypeError(`Realtime probe scenario "${scenario}" requires outcome "${outcome}"`);
+    throw new TypeError(
+      `Realtime probe scenario "${scenario}" requires outcome "${outcome}"`,
+    );
   }
   if (
     expected.outcome === 'realtime_rejected' &&
@@ -132,7 +139,9 @@ export function defineRealtimeProbe<TFixture>(
   };
 }
 
-function rejectionObservation(rejected: RealtimeRejectedEvent): RealtimeRejectionObservation {
+function rejectionObservation(
+  rejected: RealtimeRejectedEvent,
+): RealtimeRejectionObservation {
   return RealtimeRejectionObservationSchema.parse(rejected);
 }
 

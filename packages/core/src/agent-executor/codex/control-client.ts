@@ -52,8 +52,15 @@ import {
   createCodexThreadControlMethods,
   validateCodexRpcCallOptions,
 } from './thread-controls';
-import { buildCodexResumeThreadParams, type CodexResumeThreadParams } from './thread-open';
-import { type CodexTurnInputPart, inlineCodexParts, sendCodexTurnSteer } from './turn-input';
+import {
+  buildCodexResumeThreadParams,
+  type CodexResumeThreadParams,
+} from './thread-open';
+import {
+  type CodexTurnInputPart,
+  inlineCodexParts,
+  sendCodexTurnSteer,
+} from './turn-input';
 
 /** Parameters for Codex `thread/read`. */
 export interface CodexReadThreadParams {
@@ -213,7 +220,10 @@ export interface CodexControlClient {
     options?: CodexRpcCallOptions,
   ): Promise<CodexRevertThreadResult>;
   /** Append raw Responses API items to a thread's model-visible history (`thread/inject_items`). */
-  injectItems(params: CodexInjectItemsParams, options?: CodexRpcCallOptions): Promise<void>;
+  injectItems(
+    params: CodexInjectItemsParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
   /** Unsubscribe this connection from a thread (`thread/unsubscribe`). */
   unsubscribeThread(
     params: CodexThreadIdParams,
@@ -230,7 +240,10 @@ export interface CodexControlClient {
     options?: CodexRpcCallOptions,
   ): Promise<CodexLoadedThreadsPage>;
   /** Archive a thread (`thread/archive`). */
-  archiveThread(params: CodexThreadIdParams, options?: CodexRpcCallOptions): Promise<void>;
+  archiveThread(
+    params: CodexThreadIdParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
   /** Unarchive a thread (`thread/unarchive`). */
   unarchiveThread(
     params: CodexThreadIdParams,
@@ -267,7 +280,10 @@ export interface CodexControlClient {
     options?: CodexRpcCallOptions,
   ): Promise<{ readonly turnId: string }>;
   /** Request context compaction for a thread (`thread/compact/start`). */
-  compactThread(params: CodexThreadIdParams, options?: CodexRpcCallOptions): Promise<void>;
+  compactThread(
+    params: CodexThreadIdParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
 }
 
 /** Input to {@link CodexDriver.connectControl} for a threadless app-server connection. */
@@ -324,12 +340,15 @@ export function createCodexControlClient(input: {
       const caller = 'CodexControlClient.startThreadTurn';
       const threadId = assertNonEmptyThreadId(params.threadId, caller);
       validateCodexTurnStartOverrides(caller, params);
-      const parts = await withLinkedAbortSignals(rpcOptions?.signal, input.signal, (signal) =>
-        inlineCodexParts(params.input, {
-          ...input.imageOptions,
-          driverLabel: 'The Codex driver',
-          signal,
-        }),
+      const parts = await withLinkedAbortSignals(
+        rpcOptions?.signal,
+        input.signal,
+        (signal) =>
+          inlineCodexParts(params.input, {
+            ...input.imageOptions,
+            driverLabel: 'The Codex driver',
+            signal,
+          }),
       );
       input.ensureAlive();
       validateCodexRpcCallOptions(rpcOptions);
@@ -352,12 +371,15 @@ export function createCodexControlClient(input: {
         caller,
       );
       assertOptionalNonEmptyString(params.clientId, 'clientId', caller);
-      const parts = await withLinkedAbortSignals(rpcOptions?.signal, input.signal, (signal) =>
-        inlineCodexParts(params.input, {
-          ...input.imageOptions,
-          driverLabel: 'The Codex driver',
-          signal,
-        }),
+      const parts = await withLinkedAbortSignals(
+        rpcOptions?.signal,
+        input.signal,
+        (signal) =>
+          inlineCodexParts(params.input, {
+            ...input.imageOptions,
+            driverLabel: 'The Codex driver',
+            signal,
+          }),
       );
       input.ensureAlive();
       validateCodexRpcCallOptions(rpcOptions);

@@ -115,7 +115,10 @@ describe('a security release defers the starter only where the starter would not
     expect(decide('^0.126.0', breaking, followUpReview)).toBe(false);
     expect(decide('^0.127.0', breaking, deferredReview)).toBe(true);
     expect(() =>
-      decide('^0.126.0', breaking, { ...deferredReview, followUp: 'create-stitchkit@0.6.0' }),
+      decide('^0.126.0', breaking, {
+        ...deferredReview,
+        followUp: 'create-stitchkit@0.6.0',
+      }),
     ).toThrow(/followUp/);
   });
 
@@ -131,7 +134,10 @@ describe('a security release defers the starter only where the starter would not
     ).toBe(true);
     // A stale review for another core version is not a deferral of this one.
     expect(
-      decide('^0.127.0', breakingWithSecurity, { ...followUpReview, coreVersion: '0.126.0' }),
+      decide('^0.127.0', breakingWithSecurity, {
+        ...followUpReview,
+        coreVersion: '0.126.0',
+      }),
     ).toBe(true);
   });
 
@@ -159,7 +165,9 @@ describe('starterHeadDecision reads the tree the release ships', () => {
       ),
     ).toBe('skip');
     await expect(
-      starterHeadDecision(await writeFixture({ changelog: security, review: deferredReview })),
+      starterHeadDecision(
+        await writeFixture({ changelog: security, review: deferredReview }),
+      ),
     ).rejects.toThrow(/followUp/);
   });
 

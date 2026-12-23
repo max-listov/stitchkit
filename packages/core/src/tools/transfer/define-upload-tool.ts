@@ -2,7 +2,10 @@ import { type ZodType, z } from 'zod';
 import { ManagedFilePathSchema } from '../../contract/file-ref';
 import type { ManagedFileBoundary, ManagedFileSource } from '../../files/boundary';
 import { assertNoLegacyTransports } from '../internal/expose';
-import { type ManagedNativeToolConfig, managedNativeIdentity } from '../native-definition';
+import {
+  type ManagedNativeToolConfig,
+  managedNativeIdentity,
+} from '../native-definition';
 import {
   defineRuntimeTool,
   type RuntimeToolDefinitionWithOutput,

@@ -10,7 +10,8 @@ import { extractBreakingSection } from '../packages/core/src/internal/upgrade-pl
 import { linesOutsideFences } from './markdown-fences';
 import { RELEASE_TARGETS, type ReleaseTargetInfo } from './release-train';
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const LENIENT_EXTRACTION_POLICY: PublicChangelogPolicy = {
   summary: 'optional',
@@ -100,7 +101,9 @@ export function breakingMarkers(notes: string): string[] {
     policy: LENIENT_EXTRACTION_POLICY,
   });
   if (result.context === null) {
-    const details = result.errors.map((entry) => `${entry.code}: ${entry.message}`).join('; ');
+    const details = result.errors
+      .map((entry) => `${entry.code}: ${entry.message}`)
+      .join('; ');
     throw new Error(
       details.length > 0
         ? `Cannot inspect release notes: ${details}`
@@ -134,7 +137,9 @@ export function assertVersionCalibre(changelog: string, version: string): void {
   const current = version.split('.').map(Number);
   const prior = previous.split('.').map(Number);
   const isPatchBump =
-    current[0] === prior[0] && current[1] === prior[1] && (current[2] ?? 0) > (prior[2] ?? 0);
+    current[0] === prior[0] &&
+    current[1] === prior[1] &&
+    (current[2] ?? 0) > (prior[2] ?? 0);
   if (!isPatchBump) return;
 
   throw new Error(
@@ -162,7 +167,10 @@ export function assertMigrationSection(
   if (extractBreakingSection(releaseNotes) === undefined) return;
   if (comparePreOneVersions(version, channel.floor) < 0) return;
 
-  const heading = new RegExp(`^## Released migration: ${escapeRegExp(version)}\\s*$`, 'm');
+  const heading = new RegExp(
+    `^## Released migration: ${escapeRegExp(version)}\\s*$`,
+    'm',
+  );
   if (!headingOutsideFences(guide, heading)) {
     throw new Error(
       `${version} carries a "### ⚠️ Breaking changes" section, so ${channel.guidePath} must carry "## Released migration: ${version}". Promote the "## Unreleased migration: …" heading that describes it in this release commit — an unpromoted section is overwritten by the next breaking change.`,
@@ -203,7 +211,9 @@ export function assertBreakingAudience(releaseNotes: string, version: string): v
     );
   }
   if (result.context === null) {
-    const details = result.errors.map((entry) => `${entry.code}: ${entry.message}`).join('; ');
+    const details = result.errors
+      .map((entry) => `${entry.code}: ${entry.message}`)
+      .join('; ');
     throw new Error(
       details.length > 0
         ? `${version} breaking section could not be parsed: ${details}`

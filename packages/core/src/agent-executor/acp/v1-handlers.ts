@@ -1,7 +1,15 @@
 import { leaveEngineRequestUnanswered } from '../engine-requests';
 import type { InteractionReply } from '../executor-contract';
-import { JSON_RPC_METHOD_NOT_FOUND, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
-import { invokeObserver, offerTurnDelta, reportObserverError } from '../session-primitives';
+import {
+  JSON_RPC_METHOD_NOT_FOUND,
+  JsonRpcError,
+  type JsonRpcValue,
+} from '../json-rpc-peer';
+import {
+  invokeObserver,
+  offerTurnDelta,
+  reportObserverError,
+} from '../session-primitives';
 import type { ExecutorDelta } from '../vocabulary';
 import {
   ACP_ELICITATION_CANCELLED,
@@ -222,7 +230,10 @@ export function createAcpHandlers(state: AcpHandlersState) {
       return Promise.resolve(ACP_ELICITATION_CANCELLED);
     }
     return Promise.reject(
-      new JsonRpcError(JSON_RPC_METHOD_NOT_FOUND, `${method} is not handled by this executor`),
+      new JsonRpcError(
+        JSON_RPC_METHOD_NOT_FOUND,
+        `${method} is not handled by this executor`,
+      ),
     );
   };
   return {
@@ -230,7 +241,11 @@ export function createAcpHandlers(state: AcpHandlersState) {
       if (!state.liveness.isAlive()) return;
       handleAcpNotification(state, externalState, method, params);
     },
-    onRequest: (method: string, params: JsonRpcValue | undefined, id: string | number) => {
+    onRequest: (
+      method: string,
+      params: JsonRpcValue | undefined,
+      id: string | number,
+    ) => {
       if (!state.liveness.isAlive()) return answerClosedRequest(method);
       return handleAcpRequest(state, method, params, id);
     },

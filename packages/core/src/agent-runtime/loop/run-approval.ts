@@ -1,4 +1,7 @@
-import type { AgentModelMessage, AgentModelToolContentPart } from '../../agent-parts/model';
+import type {
+  AgentModelMessage,
+  AgentModelToolContentPart,
+} from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
 import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
 import type {
@@ -47,7 +50,9 @@ export class AgentInvalidToolApprovalSignatureError extends AgentToolApprovalErr
 
 export class AgentToolCallNotFoundForApprovalError extends AgentToolApprovalError {
   constructor(approvalId: string) {
-    super(`Tool call not found for approval "${approvalId}"`, { reason: 'call-not-found' });
+    super(`Tool call not found for approval "${approvalId}"`, {
+      reason: 'call-not-found',
+    });
     this.name = 'AgentToolCallNotFoundForApprovalError';
   }
 }
@@ -93,7 +98,10 @@ function normalizePolicyDecision(
 }
 
 /** Evaluate `loop.toolApproval` (function or map) and fallback `tool.needsApproval`. */
-export async function evaluateToolApprovalPolicy<TOOLS extends AgentToolSet, CONTEXT>(input: {
+export async function evaluateToolApprovalPolicy<
+  TOOLS extends AgentToolSet,
+  CONTEXT,
+>(input: {
   tool: AgentTool;
   toolName: string;
   toolCallId: string;
@@ -181,8 +189,10 @@ export async function collectApprovalContinuationsWithIndices(input: {
 }> {
   const last = input.messages.at(-1);
   if (last?.role !== 'tool') return { continuations: [], assistantIndices: new Set() };
-  const responses: Extract<AgentModelToolContentPart, { type: 'tool-approval-response' }>[] =
-    [];
+  const responses: Extract<
+    AgentModelToolContentPart,
+    { type: 'tool-approval-response' }
+  >[] = [];
   const seenApprovalIds = new Set<string>();
   for (const part of last.content) {
     if (part.type === 'tool-approval-response' && part.providerExecuted !== true) {

@@ -129,7 +129,11 @@ function text(row: unknown, name: string): string {
 
 function checkedConfig<TX>(config: PostgresSyncStoreConfig<TX>) {
   const startAfter = config.startAfter ?? 0;
-  assertNonNegativeSafeInteger('[stitchkit] sync store: startAfter', startAfter, RangeError);
+  assertNonNegativeSafeInteger(
+    '[stitchkit] sync store: startAfter',
+    startAfter,
+    RangeError,
+  );
   const lockTimeoutMs = config.lockTimeoutMs ?? 5000;
   assertPositiveSafeInteger(
     '[stitchkit] sync store: lockTimeoutMs',
@@ -163,10 +167,16 @@ async function withLockTimeout<TX, T>(
   lockTimeout: string,
   work: () => Promise<T>,
 ): Promise<T> {
-  const [previous] = await query(tx, `SELECT current_setting('lock_timeout') AS previous`, []);
+  const [previous] = await query(
+    tx,
+    `SELECT current_setting('lock_timeout') AS previous`,
+    [],
+  );
   await query(tx, `SELECT set_config('lock_timeout', $1, true)`, [lockTimeout]);
   const result = await work();
-  await query(tx, `SELECT set_config('lock_timeout', $1, true)`, [text(previous, 'previous')]);
+  await query(tx, `SELECT set_config('lock_timeout', $1, true)`, [
+    text(previous, 'previous'),
+  ]);
   return result;
 }
 
@@ -180,7 +190,11 @@ async function withLockTimeout<TX, T>(
  * `to_regclass` lock-free first, then takes a transaction-scoped advisory lock
  * keyed by the prefix hash (under `lockTimeout`) and double-checks before DDL.
  */
-function tableKeeper<TX>(config: PostgresSyncStoreConfig<TX>, p: string, lockTimeout: string) {
+function tableKeeper<TX>(
+  config: PostgresSyncStoreConfig<TX>,
+  p: string,
+  lockTimeout: string,
+) {
   const normalized = p.toLowerCase();
   const lockKeys = schemaLockKeys(normalized);
   const schemaObjects = [

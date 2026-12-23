@@ -31,7 +31,10 @@
  * leaking into a caller's stream of answers.
  */
 import type { ZodObject, z } from 'zod';
-import { assertErrorCodeMapping, type ErrorCodeMapping } from '../../contract/error-mapping';
+import {
+  assertErrorCodeMapping,
+  type ErrorCodeMapping,
+} from '../../contract/error-mapping';
 import type { ServiceDef, StitchLogger } from '../../server/types';
 import {
   inspectOnlyError,

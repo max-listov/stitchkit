@@ -94,7 +94,8 @@ function measureEnds(): Ends {
     const measured: number[] = [];
     let offset = 0;
     for (const node of nodes) {
-      offset += node.kind === 'text' ? node.text.length : (ends(node.children).at(-1) ?? 0);
+      offset +=
+        node.kind === 'text' ? node.text.length : (ends(node.children).at(-1) ?? 0);
       measured.push(offset);
     }
     known.set(nodes, measured);
@@ -240,7 +241,9 @@ const ATOM_OVER_LIMIT =
 
 function checkedLimit(limit: number): number {
   if (!Number.isSafeInteger(limit) || limit < 2) {
-    throw new RangeError('[stitchkit] telegram html: a limit is an integer of at least 2');
+    throw new RangeError(
+      '[stitchkit] telegram html: a limit is an integer of at least 2',
+    );
   }
   return limit;
 }
@@ -296,7 +299,8 @@ export function truncateTelegramHtml(
   const text = textOf(nodes);
   if (text.length <= limit) return renderTelegramHtml(nodes);
   const room = limit - ellipsis.length;
-  if (room < 1) throw new RangeError('[stitchkit] telegram html: the ellipsis leaves no room');
+  if (room < 1)
+    throw new RangeError('[stitchkit] telegram html: the ellipsis leaves no room');
   const ends = measureEnds();
   const { end } = cutWithin(text, 0, room, atomicInside(nodes, ends), false);
   const kept = slice(nodes, 0, end, ends);

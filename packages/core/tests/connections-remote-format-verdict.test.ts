@@ -126,7 +126,9 @@ test('a restored datetime reaches real MCP validation and relays its whole autho
         isError: z.literal(true),
         content: z.array(z.object({ type: z.literal('text'), text: z.string() })),
       })
-      .parse(await client.request('tools/call', { name: 'list', arguments: args }, undefined));
+      .parse(
+        await client.request('tools/call', { name: 'list', arguments: args }, undefined),
+      );
     const part = result.content[0];
     if (!part) throw new Error('Expected the remote refusal in the text content');
     remote = JSON.parse(part.text);
@@ -150,7 +152,9 @@ test('a restored datetime reaches real MCP validation and relays its whole autho
   expect(output.err).toContain(message);
   expect(output.err).not.toContain('Invalid ISO datetime');
   expect(output.err).not.toContain('must match pattern');
-  expect(calls).toEqual(Array.from({ length: 3 }, () => ({ name: 'list', arguments: args })));
+  expect(calls).toEqual(
+    Array.from({ length: 3 }, () => ({ name: 'list', arguments: args })),
+  );
   expect(received).toEqual([]);
 });
 
@@ -174,12 +178,17 @@ test.each([
 
 test('a valid datetime reaches the handler unchanged through CLI and invoker', async () => {
   const { calls, received, invoker, cli } = await fixture();
-  expect(await invoker.invoke('list', valid)).toMatchObject({ ok: true, data: { count: 1 } });
+  expect(await invoker.invoke('list', valid)).toMatchObject({
+    ok: true,
+    data: { count: 1 },
+  });
   const output = await cli(valid);
   expect(output.code).toBe(0);
   expect(JSON.parse(output.out)).toEqual({ count: 1 });
   expect(output.err).toBe('');
-  expect(calls).toEqual(Array.from({ length: 2 }, () => ({ name: 'list', arguments: valid })));
+  expect(calls).toEqual(
+    Array.from({ length: 2 }, () => ({ name: 'list', arguments: valid })),
+  );
   expect(received).toEqual([valid, valid]);
 });
 
@@ -213,7 +222,10 @@ test('OpenAPI restores the same verdict without changing query arguments or erro
     port: 0,
     fetch: (request) => {
       received.push(new URL(request.url).searchParams.get('createdFrom') ?? 'absent');
-      return Response.json({ error: 'REMOTE_DATE', details: { message } }, { status: 400 });
+      return Response.json(
+        { error: 'REMOTE_DATE', details: { message } },
+        { status: 400 },
+      );
     },
   });
   stops.push(async () => {

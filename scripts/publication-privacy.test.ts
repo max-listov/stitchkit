@@ -103,13 +103,13 @@ describe('nothing private is in what git carries', () => {
     expect(hits('responsible: someone@example')).toContain(
       'agent or session routing metadata',
     );
-    expect(hits('const p = "/home/realperson/work/"')).toContain(
-      'non-synthetic Linux home path',
+    const linux = 'const p = "/home/realperson/work/"'; // owner-home-path: the leak this test looks for.
+    const macos = 'const p = "/Users/realperson/work/"'; // owner-home-path: the leak this test looks for.
+    expect(hits(linux)).toContain('non-synthetic Linux home path');
+    expect(hits(macos)).toContain('non-synthetic macOS home path');
+    expect(hits('measured on BOX-PROD today')).toContain(
+      'private fleet-style node identity',
     );
-    expect(hits('const p = "/Users/realperson/work/"')).toContain(
-      'non-synthetic macOS home path',
-    );
-    expect(hits('measured on BOX-PROD today')).toContain('private fleet-style node identity');
     expect(hits('postgres://alice:hunter2@db.example/x')).toContain(
       'credential embedded in a URL',
     );
@@ -117,7 +117,8 @@ describe('nothing private is in what git carries', () => {
 
   test('this repository’s own conventions are not flagged', () => {
     const shapes = privateShapes(STITCHKIT_CONVENTIONS);
-    const clean = (line: string): boolean => !shapes.some((shape) => shape.pattern.test(line));
+    const clean = (line: string): boolean =>
+      !shapes.some((shape) => shape.pattern.test(line));
 
     expect(clean('/home/runner/work/stitchkit/')).toBe(true);
     expect(clean('/home/example-user/project/')).toBe(true);
@@ -178,12 +179,14 @@ describe('the scan cannot be skipped by the gate memo', () => {
       git(root, 'commit', '--quiet', '-m', 'base');
 
       const findings = async (): Promise<number> =>
-        (await inspectTrackedPublication({ root, conventions: STITCHKIT_CONVENTIONS })).length;
+        (await inspectTrackedPublication({ root, conventions: STITCHKIT_CONVENTIONS }))
+          .length;
 
       expect(await findings()).toBe(0);
 
       // The leak, written but not yet staged.
-      writeFileSync(join(root, 'leak.md'), 'see /home/realperson/work/x for the layout\n');
+      const leak = 'see /home/realperson/work/x for the layout\n'; // owner-home-path: the leak this test looks for.
+      writeFileSync(join(root, 'leak.md'), leak);
       const beforeStaging = await worktreeTreeHash(root);
       expect(await findings()).toBe(0);
 
@@ -211,7 +214,11 @@ describe('the scan cannot be skipped by the gate memo', () => {
 
       const scan = async (source: 'index' | 'worktree'): Promise<string[]> =>
         (
-          await inspectTrackedPublication({ root, conventions: STITCHKIT_CONVENTIONS, source })
+          await inspectTrackedPublication({
+            root,
+            conventions: STITCHKIT_CONVENTIONS,
+            source,
+          })
         ).map((finding) => `${finding.file}:${finding.line} ${finding.rule}`);
       const leak = 'see https://user:hunter2@db.example.invalid/x\n';
 
@@ -289,7 +296,9 @@ describe('the working-tree scan reads only what git add --all would carry', () =
 
 describe('public documents are English and carry no agent metadata', () => {
   const rules = (file: string, text: string): string[] =>
-    inspectPublicationText(file, text, { scope: 'tracked' }).map((finding) => finding.rule);
+    inspectPublicationText(file, text, { scope: 'tracked' }).map(
+      (finding) => finding.rule,
+    );
   // The Cyrillic paragraph and the key are built from code points and parts so that this
   // file is not itself a document the rule would have to excuse.
   const russianParagraph = String.fromCodePoint(
@@ -352,10 +361,15 @@ describe('public documents are English and carry no agent metadata', () => {
       expect(rules(file, `// ${russianParagraph}`)).toEqual([CYRILLIC_RULE]);
     // A letter of the supplement, and the two that look Latin: a mix of alphabets is Cyrillic too.
     for (const code of [0x52f, 0x430, 0x441])
-      expect(rules('scripts/example.ts', `a${String.fromCodePoint(code)}`)).toHaveLength(1);
+      expect(rules('scripts/example.ts', `a${String.fromCodePoint(code)}`)).toHaveLength(
+        1,
+      );
     // The same letter in a recorded JSON answer, escaped as the encoder wrote it.
     expect(
-      rules('trace.jsonl', JSON.stringify({ text: `\\u${'0440'}` }).replace('\\\\', '\\')),
+      rules(
+        'trace.jsonl',
+        JSON.stringify({ text: `\\u${'0440'}` }).replace('\\\\', '\\'),
+      ),
     ).toEqual([CYRILLIC_RULE]);
     expect(rules('scripts/example.ts', 'é ß Ω 日本 🚀 \\u00e9')).toEqual([]);
     expect(rules('scripts/example.ts', `participants:\n    ${harnessKey}\n`)).toEqual([]);
@@ -367,7 +381,9 @@ describe('recorded engine traffic is scanned', () => {
     // Recorded agent traffic is kept as one JSON record per line; a scan that
     // skipped the extension would let a recorded home path or token through.
     expect(
-      isPublicationTextPath('packages/core/tests/fixtures/recorded/agy-1.5.14-text.jsonl'),
+      isPublicationTextPath(
+        'packages/core/tests/fixtures/recorded/agy-1.5.14-text.jsonl',
+      ),
     ).toBe(true);
     expect(isPublicationTextPath('trace.ndjson')).toBe(true);
     expect(isPublicationTextPath('packages/core/tests/fixtures/picture.png')).toBe(false);
@@ -389,10 +405,8 @@ describe('recorded engine traffic is scanned', () => {
         .trim();
 
       // Modify CHANGELOG.md and create a candidate commit via a scratch GIT_INDEX_FILE without touching the real index.
-      writeFileSync(
-        join(root, 'CHANGELOG.md'),
-        'Leaked /home/realperson/work/ and acme-chat\n',
-      );
+      const leaked = 'Leaked /home/realperson/work/ and acme-chat\n'; // owner-home-path: the leak this test looks for.
+      writeFileSync(join(root, 'CHANGELOG.md'), leaked);
       const scratchIndex = join(root, '.git', 'scratch-index');
       const env = { ...process.env, GIT_INDEX_FILE: scratchIndex };
       const runWithScratch = (...args: string[]): string => {

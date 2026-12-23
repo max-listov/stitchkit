@@ -98,7 +98,8 @@
   g.crypto = {
     getRandomValues: (array) => {
       const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+      for (let i = 0; i < bytes.length; i += 1)
+        bytes[i] = Math.floor(Math.random() * 256);
       return array;
     },
   };

@@ -32,7 +32,8 @@ export function publishedToolAnnotations(
   operation: Operation,
 ): EndpointToolAnnotations | undefined {
   const declared = operation.annotations;
-  if (declared?.readOnlyHint !== undefined || !isReadOnlyOperation(operation)) return declared;
+  if (declared?.readOnlyHint !== undefined || !isReadOnlyOperation(operation))
+    return declared;
   return { ...declared, readOnlyHint: true };
 }
 
@@ -55,7 +56,8 @@ export function readDiscoveredToolAnnotations(
 ): EndpointToolAnnotations | undefined {
   const parsed = DiscoveredToolAnnotationsSchema.safeParse(raw);
   if (!parsed.success) return undefined;
-  const { title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint } = parsed.data;
+  const { title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint } =
+    parsed.data;
   const annotations: EndpointToolAnnotations = {
     ...(title !== undefined && { title }),
     ...(readOnlyHint !== undefined && { readOnlyHint }),

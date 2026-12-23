@@ -10,9 +10,14 @@ const emit = (record: Json): FakeEngineStep => ({ do: 'emit', record });
 const notify = (method: string, params: Record<string, Json>): FakeEngineStep =>
   emit({ method, params: { threadId: thread, turnId: turn, ...params } });
 const completed = (status: string, error?: Record<string, Json>): FakeEngineStep =>
-  notify('turn/completed', { turn: { id: turn, status, items: [], error: error ?? null } });
+  notify('turn/completed', {
+    turn: { id: turn, status, items: [], error: error ?? null },
+  });
 const usage = notify('thread/tokenUsage/updated', {
-  tokenUsage: { last: { inputTokens: 3, outputTokens: 2, cachedInputTokens: 0 }, total: {} },
+  tokenUsage: {
+    last: { inputTokens: 3, outputTokens: 2, cachedInputTokens: 0 },
+    total: {},
+  },
 });
 const text = (value: string) =>
   notify('item/agentMessage/delta', { itemId: 'msg-1', delta: value });
@@ -21,7 +26,13 @@ const approvalRequest = (id: string, itemId: string): FakeEngineStep =>
   emit({
     id,
     method: 'item/commandExecution/requestApproval',
-    params: { threadId: thread, turnId: turn, itemId, startedAtMs: 1, command: 'touch z' },
+    params: {
+      threadId: thread,
+      turnId: turn,
+      itemId,
+      startedAtMs: 1,
+      command: 'touch z',
+    },
   });
 /** The fake answers the protocol itself; a scenario starts when the turn does. */
 const steps = (...rest: FakeEngineStep[]): FakeEngineScenario => ({ steps: rest });
@@ -115,9 +126,14 @@ export const codexFakeScenarios: AgentEngineDialectScenarios = {
       { do: 'expect', type: 'response' },
       completed('interrupted'),
     ),
-  requestAtTurnEnd: () => steps(approvalRequest('server-3', 'call-3'), completed('completed')),
+  requestAtTurnEnd: () =>
+    steps(approvalRequest('server-3', 'call-3'), completed('completed')),
   requestThenCrash: () =>
-    steps(approvalRequest('server-4', 'call-4'), { do: 'delay', ms: 100 }, { do: 'crash' }),
+    steps(
+      approvalRequest('server-4', 'call-4'),
+      { do: 'delay', ms: 100 },
+      { do: 'crash' },
+    ),
   eofWithoutResult: () => steps(text('cut '), { do: 'exit', code: 0 }),
   invalidLine: () => steps({ do: 'emit-raw', line: '{"method":' }),
   unknownRecord: () =>

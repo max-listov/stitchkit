@@ -38,7 +38,9 @@ describe('optional peer matrix', () => {
         observed: ['@modelcontextprotocol/server'],
         allowed: [],
       }),
-    ).toThrow('neutral-types: forbidden declaration package @modelcontextprotocol/server');
+    ).toThrow(
+      'neutral-types: forbidden declaration package @modelcontextprotocol/server',
+    );
   });
 
   test('a feature with two absent runtime peers accepts whichever package Node resolves first', () => {
@@ -52,7 +54,8 @@ describe('optional peer matrix', () => {
         ...expectation,
         result: {
           failed: true,
-          output: "Cannot find package '@modelcontextprotocol/server' imported from tools.js",
+          output:
+            "Cannot find package '@modelcontextprotocol/server' imported from tools.js",
         },
       }),
     ).not.toThrow();

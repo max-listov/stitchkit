@@ -86,7 +86,10 @@ async function scopeMembership(
   if ((await host.liveness(pid)) === 'gone') return { state: 'gone' };
   const controlGroup = unifiedControlGroup(text);
   if (controlGroup === null)
-    return unavailable('cgroup-v2-required', new Error('No unified control group hierarchy'));
+    return unavailable(
+      'cgroup-v2-required',
+      new Error('No unified control group hierarchy'),
+    );
   return controlGroup.split('/').includes(unit)
     ? { state: 'member', via: 'cgroup' }
     : { state: 'outside', observed: { cgroup: controlGroup } };
@@ -187,10 +190,16 @@ export function checkWorkMembership(input: {
 }
 
 /** {@link inheritedWork} against an injected host and process. */
-export async function inheritedWorkWith(host: WorkHost, pid: number): Promise<WorkRef | null> {
+export async function inheritedWorkWith(
+  host: WorkHost,
+  pid: number,
+): Promise<WorkRef | null> {
   const origin = readWorkOrigin(host.env);
   if (origin === null) return null;
-  const membership = await checkWorkMembershipWith(host, { pid, boundary: origin.boundary });
+  const membership = await checkWorkMembershipWith(host, {
+    pid,
+    boundary: origin.boundary,
+  });
   if (membership.state === 'member') return origin.work;
   if (membership.state === 'unavailable')
     throw new WorkLaunchError(

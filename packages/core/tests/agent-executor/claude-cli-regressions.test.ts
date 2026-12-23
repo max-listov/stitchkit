@@ -78,7 +78,11 @@ describe('Claude transcript', () => {
             uuid: 'assistant-only-uuid',
             message: { text: 'assistant reply' },
           }),
-          JSON.stringify({ type: 'user', uuid: 'target-uuid', message: { text: 'real' } }),
+          JSON.stringify({
+            type: 'user',
+            uuid: 'target-uuid',
+            message: { text: 'real' },
+          }),
         ].join('\n'),
       );
       expect(await claudeTranscriptHasUuid(path, 'target-uuid')).toBe(true);
@@ -226,7 +230,12 @@ describe('Claude records with empty tool ids and names', () => {
       {
         type: 'control_request',
         request_id: 'req-direct',
-        request: { subtype: 'can_use_tool', tool_name: '', tool_use_id: '', input: { x: 1 } },
+        request: {
+          subtype: 'can_use_tool',
+          tool_name: '',
+          tool_use_id: '',
+          input: { x: 1 },
+        },
       },
       newClaudeTurnState('t-direct'),
     );
@@ -256,7 +265,12 @@ describe('Claude records with empty tool ids and names', () => {
           record: {
             type: 'control_request',
             request_id: 'req-empty',
-            request: { subtype: 'can_use_tool', tool_name: '', tool_use_id: '', input: {} },
+            request: {
+              subtype: 'can_use_tool',
+              tool_name: '',
+              tool_use_id: '',
+              input: {},
+            },
           },
         },
         { do: 'expect', type: 'control_response', subtype: 'success' },
@@ -338,7 +352,8 @@ describe('Claude CLI control requests', () => {
           response: {
             subtype: 'error',
             request_id: 'req-vendor',
-            error: 'Claude control request vendor_future_request is not known to this driver',
+            error:
+              'Claude control request vendor_future_request is not known to this driver',
           },
         });
       } finally {
@@ -443,8 +458,14 @@ describe('Claude CLI control requests', () => {
           ExecutorDeltaSchema.parse(delta);
           deltas.push(delta);
           if (delta.type === 'request' && delta.interactionId === 'req-session') {
-            await turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' });
-          } else if (delta.type === 'request' && delta.interactionId === 'req-suppressed') {
+            await turn.respond(delta.interactionId, {
+              kind: 'approve',
+              scope: 'session',
+            });
+          } else if (
+            delta.type === 'request' &&
+            delta.interactionId === 'req-suppressed'
+          ) {
             await expect(
               turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' }),
             ).rejects.toThrow(TypeError);
@@ -453,7 +474,10 @@ describe('Claude CLI control requests', () => {
               message: 'stop now',
               interrupt: true,
             });
-          } else if (delta.type === 'request' && delta.interactionId === 'req-empty-tool') {
+          } else if (
+            delta.type === 'request' &&
+            delta.interactionId === 'req-empty-tool'
+          ) {
             await expect(
               turn.respond(delta.interactionId, { kind: 'approve', scope: 'session' }),
             ).rejects.toThrow(TypeError);
@@ -536,7 +560,9 @@ describe('Claude CLI control requests', () => {
     inScratch('claude-cli-updated-input', async (root) => {
       const driver = claudeDriver(root);
       expect(driver.capabilities.updatedToolInput).toBe(true);
-      const questions = [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'] }];
+      const questions = [
+        { question: 'Which database?', options: ['PostgreSQL', 'SQLite'] },
+      ];
       const scenario = await writeScenario(root, [
         { do: 'expect', type: 'user' },
         {
@@ -555,7 +581,12 @@ describe('Claude CLI control requests', () => {
         { do: 'expect', type: 'control_response', subtype: 'success' },
         {
           do: 'emit',
-          record: { type: 'result', subtype: 'success', is_error: false, result: 'answered' },
+          record: {
+            type: 'result',
+            subtype: 'success',
+            is_error: false,
+            result: 'answered',
+          },
         },
       ]);
       const profile = claudeProfile(root, 'claude-cli-ask', {
@@ -578,13 +609,15 @@ describe('Claude CLI control requests', () => {
             await expect(
               turn.respond(delta.interactionId, {
                 kind: 'approve',
-                updatedInput: 'not-an-object' as never,
+                // @ts-expect-error not what the type asks for: the test hands over exactly this
+                updatedInput: 'not-an-object',
               }),
             ).rejects.toThrow();
             await expect(
               turn.respond(delta.interactionId, {
                 kind: 'approve',
-                updatedInput: ['not-an-object'] as never,
+                // @ts-expect-error not what the type asks for: the test hands over exactly this
+                updatedInput: ['not-an-object'],
               }),
             ).rejects.toThrow();
             await turn.respond(delta.interactionId, {
@@ -640,7 +673,11 @@ describe('Claude CLI control requests', () => {
             subtype: 'compact_boundary',
             uuid: 'cmp-1',
             session_id: 's1',
-            compact_metadata: { trigger: 'auto', pre_tokens: 180_000, post_tokens: 12_000 },
+            compact_metadata: {
+              trigger: 'auto',
+              pre_tokens: 180_000,
+              post_tokens: 12_000,
+            },
           },
         },
         {
@@ -770,9 +807,14 @@ describe('Claude CLI control requests', () => {
         expect(projectExecutorDeltas(deltas)).toEqual([
           { type: 'text', text: 'fresh-after-compact' },
         ]);
-        const unhandled = deltas.filter((d) => d.type === 'error' && d.kind === 'unhandled');
+        const unhandled = deltas.filter(
+          (d) => d.type === 'error' && d.kind === 'unhandled',
+        );
         expect(unhandled).toHaveLength(1);
-        expect(unhandled[0]?.raw).toEqual({ source: 'claude', type: 'system/task_started' });
+        expect(unhandled[0]?.raw).toEqual({
+          source: 'claude',
+          type: 'system/task_started',
+        });
       } finally {
         await session.close();
       }
@@ -963,7 +1005,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'authentication_failed',
         message: { id: 'm1', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 429 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 429,
+      },
       expectedKind: 'rateLimited',
     });
     checkStatusPrecedence({
@@ -973,7 +1020,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'rate_limit',
         message: { id: 'm1b', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 401 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 401,
+      },
       expectedKind: 'authRequired',
     });
     checkStatusPrecedence({
@@ -983,7 +1035,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'rate_limit',
         message: { id: 'm1c', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, apiErrorStatus: '403' },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        apiErrorStatus: '403',
+      },
       expectedKind: 'authRequired',
     });
     // Non-4xx on result (500, 200) never falls back to stale assistant.error or assistant status.
@@ -995,7 +1052,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         apiErrorStatus: 429,
         message: { id: 'm2', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 500 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 500,
+      },
       expectedKind: 'restartRecommended',
     });
     checkStatusPrecedence({
@@ -1005,7 +1067,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'rate_limit',
         message: { id: 'm2b', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 200 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 200,
+      },
       expectedKind: 'restartRecommended',
     });
     // Matching or unpaired 400 consults assistant.error; conflicting 400 vs 429 returns restartRecommended.
@@ -1016,7 +1083,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'account_on_hold',
         message: { id: 'm3', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 400,
+      },
       expectedKind: 'authRequired',
     });
     checkStatusPrecedence({
@@ -1027,7 +1099,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         error: 'account_on_hold',
         message: { id: 'm3b', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 400,
+      },
       expectedKind: 'authRequired',
     });
     checkStatusPrecedence({
@@ -1038,7 +1115,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         apiErrorStatus: 429,
         message: { id: 'm4', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: 400 },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 400,
+      },
       expectedKind: 'restartRecommended',
     });
     // Absent/blank result status applies the same status rule symmetrically to assistant.apiErrorStatus.
@@ -1049,7 +1131,12 @@ describe('Claude assistant error fallback and SDKResultError', () => {
         api_error_status: '429',
         message: { id: 'm5', content: [] },
       },
-      result: { type: 'result', subtype: 'success', is_error: true, api_error_status: '   ' },
+      result: {
+        type: 'result',
+        subtype: 'success',
+        is_error: true,
+        api_error_status: '   ',
+      },
       expectedKind: 'rateLimited',
     });
     checkStatusPrecedence({
@@ -1344,7 +1431,10 @@ describe('Claude assistant error fallback and SDKResultError', () => {
       },
       subState,
     );
-    expect(subState.assistantError).toEqual({ error: 'rate_limit', message: 'root error' });
+    expect(subState.assistantError).toEqual({
+      error: 'rate_limit',
+      message: 'root error',
+    });
   });
 
   test('enforces individual DoS bounds on parts, inspected items, code length, and multi-MB whitespace inputs', () => {

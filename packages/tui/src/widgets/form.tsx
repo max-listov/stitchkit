@@ -61,7 +61,15 @@ export function terminalFormKeymap(
       priority: 0,
     },
     ...(cancel
-      ? [{ id: 'cancel', keys: ['escape'], display: 'Esc', label: labels.back, priority: 0 }]
+      ? [
+          {
+            id: 'cancel',
+            keys: ['escape'],
+            display: 'Esc',
+            label: labels.back,
+            priority: 0,
+          },
+        ]
       : []),
   ]);
 }
@@ -130,7 +138,8 @@ export function TerminalForm({
       else if (id === 'submit') onAction({ type: 'submit' });
       else if (!cycles) {
         const edit = terminalTextEdit(key);
-        if (edit === null || edit.kind === 'commit' || edit.kind === 'clear') return false;
+        if (edit === null || edit.kind === 'commit' || edit.kind === 'clear')
+          return false;
         onAction({ type: 'edit', edit });
       } else return false;
       return true;
@@ -192,7 +201,9 @@ export function TerminalForm({
               <span fg={isFocused ? palette.accent : palette.muted}>
                 {isFocused ? '› ' : '  '}
               </span>
-              <span fg={error ? palette.danger : isFocused ? palette.primary : palette.muted}>
+              <span
+                fg={error ? palette.danger : isFocused ? palette.primary : palette.muted}
+              >
                 {fitTerminalText(
                   `${sanitizeTerminalText(field.label)}${field.required ? ' *' : ''}`,
                   labelWidth,

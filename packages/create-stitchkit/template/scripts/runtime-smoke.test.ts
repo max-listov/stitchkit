@@ -110,7 +110,9 @@ describe('a gate list is not a deploy instruction', () => {
 
   for (const file of guidance) {
     const text = readFileSync(resolve(root, file), 'utf8');
-    const blocks = [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map(([, body]) => body ?? '');
+    const blocks = [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map(
+      ([, body]) => body ?? '',
+    );
     const gates = blocks.filter((body) => body.includes('bun run check'));
 
     test(`${file} lists gates`, () => {
@@ -136,7 +138,8 @@ describe('a gate list is not a deploy instruction', () => {
         }
         const start = lines.indexOf('bun run acceptance:local');
         expect(start).toBeGreaterThanOrEqual(0);
-        for (const command of dialling) expect(start).toBeLessThan(lines.indexOf(command));
+        for (const command of dialling)
+          expect(start).toBeLessThan(lines.indexOf(command));
       }
     });
   }
@@ -159,7 +162,9 @@ describe('a role is ready when it answers, not when it is spawned', () => {
       ...environment,
       BIND_HOST: '0.0.0.0',
     });
-    expect(addresses.every((role) => role.url.startsWith('http://127.0.0.1:'))).toBe(true);
+    expect(addresses.every((role) => role.url.startsWith('http://127.0.0.1:'))).toBe(
+      true,
+    );
   });
 
   test('an IPv6 bind address is bracketed, or it is not a URL at all', () => {

@@ -22,7 +22,10 @@ export interface RealtimeRequestTrace {
   closed: boolean;
 }
 
-export const realtimeRequestTraces = new WeakMap<Promise<unknown>, RealtimeRequestTrace>();
+export const realtimeRequestTraces = new WeakMap<
+  Promise<unknown>,
+  RealtimeRequestTrace
+>();
 
 export function observeRealtimeRequestPhase(
   trace: RealtimeRequestTrace,
@@ -98,7 +101,9 @@ function packetIdentityKey(identity: SocketIoPacketIdentity): string {
 }
 
 /** One client's traces: started per request, matched to engine packets by their envelope. */
-export function createRequestTracer(onRequestPhase: RealtimeRequestPhaseHook | undefined) {
+export function createRequestTracer(
+  onRequestPhase: RealtimeRequestPhaseHook | undefined,
+) {
   const requestTracesByNativeKey = new Map<string, RealtimeRequestTrace>();
   const observedRequestEngines = new WeakSet<object>();
   let startingRequestTrace: RealtimeRequestTrace | null = null;
@@ -116,7 +121,10 @@ export function createRequestTracer(onRequestPhase: RealtimeRequestPhaseHook | u
       };
       return trace;
     },
-    close(trace: RealtimeRequestTrace | undefined, phase: 'timeout' | 'disconnected'): void {
+    close(
+      trace: RealtimeRequestTrace | undefined,
+      phase: 'timeout' | 'disconnected',
+    ): void {
       if (!trace || trace.closed) return;
       trace.closed = true;
       if (trace.nativeKey) requestTracesByNativeKey.delete(trace.nativeKey);

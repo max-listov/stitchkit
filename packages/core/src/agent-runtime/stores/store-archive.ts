@@ -60,7 +60,8 @@ export async function importConversation<TRANSACTION>(
     snapshot && replayBranchEvents(archive.conversationId, archive.events, snapshot);
   assertSourceCapabilities(driver, {
     spills: archive.spills.length,
-    projections: archive.projections.filter((entry) => !isRuntimeSnapshotEntry(entry)).length,
+    projections: archive.projections.filter((entry) => !isRuntimeSnapshotEntry(entry))
+      .length,
     compacted: replay?.baseline?.compacted?.length ?? 0,
   });
   return driver.transaction(async (transaction) => {
@@ -86,7 +87,11 @@ export async function importConversation<TRANSACTION>(
       }
     }
     if (snapshot && replay) {
-      if (snapshot.version > 0 || snapshot.messages.length > 0 || snapshot.runs.length > 0) {
+      if (
+        snapshot.version > 0 ||
+        snapshot.messages.length > 0 ||
+        snapshot.runs.length > 0
+      ) {
         const outcome = await driver.head.compareAndSwap(transaction, {
           conversationId: snapshot.conversationId,
           expectedVersion: 0,

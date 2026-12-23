@@ -43,7 +43,9 @@ async function runHandoffToolTurn(input: {
     tools: input.tools,
     maxSteps: 3,
     settings: { maxOutputTokens: input.maxOutputTokens },
-    ...(input.providerOptions !== undefined && { providerOptions: input.providerOptions }),
+    ...(input.providerOptions !== undefined && {
+      providerOptions: input.providerOptions,
+    }),
     signal: input.signal,
   });
   assertCondition(
@@ -190,7 +192,10 @@ export async function runCrossDriverHandoffScenario(
   legs: readonly CrossDriverLeg[],
   signal: AbortSignal,
 ): Promise<ScenarioExecution> {
-  assertCondition(legs.length >= 2, 'Cross-driver handoff requires at least 2 provider legs');
+  assertCondition(
+    legs.length >= 2,
+    'Cross-driver handoff requires at least 2 provider legs',
+  );
   const first = legs[0];
   const second = legs[1];
   const third = legs[2];
@@ -230,7 +235,9 @@ export async function runCrossDriverHandoffScenario(
         'Step 1: Call cross_stage_one(ticket="XDRV-01"), then briefly report stage1Token.',
       tools,
       maxOutputTokens: first.maxOutputTokens,
-      ...(first.providerOptions !== undefined && { providerOptions: first.providerOptions }),
+      ...(first.providerOptions !== undefined && {
+        providerOptions: first.providerOptions,
+      }),
       expectedToken: 'XDRV-ALPHA-11',
       didToolRun: () => stage1Calls >= 1,
       signal,
@@ -245,7 +252,9 @@ export async function runCrossDriverHandoffScenario(
         'Step 2: Using stage1Token from Step 1, call cross_stage_two and report stage2Token.',
       tools,
       maxOutputTokens: second.maxOutputTokens,
-      ...(second.providerOptions !== undefined && { providerOptions: second.providerOptions }),
+      ...(second.providerOptions !== undefined && {
+        providerOptions: second.providerOptions,
+      }),
       expectedToken: 'XDRV-BETA-22',
       didToolRun: () => stage2Calls >= 1,
       signal,

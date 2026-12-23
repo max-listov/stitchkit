@@ -44,7 +44,10 @@ process.on('SIGTERM', () => {
   }
   shutdownPromise = (async () => {
     setTimeout(releaseRequest, 20);
-    const result = await server.shutdown({ gracePeriodMs: 1_000, signal: controller.signal });
+    const result = await server.shutdown({
+      gracePeriodMs: 1_000,
+      signal: controller.signal,
+    });
     await request;
     client.close();
     process.stdout.write(`RESULT ${JSON.stringify({ ...result, signalCount })}\n`);

@@ -49,7 +49,10 @@ function postgresStore(database: SQL) {
   });
 }
 
-function postgresBackend(database: SQL, postgres?: PostgresAgentEventSearchConfig): Backend {
+function postgresBackend(
+  database: SQL,
+  postgres?: PostgresAgentEventSearchConfig,
+): Backend {
   const owner = postgresStore(database);
   return {
     ...owner,
@@ -84,13 +87,19 @@ function suite(name: string, make: () => Backend) {
         requestingConversationId: 'quiet',
         query: 'needle',
       });
-      expect(mine.map((hit) => [hit.conversationId, hit.seq])).toEqual([['quiet', own.seq]]);
+      expect(mine.map((hit) => [hit.conversationId, hit.seq])).toEqual([
+        ['quiet', own.seq],
+      ]);
       expect(mine[0]?.snippet).toContain('[needle]');
     }, 30_000);
 
     test('a multi-word query means every word, in any order', async () => {
       const backend = make();
-      const both = await say(backend.store, 'c', 'the decision to deploy was made yesterday');
+      const both = await say(
+        backend.store,
+        'c',
+        'the decision to deploy was made yesterday',
+      );
       await say(backend.store, 'c', 'deploy only');
       const hits = await backend.search({
         requestingConversationId: 'c',
@@ -120,7 +129,10 @@ function suite(name: string, make: () => Backend) {
       expect(
         (await backend.store.purgeConversation?.({ conversationId: 'gone' }))?.outcome,
       ).toBe('purged');
-      const hits = await backend.open({ requestingConversationId: 'kept', query: 'needle' });
+      const hits = await backend.open({
+        requestingConversationId: 'kept',
+        query: 'needle',
+      });
       expect(hits.map((hit) => hit.conversationId)).toEqual(['kept']);
     });
 
@@ -129,7 +141,10 @@ function suite(name: string, make: () => Backend) {
       const text = `opening ${'filler '.repeat(160_000)}`;
       expect(new TextEncoder().encode(text).byteLength).toBeGreaterThan(1_048_576);
       const big = await say(backend.store, 'big', text);
-      const hits = await backend.search({ requestingConversationId: 'big', query: 'opening' });
+      const hits = await backend.search({
+        requestingConversationId: 'big',
+        query: 'opening',
+      });
       expect(hits.map((hit) => hit.seq)).toEqual([big.seq]);
     }, 60_000);
   });
@@ -146,14 +161,21 @@ test('Postgres options are refused on the SQLite store', () => {
 });
 
 describe.skipIf(!sql)('the Postgres index', () => {
-  const database = sql as SQL;
+  // Never reached without one: the suite is skipped then.
+  const database = sql ?? new SQL('postgres://skipped.invalid/none');
   suite('Postgres', () => postgresBackend(database));
 
   test('a dense document past the tsvector limit is indexed from fewer characters', async () => {
     const backend = postgresBackend(database, { maxIndexedChars: 4_000_000 });
-    const words = Array.from({ length: 120_000 }, (_, index) => `w${index.toString(36)}x`);
+    const words = Array.from(
+      { length: 120_000 },
+      (_, index) => `w${index.toString(36)}x`,
+    );
     const event = await say(backend.store, 'dense', `first ${words.join(' ')}`);
-    const hits = await backend.search({ requestingConversationId: 'dense', query: 'first' });
+    const hits = await backend.search({
+      requestingConversationId: 'dense',
+      query: 'first',
+    });
     expect(hits.map((hit) => hit.seq)).toEqual([event.seq]);
   }, 120_000);
 
@@ -195,11 +217,13 @@ describe.skipIf(!sql)('the Postgres index', () => {
       ),
     ).toEqual([event.seq]);
     const preserved = createAgentEventSearch({ host: folded.host });
-    await expect(preserved({ requestingConversationId: 'c', query: 'cafe' })).rejects.toThrow(
-      "built with diacritics 'unaccent'",
-    );
+    await expect(
+      preserved({ requestingConversationId: 'c', query: 'cafe' }),
+    ).rejects.toThrow("built with diacritics 'unaccent'");
     const exact = postgresBackend(database);
     await say(exact.store, 'c', 'un café noir');
-    expect(await exact.search({ requestingConversationId: 'c', query: 'cafe' })).toEqual([]);
+    expect(await exact.search({ requestingConversationId: 'c', query: 'cafe' })).toEqual(
+      [],
+    );
   }, 30_000);
 });

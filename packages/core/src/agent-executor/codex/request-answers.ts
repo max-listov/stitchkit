@@ -4,7 +4,11 @@ import {
   respondToEngineRequest,
 } from '../engine-requests';
 import { type InteractionReply, InteractionReplySchema } from '../executor-contract';
-import { JSON_RPC_METHOD_NOT_FOUND, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
+import {
+  JSON_RPC_METHOD_NOT_FOUND,
+  JsonRpcError,
+  type JsonRpcValue,
+} from '../json-rpc-peer';
 import { nonEmptyString, safeJsonValue } from '../session-primitives';
 import type { CodexTurnState } from './classify';
 import type { CodexStartingTurn } from './event-routing';
@@ -41,7 +45,8 @@ export interface CodexRequestDetail {
 }
 
 /** The turn running in a session, and the engine's requests it is still to answer. */
-export interface CodexTurnSlot extends EngineRequestTurn<JsonRpcValue, CodexRequestDetail> {
+export interface CodexTurnSlot
+  extends EngineRequestTurn<JsonRpcValue, CodexRequestDetail> {
   readonly state: CodexTurnState;
   readonly threadId?: string;
   starting?: CodexStartingTurn;
@@ -60,7 +65,9 @@ export interface PendingExternalCodexRequest {
   resolve(answer: JsonRpcValue): void;
 }
 
-export function isKnownCodexRequestMethod(method: string): method is CodexServerRequestMethod {
+export function isKnownCodexRequestMethod(
+  method: string,
+): method is CodexServerRequestMethod {
   return (
     CODEX_APPROVAL_REQUESTS.has(method) ||
     method === CODEX_PERMISSIONS_APPROVAL_REQUEST ||
@@ -69,7 +76,10 @@ export function isKnownCodexRequestMethod(method: string): method is CodexServer
   );
 }
 
-export function parseCodexApprovalRequest(method: CodexServerRequestMethod, params: unknown) {
+export function parseCodexApprovalRequest(
+  method: CodexServerRequestMethod,
+  params: unknown,
+) {
   const asked = CodexApprovalParamsSchema.parse(params);
   const callId = nonEmptyString(asked.itemId);
   const metadata: Record<string, unknown> = {};
@@ -80,7 +90,8 @@ export function parseCodexApprovalRequest(method: CodexServerRequestMethod, para
   if (typeof asked.kind === 'string') metadata.kind = asked.kind;
   if (typeof asked.approvalId === 'string') metadata.approvalId = asked.approvalId;
   if (asked.commandActions != null) metadata.commandActions = asked.commandActions;
-  if (asked.availableDecisions != null) metadata.availableDecisions = asked.availableDecisions;
+  if (asked.availableDecisions != null)
+    metadata.availableDecisions = asked.availableDecisions;
   const input = Object.keys(metadata).length > 0 ? safeJsonValue(metadata) : undefined;
   const detail: CodexRequestDetail = {
     method,
@@ -140,7 +151,8 @@ export function parseCodexPermissionsRequest(params: unknown) {
     startedAtMs: asked.startedAtMs,
   };
   if (typeof asked.reason === 'string') metadata.reason = asked.reason;
-  if (typeof asked.environmentId === 'string') metadata.environmentId = asked.environmentId;
+  if (typeof asked.environmentId === 'string')
+    metadata.environmentId = asked.environmentId;
   const detail: CodexRequestDetail = {
     method: CODEX_PERMISSIONS_APPROVAL_REQUEST,
     permissions,
@@ -190,7 +202,10 @@ export function parseCodexElicitationRequest(params: unknown) {
 }
 
 /** Parse any known Codex server request into its normalized delta kind, fields, and held detail. */
-export function parseCodexServerRequest(method: CodexServerRequestMethod, params: unknown) {
+export function parseCodexServerRequest(
+  method: CodexServerRequestMethod,
+  params: unknown,
+) {
   if (CODEX_APPROVAL_REQUESTS.has(method)) {
     return { kind: 'approval' as const, ...parseCodexApprovalRequest(method, params) };
   }
@@ -229,7 +244,8 @@ export function releaseExternalCodexRequests(
   pending: Map<string, PendingExternalCodexRequest>,
   answer: boolean,
 ): void {
-  if (answer) for (const waiting of pending.values()) waiting.resolve(codexStopped(waiting));
+  if (answer)
+    for (const waiting of pending.values()) waiting.resolve(codexStopped(waiting));
   pending.clear();
 }
 
@@ -271,7 +287,9 @@ export function buildCodexRequestAnswer(
   const reply = InteractionReplySchema.shape.reply.parse(rawReply);
   if (CODEX_APPROVAL_REQUESTS.has(detail.method)) {
     if (reply.kind === 'input') {
-      throw new TypeError('A Codex approval is approved or denied, not answered with input');
+      throw new TypeError(
+        'A Codex approval is approved or denied, not answered with input',
+      );
     }
     if (reply.kind === 'approve' && reply.updatedInput !== undefined) {
       throw new TypeError('Codex approval requests do not support updatedInput');
@@ -308,7 +326,9 @@ export function buildCodexRequestAnswer(
     }
     if (reply.kind === 'approve') {
       if (reply.updatedInput !== undefined) {
-        throw new TypeError('Codex permissions approval requests do not support updatedInput');
+        throw new TypeError(
+          'Codex permissions approval requests do not support updatedInput',
+        );
       }
       return {
         permissions: detail.permissions ?? {},
@@ -331,7 +351,9 @@ export function buildCodexRequestAnswer(
     if (reply.kind === 'deny') {
       return {
         action:
-          detail.elicitationMode === 'url' || reply.interrupt === true ? 'cancel' : 'decline',
+          detail.elicitationMode === 'url' || reply.interrupt === true
+            ? 'cancel'
+            : 'decline',
       };
     }
     const parsed = CodexMcpElicitationAnswerSchema.parse(reply.value);
@@ -370,7 +392,12 @@ export function answerCodexSessionRequest(input: {
 }): void {
   input.liveness.ensureAlive();
   if (input.turn?.pending.has(input.interactionId)) {
-    answerActiveCodexTurnRequest(input.turn, input.liveness, input.interactionId, input.reply);
+    answerActiveCodexTurnRequest(
+      input.turn,
+      input.liveness,
+      input.interactionId,
+      input.reply,
+    );
     return;
   }
   const external = input.externalPending.get(input.interactionId);

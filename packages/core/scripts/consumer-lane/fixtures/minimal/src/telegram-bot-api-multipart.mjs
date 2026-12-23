@@ -68,7 +68,11 @@ try {
       method: 'sendPhoto',
       apiRoot,
       fetch: transport,
-      params: { chat_id: 7, caption: 'Single photo', reply_markup: { inline_keyboard: [] } },
+      params: {
+        chat_id: 7,
+        caption: 'Single photo',
+        reply_markup: { inline_keyboard: [] },
+      },
       files: { photo: new Blob([jpegA], { type: 'image/jpeg' }) },
     }),
   );

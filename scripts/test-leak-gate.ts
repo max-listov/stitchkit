@@ -30,7 +30,7 @@ import {
 
 const PR_SET_CHILD_SUBREAPER = 36;
 
-export interface ProcessInfo {
+interface ProcessInfo {
   pid: number;
   args: string;
 }
@@ -53,7 +53,7 @@ export function isMissingProcess(error: unknown): boolean {
 }
 
 /** Whether this process now adopts every orphan of its descendants; false where the kernel cannot. */
-export function becomeSubreaper(): boolean {
+function becomeSubreaper(): boolean {
   if (process.platform !== 'linux') return false;
   try {
     const { symbols } = dlopen('libc.so.6', {
@@ -69,7 +69,7 @@ export function becomeSubreaper(): boolean {
 }
 
 /** Live (not zombie) children of `parent`. A process that vanishes while being read is gone. */
-export function liveChildren(parent: number, proc = '/proc'): ProcessInfo[] {
+function liveChildren(parent: number, proc = '/proc'): ProcessInfo[] {
   const children: ProcessInfo[] = [];
   for (const entry of readdirSync(proc)) {
     const pid = Number(entry);
@@ -92,21 +92,25 @@ export function liveChildren(parent: number, proc = '/proc'): ProcessInfo[] {
  * The window a process that a test just stopped gets to disappear. A leader killed with SIGKILL is
  * reaped at once, but its members need a moment to be signalled and reaped in turn.
  */
-export const SETTLE_MS = 3000;
+const SETTLE_MS = 3000;
 
 /** How many generations of one orphan's descendants the sweep follows. */
 const MAX_TREE_DEPTH = 16;
 
-export interface LeakCheckedRun {
+interface LeakCheckedRun {
   exitCode: number;
   /** Processes still running after the command exited and the settle window passed. */
   leaked: ProcessInfo[];
 }
 
 /** Runs `argv`, then reports and kills what it left behind. Requires `becomeSubreaper()` to have succeeded. */
-export async function runWithLeakCheck(
+async function runWithLeakCheck(
   argv: readonly string[],
-  options: { settleMs?: number; proc?: string; env?: Record<string, string | undefined> } = {},
+  options: {
+    settleMs?: number;
+    proc?: string;
+    env?: Record<string, string | undefined>;
+  } = {},
 ): Promise<LeakCheckedRun> {
   const { settleMs = SETTLE_MS, proc = '/proc', env = process.env } = options;
   const child = Bun.spawn([...argv], { stdio: ['inherit', 'inherit', 'inherit'], env });
@@ -120,7 +124,8 @@ export async function runWithLeakCheck(
   for (const { name, handler } of handlers) process.on(name, handler);
   const exitCode = await child.exited;
   for (const { name, handler } of handlers) process.off(name, handler);
-  const others = () => liveChildren(process.pid, proc).filter(({ pid }) => pid !== child.pid);
+  const others = () =>
+    liveChildren(process.pid, proc).filter(({ pid }) => pid !== child.pid);
   const deadline = performance.now() + settleMs;
   let pending = others();
   while (pending.length > 0 && performance.now() < deadline) {
@@ -199,16 +204,20 @@ if (import.meta.main) {
   let leaked: ProcessInfo[] = [];
   try {
     if (noProcessCheck)
-      exitCode = await Bun.spawn(command, { stdio: ['inherit', 'inherit', 'inherit'], env })
-        .exited;
+      exitCode = await Bun.spawn(command, {
+        stdio: ['inherit', 'inherit', 'inherit'],
+        env,
+      }).exited;
     else if (becomeSubreaper())
       ({ exitCode, leaked } = await runWithLeakCheck(command, { env }));
     else {
       process.stderr.write(
         `[test-gate] process leak check not measurable on ${process.platform}: cannot become a subreaper; running the command without it\n`,
       );
-      exitCode = await Bun.spawn(command, { stdio: ['inherit', 'inherit', 'inherit'], env })
-        .exited;
+      exitCode = await Bun.spawn(command, {
+        stdio: ['inherit', 'inherit', 'inherit'],
+        env,
+      }).exited;
     }
   } catch (error) {
     if (temp !== undefined) removeRunTempDir(temp);

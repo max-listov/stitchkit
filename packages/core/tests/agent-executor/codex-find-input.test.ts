@@ -36,7 +36,12 @@ function turnsDriver(root: string) {
   });
 }
 
-function turnsProfile(root: string, label: string, scenarioPath: string, logPath: string) {
+function turnsProfile(
+  root: string,
+  label: string,
+  scenarioPath: string,
+  logPath: string,
+) {
   return {
     profileId: 'codex-turns',
     engine: 'codex' as const,
@@ -134,7 +139,11 @@ describe('Codex findInput pagination', () => {
                           id: 'a-big',
                           text: 'p'.repeat(9 * 1024 * 1024),
                         },
-                        { type: 'userMessage', id: 'u-after-big', clientId: 'found-past-8mb' },
+                        {
+                          type: 'userMessage',
+                          id: 'u-after-big',
+                          clientId: 'found-past-8mb',
+                        },
                       ],
                     },
                   ],
@@ -235,7 +244,9 @@ describe('Codex findInput pagination', () => {
             p2: { error: { code: -32000, message: 'storage temporarily unavailable' } },
           },
         });
-        await expect(failPage2.promise).rejects.toThrow(/storage temporarily unavailable/);
+        await expect(failPage2.promise).rejects.toThrow(
+          /storage temporarily unavailable/,
+        );
 
         const cycle = await runCase('cycle', {
           pages: {
@@ -249,7 +260,9 @@ describe('Codex findInput pagination', () => {
           pages: {
             __first__: {
               result: {
-                data: [{ id: 't1', status: 'completed', itemsView: 'summary', items: [] }],
+                data: [
+                  { id: 't1', status: 'completed', itemsView: 'summary', items: [] },
+                ],
                 nextCursor: null,
               },
             },

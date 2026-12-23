@@ -44,7 +44,9 @@ if (mode === 'worker') {
             occurredAt: new Date().toISOString(),
           };
           rows.push(row);
-          await writeFileAtomic(ledgerPath, JSON.stringify(rows), { durability: 'directory' });
+          await writeFileAtomic(ledgerPath, JSON.stringify(rows), {
+            durability: 'directory',
+          });
           return row;
         },
         async readEvents(input) {
@@ -52,7 +54,11 @@ if (mode === 'worker') {
           return { items: rows.filter((row) => row.seq >= (input.fromSeq ?? 1)) };
         },
       };
-      const engine = createLocalStepDurability({ store, conversationId: 'c', runId: 'r' });
+      const engine = createLocalStepDurability({
+        store,
+        conversationId: 'c',
+        runId: 'r',
+      });
       const result = await engine.effect('send', {
         async run() {
           const rows = await missingJson(ledgerPath, []);

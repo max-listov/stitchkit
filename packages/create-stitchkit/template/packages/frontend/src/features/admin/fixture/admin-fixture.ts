@@ -29,7 +29,17 @@ export const adminFixture: AdminData = {
   ],
   people: [
     { id: 'stitchkit-admin-fixture-p-1', title: 'Anna', owner: 'owner', state: 'active' },
-    { id: 'stitchkit-admin-fixture-p-2', title: 'Boris', owner: 'manager', state: 'active' },
-    { id: 'stitchkit-admin-fixture-p-3', title: 'Vera', owner: 'viewer', state: 'paused' },
+    {
+      id: 'stitchkit-admin-fixture-p-2',
+      title: 'Boris',
+      owner: 'manager',
+      state: 'active',
+    },
+    {
+      id: 'stitchkit-admin-fixture-p-3',
+      title: 'Vera',
+      owner: 'viewer',
+      state: 'paused',
+    },
   ],
 };

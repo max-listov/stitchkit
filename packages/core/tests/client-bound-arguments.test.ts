@@ -86,7 +86,9 @@ function recorder(): { fetch: ClientFetch; sent: Sent[] } {
     sent,
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      const boundary = /boundary=(.+)$/.exec(request.headers.get('content-type') ?? '')?.[1];
+      const boundary = /boundary=(.+)$/.exec(
+        request.headers.get('content-type') ?? '',
+      )?.[1];
       const text = await request.text();
       sent.push({
         method: request.method,
@@ -144,7 +146,10 @@ async function sameRequests(
     'GET http://site.test/api/site/acme/session',
     'POST http://site.test/api/site/acme/orders',
   ]);
-  expect(JSON.parse(explicitWire.sent[2]?.body ?? '')).toEqual({ item: 'book', lang: 'th' });
+  expect(JSON.parse(explicitWire.sent[2]?.body ?? '')).toEqual({
+    item: 'book',
+    lang: 'th',
+  });
   expect(JSON.parse(boundWire.sent[3]?.body ?? '')).toEqual({ title: 'New' });
   expect(boundWire.sent[4]?.body).toContain('name="title"');
   expect(boundWire.sent[4]?.body).not.toContain('name="lang"');
@@ -192,7 +197,13 @@ describe('a client with bound arguments', () => {
     const empty = defineContract(
       { prefix: 'empty' },
       {
-        ping: { method: 'POST', path: '/ping', desc: 'Ping', input: z.object({}), output: Ok },
+        ping: {
+          method: 'POST',
+          path: '/ping',
+          desc: 'Ping',
+          input: z.object({}),
+          output: Ok,
+        },
       },
     );
     const wire = recorder();
@@ -326,7 +337,9 @@ function _typeChecks() {
   // @ts-expect-error the bound key is not an argument any more
   void batch.site.session({ slug: 'acme' });
 
-  const scoped = createScopedClients({ site }, config, { site: { bound: { slug: 'acme' } } });
+  const scoped = createScopedClients({ site }, config, {
+    site: { bound: { slug: 'acme' } },
+  });
   void scoped.site.session();
   void scoped.site.course({ courseSlug: 'intro' });
   // @ts-expect-error the bound key is not an argument any more

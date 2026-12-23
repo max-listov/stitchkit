@@ -73,7 +73,10 @@ async function compiled(
   try {
     const files = Object.entries(generateSwiftSDK(selection));
     for (const [name, source] of files) await Bun.write(join(directory, name), source);
-    await copyFile(join(FIXTURES, `${program}.swift`), join(directory, `${program}.swift`));
+    await copyFile(
+      join(FIXTURES, `${program}.swift`),
+      join(directory, `${program}.swift`),
+    );
     const options = [
       '-swift-version',
       '6',
@@ -150,7 +153,9 @@ describe.skipIf(!available)('generated Swift client', () => {
         stderr: 'ignore',
       });
       trackProcess(peer.pid);
-      expect(await run(directory, ['./program'], peer.stdout)).toContain('scenarios passed');
+      expect(await run(directory, ['./program'], peer.stdout)).toContain(
+        'scenarios passed',
+      );
       expect(await peer.exited).toBe(0);
     });
   }, 180_000);

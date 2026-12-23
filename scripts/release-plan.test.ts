@@ -65,7 +65,8 @@ describe('release plan', () => {
     // promoted, and overwritten by the next author. The slug is irrelevant to
     // the gate: only the promoted heading counts.
     const notes = `${BREAKING}\n\n- something broke`;
-    const guide = '## Unreleased migration: complete agent admission identity\n\n- text\n';
+    const guide =
+      '## Unreleased migration: complete agent admission identity\n\n- text\n';
     expect(() => assertMigrationSection(guide, '0.57.0', notes)).toThrow(
       /Promote the "## Unreleased migration/,
     );
@@ -93,7 +94,12 @@ describe('release plan', () => {
   });
 
   test('release notes must be SUBSTANTIVE — a lone heading, comment or dot does not pass', () => {
-    for (const body of ['### Added', '<!-- todo -->', '.', '### Added\n\n<!-- x -->\n\n.']) {
+    for (const body of [
+      '### Added',
+      '<!-- todo -->',
+      '.',
+      '### Added\n\n<!-- x -->\n\n.',
+    ]) {
       expect(() =>
         extractReleaseNotes(`## [1.2.3]\n\n${body}\n\n## [1.2.2]\n- old`, '1.2.3'),
       ).toThrow(/no (substantive|non-empty)/);
@@ -120,7 +126,10 @@ describe('release plan: tags, CI runs and deferred reviews', () => {
       },
     ];
     const train = async () =>
-      JSON.stringify({ schemaVersion: 1, releases: [{ target: 'core', version: '0.55.0' }] });
+      JSON.stringify({
+        schemaVersion: 1,
+        releases: [{ target: 'core', version: '0.55.0' }],
+      });
     await expect(
       assertReleaseSubjectForTag({
         root: '/',
@@ -147,7 +156,10 @@ describe('release plan: tags, CI runs and deferred reviews', () => {
       { sha: SHA, subject: 'release(train): ship it in 0.56.0', files: ['CHANGELOG.md'] },
     ];
     const train = async () =>
-      JSON.stringify({ schemaVersion: 1, releases: [{ target: 'core', version: '0.56.0' }] });
+      JSON.stringify({
+        schemaVersion: 1,
+        releases: [{ target: 'core', version: '0.56.0' }],
+      });
     for (const tag of ['v0.56.0-rc.1', 'v10.56.0', 'v0.56.00']) {
       await expect(
         assertReleaseSubjectForTag({ root: '/', tag, head: SHA, read: train, history }),
@@ -167,9 +179,15 @@ describe('release plan: tags, CI runs and deferred reviews', () => {
   test('the subject scope is bound to the tag namespace', async () => {
     // Only the train subject is a release commit, and a tag namespace is accepted
     // only when the train selects that package.
-    expect(isReleaseCommitSubject('release(starter): scaffolder fixes in 0.3.3')).toBe(false);
-    expect(isReleaseCommitSubject('release(core): transport policies in 0.55.0')).toBe(false);
-    expect(isReleaseCommitSubject('release(train): transport policies in 0.55.0')).toBe(true);
+    expect(isReleaseCommitSubject('release(starter): scaffolder fixes in 0.3.3')).toBe(
+      false,
+    );
+    expect(isReleaseCommitSubject('release(core): transport policies in 0.55.0')).toBe(
+      false,
+    );
+    expect(isReleaseCommitSubject('release(train): transport policies in 0.55.0')).toBe(
+      true,
+    );
     const history = async () => [
       {
         sha: SHA,
@@ -253,7 +271,9 @@ describe('the one entrypoint', () => {
 
   test('the root scripts carry one release command', async () => {
     const manifest = await Bun.file(`${import.meta.dir}/../package.json`).json();
-    const names = Object.keys(manifest.scripts).filter((name) => name.startsWith('release:'));
+    const names = Object.keys(manifest.scripts).filter((name) =>
+      name.startsWith('release:'),
+    );
     expect(names.sort()).toEqual(['release:check', 'release:train']);
   });
 

@@ -178,7 +178,12 @@ export async function checkToolSurface(
 
   const getReadsOutcome = config.getReads
     ? outcomeOf(
-        runGetReadsCheck(config.services, runtimeTools, config.getReads, config.mcpSurfaces),
+        runGetReadsCheck(
+          config.services,
+          runtimeTools,
+          config.getReads,
+          config.mcpSurfaces,
+        ),
       )
     : skipped;
 
@@ -202,7 +207,9 @@ export async function checkToolSurface(
   const outputJsonSchemaOutcome =
     config.outputJsonSchema === false
       ? skipped
-      : outcomeOf(runOutputJsonSchemaCheck(config.services, runtimeTools, config.mcpSurfaces));
+      : outcomeOf(
+          runOutputJsonSchemaCheck(config.services, runtimeTools, config.mcpSurfaces),
+        );
 
   const transportParityOutcome = config.transportParity
     ? outcomeOf(await runTransportParityCheck(config.services, config.transportParity))

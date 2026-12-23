@@ -78,7 +78,10 @@ export const EMPTY_EXECUTOR_LEASES: ExecutorLeaseState = { threads: {}, turns: {
 export class ExecutorLeaseRefusal extends AppError<
   (typeof EXECUTOR_ERRORS)[keyof typeof EXECUTOR_ERRORS]
 > {
-  constructor(code: (typeof EXECUTOR_ERRORS)[keyof typeof EXECUTOR_ERRORS], message: string) {
+  constructor(
+    code: (typeof EXECUTOR_ERRORS)[keyof typeof EXECUTOR_ERRORS],
+    message: string,
+  ) {
     super(code, { message, status: 409 });
     this.name = 'ExecutorLeaseRefusal';
   }
@@ -95,7 +98,9 @@ function assertTtlMs(ttlMs: number): void {
 
 /** A count of kept turns: a positive integer no larger than {@link MAX_RETAINED_TURNS}. */
 function assertRetainedTurns(retainedTurns: number): void {
-  assertPositiveSafeInteger('retainedTurns', retainedTurns, RangeError, { absent: 'refused' });
+  assertPositiveSafeInteger('retainedTurns', retainedTurns, RangeError, {
+    absent: 'refused',
+  });
   if (retainedTurns > MAX_RETAINED_TURNS)
     throw new RangeError(
       `retainedTurns must be at most ${MAX_RETAINED_TURNS}, received ${retainedTurns}`,
@@ -135,7 +140,9 @@ export function claimThread(
   }
   const fence =
     (held?.fence ?? 0) +
-    (held?.instance === claim.instance && held.expiresAtMs !== null && held.expiresAtMs > nowMs
+    (held?.instance === claim.instance &&
+    held.expiresAtMs !== null &&
+    held.expiresAtMs > nowMs
       ? 0
       : 1);
   const next = {
@@ -202,7 +209,10 @@ export function renewThread(
   return {
     state: {
       ...state,
-      threads: { ...state.threads, [renew.threadId]: { ...held, expiresAtMs: nowMs + ttlMs } },
+      threads: {
+        ...state.threads,
+        [renew.threadId]: { ...held, expiresAtMs: nowMs + ttlMs },
+      },
     },
     lease: { threadId: renew.threadId, fence: renew.fence, ttlMs },
   };

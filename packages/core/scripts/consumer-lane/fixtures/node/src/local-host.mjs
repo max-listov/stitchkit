@@ -35,7 +35,12 @@ const Task = z.object({ id: z.string(), text: z.string(), done: z.boolean() });
 const host = defineContract(
   { prefix: 'host', scope: 'host' },
   {
-    listTasks: { method: 'GET', path: '/tasks', desc: 'List tasks', output: z.array(Task) },
+    listTasks: {
+      method: 'GET',
+      path: '/tasks',
+      desc: 'List tasks',
+      output: z.array(Task),
+    },
     setTaskDone: {
       method: 'POST',
       path: '/tasks/:id/done',

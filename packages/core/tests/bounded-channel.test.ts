@@ -225,7 +225,9 @@ describe('bounded delivery channel', () => {
       sizeOf: (item) => item.size,
     });
     for (let cycle = 0; cycle < 10; cycle += 1) {
-      expect(channel.offer({ revision: cycle * 2, size: 3 })).toEqual({ outcome: 'queued' });
+      expect(channel.offer({ revision: cycle * 2, size: 3 })).toEqual({
+        outcome: 'queued',
+      });
       expect(channel.offer({ revision: cycle * 2 + 1, size: 5 })).toEqual({
         outcome: 'coalesced',
         replaced: 1,

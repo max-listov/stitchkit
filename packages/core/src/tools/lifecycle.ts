@@ -18,7 +18,9 @@ export function composeToolLifecycle(
     );
   }
   if (gate.afterHandle !== undefined && typeof gate.afterHandle !== 'function') {
-    throw new TypeError('composeToolLifecycle: argument 0 afterHandle must be a function');
+    throw new TypeError(
+      'composeToolLifecycle: argument 0 afterHandle must be a function',
+    );
   }
   const hooks: readonly ToolLifecycle[] = [gate, ...rest];
   for (let i = 1; i < hooks.length; i += 1) {

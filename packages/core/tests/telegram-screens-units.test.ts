@@ -25,7 +25,12 @@ describe('callback codec', () => {
     expect(parsed?.kind).toBe('address');
     if (parsed?.kind !== 'address') return;
     expect(parsed).toMatchObject({ screen: 'ab12cd', action: 'pick', detached: false });
-    expect(decodeParams(parsed.segments.slice(0, 4))).toEqual([uuid, 'a:b%c', '~tilde', 7]);
+    expect(decodeParams(parsed.segments.slice(0, 4))).toEqual([
+      uuid,
+      'a:b%c',
+      '~tilde',
+      7,
+    ]);
     expect(decodeInput(parsed.segments.slice(4))).toEqual({
       a: null,
       n: -1.5,
@@ -36,7 +41,9 @@ describe('callback codec', () => {
 
   test('a UUID param costs 24 bytes, not 36', () => {
     const uuid = '0f8a9b1c-2d3e-4f50-8a6b-7c8d9e0f1a2b';
-    expect(utf8Length(encodeCallback({ screen: 'ab12cd', params: [uuid] }))).toBe(6 + 1 + 24);
+    expect(utf8Length(encodeCallback({ screen: 'ab12cd', params: [uuid] }))).toBe(
+      6 + 1 + 24,
+    );
   });
 
   test('refuses garbage, unsafe and repeated keys, and bad names', () => {
@@ -95,7 +102,11 @@ function outgoing(
     media: kind === 'text' || kind === 'rich' ? undefined : `file-${content}`,
     markup: undefined,
     tokenIds: [],
-    fingerprint: { content, media: kind === 'text' ? 'none' : `${kind}:${content}`, markup },
+    fingerprint: {
+      content,
+      media: kind === 'text' ? 'none' : `${kind}:${content}`,
+      markup,
+    },
   };
 }
 
@@ -176,9 +187,13 @@ describe('reconcile', () => {
       id: 9,
       parts: { content: true, markup: true },
     });
-    const fresh = planView([shown(1, outgoing('main', 'text'))], [outgoing('main', 'text')], {
-      fresh: true,
-    });
+    const fresh = planView(
+      [shown(1, outgoing('main', 'text'))],
+      [outgoing('main', 'text')],
+      {
+        fresh: true,
+      },
+    );
     expect(ops(fresh)).toEqual(['send main']);
     expect(fresh.deletions).toEqual([1]);
   });
@@ -187,7 +202,9 @@ describe('reconcile', () => {
 describe('edit refusals', () => {
   test('classified from Telegram prose, wherever grammY nests it', () => {
     expect(
-      classifyTelegramEditRefusal({ description: 'Bad Request: message is not modified: …' }),
+      classifyTelegramEditRefusal({
+        description: 'Bad Request: message is not modified: …',
+      }),
     ).toBe('not-modified');
     expect(
       classifyTelegramEditRefusal(
@@ -197,7 +214,9 @@ describe('edit refusals', () => {
       ),
     ).toBe('message-locked');
     expect(
-      classifyTelegramEditRefusal({ description: "Bad Request: message can't be deleted" }),
+      classifyTelegramEditRefusal({
+        description: "Bad Request: message can't be deleted",
+      }),
     ).toBe('message-locked');
     expect(
       classifyTelegramEditRefusal({
@@ -205,7 +224,9 @@ describe('edit refusals', () => {
       }),
     ).toBe('message-locked');
     expect(
-      classifyTelegramEditRefusal({ description: 'Bad Request: message to delete not found' }),
+      classifyTelegramEditRefusal({
+        description: 'Bad Request: message to delete not found',
+      }),
     ).toBe('message-gone');
     expect(
       classifyTelegramEditRefusal({

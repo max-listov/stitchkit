@@ -12,7 +12,10 @@ try {
     kind: 'state/set',
     payload: { first: true },
   });
-  const projections = createAgentProjectionStore({ store: handle.store, host: handle.host });
+  const projections = createAgentProjectionStore({
+    store: handle.store,
+    host: handle.host,
+  });
   const first = await projections.advance('p', agentConversationCardProjection);
   await handle.store.appendEvent({
     conversationId: 'p',

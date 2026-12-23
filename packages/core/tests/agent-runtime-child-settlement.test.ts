@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, spyOn, test } from 'bun:test';
+import { z } from 'zod';
 import { ChildStateEventPayloadSchema } from '../src/agent-runtime/stores/children-contract';
 import { spawnChild } from '../src/agent-runtime/stores/children-spawn';
 import { createChildManagerState } from '../src/agent-runtime/stores/children-state';
@@ -13,6 +14,7 @@ import {
   createAgentChildTools,
 } from '../src/entrypoints/agent-runtime';
 import { issuedRunContext } from './support/issued-run-context';
+import { shaped } from './support/narrow';
 
 function sqlite(): SqliteDatabase {
   const raw = new Database(':memory:');
@@ -33,7 +35,6 @@ function sqlite(): SqliteDatabase {
 }
 
 type Tools = ReturnType<typeof createAgentChildTools>;
-type ToolOutput = Record<string, unknown>;
 
 function toolByName(tools: Tools, name: string) {
   const tool = tools.find((candidate) => candidate.name === name);
@@ -42,11 +43,20 @@ function toolByName(tools: Tools, name: string) {
 }
 
 async function listAgents(tools: Tools) {
-  const output = (await toolByName(tools, 'list_agents').handler({
-    input: {},
-  })) as {
-    children: Array<{ childConversationId: string; state: string; resultReference?: string }>;
-  };
+  const output = shaped(
+    await toolByName(tools, 'list_agents').handler({
+      input: {},
+    }),
+    z.looseObject({
+      children: z.array(
+        z.looseObject({
+          childConversationId: z.string(),
+          state: z.string(),
+          resultReference: z.string().optional(),
+        }),
+      ),
+    }),
+  );
   return output.children;
 }
 
@@ -110,12 +120,15 @@ describe('a settling child has one terminal outcome', () => {
     });
     const tools = createAgentChildTools({ manager, run: issuedRunContext('parent') });
 
-    const result = (await toolByName(tools, 'subagent').handler({
-      input: {
-        childInput: { task: 'answer' },
-        budget: { tokens: 100 },
-      },
-    })) as ToolOutput;
+    const result = shaped(
+      await toolByName(tools, 'subagent').handler({
+        input: {
+          childInput: { task: 'answer' },
+          budget: { tokens: 100 },
+        },
+      }),
+      z.record(z.string(), z.unknown()),
+    );
     const children = await listAgents(tools);
     const listed = children.find(
       (record) => record.childConversationId === result.childConversationId,
@@ -151,12 +164,15 @@ describe('a settling child has one terminal outcome', () => {
     });
     const tools = createAgentChildTools({ manager, run: issuedRunContext('parent') });
 
-    const result = (await toolByName(tools, 'subagent').handler({
-      input: {
-        childInput: { task: 'fail' },
-        budget: { tokens: 100 },
-      },
-    })) as ToolOutput;
+    const result = shaped(
+      await toolByName(tools, 'subagent').handler({
+        input: {
+          childInput: { task: 'fail' },
+          budget: { tokens: 100 },
+        },
+      }),
+      z.record(z.string(), z.unknown()),
+    );
     const children = await listAgents(tools);
     const listed = children.find(
       (record) => record.childConversationId === result.childConversationId,

@@ -11,7 +11,11 @@ import {
 
 const SlugParamsSchema = z.object({ slug: z.string() });
 const WildcardParamsSchema = z.object({ slug: z.string(), filePath: z.string() });
-const MatchSchema = z.object({ route: z.string(), slug: z.string(), remainder: z.string() });
+const MatchSchema = z.object({
+  route: z.string(),
+  slug: z.string(),
+  remainder: z.string(),
+});
 
 const appContract = defineContract(
   { prefix: 'app' },
@@ -205,7 +209,9 @@ describe('named wildcard contract validation', () => {
   test('infers a wildcard schema and requires explicit schemas to cover it', () => {
     const inferred = defineContract({ prefix: 'good' }, { route: endpoint('/*filePath') })
       .endpoints.route.params;
-    expect(inferred?.parse({ filePath: 'nested/path' })).toEqual({ filePath: 'nested/path' });
+    expect(inferred?.parse({ filePath: 'nested/path' })).toEqual({
+      filePath: 'nested/path',
+    });
     expect(() =>
       defineContract(
         { prefix: 'bad' },

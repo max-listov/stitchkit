@@ -4,7 +4,12 @@
  * native OpenRouter/OpenAI/Anthropic drivers run and typecheck with zero optional
  * peers; only `stitchkit/agent-runtime/ai-sdk` requires `ai`.
  */
-export function agentRuntimePeerCases({ featureSource, minimalPeers, fullPeers, nodePeers }) {
+export function agentRuntimePeerCases({
+  featureSource,
+  minimalPeers,
+  fullPeers,
+  nodePeers,
+}) {
   return [
     {
       id: 'agent-runtime',
@@ -23,7 +28,10 @@ export function agentRuntimePeerCases({ featureSource, minimalPeers, fullPeers, 
       fixture: 'minimal',
       installedPeers: minimalPeers,
       target: 'node',
-      source: featureSource('stitchkit/agent-runtime/testing', 'createFaultProviderServer'),
+      source: featureSource(
+        'stitchkit/agent-runtime/testing',
+        'createFaultProviderServer',
+      ),
       runtimePeers: [],
       declarationPeers: [],
       execute: true,
@@ -34,7 +42,10 @@ export function agentRuntimePeerCases({ featureSource, minimalPeers, fullPeers, 
       fixture: 'minimal',
       installedPeers: minimalPeers,
       target: 'bun',
-      source: featureSource('stitchkit/agent-runtime/harness', 'createHeadlessAgentHarness'),
+      source: featureSource(
+        'stitchkit/agent-runtime/harness',
+        'createHeadlessAgentHarness',
+      ),
       runtimePeers: [],
       declarationPeers: [],
       execute: true,
@@ -45,7 +56,10 @@ export function agentRuntimePeerCases({ featureSource, minimalPeers, fullPeers, 
       fixture: 'minimal',
       installedPeers: minimalPeers,
       target: 'node',
-      source: featureSource('stitchkit/agent-runtime/coding-tools', 'createAgentCodingTools'),
+      source: featureSource(
+        'stitchkit/agent-runtime/coding-tools',
+        'createAgentCodingTools',
+      ),
       runtimePeers: [],
       declarationPeers: [],
       execute: true,
@@ -70,7 +84,10 @@ export function agentRuntimePeerCases({ featureSource, minimalPeers, fullPeers, 
       fixture: 'node',
       installedPeers: nodePeers,
       target: 'node',
-      source: featureSource('stitchkit/agent-runtime/realtime', 'bindAgentHarnessRealtime'),
+      source: featureSource(
+        'stitchkit/agent-runtime/realtime',
+        'bindAgentHarnessRealtime',
+      ),
       runtimePeers: [],
       declarationPeers: ['socket.io'],
       execute: true,

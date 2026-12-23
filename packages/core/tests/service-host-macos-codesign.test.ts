@@ -98,11 +98,14 @@ describe('service-host/macos codesign identity resolution', () => {
     });
 
     expect(await resolveSigningIdentity({ runner: oneRunner })).toBe(VALID_DEV_ID);
-    expect(await resolveSigningIdentity({ identity: VALID_DEV_ID, runner: zeroRunner })).toBe(
-      VALID_DEV_ID,
-    );
     expect(
-      await resolveSigningIdentity({ identity: VALID_SHA1.toLowerCase(), runner: oneRunner }),
+      await resolveSigningIdentity({ identity: VALID_DEV_ID, runner: zeroRunner }),
+    ).toBe(VALID_DEV_ID);
+    expect(
+      await resolveSigningIdentity({
+        identity: VALID_SHA1.toLowerCase(),
+        runner: oneRunner,
+      }),
     ).toBe(VALID_SHA1);
     await expect(
       resolveSigningIdentity({ identity: SECOND_SHA1, runner: oneRunner }),
@@ -126,12 +129,12 @@ describe('service-host/macos codesign identity resolution', () => {
     };
 
     // Multi-team keychain disambiguated by teamId
-    expect(await resolveSigningIdentity({ teamId: 'A1B2C3D4E5', runner: twoRunner })).toBe(
-      VALID_DEV_ID,
-    );
-    expect(await resolveSigningIdentity({ teamId: 'Z9Y8X7W6V5', runner: twoRunner })).toBe(
-      'Developer ID Application: Second Corp (Z9Y8X7W6V5)',
-    );
+    expect(
+      await resolveSigningIdentity({ teamId: 'A1B2C3D4E5', runner: twoRunner }),
+    ).toBe(VALID_DEV_ID);
+    expect(
+      await resolveSigningIdentity({ teamId: 'Z9Y8X7W6V5', runner: twoRunner }),
+    ).toBe('Developer ID Application: Second Corp (Z9Y8X7W6V5)');
     await expect(
       resolveSigningIdentity({ teamId: 'Q1W2E3R4T5', runner: twoRunner }),
     ).rejects.toMatchObject({ code: 'NO_DEVELOPER_ID' });
@@ -187,7 +190,11 @@ describe('service-host/macos codesign identity resolution', () => {
     const runner: MacosCommandRunner = {
       async runCommand(exe, args) {
         calls.push({ exe, args });
-        return { exitCode: 0, stdout: `  1) ${VALID_SHA1} "${VALID_DEV_ID}"\n`, stderr: '' };
+        return {
+          exitCode: 0,
+          stdout: `  1) ${VALID_SHA1} "${VALID_DEV_ID}"\n`,
+          stderr: '',
+        };
       },
     };
     const ids = await findDeveloperIds({
@@ -231,7 +238,8 @@ describe('service-host/macos codesign verification and signing', () => {
           ? {
               exitCode: 3,
               stdout: '',
-              stderr: 'test-requirement: code failed to satisfy specified code requirement(s)',
+              stderr:
+                'test-requirement: code failed to satisfy specified code requirement(s)',
             }
           : { exitCode: 0, stdout: '', stderr: '' };
       },
@@ -282,7 +290,11 @@ describe('service-host/macos codesign verification and signing', () => {
       signature: null,
       flags: '0x10000(runtime)',
       hasHardenedRuntime: true,
-      authorities: [VALID_DEV_ID, 'Developer ID Certification Authority', 'Apple Root CA'],
+      authorities: [
+        VALID_DEV_ID,
+        'Developer ID Certification Authority',
+        'Apple Root CA',
+      ],
     });
   });
 
@@ -590,7 +602,11 @@ describe('service-host/macos codesign verification and signing', () => {
       async runCommand(exe, args) {
         calls.push({ exe, args });
         if (exe === SECURITY_PATH) {
-          return { exitCode: 0, stdout: `  1) ${VALID_SHA1} "${VALID_DEV_ID}"\n`, stderr: '' };
+          return {
+            exitCode: 0,
+            stdout: `  1) ${VALID_SHA1} "${VALID_DEV_ID}"\n`,
+            stderr: '',
+          };
         }
         return { exitCode: 0, stdout: '', stderr: '' };
       },

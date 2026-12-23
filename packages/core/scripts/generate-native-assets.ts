@@ -1,6 +1,9 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { assertPrepackNativeAssetsReady, generateNativeAssets } from './native-assets-lib';
+import {
+  assertPrepackNativeAssetsReady,
+  generateNativeAssets,
+} from './native-assets-lib';
 
 // Build step: the source layout yields the default loader and the published manifest. The
 // manifest records the size and SHA256 of every addon present now, so a release packed after

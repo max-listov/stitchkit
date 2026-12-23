@@ -97,7 +97,9 @@ describe('defineEnv parse', () => {
   test('a variable name and a schema are checked when declared', () => {
     expect(() => defineEnv({ 'NOT-A-NAME': z.string() })).toThrow(TypeError);
     expect(() => defineEnv({ toJSON: z.string() })).toThrow(TypeError);
-    expect(() => defineEnv({ hasOwnProperty: z.string().default('x') })).toThrow(TypeError);
+    expect(() => defineEnv({ hasOwnProperty: z.string().default('x') })).toThrow(
+      TypeError,
+    );
     expect(() => defineEnv({ constructor: z.string() })).toThrow(TypeError);
     // @ts-expect-error a schema is required
     expect(() => defineEnv({ NAME: 'text' })).toThrow(TypeError);
@@ -217,7 +219,9 @@ describe('defineEnv pick and extend', () => {
     });
     expect(
       reasons(
-        refusal(() => required.parse({ DATABASE_URL: 'postgres://db/a', BOT_TOKEN: 'x' })),
+        refusal(() =>
+          required.parse({ DATABASE_URL: 'postgres://db/a', BOT_TOKEN: 'x' }),
+        ),
       ),
     ).toEqual([
       ['WEB_PORT', 'missing'],

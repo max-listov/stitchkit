@@ -11,7 +11,10 @@ export interface ActiveSessionState<TSession, TCredentials> {
 }
 
 export interface SessionCredentialStorage<TSession, TCredentials> {
-  read(): Promise<{ readonly session: TSession; readonly credentials: TCredentials } | null>;
+  read(): Promise<{
+    readonly session: TSession;
+    readonly credentials: TCredentials;
+  } | null>;
   write(session: TSession, credentials: NoInfer<TCredentials>): Promise<void>;
   clear(): Promise<void>;
 }
@@ -58,7 +61,10 @@ export function createCredentialPersistence<TSession, TCredentials>(ports: {
   readonly storageTimeout: number;
   readonly getState: () => ActiveSessionState<TSession, TCredentials> | undefined;
   readonly onConverged: () => void;
-  readonly onRewriteFailed: (operation: SessionOperation<TSession>, error: unknown) => void;
+  readonly onRewriteFailed: (
+    operation: SessionOperation<TSession>,
+    error: unknown,
+  ) => void;
 }) {
   const serialize = createMutationQueue(ports.capacity);
 
@@ -99,7 +105,10 @@ export function createCredentialPersistence<TSession, TCredentials>(ports: {
     serialize(async () => {
       const current = ports.getState();
       if (onlyIfUnstoredFor) {
-        if (!ports.scope.owns(onlyIfUnstoredFor) || current?.operation !== onlyIfUnstoredFor) {
+        if (
+          !ports.scope.owns(onlyIfUnstoredFor) ||
+          current?.operation !== onlyIfUnstoredFor
+        ) {
           throw new SessionExpiredError();
         }
         if (!current.unstored) return;
@@ -125,8 +134,10 @@ export function createCredentialPersistence<TSession, TCredentials>(ports: {
   ): Promise<StoredReadOutcome<TSession, TCredentials>> =>
     serialize(async () => {
       if (ports.scope.generation !== generationBefore) return { status: 'stale' };
-      let loaded: { readonly session: TSession; readonly credentials: TCredentials } | null =
-        null;
+      let loaded: {
+        readonly session: TSession;
+        readonly credentials: TCredentials;
+      } | null = null;
       try {
         const work = Promise.resolve()
           .then(() => ports.storage.read())

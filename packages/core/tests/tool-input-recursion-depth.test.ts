@@ -174,7 +174,8 @@ function expectNoReferences(document: unknown): void {
 }
 
 function record(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`expected an object, got ${JSON.stringify(value)}`);
+  if (!isRecord(value))
+    throw new Error(`expected an object, got ${JSON.stringify(value)}`);
   return value;
 }
 
@@ -211,7 +212,10 @@ function manifest(options: { inputRecursionDepth?: number; computeDepth?: number
   });
 }
 
-function entry(entries: ReturnType<typeof manifest>, name: string): Record<string, unknown> {
+function entry(
+  entries: ReturnType<typeof manifest>,
+  name: string,
+): Record<string, unknown> {
   const found = entries.find((candidate) => candidate.name === name);
   if (!found) throw new Error(`missing tool ${name}`);
   return found.inputSchema;
@@ -271,7 +275,9 @@ describe('inputRecursionDepth projects an input document without references', ()
 
   test('a depth that is not a positive integer is refused where it is declared', () => {
     for (const depth of [0, -1, 1.5, Number.NaN]) {
-      expect(() => manifest({ inputRecursionDepth: depth })).toThrow(/inputRecursionDepth/);
+      expect(() => manifest({ inputRecursionDepth: depth })).toThrow(
+        /inputRecursionDepth/,
+      );
       expect(() => recursiveService({ inputRecursionDepth: depth })).toThrow(
         /tool\.inputRecursionDepth/,
       );
@@ -335,7 +341,9 @@ async function listedSchemas(response: Response): Promise<Map<string, unknown>> 
   const body = record(JSON.parse(data ?? text));
   const tools = record(body.result).tools;
   if (!Array.isArray(tools)) throw new Error('tools/list returned no tools');
-  return new Map(tools.map((tool) => [String(record(tool).name), record(tool).inputSchema]));
+  return new Map(
+    tools.map((tool) => [String(record(tool).name), record(tool).inputSchema]),
+  );
 }
 
 describe('runtime tools take the same input projection as contract tools', () => {

@@ -40,7 +40,8 @@ function reach(entry: string): Map<string, string> {
     for (const specifier of staticImports(file)) {
       const local = resolveLocal(file, specifier);
       if (local) visit(local);
-      else if (!packages.has(specifier)) packages.set(specifier, path.relative(source, file));
+      else if (!packages.has(specifier))
+        packages.set(specifier, path.relative(source, file));
     }
   };
   visit(path.join(source, entry));
@@ -48,7 +49,9 @@ function reach(entry: string): Map<string, string> {
 }
 
 const named = (packages: Map<string, string>, pattern: RegExp): string[] =>
-  [...packages].filter(([name]) => pattern.test(name)).map(([name, by]) => `${name} <- ${by}`);
+  [...packages]
+    .filter(([name]) => pattern.test(name))
+    .map(([name, by]) => `${name} <- ${by}`);
 
 describe('terminal package import graph', () => {
   test('the core loads no renderer, React or agent runtime', () => {

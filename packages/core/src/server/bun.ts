@@ -1,5 +1,6 @@
 /** Bun-owned server adapter and its concrete public types. */
 import { createHandler } from './create';
+import { noteIdleTimeout } from './idle-timeout';
 import { createProxyOrigin, type ProxyOriginConfig } from './proxy-origin';
 import {
   createServerLifecycle,
@@ -32,7 +33,9 @@ export type BunHandlerConfig = HandlerConfig<BunServer>;
 
 type BunServeOptions = Parameters<typeof Bun.serve>[0];
 type BunWebSocketHandlers = Bun.WebSocketHandler<unknown>;
-type BunDevelopmentOptions = BunServeOptions extends { development?: infer T } ? T : never;
+type BunDevelopmentOptions = BunServeOptions extends { development?: infer T }
+  ? T
+  : never;
 
 export type ServerPassthrough = Omit<
   BunServeOptions,
@@ -69,6 +72,9 @@ export interface BunServerConfig extends BunHandlerConfig, BunFetchComposition {
 
 export type BunServerHandle = ManagedServerHandle<BunServer>;
 
+/** The limit `Bun.serve` has when none is given. */
+const DEFAULT_IDLE_TIMEOUT_SECONDS = 10;
+
 interface UnixServeOptions {
   bunExtra: ServerPassthrough | undefined;
   development: BunDevelopmentOptions | undefined;
@@ -85,14 +91,18 @@ function serveOnUnixSocket(
   // and silently ignores `port` beside `unix`, which would mask config bugs.
   // TCP-only passthrough keys are stripped the same way: Bun's unix options
   // variant types them out, and they are meaningless on a socket file.
+  // `idleTimeout` is typed out too, and yet Bun closes a quiet connection on a
+  // socket after ten seconds, a slow answer included, and `server.timeout` does
+  // not reach it there. A local peer that is gone is seen at once, so there is
+  // no limit unless the application names one.
   const { reusePort, ipv6Only, http3, http2, http1, idleTimeout, ...unixExtra } =
     bunExtra ?? {};
+  Object.assign(unixExtra, { idleTimeout: idleTimeout ?? 0 });
   void reusePort;
   void ipv6Only;
   void http3;
   void http2;
   void http1;
-  void idleTimeout;
   return listenOnUnixSocket<BunServer>({
     caller: 'createServer',
     target,
@@ -105,7 +115,12 @@ function serveOnUnixSocket(
             websocket,
             fetch,
           })
-        : Bun.serve({ ...unixExtra, ...(development && { development }), unix: path, fetch }),
+        : Bun.serve({
+            ...unixExtra,
+            ...(development && { development }),
+            unix: path,
+            fetch,
+          }),
     stop: (server) => {
       void server.stop(true).catch(() => undefined);
     },
@@ -145,7 +160,13 @@ function listenOnTcpPort({
         websocket,
         fetch,
       })
-    : Bun.serve({ ...bunExtra, ...(development && { development }), port, hostname, fetch });
+    : Bun.serve({
+        ...bunExtra,
+        ...(development && { development }),
+        port,
+        hostname,
+        fetch,
+      });
 }
 
 /** Start the contract router through `Bun.serve`. */
@@ -163,6 +184,7 @@ export function createServer(config: BunServerConfig): BunServerHandle {
   // Boundary cast: Bun's handler data is opaque to the lifecycle wrapper. The
   // wrapper preserves the same socket object and only observes open/close;
   // consumer and bun-engine handlers retain their own typed data internally.
+  // biome-ignore lint/plugin/no-type-assertions: the wrapper hands the socket on untouched, see above.
   const websocket = (configuredWebSocket ?? socket?.websocket) as
     | Bun.WebSocketHandler<unknown>
     | undefined;
@@ -197,7 +219,8 @@ export function createServer(config: BunServerConfig): BunServerHandle {
   let runtime: BunServer | undefined;
   const unixCleanup = createUnixSocketCleanup();
   const requireRuntime = (): BunServer => {
-    if (!runtime) throw new Error('[stitchkit] Bun server lifecycle started before Bun.serve');
+    if (!runtime)
+      throw new Error('[stitchkit] Bun server lifecycle started before Bun.serve');
     return runtime;
   };
   const adapter: ShutdownAdapter = {
@@ -314,6 +337,7 @@ export function createServer(config: BunServerConfig): BunServerHandle {
       websocket: trackedWebSocket,
       fetch,
     });
+    noteIdleTimeout(runtime, bunExtra?.idleTimeout ?? DEFAULT_IDLE_TIMEOUT_SECONDS);
   }
 
   const server = runtime;
@@ -321,7 +345,10 @@ export function createServer(config: BunServerConfig): BunServerHandle {
   return {
     // In unix mode this is `unix://<path>` — an identifier, not a fetchable
     // address (clients dial the path via `createUnixClientTransport`).
-    url: unix !== undefined ? `unix://${unix.path}` : server.url.toString().replace(/\/$/, ''),
+    url:
+      unix !== undefined
+        ? `unix://${unix.path}`
+        : server.url.toString().replace(/\/$/, ''),
     port: server.port ?? (unix !== undefined ? 0 : port),
     runtime: server,
     get status() {

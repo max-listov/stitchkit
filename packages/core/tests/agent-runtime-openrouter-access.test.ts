@@ -30,6 +30,7 @@ import {
   runWithSpendAttribution,
 } from '../src/entrypoints/spend';
 import { defineAgentTool } from '../src/entrypoints/tools';
+import { loadOnDemand } from './support/load-on-demand';
 import { memorySpendLedger } from './support/spend-ledger';
 
 const completion = (extra: Record<string, unknown> = {}) =>
@@ -68,7 +69,11 @@ describe('the request policy', () => {
           dataCollection: 'deny',
           zdr: true,
         },
-        maxPrice: { promptUsdPerMillion: 2, completionUsdPerMillion: 8, requestUsd: 0.01 },
+        maxPrice: {
+          promptUsdPerMillion: 2,
+          completionUsdPerMillion: 8,
+          requestUsd: 0.01,
+        },
         reasoning: { effort: 'high', exclude: true },
         looseTools: true,
       }),
@@ -106,12 +111,14 @@ describe('the request policy', () => {
 
   test('names its route once: sessionId or provider.order, and an empty order is refused', () => {
     expect(
-      OpenRouterRequestPolicySchema.safeParse({ sessionId: 's', provider: { order: ['a'] } })
-        .success,
+      OpenRouterRequestPolicySchema.safeParse({
+        sessionId: 's',
+        provider: { order: ['a'] },
+      }).success,
     ).toBe(false);
-    expect(OpenRouterRequestPolicySchema.safeParse({ provider: { order: [] } }).success).toBe(
-      false,
-    );
+    expect(
+      OpenRouterRequestPolicySchema.safeParse({ provider: { order: [] } }).success,
+    ).toBe(false);
   });
 
   test('on the wire: tools go out with strict false, with the session and the routing', async () => {
@@ -174,7 +181,9 @@ describe('the request policy', () => {
     });
     const plainTools = z
       .array(
-        z.object({ function: z.object({ name: z.string(), strict: z.boolean().optional() }) }),
+        z.object({
+          function: z.object({ name: z.string(), strict: z.boolean().optional() }),
+        }),
       )
       .parse(bodies[1]?.tools);
     expect(plainTools[0]?.function.strict).toBeUndefined();
@@ -200,7 +209,9 @@ describe('route pinning', () => {
       store: createMemoryOpenRouterRouteStore(),
       strategy: 'provider-order',
     });
-    expect(await resolver.policyFor('t', { sessionId: 'old' })).toEqual({ sessionId: 'old' });
+    expect(await resolver.policyFor('t', { sessionId: 'old' })).toEqual({
+      sessionId: 'old',
+    });
     await resolver.record('t', 'upstream-a');
     await resolver.record('t', 'upstream-b');
     expect(
@@ -253,11 +264,16 @@ describe('the catalog snapshot', () => {
   test('reads prices per million, never turns an unknown price into zero, and fetches endpoints', async () => {
     const calls: { url: string; redirect?: RequestRedirect }[] = [];
     const fetcher = async (url: URL, init?: RequestInit) => {
-      calls.push({ url: url.toString(), ...(init?.redirect && { redirect: init.redirect }) });
+      calls.push({
+        url: url.toString(),
+        ...(init?.redirect && { redirect: init.redirect }),
+      });
       if (url.pathname.endsWith('/endpoints'))
         return Response.json({
           data: {
-            endpoints: [{ provider_name: 'up', pricing: { prompt: '0.000001' }, status: 0 }],
+            endpoints: [
+              { provider_name: 'up', pricing: { prompt: '0.000001' }, status: 0 },
+            ],
           },
         });
       return Response.json(models);
@@ -278,7 +294,9 @@ describe('the catalog snapshot', () => {
     });
     expect(snapshot.models[1]?.promptUsdPerMillion).toBeUndefined();
     expect(calls.every((call) => call.redirect === 'error')).toBe(true);
-    expect(calls[1]?.url).toBe('https://openrouter.ai/api/v1/models/author/model/endpoints');
+    expect(calls[1]?.url).toBe(
+      'https://openrouter.ai/api/v1/models/author/model/endpoints',
+    );
   });
 
   test('refuses a model id that could leave its path segment, before the network', async () => {
@@ -297,7 +315,11 @@ describe('the catalog snapshot', () => {
   test('bounds the response body and the concurrency', async () => {
     const fetcher = async () => Response.json({ data: [], padding: 'x'.repeat(4096) });
     await expect(
-      loadOpenRouterCatalogSnapshot({ apiKey: 'k', fetch: fetcher, maxResponseBytes: 1024 }),
+      loadOpenRouterCatalogSnapshot({
+        apiKey: 'k',
+        fetch: fetcher,
+        maxResponseBytes: 1024,
+      }),
     ).rejects.toThrow(
       expect.objectContaining({
         name: 'AgentProviderError',
@@ -382,7 +404,10 @@ describe('admission', () => {
       state: 'unverified',
       reason: 'stale-snapshot',
     });
-    expect(decide('a/missing')).toMatchObject({ state: 'rejected', reason: 'unknown-model' });
+    expect(decide('a/missing')).toMatchObject({
+      state: 'rejected',
+      reason: 'unknown-model',
+    });
   });
 
   test('parameters, context, price and endpoints decide; what the snapshot cannot show is unverified', () => {
@@ -402,7 +427,10 @@ describe('admission', () => {
     });
     // A price the snapshot states and refuses outranks one it does not state.
     expect(
-      decide('a/dear-output', { maxPromptUsdPerMillion: 3, maxCompletionUsdPerMillion: 10 }),
+      decide('a/dear-output', {
+        maxPromptUsdPerMillion: 3,
+        maxCompletionUsdPerMillion: 10,
+      }),
     ).toMatchObject({ state: 'rejected', reason: 'over-price' });
     expect(decide('a/unpriced', { requireLiveEndpoint: true })).toMatchObject({
       state: 'unverified',
@@ -438,7 +466,8 @@ describe('spend', () => {
     const reconcile = createOpenRouterSpendReconciler({
       apiKey: 'k',
       fetch: async (url) =>
-        answers.get(url.searchParams.get('id') ?? '') ?? new Response('{}', { status: 500 }),
+        answers.get(url.searchParams.get('id') ?? '') ??
+        new Response('{}', { status: 500 }),
     });
     const record = (providerRequestId?: string) => ({
       attempt: {
@@ -665,8 +694,8 @@ describe('spend', () => {
 
 describe('options of the provider and the snapshot', () => {
   test('strict false for tools has one public path: looseTools in the request policy', async () => {
-    const entrypoint: Record<string, unknown> = await import(
-      '../src/entrypoints/agent-runtime/openrouter'
+    const entrypoint: Record<string, unknown> = await loadOnDemand(
+      () => import('../src/entrypoints/agent-runtime/openrouter'),
     );
     for (const name of [
       'wrapOpenRouterLooseToolsFetch',
@@ -684,7 +713,9 @@ describe('options of the provider and the snapshot', () => {
         { defaultPolicy: { looseTools: true } },
       ).create('author/model'),
       prompt: 'hi',
-      tools: { lookup: defineAgentTool({ input: z.object({}), execute: async () => 'x' }) },
+      tools: {
+        lookup: defineAgentTool({ input: z.object({}), execute: async () => 'x' }),
+      },
     });
     expect(policy.bodies[0]).toMatchObject({ tools: [{ function: { strict: false } }] });
   });
@@ -777,12 +808,16 @@ describe('review findings', () => {
     const { bodies, fetcher } = capturing();
     const provider = openRouterProvider(
       { apiKey: 'k', fetch: fetcher },
-      { resolvePolicy: (id) => (id === 'author/model' ? { looseTools: true } : undefined) },
+      {
+        resolvePolicy: (id) => (id === 'author/model' ? { looseTools: true } : undefined),
+      },
     );
     await completeText({
       driver: provider.create('author/model'),
       prompt: 'hi',
-      tools: { lookup: defineAgentTool({ input: z.object({}), execute: async () => 'x' }) },
+      tools: {
+        lookup: defineAgentTool({ input: z.object({}), execute: async () => 'x' }),
+      },
     });
     expect(bodies[0]).toMatchObject({ tools: [{ function: { strict: false } }] });
   });
@@ -892,7 +927,11 @@ describe('review findings', () => {
       reason: 'floating-alias',
     });
     expect(
-      decide('a/text', { requiredInputModalities: ['image'] }, '2026-11-24T00:00:01.000Z'),
+      decide(
+        'a/text',
+        { requiredInputModalities: ['image'] },
+        '2026-11-24T00:00:01.000Z',
+      ),
     ).toMatchObject({
       state: 'rejected',
       reason: 'missing-modality',
@@ -902,7 +941,9 @@ describe('review findings', () => {
       reason: 'stale-snapshot',
     });
     expect(
-      OpenRouterModelAdmissionSchema.parse(decide('a/text', {}, '2026-11-24T00:00:01.000Z')),
+      OpenRouterModelAdmissionSchema.parse(
+        decide('a/text', {}, '2026-11-24T00:00:01.000Z'),
+      ),
     ).toEqual({ state: 'admitted' });
   });
 

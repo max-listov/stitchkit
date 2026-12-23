@@ -63,7 +63,9 @@ test('a failing lane reports the memory floor it ran through', async () => {
       },
     ),
   ).rejects.toThrow('exited with 1');
-  expect(lines.join('')).toContain('memory floor while the lanes ran: 6.25 GiB available');
+  expect(lines.join('')).toContain(
+    'memory floor while the lanes ran: 6.25 GiB available',
+  );
 });
 
 test('an unmeasurable host says so instead of printing a number', async () => {
@@ -88,7 +90,10 @@ test('an unmeasurable host says so instead of printing a number', async () => {
 test('the floor keeps the lowest sample, not the last', async () => {
   const readings = [9, 4.5, 7];
   let index = 0;
-  const stop = startMemoryFloor(() => readings[Math.min(index++, readings.length - 1)], 1);
+  const stop = startMemoryFloor(
+    () => readings[Math.min(index++, readings.length - 1)],
+    1,
+  );
   while (index < readings.length) await Bun.sleep(2);
   await Bun.sleep(2);
   // 9 first, then 4.5, then 7: the answer is the dip, not where it ended.
@@ -129,7 +134,9 @@ test('an explicit setting wins over any measurement', () => {
   expect(chooseHeavyConcurrency('2', () => 1).concurrency).toBe(2);
   expect(chooseHeavyConcurrency('1', () => 64).concurrency).toBe(1);
   expect(chooseHeavyConcurrency('4', () => 64).concurrency).toBe(4);
-  expect(chooseHeavyConcurrency('2', () => 1).because).toContain('VERIFY_HEAVY_CONCURRENCY=2');
+  expect(chooseHeavyConcurrency('2', () => 1).because).toContain(
+    'VERIFY_HEAVY_CONCURRENCY=2',
+  );
 });
 
 test('a setting that is not a positive integer is refused, not defaulted', () => {
@@ -149,9 +156,9 @@ test('memory decides only when nobody has', () => {
   // The boundary itself, from both sides, so the threshold is a decision and
   // not an accident of the two numbers above.
   expect(chooseHeavyConcurrency('', () => HEAVY_LANE_MEMORY_GIB * 2).concurrency).toBe(2);
-  expect(chooseHeavyConcurrency('', () => HEAVY_LANE_MEMORY_GIB * 2 - 0.1).concurrency).toBe(
-    1,
-  );
+  expect(
+    chooseHeavyConcurrency('', () => HEAVY_LANE_MEMORY_GIB * 2 - 0.1).concurrency,
+  ).toBe(1);
   // Never zero, however little is left.
   expect(chooseHeavyConcurrency('', () => 0.1).concurrency).toBe(1);
   // Never more than the ceiling, however much there is.
@@ -187,7 +194,10 @@ test('with swap spent, MemAvailable is a promise the host cannot keep', () => {
   // The control on a known-good input: the same host with swap to spare answers
   // with the offer, unchanged. Without this the fix would read as "always
   // MemFree", which would pin every healthy host to one lane.
-  const roomy = spent.replace('SwapFree:         112640 kB', 'SwapFree:       16000000 kB');
+  const roomy = spent.replace(
+    'SwapFree:         112640 kB',
+    'SwapFree:       16000000 kB',
+  );
   expect(availableMemoryGib(roomy)).toBeCloseTo(9.2, 1);
   expect(chooseHeavyConcurrency('', () => availableMemoryGib(roomy)).concurrency).toBe(2);
 

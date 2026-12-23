@@ -87,7 +87,10 @@ export function collectMarkdownAnchors(markdown: string): Set<string> {
 /** Load `public-surface.json` without type casts. */
 export function loadPublicSurface(rootDir: string): PublicSurfaceMap {
   const raw: unknown = JSON.parse(
-    readFileSync(join(rootDir, 'packages/core/tests/fixtures/public-surface.json'), 'utf8'),
+    readFileSync(
+      join(rootDir, 'packages/core/tests/fixtures/public-surface.json'),
+      'utf8',
+    ),
   );
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error('public-surface.json must be a JSON object');
@@ -293,7 +296,14 @@ export function auditDocsLinksAndImports(options: {
       }
       const refMatch = REF_LINK_RE.exec(stripped);
       if (refMatch?.[1]) {
-        verifyLinkTarget(relPath, absFile, index + 1, refMatch[1], getAnchors, linkFindings);
+        verifyLinkTarget(
+          relPath,
+          absFile,
+          index + 1,
+          refMatch[1],
+          getAnchors,
+          linkFindings,
+        );
       }
     }
   }

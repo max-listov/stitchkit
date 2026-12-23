@@ -14,7 +14,10 @@ import { isRecord } from '../../internal/typed';
  * never trigger upstream HTTP 400 / invalid UTF-8 rejections.
  */
 export function sanitizeSurrogates(text: string): string {
-  if (typeof text.isWellFormed === 'function' && typeof text.toWellFormed === 'function') {
+  if (
+    typeof text.isWellFormed === 'function' &&
+    typeof text.toWellFormed === 'function'
+  ) {
     return text.isWellFormed() ? text : text.toWellFormed();
   }
   return text.replace(
@@ -63,7 +66,11 @@ export function resolveFilePayload(
         return { kind: 'base64', base64: bytesToBase64(data.data), mediaType };
       }
       if (data.data instanceof ArrayBuffer) {
-        return { kind: 'base64', base64: bytesToBase64(new Uint8Array(data.data)), mediaType };
+        return {
+          kind: 'base64',
+          base64: bytesToBase64(new Uint8Array(data.data)),
+          mediaType,
+        };
       }
       const trimmed = data.data.trim();
       const dataUrlMatch = /^data:([^;,]+);base64,([\s\S]+)$/u.exec(trimmed);

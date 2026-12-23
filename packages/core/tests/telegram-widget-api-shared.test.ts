@@ -108,7 +108,11 @@ describe('sendWidget with is_shared', () => {
       });
       const widget_id = first.widget.id;
       await widgets.sendSharedWidget({ chat_id: other, widget_id, chat_data: seat });
-      await widgets.editSharedWidgetData({ widget_id, public_data: next, cache_time: 10 });
+      await widgets.editSharedWidgetData({
+        widget_id,
+        public_data: next,
+        cache_time: 10,
+      });
       return widget_id;
     };
     let settled = false;
@@ -245,7 +249,9 @@ describe('shared widget input refused before the network', () => {
     {
       name: 'is_shared that is not a boolean',
       run: (w) =>
-        Reflect.apply(w.sendWidget, w, [{ chat_id: 1, html: '<p>s</p>', is_shared: 'yes' }]),
+        Reflect.apply(w.sendWidget, w, [
+          { chat_id: 1, html: '<p>s</p>', is_shared: 'yes' },
+        ]),
     },
     {
       name: 'an empty widget_id on a send',
@@ -262,7 +268,8 @@ describe('shared widget input refused before the network', () => {
     },
     {
       name: 'public_data one byte over on a shared edit',
-      run: (w) => w.editSharedWidgetData({ widget_id: 's', public_data: 'x'.repeat(1_025) }),
+      run: (w) =>
+        w.editSharedWidgetData({ widget_id: 's', public_data: 'x'.repeat(1_025) }),
     },
     {
       name: 'a shared edit without public_data',
@@ -270,7 +277,8 @@ describe('shared widget input refused before the network', () => {
     },
     {
       name: 'cache_time below 5 seconds',
-      run: (w) => w.editSharedWidgetData({ widget_id: 's', public_data: '', cache_time: 4 }),
+      run: (w) =>
+        w.editSharedWidgetData({ widget_id: 's', public_data: '', cache_time: 4 }),
     },
     {
       name: 'cache_time above an hour',
@@ -302,7 +310,8 @@ describe('shared widget input refused before the network', () => {
         .editSharedWidgetData({ widget_id: 's', public_data: '' }, { signal })
         .catch((error: unknown) => error),
     ]);
-    for (const failure of failures) expect(failure).toBeInstanceOf(TelegramNotDispatchedError);
+    for (const failure of failures)
+      expect(failure).toBeInstanceOf(TelegramNotDispatchedError);
     expect(calls).toHaveLength(0);
   });
 });
@@ -328,7 +337,9 @@ describe('parseTelegramSharedWidgetQuery', () => {
     const { widget_id: _, ...withoutWidget } = QUERY;
     const parsed = parseTelegramSharedWidgetQuery(withoutWidget);
     expect(parsed && 'id' in parsed ? parsed.id : undefined).toBe('shared-query-1');
-    expect(parsed && 'error' in parsed ? parsed.error : undefined).toBeInstanceOf(ZodError);
+    expect(parsed && 'error' in parsed ? parsed.error : undefined).toBeInstanceOf(
+      ZodError,
+    );
     expect(parseTelegramSharedWidgetQuery({ widget_id: 'shared-1' })).toBeUndefined();
   });
 });
@@ -355,7 +366,9 @@ describe('the hand-written parameter types against the installed grammY', () => 
       sameKeys<
         KeyDifference<TelegramEditSharedWidgetDataParams, Args<'editSharedWidgetData'>>
       >(),
-      sameKeys<KeyDifference<TelegramAnswerWidgetQueryParams, Args<'answerWidgetQuery'>>>(),
+      sameKeys<
+        KeyDifference<TelegramAnswerWidgetQueryParams, Args<'answerWidgetQuery'>>
+      >(),
       fits<TelegramSendWidgetParams, Args<'sendWidget'>>(),
       fits<TelegramSendSharedWidgetParams, Args<'sendSharedWidget'>>(),
       fits<TelegramEditSharedWidgetDataParams, Args<'editSharedWidgetData'>>(),

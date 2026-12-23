@@ -40,6 +40,7 @@
 import type { BackoffPolicy } from '../internal/backoff';
 import type { StitchLogger } from '../internal/logger';
 import { argumentsDigest } from '../internal/stable-digest';
+import { isRecord } from '../internal/typed';
 import type {
   WatchHave,
   WatchKey,
@@ -70,7 +71,11 @@ export interface AttachedWatcher {
    * answer has not moved — instead of the whole value again. Omitted, the caller
    * is treated as holding nothing, which is what a first subscription is.
    */
-  open(key: WatchKey, args: unknown, have?: WatchHave): { accepted: boolean; reason?: string };
+  open(
+    key: WatchKey,
+    args: unknown,
+    have?: WatchHave,
+  ): { accepted: boolean; reason?: string };
   close(key: WatchKey): void;
   /** The connection went away. Releases every key this subscriber held. */
   detach(): void;
@@ -196,10 +201,7 @@ export interface WatchHub {
  * implementations of one key is the failure the digest exists to prevent.
  */
 export function watchKey(operation: WatchOperation, args: unknown): WatchKey {
-  const record =
-    typeof args === 'object' && args !== null && !Array.isArray(args)
-      ? (args as Record<string, unknown>)
-      : { value: args };
+  const record = isRecord(args) ? args : { value: args };
   return {
     service: operation.service,
     action: operation.action,

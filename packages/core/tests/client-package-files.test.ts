@@ -52,11 +52,15 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const directory of temporary) await rm(directory, { recursive: true, force: true });
+  for (const directory of temporary)
+    await rm(directory, { recursive: true, force: true });
 });
 
 async function consumerOf(tarball: string): Promise<string> {
-  const consumer = await installConsumer({ [NAME]: `file:${tarball}`, zod: `file:${ZOD}` });
+  const consumer = await installConsumer({
+    [NAME]: `file:${tarball}`,
+    zod: `file:${ZOD}`,
+  });
   temporary.push(consumer);
   return consumer;
 }
@@ -128,7 +132,10 @@ describe('files a client package exports and modules its build replaces', () => 
       expect(JSON.parse(ran.output)).toEqual({ version: '1.4.0', profile: PROFILE });
     }
     for (const resolution of ['bundler', 'NodeNext'] as const) {
-      expect(await typecheckFiles(consumer, resolution)).toEqual({ exitCode: 0, output: '' });
+      expect(await typecheckFiles(consumer, resolution)).toEqual({
+        exitCode: 0,
+        output: '',
+      });
     }
 
     // The control: the same package without `exportedFiles` packs the data file, but neither
@@ -162,7 +169,10 @@ describe('files a client package exports and modules its build replaces', () => 
       }),
     ).rejects.toThrow('exported twice');
     await expect(
-      buildClientPackage({ ...options, exportedFiles: ['./package.json', './package.json'] }),
+      buildClientPackage({
+        ...options,
+        exportedFiles: ['./package.json', './package.json'],
+      }),
     ).rejects.toThrow('exported twice');
   });
 
@@ -183,7 +193,9 @@ describe('files a client package exports and modules its build replaces', () => 
       expect(ran).toEqual({ exitCode: 0, output: '7.3.1' });
       return consumer;
     };
-    const javascriptOf = async (built: Awaited<ReturnType<typeof buildClientPackage>>) => {
+    const javascriptOf = async (
+      built: Awaited<ReturnType<typeof buildClientPackage>>,
+    ) => {
       const consumer = await shipped(built.tarball);
       const files = built.files.filter((file) => file.path.endsWith('.js'));
       return (

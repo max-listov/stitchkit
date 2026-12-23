@@ -18,7 +18,9 @@ function within(root: string, target: string): boolean {
   const relative = path.relative(root, target);
   return (
     relative === '' ||
-    (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
+    (!relative.startsWith(`..${path.sep}`) &&
+      relative !== '..' &&
+      !path.isAbsolute(relative))
   );
 }
 
@@ -108,7 +110,8 @@ export async function existingCodingPath(
   maxPathBytes: number,
 ) {
   const resolved = await realpath(inputPath(root, requested, maxPathBytes));
-  if (!within(root, resolved)) throw new Error('Coding tool path resolves outside its root');
+  if (!within(root, resolved))
+    throw new Error('Coding tool path resolves outside its root');
   return { absolute: resolved, relative: path.relative(root, resolved) || '.' };
 }
 
@@ -119,7 +122,8 @@ export async function writableCodingPath(
 ) {
   const candidate = inputPath(root, requested, maxPathBytes);
   const parent = await realpath(path.dirname(candidate));
-  if (!within(root, parent)) throw new Error('Coding tool parent resolves outside its root');
+  if (!within(root, parent))
+    throw new Error('Coding tool parent resolves outside its root');
   const target = path.join(parent, path.basename(candidate));
   const metadata = await lstat(target).catch((error: unknown) => {
     if (errnoOf(error) === 'ENOENT') return null;
@@ -139,7 +143,8 @@ export async function editableCodingPath(
   const metadata = await lstat(candidate);
   if (metadata.isSymbolicLink()) throw new Error('Coding tools do not edit symlinks');
   const resolved = await realpath(candidate);
-  if (!within(root, resolved)) throw new Error('Coding tool path resolves outside its root');
+  if (!within(root, resolved))
+    throw new Error('Coding tool path resolves outside its root');
   return { absolute: resolved, relative: path.relative(root, resolved) || '.' };
 }
 
@@ -236,7 +241,8 @@ export async function authorizeCodingPathChain(
   if (!config.authorizePath) return;
   const segments = relative === '.' ? ['.'] : relative.split('/');
   for (let depth = 1; depth <= segments.length; depth += 1) {
-    const authorize = () => authorizeCodingPath(config, segments.slice(0, depth).join('/'));
+    const authorize = () =>
+      authorizeCodingPath(config, segments.slice(0, depth).join('/'));
     if (budget) await budget.wait(authorize);
     else await authorize();
   }

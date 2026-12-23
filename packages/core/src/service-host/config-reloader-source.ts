@@ -106,7 +106,12 @@ export async function validateConfigValue<TConfig>(
     return { ok: true };
   } catch (error) {
     const detail = messageOf(error) || String(error);
-    return { ok: false, error, detail, key: `validate:${digest}:${canonicalDigest(detail)}` };
+    return {
+      ok: false,
+      error,
+      detail,
+      key: `validate:${digest}:${canonicalDigest(detail)}`,
+    };
   }
 }
 

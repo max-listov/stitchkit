@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 /**
  * The Bun version CI runs, and every place that names it.
@@ -77,9 +78,12 @@ export async function assertBunArchiveDigest(
   const digest = /BUN_ARCHIVE_SHA512: ([0-9a-f]{128})\b/.exec(
     read('.github/workflows/ci.yml'),
   )?.[1];
-  if (digest === undefined) throw new Error('.github/workflows/ci.yml: no BUN_ARCHIVE_SHA512');
+  if (digest === undefined)
+    throw new Error('.github/workflows/ci.yml: no BUN_ARCHIVE_SHA512');
   const integrity = await integrityOf(version);
-  const expected = Buffer.from(integrity.replace(/^sha512-/, ''), 'base64').toString('hex');
+  const expected = Buffer.from(integrity.replace(/^sha512-/, ''), 'base64').toString(
+    'hex',
+  );
   if (digest !== expected) {
     throw new Error(
       `.github/workflows/ci.yml: BUN_ARCHIVE_SHA512 is not the digest of @oven/bun-linux-x64@${version} (npm: ${expected})`,
@@ -87,13 +91,15 @@ export async function assertBunArchiveDigest(
   }
 }
 
+const PublishedSchema = z.object({ dist: z.object({ integrity: z.string() }) });
+
 async function npmBunIntegrity(version: string): Promise<string> {
-  const response = await fetch(`https://registry.npmjs.org/@oven/bun-linux-x64/${version}`);
+  const response = await fetch(
+    `https://registry.npmjs.org/@oven/bun-linux-x64/${version}`,
+  );
   if (!response.ok)
     throw new Error(`npm @oven/bun-linux-x64@${version}: HTTP ${response.status}`);
-  const body: { dist?: { integrity?: string } } = await response.json();
-  const integrity = body.dist?.integrity;
-  if (integrity === undefined)
-    throw new Error(`npm @oven/bun-linux-x64@${version}: no integrity`);
-  return integrity;
+  const body = PublishedSchema.safeParse(await response.json());
+  if (!body.success) throw new Error(`npm @oven/bun-linux-x64@${version}: no integrity`);
+  return body.data.dist.integrity;
 }

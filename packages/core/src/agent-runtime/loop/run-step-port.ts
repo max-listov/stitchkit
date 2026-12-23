@@ -37,7 +37,9 @@ import type { StepToolExecutionResult } from './run-tool-slots';
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
 
 /** The idle deadline a caller's `idleTimeoutMs` stands for: the default, a value, or none. */
-export function resolveIdleTimeoutMs(declared: number | null | undefined): number | undefined {
+export function resolveIdleTimeoutMs(
+  declared: number | null | undefined,
+): number | undefined {
   return declared === null ? undefined : (declared ?? DEFAULT_IDLE_TIMEOUT_MS);
 }
 

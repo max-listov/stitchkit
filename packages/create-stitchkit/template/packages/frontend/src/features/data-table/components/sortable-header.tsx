@@ -2,6 +2,7 @@
 
 import { IconChevronDown, IconChevronUp, IconSelector } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui';
 
 interface SortableHeaderProps {
   column: {
@@ -18,9 +19,10 @@ export function SortableHeader({ column, children }: SortableHeaderProps) {
     sorted === 'asc' ? IconChevronUp : sorted === 'desc' ? IconChevronDown : IconSelector;
 
   return (
-    <button
+    <Button
       type='button'
-      className='flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer whitespace-nowrap'
+      variant='ghost'
+      className='h-auto gap-1 whitespace-nowrap p-0 hover:bg-transparent hover:text-foreground'
       onClick={() => {
         const currentSorted = column.getIsSorted();
         column.toggleSorting(currentSorted === 'asc');
@@ -28,6 +30,6 @@ export function SortableHeader({ column, children }: SortableHeaderProps) {
     >
       {children}
       <Icon size={14} className={sorted ? undefined : 'opacity-40'} />
-    </button>
+    </Button>
   );
 }

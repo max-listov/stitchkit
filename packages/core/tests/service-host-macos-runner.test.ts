@@ -82,7 +82,9 @@ describe('service-host/macos createDefaultMacosCommandRunner', () => {
       // Bun itself may add its own keys to a child it starts; none of them is the caller's.
       const leaked = Object.keys(seen).filter(
         (key) =>
-          !allowed.has(key) && key !== 'STITCHKIT_CUSTOM' && process.env[key] === seen[key],
+          !allowed.has(key) &&
+          key !== 'STITCHKIT_CUSTOM' &&
+          process.env[key] === seen[key],
       );
       expect(leaked).toEqual([]);
     } finally {
@@ -179,7 +181,10 @@ describe('service-host/macos createDefaultMacosCommandRunner', () => {
     const runner = createDefaultMacosCommandRunner();
     const result = await runner.runCommand(
       process.execPath,
-      ['-e', "process.stderr.write('err-alpha\\n'); process.stderr.write('err-beta\\n');"],
+      [
+        '-e',
+        "process.stderr.write('err-alpha\\n'); process.stderr.write('err-beta\\n');",
+      ],
       {
         timeoutMs: 10_000,
         onOutput(chunk, channel) {

@@ -155,5 +155,7 @@ export function isOwnLeadingToken(
     return true;
   const opt = classifyLongOptionToken(token);
   if (!opt) return false;
-  return opt.globalKind !== undefined || appFields.has(cliFieldOption(opt, appFields).name);
+  return (
+    opt.globalKind !== undefined || appFields.has(cliFieldOption(opt, appFields).name)
+  );
 }

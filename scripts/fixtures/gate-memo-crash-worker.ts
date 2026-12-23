@@ -27,6 +27,7 @@ mock.module('node:fs/promises', () => ({
     });
   },
 }));
+// biome-ignore lint/plugin/no-unapproved-dynamic-import: loaded after the write it depends on has been replaced.
 const { writeGreenGate } = await import('../gate-memo');
 const record = { tree: 'one', toolchain: 'bun:test', at: 'now', commit: '(no commit)' };
 await writeGreenGate('crashed', record, path);

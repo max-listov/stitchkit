@@ -67,7 +67,10 @@ describe('attempt-reset withdraws only the failed call', () => {
       ],
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({

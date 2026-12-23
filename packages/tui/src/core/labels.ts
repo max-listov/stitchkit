@@ -49,7 +49,9 @@ export interface TerminalLabels {
 export const terminalLabelsEn: TerminalLabels = Object.freeze<TerminalLabels>({
   form: terminalFormMessages,
   rows: (shown, total) =>
-    shown === total ? `${total} ${total === 1 ? 'row' : 'rows'}` : `${shown} of ${total} rows`,
+    shown === total
+      ? `${total} ${total === 1 ? 'row' : 'rows'}`
+      : `${shown} of ${total} rows`,
   filter: 'filter',
   nothingFound: 'Nothing found',
   moreAbove: (count) => `↑ ${count} more`,

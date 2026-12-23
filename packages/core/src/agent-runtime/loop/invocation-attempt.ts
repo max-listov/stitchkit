@@ -30,7 +30,9 @@ const utf8Encoder = new TextEncoder();
 const currentAttempt = new AsyncLocalStorage<ModelInvocationAttemptContext>();
 
 /** Available inside the provider's fetch/transport; no time/model-name correlation. */
-export function currentModelInvocationAttempt(): ModelInvocationAttemptContext | undefined {
+export function currentModelInvocationAttempt():
+  | ModelInvocationAttemptContext
+  | undefined {
   const value = currentAttempt.getStore();
   return value && { ...value };
 }
@@ -102,7 +104,11 @@ export function wrapInvocationDriver(
       try {
         await writer.onAttempt?.({ ...context });
       } catch (error) {
-        await finish(context, 'failed', invocationJson({ phase: 'transport-audit', error }));
+        await finish(
+          context,
+          'failed',
+          invocationJson({ phase: 'transport-audit', error }),
+        );
         throw error;
       }
       return context;
@@ -284,7 +290,9 @@ function auditedParts(
               response = {
                 ...(response ?? {}),
                 ...(part.response.id !== undefined && { id: part.response.id }),
-                ...(part.response.modelId !== undefined && { modelId: part.response.modelId }),
+                ...(part.response.modelId !== undefined && {
+                  modelId: part.response.modelId,
+                }),
                 ...(part.response.timestamp !== undefined && {
                   timestamp: part.response.timestamp,
                 }),
@@ -324,7 +332,9 @@ function auditedParts(
           const iterThrow = iterator.throw;
           try {
             if (iterThrow) {
-              return await currentAttempt.run(context, () => iterThrow.call(iterator, error));
+              return await currentAttempt.run(context, () =>
+                iterThrow.call(iterator, error),
+              );
             }
             throw error;
           } finally {

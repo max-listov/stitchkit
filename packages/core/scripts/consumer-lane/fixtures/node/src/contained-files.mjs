@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
@@ -42,7 +50,10 @@ async function ordinaryOperations() {
   assert.equal((await read({ path: 'root.txt' }, options)).text, 'root value');
   assert.equal((await read({ path: 'nested/file.txt' }, options)).text, 'nested value');
   await write({ path: 'nested/new.txt', content: 'created', overwrite: false }, options);
-  await write({ path: 'nested/new.txt', content: 'overwritten', overwrite: true }, options);
+  await write(
+    { path: 'nested/new.txt', content: 'overwritten', overwrite: true },
+    options,
+  );
   // One call, no digest and no dry-run round trip: `oldText` is itself the
   // freshness guard for the region being changed.
   const edited = await edit(
@@ -68,8 +79,14 @@ async function ordinaryOperations() {
     options,
   );
   assert.equal(chained.applied, true);
-  assert.equal(await readFile(path.join(root, 'nested', 'file.txt'), 'utf8'), 'chained value');
-  assert.equal(await readFile(path.join(root, 'nested', 'new.txt'), 'utf8'), 'overwritten');
+  assert.equal(
+    await readFile(path.join(root, 'nested', 'file.txt'), 'utf8'),
+    'chained value',
+  );
+  assert.equal(
+    await readFile(path.join(root, 'nested', 'new.txt'), 'utf8'),
+    'overwritten',
+  );
 
   await writeFile(path.join(root, 'literal.txt'), 'TARGET TARGET');
   const literalExpected = '$$ $$';
@@ -85,7 +102,10 @@ async function ordinaryOperations() {
   assert.equal(literal.applied, true);
   assert.equal(literal.replacements, 2);
   assert.equal(literal.bytes, Buffer.byteLength(literalExpected));
-  assert.equal(literal.sha256, createHash('sha256').update(literalExpected).digest('hex'));
+  assert.equal(
+    literal.sha256,
+    createHash('sha256').update(literalExpected).digest('hex'),
+  );
   assert.equal(await readFile(path.join(root, 'literal.txt'), 'utf8'), literalExpected);
 
   const instructions = path.join(root, 'instructions');
@@ -109,9 +129,14 @@ async function ordinaryOperations() {
     loaded.resources.find(({ name }) => name === 'inspect')?.text.includes('Exact body'),
     false,
   );
-  const readResource = resources.runtimeTools.find(({ name }) => name === 'read_resource');
+  const readResource = resources.runtimeTools.find(
+    ({ name }) => name === 'read_resource',
+  );
   assert.ok(readResource);
-  const exact = await readResource.handler({ params: undefined, input: { name: 'inspect' } });
+  const exact = await readResource.handler({
+    params: undefined,
+    input: { name: 'inspect' },
+  });
   assert.equal(exact.text.includes('Exact body'), true);
   assert.ok(authorizations.includes('read'));
   assert.ok(authorizations.includes('write'));
@@ -174,5 +199,7 @@ try {
   await parentSwap('edit');
   console.log(`packed contained files (${process.platform}/${process.arch}): ok`);
 } finally {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 }

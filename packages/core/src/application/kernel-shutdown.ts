@@ -16,7 +16,10 @@ import {
   untilDeadline,
 } from './kernel-state';
 import type { ManagedResourceContext } from './resource';
-import { type ApplicationShutdownResult, ApplicationShutdownResultSchema } from './schemas';
+import {
+  type ApplicationShutdownResult,
+  ApplicationShutdownResultSchema,
+} from './schemas';
 
 /**
  * One shutdown in progress: its deadlines and what its phases have learned.
@@ -62,7 +65,9 @@ async function stopAdmissionSweep(shutdown: ShutdownRun): Promise<void> {
     if (!record?.attempted || record.closed) continue;
     try {
       const result = await untilDeadline(
-        Promise.resolve(entry.resource.stopAdmission?.(gracefulContext(shutdown, record))),
+        Promise.resolve(
+          entry.resource.stopAdmission?.(gracefulContext(shutdown, record)),
+        ),
         shutdown.gracefulAbort.signal,
       );
       if (!result.settled) break;
@@ -244,7 +249,11 @@ function shutdownResult(
       const record = recordOf(state, entry.id);
       return {
         id: entry.id,
-        state: !record.attempted ? 'not-started' : record.closed ? 'closed' : 'force-failed',
+        state: !record.attempted
+          ? 'not-started'
+          : record.closed
+            ? 'closed'
+            : 'force-failed',
         failures: record.failures,
       };
     }),
@@ -287,7 +296,10 @@ async function runShutdown(
   await stopAdmissionSweep(shutdown);
 
   if (!shutdown.gracefulAbort.signal.aborted && !shutdown.gracefulFailed) {
-    const result = await untilDeadline(waitForPending(state), shutdown.gracefulAbort.signal);
+    const result = await untilDeadline(
+      waitForPending(state),
+      shutdown.gracefulAbort.signal,
+    );
     if (!result.settled) force(shutdown, 'deadline');
   }
 

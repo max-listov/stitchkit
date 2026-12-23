@@ -16,7 +16,10 @@ import { z } from 'zod';
 /** The key OpenAPI allows for a component, a security scheme's name included. */
 const SchemeNameSchema = z
   .string()
-  .regex(/^[a-zA-Z0-9._-]+$/, 'a scheme name may hold only letters, digits, ".", "_" and "-"');
+  .regex(
+    /^[a-zA-Z0-9._-]+$/,
+    'a scheme name may hold only letters, digits, ".", "_" and "-"',
+  );
 
 const described = { description: z.string().min(1).optional() };
 

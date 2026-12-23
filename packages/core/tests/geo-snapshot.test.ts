@@ -1,7 +1,11 @@
 import { expect, test } from 'bun:test';
 import { type GeoAttribution, mapGeoIpRecord } from '../src/entrypoints/geo';
 import { GeoAttributionSchema } from '../src/entrypoints/geo/contract';
-import { GEO_ASN_RECORD, GEO_CITY_RECORD, GEO_FULL_SNAPSHOT } from './geo-snapshot.fixture';
+import {
+  GEO_ASN_RECORD,
+  GEO_CITY_RECORD,
+  GEO_FULL_SNAPSHOT,
+} from './geo-snapshot.fixture';
 
 test('maps every field and locale of a complete synthetic MaxMind City and ASN fixture', () => {
   expect(mapGeoIpRecord({ ...GEO_CITY_RECORD, ...GEO_ASN_RECORD })).toStrictEqual(
@@ -50,7 +54,9 @@ test('the registered country never stands in for the located one', () => {
   expect(separate?.countryCode).toBe('TH');
   expect(separate?.countryGeonameId).toBe(2);
   expect(Object.hasOwn(separate ?? {}, 'countryName')).toBe(false);
-  expect(separate?.localizedNames).toStrictEqual({ registeredCountry: { en: 'Australia' } });
+  expect(separate?.localizedNames).toStrictEqual({
+    registeredCountry: { en: 'Australia' },
+  });
   const empty = mapGeoIpRecord({ country: {}, registered_country: registered });
   expect(Object.hasOwn(empty ?? {}, 'countryCode')).toBe(false);
 });
@@ -180,7 +186,22 @@ test('the mapper keeps a field exactly when the public schema accepts it', () =>
     accuracyRadiusKm: (value) => ({ location: { accuracy_radius: value } }),
     autonomousSystemNumber: (value) => ({ autonomous_system_number: value }),
   };
-  const values = ['', 'TH', 0, -1, 1.5, 90, 91, -180, -181, 999, NaN, Infinity, '5', null];
+  const values = [
+    '',
+    'TH',
+    0,
+    -1,
+    1.5,
+    90,
+    91,
+    -180,
+    -181,
+    999,
+    NaN,
+    Infinity,
+    '5',
+    null,
+  ];
   for (const [name, source] of Object.entries(paths)) {
     for (const value of values) {
       const accepted = GeoAttributionSchema.safeParse({ [name]: value }).success;

@@ -70,7 +70,9 @@ export function validateMcpHttpSessionConfig<TAuth>(
   raw: McpHttpSessionConfig<TAuth>,
 ): ValidatedMcpHttpSessionConfig<TAuth> {
   if (!isRecord(raw) || typeof raw.principal !== 'function') {
-    throw new TypeError('[stitchkit] createMcpHandler: sessions.principal must be a function');
+    throw new TypeError(
+      '[stitchkit] createMcpHandler: sessions.principal must be a function',
+    );
   }
   if (raw.maxSessions !== undefined && typeof raw.maxSessions !== 'number') {
     throw new TypeError(
@@ -78,7 +80,10 @@ export function validateMcpHttpSessionConfig<TAuth>(
     );
   }
   const maxSessions = raw.maxSessions ?? DEFAULT_MAX_SESSIONS;
-  assertPositiveSafeInteger('[stitchkit] createMcpHandler: sessions.maxSessions', maxSessions);
+  assertPositiveSafeInteger(
+    '[stitchkit] createMcpHandler: sessions.maxSessions',
+    maxSessions,
+  );
   const idleTtlMs = raw.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
   assertTimerMs('[stitchkit] createMcpHandler: sessions.idleTtlMs', idleTtlMs);
   return { principal: raw.principal, maxSessions, idleTtlMs };
@@ -222,7 +227,9 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
         ? wrapMcpSseStream(response, { flushHeaders: true })
         : response;
     }
-    const response = await session.transport.handleRequest(request, { authInfo: authCarrier });
+    const response = await session.transport.handleRequest(request, {
+      authInfo: authCarrier,
+    });
     if (response.ok) await this.teardownSession(session);
     return response;
   }
@@ -355,7 +362,11 @@ class McpHttpSessionStore<TAuth> implements McpHttpSessionRuntime<TAuth> {
     if (typeof principal !== 'string' || principal.trim().length === 0) {
       return mcpSessionJsonRpcError(-32001, 'Invalid session principal', 403);
     }
-    if (request.method !== 'POST' && request.method !== 'GET' && request.method !== 'DELETE') {
+    if (
+      request.method !== 'POST' &&
+      request.method !== 'GET' &&
+      request.method !== 'DELETE'
+    ) {
       return mcpSessionJsonRpcError(-32000, 'Method not allowed.', 405, {
         Allow: 'GET, POST, DELETE',
       });

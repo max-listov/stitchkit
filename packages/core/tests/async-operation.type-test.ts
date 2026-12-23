@@ -232,7 +232,9 @@ const canonical = defineAsyncOperationContract({
   id: IdSchema,
   snapshot: SnapshotSchema,
 });
-type CanonicalHasCancel = 'cancel' extends keyof typeof canonical.capabilities ? true : false;
+type CanonicalHasCancel = 'cancel' extends keyof typeof canonical.capabilities
+  ? true
+  : false;
 const canonicalHasCancel: CanonicalHasCancel = false;
 void canonicalHasCancel;
 

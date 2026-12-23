@@ -17,7 +17,10 @@ export function sandboxPath(path: string): string {
     relative.includes('\0') ||
     relative.split('/').some((part) => part === '..' || part === '' || part === '.')
   ) {
-    throw new SandboxError('SANDBOX_PATH', 'Expected a canonical workspace-relative path');
+    throw new SandboxError(
+      'SANDBOX_PATH',
+      'Expected a canonical workspace-relative path',
+    );
   }
   return posix.join('/workspace', relative);
 }
@@ -37,7 +40,9 @@ export function createSandboxSession(
     resolvePath: sandboxPath,
     readBinaryFile: (path) => driver.read(sandboxPath(path)),
     readTextFile: async (path) =>
-      new TextDecoder('utf-8', { fatal: true }).decode(await driver.read(sandboxPath(path))),
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        await driver.read(sandboxPath(path)),
+      ),
     writeBinaryFile: (path, bytes) => driver.write(sandboxPath(path), bytes),
     writeTextFile: (path, text) =>
       driver.write(sandboxPath(path), new TextEncoder().encode(text)),

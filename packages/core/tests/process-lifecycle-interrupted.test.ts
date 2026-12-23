@@ -5,7 +5,8 @@ import {
   transitionProcessStart,
 } from '../src/application/process-lifecycle-transitions';
 
-const at = (seconds: number) => new Date(Date.UTC(2026, 9, 14) + seconds * 1000).toISOString();
+const at = (seconds: number) =>
+  new Date(Date.UTC(2026, 9, 14) + seconds * 1000).toISOString();
 function predecessor(ready: boolean, draining: boolean) {
   let state = transitionProcessStart(null, {
     runId: 'old',

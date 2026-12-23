@@ -93,7 +93,9 @@ describe('env fromPage', () => {
 
   test('the page script cannot end its script element or carry markup', () => {
     const hostile = '</script><script>alert(1)</script><!-- & \u2028 \u2029';
-    const script = site.pageScript({ environment: { ...place, RECAPTCHA_SITE_KEY: hostile } });
+    const script = site.pageScript({
+      environment: { ...place, RECAPTCHA_SITE_KEY: hostile },
+    });
     for (const unsafe of ['<', '>', '&', '\u2028', '\u2029'])
       expect(script).not.toContain(unsafe);
     runOnPage(script);
@@ -128,9 +130,9 @@ describe('env fromPage', () => {
   });
 
   test('pageScript runs only on a server and only for a definition with fromPage variables', () => {
-    expect(() => defineEnv({ API_URL: z.url() }).pageScript({ environment: place })).toThrow(
-      /declares none/,
-    );
+    expect(() =>
+      defineEnv({ API_URL: z.url() }).pageScript({ environment: place }),
+    ).toThrow(/declares none/);
     Reflect.set(globalThis, 'document', {});
     try {
       expect(() => site.pageScript({ environment: place })).toThrow(/runs on the server/);
@@ -149,9 +151,9 @@ describe('env fromPage', () => {
     expect(() =>
       defineEnv(shape, { clientPrefix: 'NEXT_PUBLIC_', fromPage: ['NEXT_PUBLIC_KEY'] }),
     ).toThrow(/writes it into the bundle/);
-    expect(() => defineEnv(shape, { shared: ['NODE_ENV'], fromPage: ['NODE_ENV'] })).toThrow(
-      /shared/,
-    );
+    expect(() =>
+      defineEnv(shape, { shared: ['NODE_ENV'], fromPage: ['NODE_ENV'] }),
+    ).toThrow(/shared/);
     expect(() => defineEnv(shape, { fromPage: ['TOKEN'] })).toThrow(/cannot be secret/);
     // A public key named like a secret stays allowed: only a secret() mark refuses.
     expect(() => defineEnv(shape, { fromPage: ['SITE_KEY'] })).not.toThrow();
@@ -166,8 +168,13 @@ describe('env fromPage', () => {
     expect(script).toContain('run-site-key');
     expect(script).not.toContain('api.run.example');
 
-    const telegram = defineEnv({ BOT_USERNAME: z.string() }, { fromPage: ['BOT_USERNAME'] });
-    const joined = defineEnv({ API_URL: z.url() }, { fromPage: ['API_URL'] }).extend(telegram);
+    const telegram = defineEnv(
+      { BOT_USERNAME: z.string() },
+      { fromPage: ['BOT_USERNAME'] },
+    );
+    const joined = defineEnv({ API_URL: z.url() }, { fromPage: ['API_URL'] }).extend(
+      telegram,
+    );
     runOnPage(joined.pageScript({ environment: { ...place, BOT_USERNAME: 'run_bot' } }));
     expect(joined.load({ isServer: false })).toEqual({
       API_URL: 'https://api.run.example',

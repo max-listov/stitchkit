@@ -53,7 +53,11 @@ export interface ClaudeResultTurnState {
 
 /** Verdict emitted by {@link classifyClaudeResult}: final turn end or intermediate steered step. */
 export type ClaudeResultVerdict =
-  | { kind: 'end'; deltas: ExecutorDelta[]; outcome: 'completed' | 'interrupted' | 'failed' }
+  | {
+      kind: 'end';
+      deltas: ExecutorDelta[];
+      outcome: 'completed' | 'interrupted' | 'failed';
+    }
   | { kind: 'continue' };
 
 function rawResult(subtype: string) {
@@ -71,7 +75,9 @@ function outcomeOf(
 function normalizeCostBasis(
   value: string | null | undefined,
 ): ExecutorModelUsage['costBasis'] {
-  return value === 'list' || value === 'managed' || value === 'unknown' ? value : undefined;
+  return value === 'list' || value === 'managed' || value === 'unknown'
+    ? value
+    : undefined;
 }
 
 function extractClaudeModelUsage(
@@ -110,7 +116,8 @@ function extractClaudeModelUsage(
         cacheCreationEphemeral1hInputTokens: row.cacheCreationEphemeral1hInputTokens,
       }),
       ...(row.webSearchRequests != null && { webSearchRequests: row.webSearchRequests }),
-      ...(row.costUSD != null && Number.isFinite(row.costUSD) && { costUsd: row.costUSD }),
+      ...(row.costUSD != null &&
+        Number.isFinite(row.costUSD) && { costUsd: row.costUSD }),
       ...(row.contextWindow != null && { contextWindow: row.contextWindow }),
       ...(row.maxOutputTokens != null && { maxOutputTokens: row.maxOutputTokens }),
       ...(canonicalModel !== undefined && { canonicalModel }),
@@ -169,7 +176,10 @@ function satisfiedUserMessageUuids(
     );
     if (ids.length > 0) return ids;
   }
-  if (typeof record.user_message_uuid === 'string' && record.user_message_uuid.length > 0) {
+  if (
+    typeof record.user_message_uuid === 'string' &&
+    record.user_message_uuid.length > 0
+  ) {
     return [record.user_message_uuid];
   }
   return undefined;

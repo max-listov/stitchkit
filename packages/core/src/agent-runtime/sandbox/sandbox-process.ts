@@ -1,7 +1,11 @@
 import type { OwnedChild } from '../../process/bun-child';
 import { startNativeCommand } from '../../process/command-owner';
 import { NativeCommandError } from '../../process/contract';
-import { SandboxError, type SandboxProcess, type SandboxRunOptions } from './sandbox-contract';
+import {
+  SandboxError,
+  type SandboxProcess,
+  type SandboxRunOptions,
+} from './sandbox-contract';
 
 /** Sandbox admission and mandatory caps adapt the shared native command owner. */
 export function spawnSandboxProcess(

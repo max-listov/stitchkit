@@ -8,17 +8,17 @@ const VALUE = /^(?:I\d+(?:, I\d+)*|P|superseded → (\d{4}))$/;
 const BODY_STATUS_LINE = /\*\*Status:\*\*|^\s*(?:[-*]\s+)?(?:\*\*Status\*\*|Status)\s*:/i;
 const ADR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?: [+-]\d{2}:\d{2})?)?$/;
 /** ADRs from this id onward enforce canonical `type: decision` and `created`/`updated` dates. */
-export const MODERN_ADR_FRONTMATTER_FLOOR = 300;
+const MODERN_ADR_FRONTMATTER_FLOOR = 300;
 
 export const AdrStatusSchema = z.enum(['accepted', 'superseded', 'rejected']);
 export type AdrStatus = z.infer<typeof AdrStatusSchema>;
 
-export const AdrIdSchema = z.string().regex(/^\d{4}$/, 'ADR id must be four digits');
-export const AdrTimestampSchema = z
+const AdrIdSchema = z.string().regex(/^\d{4}$/, 'ADR id must be four digits');
+const AdrTimestampSchema = z
   .string()
   .regex(ADR_TIMESTAMP, 'must be YYYY-MM-DD or YYYY-MM-DD HH:MM ±HH:MM');
 
-export const AdrFrontmatterSchema = z.looseObject({
+const AdrFrontmatterSchema = z.looseObject({
   type: z.string().optional(),
   status: AdrStatusSchema,
   date: z.unknown().optional(),
@@ -50,7 +50,9 @@ export interface IndexRow {
 
 /** The invariant ids the principles page declares, one table row each. */
 export function declaredInvariants(principles: string): Set<string> {
-  return new Set([...principles.matchAll(/^\| (I\d+) \|/gm)].map((match) => match[1] ?? ''));
+  return new Set(
+    [...principles.matchAll(/^\| (I\d+) \|/gm)].map((match) => match[1] ?? ''),
+  );
 }
 
 /** Split a Markdown table row into trimmed cells while preserving escaped `\|`. */
@@ -150,7 +152,9 @@ export function parseAdrDocument(
       : -1;
   const bodyLines = fmEnd === -1 ? lines : lines.slice(fmEnd + 1);
   if (bodyContainsStatusLine(bodyLines)) {
-    problems.push(`${adr}: body contains "**Status:**" (status belongs only in frontmatter)`);
+    problems.push(
+      `${adr}: body contains "**Status:**" (status belongs only in frontmatter)`,
+    );
   }
   if (fmEnd === -1) {
     problems.push(`${adr}: missing YAML frontmatter`);
@@ -217,7 +221,9 @@ export function parseAdrDocument(
     problems.push(`${adr}: status is "superseded" without supersededBy`);
   }
   if (data.status !== 'superseded' && supersededBy.length > 0) {
-    problems.push(`${adr}: supersededBy requires status "superseded" (got "${data.status}")`);
+    problems.push(
+      `${adr}: supersededBy requires status "superseded" (got "${data.status}")`,
+    );
   }
   return {
     doc: { adr, status: data.status, amends, amendedBy, supersedes, supersededBy },
@@ -263,7 +269,8 @@ export function checkAdrRelations(docs: ReadonlyMap<string, ParsedAdr>): string[
     }
     for (const source of doc.supersededBy) {
       const other = docs.get(source);
-      if (!other) problems.push(`${adr} supersededBy ${source}: ${source} does not exist`);
+      if (!other)
+        problems.push(`${adr} supersededBy ${source}: ${source} does not exist`);
       else if (!other.supersedes.includes(adr))
         problems.push(`${adr} supersededBy ${source}: ${source} has no supersedes`);
     }
@@ -338,7 +345,9 @@ export function checkDecisionsIndex(
     if (!doc) continue;
     const expected = expectedStatusCell(doc);
     if (row.status !== expected) {
-      problems.push(`${row.adr}: status column is "${row.status}", expected "${expected}"`);
+      problems.push(
+        `${row.adr}: status column is "${row.status}", expected "${expected}"`,
+      );
     }
     const supersededMatch = /^superseded → (\d{4})$/.exec(row.invariant);
     if (doc.status === 'superseded') {

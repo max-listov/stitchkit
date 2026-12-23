@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const [counterFile, pidFile] = process.argv.slice(2);
 if (!counterFile || !pidFile) throw new Error('Expected counter and pid files');
-const helper = fileURLToPath(new URL('./native-term-resistant-counter.mjs', import.meta.url));
+const helper = fileURLToPath(
+  new URL('./native-term-resistant-counter.mjs', import.meta.url),
+);
 const descendant = spawn(process.execPath, [helper, counterFile], {
   stdio: ['ignore', 'pipe', 'ignore'],
 });

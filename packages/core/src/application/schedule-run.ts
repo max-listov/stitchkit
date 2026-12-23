@@ -43,7 +43,9 @@ export function emptyCounts(): ScheduleCounts {
 }
 
 /** The validated public descriptor of a schedule configuration, with defaults applied. */
-export function describeSchedule(config: ManagedScheduleConfig): ManagedScheduleDescriptor {
+export function describeSchedule(
+  config: ManagedScheduleConfig,
+): ManagedScheduleDescriptor {
   return ManagedScheduleDescriptorSchema.parse({
     id: config.id,
     everyMs: config.everyMs,
@@ -120,7 +122,8 @@ export async function waitForSettled(
       // The deadline is on the resource context's clock, the timer on the schedule's.
       const onContext = {
         now: () => context.now(),
-        schedule: (callback: () => void, delayMs: number) => clock.schedule(callback, delayMs),
+        schedule: (callback: () => void, delayMs: number) =>
+          clock.schedule(callback, delayMs),
       };
       deadlineTimer = scheduleAt(onContext, deadlineAt, finish);
     }
@@ -162,7 +165,9 @@ export async function executeRun(
   counts.runsStarted += 1;
   if (trigger === 'wake') counts.runsWoken += 1;
   counts.lastTrigger = trigger;
-  counts.lastScheduledAt = new Date(wallStartedAt + scheduledAt - startedAt).toISOString();
+  counts.lastScheduledAt = new Date(
+    wallStartedAt + scheduledAt - startedAt,
+  ).toISOString();
   counts.lastStartedAt = new Date(wallStartedAt).toISOString();
   deps.changed();
   try {

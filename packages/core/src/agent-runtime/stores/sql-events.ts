@@ -19,7 +19,11 @@ import {
   SqlIntegerSchema,
   type SqlStoreDriver,
 } from './sql-rows';
-import type { AgentSqlDialect, AgentSqlValue, UpdatedEventSearchRow } from './sql-session';
+import type {
+  AgentSqlDialect,
+  AgentSqlValue,
+  UpdatedEventSearchRow,
+} from './sql-session';
 import type { AgentStoreEventDraft } from './store-events';
 
 const ArchiveProjectionRowSchema = z.object({
@@ -123,7 +127,10 @@ async function redactExpiredSqlPayloads(
     const expired = redactLiveInvocationPayload(parsed, input.expiredAt);
     if (expired === undefined) continue;
     const encoded = encodeJson(expired);
-    freedBytes += Math.max(0, Buffer.byteLength(row.payload) - Buffer.byteLength(encoded));
+    freedBytes += Math.max(
+      0,
+      Buffer.byteLength(row.payload) - Buffer.byteLength(encoded),
+    );
     await transaction.run(
       `UPDATE ${events} SET payload = ? WHERE conversation_id = ? AND seq = ?`,
       [encoded, row.conversation_id, row.seq],
@@ -212,7 +219,9 @@ export function sqlEvents(dialect: AgentSqlDialect): SqlStoreDriver['events'] {
 }
 
 /** Projections and spills: the durable companions an archive carries beside the events. */
-export function sqlArchive(dialect: AgentSqlDialect): NonNullable<SqlStoreDriver['archive']> {
+export function sqlArchive(
+  dialect: AgentSqlDialect,
+): NonNullable<SqlStoreDriver['archive']> {
   const t = dialect.tables;
   return {
     async export(transaction, conversationId) {

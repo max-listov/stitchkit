@@ -43,7 +43,11 @@ test('the Agent SDK leaf passes the engine conformance kit', async () => {
         cwd: root,
         async inputs(nativeThreadId) {
           const text = await readFile(
-            claudeTranscriptPath({ home: profile.home, cwd: root, sessionId: nativeThreadId }),
+            claudeTranscriptPath({
+              home: profile.home,
+              cwd: root,
+              sessionId: nativeThreadId,
+            }),
             'utf8',
           ).catch(() => '');
           return text.split('\n').filter((line) => line.includes('"uuid"')).length;
@@ -66,7 +70,9 @@ test('the leaf passes its model, permission mode and the profile environment to 
   try {
     const seen: unknown[] = [];
     const driver = createClaudeSdkDriver({
-      query: fakeClaudeQuery(claudeFakeScenarios.text('x'), (options) => seen.push(options)),
+      query: fakeClaudeQuery(claudeFakeScenarios.text('x'), (options) =>
+        seen.push(options),
+      ),
       sdkVersion: '0.3.330',
       model: 'model-under-test',
       permissionMode: 'plan',
@@ -194,7 +200,10 @@ for (const persisted of [true, false])
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const session = await driver.open({
@@ -227,7 +236,9 @@ for (const persisted of [true, false])
       // found"), so the second query resumes only when the transcript exists.
       expect(opened).toEqual([
         { sessionId: session.nativeThreadId },
-        persisted ? { resume: session.nativeThreadId } : { sessionId: session.nativeThreadId },
+        persisted
+          ? { resume: session.nativeThreadId }
+          : { sessionId: session.nativeThreadId },
       ]);
     } finally {
       await rm(root, { recursive: true, force: true });

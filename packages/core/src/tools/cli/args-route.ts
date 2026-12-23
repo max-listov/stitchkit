@@ -7,7 +7,10 @@ import { answersBeforeArguments, scanCliArgv } from './args-scan';
  * also routes a global-only invocation and command-local leading flags to that default.
  * A line `createCli` refuses before any command runs comes back with `error` and no command.
  */
-export function routeCliArgv(argv: string[], options: CliRouteOptions = {}): CliArgvRoute {
+export function routeCliArgv(
+  argv: string[],
+  options: CliRouteOptions = {},
+): CliArgvRoute {
   const { defaultCommand } = options;
   const result = scanCliArgv(argv, {
     defaultCommand,

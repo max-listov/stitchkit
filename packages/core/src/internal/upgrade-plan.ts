@@ -101,7 +101,11 @@ function headlineParagraph(item: string): string {
 function itemTitle(item: string): string {
   const flat = headlineParagraph(item).replace(/\s+/g, ' ').trim();
   const bold = /\*\*(.+?)\*\*/.exec(flat)?.[1];
-  if (bold !== undefined && !bold.startsWith('Who must act') && !bold.startsWith('Affects'))
+  if (
+    bold !== undefined &&
+    !bold.startsWith('Who must act') &&
+    !bold.startsWith('Affects')
+  )
     return bold.replace(/\.$/, '');
   const first = flat.replace(/^[-*+] /, '').replace(/:$/, '');
   return first.length > 100 ? `${first.slice(0, 99)}…` : first;
@@ -120,9 +124,10 @@ function proseOutsideFences(markdown: string): string {
 
 function itemAudience(item: string): string | undefined {
   const flat = proseOutsideFences(item).replace(/\s+/g, ' ');
-  const who = /\*\*Who must act:\*\*\s*(.*?)(?=\s+See \[|\s+→|\s+\*\*Affects:\*\*|$)/.exec(
-    flat,
-  )?.[1];
+  const who =
+    /\*\*Who must act:\*\*\s*(.*?)(?=\s+See \[|\s+→|\s+\*\*Affects:\*\*|$)/.exec(
+      flat,
+    )?.[1];
   return who?.trim() || undefined;
 }
 
@@ -239,7 +244,10 @@ function releasesInRange(
   }
   const found: { version: string; body: string }[] = [];
   for (const [index, release] of releases.entries()) {
-    if (compareSemver(release.version, from) <= 0 || compareSemver(release.version, to) > 0)
+    if (
+      compareSemver(release.version, from) <= 0 ||
+      compareSemver(release.version, to) > 0
+    )
       continue;
     const endLine = releases[index + 1]?.startLine ?? lines.length;
     found.push({

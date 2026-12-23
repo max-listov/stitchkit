@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as nativeFs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { loadOnDemand } from '../support/load-on-demand';
 import { eventLoopTurn } from '../support/until';
 
 const mode = process.argv[2];
@@ -73,7 +74,9 @@ mock.module('node:fs/promises', () => ({
   },
 }));
 
-const { publishCli } = await import('../../src/entrypoints/cli/publish');
+const { publishCli } = await loadOnDemand(
+  () => import('../../src/entrypoints/cli/publish'),
+);
 
 for (const cancel of [false, true]) {
   const root = await realFs.mkdtemp(join(tmpdir(), 'stitchkit-publication-cancel-'));
@@ -140,7 +143,11 @@ for (const cancel of [false, true]) {
       assert.equal(builds, 1);
     } else {
       assert.ok(error instanceof Error);
-      assert.equal(pointer, undefined, 'cancelled publication changed the public pointer');
+      assert.equal(
+        pointer,
+        undefined,
+        'cancelled publication changed the public pointer',
+      );
       if (mode === 'admission') {
         assert.equal(error, reason);
         assert.deepEqual(admissions, []);
@@ -155,11 +162,14 @@ for (const cancel of [false, true]) {
       assert.equal(resumed.outcome, 'published');
       assert.equal(builds, mode === 'pointer' ? 0 : 1);
       assert.equal(
-        JSON.parse(await realFs.readFile(join(storageRoot, 'manifest.json'), 'utf8')).version,
+        JSON.parse(await realFs.readFile(join(storageRoot, 'manifest.json'), 'utf8'))
+          .version,
         '1.0.0',
       );
     }
-    console.log(JSON.stringify({ mode, cancel, boundary: true, unhandled: 0, passed: true }));
+    console.log(
+      JSON.stringify({ mode, cancel, boundary: true, unhandled: 0, passed: true }),
+    );
   } finally {
     active = undefined;
     process.off('unhandledRejection', onUnhandled);

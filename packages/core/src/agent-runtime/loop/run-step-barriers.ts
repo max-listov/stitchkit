@@ -8,7 +8,10 @@ import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { AgentToolError } from '../../tools/agent-tool-error';
 import { listContractToolNames } from '../../tools/list-names';
 import type { AgentModelFinishReason } from '../providers/models-driver';
-import type { AgentStepToolCall, AgentStepToolResult } from '../providers/models-driver-step';
+import type {
+  AgentStepToolCall,
+  AgentStepToolResult,
+} from '../providers/models-driver-step';
 
 /**
  * What one tool call touches, by entity key. Within a step a read waits for the
@@ -287,7 +290,8 @@ export function createStepCallScheduler(barriers: AgentStepBarriers | undefined)
           ) {
             throw new AgentToolError({
               code: 'STEP_PREDECESSOR_FAILED',
-              message: 'Refused: an earlier tool call on the same entity failed in this step',
+              message:
+                'Refused: an earlier tool call on the same entity failed in this step',
             });
           }
         },

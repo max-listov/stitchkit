@@ -195,7 +195,9 @@ export function createOneTimeCodeCodec(config: OneTimeCodeCodecConfig): OneTimeC
     const safeId = assertSafeLabel(id, 'OneTimeCodeCodec id', 256);
     const normalized = normalizeCodeInput(code, shape);
     if (normalized === null) {
-      throw new TypeError('[stitchkit] one-time code does not match the configured format');
+      throw new TypeError(
+        '[stitchkit] one-time code does not match the configured format',
+      );
     }
     return computeDigest(activeKey, safeId, normalized);
   }

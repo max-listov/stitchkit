@@ -1,0 +1,52 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `import $clause from $source` as $directContractImport where {
+    $source <: r"['\"]stitchkit(?:/contract)?['\"]",
+    or { $clause <: contains `defineContract`, $clause <: r"(?s)(?:.*[{,\s])?defineContract\s+as\b.*" },
+    register_diagnostic(span=$directContractImport, message="Import the application-bound defineContract factory instead of plain stitchkit defineContract.")
+  },
+  JsExport() as $directContractReexport where {
+    $directContractReexport <: r"(?s)export\s+(?:type\s+)?(?:\*|\{[^}]*\bdefineContract\b[^}]*\})[^;]*\s*from\s*['\"]stitchkit(?:/contract)?['\"].*",
+    register_diagnostic(span=$directContractReexport, message="Import the application-bound defineContract factory instead of plain stitchkit defineContract.")
+  },
+  `import $clause from $source` as $hiddenFactory where {
+    $source <: r"['\"]stitchkit(?:/contract)?['\"]",
+    or { $clause <: r"(?s).*\bcreateContractFactory\s+as\b.*", $clause <: r"(?s)^\s*\*\s+as\b.*" },
+    register_diagnostic(span=$hiddenFactory, message="Import createContractFactory by its own name, not renamed or through a namespace, so whether the contract factory is configured stays visible.")
+  },
+  or { `createContractFactory<$scope>()`, `createContractFactory()` } as $unconfiguredFactory where {
+    not $unconfiguredFactory <: within or { `$unconfiguredFactory.configure($config)`, `$unconfiguredFactory?.configure($config)` },
+    register_diagnostic(span=$unconfiguredFactory, message="Configure the contract factory in the same expression: createContractFactory<Scope>().configure({ toolExposure: { default: [...] } }). On an unconfigured factory an endpoint without expose is published on HTTP, MCP and AGENT.")
+  },
+  `require($source)` as $rawRequire where {
+    or {
+      {
+        $source <: r"['\"]@modelcontextprotocol/sdk(?:/[^'\"]*)?['\"]",
+        $message = "Use StitchKit's public tool exports; a raw MCP SDK dependency belongs only in the adapter boundary this project declares."
+      },
+      {
+        $source <: r"['\"]@modelcontextprotocol/server(?:/[^'\"]*)?['\"]",
+        $message = "Use stitchkit/tools/mcp; a raw MCP server dependency belongs only in the declared server adapter boundary."
+      },
+      {
+        $source <: r"['\"]@modelcontextprotocol/client(?:/[^'\"]*)?['\"]",
+        $message = "Use StitchKit's public client surface; a raw MCP client dependency belongs only in the declared client/test adapter boundary."
+      },
+      {
+        $source <: r"['\"]@modelcontextprotocol/ext-apps(?:/[^'\"]*)?['\"]",
+        $message = "A raw MCP Apps dependency belongs only in the explicitly declared browser/widget adapter boundary."
+      }
+    },
+    register_diagnostic(span=$rawRequire, message=$message)
+  },
+  JsPropertyObjectMember() as $rawRenameSwap where {
+    $rawRenameSwap <: r"(?s)^['\"]?renameatx_np['\"]?\s*:.*",
+    register_diagnostic(span=$rawRenameSwap, message="Use replaceAppBundle or swapDirectoriesDarwin from stitchkit/service-host/macos instead of a handwritten renameatx_np FFI wrapper.")
+  },
+  JsStringLiteralExpression() as $rawLsregister where {
+    $rawLsregister <: r"['\"][^'\"]*LaunchServices\.framework[^'\"]*/lsregister['\"]",
+    register_diagnostic(span=$rawLsregister, message="Use forgetRegistration, forgetBuildTree or registerBundle from stitchkit/service-host/macos instead of hardcoding the LaunchServices lsregister path.")
+  }
+}

@@ -173,7 +173,9 @@ for (const growth of [1, 16385]) {
     const error = await pending.catch((error: unknown) => error);
     expect(error).toBeInstanceOf(LockRecordError);
     if (!(error instanceof LockRecordError)) throw error;
-    expect(error.code).toBe(growth > 16384 ? 'LOCK_RECORD_TOO_LARGE' : 'LOCK_RECORD_CHANGED');
+    expect(error.code).toBe(
+      growth > 16384 ? 'LOCK_RECORD_TOO_LARGE' : 'LOCK_RECORD_CHANGED',
+    );
     expect(closed).toBe(true);
   });
 }

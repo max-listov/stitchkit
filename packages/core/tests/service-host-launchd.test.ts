@@ -140,7 +140,9 @@ describe('service-host launchd plist rendering and print parsing', () => {
     expect(plist).toContain(
       '<string>a &amp; b &lt;c&gt; &quot;d&quot; &apos;e&apos;&#13;line2</string>',
     );
-    expect(plist.indexOf('<key>A_KEY</key>')).toBeLessThan(plist.indexOf('<key>Z_KEY</key>'));
+    expect(plist.indexOf('<key>A_KEY</key>')).toBeLessThan(
+      plist.indexOf('<key>Z_KEY</key>'),
+    );
     expect(plist).toContain('<string>1 &lt; 2 &amp; 3 &gt; 0&#13;</string>');
     expect(plist).toContain('<key>WorkingDirectory</key>');
     expect(plist).toContain('<key>Crashed</key>\n      <true/>');
@@ -148,7 +150,9 @@ describe('service-host launchd plist rendering and print parsing', () => {
     expect(plist).toContain('<key>RunAtLoad</key>\n    <true/>');
     expect(plist).toContain('<key>ThrottleInterval</key>\n    <integer>5</integer>');
     expect(plist).toContain('<key>ProcessType</key>\n    <string>Background</string>');
-    expect(plist).toContain('<key>LimitLoadToSessionType</key>\n    <string>Aqua</string>');
+    expect(plist).toContain(
+      '<key>LimitLoadToSessionType</key>\n    <string>Aqua</string>',
+    );
 
     const multiAssoc = renderLaunchdPlist({
       label: 'com.example.daemon',
@@ -337,9 +341,21 @@ describe('service-host launchd plist rendering and print parsing', () => {
     );
 
     const invalidScheduleConfigs: LaunchdPlistConfig[] = [
-      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: 0 },
-      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: -5 },
-      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], exitTimeoutSec: 1.5 },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        exitTimeoutSec: 0,
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        exitTimeoutSec: -5,
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        exitTimeoutSec: 1.5,
+      },
       {
         label: 'com.example.bad',
         programArguments: ['/usr/bin/true'],
@@ -351,8 +367,16 @@ describe('service-host launchd plist rendering and print parsing', () => {
         exitTimeoutSec: Number.POSITIVE_INFINITY,
       },
       { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: 0 },
-      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: -1 },
-      { label: 'com.example.bad', programArguments: ['/usr/bin/true'], startInterval: 2.5 },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startInterval: -1,
+      },
+      {
+        label: 'com.example.bad',
+        programArguments: ['/usr/bin/true'],
+        startInterval: 2.5,
+      },
       {
         label: 'com.example.bad',
         programArguments: ['/usr/bin/true'],
@@ -587,7 +611,10 @@ describe('service-host launchd plist rendering and print parsing', () => {
         programArguments: ['/bin/sleep', '600'],
         environmentVariables: { FOO: 'a\n\t}\n\tprogram = /bin/evil' },
       },
-      { label: 'com.example.daemon', programArguments: ['/bin/sleep', '600\r\n\tpid = 1'] },
+      {
+        label: 'com.example.daemon',
+        programArguments: ['/bin/sleep', '600\r\n\tpid = 1'],
+      },
     ] satisfies LaunchdPlistConfig[]) {
       expect(() => renderLaunchdPlist(cfg)).toThrow(/line break/);
     }
@@ -675,7 +702,9 @@ describe('service-host launchd plist rendering and print parsing', () => {
       stdout: '',
       stderr: 'should not be called for root',
     }));
-    expect(await resolveLaunchdDomain({ uid: 0, adapter: rootFake.adapter })).toBe('system');
+    expect(await resolveLaunchdDomain({ uid: 0, adapter: rootFake.adapter })).toBe(
+      'system',
+    );
     expect(rootFake.state.commands).toEqual([]);
 
     let observedTimeoutMs: number | undefined;
@@ -706,7 +735,9 @@ describe('service-host launchd plist rendering and print parsing', () => {
     expect(await resolveLaunchdDomain({ uid: 501, adapter: headlessFake.adapter })).toBe(
       'user/501',
     );
-    expect(headlessFake.state.commands.map((c) => c.args)).toEqual([['print', 'gui/501']]);
+    expect(headlessFake.state.commands.map((c) => c.args)).toEqual([
+      ['print', 'gui/501'],
+    ]);
 
     for (const badUid of [-1, 1.5, Number.NaN]) {
       await expect(
@@ -715,7 +746,11 @@ describe('service-host launchd plist rendering and print parsing', () => {
     }
     for (const badTimeout of [0, -100, 999_999]) {
       await expect(
-        resolveLaunchdDomain({ uid: 501, timeoutMs: badTimeout, adapter: rootFake.adapter }),
+        resolveLaunchdDomain({
+          uid: 501,
+          timeoutMs: badTimeout,
+          adapter: rootFake.adapter,
+        }),
       ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
     }
     expect(rootFake.state.commands).toEqual([]);
@@ -723,8 +758,12 @@ describe('service-host launchd plist rendering and print parsing', () => {
 
   test('inspectLaunchdJob, bootoutLaunchdJob, and reloadLaunchdJob support explicit user/<uid>, system, and auto domains while preserving backward-compatible defaults', async () => {
     const label = 'com.example.headless';
-    const plistPath = '/Users/example-user/Library/LaunchAgents/com.example.headless.plist';
-    const content = renderLaunchdPlist({ label, programArguments: ['/opt/example/daemon'] });
+    const plistPath =
+      '/Users/example-user/Library/LaunchAgents/com.example.headless.plist';
+    const content = renderLaunchdPlist({
+      label,
+      programArguments: ['/opt/example/daemon'],
+    });
 
     // 1. Explicit user/<uid> domain works without requiring uid.
     let loaded = true;
@@ -806,7 +845,11 @@ describe('service-host launchd plist rendering and print parsing', () => {
     });
 
     expect(
-      await inspectLaunchdJob({ label: daemonLabel, uid: 0, adapter: systemFake.adapter }),
+      await inspectLaunchdJob({
+        label: daemonLabel,
+        uid: 0,
+        adapter: systemFake.adapter,
+      }),
     ).toMatchObject({ loaded: false });
     const reloadedSystem = await reloadLaunchdJob({
       label: daemonLabel,
@@ -817,9 +860,15 @@ describe('service-host launchd plist rendering and print parsing', () => {
       stabilityMs: 0,
       adapter: systemFake.adapter,
     });
-    expect(reloadedSystem).toMatchObject({ label: daemonLabel, domain: 'system', pid: 909 });
+    expect(reloadedSystem).toMatchObject({
+      label: daemonLabel,
+      domain: 'system',
+      pid: 909,
+    });
     expect(
-      systemFake.state.commands.some((c) => c.args.some((arg) => arg.startsWith('gui/0'))),
+      systemFake.state.commands.some((c) =>
+        c.args.some((arg) => arg.startsWith('gui/0')),
+      ),
     ).toBe(false);
 
     // 3. domain: 'auto' in headless SSH probes gui/<uid> ONCE and targets user/<uid> across all polls.
@@ -914,7 +963,12 @@ describe('service-host launchd plist rendering and print parsing', () => {
       return { exitCode: 0, stdout: '', stderr: '' };
     });
     expect(
-      await inspectLaunchdJob({ label, uid: 501, domain: 'auto', adapter: autoGui.adapter }),
+      await inspectLaunchdJob({
+        label,
+        uid: 501,
+        domain: 'auto',
+        adapter: autoGui.adapter,
+      }),
     ).toMatchObject({ loaded: false });
     expect(autoGui.state.commands.map((c) => c.args)).toEqual([
       ['print', 'gui/501'],
@@ -927,7 +981,9 @@ describe('service-host launchd plist rendering and print parsing', () => {
       stderr: 'Could not find service',
     }));
     await inspectLaunchdJob({ label, uid: 0, domain: 'auto', adapter: autoRoot.adapter });
-    expect(autoRoot.state.commands.map((c) => c.args)).toEqual([['print', `system/${label}`]]);
+    expect(autoRoot.state.commands.map((c) => c.args)).toEqual([
+      ['print', `system/${label}`],
+    ]);
 
     // 5. Negative controls: missing uid/domain, malformed domain, mismatched uid/domain, and pre-launchctl plist refusal.
     const untouched = createFakeLaunchdAdapter(() => ({
@@ -942,10 +998,20 @@ describe('service-host launchd plist rendering and print parsing', () => {
       inspectLaunchdJob({ label, domain: 'auto', adapter: untouched.adapter }),
     ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
     await expect(
-      inspectLaunchdJob({ label, uid: 501, domain: 'user/502', adapter: untouched.adapter }),
+      inspectLaunchdJob({
+        label,
+        uid: 501,
+        domain: 'user/502',
+        adapter: untouched.adapter,
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
     await expect(
-      bootoutLaunchdJob({ label, uid: 501, domain: 'gui/502', adapter: untouched.adapter }),
+      bootoutLaunchdJob({
+        label,
+        uid: 501,
+        domain: 'gui/502',
+        adapter: untouched.adapter,
+      }),
     ).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
     const badDomains: readonly string[] = [
       '',
@@ -1012,9 +1078,11 @@ describe('service-host launchd plutil validation, reading, and bootout', () => {
       '/Users/example-user/Library/LaunchAgents/com.example.daemon.plist',
     ]);
 
-    await expect(lintLaunchdPlist({ content: 'not-xml', adapter })).rejects.toMatchObject({
-      code: 'INVALID_PLIST',
-    });
+    await expect(lintLaunchdPlist({ content: 'not-xml', adapter })).rejects.toMatchObject(
+      {
+        code: 'INVALID_PLIST',
+      },
+    );
     await expect(lintLaunchdPlist({ adapter })).rejects.toMatchObject({
       code: 'INVALID_CONFIG',
     });
@@ -1024,10 +1092,12 @@ describe('service-host launchd plutil validation, reading, and bootout', () => {
   });
 
   test('readLaunchdPlist returns null on ENOENT, parses JSON object, and throws INVALID_PLIST on malformed JSON or non-object', async () => {
-    const existingPath = '/Users/example-user/Library/LaunchAgents/com.example.daemon.plist';
+    const existingPath =
+      '/Users/example-user/Library/LaunchAgents/com.example.daemon.plist';
     const badJsonPath = '/Users/example-user/Library/LaunchAgents/com.example.bad.plist';
     const arrayPath = '/Users/example-user/Library/LaunchAgents/com.example.array.plist';
-    const eaccesPath = '/Users/example-user/Library/LaunchAgents/com.example.eacces.plist';
+    const eaccesPath =
+      '/Users/example-user/Library/LaunchAgents/com.example.eacces.plist';
 
     const { adapter, state } = createFakeLaunchdAdapter((exe, args) => {
       if (exe !== PLUTIL_PATH) return { exitCode: 1, stdout: '', stderr: 'unexpected' };
@@ -1396,7 +1466,11 @@ describe('service-host launchd reload with plutil pre-check, bootout + bootstrap
       if (exe === PLUTIL_PATH) return { exitCode: 0, stdout: 'OK', stderr: '' };
       if (args[0] === 'bootstrap') {
         bootstraps += 1;
-        return { exitCode: 5, stdout: '', stderr: 'Bootstrap failed: 5: Input/output error' };
+        return {
+          exitCode: 5,
+          stdout: '',
+          stderr: 'Bootstrap failed: 5: Input/output error',
+        };
       }
       // Never loaded: not before the reload and not after the failed bootstrap.
       if (args[0] === 'print') return { exitCode: 113, stdout: '', stderr: 'not found' };
@@ -1699,7 +1773,8 @@ describe('service-host launchd: a job of the same label from another plist', () 
     const fake = createFakeLaunchdAdapter((exe, args) => {
       if (exe === PLUTIL_PATH) return { exitCode: 0, stdout: 'OK', stderr: '' };
       if (args[0] === 'print') {
-        if (!loaded) return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+        if (!loaded)
+          return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
         const pathLine = loadedFrom === null ? '' : `\tpath = ${loadedFrom}\n`;
         return {
           exitCode: 0,
@@ -1749,7 +1824,10 @@ describe('service-host launchd: a job of the same label from another plist', () 
 
   test('a rollback puts the plist back with the mode it had, not the candidate mode', async () => {
     const domain = domainWith(ourPath);
-    const previous = renderLaunchdPlist({ label, programArguments: ['/opt/ours/v1/daemon'] });
+    const previous = renderLaunchdPlist({
+      label,
+      programArguments: ['/opt/ours/v1/daemon'],
+    });
     domain.state.files.set(ourPath, previous);
     domain.state.modes.set(ourPath, 0o600);
     await expect(
@@ -1771,7 +1849,10 @@ describe('service-host launchd: a job of the same label from another plist', () 
 
   test('a symbolic link at plistPath is refused before anything is written or unloaded', async () => {
     const domain = domainWith(ourPath);
-    domain.state.links.set(ourPath, '/Users/example-user/dotfiles/com.example.daemon.plist');
+    domain.state.links.set(
+      ourPath,
+      '/Users/example-user/dotfiles/com.example.daemon.plist',
+    );
     await expect(
       reloadLaunchdJob({
         label,
@@ -1784,7 +1865,9 @@ describe('service-host launchd: a job of the same label from another plist', () 
     ).rejects.toMatchObject({
       code: 'FOREIGN_FRAGMENT',
       rolledBack: false,
-      message: expect.stringContaining('a symbolic link to /Users/example-user/dotfiles/'),
+      message: expect.stringContaining(
+        'a symbolic link to /Users/example-user/dotfiles/',
+      ),
     });
     expect(domain.isLoaded()).toBe(true);
     expect(domain.state.writes).toEqual([]);
@@ -1797,7 +1880,8 @@ describe('service-host launchd: a job of the same label from another plist', () 
     const fake = createFakeLaunchdAdapter((exe, args) => {
       if (exe === PLUTIL_PATH) return { exitCode: 0, stdout: 'OK', stderr: '' };
       if (args[0] === 'print') {
-        if (!loaded) return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+        if (!loaded)
+          return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
         return {
           exitCode: 0,
           stdout: `gui/501/${label} = {\n\tpath = ${ourPath}\n\tstate = running\n\tprogram = /opt/ours/daemon\n\tpid = 42\n}\n`,

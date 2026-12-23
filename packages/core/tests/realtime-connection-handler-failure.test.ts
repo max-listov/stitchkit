@@ -55,7 +55,9 @@ test('a connection handler that throws closes that connection and leaves the ser
 
     const healthy = connect();
     await until(() => healthy.changes.includes(true));
-    expect(await healthy.client.request('ping', 'still here', { timeoutMs: 5_000 })).toEqual({
+    expect(
+      await healthy.client.request('ping', 'still here', { timeoutMs: 5_000 }),
+    ).toEqual({
       pong: 'still here',
     });
     healthy.client.disconnect();

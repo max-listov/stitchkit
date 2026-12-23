@@ -12,7 +12,8 @@ const rub = defineMoney('RUB');
 
 async function read(bytes: Uint8Array): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(Buffer.from(bytes) as never);
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  await workbook.xlsx.load(Buffer.from(bytes));
   return workbook;
 }
 
@@ -104,7 +105,11 @@ describe('renderXlsx', () => {
     const text = 'a\u0001b _x0041_ c';
     const bytes = await renderXlsx({
       sheets: [
-        { name: 'A', columns: [{ key: 't', header: 'T', type: 'text' }], rows: [{ t: text }] },
+        {
+          name: 'A',
+          columns: [{ key: 't', header: 'T', type: 'text' }],
+          rows: [{ t: text }],
+        },
       ],
     });
     const xml = parts(bytes).get('xl/worksheets/sheet1.xml') ?? '';
@@ -129,7 +134,10 @@ describe('renderXlsx', () => {
               { key: 'y', header: 'Y', type: 'money', currency: 'JPY', scale: 0 },
             ],
             rows: [
-              { x: { minor: '1500', currency: 'JPY' }, y: { minor: '2', currency: 'JPY' } },
+              {
+                x: { minor: '1500', currency: 'JPY' },
+                y: { minor: '2', currency: 'JPY' },
+              },
             ],
           },
           { name: 'B', columns: [{ key: 'z', header: 'Z', type: 'text' }], rows: [] },
@@ -170,8 +178,14 @@ describe('renderXlsx', () => {
       { key: 'v', header: 'V', type: 'datetime', timeZone: 'America/New_York' },
       '1900-03-01T00:00:00Z',
     ],
-    [{ key: 'v', header: 'V', type: 'datetime', timeZone: 'UTC' }, '2026-02-30T10:00:00Z'],
-    [{ key: 'v', header: 'V', type: 'datetime', timeZone: 'UTC' }, '01/02/2026 10:00 +07:00'],
+    [
+      { key: 'v', header: 'V', type: 'datetime', timeZone: 'UTC' },
+      '2026-02-30T10:00:00Z',
+    ],
+    [
+      { key: 'v', header: 'V', type: 'datetime', timeZone: 'UTC' },
+      '01/02/2026 10:00 +07:00',
+    ],
     [
       { key: 'v', header: 'V', type: 'datetime', timeZone: 'UTC' },
       new Date('0050-06-01T00:00:00Z'),
@@ -245,7 +259,8 @@ describe('renderXlsx', () => {
       },
     ],
   ])('a workbook Excel would not open is refused: %#', async (workbook) => {
-    await expect(renderXlsx(workbook as never)).rejects.toThrow();
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await expect(renderXlsx(workbook)).rejects.toThrow();
   });
 
   test('an apostrophe inside a sheet name is fine, and so is a value with trailing zeros', async () => {

@@ -75,16 +75,18 @@ describe('every export an "**Affects:**" line names exists where its item needs 
   });
 
   test('a breaking item may name an export it removes; a fix names what the tree ships', () => {
-    expect(names(breaking('`stitchkit/agent-runtime` createSqliteAgentChildManager'))).toEqual(
-      [],
-    );
+    expect(
+      names(breaking('`stitchkit/agent-runtime` createSqliteAgentChildManager')),
+    ).toEqual([]);
     expect(
       names(fixed('`stitchkit/agent-runtime` createAgentChildManager(stopChildren)')),
     ).toEqual([]);
   });
 
   test('a name exported nowhere, or by another entrypoint, is refused in either section', () => {
-    expect(names(breaking('`stitchkit/agent-runtime` createSqliteAgentChildManagr'))).toEqual([
+    expect(
+      names(breaking('`stitchkit/agent-runtime` createSqliteAgentChildManagr')),
+    ).toEqual([
       {
         section: 'breaking',
         entrypoint: 'stitchkit/agent-runtime',
@@ -107,7 +109,9 @@ describe('every export an "**Affects:**" line names exists where its item needs 
   test('every entrypoint of a target is judged; behaviour, * and a malformed line are left to their own rules', () => {
     expect(
       names(fixed('`stitchkit/process`, `stitchkit/agent-runtime` runNativeCommand')),
-    ).toMatchObject([{ entrypoint: 'stitchkit/agent-runtime', name: 'runNativeCommand' }]);
+    ).toMatchObject([
+      { entrypoint: 'stitchkit/agent-runtime', name: 'runNativeCommand' },
+    ]);
     expect(
       names(breaking('`stitchkit/agent-runtime` behaviour; `stitchkit/old-leaf` *')),
     ).toEqual([]);
@@ -131,7 +135,9 @@ describe('every export an "**Affects:**" line names exists where its item needs 
   test('a security item names exports of this tree, as a fix does', () => {
     const security = (affects: string) =>
       `### Security\n\n- \`stitchkit/agent-runtime\` a hole closed.\n  **Affects:** ${affects}\n`;
-    expect(names(security('`stitchkit/agent-runtime` createAgentChildManagr'))).toMatchObject([
+    expect(
+      names(security('`stitchkit/agent-runtime` createAgentChildManagr')),
+    ).toMatchObject([
       {
         section: 'security',
         entrypoint: 'stitchkit/agent-runtime',
@@ -143,7 +149,9 @@ describe('every export an "**Affects:**" line names exists where its item needs 
     ).toMatchObject([
       { section: 'security', name: 'createSqliteAgentChildManager', removed: true },
     ]);
-    expect(names(security('`stitchkit/agent-runtime` createAgentChildManager'))).toEqual([]);
+    expect(names(security('`stitchkit/agent-runtime` createAgentChildManager'))).toEqual(
+      [],
+    );
   });
 
   test('the rule starts at 0.127.0', () => {
@@ -157,7 +165,11 @@ describe('the surfaces come from the tree and the previous release tag', () => {
     for (const path of created) await rm(path, { recursive: true, force: true });
   });
   const run = (cwd: string, ...args: string[]) => {
-    const result = Bun.spawnSync(['git', ...args], { cwd, stderr: 'pipe', stdout: 'pipe' });
+    const result = Bun.spawnSync(['git', ...args], {
+      cwd,
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
     if (result.exitCode !== 0) throw new Error(result.stderr.toString());
   };
   const snapshot = (names: string[]) =>
@@ -185,8 +197,12 @@ describe('the surfaces come from the tree and the previous release tag', () => {
   }
 
   test('the tree surface is the exact export snapshot of this repository', () => {
-    const tree = parsePublicSurface(readFileSync(join(root, PUBLIC_SURFACE_PATH), 'utf8'));
-    expect(tree.get('stitchkit/agent-runtime')?.has('createAgentChildManager')).toBe(true);
+    const tree = parsePublicSurface(
+      readFileSync(join(root, PUBLIC_SURFACE_PATH), 'utf8'),
+    );
+    expect(tree.get('stitchkit/agent-runtime')?.has('createAgentChildManager')).toBe(
+      true,
+    );
   });
 
   test('the previous surface is read from the newest earlier core tag', async () => {
@@ -196,7 +212,8 @@ describe('the surfaces come from the tree and the previous release tag', () => {
       'createSqliteAgentChildManager',
     ]);
     expect([
-      ...((await previousCoreSurface(at, '0.126.0')).get('stitchkit/agent-runtime') ?? []),
+      ...((await previousCoreSurface(at, '0.126.0')).get('stitchkit/agent-runtime') ??
+        []),
     ]).toEqual(['createSqliteAgentRuntime']);
     await expect(previousCoreSurface(at, '0.0.1')).rejects.toThrow(
       /No core release tag before 0\.0\.1/,

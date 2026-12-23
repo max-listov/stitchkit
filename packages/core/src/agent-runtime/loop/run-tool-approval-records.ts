@@ -60,7 +60,9 @@ export async function recordUserApprovalRequest<CONTEXT, TOOLS extends AgentTool
 
 /** Record a policy-driven automatic denial and settle the call without executing the tool. */
 export async function recordAutomaticDenial<CONTEXT, TOOLS extends AgentToolSet>(
-  input: ApprovalRecordInput<CONTEXT, TOOLS> & { readonly collector: StepExecutionCollector },
+  input: ApprovalRecordInput<CONTEXT, TOOLS> & {
+    readonly collector: StepExecutionCollector;
+  },
 ): Promise<void> {
   const {
     execution,
@@ -114,7 +116,12 @@ export async function recordAutomaticDenial<CONTEXT, TOOLS extends AgentToolSet>
     },
   );
   callSlot.stepContent.push(
-    { type: 'tool-approval-request', approvalId, toolCall: callRecord, isAutomatic: true },
+    {
+      type: 'tool-approval-request',
+      approvalId,
+      toolCall: callRecord,
+      isAutomatic: true,
+    },
     {
       type: 'tool-approval-response',
       approvalId,

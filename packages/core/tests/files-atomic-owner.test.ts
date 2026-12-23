@@ -18,11 +18,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  type WriteFileAtomicOptions,
-  writeFileAtomic,
-  writeFileAtomicSync,
-} from '../src/entrypoints/files';
+import { z } from 'zod';
+import { writeFileAtomic, writeFileAtomicSync } from '../src/entrypoints/files';
+import { shaped } from './support/narrow';
 import { runUnprivilegedNodeBundle, UNPRIVILEGED_ID } from './support/unprivileged';
 
 let dir: string;
@@ -37,7 +35,8 @@ const forms = [
   ['async', writeFileAtomic],
   [
     'sync',
-    async (...args: Parameters<typeof writeFileAtomicSync>) => writeFileAtomicSync(...args),
+    async (...args: Parameters<typeof writeFileAtomicSync>) =>
+      writeFileAtomicSync(...args),
   ],
 ] as const;
 
@@ -67,9 +66,9 @@ describe.each(forms)(
   (_form, write) => {
     test('refuses invalid owner, replace: false + preserve, and invalid mode eagerly without creating staging files', async () => {
       const target = join(dir, 'invalid-target');
-      await expect(write(target, 'x', { replace: false, owner: 'preserve' })).rejects.toThrow(
-        TypeError,
-      );
+      await expect(
+        write(target, 'x', { replace: false, owner: 'preserve' }),
+      ).rejects.toThrow(TypeError);
 
       for (const badOwner of [
         null,
@@ -90,10 +89,8 @@ describe.each(forms)(
         { uid: 0, gid: 0xffff_ffff },
         { uid: 0x1_0000_0000, gid: 0 },
         Object.create({ uid: 0, gid: 0 }),
-      ] as unknown[]) {
-        await expect(
-          write(target, 'x', { owner: badOwner as WriteFileAtomicOptions['owner'] }),
-        ).rejects.toThrow(TypeError);
+      ]) {
+        await expect(write(target, 'x', { owner: badOwner })).rejects.toThrow(TypeError);
       }
 
       for (const badMode of [
@@ -104,9 +101,10 @@ describe.each(forms)(
         Number.NaN,
         Number.POSITIVE_INFINITY,
         0x1_0000_0000,
-      ] as unknown[]) {
+      ]) {
         await expect(
-          write(target, 'x', { mode: badMode as number, owner: 'preserve' }),
+          // @ts-expect-error a value the type refuses, handed over to see it refused at run time
+          write(target, 'x', { mode: badMode, owner: 'preserve' }),
         ).rejects.toThrow(TypeError);
       }
       expect(readdirSync(dir)).toEqual([]);
@@ -139,7 +137,9 @@ describe.each(forms)(
       const occupied = join(dir, 'occupied-dir');
       mkdirSync(occupied);
       writeFileSync(join(occupied, 'child'), 'kept');
-      await expect(write(occupied, 'x', { mode: 0o600, owner: 'preserve' })).rejects.toThrow();
+      await expect(
+        write(occupied, 'x', { mode: 0o600, owner: 'preserve' }),
+      ).rejects.toThrow();
       expect(readFileSync(join(occupied, 'child'), 'utf8')).toBe('kept');
       expect(stagingFilesIn(dir)).toEqual([]);
     });
@@ -250,13 +250,22 @@ console.log(JSON.stringify(results));
   });
   expect(built.success).toBe(true);
   const bundlePath = join(dir, 'eperm-probe.mjs');
-  const res = runUnprivilegedNodeBundle(bundlePath, [target, workDir, isRoot ? '1' : '0']);
+  const res = runUnprivilegedNodeBundle(bundlePath, [
+    target,
+    workDir,
+    isRoot ? '1' : '0',
+  ]);
   expect(res.status, res.stderr).toBe(0);
-  const results = JSON.parse(res.stdout.trim()) as Array<{
-    name: string;
-    code: string | null;
-    leftover: string[];
-  }>;
+  const results = shaped(
+    JSON.parse(res.stdout.trim()),
+    z.array(
+      z.looseObject({
+        name: z.string(),
+        code: z.string().nullable(),
+        leftover: z.array(z.string()),
+      }),
+    ),
+  );
   expect(results.length).toBe(isRoot ? 4 : 2);
   for (const item of results) {
     expect(item.code, item.name).toBe('EPERM');

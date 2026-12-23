@@ -57,7 +57,9 @@ describe('listenFetchable', () => {
 
   test('a run of low allocations ends in a named refusal, not a blocked port', async () => {
     const server = new AllocatingServer(Array.from({ length: 64 }, () => 6566));
-    await expect(listenFetchable(server)).rejects.toThrow('no ephemeral port above 10080');
+    await expect(listenFetchable(server)).rejects.toThrow(
+      'no ephemeral port above 10080',
+    );
   });
 
   test('a real loopback server gets a port Fetch can call', async () => {

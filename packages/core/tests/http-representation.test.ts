@@ -23,7 +23,8 @@ test('raw cookie selection compares the wire value and preserves existing decode
     ),
   ).toBe('b=b');
   expect(readCookie(header, 'sid')).toBe('b=b');
-  const raw = (s: string | null) => readCookie(s, 'sid', { raw: true, duplicates: 'reject' });
+  const raw = (s: string | null) =>
+    readCookie(s, 'sid', { raw: true, duplicates: 'reject' });
   for (const s of [null, header, 'sid=b=b;sid=b%3Db', 'sid=;sid=x', 'sid=x;sid='])
     expect(raw(s)).toBeUndefined();
   expect(raw('sid=')).toBe('');
@@ -49,7 +50,9 @@ test('scope, maxAge, sMaxAge, mustRevalidate and both stale allowances use whole
       expect(() => cacheHeaders({ scope: 'public', maxAge: 1, [key]: n })).toThrow();
   }
   // @ts-expect-error a shared lifetime would enable a shared cache for private data
-  expect(() => cacheHeaders({ scope: 'private', maxAge: 0, sMaxAge: 1 })).toThrow('public');
+  expect(() => cacheHeaders({ scope: 'private', maxAge: 0, sMaxAge: 1 })).toThrow(
+    'public',
+  );
   // @ts-expect-error storage denial and freshness are mutually exclusive
   expect(() => cacheHeaders({ scope: 'no-store', maxAge: 0 })).toThrow('no-store');
   expect(() =>
@@ -129,7 +132,8 @@ test('a discarded stream is cancelled without reading it and other methods bypas
 });
 
 test('weakETag hashes UTF-8 content consistently across strings and byte slices and preserves size+mtime', () => {
-  const xml = '<?xml version="1.0"?><urlset><loc>https://example.test/chișinău</loc></urlset>';
+  const xml =
+    '<?xml version="1.0"?><urlset><loc>https://example.test/chișinău</loc></urlset>';
   const encoded = new TextEncoder().encode(xml);
   const padded = new Uint8Array(encoded.byteLength + 4);
   padded.set(encoded, 2);
@@ -149,7 +153,9 @@ test('weakETag hashes UTF-8 content consistently across strings and byte slices 
   expect(hit.status).toBe(304);
   const miss = conditionalResponse(
     new Request('https://example.test', { headers: { 'if-none-match': tag } }),
-    new Response(`${xml}!`, { headers: { ETag: weakETag(`${xml}!`), ...cacheHeaders(60) } }),
+    new Response(`${xml}!`, {
+      headers: { ETag: weakETag(`${xml}!`), ...cacheHeaders(60) },
+    }),
   );
   expect(miss.status).toBe(200);
 

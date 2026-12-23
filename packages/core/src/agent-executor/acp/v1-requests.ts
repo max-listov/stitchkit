@@ -55,7 +55,9 @@ function hasPendingInteractionId(
   turn: AcpTurnSlot | undefined,
   interactionId: string,
 ): boolean {
-  return turn?.pending.has(interactionId) === true || state.externalPending.has(interactionId);
+  return (
+    turn?.pending.has(interactionId) === true || state.externalPending.has(interactionId)
+  );
 }
 
 function refuseUnknownRequest(
@@ -87,7 +89,9 @@ function holdExternalAcpRequest(
     readonly detail: AcpRequestDetail;
     readonly hook: 'onPermissionRequest' | 'onElicitationRequest';
     readonly label: string;
-    readonly invoke: (respond: (reply: InteractionReply['reply']) => Promise<void>) => unknown;
+    readonly invoke: (
+      respond: (reply: InteractionReply['reply']) => Promise<void>,
+    ) => unknown;
   },
 ): Promise<JsonRpcValue> {
   if (state.externalPending.size >= MAX_EXTERNAL_PENDING_REQUESTS) {

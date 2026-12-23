@@ -48,7 +48,9 @@ async function refuseRedirect(response: Response): Promise<void> {
  * `AgentProviderError` with a bounded, redacted body, `statusCode`, `Retry-After` and request id.
  * Returns the 2xx response with its body unread.
  */
-export async function sendOpenRouterRequest(exchange: OpenRouterExchange): Promise<Response> {
+export async function sendOpenRouterRequest(
+  exchange: OpenRouterExchange,
+): Promise<Response> {
   const { signal } = exchange;
   const fetch = exchange.fetch ?? globalThis.fetch;
   const response = await raceAbort(

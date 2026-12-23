@@ -4,6 +4,7 @@
  * is taken, before the component schedules, sends or starts anything. 2 ** 31 ms is one past
  * `MAX_TIMER_MS`: a timer of it fires at once.
  */
+
 import { describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,10 @@ import {
   createSocketIOClient,
   uploadInChunks,
 } from '../src/entrypoints';
-import { createExecutorLeases, ThreadLeaseSchema } from '../src/entrypoints/agent-executor';
+import {
+  createExecutorLeases,
+  ThreadLeaseSchema,
+} from '../src/entrypoints/agent-executor';
 import { createAgentSessionCoordinator } from '../src/entrypoints/agent-runtime';
 import { defineAgentFaultPlan } from '../src/entrypoints/agent-runtime/testing';
 import {
@@ -30,7 +34,10 @@ import {
   createWatchHub,
 } from '../src/entrypoints/application';
 import { defineContract } from '../src/entrypoints/contract';
-import { createDeviceRelayAgent, createDeviceRelayHub } from '../src/entrypoints/device-relay';
+import {
+  createDeviceRelayAgent,
+  createDeviceRelayHub,
+} from '../src/entrypoints/device-relay';
 import { createManagedFileBoundary } from '../src/entrypoints/files';
 import { createGeoIpResolver } from '../src/entrypoints/geo';
 import {
@@ -58,6 +65,7 @@ import { createTrackingClient, deliverTrackingBatch } from '../src/entrypoints/t
 import { createPerformanceCollector } from '../src/entrypoints/tracking/performance';
 import { MAX_TIMER_MS } from '../src/internal/timers';
 import { pollUntil } from '../src/tools/operations/wait-core';
+import { loadOnDemand } from './support/load-on-demand';
 import { expectTimerRefusal, expectTimerRejection } from './support/timer-refusal';
 
 const PAST = 2 ** 31;
@@ -81,14 +89,19 @@ function watchTransport(): { transport: WatchTransport; requests: () => number }
 describe('an option that reached a timer unchecked is refused where it is taken', () => {
   test('stitchkit: a retry policy states the timer ceiling', () => {
     expect(
-      BackoffPolicySchema.safeParse({ minDelayMs: 1, maxDelayMs: PAST, jitter: 0 }).success,
-    ).toBe(false);
-    expect(
-      BackoffPolicySchema.safeParse({ minDelayMs: PAST, maxDelayMs: PAST, jitter: 0 }).success,
-    ).toBe(false);
-    expect(
-      BackoffPolicySchema.safeParse({ minDelayMs: 1, maxDelayMs: MAX_TIMER_MS, jitter: 0 })
+      BackoffPolicySchema.safeParse({ minDelayMs: 1, maxDelayMs: PAST, jitter: 0 })
         .success,
+    ).toBe(false);
+    expect(
+      BackoffPolicySchema.safeParse({ minDelayMs: PAST, maxDelayMs: PAST, jitter: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      BackoffPolicySchema.safeParse({
+        minDelayMs: 1,
+        maxDelayMs: MAX_TIMER_MS,
+        jitter: 0,
+      }).success,
     ).toBe(true);
   });
 
@@ -165,6 +178,7 @@ describe('an option that reached a timer unchecked is refused where it is taken'
         file: new Blob(['abc']),
         chunkBytes: 1,
         retryDelayMs: PAST,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         init: () => {
           sent += 1;
           return Promise.resolve({ uploadId: 'u' });
@@ -174,7 +188,7 @@ describe('an option that reached a timer unchecked is refused where it is taken'
           return Promise.resolve();
         },
         complete: () => Promise.resolve('done'),
-      } as never),
+      }),
       'uploadInChunks retryDelayMs',
       PAST,
       0,
@@ -185,14 +199,14 @@ describe('an option that reached a timer unchecked is refused where it is taken'
   test('stitchkit: a chunked upload retry pause doubles up to the timer ceiling, not past it', async () => {
     // 2 ** 30 doubled is 2 ** 31, one past the ceiling: a timer of it fired at once.
     const pauses: number[] = [];
-    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
-      callback: () => void,
-      ms?: number,
-    ) => {
-      pauses.push(ms ?? 0);
-      queueMicrotask(callback);
-      return 0;
-    }) as never);
+    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (callback: () => void, ms?: number) => {
+        pauses.push(ms ?? 0);
+        queueMicrotask(callback);
+        return 0;
+      },
+    );
     try {
       const failure = await uploadInChunks({
         file: new Blob(['abc']),
@@ -211,11 +225,17 @@ describe('an option that reached a timer unchecked is refused where it is taken'
   });
 
   test('stitchkit: the server-disconnect recycle and peer-retry delays', () => {
-    const emptyContract = defineRealtimeContract({ serverToClient: {}, clientToServer: {} });
-    const explicitPeer = { client: () => import('socket.io-client') };
+    const emptyContract = defineRealtimeContract({
+      serverToClient: {},
+      clientToServer: {},
+    });
+    const explicitPeer = { client: () => loadOnDemand(() => import('socket.io-client')) };
     expectTimerRefusal(
       () =>
-        createSocketIOClient({ url: 'http://127.0.0.1:9', reconnectOnServerDisconnect: PAST }),
+        createSocketIOClient({
+          url: 'http://127.0.0.1:9',
+          reconnectOnServerDisconnect: PAST,
+        }),
       'reconnectOnServerDisconnect',
       PAST,
       0,
@@ -229,7 +249,10 @@ describe('an option that reached a timer unchecked is refused where it is taken'
       );
       expectTimerRefusal(
         () =>
-          createRealtimeClient(emptyContract, { url: 'http://127.0.0.1:9', [option]: PAST }),
+          createRealtimeClient(emptyContract, {
+            url: 'http://127.0.0.1:9',
+            [option]: PAST,
+          }),
         option,
         PAST,
         0,
@@ -261,14 +284,14 @@ describe('an option that reached a timer unchecked is refused where it is taken'
 
   test('stitchkit: peer-load retry backoff stops doubling at MAX_TIMER_MS', async () => {
     const pauses: number[] = [];
-    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((
-      fn: (...args: unknown[]) => void,
-      ms?: number,
-    ) => {
-      pauses.push(Number(ms));
-      queueMicrotask(() => fn());
-      return 0 as unknown as ReturnType<typeof setTimeout>;
-    }) as typeof setTimeout);
+    const timer = spyOn(globalThis, 'setTimeout').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (fn: (...args: unknown[]) => void, ms?: number) => {
+        pauses.push(Number(ms));
+        queueMicrotask(() => fn());
+        return 0;
+      },
+    );
     try {
       const client = createSocketIOClient({
         url: 'http://127.0.0.1:9',
@@ -292,7 +315,8 @@ describe('an option that reached a timer unchecked is refused where it is taken'
     expectTimerRefusal(
       () =>
         createCacheBridge({
-          socket: { on: () => undefined, off: () => undefined } as never,
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          socket: { on: () => undefined, off: () => undefined },
           queryClient: new QueryClient(),
           handlers: {},
           freshWindow: PAST,
@@ -356,10 +380,12 @@ describe('an option that reached a timer unchecked is refused where it is taken'
   test('stitchkit/application: an outbox poll interval, by its schema', () => {
     expect(() =>
       createNotificationOutbox({
-        store: {} as never,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        store: {},
         payloadSchema: z.object({}),
         send: () => undefined,
-        classify: () => 'retry' as never,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        classify: () => 'retry',
         pollIntervalMs: PAST,
       }),
     ).toThrow(z.ZodError);
@@ -408,8 +434,10 @@ describe('an option that reached a timer unchecked is refused where it is taken'
       use: () => {
         throw new Error('no graph');
       },
-    } as never;
+    };
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
     schedule.start(context);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
     schedule.activate?.(context);
     expect(delays).toEqual([MAX_TIMER_MS]);
     now = MAX_TIMER_MS;
@@ -577,15 +605,17 @@ describe('an option that reached a timer unchecked is refused where it is taken'
 
   test('stitchkit/agent-executor: a lease TTL, granted and read off the wire', () => {
     expectTimerRefusal(
-      () => createExecutorLeases({ store: {} as never, now: () => 0, ttlMs: PAST }),
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      () => createExecutorLeases({ store: {}, now: () => 0, ttlMs: PAST }),
       'ttlMs',
       PAST,
     );
-    expect(ThreadLeaseSchema.safeParse({ threadId: 't', fence: 1, ttlMs: PAST }).success).toBe(
-      false,
-    );
     expect(
-      ThreadLeaseSchema.safeParse({ threadId: 't', fence: 1, ttlMs: MAX_TIMER_MS }).success,
+      ThreadLeaseSchema.safeParse({ threadId: 't', fence: 1, ttlMs: PAST }).success,
+    ).toBe(false);
+    expect(
+      ThreadLeaseSchema.safeParse({ threadId: 't', fence: 1, ttlMs: MAX_TIMER_MS })
+        .success,
     ).toBe(true);
   });
 
@@ -615,7 +645,8 @@ describe('an option that reached a timer unchecked is refused where it is taken'
 
   test('stitchkit/release: the longest a deferred reload waits', () => {
     expectTimerRefusal(
-      () => createReleaseWatcher({ own: 'a', maxDeferMs: PAST, host: {} as never }),
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      () => createReleaseWatcher({ own: 'a', maxDeferMs: PAST, host: {} }),
       'Release watcher maxDeferMs',
       PAST,
       0,
@@ -624,7 +655,8 @@ describe('an option that reached a timer unchecked is refused where it is taken'
 
   test('stitchkit/tracking: the heartbeat, a batch retry pause and the early vitals sample', async () => {
     expectTimerRefusal(
-      () => createTrackingClient({ buildId: 'b', heartbeatMs: PAST } as never),
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      () => createTrackingClient({ buildId: 'b', heartbeatMs: PAST }),
       'Tracking heartbeatMs',
       PAST,
     );
@@ -653,7 +685,8 @@ describe('an option that reached a timer unchecked is refused where it is taken'
 
   test('stitchkit/server: the Unix client header deadline', async () => {
     expectTimerRefusal(
-      () => createUnixClientTransport({ socketPath: '/tmp/x.sock', headersTimeoutMs: PAST }),
+      () =>
+        createUnixClientTransport({ socketPath: '/tmp/x.sock', headersTimeoutMs: PAST }),
       'headersTimeoutMs',
       PAST,
     );
@@ -781,12 +814,15 @@ describe('an option that reached a timer unchecked is refused where it is taken'
           contract,
           {
             io: {
+              // @ts-expect-error not what the type asks for: the test hands over exactly this
               on: () => undefined,
+              // @ts-expect-error not what the type asks for: the test hands over exactly this
               off: () => undefined,
               emit: () => true,
+              // @ts-expect-error not what the type asks for: the test hands over exactly this
               to: () => ({ emit: () => true }),
             },
-          } as never,
+          },
           { accountOf: () => 'a', commandTimeoutMs: PAST },
         ),
       'DevicePresenceServerOptions.commandTimeoutMs',

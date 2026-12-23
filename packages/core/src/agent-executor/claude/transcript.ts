@@ -29,7 +29,9 @@ function canonicalClaudeCwd(cwd: string): string {
   for (;;) {
     try {
       const resolved = realpathSync(probe);
-      return missingTail.length === 0 ? resolved : join(resolved, ...missingTail.reverse());
+      return missingTail.length === 0
+        ? resolved
+        : join(resolved, ...missingTail.reverse());
     } catch (error) {
       const code = errnoOf(error);
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
@@ -77,7 +79,9 @@ type LineVerdict = 'match' | 'other' | 'invalid';
 
 function classifyTranscriptLine(bytes: Uint8Array, uuid: string): LineVerdict {
   const end =
-    bytes.length > 0 && bytes[bytes.length - 1] === 0x0d ? bytes.length - 1 : bytes.length;
+    bytes.length > 0 && bytes[bytes.length - 1] === 0x0d
+      ? bytes.length - 1
+      : bytes.length;
   if (end === 0) return 'other';
   let record: unknown;
   try {
@@ -85,7 +89,8 @@ function classifyTranscriptLine(bytes: Uint8Array, uuid: string): LineVerdict {
   } catch {
     return 'invalid';
   }
-  if (typeof record !== 'object' || record === null || Array.isArray(record)) return 'invalid';
+  if (typeof record !== 'object' || record === null || Array.isArray(record))
+    return 'invalid';
   const type = Reflect.get(record, 'type');
   if (type === 'user') {
     const recordUuid = Reflect.get(record, 'uuid');
@@ -130,7 +135,10 @@ function classifyTranscriptLine(bytes: Uint8Array, uuid: string): LineVerdict {
  *   string `uuid` (or malformed `mergedSendUuids` / `queued_command.source_uuid`), or a
  *   record over the 16 MiB cap prevented proving absence.
  */
-export async function claudeTranscriptHasUuid(path: string, uuid: string): Promise<boolean> {
+export async function claudeTranscriptHasUuid(
+  path: string,
+  uuid: string,
+): Promise<boolean> {
   let handle: Awaited<ReturnType<typeof open>>;
   try {
     handle = await open(path, 'r');

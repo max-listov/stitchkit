@@ -15,20 +15,24 @@ const ZERO = '0'.repeat(40);
 
 describe('pre-push classification', () => {
   test('classifies branch, tag, deletion and mixed pushes without duplicate gates', () => {
-    expect(classifyPrePush(`refs/heads/topic ${SHA} refs/heads/topic ${ZERO}\n`)).toEqual({
-      verify: true,
-      releaseTags: [],
-      branchHeads: [SHA],
-      defaultBranchHeads: [],
-      releaseBranchesOnly: false,
-    });
-    expect(classifyPrePush(`refs/tags/v1.2.3 ${ZERO} refs/tags/v1.2.3 ${SHA}\n`)).toEqual({
-      verify: false,
-      releaseTags: [],
-      branchHeads: [],
-      defaultBranchHeads: [],
-      releaseBranchesOnly: false,
-    });
+    expect(classifyPrePush(`refs/heads/topic ${SHA} refs/heads/topic ${ZERO}\n`)).toEqual(
+      {
+        verify: true,
+        releaseTags: [],
+        branchHeads: [SHA],
+        defaultBranchHeads: [],
+        releaseBranchesOnly: false,
+      },
+    );
+    expect(classifyPrePush(`refs/tags/v1.2.3 ${ZERO} refs/tags/v1.2.3 ${SHA}\n`)).toEqual(
+      {
+        verify: false,
+        releaseTags: [],
+        branchHeads: [],
+        defaultBranchHeads: [],
+        releaseBranchesOnly: false,
+      },
+    );
     expect(
       classifyPrePush(
         `refs/heads/main ${SHA} refs/heads/main ${ZERO}\nrefs/tags/v1.2.3 ${SHA} refs/tags/v1.2.3 ${ZERO}\n`,
@@ -310,7 +314,9 @@ test('only release tips in the remote release namespace earn the candidate prefl
   expect(pinnedCandidate.releaseBranchesOnly).toBe(true);
   expect(localGateProfile(pinnedCandidate, [SHA])).toBe('candidate');
   expect(localGateProfile(pinnedCandidate, [])).toBe('fast');
-  const topic = classifyPrePush(`refs/heads/release/9.9.0 ${SHA} refs/heads/topic ${ZERO}\n`);
+  const topic = classifyPrePush(
+    `refs/heads/release/9.9.0 ${SHA} refs/heads/topic ${ZERO}\n`,
+  );
   expect(topic.releaseBranchesOnly).toBe(false);
   expect(localGateProfile(topic, [SHA])).toBe('fast');
   const mixed = classifyPrePush(
@@ -360,7 +366,9 @@ test('atomic master + local release tag push still resolves the release commit a
     );
     const pushedTags = new Set(plan.releaseTags.map((entry) => entry.tag));
     const found = await releaseCommitsIn(root, plan.branchHeads, pushedTags);
-    expect(found).toEqual([{ sha: head, subject: 'release(train): publish core in 9.9.0' }]);
+    expect(found).toEqual([
+      { sha: head, subject: 'release(train): publish core in 9.9.0' },
+    ]);
     expect(
       localGateProfile(
         plan,

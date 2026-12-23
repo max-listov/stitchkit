@@ -15,7 +15,12 @@ import {
   getUserId,
   setRequestUser,
 } from '../src/entrypoints/observability';
-import { bundleBrowserIife, CORE_SRC, createRnRealm, ZOD_ENTRY } from './rn-realm/rn-realm';
+import {
+  bundleBrowserIife,
+  CORE_SRC,
+  createRnRealm,
+  ZOD_ENTRY,
+} from './rn-realm/rn-realm';
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve: () => void = () => undefined;
@@ -119,8 +124,16 @@ describe('request context isolation', () => {
       userAfter: 'user-b',
       action: 'work',
     });
-    expect(completed).toContainEqual({ traceId: traceA, userId: 'user-a', action: 'work' });
-    expect(completed).toContainEqual({ traceId: traceB, userId: 'user-b', action: 'work' });
+    expect(completed).toContainEqual({
+      traceId: traceA,
+      userId: 'user-a',
+      action: 'work',
+    });
+    expect(completed).toContainEqual({
+      traceId: traceB,
+      userId: 'user-b',
+      action: 'work',
+    });
   });
 
   test('Node/Bun runtime without process.getBuiltinModule fails loudly instead of silently dropping ALS', async () => {

@@ -17,7 +17,9 @@ export function createNodeSqliteAgentRuntimeStore(
   config: NodeSqliteAgentRuntimeStoreConfig,
 ): SqliteAgentRuntimeStore {
   if (config.readOnly && config.initialize !== false) {
-    throw new TypeError('A read-only SQLite agent-runtime store requires initialize: false');
+    throw new TypeError(
+      'A read-only SQLite agent-runtime store requires initialize: false',
+    );
   }
   const database = new DatabaseSync(config.filename, {
     readOnly: config.readOnly ?? false,

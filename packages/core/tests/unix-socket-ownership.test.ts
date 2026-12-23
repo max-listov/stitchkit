@@ -30,9 +30,18 @@ import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 reapAfterEachTest();
 
 const HOLDER = join(import.meta.dir, 'fixtures', 'unix-socket-holder.ts');
-const LOCK_OWNER_MODULE = join(import.meta.dir, '../src/internal/exclusive-lock-owner.ts');
-const PROCESS_IDENTITY_MODULE = join(import.meta.dir, '../src/internal/process-identity.ts');
-const PROCESS_INSTANCE_MODULE = join(import.meta.dir, '../src/internal/process-instance.ts');
+const LOCK_OWNER_MODULE = join(
+  import.meta.dir,
+  '../src/internal/exclusive-lock-owner.ts',
+);
+const PROCESS_IDENTITY_MODULE = join(
+  import.meta.dir,
+  '../src/internal/process-identity.ts',
+);
+const PROCESS_INSTANCE_MODULE = join(
+  import.meta.dir,
+  '../src/internal/process-instance.ts',
+);
 
 /** The owner record a startup lock holds, naming `pid` within this process's boot. */
 function deadOwnerRecord(pid: number): string {
@@ -113,7 +122,12 @@ function createLineReader(stream: ReadableStream<Uint8Array>): () => Promise<str
 }
 
 const RacerLineSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('started'), id: z.string(), dev: z.number(), ino: z.number() }),
+  z.object({
+    status: z.literal('started'),
+    id: z.string(),
+    dev: z.number(),
+    ino: z.number(),
+  }),
   z.object({ status: z.literal('failed'), id: z.string(), message: z.string() }),
 ]);
 
@@ -458,15 +472,18 @@ describe('unix socket ownership and startup locking', () => {
       'await server.shutdown({ gracePeriodMs: 1_000 });',
     ].join('\n');
 
-    const scenarios: Array<{ label: string; cwd: string; extraEnv: Record<string, string> }> =
-      [
-        { label: 'bunfig', cwd: preloadDir, extraEnv: {} },
-        {
-          label: 'bun-options',
-          cwd: cleanDir,
-          extraEnv: { BUN_OPTIONS: `--preload=${noisyPreload}` },
-        },
-      ];
+    const scenarios: Array<{
+      label: string;
+      cwd: string;
+      extraEnv: Record<string, string>;
+    }> = [
+      { label: 'bunfig', cwd: preloadDir, extraEnv: {} },
+      {
+        label: 'bun-options',
+        cwd: cleanDir,
+        extraEnv: { BUN_OPTIONS: `--preload=${noisyPreload}` },
+      },
+    ];
 
     for (const { label, cwd, extraEnv } of scenarios) {
       const livePath = socketPath(`probe-live-${label}.sock`);
@@ -478,7 +495,9 @@ describe('unix socket ownership and startup locking', () => {
           env: { ...process.env, ...extraEnv, STITCHKIT_TEST_UNIX_PATH: livePath },
         });
         expect(res.exitCode).not.toBe(0);
-        expect(res.stderr.toString('utf8')).toContain('already in use by a live listener');
+        expect(res.stderr.toString('utf8')).toContain(
+          'already in use by a live listener',
+        );
         expect(existsSync(livePath)).toBe(true);
       } finally {
         await live.shutdown({ gracePeriodMs: 1_000 });
@@ -513,9 +532,9 @@ describe('unix socket ownership and startup locking', () => {
     expect(() =>
       assertUnixSocketPathLength(`/${'a'.repeat(102)}`, 'createServer'),
     ).not.toThrow();
-    expect(() => assertUnixSocketPathLength(`/${'a'.repeat(103)}`, 'createServer')).toThrow(
-      'ENAMETOOLONG',
-    );
+    expect(() =>
+      assertUnixSocketPathLength(`/${'a'.repeat(103)}`, 'createServer'),
+    ).toThrow('ENAMETOOLONG');
 
     // Adaptive staging names shorten down to 3 bytes on both darwin (104B) and linux (108B),
     // and fail loudly with ENAMETOOLONG when fewer than 3 bytes remain.
@@ -547,8 +566,12 @@ describe('unix socket ownership and startup locking', () => {
     expect(Buffer.byteLength(join(utf8Dir98, linuxUtf8Name))).toBe(107);
     const utf8Dir104 = `/${'€'.repeat(34)}a`;
     expect(Buffer.byteLength(utf8Dir104)).toBe(104);
-    expect(() => chooseStagingSocketName(utf8Dir104, '/t', 'linux')).toThrow('ENAMETOOLONG');
-    expect(() => chooseStagingSocketName(utf8Dir104, '/t', 'darwin')).toThrow('ENAMETOOLONG');
+    expect(() => chooseStagingSocketName(utf8Dir104, '/t', 'linux')).toThrow(
+      'ENAMETOOLONG',
+    );
+    expect(() => chooseStagingSocketName(utf8Dir104, '/t', 'darwin')).toThrow(
+      'ENAMETOOLONG',
+    );
 
     // A symlink standing at the lock path is never followed or removed and times out within bound.
     const target = join(root, 'dead-pid-target.txt');
@@ -574,7 +597,8 @@ describe('unix socket ownership and startup locking', () => {
       prefix: string,
       useUtf8: boolean,
     ): string => {
-      const remaining = targetBytes - Buffer.byteLength(root) - 1 - Buffer.byteLength(prefix);
+      const remaining =
+        targetBytes - Buffer.byteLength(root) - 1 - Buffer.byteLength(prefix);
       if (remaining < 1) {
         throw new Error(
           `Test root "${root}" leaves too little room for ${targetBytes}-byte dir`,

@@ -49,7 +49,9 @@ interface HostMount {
 
 function sandboxUnavailable(context: string, error: unknown): SandboxError {
   const detail = error instanceof Error ? error.message : String(error);
-  return new SandboxError('SANDBOX_UNAVAILABLE', `${context}: ${detail}`, { cause: error });
+  return new SandboxError('SANDBOX_UNAVAILABLE', `${context}: ${detail}`, {
+    cause: error,
+  });
 }
 
 function relativeIfUnder(target: string, root: string): string | undefined {
@@ -136,7 +138,10 @@ function resolveMountRoot(
   }
 }
 
-function collectHostMounts(spec: ProcessSandboxSpec, network: 'allow' | 'deny'): HostMount[] {
+function collectHostMounts(
+  spec: ProcessSandboxSpec,
+  network: 'allow' | 'deny',
+): HostMount[] {
   const mounts: HostMount[] = [];
   const addMount = (
     hostPath: string,
@@ -209,7 +214,9 @@ function planDenyMasks(
       }
     }
   }
-  const maskedDirs = [...masks.entries()].filter(([, isDir]) => isDir).map(([path]) => path);
+  const maskedDirs = [...masks.entries()]
+    .filter(([, isDir]) => isDir)
+    .map(([path]) => path);
   for (const mount of hostMounts) {
     if (maskedDirs.some((dir) => relativeIfUnder(mount.mountPath, dir) !== undefined)) {
       masks.set(mount.mountPath, mount.isDirectory);
@@ -322,10 +329,12 @@ export function buildLinuxBubblewrapArgs(
     pushBindOrMask(args, masks, '--bind', sock.hostPath, sock.mountPath ?? sock.hostPath);
   }
 
-  const allMountedRoots = homeDir !== undefined ? [...mountedRoots, homeDir] : mountedRoots;
+  const allMountedRoots =
+    homeDir !== undefined ? [...mountedRoots, homeDir] : mountedRoots;
   const resolvedEnv = resolveProcessSandboxEnv(spec, command.env);
   args.push('--clearenv');
-  for (const [key, value] of Object.entries(resolvedEnv)) args.push('--setenv', key, value);
+  for (const [key, value] of Object.entries(resolvedEnv))
+    args.push('--setenv', key, value);
 
   const sandboxCwd = resolveLinuxSandboxCwd(spec.workspace, command.cwd, allMountedRoots);
   args.push('--chdir', sandboxCwd, '--', command.executable, ...command.args);
@@ -354,7 +363,11 @@ export function buildLinuxBubblewrapCommand(
   const mountedRoots = collectMountedRoots(parsed);
   const allMountedRoots =
     parsed.homeDir !== undefined ? [...mountedRoots, parsed.homeDir] : mountedRoots;
-  const sandboxCwd = resolveLinuxSandboxCwd(parsed.workspace, command.cwd, allMountedRoots);
+  const sandboxCwd = resolveLinuxSandboxCwd(
+    parsed.workspace,
+    command.cwd,
+    allMountedRoots,
+  );
   // Child environment is passed exclusively via `--clearenv` + `--setenv` inside `bwrap`.
   return { executable, args, cwd: sandboxCwd, env: {} };
 }

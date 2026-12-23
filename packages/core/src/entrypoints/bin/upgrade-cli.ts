@@ -46,7 +46,13 @@ second section; a fix that carries no such line is only counted.
 `;
 
 /** Directories that hold dependencies or tooling state, never project source, at any depth. */
-const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git', '.next', '.turbo', '.cache']);
+const SKIPPED_DIRECTORIES = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  '.turbo',
+  '.cache',
+]);
 /**
  * Build output sits beside a package's `package.json`; a `build/` or `out/` folder deeper in
  * `src/` is source, and skipping it would call a project that imports there "not used here".
@@ -100,7 +106,8 @@ export function projectSources(
   const walk = (directory: string) => {
     const entries = attempt(directory, () => io.readdir(directory));
     const packageRoot =
-      directory === root || (entries ?? []).some((entry) => entry.name === 'package.json');
+      directory === root ||
+      (entries ?? []).some((entry) => entry.name === 'package.json');
     for (const entry of entries ?? []) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
@@ -182,7 +189,8 @@ export function runUpgradeCli(argv: readonly string[]): UpgradeCliResult {
 
   const cwd = resolve(option(argv, 'cwd') ?? process.cwd());
   const from =
-    option(argv, 'from') ?? versionOf(join(cwd, 'node_modules', 'stitchkit', 'package.json'));
+    option(argv, 'from') ??
+    versionOf(join(cwd, 'node_modules', 'stitchkit', 'package.json'));
   if (from === undefined) {
     throw new Error(
       `No stitchkit found in ${join(cwd, 'node_modules')} — run this in the project that depends on it, or pass --from <installed version>`,

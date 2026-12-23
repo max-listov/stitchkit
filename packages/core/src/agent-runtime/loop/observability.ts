@@ -18,7 +18,10 @@ import {
   AgentTimestampSchema,
   AgentUsageSchema,
 } from '../schemas';
-import { AgentStepSpendPhaseSchema, AgentStepSpendProviderSchema } from './run-step-spend';
+import {
+  AgentStepSpendPhaseSchema,
+  AgentStepSpendProviderSchema,
+} from './run-step-spend';
 
 /**
  * Identity every run event carries, whatever kind it is.

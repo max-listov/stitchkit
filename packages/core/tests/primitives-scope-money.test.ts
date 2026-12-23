@@ -23,7 +23,9 @@ describe('owner scope', () => {
       outcome: 'resolved',
       scope: { kind: 'owner', ownerId: 'owner-1' },
     });
-    expect(scopes.forIdentity({ permissions: ['all'] })).toEqual({ outcome: 'owner_missing' });
+    expect(scopes.forIdentity({ permissions: ['all'] })).toEqual({
+      outcome: 'owner_missing',
+    });
     expect(scopes.acrossAllOwners({ permissions: [] })).toEqual({
       outcome: 'across_all_forbidden',
     });
@@ -111,7 +113,9 @@ describe('money value', () => {
       amount: { minor: '33', currency: 'AAA' },
       remainder: { numerator: '1', denominator: '3', currency: 'AAA' },
     });
-    expect(BigInt(share.amount.minor) * 3n + BigInt(share.remainder.numerator)).toBe(100n);
+    expect(BigInt(share.amount.minor) * 3n + BigInt(share.remainder.numerator)).toBe(
+      100n,
+    );
   });
 
   test('splits random totals into exact parts plus an explicit remainder', () => {

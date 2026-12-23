@@ -7,4 +7,6 @@ export const CONFIRMATION_REQUIRED = 'CONFIRMATION_REQUIRED';
 export const CONFIRMATION_HEADER = 'x-stitchkit-confirmed';
 
 /** What the person has to know before confirming: the `details` of the refusal. */
-export const ConfirmationDetailsSchema = z.object({ reasons: z.array(z.string()).min(1) });
+export const ConfirmationDetailsSchema = z.object({
+  reasons: z.array(z.string()).min(1),
+});

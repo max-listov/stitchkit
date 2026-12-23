@@ -76,7 +76,9 @@ export function normalizeSafeFetchInput(
     hasRawAuthorityAt = hasRawAuthorityAtSign(input.url);
     method = (init?.method ?? input.method).toUpperCase();
     headers =
-      init?.headers !== undefined ? new Headers(init.headers) : new Headers(input.headers);
+      init?.headers !== undefined
+        ? new Headers(init.headers)
+        : new Headers(input.headers);
     redirect = init?.redirect ?? input.redirect;
     signal = init?.signal !== undefined ? (init.signal ?? undefined) : input.signal;
     if (init?.body !== undefined) {
@@ -103,7 +105,11 @@ export function normalizeSafeFetchInput(
   if (redirect !== 'follow' && redirect !== 'manual' && redirect !== 'error') {
     throw new TypeError(`unsupported redirect mode: ${String(redirect)}`);
   }
-  if ((method === 'GET' || method === 'HEAD') && rawBody !== undefined && rawBody !== null) {
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    rawBody !== undefined &&
+    rawBody !== null
+  ) {
     throw new TypeError(`Request with ${method} method cannot have a body`);
   }
   if (signal?.aborted) throw abortReason(signal);

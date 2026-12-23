@@ -21,7 +21,9 @@ test('run inspection distinguishes exact run, requested tool, successful result 
     evaluated.notCalledTool('search');
     expect(() => evaluated.calledTool('search')).toThrow('expected tool call search');
     expect(() => inspectAgentRun(snapshot, 'other')).toThrow('absent');
-    const withParts = (parts: AgentSnapshot['messages'][number]['parts']): AgentSnapshot => ({
+    const withParts = (
+      parts: AgentSnapshot['messages'][number]['parts'],
+    ): AgentSnapshot => ({
       ...snapshot,
       messages: snapshot.messages.map((message) =>
         message.role === 'assistant' ? { ...message, parts } : message,
@@ -37,7 +39,9 @@ test('run inspection distinguishes exact run, requested tool, successful result 
     requested.calledTool('search');
     expect(() => requested.toolSucceeded('search')).toThrow('expected successful result');
     expect(() => requested.notCalledTool('search')).toThrow('unexpected tool call');
-    for (const outcome of ['error', 'interrupted'] satisfies Array<'error' | 'interrupted'>) {
+    for (const outcome of ['error', 'interrupted'] satisfies Array<
+      'error' | 'interrupted'
+    >) {
       expect(() =>
         inspectAgentRun(
           withParts([
@@ -65,7 +69,12 @@ test('run inspection distinguishes exact run, requested tool, successful result 
       inspectAgentRun(
         withParts([
           call,
-          { type: 'tool-result', callId: 'other', toolName: 'search', outcome: 'success' },
+          {
+            type: 'tool-result',
+            callId: 'other',
+            toolName: 'search',
+            outcome: 'success',
+          },
         ]),
         runId,
       ).toolSucceeded('search'),

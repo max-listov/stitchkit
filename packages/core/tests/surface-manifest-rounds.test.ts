@@ -4,6 +4,7 @@ import type { EndpointMcpPolicy } from '../src/entrypoints/contract';
 import { defineContract } from '../src/entrypoints/contract';
 import { buildSurfaceManifest } from '../src/entrypoints/testing';
 import { implement } from '../src/server/implement';
+import { shaped } from './support/narrow';
 
 const Output = z.object({ value: z.string() });
 
@@ -53,7 +54,9 @@ describe('a declared round is part of the snapshot', () => {
         },
       ],
     };
-    expect(JSON.stringify(manifestFor(asked))).not.toBe(JSON.stringify(manifestFor(ratio)));
+    expect(JSON.stringify(manifestFor(asked))).not.toBe(
+      JSON.stringify(manifestFor(ratio)),
+    );
   });
 
   test("changing a round's schema changes the snapshot", () => {
@@ -66,7 +69,9 @@ describe('a declared round is part of the snapshot', () => {
         },
       ],
     };
-    expect(JSON.stringify(manifestFor(widened))).not.toBe(JSON.stringify(manifestFor(ratio)));
+    expect(JSON.stringify(manifestFor(widened))).not.toBe(
+      JSON.stringify(manifestFor(ratio)),
+    );
   });
 
   test('a resolver is distinguishable from asking nothing and from a fixed list', () => {
@@ -84,7 +89,16 @@ describe('a declared round is part of the snapshot', () => {
     const declared = operation?.mcp?.inputRequired;
     expect(Array.isArray(declared)).toBe(true);
     expect(declared).toHaveLength(1);
-    const [first] = declared as Array<{ key: string; message: string; schema: string | null }>;
+    const [first] = shaped(
+      declared,
+      z.array(
+        z.looseObject({
+          key: z.string(),
+          message: z.string(),
+          schema: z.string().nullable(),
+        }),
+      ),
+    );
     expect(first?.key).toBe('ratio');
     expect(first?.message).toBe('Which ratio?');
     expect(typeof first?.schema).toBe('string');

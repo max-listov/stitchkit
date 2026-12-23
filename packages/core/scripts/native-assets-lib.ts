@@ -60,7 +60,9 @@ function compareCodePoint(left: string, right: string): number {
 
 /** Deterministic SHA-256 over sorted `(path, byteLength, bytes)` tuples of native build inputs. */
 export function hashNativeInputEntries(entries: readonly NativeInputEntry[]): string {
-  const sorted = [...entries].sort((left, right) => compareCodePoint(left.path, right.path));
+  const sorted = [...entries].sort((left, right) =>
+    compareCodePoint(left.path, right.path),
+  );
   if (sorted.length === 0) {
     throw new Error('Expected at least one native source input to hash');
   }
@@ -133,7 +135,10 @@ function writeIfChanged(path: string, contents: string): void {
   }
 }
 
-function readRegularAssetBytes(packageRoot: string, relPath: string): Uint8Array | undefined {
+function readRegularAssetBytes(
+  packageRoot: string,
+  relPath: string,
+): Uint8Array | undefined {
   const full = resolve(packageRoot, relPath);
   if (!existsSync(full)) return undefined;
   const stat = lstatSync(full);
@@ -154,7 +159,9 @@ export function generateNativeAssets(packageRoot: string): {
   const loader = resolve(root, layout.loader);
   const specifiers = Object.fromEntries(
     Object.entries(layout.assets).map(([arch, asset]) => {
-      const specifier = relative(dirname(loader), resolve(root, asset)).split('\\').join('/');
+      const specifier = relative(dirname(loader), resolve(root, asset))
+        .split('\\')
+        .join('/');
       return [arch, specifier.startsWith('.') ? specifier : `./${specifier}`];
     }),
   );
@@ -306,7 +313,9 @@ export function assertPrepackNativeAssetsReady(
 
   const manifestPath = resolve(root, 'native-assets.json');
   if (!existsSync(manifestPath)) {
-    throw new Error('[stitchkit prepack] Missing generated native-assets.json after build');
+    throw new Error(
+      '[stitchkit prepack] Missing generated native-assets.json after build',
+    );
   }
   const manifest = NativeAssetManifestSchema.parse(
     JSON.parse(readFileSync(manifestPath, 'utf8')),

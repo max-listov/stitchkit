@@ -21,7 +21,10 @@ interface ScanInput {
   skipUnreadable?: boolean;
   excludeDirectory?: (relative: string) => boolean;
   includeFile?: (relative: string) => boolean;
-  authorizePath?: (relative: string, kind: ContainedEntryKind) => boolean | Promise<boolean>;
+  authorizePath?: (
+    relative: string,
+    kind: ContainedEntryKind,
+  ) => boolean | Promise<boolean>;
   budget?: ContainedScanBudget;
   /** Returning false stops traversal; the visitor owns its precise stop reason. */
   visitFile?: (file: ContainedFile) => boolean | Promise<boolean>;
@@ -106,7 +109,9 @@ export async function scanContainedFiles(
     depth: number,
   ): Promise<void> => {
     budget.check();
-    const relative = relativeDirectory ? path.join(relativeDirectory, entry.name) : entry.name;
+    const relative = relativeDirectory
+      ? path.join(relativeDirectory, entry.name)
+      : entry.name;
     const kind = entry.isDirectory()
       ? 'directory'
       : entry.isSymbolicLink()
@@ -149,7 +154,10 @@ export async function scanContainedFiles(
       budget.directory();
       let child: ContainedFileHandle;
       try {
-        child = await budget.wait(() => openDirectoryAt(directory, entry.name), disposeLate);
+        child = await budget.wait(
+          () => openDirectoryAt(directory, entry.name),
+          disposeLate,
+        );
       } catch (error) {
         report(error, relative, 'open-directory');
         return;
@@ -175,7 +183,11 @@ export async function scanContainedFiles(
       else files.push(file);
     }
   };
-  const visit = async (directory: ContainedFileHandle, relative: string, depth: number) => {
+  const visit = async (
+    directory: ContainedFileHandle,
+    relative: string,
+    depth: number,
+  ) => {
     budget.check();
     const remaining = budget.remainingEntries();
     let countedEntries = 0;

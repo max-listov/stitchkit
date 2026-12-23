@@ -49,7 +49,8 @@ function parseArgs(argv: readonly string[]): SmokeOptions {
     }
   }
 
-  const starterDir = explicitStarterDir ?? resolve(coreRoot, '../create-stitchkit/template');
+  const starterDir =
+    explicitStarterDir ?? resolve(coreRoot, '../create-stitchkit/template');
   const stitchkitEntry =
     explicitEntry ??
     (explicitStarterDir !== undefined
@@ -64,7 +65,10 @@ function parseArgs(argv: readonly string[]): SmokeOptions {
   return { starterDir, stitchkitEntry, contractEntry, zodEntry, browsers };
 }
 
-async function buildBrowserBundle(options: SmokeOptions, workDir: string): Promise<string> {
+async function buildBrowserBundle(
+  options: SmokeOptions,
+  workDir: string,
+): Promise<string> {
   const entryPath = join(workDir, 'probe-entry.ts');
   writeFileSync(
     entryPath,

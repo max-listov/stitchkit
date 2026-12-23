@@ -22,7 +22,9 @@ describe('Agent TUI commands', () => {
   });
 
   test('offers bounded prefix completions before arguments begin', () => {
-    expect(commandCompletions('/mo', commands).map(({ name }) => name)).toEqual(['model']);
+    expect(commandCompletions('/mo', commands).map(({ name }) => name)).toEqual([
+      'model',
+    ]);
     expect(commandCompletions('/model ', commands)).toEqual([]);
   });
 

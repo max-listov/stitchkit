@@ -42,7 +42,8 @@ async function versionAt(
     throw new Error(`${directory} manifest is invalid`);
   }
   const version = Reflect.get(manifest, 'version');
-  if (typeof version !== 'string') throw new Error(`${directory} manifest has no version`);
+  if (typeof version !== 'string')
+    throw new Error(`${directory} manifest has no version`);
   return version;
 }
 
@@ -51,7 +52,9 @@ async function versionAt(
  * when selected (so its prepack build satisfies `tui` without rebuilding core twice),
  * and build/pack remaining targets in parallel.
  */
-export async function packReleaseTrain(options: PackReleaseTrainDependencies): Promise<void> {
+export async function packReleaseTrain(
+  options: PackReleaseTrainDependencies,
+): Promise<void> {
   const { root } = options;
   const destination = options.destination ?? join(root, 'release-artifacts');
   const run = options.run ?? defaultRun;
@@ -71,9 +74,13 @@ export async function packReleaseTrain(options: PackReleaseTrainDependencies): P
     if (release.target === 'core') {
       for (const architecture of ['arm64', 'x64']) {
         if (
-          !(await exists(join(root, 'packages/core/native', `darwin-${architecture}.node`)))
+          !(await exists(
+            join(root, 'packages/core/native', `darwin-${architecture}.node`),
+          ))
         ) {
-          throw new Error(`core release is missing validated Darwin ${architecture} binary`);
+          throw new Error(
+            `core release is missing validated Darwin ${architecture} binary`,
+          );
         }
       }
     }
@@ -112,7 +119,10 @@ export async function packReleaseTrain(options: PackReleaseTrainDependencies): P
         const { packageName } = RELEASE_TARGETS[release.target];
         await run(['bun', '--filter', packageName, 'build'], root);
       }
-      await run(['bun', 'pm', 'pack', '--destination', destination], join(root, directory));
+      await run(
+        ['bun', 'pm', 'pack', '--destination', destination],
+        join(root, directory),
+      );
     }),
   );
   const firstRejection = settled.find((result) => result.status === 'rejected');

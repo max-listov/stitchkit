@@ -1,4 +1,5 @@
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const BASE64_LOOKUP = new Uint8Array(128).fill(255);
 for (let i = 0; i < BASE64_ALPHABET.length; i += 1) {
   BASE64_LOOKUP[BASE64_ALPHABET.charCodeAt(i)] = i;

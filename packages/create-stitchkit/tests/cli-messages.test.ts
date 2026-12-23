@@ -82,7 +82,9 @@ test('an unknown template or example lists the accepted values', async () => {
 });
 
 const expectedSteps = {
-  application: ['bun run env:ensure   # writes .env and names the values still to replace'],
+  application: [
+    'bun run env:ensure   # writes .env and names the values still to replace',
+  ],
   agent: ['cp .env.example .env   # then set OPENROUTER_API_KEY in .env'],
   'telegram-bot': ['cp .env.example .env   # then set BOT_TOKEN in .env'],
   'local-service': ['cp .env.example .env'],

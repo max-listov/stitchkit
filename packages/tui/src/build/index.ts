@@ -28,7 +28,9 @@ export interface TerminalNativeTarget {
 }
 
 /** Read a Bun compile target (`bun-linux-x64`, `bun-darwin-arm64-modern`, …). */
-export function terminalNativeTarget(target: Bun.Build.CompileTarget): TerminalNativeTarget {
+export function terminalNativeTarget(
+  target: Bun.Build.CompileTarget,
+): TerminalNativeTarget {
   const parts = target.split('-');
   const os = parts[1];
   const rawArch = parts[2];
@@ -40,9 +42,19 @@ export function terminalNativeTarget(target: Bun.Build.CompileTarget): TerminalN
     );
   }
   const platform =
-    os === 'darwin' ? 'darwin' : os === 'linux' ? 'linux' : os === 'windows' ? 'win32' : null;
+    os === 'darwin'
+      ? 'darwin'
+      : os === 'linux'
+        ? 'linux'
+        : os === 'windows'
+          ? 'win32'
+          : null;
   const arch =
-    rawArch === 'x64' ? 'x64' : rawArch === 'arm64' || rawArch === 'aarch64' ? 'arm64' : null;
+    rawArch === 'x64'
+      ? 'x64'
+      : rawArch === 'arm64' || rawArch === 'aarch64'
+        ? 'arm64'
+        : null;
   if (!platform || !arch)
     throw new Error(`stitchkit-tui/build: unknown compile target ${target}`);
   return { platform, arch, packageName: `@opentui/core-${platform}-${arch}` };
@@ -122,7 +134,10 @@ export function terminalNativePlugin(options: TerminalNativePluginOptions): BunP
     const spec = `${target.packageName}@${version}`;
     const lockfile = options.lockfile ?? findUp(process.cwd(), 'bun.lock');
     if (!lockfile) throw new Error(`stitchkit-tui/build: no bun.lock pins ${spec}`);
-    const integrity = lockIntegrity(Bun.JSONC.parse(await readFile(lockfile, 'utf8')), spec);
+    const integrity = lockIntegrity(
+      Bun.JSONC.parse(await readFile(lockfile, 'utf8')),
+      spec,
+    );
     if (!integrity) {
       throw new Error(
         `stitchkit-tui/build: ${lockfile} records no integrity for ${spec}; run bun install`,
@@ -163,7 +178,10 @@ export function terminalNativePlugin(options: TerminalNativePluginOptions): BunP
     await mkdir(staging, { recursive: true });
     try {
       await writeFile(join(staging, 'package.tgz'), tarball);
-      const tar = Bun.spawn(['tar', '-xzf', 'package.tgz'], { cwd: staging, stderr: 'pipe' });
+      const tar = Bun.spawn(['tar', '-xzf', 'package.tgz'], {
+        cwd: staging,
+        stderr: 'pipe',
+      });
       if ((await tar.exited) !== 0) {
         throw new Error(
           `stitchkit-tui/build: cannot unpack ${url}: ${await new Response(tar.stderr).text()}`,
@@ -251,7 +269,9 @@ export async function compileTerminalApp(
   });
   if (!result.success) {
     const causes = result.logs.map((log) => log.message).join('\n  ');
-    throw new Error(`stitchkit-tui/build: ${options.entry} did not compile:\n  ${causes}`);
+    throw new Error(
+      `stitchkit-tui/build: ${options.entry} did not compile:\n  ${causes}`,
+    );
   }
   return { outfile };
 }

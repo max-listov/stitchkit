@@ -180,7 +180,12 @@ async function sweepStagedLocks(
 }
 
 /** Remove `path` only while it is still the file that was read as `ino`, with `links` names. */
-async function unlinkIfSame(path: string, ino: number, dev: number, links = 1): Promise<void> {
+async function unlinkIfSame(
+  path: string,
+  ino: number,
+  dev: number,
+  links = 1,
+): Promise<void> {
   try {
     const current = await lstat(path);
     if (
@@ -401,11 +406,13 @@ async function reclaimUnderGuard(
     await sweepStagedLocks(dirname(path), options.machineIdentity, options.signal);
     // An ordinary acquirer never unlinks, but it may create the file between
     // that unlink and this create; it then holds the lock, and this refuses.
-    return await createOwned(path, options, state !== undefined).catch((error: unknown) => {
-      if (errnoOf(error) === 'EEXIST' || options.signal?.aborted)
-        return { refused: true, cause: error };
-      throw error;
-    });
+    return await createOwned(path, options, state !== undefined).catch(
+      (error: unknown) => {
+        if (errnoOf(error) === 'EEXIST' || options.signal?.aborted)
+          return { refused: true, cause: error };
+        throw error;
+      },
+    );
   } finally {
     await guard.release().catch(() => undefined);
   }

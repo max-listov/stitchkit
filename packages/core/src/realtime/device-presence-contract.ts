@@ -69,10 +69,8 @@ export interface DevicePresenceCapabilityDef<
 export type DevicePresenceCapabilityMap = Record<string, DevicePresenceCapabilityDef>;
 
 /** Capability names declared on a `DevicePresenceContract`. */
-export type DevicePresenceCapabilityKey<TCaps extends DevicePresenceCapabilityMap> = Extract<
-  keyof TCaps,
-  string
->;
+export type DevicePresenceCapabilityKey<TCaps extends DevicePresenceCapabilityMap> =
+  Extract<keyof TCaps, string>;
 
 /** Parsed live state slots advertised by one online device. */
 export type DevicePresenceStates<TCaps extends DevicePresenceCapabilityMap> = {
@@ -109,7 +107,9 @@ export interface DevicePresenceSnapshot<TCaps extends DevicePresenceCapabilityMa
 }
 
 /** Client-to-server announce frame registering a device on the current authenticated socket. */
-export interface DevicePresenceAnnouncePayload<TCaps extends DevicePresenceCapabilityMap> {
+export interface DevicePresenceAnnouncePayload<
+  TCaps extends DevicePresenceCapabilityMap,
+> {
   readonly schemaVersion: 1;
   readonly deviceId: string;
   readonly name: string;
@@ -133,13 +133,14 @@ export type DevicePresenceAnnounceAck<TCaps extends DevicePresenceCapabilityMap>
     };
 
 /** Client-to-server live state update (`state: null` clears the capability slot). */
-export type DevicePresenceStateUpdatePayload<TCaps extends DevicePresenceCapabilityMap> = {
-  readonly [K in DevicePresenceCapabilityKey<TCaps>]: {
-    readonly schemaVersion: 1;
-    readonly capability: K;
-    readonly state: z.input<TCaps[K]['state']> | null;
-  };
-}[DevicePresenceCapabilityKey<TCaps>];
+export type DevicePresenceStateUpdatePayload<TCaps extends DevicePresenceCapabilityMap> =
+  {
+    readonly [K in DevicePresenceCapabilityKey<TCaps>]: {
+      readonly schemaVersion: 1;
+      readonly capability: K;
+      readonly state: z.input<TCaps[K]['state']> | null;
+    };
+  }[DevicePresenceCapabilityKey<TCaps>];
 
 /** Structured acknowledgement returned for a state publication request. */
 export type DevicePresenceStateUpdateAck =
@@ -233,9 +234,8 @@ export interface DevicePresenceContract<TCaps extends DevicePresenceCapabilityMa
   readonly realtime: RealtimeContract<RealtimeEventRegistry, RealtimeEventRegistry>;
 }
 
-const StateUpdateAckSchema: z.ZodType<DevicePresenceStateUpdateAck> = z.discriminatedUnion(
-  'outcome',
-  [
+const StateUpdateAckSchema: z.ZodType<DevicePresenceStateUpdateAck> =
+  z.discriminatedUnion('outcome', [
     z.strictObject({
       schemaVersion: z.literal(1),
       outcome: z.literal('ok'),
@@ -247,8 +247,7 @@ const StateUpdateAckSchema: z.ZodType<DevicePresenceStateUpdateAck> = z.discrimi
       code: DevicePresenceErrorCodeSchema,
       message: z.string().min(1),
     }),
-  ],
-);
+  ]);
 
 const CommandResultSchema: z.ZodType<DevicePresenceCommandResult> = z.discriminatedUnion(
   'outcome',
@@ -282,7 +281,9 @@ function buildVariantUnion<TVariant extends z.ZodObject>(
  * Define a strict, capability-driven realtime contract for account-scoped online device presence,
  * ephemeral capability state slots and targeted remote commands over a shared Socket.IO connection.
  */
-export function createDevicePresenceContract<const TCaps extends DevicePresenceCapabilityMap>(
+export function createDevicePresenceContract<
+  const TCaps extends DevicePresenceCapabilityMap,
+>(
   capabilities: TCaps,
   options: DevicePresenceContractOptions = {},
 ): DevicePresenceContract<TCaps> {
@@ -298,7 +299,9 @@ export function createDevicePresenceContract<const TCaps extends DevicePresenceC
     }
     const serverOnly = capabilities[key]?.serverOnly;
     if (serverOnly !== undefined && typeof serverOnly !== 'boolean') {
-      throw new TypeError(`Device presence capability "${key}".serverOnly must be a boolean`);
+      throw new TypeError(
+        `Device presence capability "${key}".serverOnly must be a boolean`,
+      );
     }
   }
 
@@ -401,7 +404,10 @@ export function createDevicePresenceContract<const TCaps extends DevicePresenceC
   const clientToServer: Record<string, RealtimeEventDefinition> = {
     [events.announce]: { args: z.tuple([announceSchema]), ack: announceAckSchema },
     [events.setState]: { args: z.tuple([stateUpdateSchema]), ack: StateUpdateAckSchema },
-    [events.sendCommand]: { args: z.tuple([commandRequestSchema]), ack: CommandResultSchema },
+    [events.sendCommand]: {
+      args: z.tuple([commandRequestSchema]),
+      ack: CommandResultSchema,
+    },
     [events.commandResult]: { args: z.tuple([CommandResultSchema]) },
   };
 

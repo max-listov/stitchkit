@@ -95,4 +95,7 @@ const agentExecutorServerEvents = {
 export const agentExecutorRealtimeContract: RealtimeContract<
   typeof agentExecutorServerEvents,
   Record<never, never>
-> = defineRealtimeContract({ serverToClient: agentExecutorServerEvents, clientToServer: {} });
+> = defineRealtimeContract({
+  serverToClient: agentExecutorServerEvents,
+  clientToServer: {},
+});

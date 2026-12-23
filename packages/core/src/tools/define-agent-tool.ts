@@ -61,7 +61,9 @@ export interface DefineAgentToolConfig<
     | Promise<TOutputInput | AsyncIterable<TOutputInput>>;
 }
 
-const SELF_VALIDATED_NON_ITERABLE_EXECUTORS = new WeakSet<NonNullable<AgentTool['execute']>>();
+const SELF_VALIDATED_NON_ITERABLE_EXECUTORS = new WeakSet<
+  NonNullable<AgentTool['execute']>
+>();
 
 /** Internal helper marking a wrapped executor as already output-validated for non-iterable returns. */
 export function markSelfValidatedNonIterableExecutor(
@@ -190,7 +192,9 @@ export function defineAgentTool<TInput extends ZodType>(
     ...(config.output !== undefined && { outputSchema: config.output }),
     ...(config.strict !== undefined && { strict: config.strict }),
     ...(config.cacheControl !== undefined && { cacheControl: config.cacheControl }),
-    ...(config.providerOptions !== undefined && { providerOptions: config.providerOptions }),
+    ...(config.providerOptions !== undefined && {
+      providerOptions: config.providerOptions,
+    }),
     ...(config.needsApproval !== undefined && { needsApproval: config.needsApproval }),
     ...(config.needsInput !== undefined && { needsInput: config.needsInput }),
     ...(config.onInputAvailable !== undefined && {

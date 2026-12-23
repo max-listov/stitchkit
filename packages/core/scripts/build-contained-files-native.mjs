@@ -5,7 +5,8 @@ import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({ options: { arch: { type: 'string' } } });
 const arch = values.arch ?? process.arch;
-if (arch !== 'arm64' && arch !== 'x64') throw new Error('Expected --arch arm64 or --arch x64');
+if (arch !== 'arm64' && arch !== 'x64')
+  throw new Error('Expected --arch arm64 or --arch x64');
 const machine = arch === 'x64' ? 'x86_64' : 'arm64';
 
 if (process.platform !== 'darwin') {

@@ -52,7 +52,9 @@ export const CiPlanSchema = z
         field === 'starterModes'
           ? [expected.starterModes, deferred.starterModes]
           : [expected[field]];
-      if (!allowed.some((value) => JSON.stringify(plan[field]) === JSON.stringify(value))) {
+      if (
+        !allowed.some((value) => JSON.stringify(plan[field]) === JSON.stringify(value))
+      ) {
         context.issues.push({
           code: 'custom',
           input: context.value,
@@ -89,14 +91,20 @@ export function planCi(input: {
   /** Fix commits stacked on a release commit no tag contains yet (`stacksOnUnpublishedRelease`). */
   stackedOnRelease?: boolean;
 }): CiPlan {
-  const release = isReleaseCommitSubject(input.subject) || input.stackedOnRelease === true;
+  const release =
+    isReleaseCommitSubject(input.subject) || input.stackedOnRelease === true;
   const targets = new Set<ReleaseTarget>();
   const global = input.changedPaths.some((path) =>
     GLOBAL_PATHS.some(
       (prefix) => path === prefix || (prefix.endsWith('/') && path.startsWith(prefix)),
     ),
   );
-  if (release || global || input.event === 'schedule' || input.event === 'workflow_dispatch') {
+  if (
+    release ||
+    global ||
+    input.event === 'schedule' ||
+    input.event === 'workflow_dispatch'
+  ) {
     targets.add('core');
     targets.add('tui');
     targets.add('macos');
@@ -194,7 +202,8 @@ if (import.meta.main) {
       stacksOnUnpublishedRelease({
         head,
         history: firstParentHistory(process.cwd()),
-        isTagged: async (sha) => (await gitOutput(['tag', '--contains', sha])).trim() !== '',
+        isTagged: async (sha) =>
+          (await gitOutput(['tag', '--contains', sha])).trim() !== '',
       }),
   });
   process.stdout.write(JSON.stringify(plan));

@@ -79,7 +79,8 @@ function parseItems(items: readonly TerminalListItemInput[]): TerminalListItem[]
   const parsed = z.array(TerminalListItemSchema).parse(items);
   const keys = new Set<string>();
   for (const item of parsed) {
-    if (keys.has(item.key)) throw new Error(`Terminal list keys must be unique: ${item.key}`);
+    if (keys.has(item.key))
+      throw new Error(`Terminal list keys must be unique: ${item.key}`);
     keys.add(item.key);
   }
   return parsed;
@@ -122,7 +123,8 @@ function project(
     if (a === null) return -1;
     if (b === null) return 1;
     return (
-      (order.get(a) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? Number.MAX_SAFE_INTEGER)
+      (order.get(a) ?? Number.MAX_SAFE_INTEGER) -
+      (order.get(b) ?? Number.MAX_SAFE_INTEGER)
     );
   });
   const lines: TerminalListLine[] = [];
@@ -170,7 +172,8 @@ export function createTerminalList(input: {
   };
   // The collection holds selection only; the drawn window is `visibleTerminalListLines`.
   const state = withLines(base, createTerminalCollection([], 1));
-  return input.selectedKey !== undefined && state.collection.keys.includes(input.selectedKey)
+  return input.selectedKey !== undefined &&
+    state.collection.keys.includes(input.selectedKey)
     ? {
         ...state,
         collection: reduceTerminalCollection(state.collection, {
@@ -237,7 +240,11 @@ export function reduceTerminalList(
       const step = Math.sign(action.delta);
       if (step === 0) return state;
       // Leave the current section, then (going back) rewind to the start of the one reached.
-      while (index + step >= 0 && index + step < items.length && sectionOf(index) === here)
+      while (
+        index + step >= 0 &&
+        index + step < items.length &&
+        sectionOf(index) === here
+      )
         index += step;
       if (step < 0) {
         const target = sectionOf(index);
@@ -248,7 +255,10 @@ export function reduceTerminalList(
         ? state
         : {
             ...state,
-            collection: reduceTerminalCollection(state.collection, { type: 'select', key }),
+            collection: reduceTerminalCollection(state.collection, {
+              type: 'select',
+              key,
+            }),
           };
     }
     case 'toggle': {
@@ -278,7 +288,9 @@ export function reduceTerminalList(
   }
 }
 
-export function selectedTerminalListItem(state: TerminalListState): TerminalListItem | null {
+export function selectedTerminalListItem(
+  state: TerminalListState,
+): TerminalListItem | null {
   return state.items.find(({ key }) => key === state.collection.selectedKey) ?? null;
 }
 
@@ -295,9 +307,16 @@ export function visibleTerminalListLines(
     (line) => line.kind === 'item' && line.key === state.collection.selectedKey,
   );
   const anchor = Math.max(0, index);
-  let start = Math.max(0, Math.min(anchor - Math.floor(rows / 2), state.lines.length - rows));
+  let start = Math.max(
+    0,
+    Math.min(anchor - Math.floor(rows / 2), state.lines.length - rows),
+  );
   // Show the heading of the selected item's section when it sits just above the window.
-  if (start > 0 && state.lines[start - 1]?.kind === 'section' && anchor - start < rows - 1)
+  if (
+    start > 0 &&
+    state.lines[start - 1]?.kind === 'section' &&
+    anchor - start < rows - 1
+  )
     start -= 1;
   const lines = state.lines.slice(start, start + rows);
   return {

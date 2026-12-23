@@ -15,7 +15,10 @@ export function createAgentTuiComposer(): AgentTuiComposer {
   return { draft: '', history: [], preservedDraft: '' };
 }
 
-export function setAgentTuiDraft(state: AgentTuiComposer, draft: string): AgentTuiComposer {
+export function setAgentTuiDraft(
+  state: AgentTuiComposer,
+  draft: string,
+): AgentTuiComposer {
   const { historyIndex: _historyIndex, ...rest } = state;
   return { ...rest, draft, preservedDraft: draft };
 }
@@ -26,7 +29,8 @@ export function submitAgentTuiComposer(state: AgentTuiComposer): {
 } {
   const text = state.draft.trim();
   if (!text) return { state };
-  const history = state.history.at(-1) === text ? state.history : [...state.history, text];
+  const history =
+    state.history.at(-1) === text ? state.history : [...state.history, text];
   return { state: { draft: '', history, preservedDraft: '' }, text };
 }
 

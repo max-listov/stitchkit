@@ -127,7 +127,11 @@ describe('activity journal', () => {
     journal.begin({ operation: 'x', kind: 'read', target: '🏠'.repeat(300) });
     expect([...(journal.list().entries[0]?.target ?? '')]).toHaveLength(256);
     expect(() =>
-      journal.begin({ operation: 'x', kind: 'read', details: { text: 'x'.repeat(9_000) } }),
+      journal.begin({
+        operation: 'x',
+        kind: 'read',
+        details: { text: 'x'.repeat(9_000) },
+      }),
     ).toThrow('at most 8192');
     expect(journal.list().total).toBe(1);
   });
@@ -135,7 +139,9 @@ describe('activity journal', () => {
   test('a listener that throws is logged and the entry stays', () => {
     const logged: string[] = [];
     const log = (message: string) => void logged.push(message);
-    const { journal } = setup({ logger: { info: log, warn: log, error: log, debug: log } });
+    const { journal } = setup({
+      logger: { info: log, warn: log, error: log, debug: log },
+    });
     journal.onChange(() => {
       throw new Error('broken screen');
     });

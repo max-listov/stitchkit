@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
-import { createHandler, defineMultipartStream, implement } from '../src/entrypoints/server';
+import {
+  createHandler,
+  defineMultipartStream,
+  implement,
+} from '../src/entrypoints/server';
 import { parseMultipart } from '../src/server/multipart';
 
 const filename = 'Šñíüéø — 1.png';
@@ -51,7 +55,10 @@ describe('multipart Unicode metadata', () => {
     },
   );
   const service = implement(contract, {
-    buffer: async ({ files }) => ({ name: files.file.name, text: await files.file.text() }),
+    buffer: async ({ files }) => ({
+      name: files.file.name,
+      text: await files.file.text(),
+    }),
     stream: defineMultipartStream(contract.endpoints.stream, {
       files: {
         file: async ({ metadata, stream }) => ({
@@ -67,7 +74,10 @@ describe('multipart Unicode metadata', () => {
       const form = new FormData();
       form.append('file', new File(['image'], filename, { type: 'image/png' }));
       const response = await createHandler({ services: [service] })(
-        new Request(`http://localhost/upload/${delivery}`, { method: 'POST', body: form }),
+        new Request(`http://localhost/upload/${delivery}`, {
+          method: 'POST',
+          body: form,
+        }),
       );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ name: filename, text: 'image' });
@@ -173,9 +183,12 @@ describe('multipart Unicode metadata', () => {
       parseMultipart(request('', bytes), { files: { file: {} } }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(
-      parseMultipart(request(`${valid}\r\nX-Padding: ${'a'.repeat(65536)}`, undefined, 1024), {
-        files: { file: {} },
-      }),
+      parseMultipart(
+        request(`${valid}\r\nX-Padding: ${'a'.repeat(65536)}`, undefined, 1024),
+        {
+          files: { file: {} },
+        },
+      ),
     ).rejects.toThrow('headers are too large');
   });
 

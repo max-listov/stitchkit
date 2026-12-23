@@ -40,7 +40,9 @@ export const PurgeInvocationPayloadsInputSchema = z
     limit: z.int().positive().max(10_000).optional(),
   })
   .strict();
-export type PurgeInvocationPayloadsInput = z.infer<typeof PurgeInvocationPayloadsInputSchema>;
+export type PurgeInvocationPayloadsInput = z.infer<
+  typeof PurgeInvocationPayloadsInputSchema
+>;
 
 /** Structured summary returned by payload expiry purge operations. */
 export const PurgeInvocationPayloadsResultSchema = z
@@ -60,7 +62,9 @@ export type InvocationExpiredPayload = z.infer<typeof InvocationExpiredPayloadSc
 export function parsePayloadPurgeCutoff(before: string): number {
   const cutoffEpoch = Date.parse(before);
   if (Number.isNaN(cutoffEpoch)) {
-    throw new TypeError(`Invalid payload expiry cutoff timestamp: ${JSON.stringify(before)}`);
+    throw new TypeError(
+      `Invalid payload expiry cutoff timestamp: ${JSON.stringify(before)}`,
+    );
   }
   return cutoffEpoch;
 }

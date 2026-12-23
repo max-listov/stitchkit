@@ -25,9 +25,9 @@ test('maxTargets and invalid finite limits refuse before any build', async () =>
   for (const maxAssetBytes of [0, -1, 1.5, Number.NaN, Infinity])
     await expect(f.publish({ limits: { maxAssetBytes } })).rejects.toThrow();
   await expect(f.publish({ limits: { timeoutMs: 2_147_483_648 } })).rejects.toThrow();
-  await expect(f.publish({ retention: 3, limits: { maxStoredVersions: 3 } })).rejects.toThrow(
-    'recovery slot',
-  );
+  await expect(
+    f.publish({ retention: 3, limits: { maxStoredVersions: 3 } }),
+  ).rejects.toThrow('recovery slot');
   expect(f.builds).toEqual([]);
   await expect(readFile(join(f.storageRoot, 'manifest.json'))).rejects.toThrow();
   expect(
@@ -66,7 +66,9 @@ test('maxAssetBytes accepts exact N and refuses N+1 for bytes and streams', asyn
 
 test('maxCompressedBytes and maxManifestBytes reject before immutable commit', async () => {
   const f = await fixture();
-  await expect(f.publish({ limits: { maxCompressedBytes: 1 } })).rejects.toThrow('exceeds 1');
+  await expect(f.publish({ limits: { maxCompressedBytes: 1 } })).rejects.toThrow(
+    'exceeds 1',
+  );
   await expect(f.publish({ limits: { maxManifestBytes: 1 } })).rejects.toThrow(
     'manifest byte cap',
   );
@@ -75,19 +77,22 @@ test('maxCompressedBytes and maxManifestBytes reject before immutable commit', a
   const n = (await readFile(join(f.storageRoot, 'manifest.json'))).byteLength;
   const compressed = (await readFile(join(f.storageRoot, '1.0.0', 'app-linux-x64.gz')))
     .byteLength;
-  const otherCompressed = (await readFile(join(f.storageRoot, '1.0.0', 'app-darwin-arm64.gz')))
-    .byteLength;
+  const otherCompressed = (
+    await readFile(join(f.storageRoot, '1.0.0', 'app-darwin-arm64.gz'))
+  ).byteLength;
   const maximum = Math.max(compressed, otherCompressed);
   expect((await f.publish({ limits: { maxCompressedBytes: maximum } })).manifest).toEqual(
     first.manifest,
   );
-  await expect(f.publish({ limits: { maxCompressedBytes: maximum - 1 } })).rejects.toThrow(
-    'exceeds',
-  );
+  await expect(
+    f.publish({ limits: { maxCompressedBytes: maximum - 1 } }),
+  ).rejects.toThrow('exceeds');
   expect((await f.publish({ limits: { maxManifestBytes: n } })).manifest).toEqual(
     first.manifest,
   );
-  await expect(f.publish({ limits: { maxManifestBytes: n - 1 } })).rejects.toThrow('exceeds');
+  await expect(f.publish({ limits: { maxManifestBytes: n - 1 } })).rejects.toThrow(
+    'exceeds',
+  );
 });
 
 test('retention override keeps the requested verified history count', async () => {
@@ -104,7 +109,9 @@ test('retention override keeps the requested verified history count', async () =
 
 test('maxDirectoryEntries bounds both version layout and root commit space', async () => {
   const f = await fixture();
-  await expect(f.publish({ limits: { maxDirectoryEntries: 2 } })).rejects.toThrow('layout');
+  await expect(f.publish({ limits: { maxDirectoryEntries: 2 } })).rejects.toThrow(
+    'layout',
+  );
   await f.publish({ limits: { maxDirectoryEntries: 3 } });
   const before = await f.manifest();
   await mkdir(join(f.storageRoot, 'runtime'));
@@ -140,7 +147,11 @@ test('maxStoredVersions bounds repeated committed failures and retains current a
   f.builds.length = 0;
   await f.publish({ version: '1.4.0', limits });
   expect(f.builds).toEqual([]);
-  expect((await readdir(f.storageRoot)).sort()).toEqual(['1.1.0', '1.4.0', 'manifest.json']);
+  expect((await readdir(f.storageRoot)).sort()).toEqual([
+    '1.1.0',
+    '1.4.0',
+    'manifest.json',
+  ]);
 });
 
 test('lockTimeoutMs refuses a waiting publisher without cancelling its holder', async () => {
@@ -277,9 +288,9 @@ test('bounded shared codec refuses gzip expansion, wrong size and digest with ex
   await expect(decodeCliAsset(archive, asset, bytes.length - 1)).rejects.toThrow(
     'declared size',
   );
-  await expect(decodeCliAsset(archive, { ...asset, size: 1 }, bytes.length)).rejects.toThrow(
-    'exceeds 1',
-  );
+  await expect(
+    decodeCliAsset(archive, { ...asset, size: 1 }, bytes.length),
+  ).rejects.toThrow('exceeds 1');
   await expect(
     decodeCliAsset(archive, { ...asset, size: bytes.length + 1 }, bytes.length + 1),
   ).rejects.toThrow('manifest says');

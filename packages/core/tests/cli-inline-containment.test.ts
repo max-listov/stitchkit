@@ -139,7 +139,9 @@ test('URL and inline directory refusals preserve contents, clean staging and con
     expect(result.err.match(/^saved /gm)).toHaveLength(1);
     expect((await readdir(output)).sort()).toEqual(['occupied', 'valid.png']);
     expect(await readFile(join(output, 'occupied', 'inside'), 'utf8')).toBe('kept');
-    expect(new Uint8Array(await readFile(join(output, 'valid.png')))).toEqual(IMAGE_BYTES);
+    expect(new Uint8Array(await readFile(join(output, 'valid.png')))).toEqual(
+      IMAGE_BYTES,
+    );
     // A refused inline block keeps its bytes on stdout; the saved one is a link.
     expect(JSON.parse(result.out)).toEqual({
       content: data.content.map((part) =>
@@ -246,5 +248,7 @@ test('two downloads of different bytes under one name keep the first and name th
     `saved ${join(root, 'file.bin')} (0KB)\n` +
       `failed to download ${url}?second: another file of this batch is already saved as "file.bin"\n`,
   );
-  expect(new Uint8Array(await readFile(join(root, 'file.bin')))).toEqual(new Uint8Array([1]));
+  expect(new Uint8Array(await readFile(join(root, 'file.bin')))).toEqual(
+    new Uint8Array([1]),
+  );
 });

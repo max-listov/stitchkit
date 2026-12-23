@@ -79,7 +79,12 @@ export interface DurableOperationProvider {
     signal: AbortSignal;
   }): Promise<
     | { outcome: 'pending' | 'unknown' }
-    | { outcome: 'succeeded'; receiptId: string; result: string; artifacts: readonly string[] }
+    | {
+        outcome: 'succeeded';
+        receiptId: string;
+        result: string;
+        artifacts: readonly string[];
+      }
     | { outcome: 'failed'; receiptId: string; code: string }
   >;
 }
@@ -147,7 +152,8 @@ function createOperation(
       return record;
     },
     classify: (record): z.output<typeof SnapshotSchema> => {
-      const progress = record.progress === undefined ? undefined : { ratio: record.progress };
+      const progress =
+        record.progress === undefined ? undefined : { ratio: record.progress };
       if (record.phase === 'failed') {
         return {
           phase: 'failed',
@@ -193,14 +199,22 @@ export function createDurableAsyncOperationHarness(config: {
 }): DurableAsyncOperationHarness {
   const workers = new Set<Promise<void>>();
   const admission = createBoundedAdmission({
-    policy: { global: { maxConcurrent: 4 }, perKey: { maxConcurrent: 1, maxKeys: 1_000 } },
+    policy: {
+      global: { maxConcurrent: 4 },
+      perKey: { maxConcurrent: 1, maxKeys: 1_000 },
+    },
   });
   const abort = new AbortController();
 
   const commitTerminal = async (
     record: DurableOperationRecord,
     outcome:
-      | { phase: 'succeeded'; receiptId: string; result: string; artifacts: readonly string[] }
+      | {
+          phase: 'succeeded';
+          receiptId: string;
+          result: string;
+          artifacts: readonly string[];
+        }
       | { phase: 'failed'; receiptId: string; code: string },
   ): Promise<void> => {
     await config.store.compareAndSwap(

@@ -154,7 +154,11 @@ function rejectPendingForSocket(
   }
 }
 
-function handleClientMessage(state: FakeCodexServerState, socket: Socket, text: string): void {
+function handleClientMessage(
+  state: FakeCodexServerState,
+  socket: Socket,
+  text: string,
+): void {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -173,7 +177,8 @@ function handleClientMessage(state: FakeCodexServerState, socket: Socket, text: 
     if (pending === undefined || pending.socket !== socket) return;
     state.pendingServerRequests.delete(key);
     if (isRecord(raw.error) && typeof raw.error.code === 'number') {
-      const message = typeof raw.error.message === 'string' ? raw.error.message : 'RPC error';
+      const message =
+        typeof raw.error.message === 'string' ? raw.error.message : 'RPC error';
       pending.reject(new JsonRpcError(raw.error.code, message, raw.error.data));
     } else {
       const parsedResult = JsonRpcValueSchema.safeParse(raw.result ?? null);

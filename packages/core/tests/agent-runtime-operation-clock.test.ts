@@ -174,7 +174,8 @@ test('non-empty streaming tool arguments are first output before the complete ca
   ).toBeFalse();
   expect(
     events.find(
-      (event) => event.type === 'run-operation' && event.operation.phase === 'first-output',
+      (event) =>
+        event.type === 'run-operation' && event.operation.phase === 'first-output',
     ),
   ).toBeDefined();
   releaseCall.resolve();

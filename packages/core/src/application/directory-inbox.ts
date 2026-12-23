@@ -12,7 +12,11 @@ import {
   forgetMissing,
 } from './directory-inbox-contract';
 import { createInboxDelivery } from './directory-inbox-delivery';
-import { createInboxFiles, InboxEntryError, type InboxFiles } from './directory-inbox-files';
+import {
+  createInboxFiles,
+  InboxEntryError,
+  type InboxFiles,
+} from './directory-inbox-files';
 import { cleanupInboxEntry, inboxStateAccess } from './directory-inbox-state';
 import { createFileStateStore } from './file-state-store';
 import { defineManagedResource } from './resource';

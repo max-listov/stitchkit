@@ -9,7 +9,10 @@ const dialog = (name: string, query?: string): AgentTuiCommandOutcome => ({
   dialog: name,
   ...(query && { query }),
 });
-const action = (name: string): AgentTuiCommandOutcome => ({ type: 'action', action: name });
+const action = (name: string): AgentTuiCommandOutcome => ({
+  type: 'action',
+  action: name,
+});
 
 export function createAgentTuiBuiltinCommands(): readonly AgentTuiCommand[] {
   return [

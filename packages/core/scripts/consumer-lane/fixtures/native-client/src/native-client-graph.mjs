@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: a peer loader is what the public API takes.
 import * as contracts from 'stitchkit/contract';
 import * as http from 'stitchkit/http';
 import * as query from 'stitchkit/react';

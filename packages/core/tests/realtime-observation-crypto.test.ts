@@ -115,10 +115,16 @@ for (const scope of ['client', 'request']) {
       if (descriptor) Object.defineProperty(crypto, 'randomUUID', descriptor);
       else Reflect.deleteProperty(crypto, 'randomUUID');
     };
-    const options = { timeoutMs: 500, onPhase: scope === 'request' ? observe : undefined };
+    const options = {
+      timeoutMs: 500,
+      onPhase: scope === 'request' ? observe : undefined,
+    };
     try {
       await ready();
-      Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+      Object.defineProperty(crypto, 'randomUUID', {
+        configurable: true,
+        value: undefined,
+      });
       expect(
         await Promise.all([
           client.request('echo', 1, options),
@@ -141,7 +147,10 @@ for (const scope of ['client', 'request']) {
       restore();
       client.disconnect();
       await ready();
-      Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+      Object.defineProperty(crypto, 'randomUUID', {
+        configurable: true,
+        value: undefined,
+      });
       expect(await client.request('echo', 4, options)).toBe(4);
       const byId = Map.groupBy(phases, (phase) => phase.requestId);
       expect(byId.size).toBe(6);

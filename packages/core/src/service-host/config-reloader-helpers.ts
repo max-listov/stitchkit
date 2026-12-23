@@ -50,13 +50,18 @@ export async function startInitialReloaderHandle<TConfig, THandle>(
 ): Promise<{ handle: THandle; config: TConfig; digest: string }> {
   const initial = await options.source.read();
   if (initial.state !== 'valid') {
-    if (initial.state === 'unchanged') throw new Error('Config source returned unchanged');
+    if (initial.state === 'unchanged')
+      throw new Error('Config source returned unchanged');
     const detail = initial.state === 'invalid' ? initial.detail : 'Config is missing';
     const key = initial.state === 'invalid' ? initial.failureKey : 'missing';
     safeCallObserver(() => options.onInvalidConfig?.(detail, key));
     throw new Error(`Startup config failed: ${detail}`);
   }
-  const valid = await validateConfigValue(options.validate, initial.config, initial.digest);
+  const valid = await validateConfigValue(
+    options.validate,
+    initial.config,
+    initial.digest,
+  );
   if (!valid.ok) {
     safeCallObserver(() => options.onInvalidConfig?.(valid.detail, valid.key));
     throw valid.error;

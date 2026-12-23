@@ -10,7 +10,11 @@ import {
   renewEntry,
   withRejection,
 } from './directory-inbox-contract';
-import { InboxEntryError, type InboxFiles, type InboxRead } from './directory-inbox-files';
+import {
+  InboxEntryError,
+  type InboxFiles,
+  type InboxRead,
+} from './directory-inbox-files';
 import { cleanupInboxEntry, type InboxStateAccess } from './directory-inbox-state';
 
 const RETRY_BACKOFF = { minDelayMs: 1_000, maxDelayMs: 300_000, jitter: 0 };

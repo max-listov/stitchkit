@@ -28,7 +28,9 @@ export function staleStoreEntries(entries: readonly string[], lock: string): str
   const locked = lockedStoreNames(lock);
   return entries
     .filter((entry) => entry !== 'node_modules')
-    .filter((entry) => !locked.has(entry) && !locked.has(entry.replace(PEER_SET_SUFFIX, '')))
+    .filter(
+      (entry) => !locked.has(entry) && !locked.has(entry.replace(PEER_SET_SUFFIX, '')),
+    )
     .sort();
 }
 

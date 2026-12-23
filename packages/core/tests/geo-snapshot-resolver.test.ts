@@ -3,7 +3,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGeoIpResolver, createMaxMindGeoIpLoader } from '../src/entrypoints/geo';
-import { GEO_ASN_RECORD, GEO_CITY_RECORD, GEO_FULL_SNAPSHOT } from './geo-snapshot.fixture';
+import {
+  GEO_ASN_RECORD,
+  GEO_CITY_RECORD,
+  GEO_FULL_SNAPSHOT,
+} from './geo-snapshot.fixture';
 import { resourceContext } from './session-delivery-fixture';
 
 test('fake-peer City and ASN generation delivers full and sparse snapshots through the public resolver', async () => {

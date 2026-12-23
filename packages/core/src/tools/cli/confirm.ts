@@ -39,7 +39,10 @@ async function reasonsOf(response: Response): Promise<readonly string[] | undefi
 }
 
 /** One typed line, or `undefined` when the input or the call ended before it. */
-function readLine(input: SecretInputStream, signal: AbortSignal): Promise<string | undefined> {
+function readLine(
+  input: SecretInputStream,
+  signal: AbortSignal,
+): Promise<string | undefined> {
   return new Promise((resolve) => {
     const decoder = new TextDecoder();
     let typed = '';
@@ -54,7 +57,8 @@ function readLine(input: SecretInputStream, signal: AbortSignal): Promise<string
     };
     const stop = () => finish(undefined);
     const take = (chunk: Uint8Array | string) => {
-      typed += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+      typed +=
+        typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
       const end = typed.indexOf('\n');
       if (end !== -1) finish(typed.slice(0, end));
     };
@@ -84,7 +88,10 @@ export function confirmInTerminal(
   const isAttended = () =>
     input.isTTY === true && (output !== undefined || process.stderr.isTTY);
 
-  async function askHere(reasons: readonly string[], signal: AbortSignal): Promise<boolean> {
+  async function askHere(
+    reasons: readonly string[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
     if (!isAttended()) return false;
     write('This needs your confirmation:\n');
     for (const reason of reasons) write(`  • ${plain(reason)}\n`);

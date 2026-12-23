@@ -93,7 +93,8 @@ export function parseAnthropicError(
   rawText: string,
   status: number,
 ): ParsedProviderError {
-  const errObj = recordField(payload, 'error') ?? (isRecord(payload) ? payload : undefined);
+  const errObj =
+    recordField(payload, 'error') ?? (isRecord(payload) ? payload : undefined);
   const rawType = nonEmptyString(errObj?.type);
   const errorType = rawType === 'error' ? undefined : rawType;
   const details = recordField(errObj, 'details');
@@ -115,7 +116,10 @@ export function parseAnthropicError(
     failureReason = 'server-error';
   } else if (errorType === 'request_too_large') {
     failureReason = 'context-overflow';
-  } else if (errorType === 'invalid_request_error' && CREDIT_BALANCE_PATTERN.test(message)) {
+  } else if (
+    errorType === 'invalid_request_error' &&
+    CREDIT_BALANCE_PATTERN.test(message)
+  ) {
     failureReason = 'insufficient-credits';
   }
 
@@ -181,7 +185,8 @@ export async function* decodeAnthropicJsonResponse(
       const signature = typeof block.signature === 'string' ? block.signature : '';
       const blockId = `reasoning-${index}`;
       yield { type: 'reasoning-start', id: blockId };
-      if (thinking.length > 0) yield { type: 'reasoning-delta', id: blockId, delta: thinking };
+      if (thinking.length > 0)
+        yield { type: 'reasoning-delta', id: blockId, delta: thinking };
       yield {
         type: 'reasoning-end',
         id: blockId,
@@ -227,7 +232,9 @@ export async function* decodeAnthropicJsonResponse(
     finishReason: mapAnthropicStopReason(rawFinishReason),
     ...(rawFinishReason !== undefined && { rawFinishReason }),
     usage: normalizeAnthropicUsage(body.usage),
-    ...((id !== undefined || modelId !== undefined || responseTimestamp !== undefined) && {
+    ...((id !== undefined ||
+      modelId !== undefined ||
+      responseTimestamp !== undefined) && {
       response: {
         ...(id !== undefined && { id }),
         ...(modelId !== undefined && { modelId }),

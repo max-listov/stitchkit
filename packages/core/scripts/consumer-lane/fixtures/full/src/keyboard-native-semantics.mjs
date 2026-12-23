@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -6,7 +7,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const { useNavZone } = await import(process.argv[2] ?? 'stitchkit/react/keyboard');
 
 function Zone({ role, orientation }) {
-  const zone = useNavZone({ items: ['link', 'button'], role, orientation, mode: 'focus' });
+  const zone = useNavZone({
+    items: ['link', 'button'],
+    role,
+    orientation,
+    mode: 'focus',
+  });
   if (role === 'none') {
     assert.equal(Object.hasOwn(zone.zoneProps, 'role'), false);
     assert.equal(Object.hasOwn(zone.zoneProps, 'aria-orientation'), false);

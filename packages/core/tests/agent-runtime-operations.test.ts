@@ -140,7 +140,8 @@ describe('agent runtime durable operation lifecycle', () => {
 
     const beforeDelta = operations(events);
     expect(beforeDelta.map((event) => event.operation.phase)).toEqual(['started']);
-    const durableStart = (await store.loadSnapshot('conversation-1')).runs[0]?.lastOperation;
+    const durableStart = (await store.loadSnapshot('conversation-1')).runs[0]
+      ?.lastOperation;
     expect(durableStart).toEqual(beforeDelta[0]?.operation);
 
     releaseDelta.resolve();
@@ -206,10 +207,13 @@ describe('agent runtime durable operation lifecycle', () => {
     });
 
     await submit(runtime).result;
-    const starts = operations(events).filter((event) => event.operation.phase === 'started');
+    const starts = operations(events).filter(
+      (event) => event.operation.phase === 'started',
+    );
     expect(starts.map((event) => event.operation.step)).toEqual([0, 1]);
     expect(starts[0]?.operation.operationId).not.toBe(starts[1]?.operation.operationId);
-    const reconnected = (await store.loadSnapshot('conversation-1')).runs[0]?.lastOperation;
+    const reconnected = (await store.loadSnapshot('conversation-1')).runs[0]
+      ?.lastOperation;
     expect(reconnected).toMatchObject({
       operationId: starts[1]?.operation.operationId,
       step: 1,
@@ -304,7 +308,10 @@ describe('agent runtime durable operation lifecycle', () => {
     const store: AgentRuntimeStore = {
       ...durable,
       async recordRunOperation(input) {
-        if (input.operation.kind === 'model-request' && input.operation.phase === 'started') {
+        if (
+          input.operation.kind === 'model-request' &&
+          input.operation.phase === 'started'
+        ) {
           startedWrites += 1;
           if (startedWrites === 2) await structuralCheckpoint.promise;
         }
@@ -361,11 +368,15 @@ describe('agent runtime durable operation lifecycle', () => {
     });
 
     expect((await submit(runtime).result).reason).toBe('success');
-    const starts = operations(events).filter((event) => event.operation.phase === 'started');
+    const starts = operations(events).filter(
+      (event) => event.operation.phase === 'started',
+    );
     expect(providerCalls).toBe(2);
     expect(starts.map((event) => event.operation.step)).toEqual([0, 1]);
     expect(starts[0]?.operation.operationId).not.toBe(starts[1]?.operation.operationId);
-    expect(order.indexOf('structural-checkpoint')).toBeLessThan(order.indexOf('provider-2'));
+    expect(order.indexOf('structural-checkpoint')).toBeLessThan(
+      order.indexOf('provider-2'),
+    );
     await runtime.close();
   });
 
@@ -376,7 +387,10 @@ describe('agent runtime durable operation lifecycle', () => {
     const store: AgentRuntimeStore = {
       ...durable,
       recordRunOperation(input) {
-        if (input.operation.kind === 'model-request' && input.operation.phase === 'started') {
+        if (
+          input.operation.kind === 'model-request' &&
+          input.operation.phase === 'started'
+        ) {
           throw new Error('operation storage unavailable');
         }
         return durable.recordRunOperation(input);
@@ -595,7 +609,9 @@ describe('agent runtime durable operation lifecycle', () => {
         };
       },
     };
-    const cancelledRuntime = createAgentRuntime(runtimeConfig(blocked, cancellationEvents));
+    const cancelledRuntime = createAgentRuntime(
+      runtimeConfig(blocked, cancellationEvents),
+    );
     const cancelled = submit(cancelledRuntime);
     const admission = await cancelled.admission;
     await requestStarted.promise;
@@ -610,7 +626,9 @@ describe('agent runtime durable operation lifecycle', () => {
       kind: 'model-request',
       phase: 'cancelled',
     });
-    expect(operations(cancellationEvents).at(-1)?.operation.firstOutputAt).toBeUndefined();
+    expect(
+      operations(cancellationEvents).at(-1)?.operation.firstOutputAt,
+    ).toBeUndefined();
     await cancelledRuntime.close();
 
     const failureEvents: AgentRuntimeEvent[] = [];

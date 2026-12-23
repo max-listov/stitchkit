@@ -74,7 +74,10 @@ export interface OperationProcesses {
     key: K,
   ): (context: OperationCallContext) => Promise<OperationOutput<T[K]>>;
   /** The handler of one streaming operation: items arrive as the process produces them. */
-  stream<T extends Record<string, EndpointDef>, K extends StreamOperationKeys<T> & string>(
+  stream<
+    T extends Record<string, EndpointDef>,
+    K extends StreamOperationKeys<T> & string,
+  >(
     contract: ContractDef<T, string>,
     key: K,
   ): (context: OperationCallContext) => AsyncIterable<OperationItem<T[K]>>;
@@ -107,7 +110,11 @@ function processFailed(operation: string, cause: unknown): AppError {
   });
 }
 
-function limitRefusal(operation: string, config: OperationProcessesConfig, error: unknown) {
+function limitRefusal(
+  operation: string,
+  config: OperationProcessesConfig,
+  error: unknown,
+) {
   if (!(error instanceof NativeCommandError) || error.code !== 'COMMAND_LIMIT')
     return undefined;
   if (error.reason === 'output-budget') {
@@ -319,7 +326,10 @@ export function createOperationProcesses(
 }
 
 /** The last bytes a child wrote to stderr — for the log behind a failure, never for the caller. */
-function stderrTail(limit = 16 * 1024): { push(bytes: Uint8Array): void; text(): string } {
+function stderrTail(limit = 16 * 1024): {
+  push(bytes: Uint8Array): void;
+  text(): string;
+} {
   let tail = new Uint8Array(0);
   return {
     push(bytes) {

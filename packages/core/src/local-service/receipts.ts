@@ -446,7 +446,8 @@ export function createCommandReceipts(config: CommandReceiptsConfig): CommandRec
               .all(),
           )
           .filter((row) => !running.has(keyOf(row.client_id, row.request_id)));
-        for (const row of open) finish(row.client_id, row.request_id, interrupted(row.state));
+        for (const row of open)
+          finish(row.client_id, row.request_id, interrupted(row.state));
         const rejected = open.filter((row) => row.state === 'accepted').length;
         return { rejected, unknown: open.length - rejected };
       });

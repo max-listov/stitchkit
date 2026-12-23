@@ -27,7 +27,9 @@ test('every view control of the installed proof holds on source', async () => {
   });
   expect(new TextDecoder().decode(result.stderr)).toBe('');
   expect(result.exitCode).toBe(0);
-  expect(new TextDecoder().decode(result.stdout)).toContain('packed CLI empty aggregates: ok');
+  expect(new TextDecoder().decode(result.stdout)).toContain(
+    'packed CLI empty aggregates: ok',
+  );
 }, 25_000);
 
 // `--top` refuses zero, so only a direct caller of the exported renderer reaches an empty cut.

@@ -48,7 +48,10 @@ export function mergeSpendAttribution(
  * gateway. Nested calls refine the outer one: a field set inside wins, `labels`
  * are merged.
  */
-export function runWithSpendAttribution<T>(attribution: SpendAttribution, work: () => T): T {
+export function runWithSpendAttribution<T>(
+  attribution: SpendAttribution,
+  work: () => T,
+): T {
   const outer = current.getStore();
   const inner = SpendAttributionSchema.parse(attribution);
   const merged = SpendAttributionSchema.parse(mergeSpendAttribution(outer, inner));

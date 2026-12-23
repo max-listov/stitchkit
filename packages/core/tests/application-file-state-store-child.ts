@@ -5,8 +5,11 @@ import { createFileStateStore } from '../src/application/file-state-store';
 import { until } from './support/until';
 
 const [path, ready, proceed] = process.argv.slice(2);
-if (!path || !ready || !proceed) throw new Error('Expected state, ready and proceed paths');
-const store = createFileStateStore(path, { schema: z.object({ counter: z.int() }).strict() });
+if (!path || !ready || !proceed)
+  throw new Error('Expected state, ready and proceed paths');
+const store = createFileStateStore(path, {
+  schema: z.object({ counter: z.int() }).strict(),
+});
 await store.update(async (current) => {
   await writeFile(ready, 'held');
   await until(() => existsSync(proceed), 'the proceed signal');

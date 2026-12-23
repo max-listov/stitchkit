@@ -2,7 +2,10 @@ import { withDeadline } from '../../internal/deadline';
 
 const DEFAULT_CLEANUP_TIMEOUT_MS = 1_000;
 
-async function settleCleanup(operation: Promise<unknown>, timeoutMs: number): Promise<void> {
+async function settleCleanup(
+  operation: Promise<unknown>,
+  timeoutMs: number,
+): Promise<void> {
   const outcome = await withDeadline(operation, timeoutMs);
   if (!outcome.settled) {
     void operation.catch(() => undefined);
@@ -42,7 +45,10 @@ export async function* ownedProviderStream<T>(input: {
       try {
         const cleanup = iterator.return?.();
         if (cleanup) {
-          await settleCleanup(cleanup, input.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS);
+          await settleCleanup(
+            cleanup,
+            input.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS,
+          );
         }
       } catch (error) {
         input.onCleanupFailure(error);

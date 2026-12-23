@@ -21,13 +21,17 @@ const ownerPath = join(lock, 'owner.json');
 const deadline = Date.now() + 180_000;
 const ownerEnvironmentKey = 'STITCHKIT_PACKAGE_BUILD_LOCK';
 
+function codeOf(error: unknown): unknown {
+  return error instanceof Error ? Reflect.get(error, 'code') : undefined;
+}
+
 function processIsAlive(pid: number | undefined): boolean {
   if (!pid || !Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
+    return codeOf(error) === 'EPERM';
   }
 }
 
@@ -54,7 +58,7 @@ async function acquire(): Promise<void> {
       await writeFile(ownerPath, `${JSON.stringify({ wrapperPid: process.pid })}\n`);
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (codeOf(error) !== 'EEXIST') throw error;
     }
 
     const owner = await readOwner();

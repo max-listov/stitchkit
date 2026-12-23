@@ -2,7 +2,11 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { type MacosCommandOptions, type MacosCommandRunner, OSASCRIPT_PATH } from './runner';
+import {
+  type MacosCommandOptions,
+  type MacosCommandRunner,
+  OSASCRIPT_PATH,
+} from './runner';
 
 /**
  * Draws with AppKit, which every Mac has. `qlmanage` draws a page: it fills what is transparent

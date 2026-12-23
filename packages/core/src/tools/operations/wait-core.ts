@@ -49,7 +49,9 @@ export interface PollUntilResult<T> {
  * returns the terminal state (`timedOut: false`) or the last state seen when
  * the deadline passed (`timedOut: true`).
  */
-export async function pollUntil<T>(params: PollUntilParams<T>): Promise<PollUntilResult<T>> {
+export async function pollUntil<T>(
+  params: PollUntilParams<T>,
+): Promise<PollUntilResult<T>> {
   const backoff = params.backoff?.length ? params.backoff : DEFAULT_BACKOFF;
   const lastBackoff = backoff[backoff.length - 1] ?? 5;
   const timeoutSec = params.timeoutSec ?? DEFAULT_TIMEOUT;

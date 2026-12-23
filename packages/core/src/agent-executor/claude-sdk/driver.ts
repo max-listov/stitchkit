@@ -39,7 +39,9 @@ export interface ClaudeSdkRun extends AsyncIterable<unknown> {
   close?(): void;
   setModel?(model?: string): Promise<unknown>;
   setPermissionMode?(mode: NonNullable<Options['permissionMode']>): Promise<unknown>;
-  applyFlagSettings?(settings: Parameters<Query['applyFlagSettings']>[0]): Promise<unknown>;
+  applyFlagSettings?(
+    settings: Parameters<Query['applyFlagSettings']>[0],
+  ): Promise<unknown>;
   initializationResult?(): Promise<SDKControlInitializeResponse>;
   supportedModels?(): Promise<ModelInfo[]>;
   supportedCommands?(): Promise<SlashCommand[]>;
@@ -48,10 +50,14 @@ export interface ClaudeSdkRun extends AsyncIterable<unknown> {
     opts?: Parameters<Query['getContextUsage']>[0],
   ): Promise<SDKControlGetContextUsageResponse>;
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(
-    opts?: Parameters<Query['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']>[0],
+    opts?: Parameters<
+      Query['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']
+    >[0],
   ): Promise<SDKControlGetUsageResponse>;
   mcpServerStatus?(): Promise<McpServerStatus[]>;
-  setMcpServers?(servers: Parameters<Query['setMcpServers']>[0]): Promise<McpSetServersResult>;
+  setMcpServers?(
+    servers: Parameters<Query['setMcpServers']>[0],
+  ): Promise<McpSetServersResult>;
   toggleMcpServer?(serverName: string, enabled: boolean): Promise<unknown>;
   reconnectMcpServer?(serverName: string): Promise<unknown>;
   stopTask?(taskId: string): Promise<unknown>;
@@ -125,7 +131,9 @@ export interface ClaudeSdkDriverConfig {
   /** Default `default`: every tool the profile does not allow is asked of `canUseTool`. */
   permissionMode?: NonNullable<Options['permissionMode']> | undefined;
   /** Required by the SDK when `permissionMode` is `'bypassPermissions'`. */
-  allowDangerouslySkipPermissions?: Options['allowDangerouslySkipPermissions'] | undefined;
+  allowDangerouslySkipPermissions?:
+    | Options['allowDangerouslySkipPermissions']
+    | undefined;
   /** Explicit host path to the Claude Code executable. */
   pathToClaudeCodeExecutable?: Options['pathToClaudeCodeExecutable'] | undefined;
   /** System prompt or preset (for example `{ type: 'preset', preset: 'claude_code' }`). */
@@ -204,7 +212,9 @@ export interface ClaudeSdkDriverConfig {
    * Invoked when an established query exits unexpectedly before `session.close()` or caller signal
    * abort (including idle exits between turns).
    */
-  onQueryExit?: ((error: unknown, context: ClaudeSdkQueryExitContext) => void) | undefined;
+  onQueryExit?:
+    | ((error: unknown, context: ClaudeSdkQueryExitContext) => void)
+    | undefined;
   /**
    * Receives every failure of a host callback the driver contained to keep reading its query:
    * `hook` is the option that threw or rejected (`'onPermissionRequest'`, `'onEvent'`,
@@ -260,12 +270,16 @@ export interface ClaudeSdkSession extends AgentEngineSession {
    * with `answer: 'unpublished'` when unavailable.
    */
   readUsage(
-    opts?: Parameters<Query['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']>[0],
+    opts?: Parameters<
+      Query['usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET']
+    >[0],
   ): Promise<ClaudeSdkUsageRead>;
   /** Read connection status of configured MCP servers. */
   mcpServerStatus(): Promise<McpServerStatus[]>;
   /** Dynamically replace the session's MCP server definitions over the live control channel. */
-  setMcpServers(servers: Parameters<Query['setMcpServers']>[0]): Promise<McpSetServersResult>;
+  setMcpServers(
+    servers: Parameters<Query['setMcpServers']>[0],
+  ): Promise<McpSetServersResult>;
   /** Enable or disable a configured MCP server by name. */
   toggleMcpServer(serverName: string, enabled: boolean): Promise<void>;
   /** Reconnect a configured MCP server by name. */
@@ -307,7 +321,10 @@ export interface ClaudeSdkDriver extends AgentEngineDriver {
   readonly capabilities: ExecutorDriverCapabilities;
   open(input: ClaudeSdkOpenInput): Promise<ClaudeSdkSession>;
   /** Fork a persisted session transcript through the injected SDK `forkSession` function. */
-  forkSession(sessionId: string, options?: ForkSessionOptions): Promise<ForkSessionResult>;
+  forkSession(
+    sessionId: string,
+    options?: ForkSessionOptions,
+  ): Promise<ForkSessionResult>;
   /**
    * Run a non-inference capability probe (`models`, `commands`, `account`, `initializationResult`,
    * and optionally `usage`) using a never-yielding prompt and guaranteed query teardown.

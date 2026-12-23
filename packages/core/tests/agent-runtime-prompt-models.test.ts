@@ -298,7 +298,9 @@ describe('agent prompt and model policy', () => {
       'user-2',
       'assistant-2',
     ]);
-    expect(selected.decisions.find((decision) => decision.messageId === 'user-1')).toEqual({
+    expect(
+      selected.decisions.find((decision) => decision.messageId === 'user-1'),
+    ).toEqual({
       messageId: 'user-1',
       action: 'removed',
       reason: 'oldest-eligible-turn',
@@ -342,7 +344,10 @@ describe('agent prompt and model policy', () => {
       keepRecentTurns: 1,
       estimateMessage: () => ({ value: 1, provenance: 'measured' }),
     });
-    expect(selected.messages.map(({ id }) => id)).toEqual(['user-recent', 'assistant-recent']);
+    expect(selected.messages.map(({ id }) => id)).toEqual([
+      'user-recent',
+      'assistant-recent',
+    ]);
     expect(selected.outcome).toBe('truncated');
   });
 

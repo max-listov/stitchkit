@@ -107,7 +107,8 @@ export function bindDevicePresence<
 ): DevicePresenceServer<TCaps> {
   const defaultCommandTimeoutMs =
     options.commandTimeoutMs ?? DEFAULT_DEVICE_PRESENCE_COMMAND_TIMEOUT_MS;
-  const maxDevicesPerAccount = options.maxDevicesPerAccount ?? DEFAULT_MAX_DEVICES_PER_ACCOUNT;
+  const maxDevicesPerAccount =
+    options.maxDevicesPerAccount ?? DEFAULT_MAX_DEVICES_PER_ACCOUNT;
   assertTimerMs('DevicePresenceServerOptions.commandTimeoutMs', defaultCommandTimeoutMs);
   assertPositiveSafeInteger(
     'DevicePresenceServerOptions.maxDevicesPerAccount',
@@ -188,7 +189,10 @@ export function bindDevicePresence<
     listDevices: (accountId) => buildAccountSnapshot(state, accountId).devices,
     snapshot() {
       const accounts: Record<string, DevicePresenceSnapshot<TCaps>> = {};
-      const keys = new Set([...state.accountSockets.keys(), ...state.devicesByAccount.keys()]);
+      const keys = new Set([
+        ...state.accountSockets.keys(),
+        ...state.devicesByAccount.keys(),
+      ]);
       for (const accountId of [...keys].sort()) {
         accounts[accountId] = buildAccountSnapshot(state, accountId);
       }

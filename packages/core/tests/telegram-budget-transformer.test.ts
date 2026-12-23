@@ -13,7 +13,10 @@ import {
   classifyTelegramSendFailure,
   TelegramNotDispatchedError,
 } from '../src/entrypoints/telegram';
-import { grammySignal, telegramBudgetTransformer } from '../src/entrypoints/telegram/grammy';
+import {
+  grammySignal,
+  telegramBudgetTransformer,
+} from '../src/entrypoints/telegram/grammy';
 import { createManualClock } from '../src/entrypoints/testing';
 import { type BotApiAnswer, botClient, OK } from './support/telegram-bot-client';
 import { manualBudget } from './support/telegram-budget-clock';
@@ -27,7 +30,8 @@ type GrammySignal = NonNullable<Parameters<Transformer>[3]>;
  * once, here. A platform signal crosses through `grammySignal`.
  */
 function polyfillSignal(signal: LegacySignal): GrammySignal {
-  return signal as unknown as GrammySignal;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  return signal;
 }
 
 function tooManyRequests(retryAfter?: number): BotApiAnswer {

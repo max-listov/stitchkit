@@ -125,7 +125,9 @@ export function resolveOpenRouterUrl(
   const normalized = path.startsWith('/') ? path : `/${path}`;
   const segments = normalized.slice(1).split('/');
   if (
-    segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..')
+    segments.some(
+      (segment) => segment.length === 0 || segment === '.' || segment === '..',
+    )
   ) {
     throw new TypeError('OpenRouter path must not contain empty or traversal segments');
   }
@@ -146,7 +148,9 @@ export function resolveOpenRouterUrl(
     for (const [key, value] of Object.entries(query)) {
       if (value === undefined) continue;
       if (typeof value === 'number' && !Number.isFinite(value)) {
-        throw new TypeError(`OpenRouter query parameter "${key}" must be a finite number`);
+        throw new TypeError(
+          `OpenRouter query parameter "${key}" must be a finite number`,
+        );
       }
       resolved.searchParams.set(key, String(value));
     }

@@ -57,7 +57,10 @@ export function rebuildObject(
 }
 
 /** Apply a key policy to a freshly built object, degrading what JSON Schema cannot carry. */
-function withKeyPolicy(object: z.ZodObject<z.ZodRawShape>, policy: KeyPolicy): z.ZodObject {
+function withKeyPolicy(
+  object: z.ZodObject<z.ZodRawShape>,
+  policy: KeyPolicy,
+): z.ZodObject {
   if (policy === undefined) return object;
   return object.catchall(representable(policy));
 }

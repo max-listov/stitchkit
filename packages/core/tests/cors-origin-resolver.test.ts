@@ -169,7 +169,9 @@ describe('three origins, three answers', () => {
       const options = await handler(preflight('/notes/list', origin));
       expect(options.status).toBe(204);
       expect(allowance(options)).toMatchObject(expected);
-      expect(options.headers.get('access-control-allow-headers')).toContain('Authorization');
+      expect(options.headers.get('access-control-allow-headers')).toContain(
+        'Authorization',
+      );
       const get = await handler(request('/notes/list', origin));
       expect(get.status).toBe(200);
       expect(allowance(get)).toMatchObject(expected);
@@ -195,7 +197,10 @@ describe('three origins, three answers', () => {
     ];
     for (const [name, req] of exits) {
       const res = await handler(req);
-      expect({ name, ...allowance(res) }).toMatchObject({ name, ...granted(PARTNER, false) });
+      expect({ name, ...allowance(res) }).toMatchObject({
+        name,
+        ...granted(PARTNER, false),
+      });
       await res.body?.cancel();
     }
     const denied = await handler(request('/notes/fail', STRANGER));
@@ -231,17 +236,22 @@ describe('a policy that cannot answer grants nothing', () => {
       },
     ],
     ['rejects without a reason', () => Promise.reject()],
-    ['answers true', () => true as unknown as CorsOriginDecision],
-    ['answers an empty object', () => ({}) as unknown as CorsOriginDecision],
-    ['answers an origin', () => '*' as unknown as CorsOriginDecision],
+    ['answers true', () => true],
+    ['answers an empty object', () => ({})],
+    ['answers an origin', () => '*'],
   ] as const) {
     test(`a resolver that ${name} opens nothing and runs nothing`, async () => {
       const errors: unknown[] = [];
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       const { handler, calls } = handlerWith({ origin }, (error) => errors.push(error));
       for (const req of [preflight('/notes/list', OWN), request('/notes/list', OWN)]) {
         const res = await handler(req);
         expect(res.status).toBe(500);
-        expect(allowance(res)).toEqual({ origin: null, credentials: null, vary: 'Origin' });
+        expect(allowance(res)).toEqual({
+          origin: null,
+          credentials: null,
+          vary: 'Origin',
+        });
         expect(await res.text()).not.toContain('key store');
       }
       expect(calls.endpoint).toBe(0);
@@ -251,7 +261,12 @@ describe('a policy that cannot answer grants nothing', () => {
 
   test('the resolver is never asked about a missing, null or malformed Origin', async () => {
     const { handler, calls } = handlerWith({ origin: () => ({ credentials: true }) });
-    for (const origin of [null, 'null', 'https://voice.example.com/path', 'not an origin']) {
+    for (const origin of [
+      null,
+      'null',
+      'https://voice.example.com/path',
+      'not an origin',
+    ]) {
       const res = await handler(request('/notes/list', origin));
       expect(allowance(res)).toMatchObject({ origin: null, credentials: null });
     }
@@ -282,11 +297,12 @@ describe('a text/plain body needs an origin trusted with credentials', () => {
 
 describe('construction', () => {
   test('a resolver beside a credentials flag is refused; static mistakes keep their errors', () => {
-    const services = [] as never[];
+    const services: never[] = [];
     expect(() =>
       createHandler({
         services,
-        cors: { origin: lookup, credentials: true } as unknown as CorsOriginPolicy,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        cors: { origin: lookup, credentials: true },
       }),
     ).toThrow('decides credentials per origin');
     expect(() => createHandler({ services, cors: { origin: [] } })).toThrow('empty list');

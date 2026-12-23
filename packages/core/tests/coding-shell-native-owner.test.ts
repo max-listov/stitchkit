@@ -14,7 +14,9 @@ import { mountAgent } from '../src/entrypoints/tools/agent';
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 /** A host launcher with the public structural surface, without Node Readable methods or a host PID. */
@@ -194,13 +196,17 @@ describe('coding shell shared native ownership', () => {
   test('group signal refusal reaches the tool as a safe error and retains the internal cause', async () => {
     const root = await mkdtemp(join(tmpdir(), 'coding-group-refusal-'));
     roots.push(root);
-    const entry = new URL('../src/entrypoints/agent-runtime/coding-tools.ts', import.meta.url)
-      .pathname;
+    const entry = new URL(
+      '../src/entrypoints/agent-runtime/coding-tools.ts',
+      import.meta.url,
+    ).pathname;
     const mount = new URL('../src/entrypoints/tools/agent.ts', import.meta.url).pathname;
     const child = Bun.spawn(
       [
         process.execPath,
-        fileURLToPath(new URL('./fixtures/coding-group-cleanup-refusal.mjs', import.meta.url)),
+        fileURLToPath(
+          new URL('./fixtures/coding-group-cleanup-refusal.mjs', import.meta.url),
+        ),
         root,
         entry,
         mount,

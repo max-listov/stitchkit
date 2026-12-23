@@ -84,9 +84,9 @@ const tenantMetadata = defineContract(
 );
 
 const source = { baseUrl: '/api/' };
-function defineScopeConfigs<const Configs extends ScopeClientConfigs<'public' | 'tenant'>>(
-  configs: Configs,
-): Configs {
+function defineScopeConfigs<
+  const Configs extends ScopeClientConfigs<'public' | 'tenant'>,
+>(configs: Configs): Configs {
   return configs;
 }
 
@@ -125,7 +125,9 @@ describe('createScopedUrlBuilders', () => {
     expect(urls.files.replace({ tenantId: 't1', fileId: 'f' })).toBe(
       '/api/tenants/t1/files/f',
     );
-    expect(urls.files.remove({ tenantId: 't1', fileId: 'f' })).toBe('/api/tenants/t1/files/f');
+    expect(urls.files.remove({ tenantId: 't1', fileId: 'f' })).toBe(
+      '/api/tenants/t1/files/f',
+    );
     expect(urls.files.upload({ tenantId: 't1', fileId: 'f' })).toBe(
       '/api/tenants/t1/files/f/upload',
     );

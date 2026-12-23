@@ -262,7 +262,9 @@ export class ScreenBodyBuilder<
       entry = async (base, raw) => {
         const parsed = schema.safeParse(raw ?? {});
         if (!parsed.success) return 'invalid-input';
-        return outcomeOf(await handler({ ...base, ...outcomeBuilders(), input: parsed.data }));
+        return outcomeOf(
+          await handler({ ...base, ...outcomeBuilders(), input: parsed.data }),
+        );
       };
     }
     return new ScreenBodyBuilder(
@@ -326,14 +328,20 @@ export class ScreenBodyBuilder<
   }
 }
 
-function resolvedScreen<C extends Context, P extends ScreenParams, D, A extends ScreenActions>(
+function resolvedScreen<
+  C extends Context,
+  P extends ScreenParams,
+  D,
+  A extends ScreenActions,
+>(
   screen: TelegramScreen<C, P, D, A>,
   base: HandlerBase<C, P, D>,
   render: (c: ScreenViewContext<C, P, D, A>) => ScreenViewResult,
   actions: ReadonlyMap<string, ActionEntry<C, P, D>>,
   inputs: ReadonlyMap<ScreenInputKind, InputEntry<C, P, D>>,
 ): ResolvedScreen {
-  const buttons: Record<string, (label: ButtonLabel, input?: unknown) => ScreenButton> = {};
+  const buttons: Record<string, (label: ButtonLabel, input?: unknown) => ScreenButton> =
+    {};
   for (const action of actions.keys()) {
     buttons[action] = (label, input) => {
       if (input !== undefined && !isActionInput(input)) {

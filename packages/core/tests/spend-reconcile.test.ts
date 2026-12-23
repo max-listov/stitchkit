@@ -66,7 +66,9 @@ test('a pass settles what the provider now knows, leaves the rest pending, and c
 
 test('a store without pendingCosts or openAttempts is refused, not silently skipped', async () => {
   const store = { begin: async () => undefined, settle: async () => undefined };
-  await expect(reconcilePendingSpend({ store, reconcilers: {} })).rejects.toThrow(TypeError);
+  await expect(reconcilePendingSpend({ store, reconcilers: {} })).rejects.toThrow(
+    TypeError,
+  );
   await expect(closeOrphanedSpend({ store, olderThanMs: 1 })).rejects.toThrow(TypeError);
 });
 
@@ -130,7 +132,9 @@ test('closeOrphanedSpend closes pending attempts that already hold a receipt and
   });
 
   // Attempt 2: pending attempt with an earlier rank-1 pending receipt.
-  await countingStore.begin(attempt('rank1-pending', 'models', '2026-11-23T22:00:00.000Z'));
+  await countingStore.begin(
+    attempt('rank1-pending', 'models', '2026-11-23T22:00:00.000Z'),
+  );
   await countingStore.settle({
     attemptId: 'rank1-pending',
     rank: 1,
@@ -140,7 +144,9 @@ test('closeOrphanedSpend closes pending attempts that already hold a receipt and
   });
 
   // Attempt 3: pending attempt with a rank-2 pending receipt carrying a reported cost.
-  await countingStore.begin(attempt('rank2-pending', 'models', '2026-11-23T22:00:00.000Z'));
+  await countingStore.begin(
+    attempt('rank2-pending', 'models', '2026-11-23T22:00:00.000Z'),
+  );
   await countingStore.settle({
     attemptId: 'rank2-pending',
     rank: 2,
@@ -212,7 +218,11 @@ test('closeOrphanedSpend closes pending attempts that already hold a receipt and
     rank: 1,
     at: '2026-11-24T01:00:00.000Z',
     outcome: 'orphaned',
-    facts: { costStatus: 'unknown', failureCode: 'orphaned', providerRequestId: 'gen-r1' },
+    facts: {
+      costStatus: 'unknown',
+      failureCode: 'orphaned',
+      providerRequestId: 'gen-r1',
+    },
   });
   expect(ledger.receipts.get('rank2-pending')).toEqual({
     attemptId: 'rank2-pending',
@@ -422,7 +432,9 @@ test('store.settle failure rejects reconcilePendingSpend and does not invoke onE
 test('maxPendingAgeMs settles expired undefined reconciler answers as unknown with price-never-reported', async () => {
   const ledger = memorySpendLedger();
   // Aborted call with a receipt: reference timestamp is receipt.at (00:00:01.100Z).
-  await ledger.store.begin(attempt('aborted-expired', 'models', '2026-11-24T00:00:00.000Z'));
+  await ledger.store.begin(
+    attempt('aborted-expired', 'models', '2026-11-24T00:00:00.000Z'),
+  );
   await ledger.store.settle({
     attemptId: 'aborted-expired',
     rank: 1,
@@ -446,7 +458,9 @@ test('maxPendingAgeMs settles expired undefined reconciler answers as unknown wi
     facts: { costStatus: 'pending', inputTokens: 12 },
   });
   // 1 ms before the boundary: stays pending.
-  await ledger.store.begin(attempt('before-boundary', 'models', '2026-11-24T00:04:00.000Z'));
+  await ledger.store.begin(
+    attempt('before-boundary', 'models', '2026-11-24T00:04:00.000Z'),
+  );
   await ledger.store.settle({
     attemptId: 'before-boundary',
     rank: 1,
@@ -491,7 +505,9 @@ test('maxPendingAgeMs settles expired undefined reconciler answers as unknown wi
     facts: { costStatus: 'pending' },
   });
   // Past maxPendingAgeMs, but reconciler throws: counted as failed and stays pending.
-  await ledger.store.begin(attempt('provider-error', 'models', '2026-11-23T23:00:00.000Z'));
+  await ledger.store.begin(
+    attempt('provider-error', 'models', '2026-11-23T23:00:00.000Z'),
+  );
   await ledger.store.settle({
     attemptId: 'provider-error',
     rank: 1,
@@ -507,7 +523,8 @@ test('maxPendingAgeMs settles expired undefined reconciler answers as unknown wi
       models: async (record) => {
         if (record.attempt.attemptId === 'late-priced')
           return { costStatus: 'reported', costUsd: 0.006759 };
-        if (record.attempt.attemptId === 'provider-error') throw new Error('upstream 500');
+        if (record.attempt.attemptId === 'provider-error')
+          throw new Error('upstream 500');
         return undefined;
       },
     },
@@ -536,12 +553,20 @@ test('maxPendingAgeMs settles expired undefined reconciler answers as unknown wi
   expect(ledger.receipts.get('at-boundary')).toMatchObject({
     rank: 3,
     outcome: 'succeeded',
-    facts: { costStatus: 'unknown', failureCode: 'price-never-reported', inputTokens: 12 },
+    facts: {
+      costStatus: 'unknown',
+      failureCode: 'price-never-reported',
+      inputTokens: 12,
+    },
   });
   expect(ledger.receipts.get('late-priced')).toMatchObject({
     rank: 3,
     outcome: 'aborted',
-    facts: { costStatus: 'reported', costUsd: 0.006759, providerRequestId: 'gen-late-priced' },
+    facts: {
+      costStatus: 'reported',
+      costUsd: 0.006759,
+      providerRequestId: 'gen-late-priced',
+    },
   });
   expect(ledger.receipts.get('late-priced')?.facts.failureCode).toBeUndefined();
   for (const id of [

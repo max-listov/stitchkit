@@ -19,9 +19,13 @@ import { TelegramNotDispatchedError } from './not-dispatched';
  * `abort-controller` polyfill's, not the platform's; `undefined` stays `undefined`. Throws
  * `TelegramNotDispatchedError` when it is already aborted: the call it was meant for is never made.
  */
-export function grammySignal(signal: AbortSignal): NonNullable<Parameters<Transformer>[3]>;
+export function grammySignal(
+  signal: AbortSignal,
+): NonNullable<Parameters<Transformer>[3]>;
 export function grammySignal(signal: AbortSignal | undefined): Parameters<Transformer>[3];
-export function grammySignal(signal: AbortSignal | undefined): Parameters<Transformer>[3] {
+export function grammySignal(
+  signal: AbortSignal | undefined,
+): Parameters<Transformer>[3] {
   if (signal === undefined) return undefined;
   if (signal.aborted) {
     throw new TelegramNotDispatchedError(
@@ -32,11 +36,14 @@ export function grammySignal(signal: AbortSignal | undefined): Parameters<Transf
   }
   // Named boundary: grammY consumes the abort-event protocol every platform signal implements and
   // declares the polyfill's type for it (see the module comment); no conversion exists to make.
+  // biome-ignore lint/plugin/no-type-assertions: grammY names a polyfill's type for the same protocol, see above.
   return signal as unknown as NonNullable<Parameters<Transformer>[3]>;
 }
 
 /** A platform signal that follows grammY's, and the way to stop following it. */
-export interface PlatformSignal<S extends AbortSignal | undefined = AbortSignal | undefined> {
+export interface PlatformSignal<
+  S extends AbortSignal | undefined = AbortSignal | undefined,
+> {
   readonly signal: S;
   /** Detach from the caller's signal once the call has settled. */
   release(): void;

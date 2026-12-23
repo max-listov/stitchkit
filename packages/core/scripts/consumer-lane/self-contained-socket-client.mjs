@@ -169,7 +169,11 @@ function runIn(directory, command, args) {
   try {
     return {
       failed: false,
-      output: execFileSync(command, args, { cwd: directory, encoding: 'utf8', stdio: 'pipe' }),
+      output: execFileSync(command, args, {
+        cwd: directory,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      }),
     };
   } catch (error) {
     const stdout = typeof error?.stdout === 'string' ? error.stdout : '';
@@ -248,7 +252,10 @@ export async function runSelfContainedSocketClientProof({ workdir, tarball, pkgR
     'observation-runtime.mjs',
     'transport-policy.mjs',
   ]) {
-    copyFileSync(join(import.meta.dirname, 'fixtures/socket', fixture), join(source, fixture));
+    copyFileSync(
+      join(import.meta.dirname, 'fixtures/socket', fixture),
+      join(source, fixture),
+    );
   }
 
   // Both runtimes, because both are how this is deployed: Node has no
@@ -274,7 +281,9 @@ export async function runSelfContainedSocketClientProof({ workdir, tarball, pkgR
       ]) {
         const result = runIn(source, runtime.command, [fixture, url]);
         if (result.failed || !result.output.includes(marker)) {
-          throw new Error(`[socket regression] ${runtime.label} ${fixture}: ${result.output}`);
+          throw new Error(
+            `[socket regression] ${runtime.label} ${fixture}: ${result.output}`,
+          );
         }
       }
     }

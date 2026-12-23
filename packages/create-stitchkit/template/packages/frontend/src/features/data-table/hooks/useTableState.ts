@@ -3,7 +3,7 @@
 import type { OnChangeFn, PaginationState, SortingState } from '@tanstack/react-table';
 import { useCallback, useMemo, useState } from 'react';
 
-export interface UseTableStateOptions {
+interface UseTableStateOptions {
   defaultSort?: string;
   defaultSortOrder?: 'asc' | 'desc';
   defaultPageSize?: number;
@@ -18,7 +18,7 @@ export interface TableQueryParams {
   search?: string;
 }
 
-export interface TableProps {
+interface TableProps {
   sorting: SortingState;
   pagination: PaginationState;
   search: string;
@@ -29,7 +29,7 @@ export interface TableProps {
   manualSorting: true;
 }
 
-export interface UseTableStateReturn {
+interface UseTableStateReturn {
   // State values
   search: string;
   pagination: PaginationState;

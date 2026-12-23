@@ -41,7 +41,9 @@ test('sandbox policy and paths reject ambiguous authority', () => {
   ).toThrow();
   expect(() =>
     SandboxNetworkPolicySchema.parse({
-      allow: [{ origin: 'https://example.com', headers: { authorization: 'bad\r\nvalue' } }],
+      allow: [
+        { origin: 'https://example.com', headers: { authorization: 'bad\r\nvalue' } },
+      ],
     }),
   ).toThrow();
   expect(() => sandboxPath('../escape')).toThrow();
@@ -77,7 +79,9 @@ test('a brokered origin uses https: unless it names a loopback host', () => {
     expect(() =>
       SandboxNetworkPolicySchema.parse({ allow: [{ origin, headers: secret }] }),
     ).toThrow(refusal);
-    expect(() => SandboxNetworkPolicySchema.parse({ allow: [{ origin }] })).toThrow(refusal);
+    expect(() => SandboxNetworkPolicySchema.parse({ allow: [{ origin }] })).toThrow(
+      refusal,
+    );
   }
   for (const origin of [
     'https://example.com',
@@ -87,11 +91,11 @@ test('a brokered origin uses https: unless it names a loopback host', () => {
     'http://localhost',
     'http://[::1]:8080',
   ]) {
-    expect(SandboxNetworkPolicySchema.parse({ allow: [{ origin, headers: secret }] })).toEqual(
-      {
-        allow: [{ origin, headers: secret }],
-      },
-    );
+    expect(
+      SandboxNetworkPolicySchema.parse({ allow: [{ origin, headers: secret }] }),
+    ).toEqual({
+      allow: [{ origin, headers: secret }],
+    });
   }
 });
 
@@ -166,7 +170,9 @@ describe.skipIf(!supported)('real Bubblewrap sandbox', () => {
         f.backend.create({ template: f.template, state, network: 'deny-all' }),
       ).rejects.toMatchObject({ code: 'SANDBOX_BUSY' });
       await handle.stop();
-      await expect(handle.session.run({ executable: '/usr/bin/true' })).rejects.toMatchObject({
+      await expect(
+        handle.session.run({ executable: '/usr/bin/true' }),
+      ).rejects.toMatchObject({
         code: 'SANDBOX_STOPPED',
       });
       const reopened = await createBubblewrapSandboxBackend({
@@ -188,7 +194,11 @@ describe.skipIf(!supported)('real Bubblewrap sandbox', () => {
           resumed.session.run({ executable: '/usr/bin/yes', maxOutputBytes: 32 }),
         ).rejects.toMatchObject({ code: 'SANDBOX_LIMIT' });
         await expect(
-          resumed.session.run({ executable: '/usr/bin/sleep', args: ['5'], timeoutMs: 20 }),
+          resumed.session.run({
+            executable: '/usr/bin/sleep',
+            args: ['5'],
+            timeoutMs: 20,
+          }),
         ).rejects.toMatchObject({ code: 'SANDBOX_LIMIT' });
       } finally {
         await resumed.delete();
@@ -291,7 +301,10 @@ describe.skipIf(!supported)('real Bubblewrap sandbox', () => {
       );
       abort.abort(new Error('caller stopped'));
       await expect(p.result).rejects.toThrow('caller stopped');
-      const running = await h.session.spawn({ executable: '/usr/bin/sleep', args: ['5'] });
+      const running = await h.session.spawn({
+        executable: '/usr/bin/sleep',
+        args: ['5'],
+      });
       await expect(h.session.setNetworkPolicy('allow-all')).rejects.toMatchObject({
         code: 'SANDBOX_BUSY',
       });

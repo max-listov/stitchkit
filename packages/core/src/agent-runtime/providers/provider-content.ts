@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { AgentInputAnswerSchema, AgentInputQuestionSchema } from '../../agent-parts/input';
+import {
+  AgentInputAnswerSchema,
+  AgentInputQuestionSchema,
+} from '../../agent-parts/input';
 import { AgentCacheControlSchema } from '../../agent-parts/model';
 
 /** JSON form after the ledger replaces binary content and URLs with durable evidence. */
@@ -7,7 +10,6 @@ export const ProviderJournalOptions = {
   providerOptions: z.record(z.string(), z.record(z.string(), z.json())).optional(),
   cacheControl: AgentCacheControlSchema.optional(),
 };
-const Options = ProviderJournalOptions;
 // Tagged file shapes must never fall through to a provider-name mapping.
 const Reference = z
   .record(z.string(), z.string())
@@ -37,15 +39,33 @@ const File = z
     data: z.union([FileData, Inline, Reference]),
     mediaType: z.string(),
     filename: z.string().optional(),
-    ...Options,
+    ...ProviderJournalOptions,
   })
   .strict();
-const Text = z.object({ type: z.literal('text'), text: z.string(), ...Options }).strict();
+const Text = z
+  .object({ type: z.literal('text'), text: z.string(), ...ProviderJournalOptions })
+  .strict();
 const Output = z.discriminatedUnion('type', [
-  z.object({ type: z.enum(['text', 'error-text']), value: z.string(), ...Options }).strict(),
-  z.object({ type: z.enum(['json', 'error-json']), value: z.json(), ...Options }).strict(),
   z
-    .object({ type: z.literal('execution-denied'), reason: z.string().optional(), ...Options })
+    .object({
+      type: z.enum(['text', 'error-text']),
+      value: z.string(),
+      ...ProviderJournalOptions,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.enum(['json', 'error-json']),
+      value: z.json(),
+      ...ProviderJournalOptions,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('execution-denied'),
+      reason: z.string().optional(),
+      ...ProviderJournalOptions,
+    })
     .strict(),
   z
     .object({
@@ -59,7 +79,7 @@ const Output = z.discriminatedUnion('type', [
               data: FileData,
               mediaType: z.string(),
               filename: z.string().optional(),
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
           z
@@ -68,7 +88,7 @@ const Output = z.discriminatedUnion('type', [
               data: z.string(),
               mediaType: z.string(),
               filename: z.string().optional(),
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
           z
@@ -76,7 +96,7 @@ const Output = z.discriminatedUnion('type', [
               type: z.literal('image-data'),
               data: z.string(),
               mediaType: z.string(),
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
           z
@@ -84,25 +104,31 @@ const Output = z.discriminatedUnion('type', [
               type: z.literal('file-url'),
               url: z.string(),
               mediaType: z.string().optional(),
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
-          z.object({ type: z.literal('image-url'), url: z.string(), ...Options }).strict(),
+          z
+            .object({
+              type: z.literal('image-url'),
+              url: z.string(),
+              ...ProviderJournalOptions,
+            })
+            .strict(),
           z
             .object({
               type: z.enum(['file-id', 'image-file-id']),
               fileId: z.union([z.string(), Reference]),
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
           z
             .object({
               type: z.enum(['file-reference', 'image-file-reference']),
               providerReference: Reference,
-              ...Options,
+              ...ProviderJournalOptions,
             })
             .strict(),
-          z.object({ type: z.literal('custom'), ...Options }).strict(),
+          z.object({ type: z.literal('custom'), ...ProviderJournalOptions }).strict(),
         ]),
       ),
     })
@@ -112,14 +138,18 @@ const Output = z.discriminatedUnion('type', [
 export const ProviderJournalContentSchema = z.union([
   Text,
   File,
-  z.object({ type: z.literal('reasoning'), text: z.string(), ...Options }).strict(),
-  z.object({ type: z.literal('custom'), kind: z.string(), ...Options }).strict(),
+  z
+    .object({ type: z.literal('reasoning'), text: z.string(), ...ProviderJournalOptions })
+    .strict(),
+  z
+    .object({ type: z.literal('custom'), kind: z.string(), ...ProviderJournalOptions })
+    .strict(),
   z
     .object({
       type: z.literal('reasoning-file'),
       data: z.union([TaggedBinary, TaggedUrl, Inline]),
       mediaType: z.string(),
-      ...Options,
+      ...ProviderJournalOptions,
     })
     .strict(),
   z
@@ -127,7 +157,7 @@ export const ProviderJournalContentSchema = z.union([
       type: z.literal('image'),
       image: z.union([Inline, Reference]),
       mediaType: z.string().optional(),
-      ...Options,
+      ...ProviderJournalOptions,
     })
     .strict(),
   z
@@ -137,7 +167,7 @@ export const ProviderJournalContentSchema = z.union([
       toolName: z.string(),
       input: z.json(),
       providerExecuted: z.boolean().optional(),
-      ...Options,
+      ...ProviderJournalOptions,
     })
     .strict(),
   z
@@ -146,7 +176,7 @@ export const ProviderJournalContentSchema = z.union([
       toolCallId: z.string(),
       toolName: z.string(),
       output: Output,
-      ...Options,
+      ...ProviderJournalOptions,
     })
     .strict(),
   z

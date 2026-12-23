@@ -13,7 +13,11 @@ export const OperationEffectSchema = z.enum(['read', 'write']);
 /** Operation effect value (`'read'` or `'write'`) inferred from `OperationEffectSchema`. */
 export type OperationEffect = z.infer<typeof OperationEffectSchema>;
 
-function parseEndpointEffect(prefix: string, key: string, value: unknown): OperationEffect {
+function parseEndpointEffect(
+  prefix: string,
+  key: string,
+  value: unknown,
+): OperationEffect {
   const parsed = OperationEffectSchema.safeParse(value);
   if (!parsed.success) {
     throw new Error(
@@ -66,7 +70,9 @@ export function requireContractOperationEffects<T extends Record<string, Endpoin
       `Contract "${contract.meta.prefix}": missing operation effect for ${missing.join(', ')}`,
     );
   }
-  return mapObject<T, Record<keyof T, OperationEffect>>(contract.endpoints, (key, endpoint) =>
-    parseEndpointEffect(contract.meta.prefix, String(key), endpoint.effect),
+  return mapObject<T, Record<keyof T, OperationEffect>>(
+    contract.endpoints,
+    (key, endpoint) =>
+      parseEndpointEffect(contract.meta.prefix, String(key), endpoint.effect),
   );
 }

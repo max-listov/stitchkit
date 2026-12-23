@@ -149,7 +149,10 @@ describe('why an acknowledged request stopped', () => {
       const { client, join, records } = await connect(previous, url);
       const [first, second] = await Promise.all([join('first'), join('second')]);
       expect([first.category, second.category]).toEqual(['incompatible', 'refused']);
-      expect(records.map(({ category }) => category)).toEqual(['refused', 'incompatible']);
+      expect(records.map(({ category }) => category)).toEqual([
+        'refused',
+        'incompatible',
+      ]);
       expect(new Set(records.map(({ requestId }) => requestId)).size).toBe(2);
       client.disconnect();
     });

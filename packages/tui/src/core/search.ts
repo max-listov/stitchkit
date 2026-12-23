@@ -63,7 +63,8 @@ export function matchTerminalSearch(
     const needle = fold(word);
     const start = indexOfUnits(haystack, needle);
     if (start >= 0) {
-      for (let offset = 0; offset < needle.length; offset += 1) positions.add(start + offset);
+      for (let offset = 0; offset < needle.length; offset += 1)
+        positions.add(start + offset);
       score += 100 + (isBoundary(start) ? 50 : 0) - Math.min(start, 40);
       continue;
     }

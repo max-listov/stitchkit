@@ -24,7 +24,9 @@ export function isPublicationTextPath(file: string): boolean {
 }
 
 /** The scope a finding from `source` is reported in. */
-export function publicationScopeOf(source: PublicationSource = 'index'): PublicationScope {
+export function publicationScopeOf(
+  source: PublicationSource = 'index',
+): PublicationScope {
   return source === 'worktree' ? 'working-tree' : 'tracked';
 }
 
@@ -44,7 +46,8 @@ export async function trackedPublicationFiles(
   paths: readonly string[],
   source: PublicationSource = 'index',
 ): Promise<string[]> {
-  if (typeof source === 'object') return commitPublicationFiles(root, source.commit, paths);
+  if (typeof source === 'object')
+    return commitPublicationFiles(root, source.commit, paths);
   const listed = await gitListedFiles(root, paths, source);
   if (source === 'index') return listed;
   return (await worktreeEntries(root, listed)).map((entry) => entry.file);
@@ -57,7 +60,18 @@ async function commitPublicationFiles(
 ): Promise<string[]> {
   const sha = assertCommitSha(commit);
   const child = Bun.spawn(
-    ['git', '-C', root, 'ls-tree', '-r', '-z', '--name-only', `${sha}^{tree}`, '--', ...paths],
+    [
+      'git',
+      '-C',
+      root,
+      'ls-tree',
+      '-r',
+      '-z',
+      '--name-only',
+      `${sha}^{tree}`,
+      '--',
+      ...paths,
+    ],
     { stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' },
   );
   const [exitCode, stdout, stderr] = await Promise.all([
@@ -79,18 +93,24 @@ async function gitListedFiles(
   // The working tree is what the next `git add --all` would carry: the index,
   // plus files nobody staged yet, minus what `.gitignore` keeps out.
   const listing =
-    source === 'index' ? [] : ['--cached', '--others', '--exclude-standard', '--deduplicate'];
-  const child = Bun.spawn(['git', '-C', root, 'ls-files', '-z', ...listing, '--', ...paths], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
+    source === 'index'
+      ? []
+      : ['--cached', '--others', '--exclude-standard', '--deduplicate'];
+  const child = Bun.spawn(
+    ['git', '-C', root, 'ls-files', '-z', ...listing, '--', ...paths],
+    {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      stdin: 'ignore',
+    },
+  );
   const [exitCode, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  if (exitCode !== 0) throw new Error(`Tracked publication surface unreadable: ${stderr}`);
+  if (exitCode !== 0)
+    throw new Error(`Tracked publication surface unreadable: ${stderr}`);
   return stdout.split('\0').filter((entry) => entry.length > 0);
 }
 
@@ -113,22 +133,6 @@ async function worktreeEntries(
     }),
   );
   return entries.filter((entry) => entry !== undefined);
-}
-
-/** What git actually carries for one path, read from the index rather than the working tree. */
-export async function trackedPublicationText(root: string, file: string): Promise<string> {
-  const child = Bun.spawn(['git', '-C', root, 'show', `:${file}`], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: 'ignore',
-  });
-  const [exitCode, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (exitCode !== 0) throw new Error(`Tracked content unreadable for ${file}: ${stderr}`);
-  return stdout;
 }
 
 /**
@@ -214,7 +218,11 @@ async function readBlobBatch(
   const stderrPromise = new Response(batch.stderr).text();
   batch.stdin.write(`${wanted.map((entry) => entry.sha).join('\n')}\n`);
   await batch.stdin.end();
-  const [batchExit, buffer] = await Promise.all([batch.exited, stdoutPromise, stderrPromise]);
+  const [batchExit, buffer] = await Promise.all([
+    batch.exited,
+    stdoutPromise,
+    stderrPromise,
+  ]);
   const raw = new Uint8Array(buffer);
   if (batchExit !== 0) throw new Error('Tracked blobs unreadable');
 

@@ -12,7 +12,12 @@ import {
   createAcpDriver,
 } from '../../src/entrypoints/agent-executor/acp';
 import { probeLiveness } from '../../src/internal/process-identity';
-import { ambientIn, drain, inScratch, promiseJobsRan } from '../support/engine-driver-harness';
+import {
+  ambientIn,
+  drain,
+  inScratch,
+  promiseJobsRan,
+} from '../support/engine-driver-harness';
 import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
@@ -152,7 +157,9 @@ describe('ACP close, disconnect, and abort liveness', () => {
         const turnOutcome =
           mode === 'close-external' ? await drain(turn) : captureRejection(drain(turn));
         if (mode === 'close-external') {
-          expect(Array.isArray(turnOutcome) ? turnOutcome.at(-1) : undefined).toMatchObject({
+          expect(
+            Array.isArray(turnOutcome) ? turnOutcome.at(-1) : undefined,
+          ).toMatchObject({
             type: 'turn-end',
             outcome: 'completed',
           });
@@ -365,7 +372,9 @@ describe('ACP close, disconnect, and abort liveness', () => {
         expect(syncPidDuringAbort).toBeUndefined();
         expect(await syncRespondErr).toBe(reason);
         expect(session.providerPid).toBeUndefined();
-        expect(await captureRejection(heldEvent.respond({ kind: 'approve' }))).toBe(reason);
+        expect(await captureRejection(heldEvent.respond({ kind: 'approve' }))).toBe(
+          reason,
+        );
         expect(
           await captureRejection(
             session.respond(heldEvent.interactionId, { kind: 'approve' }),
@@ -382,7 +391,9 @@ describe('ACP close, disconnect, and abort liveness', () => {
         await waitForFile(join(root, 'sigterm-received'));
         if (pid !== undefined) await waitForProcessGone(pid);
         if (mode === 'abort-active') expect(await turnFailure).toBe(reason);
-        expect(await captureRejection(heldEvent.respond({ kind: 'approve' }))).toBe(reason);
+        expect(await captureRejection(heldEvent.respond({ kind: 'approve' }))).toBe(
+          reason,
+        );
         if (mode === 'abort-active') {
           expect(await captureRejection(turn.respond('act-1', { kind: 'approve' }))).toBe(
             reason,
@@ -430,9 +441,9 @@ describe('ACP close, disconnect, and abort liveness', () => {
       await session.close();
       expect(await turnFailure).toBe(reason);
       const calls = readJsonLines(join(root, 'calls.jsonl'));
-      expect(calls.some((entry) => Array.isArray(entry) && entry[0] === 'session/close')).toBe(
-        false,
-      );
+      expect(
+        calls.some((entry) => Array.isArray(entry) && entry[0] === 'session/close'),
+      ).toBe(false);
       expect(readJsonLines(join(root, 'responses.jsonl'))).toEqual([]);
     }));
 
@@ -650,7 +661,10 @@ describe('ACP handlers and runAcpPrompt deterministic liveness guards', () => {
     });
     throwHandlers.onNotification('session/update', {
       sessionId: 's-u',
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'x' } },
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'x' },
+      },
     });
     throwHandlers.onNotification('unknown/after-abort', { sessionId: 's-u' });
     expect(activeTurn.channel.getSnapshot().offered).toBe(0);
@@ -704,7 +718,11 @@ describe('ACP handlers and runAcpPrompt deterministic liveness guards', () => {
       });
       const req = JSON.parse(sent[0] ?? '{}');
       peer.receive(
-        JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { stopReason: 'end_turn' } }),
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: req.id,
+          result: { stopReason: 'end_turn' },
+        }),
       );
       expect(await captureRejection(drain({ deltas: turn.channel }))).toBe(abortErr);
       expect(checkCalled).toBe(false);

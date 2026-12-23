@@ -39,7 +39,9 @@ export function defaultAgentTuiRecoveryDecision({
   return run.state === 'queued' ? { action: 'resume' } : { action: 'skip' };
 }
 
-export function resolveAgentTuiInitialConversationId(initialConversationId?: string): string {
+export function resolveAgentTuiInitialConversationId(
+  initialConversationId?: string,
+): string {
   return initialConversationId ?? createAgentTuiConversationId();
 }
 
@@ -70,7 +72,9 @@ export async function runAgentTui<CONTEXT>(
     onDiagnostic: ({ conversationId, runId, event }) =>
       diagnostics.write({ conversationId, ...(runId && { runId }), event }),
   });
-  const handle = async (request: AgentTuiSessionRequest): Promise<AgentTuiSessionResponse> => {
+  const handle = async (
+    request: AgentTuiSessionRequest,
+  ): Promise<AgentTuiSessionResponse> => {
     try {
       if (request.operation === 'submit') {
         const runId = await controller.submit(request.text, request.idempotencyKey);

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the compiler of this realm is loaded only when the program runs in Node.
 /**
  * `stitchkit/sync` and the SQLite migrations on the engine of a phone app: the
  * installed package bundled for the browser target, without `node:crypto` or a
@@ -16,7 +17,8 @@ import { syncStep } from './sync-hermes-client.mjs';
 
 const require = createRequire(import.meta.url);
 const root = mkdtempSync(join(tmpdir(), 'stitchkit-sync-hermes-'));
-const run = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
+const run = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
 try {
   const entry = fileURLToPath(new URL('./sync-hermes-vm-entry.mjs', import.meta.url));
   const output = join(root, 'sync.js');
@@ -67,7 +69,9 @@ try {
     verifyStep(JSON.parse(executed.stdout));
     console.log('packed Hermes V1 VM sync and SQLite migration planning: ok');
   } else {
-    console.log('packed Hermes V1 VM sync and SQLite migration planning: skipped locally');
+    console.log(
+      'packed Hermes V1 VM sync and SQLite migration planning: skipped locally',
+    );
   }
   verifyStep(syncStep());
   console.log('packed Hermes sync client: ok');

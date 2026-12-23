@@ -66,7 +66,10 @@ interface NativeCommandOwner {
 const owners = new WeakMap<object, NativeCommandOwner>();
 
 /** A launcher and its admission owner share the execution owner's shutdown barrier. */
-export function registerNativeCommandOwner(child: object, owner: NativeCommandOwner): void {
+export function registerNativeCommandOwner(
+  child: object,
+  owner: NativeCommandOwner,
+): void {
   owners.set(child, owner);
 }
 
@@ -111,9 +114,13 @@ function outputStream(
       buffered += kept.byteLength;
     }
     if (chunk.byteLength > available)
-      failure = new NativeCommandError('COMMAND_LIMIT', 'Command output budget exceeded', {
-        reason: 'output-budget',
-      });
+      failure = new NativeCommandError(
+        'COMMAND_LIMIT',
+        'Command output budget exceeded',
+        {
+          reason: 'output-budget',
+        },
+      );
     notify();
   });
   void closed.then(() => {
@@ -327,7 +334,13 @@ export function launchNativeCommand({
       const pid = await awaitCommandStart(child);
       if (options.stdin instanceof ReadableStream) {
         if (stdin)
-          void pumpStdin(options.stdin, stdin, options.maxStdinBytes, onInputFailure, signal);
+          void pumpStdin(
+            options.stdin,
+            stdin,
+            options.maxStdinBytes,
+            onInputFailure,
+            signal,
+          );
       } else {
         stdin?.end(options.stdin);
       }

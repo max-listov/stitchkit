@@ -198,12 +198,17 @@ export class OpenApiSchemas {
     for (const { name, schema, directions, references: pointing } of merged) {
       const given = name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'Schema';
       const base =
-        Object.hasOwn(settled, given) && !directions.has('output') ? `${given}Input` : given;
+        Object.hasOwn(settled, given) && !directions.has('output')
+          ? `${given}Input`
+          : given;
       let unique = base;
-      for (let copy = 2; Object.hasOwn(settled, unique); copy += 1) unique = `${base}${copy}`;
+      for (let copy = 2; Object.hasOwn(settled, unique); copy += 1)
+        unique = `${base}${copy}`;
       settled[unique] = schema;
       for (const reference of pointing) reference.$ref = COMPONENTS + unique;
     }
-    return Object.fromEntries(Object.entries(settled).sort(([a], [b]) => (a < b ? -1 : 1)));
+    return Object.fromEntries(
+      Object.entries(settled).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
   }
 }

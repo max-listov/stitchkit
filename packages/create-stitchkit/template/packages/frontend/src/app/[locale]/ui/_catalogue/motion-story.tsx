@@ -32,8 +32,14 @@ export function MotionStory() {
               <CardTitle>Delivery count</CardTitle>
             </CardHeader>
             <CardContent className='space-y-4'>
-              <AnimatedCounter className='text-4xl font-medium' value={count} suffix='%' />
-              <Button onClick={() => setCount((value) => (value + 13) % 101)}>Advance</Button>
+              <AnimatedCounter
+                className='text-4xl font-medium'
+                value={count}
+                suffix='%'
+              />
+              <Button onClick={() => setCount((value) => (value + 13) % 101)}>
+                Advance
+              </Button>
             </CardContent>
           </Card>
           <Card>
@@ -67,7 +73,9 @@ export function MotionStory() {
                 <CardHeader>
                   <CardTitle>{item.title}</CardTitle>
                 </CardHeader>
-                <CardContent className='text-sm text-muted-foreground'>{item.copy}</CardContent>
+                <CardContent className='text-sm text-muted-foreground'>
+                  {item.copy}
+                </CardContent>
               </Card>
             )}
           />

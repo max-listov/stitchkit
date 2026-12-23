@@ -47,7 +47,11 @@ export function resolutionChanges(
 ): { name: string; from: string | null; to: string | null }[] {
   const names = [...new Set([...before.keys(), ...after.keys()])].sort();
   return names
-    .map((name) => ({ name, from: before.get(name) ?? null, to: after.get(name) ?? null }))
+    .map((name) => ({
+      name,
+      from: before.get(name) ?? null,
+      to: after.get(name) ?? null,
+    }))
     .filter((change) => change.from !== change.to);
 }
 
@@ -93,7 +97,8 @@ async function main(): Promise<void> {
     const current = await readStarterStitchkitTarget(template);
     const published = await publishedVersions('stitchkit');
     const newest = newestSatisfying('*', published);
-    if (newest === null) throw new Error('npm publishes no non-prerelease stitchkit version');
+    if (newest === null)
+      throw new Error('npm publishes no non-prerelease stitchkit version');
     const target = rangeLike(current, newest);
     if (target !== current) {
       await writeStarterStitchkitTarget(template, target);

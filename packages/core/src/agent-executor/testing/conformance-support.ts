@@ -39,7 +39,10 @@ export async function rejects(promise: Promise<unknown>): Promise<boolean> {
 }
 
 /** Start a one-line text turn under a fresh turn id. */
-export function startTextTurn(session: AgentEngineSession, clientId: string = randomUUID()) {
+export function startTextTurn(
+  session: AgentEngineSession,
+  clientId: string = randomUUID(),
+) {
   return session.startTurn({
     turnId: randomUUID(),
     clientId,

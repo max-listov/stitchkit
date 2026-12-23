@@ -64,8 +64,12 @@ describe('apiErrorRetry', () => {
   test('does not retry authorization, validation, contract mismatch or 4xx failures', () => {
     expect(retry(0, new ApiError('UNAUTHORIZED', { status: 401 }))).toBe(false);
     expect(retry(0, new ApiError('VALIDATION_ERROR', { status: 0 }))).toBe(false);
-    expect(retry(0, new ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 0 }))).toBe(false);
-    expect(retry(0, new ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 502 }))).toBe(false);
+    expect(retry(0, new ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 0 }))).toBe(
+      false,
+    );
+    expect(retry(0, new ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 502 }))).toBe(
+      false,
+    );
     expect(retry(0, new ApiError('MISSING', { status: 404 }))).toBe(false);
     expect(retry(0, new DOMException('cancelled', 'AbortError'))).toBe(false);
     expect(retry(0, { name: 'TimeoutError' })).toBe(false);
@@ -85,9 +89,9 @@ describe('apiErrorRetry', () => {
         new ApiError('RESPONSE_CONTRACT_MISMATCH', { status: 502, retryable: false }),
       ),
     ).toBe(false);
-    expect(customNever(0, new ApiError('UPSTREAM', { status: 503, retryable: false }))).toBe(
-      false,
-    );
+    expect(
+      customNever(0, new ApiError('UPSTREAM', { status: 503, retryable: false })),
+    ).toBe(false);
   });
 
   test('attempts stops query retries at the declared budget', () => {
@@ -95,9 +99,9 @@ describe('apiErrorRetry', () => {
   });
 
   test('never excludes an application error code from retries', () => {
-    expect(apiErrorRetry({ never: ['BUSY'] })(0, new ApiError('BUSY', { status: 503 }))).toBe(
-      false,
-    );
+    expect(
+      apiErrorRetry({ never: ['BUSY'] })(0, new ApiError('BUSY', { status: 503 })),
+    ).toBe(false);
   });
 
   test('statusRanges chooses the inclusive retryable HTTP range', () => {
@@ -121,7 +125,9 @@ describe('createQueryClientFactory', () => {
   });
 
   test('delegates server identity to the supplied request cache', () => {
-    const cache = (factory: () => ReturnType<ReturnType<typeof createQueryClientFactory>>) => {
+    const cache = (
+      factory: () => ReturnType<ReturnType<typeof createQueryClientFactory>>,
+    ) => {
       let value: ReturnType<typeof factory> | undefined;
       return () => (value ??= factory());
     };
@@ -138,7 +144,8 @@ describe('createQueryClientFactory', () => {
       queryFn: () => new Promise(() => undefined),
     });
     const pending = client.getQueryCache().find({ queryKey: ['pending'] });
-    if (!shouldDehydrate || !pending) throw new Error('pending query fixture was not created');
+    if (!shouldDehydrate || !pending)
+      throw new Error('pending query fixture was not created');
     expect(shouldDehydrate(pending)).toBe(true);
   });
 
@@ -151,7 +158,10 @@ describe('createQueryClientFactory', () => {
   });
 
   test('retry config becomes the default query retry predicate', () => {
-    const client = createQueryClientFactory({ server: () => true, retry: { attempts: 0 } })();
+    const client = createQueryClientFactory({
+      server: () => true,
+      retry: { attempts: 0 },
+    })();
     const retry = client.getDefaultOptions().queries?.retry;
     if (typeof retry !== 'function') throw new Error('retry predicate was not installed');
     expect(retry(0, new Error('offline'))).toBe(false);

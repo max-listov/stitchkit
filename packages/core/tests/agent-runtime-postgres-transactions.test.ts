@@ -45,9 +45,9 @@ describe('Postgres agent store error classification', () => {
 
     // TransactionWriteConflict directly, in meta, and inside meta.driverAdapterError
     expect(isRetryablePostgresConflict({ kind: 'TransactionWriteConflict' })).toBe(true);
-    expect(isRetryablePostgresConflict({ meta: { kind: 'TransactionWriteConflict' } })).toBe(
-      true,
-    );
+    expect(
+      isRetryablePostgresConflict({ meta: { kind: 'TransactionWriteConflict' } }),
+    ).toBe(true);
     expect(
       isRetryablePostgresConflict({
         meta: { driverAdapterError: { kind: 'TransactionWriteConflict' } },
@@ -230,12 +230,12 @@ describe('Postgres agent store DDL and initialization order', () => {
         executed.push(sql);
       },
     };
-    await expect(initializePostgresAgentStore(session, 'UpperCase', false)).rejects.toThrow(
-      '[a-z_][a-z0-9_]*',
-    );
-    await expect(initializePostgresAgentStore(session, 'p'.repeat(45), true)).rejects.toThrow(
-      'Postgres keeps 63',
-    );
+    await expect(
+      initializePostgresAgentStore(session, 'UpperCase', false),
+    ).rejects.toThrow('[a-z_][a-z0-9_]*');
+    await expect(
+      initializePostgresAgentStore(session, 'p'.repeat(45), true),
+    ).rejects.toThrow('Postgres keeps 63');
     expect(executed).toEqual([]);
   });
 
@@ -258,7 +258,9 @@ describe('Postgres agent store DDL and initialization order', () => {
     expect(statements[0]).toBe('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     expect(statements[1]).toContain('pg_advisory_xact_lock');
     // DDL already inserts schema_version; no second manual INSERT is issued.
-    const metaInserts = statements.filter((sql) => sql.includes('INSERT INTO test_init_meta'));
+    const metaInserts = statements.filter((sql) =>
+      sql.includes('INSERT INTO test_init_meta'),
+    );
     expect(metaInserts).toHaveLength(1);
     expect(metaInserts[0]).toContain('ON CONFLICT (key) DO NOTHING');
 
@@ -288,7 +290,9 @@ describe('Postgres agent store DDL and initialization order', () => {
       setPostgresTransactionIsolation(dirtySession, POSTGRES_ISOLATION.read),
     ).rejects.toThrow('opens its own transactions');
 
-    const fatalError = Object.assign(new Error('connection terminated'), { code: '57P01' });
+    const fatalError = Object.assign(new Error('connection terminated'), {
+      code: '57P01',
+    });
     const brokenSession: AgentSqlSession = {
       all: async () => [],
       get: async () => undefined,
@@ -366,7 +370,9 @@ describe('SQLite rollback error preservation', () => {
       ).rejects.toThrow(/UNIQUE constraint failed/);
 
       // Row 2 was rolled back by SQLite's ON CONFLICT ROLLBACK.
-      expect(database.prepare('SELECT id FROM items ORDER BY id').all()).toEqual([{ id: 1 }]);
+      expect(database.prepare('SELECT id FROM items ORDER BY id').all()).toEqual([
+        { id: 1 },
+      ]);
 
       // Negative control: an ordinary error inside the transaction genuinely rolls back writes.
       await expect(
@@ -375,7 +381,9 @@ describe('SQLite rollback error preservation', () => {
           throw new Error('ordinary application failure');
         }),
       ).rejects.toThrow('ordinary application failure');
-      expect(database.prepare('SELECT id FROM items ORDER BY id').all()).toEqual([{ id: 1 }]);
+      expect(database.prepare('SELECT id FROM items ORDER BY id').all()).toEqual([
+        { id: 1 },
+      ]);
     } finally {
       database.close();
     }

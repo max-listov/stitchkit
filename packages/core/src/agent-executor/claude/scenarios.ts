@@ -118,7 +118,11 @@ export const claudeFakeScenarios: AgentEngineDialectScenarios = {
       }),
       { do: 'expect', type: 'control_response', subtype: 'success' },
       { do: 'expect', type: 'control_request', subtype: 'interrupt' },
-      result({ subtype: 'error_during_execution', is_error: true, result: 'interrupted' }),
+      result({
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: 'interrupted',
+      }),
     ),
   requestAfterInterrupt: () =>
     steps(
@@ -135,7 +139,11 @@ export const claudeFakeScenarios: AgentEngineDialectScenarios = {
         },
       }),
       { do: 'expect', type: 'control_response', subtype: 'success' },
-      result({ subtype: 'error_during_execution', is_error: true, result: 'interrupted' }),
+      result({
+        subtype: 'error_during_execution',
+        is_error: true,
+        result: 'interrupted',
+      }),
     ),
   requestAtTurnEnd: () =>
     steps(
@@ -143,7 +151,11 @@ export const claudeFakeScenarios: AgentEngineDialectScenarios = {
       result({ subtype: 'success', is_error: false, result: 'done' }),
     ),
   requestThenCrash: () =>
-    steps(permissionRequest('req-4', 'call-4'), { do: 'delay', ms: 100 }, { do: 'crash' }),
+    steps(
+      permissionRequest('req-4', 'call-4'),
+      { do: 'delay', ms: 100 },
+      { do: 'crash' },
+    ),
   eofWithoutResult: () => steps(text('cut '), { do: 'exit', code: 0 }),
   invalidLine: () => steps({ do: 'emit-raw', line: '{"type":' }),
   unknownRecord: () =>

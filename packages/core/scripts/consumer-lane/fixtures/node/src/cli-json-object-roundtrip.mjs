@@ -5,7 +5,9 @@ import { defineMcpClientConnection, mountConnections } from 'stitchkit/tools/con
 import { z } from 'zod';
 import { listenFetchable } from './listen-fetchable.mjs';
 
-const input = z.object({ data: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.unknown()) });
+const input = z.object({
+  data: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.unknown()),
+});
 const inputSchema = z.toJSONSchema(input);
 const readOnlyInputSchema = structuredClone(inputSchema);
 readOnlyInputSchema.properties.data.readOnly = true;

@@ -106,7 +106,9 @@ export function replayBranchEvents(
           throw new TypeError('Branch baseline run references missing input');
       }
       for (const admission of baseline.admissions) {
-        const run = baseline.runs.find((record) => record.run.id === admission.runId)?.run;
+        const run = baseline.runs.find(
+          (record) => record.run.id === admission.runId,
+        )?.run;
         if (
           keys.has(admission.idempotencyKey) ||
           admission.conversationId !== conversationId ||
@@ -153,7 +155,9 @@ export function replayBranchEvents(
     if (operation.type === 'checkpoint' && retainedSnapshot) {
       const record = AgentStoreCheckpointRecordSchema.safeParse(event.payload);
       const assistantId = operation.input.assistant.id;
-      const retained = retainedSnapshot.messages.find((message) => message.id === assistantId);
+      const retained = retainedSnapshot.messages.find(
+        (message) => message.id === assistantId,
+      );
       if (
         record.success &&
         retained &&
@@ -224,7 +228,8 @@ export function replayBranchEvents(
       AgentStoreCheckpointRecordSchema.safeParse(event.payload).success
     )
       result.unresolvedDrafts.add(operation.input.runId);
-    if (operation.type === 'terminal') result.unresolvedDrafts.delete(operation.input.runId);
+    if (operation.type === 'terminal')
+      result.unresolvedDrafts.delete(operation.input.runId);
   }
   return result;
 }

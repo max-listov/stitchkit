@@ -23,7 +23,10 @@ export interface AgentToolFenceConfig {
     | ToolExecutionControlReason
     | Promise<void>
     | Promise<ToolExecutionControlReason | undefined>;
-  context?(ctx: RuntimeContext, endpoint: OperationIdentity): Partial<AgentToolFenceContext>;
+  context?(
+    ctx: RuntimeContext,
+    endpoint: OperationIdentity,
+  ): Partial<AgentToolFenceContext>;
   onSettled?(input: AgentToolFenceContext): void | Promise<void>;
 }
 

@@ -5,6 +5,7 @@
  * streaming decompression with zip-bomb and stacked-layer caps, HTTP semantics,
  * and deadlines.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   createServer as createHttpServer,
@@ -13,12 +14,14 @@ import {
 } from 'node:http';
 import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { brotliCompressSync, deflateRawSync, deflateSync, gzipSync } from 'node:zlib';
+import { z } from 'zod';
 import {
   createSafeFetch as createNodeSafeFetch,
   SafeFetchError as NodeSafeFetchError,
 } from '../src/entrypoints/node';
 import { createSafeFetch, SafeFetchError } from '../src/entrypoints/server';
 import { boundByteStream } from '../src/internal/bounded-body';
+import { shaped } from './support/narrow';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -92,7 +95,9 @@ describe('createSafeFetch — exports, eager option validation and IP/host filte
     expect(SafeFetchError.is(Object.create(SafeFetchError.prototype))).toBe(false);
     // Positive cross-chunk control: an error branded with the global symbol is recognized.
     const crossChunk = new Error('from another chunk');
-    Object.defineProperty(crossChunk, Symbol.for('stitchkit.SafeFetchError'), { value: true });
+    Object.defineProperty(crossChunk, Symbol.for('stitchkit.SafeFetchError'), {
+      value: true,
+    });
     expect(SafeFetchError.is(crossChunk)).toBe(true);
     expect(crossChunk instanceof SafeFetchError).toBe(true);
   });
@@ -106,7 +111,9 @@ describe('createSafeFetch — exports, eager option validation and IP/host filte
     expect(() => createSafeFetch({ allowPrivateHosts: [''] })).toThrow();
     expect(() => createSafeFetch({ allowPrivateHosts: ['http://127.0.0.1'] })).toThrow();
     expect(() => createSafeFetch({ allowPrivateHosts: ['*.local'] })).toThrow();
-    expect(() => createSafeFetch({ allowPrivateHosts: ['internal.lan:99999'] })).toThrow();
+    expect(() =>
+      createSafeFetch({ allowPrivateHosts: ['internal.lan:99999'] }),
+    ).toThrow();
     expect(() => createSafeFetch({ allowPrivateHosts: ['localhost..'] })).toThrow();
 
     const list = ['allowed.lan'];
@@ -172,7 +179,11 @@ describe('createSafeFetch — exports, eager option validation and IP/host filte
     const withCreds = (scheme: string, userinfo: string, rest: string) =>
       `${scheme}://${userinfo}@${rest}`;
     const invalidErr = await safeFetch(
-      withCreds('https', `alice:${secretMarker}`, `bad host:99999/?api_key=${secretMarker}`),
+      withCreds(
+        'https',
+        `alice:${secretMarker}`,
+        `bad host:99999/?api_key=${secretMarker}`,
+      ),
     ).catch((e: unknown) => e);
     expect(SafeFetchError.is(invalidErr)).toBe(true);
     if (SafeFetchError.is(invalidErr)) {
@@ -350,7 +361,10 @@ describe('createSafeFetch — DNS-rebinding TOCTOU, redirects and allowPrivateHo
     // Bracketed IPv6 host:port matches the exact port and refuses a different port.
     const v6Res = await scoped(`http://[::1]:${ipv6Srv.port}/`);
     expect(await v6Res.text()).toBe('ipv6-ok');
-    await expectSafeFetchReason(scoped(`http://[::1]:${deniedSrv.port}/`), 'private-address');
+    await expectSafeFetchReason(
+      scoped(`http://[::1]:${deniedSrv.port}/`),
+      'private-address',
+    );
 
     // Explicit `:80` matches implicit http port 80 and refuses another port (e.g. :81).
     await expectSafeFetchReason(scoped('http://default-port.lan:81/'), 'private-address');
@@ -392,7 +406,9 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
         socket.destroy();
       });
     });
-    await new Promise<void>((resolve) => tcpServer.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) =>
+      tcpServer.listen(0, '127.0.0.1', () => resolve()),
+    );
     cleanups.push(() => new Promise<void>((resolve) => tcpServer.close(() => resolve())));
     const address = tcpServer.address();
     if (!address || typeof address === 'string') throw new Error('Expected TCP port');
@@ -402,8 +418,12 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
       lookup: async () => ['127.0.0.1'],
       timeoutMs: 1_000,
     });
-    await expect(safeFetch(`https://pinned.example.test:${address.port}/`)).rejects.toThrow();
-    await expect(safeFetch(`https://pinned.example.test.:${address.port}/`)).rejects.toThrow();
+    await expect(
+      safeFetch(`https://pinned.example.test:${address.port}/`),
+    ).rejects.toThrow();
+    await expect(
+      safeFetch(`https://pinned.example.test.:${address.port}/`),
+    ).rejects.toThrow();
     await expect(safeFetch(`https://127.0.0.1:${address.port}/`)).rejects.toThrow();
     expect(observedSni).toEqual(['pinned.example.test', 'pinned.example.test', null]);
 
@@ -413,9 +433,12 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
       observedHost = req.headers.host;
       res.end('ok');
     });
-    const hostRes = await safeFetch(`http://pinned.example.test:${hostServer.port}/check`, {
-      headers: { host: 'spoofed.evil.test' },
-    });
+    const hostRes = await safeFetch(
+      `http://pinned.example.test:${hostServer.port}/check`,
+      {
+        headers: { host: 'spoofed.evil.test' },
+      },
+    );
     expect(await hostRes.text()).toBe('ok');
     expect(observedHost).toBe(`pinned.example.test:${hostServer.port}`);
   });
@@ -514,7 +537,9 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
       expect(res.headers.get('content-length')).toBeNull();
       expect(await res.text()).toBe(payload);
     }
-    expect(await (await safeFetch(`http://127.0.0.1:${port}/empty-gzip`)).text()).toBe('');
+    expect(await (await safeFetch(`http://127.0.0.1:${port}/empty-gzip`)).text()).toBe(
+      '',
+    );
 
     for (const statusPath of ['/204', '/205', '/304']) {
       const noBodyRes = await safeFetch(`http://127.0.0.1:${port}${statusPath}`);
@@ -546,7 +571,10 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
     await expectSafeFetchReason(bombRes.arrayBuffer(), 'response-too-large');
 
     // Stacked gzip,gzip amplification bomb trips intermediate layer limit before allocating MiB.
-    const tightFetch = createSafeFetch({ allowPrivateHosts: true, maxResponseBytes: 1024 });
+    const tightFetch = createSafeFetch({
+      allowPrivateHosts: true,
+      maxResponseBytes: 1024,
+    });
     const ampRes = await tightFetch(`http://127.0.0.1:${port}/stacked-amp`);
     await expectSafeFetchReason(ampRes.arrayBuffer(), 'response-too-large');
 
@@ -609,7 +637,7 @@ describe('createSafeFetch — TLS SNI, streaming decompression, HTTP semantics a
           method: req.method ?? '',
           path,
           auth: req.headers.authorization ?? null,
-          key: (req.headers['x-api-key'] as string | undefined) ?? null,
+          key: shaped(req.headers['x-api-key'], z.string().optional()) ?? null,
           contentLength: req.headers['content-length'] ?? null,
           body,
         });

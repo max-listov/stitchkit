@@ -104,7 +104,8 @@ const play = async (promptId: unknown) => {
         process.stdout.write(`${JSON.stringify(record)}\n`);
       }
     } else if (step.do === 'emit-raw') process.stdout.write(`${step.line}\n`);
-    else if (step.do === 'delay') await new Promise((resolve) => setTimeout(resolve, step.ms));
+    else if (step.do === 'delay')
+      await new Promise((resolve) => setTimeout(resolve, step.ms));
     else if (step.do === 'expect') await expectEvent(step.type);
     else if (step.do === 'exit') process.exit(step.code);
     else process.kill(process.pid, 'SIGKILL');
@@ -160,13 +161,18 @@ for await (const line of createInterface({ input: process.stdin })) {
         break;
       }
       if (process.env.FAKE_ACP_SIGNED_OUT === '1') {
-        write({ id: message.id, error: { code: -32000, message: 'Authentication required' } });
+        write({
+          id: message.id,
+          error: { code: -32000, message: 'Authentication required' },
+        });
         break;
       }
       reply({ sessionId: 'fake-session', configOptions: options, _meta: { vendor: {} } });
       break;
     case 'session/set_config_option': {
-      const option = options.find((candidate) => candidate.id === message.params.configId);
+      const option = options.find(
+        (candidate) => candidate.id === message.params.configId,
+      );
       if (option !== undefined) option.currentValue = message.params.value;
       // Choosing a model narrows the thought levels, as agy does.
       if (message.params.configId === 'model' && message.params.value === 'small') {

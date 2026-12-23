@@ -53,7 +53,8 @@ export const UniversalManifestSchema = z
       if (
         entries.length !== 1 ||
         entries[0]?.path !== artifact.entryPath ||
-        JSON.stringify(addons.map((file) => file.architecture)) !== JSON.stringify(expected)
+        JSON.stringify(addons.map((file) => file.architecture)) !==
+          JSON.stringify(expected)
       )
         ctx.issues.push({
           code: 'custom',
@@ -69,7 +70,7 @@ export const UniversalManifestSchema = z
     }
   });
 export type UniversalManifest = z.infer<typeof UniversalManifestSchema>;
-export const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 export const fileDigest = (file: string) => digest(readFileSync(file));
 export function run(command: string, args: string[], cwd: string): string {
   return execFileSync(command, args, {

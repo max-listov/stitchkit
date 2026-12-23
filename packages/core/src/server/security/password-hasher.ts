@@ -172,7 +172,10 @@ function assertScryptBounds(
       `[stitchkit] scrypt p must be an integer 1..${MAX_SCRYPT_P} (got ${String(p)})`,
     );
   }
-  if (N * r * p > MAX_SCRYPT_WORK || scryptMemoryRequired(N, r, p) > MAX_SCRYPT_MEMORY_BYTES) {
+  if (
+    N * r * p > MAX_SCRYPT_WORK ||
+    scryptMemoryRequired(N, r, p) > MAX_SCRYPT_MEMORY_BYTES
+  ) {
     throw new RangeError(
       '[stitchkit] scrypt parameters exceed bounded CPU/memory safety limits',
     );
@@ -204,7 +207,9 @@ function scryptAsync(
         reject(error);
         return;
       }
-      resolve(new Uint8Array(derivedKey.buffer, derivedKey.byteOffset, derivedKey.byteLength));
+      resolve(
+        new Uint8Array(derivedKey.buffer, derivedKey.byteOffset, derivedKey.byteLength),
+      );
     });
   });
 }
@@ -320,7 +325,11 @@ export function createPasswordHasher(config: PasswordHasherConfig = {}): Passwor
     );
   }
   const activeAlgorithm: 'argon2id' | 'scrypt' =
-    requestedAlgorithm === 'auto' ? (bunPassword ? 'argon2id' : 'scrypt') : requestedAlgorithm;
+    requestedAlgorithm === 'auto'
+      ? bunPassword
+        ? 'argon2id'
+        : 'scrypt'
+      : requestedAlgorithm;
 
   const legacyVerifiers = config.legacyVerifiers ? [...config.legacyVerifiers] : [];
   let cachedDummyPromise: Promise<string> | undefined;
@@ -335,7 +344,14 @@ export function createPasswordHasher(config: PasswordHasherConfig = {}): Passwor
       return bunPassword.hash(plain, { algorithm: 'argon2id', memoryCost, timeCost });
     }
     const salt = randomBytes(scryptSaltBytes);
-    const derived = await scryptAsync(plain, salt, scryptKeyLen, scryptN, scryptR, scryptP);
+    const derived = await scryptAsync(
+      plain,
+      salt,
+      scryptKeyLen,
+      scryptN,
+      scryptR,
+      scryptP,
+    );
     return `$scrypt$N=${scryptN},r=${scryptR},p=${scryptP}$${encodeBase64UrlFast(salt)}$${encodeBase64UrlFast(derived)}`;
   }
 

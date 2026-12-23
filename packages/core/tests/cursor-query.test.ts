@@ -46,7 +46,11 @@ describe('createCursorQuery', () => {
     const opts = useFeed.getFetchOptions();
 
     expect(opts.initialPageParam).toBeNull();
-    expect(opts.getNextPageParam({ items: [], nextCursor: 'abc' }, [], 'abc', [])).toBe('abc');
-    expect(opts.getNextPageParam({ items: [], nextCursor: null }, [], null, [])).toBeNull();
+    expect(opts.getNextPageParam({ items: [], nextCursor: 'abc' }, [], 'abc', [])).toBe(
+      'abc',
+    );
+    expect(
+      opts.getNextPageParam({ items: [], nextCursor: null }, [], null, []),
+    ).toBeNull();
   });
 });

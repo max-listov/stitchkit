@@ -27,7 +27,9 @@ export function attachSocketReadmit<
 ): SocketReadmitHandle {
   assertTimerMs('SocketIOServerConfig.readmit.intervalMs', config.intervalMs);
   if (typeof config.check !== 'function') {
-    throw new TypeError('[stitchkit] SocketIOServerConfig.readmit.check must be a function');
+    throw new TypeError(
+      '[stitchkit] SocketIOServerConfig.readmit.check must be a function',
+    );
   }
 
   let stopped = false;

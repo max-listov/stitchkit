@@ -81,17 +81,20 @@ function normalizeForeignNode(node: unknown, dialect: ForeignSchemaDialect): unk
   const out = mapSubschemas(node, {
     schema: (child) => normalizeForeignNode(child, dialect),
     omit: (key) =>
-      REMOTE_STRIPPED_KEYWORDS.has(key) || (dialect !== 'openapi-3.0' && key === 'nullable'),
+      REMOTE_STRIPPED_KEYWORDS.has(key) ||
+      (dialect !== 'openapi-3.0' && key === 'nullable'),
   });
   if (dialect !== 'openapi-3.0' && node.nullable === true) {
     if (typeof out.type === 'string') {
       if (out.type !== 'null') out.type = [out.type, 'null'];
-      if (Array.isArray(out.enum) && !out.enum.includes(null)) out.enum = [...out.enum, null];
+      if (Array.isArray(out.enum) && !out.enum.includes(null))
+        out.enum = [...out.enum, null];
       return out;
     }
     if (Array.isArray(out.type)) {
       if (!out.type.includes('null')) out.type = [...out.type, 'null'];
-      if (Array.isArray(out.enum) && !out.enum.includes(null)) out.enum = [...out.enum, null];
+      if (Array.isArray(out.enum) && !out.enum.includes(null))
+        out.enum = [...out.enum, null];
       return out;
     }
     if (Array.isArray(out.anyOf)) {
@@ -115,7 +118,9 @@ function isObjectJsonSchema(
   if (hasObjectKeywords(node)) return true;
   if (Array.isArray(node.allOf) && node.allOf.length > 0) {
     const branches = node.allOf.filter(isRecord);
-    if (branches.some((branch) => branch.type !== undefined && branch.type !== 'object')) {
+    if (
+      branches.some((branch) => branch.type !== undefined && branch.type !== 'object')
+    ) {
       return false;
     }
     return branches.some((branch) => isObjectJsonSchema(root, branch, new Set(seen)));

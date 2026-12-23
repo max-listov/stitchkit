@@ -47,7 +47,9 @@ export async function runStarterBrowserSuite(input: {
       const destination = join(evidenceDir, `${mode}-${variant}-${browser}`);
       await cp(join(generated, 'test-results'), destination, { recursive: true }).catch(
         (copyError: unknown) => {
-          console.error(`[starter-lane] could not keep e2e evidence: ${String(copyError)}`);
+          console.error(
+            `[starter-lane] could not keep e2e evidence: ${String(copyError)}`,
+          );
         },
       );
       console.error(`[starter-lane] e2e evidence kept in ${destination}`);

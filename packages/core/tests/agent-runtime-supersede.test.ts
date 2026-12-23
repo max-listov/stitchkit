@@ -62,7 +62,11 @@ function haltingThenFinishing() {
               { type: 'text-start', id: 'text-2' },
               { type: 'text-delta', id: 'text-2', delta: 'Cape Town it is.' },
               { type: 'text-end', id: 'text-2' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              },
             ],
           }),
         };
@@ -73,7 +77,9 @@ function haltingThenFinishing() {
             controller.enqueue({ type: 'stream-start', warnings: [] });
             controller.enqueue({ type: 'text-start', id: 'text-1' });
             controller.enqueue({ type: 'text-delta', id: 'text-1', delta: PARTIAL });
-            abortSignal?.addEventListener('abort', () => controller.close(), { once: true });
+            abortSignal?.addEventListener('abort', () => controller.close(), {
+              once: true,
+            });
           },
         }),
       };
@@ -199,7 +205,9 @@ describe('a superseding input discards what the run it ended produced', () => {
     expect(rendered).toContain('[interrupted: this turn was cut off before it finished]');
 
     const snapshot = await store.loadSnapshot('conversation-1');
-    expect(snapshot.messages.some((message) => message.status === 'superseded')).toBe(false);
+    expect(snapshot.messages.some((message) => message.status === 'superseded')).toBe(
+      false,
+    );
     await runtime.close();
   });
 
@@ -327,7 +335,11 @@ describe('a superseded record is not conversation, in every walker that reads hi
         });
       },
     });
-    await compact({ conversationId: 'conversation-1', store, signal: AbortSignal.any([]) });
+    await compact({
+      conversationId: 'conversation-1',
+      store,
+      signal: AbortSignal.any([]),
+    });
 
     // The abandoned answer is not summarisation material…
     expect(eligible).not.toContain('assistant-1');
@@ -435,7 +447,10 @@ describe('a superseded record is not conversation, in every walker that reads hi
   test('stop() can take the same decision by hand', async () => {
     const model = haltingThenFinishing();
     const gate = fragmentSeen();
-    const { runtime } = runtimeFor(model, { inputPolicy: 'queue', publish: gate.publish });
+    const { runtime } = runtimeFor(model, {
+      inputPolicy: 'queue',
+      publish: gate.publish,
+    });
     const first = send(runtime, 'input-1', 'Hello');
     await first.accepted;
     await gate.promise;
@@ -504,7 +519,12 @@ describe('a superseded record is not conversation, in every walker that reads hi
       file: { type: 'file', mediaType: 'image/png', reference: 'internal://k' },
       source: { type: 'source', sourceId: 's1' },
       'tool-call': { type: 'tool-call', callId: 'c1', toolName: 't', input: {} },
-      'tool-result': { type: 'tool-result', callId: 'c1', toolName: 't', outcome: 'success' },
+      'tool-result': {
+        type: 'tool-result',
+        callId: 'c1',
+        toolName: 't',
+        outcome: 'success',
+      },
       'tool-approval-request': {
         type: 'tool-approval-request',
         approvalId: 'approval-1',
@@ -544,10 +564,16 @@ describe('a superseded record is not conversation, in every walker that reads hi
         const part = sample[type];
         if (!part) throw new Error(`no sample for part type "${type}" — add one`);
         if (type === 'tool-approval-request') {
-          return [{ type: 'tool-call', callId: 'c2', toolName: 'approved', input: {} }, part];
+          return [
+            { type: 'tool-call', callId: 'c2', toolName: 'approved', input: {} },
+            part,
+          ];
         }
         if (type === 'tool-input-request') {
-          return [{ type: 'tool-call', callId: 'c3', toolName: 'input', input: {} }, part];
+          return [
+            { type: 'tool-call', callId: 'c3', toolName: 'input', input: {} },
+            part,
+          ];
         }
         return [part];
       }),
@@ -573,9 +599,10 @@ describe('a superseded record is not conversation, in every walker that reads hi
         rendered.includes(`"${type}"`) ||
         // tool-result renders as a `tool` role entry rather than by its own name
         (type === 'tool-result' && rendered.includes('"tool-result"'));
-      expect(accounted, `part type "${type}" reached neither the prompt nor a decision`).toBe(
-        true,
-      );
+      expect(
+        accounted,
+        `part type "${type}" reached neither the prompt nor a decision`,
+      ).toBe(true);
     }
   });
 });

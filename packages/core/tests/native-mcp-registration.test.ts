@@ -339,7 +339,10 @@ describe('framework-owned native MCP registration', () => {
     console.error = () => undefined;
     const thrownResult = await client.callTool({ name: 'throwing_tool', arguments: {} });
     console.error = originalError;
-    const invalidResult = await client.callTool({ name: 'invalid_output', arguments: {} });
+    const invalidResult = await client.callTool({
+      name: 'invalid_output',
+      arguments: {},
+    });
 
     expect(thrownResult.isError).toBe(true);
     expect(invalidResult.isError).toBe(true);
@@ -379,7 +382,9 @@ describe('framework-owned native MCP registration', () => {
         },
         undefined,
       ),
-    ).toThrow(/custom_id.*input property "id".*cuid2.*custom_id.*output property "id".*ulid/s);
+    ).toThrow(
+      /custom_id.*input property "id".*cuid2.*custom_id.*output property "id".*ulid/s,
+    );
   });
 
   test('invalid arguments are rejected inside stitchkit hooks', async () => {
@@ -533,7 +538,10 @@ describe('native call isolation and audit', () => {
             handler: async ({ input }) => {
               await new Promise((resolve) => setTimeout(resolve, input.fail ? 2 : 5));
               if (input.fail)
-                throw new AppError('CONFLICT', { message: `failed ${input.id}`, status: 409 });
+                throw new AppError('CONFLICT', {
+                  message: `failed ${input.id}`,
+                  status: 409,
+                });
             },
           }),
         ],

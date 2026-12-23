@@ -29,7 +29,9 @@ const contract = defineContract(
       desc: 'List items',
       expose: ['CLI'],
       output: z.object({
-        items: z.array(z.object({ id: z.string(), status: z.string(), messages: z.number() })),
+        items: z.array(
+          z.object({ id: z.string(), status: z.string(), messages: z.number() }),
+        ),
       }),
       tool: { name: 'item_list' },
     },
@@ -109,7 +111,9 @@ describe('createCli — aggregate views', () => {
 
   test('--sum totals a numeric field, and --by groups the total', async () => {
     const total = await run(['item_list', '--sum', 'messages']);
-    expect(JSON.parse(total.out)).toBe(ITEMS.reduce((sum, item) => sum + item.messages, 0));
+    expect(JSON.parse(total.out)).toBe(
+      ITEMS.reduce((sum, item) => sum + item.messages, 0),
+    );
 
     const grouped = await run(['item_list', '--sum', 'messages', '--by', 'status']);
     const parsed: Record<string, number> = JSON.parse(grouped.out);
@@ -202,7 +206,14 @@ describe('createCli — aggregate views', () => {
   });
 
   test('--sort without --table returns the ordered records as JSON', async () => {
-    const { out } = await run(['item_list', '--sort', 'messages', '--top', '2', '--json']);
+    const { out } = await run([
+      'item_list',
+      '--sort',
+      'messages',
+      '--top',
+      '2',
+      '--json',
+    ]);
     expect(JSON.parse(out)).toEqual([
       { id: 'item-97', status: ITEMS[97]?.status, messages: 97 },
       { id: 'item-96', status: ITEMS[96]?.status, messages: 96 },
@@ -218,7 +229,9 @@ describe('createCli — aggregate views', () => {
       '--top',
       '1',
     ]);
-    expect(JSON.parse(out)).toEqual([{ id: 'item-0', status: ITEMS[0]?.status, messages: 0 }]);
+    expect(JSON.parse(out)).toEqual([
+      { id: 'item-0', status: ITEMS[0]?.status, messages: 0 },
+    ]);
   });
 
   test('--table alone still lists every record, unordered', async () => {
@@ -229,14 +242,21 @@ describe('createCli — aggregate views', () => {
   test('--top keeps one meaning: the n leading entries of the view asked for', async () => {
     const groups = await run(['item_list', '--count-by', 'status', '--top', '1']);
     expect(Object.keys(JSON.parse(groups.out))).toHaveLength(1);
-    const records = await run(['item_list', '--sort', 'messages', '--top', '1', '--json']);
+    const records = await run([
+      'item_list',
+      '--sort',
+      'messages',
+      '--top',
+      '1',
+      '--json',
+    ]);
     expect(JSON.parse(records.out)).toHaveLength(1);
   });
 
   test('ordering and grouping are not mixed: --sort with --by or --count-by is refused', async () => {
-    expect((await run(['item_list', '--sort', 'messages', '--by', 'status'])).err).toContain(
-      '--by groups a view',
-    );
+    expect(
+      (await run(['item_list', '--sort', 'messages', '--by', 'status'])).err,
+    ).toContain('--by groups a view');
     expect(
       (await run(['item_list', '--sort', 'messages', '--count-by', 'status'])).err,
     ).toContain('pass one');

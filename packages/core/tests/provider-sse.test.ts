@@ -13,6 +13,7 @@ import {
   parseSseStream,
   type SseFrame,
 } from '../src/agent-runtime/providers/provider-sse';
+import { instanceOf } from './support/narrow';
 
 function streamFromChunks(
   chunks: readonly (string | Uint8Array)[],
@@ -173,7 +174,9 @@ describe('provider-sse: WHATWG framing, split UTF-8/CRLF, O(N) linearity, and bo
       cancelledOnLimit = true;
     });
     await expect(
-      collectFrames(parseSseStream(hugeLine, { provider: 'limit-test', maxEventBytes: 64 })),
+      collectFrames(
+        parseSseStream(hugeLine, { provider: 'limit-test', maxEventBytes: 64 }),
+      ),
     ).rejects.toBeInstanceOf(AgentProviderError);
     expect(cancelledOnLimit).toBe(true);
   });
@@ -218,7 +221,10 @@ describe('provider-sse: WHATWG framing, split UTF-8/CRLF, O(N) linearity, and bo
     preAborted.abort(new Error('already aborted'));
     await expect(
       collectFrames(
-        parseSseStream(preUncooperative, { provider: 'pre-abort', signal: preAborted.signal }),
+        parseSseStream(preUncooperative, {
+          provider: 'pre-abort',
+          signal: preAborted.signal,
+        }),
       ),
     ).rejects.toThrow('already aborted');
     expect(preCancelCalled).toBe(true);
@@ -324,7 +330,9 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
       'http://127.0.0.1:8080/chat/completions',
     );
     expect(() => joinProviderUrl('file:///etc/passwd', '/v1')).toThrow(TypeError);
-    expect(() => joinProviderUrl('ftp://example.test/v1', '/responses')).toThrow(TypeError);
+    expect(() => joinProviderUrl('ftp://example.test/v1', '/responses')).toThrow(
+      TypeError,
+    );
     expect(() => joinProviderUrl('not a url', '/responses')).toThrow(TypeError);
   });
 
@@ -348,7 +356,10 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
       body: {},
       signal: controller.signal,
       fetch: async () =>
-        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+        new Response(body, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
       parseError: (_p, raw) => ({ message: raw }),
     });
     expect(response.kind).toBe('sse');
@@ -391,6 +402,6 @@ describe('provider-http: error body prefix, header redaction, joinProviderUrl, a
     }
     expect(caught).toBeInstanceOf(Error);
     expect(caught).not.toBeInstanceOf(AgentProviderError);
-    expect((caught as Error).message).toBe('aborted during html preview');
+    expect(instanceOf(caught, Error).message).toBe('aborted during html preview');
   });
 });

@@ -34,7 +34,10 @@ import {
   buildAcpSession,
   openOrReopenAcpSession,
 } from './v1-session-build';
-import { applyAcpSessionSelections, mergeInitialAcpConfigOptions } from './v1-session-options';
+import {
+  applyAcpSessionSelections,
+  mergeInitialAcpConfigOptions,
+} from './v1-session-options';
 import { settleAcpTurn } from './v1-turn';
 
 /**
@@ -185,7 +188,9 @@ export async function openAcpSession(
           externalPending.clear();
           settleAcpTurn(
             turn,
-            abortedByCaller && input.signal !== undefined ? abortReason(input.signal) : error,
+            abortedByCaller && input.signal !== undefined
+              ? abortReason(input.signal)
+              : error,
             !abortedByCaller,
           );
           // The session is over: nothing follows the caller's signal any more.

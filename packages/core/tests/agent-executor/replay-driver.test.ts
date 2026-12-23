@@ -56,7 +56,12 @@ describe('createReplayExecutorDriver', () => {
   }, 30_000);
 
   test('does not widen ExecutorEngineSchema and supports all 4 wire engines plus info/models/capabilities', async () => {
-    expect(ExecutorEngineSchema.options).toEqual(['claude-cli', 'claude-sdk', 'codex', 'acp']);
+    expect(ExecutorEngineSchema.options).toEqual([
+      'claude-cli',
+      'claude-sdk',
+      'codex',
+      'acp',
+    ]);
     const driver = createReplayExecutorDriver({
       engine: 'claude-sdk',
       reconcile: 'client-id',
@@ -146,7 +151,9 @@ describe('createReplayExecutorDriver', () => {
     expect(gate.release('before-answer')).toBe(true);
     expect(gate.release('before-answer')).toBe(false);
     const deltas = await collected;
-    expect(projectExecutorDeltas(deltas)).toEqual([{ type: 'text', text: 'first second' }]);
+    expect(projectExecutorDeltas(deltas)).toEqual([
+      { type: 'text', text: 'first second' },
+    ]);
     await session.close();
   });
 
@@ -168,9 +175,9 @@ describe('createReplayExecutorDriver', () => {
         input: [{ type: 'text', text: 'stream' }],
       }),
     );
-    expect(textDeltas.some((d) => d.type === 'status' && d.phase === 'initializing')).toBe(
-      true,
-    );
+    expect(
+      textDeltas.some((d) => d.type === 'status' && d.phase === 'initializing'),
+    ).toBe(true);
     expect(textDeltas.some((d) => d.type === 'usage')).toBe(true);
     expect(
       textDeltas.some((d) => d.type === 'turn-end' && d.threadDisposition === 'reusable'),
@@ -226,7 +233,10 @@ describe('createReplayExecutorDriver', () => {
     const approvalDeltas = await collectTurn(approvalTurn, async (delta) => {
       if (delta.type === 'request') {
         expect(delta.input).toEqual({ command: 'ls /work/demo' });
-        await approvalTurn.respond(delta.interactionId, { kind: 'approve', scope: 'session' });
+        await approvalTurn.respond(delta.interactionId, {
+          kind: 'approve',
+          scope: 'session',
+        });
       }
     });
     expect(projectExecutorDeltas(approvalDeltas).at(-1)).toEqual({
@@ -276,7 +286,9 @@ describe('createReplayExecutorDriver', () => {
         input: [{ type: 'text', text: 'hi' }],
       }),
     );
-    expect(rateDeltas.some((d) => d.type === 'error' && d.kind === 'rateLimited')).toBe(true);
+    expect(rateDeltas.some((d) => d.type === 'error' && d.kind === 'rateLimited')).toBe(
+      true,
+    );
     const status = await rateDriver.status({
       profileId: 'p-rate',
       engine: 'claude-cli',
@@ -309,8 +321,12 @@ describe('createReplayExecutorDriver', () => {
         input: [{ type: 'text', text: '2' }],
       }),
     );
-    expect(projectExecutorDeltas(d1)).toEqual([{ type: 'text', text: 'First turn done.' }]);
-    expect(projectExecutorDeltas(d2)).toEqual([{ type: 'text', text: 'Second turn done.' }]);
+    expect(projectExecutorDeltas(d1)).toEqual([
+      { type: 'text', text: 'First turn done.' },
+    ]);
+    expect(projectExecutorDeltas(d2)).toEqual([
+      { type: 'text', text: 'Second turn done.' },
+    ]);
     await multiSession.close();
 
     // crash-mid-turn

@@ -15,8 +15,10 @@
  * demanding an HTTP status would have replaced one fabricated transport field
  * with another in the same row.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { createObservability } from '../src/entrypoints/observability';
+import { auditChanges } from '../src/observability/changes';
 import { setRequestDimensions } from '../src/observability/context';
 import type { RequestEvent } from '../src/observability/event';
 import { runUnitOfWork } from '../src/observability/work';
@@ -33,7 +35,9 @@ function collector(): {
 }
 
 /** The sink is fire-and-forget; this is the settle point the API gives. */
-async function settled(observability: ReturnType<typeof createObservability>): Promise<void> {
+async function settled(
+  observability: ReturnType<typeof createObservability>,
+): Promise<void> {
   await observability.flush();
 }
 
@@ -111,7 +115,10 @@ describe('work with no transport is audited as itself', () => {
 
   test('a named source is kept, for work that belongs to a surface already reported', async () => {
     const { events, observability } = collector();
-    await runUnitOfWork({ name: 'x', observability, source: 'agent' }, async () => undefined);
+    await runUnitOfWork(
+      { name: 'x', observability, source: 'agent' },
+      async () => undefined,
+    );
     await settled(observability);
     expect(events[0]?.source).toBe('agent');
   });
@@ -176,8 +183,9 @@ describe('a request row is unchanged, and now says so explicitly', () => {
       result: { ok: true, data: { id: 'x' } },
       durationMs: 3,
       context: { source: 'mcp' },
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       endpoint: { serviceName: 'media', key: 'render', method: 'POST' },
-    } as never);
+    });
     await observability.flush();
     expect(events[0]?.kind).toBe('request');
     expect(events[0]?.method).toBe('TOOL');
@@ -208,36 +216,33 @@ describe('a request row is unchanged, and now says so explicitly', () => {
  * cannot be answered from the row.
  */
 describe('the change filter keeps what it cannot examine', () => {
-  const row = (event: Partial<RequestEvent>): RequestEvent =>
-    ({
-      source: 'job',
-      kind: 'job',
-      traceId: 'e'.repeat(32),
-      spanId: 'f'.repeat(16),
-      ok: true,
-      durationMs: 1,
-      payload: null,
-      resultSize: null,
-      responseBytes: 0,
-      ...event,
-    }) as RequestEvent;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const row = (event: Partial<RequestEvent>): RequestEvent => ({
+    source: 'job',
+    kind: 'job',
+    traceId: 'e'.repeat(32),
+    spanId: 'f'.repeat(16),
+    ok: true,
+    durationMs: 1,
+    payload: null,
+    resultSize: null,
+    responseBytes: 0,
+    ...event,
+  });
 
   test('a job with no verb is kept', async () => {
-    const { auditChanges } = await import('../src/observability/changes');
     // Dropping it would report zero mutations and look exactly like a system in
     // which nothing happened.
     expect(auditChanges(row({ name: 'broadcast-send' }))).toBe(true);
   });
 
   test('a GET request is still dropped', async () => {
-    const { auditChanges } = await import('../src/observability/changes');
     expect(
       auditChanges(row({ kind: 'request', method: 'GET', path: '/x', statusCode: 200 })),
     ).toBe(false);
   });
 
   test('a 403 is still kept whatever the verb', async () => {
-    const { auditChanges } = await import('../src/observability/changes');
     expect(
       auditChanges(row({ kind: 'request', method: 'GET', path: '/x', statusCode: 403 })),
     ).toBe(true);

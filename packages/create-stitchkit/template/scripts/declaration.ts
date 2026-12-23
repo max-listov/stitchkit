@@ -79,7 +79,7 @@ export function renderEnvVariables(
  * The declaration as it must appear on disk: authored fields plus derived ones,
  * in the version this StitchKit writes.
  */
-export function renderProjectJson(): string {
+function renderProjectJson(): string {
   const declaration: ProjectDeclaration = {
     ...current,
     schemaVersion: PROJECT_DECLARATION_SCHEMA_VERSION,
@@ -127,7 +127,7 @@ export const appIdentity = ${JSON.stringify(current.identity, undefined, 2)};
 `;
 }
 
-export const GENERATED_FILES = {
+const GENERATED_FILES = {
   'project.json': renderProjectJson,
   'packages/config/src/app-identity.generated.ts': renderAppIdentity,
 };

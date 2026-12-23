@@ -8,13 +8,21 @@ import type {
   WatchOpenInput,
   WatchStateFrame,
 } from './watch-contract';
-import { countClientRoutes, createFanoutEntry, type FanoutEntry } from './watch-fanout-frame';
+import {
+  countClientRoutes,
+  createFanoutEntry,
+  type FanoutEntry,
+} from './watch-fanout-frame';
 
 export type UpstreamOpenOutcome =
   | { readonly kind: 'accepted' }
   | { readonly kind: 'refused'; readonly ack: WatchAccepted }
   | { readonly kind: 'timeout'; readonly reason: string }
-  | { readonly kind: 'transient'; readonly reason?: string; readonly announced?: boolean };
+  | {
+      readonly kind: 'transient';
+      readonly reason?: string;
+      readonly announced?: boolean;
+    };
 
 export interface InFlightOpen {
   readonly epoch: number;

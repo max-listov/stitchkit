@@ -7,7 +7,10 @@
  * watching: it never reaches the model, which receives only the tool's result,
  * and it is not part of the durable history.
  */
-import type { McpProgressUpdate, McpReportProgress } from '../../contract/runtime-context';
+import type {
+  McpProgressUpdate,
+  McpReportProgress,
+} from '../../contract/runtime-context';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import { AGENT_TOOL_PROGRESS_MESSAGE_MAX } from '../event-schema';
 import type { RunExecution } from './run-execution-state';

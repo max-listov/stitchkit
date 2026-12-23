@@ -280,7 +280,9 @@ describe('createMcpHandler keepAliveMs', () => {
       .parse(await call(2, 'tool_search', { query: 'customer order' }));
     const [match] = matches;
     if (!match) throw new Error('nothing found');
-    const args = Object.fromEntries(match.inputSchema.required.map((key) => [key, 'o-7']));
+    const args = Object.fromEntries(
+      match.inputSchema.required.map((key) => [key, 'o-7']),
+    );
     expect(await call(3, match.name, args)).toEqual({ found: 'o-7' });
   });
 });

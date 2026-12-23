@@ -13,9 +13,8 @@ afterAll(async () => {
   for (const path of created) await rm(path, { recursive: true, force: true });
 });
 
-const COMMIT = '-c user.name=T -c user.email=t@e.com commit --no-gpg-sign --quiet -m'.split(
-  ' ',
-);
+const COMMIT =
+  '-c user.name=T -c user.email=t@e.com commit --no-gpg-sign --quiet -m'.split(' ');
 const followUpReview = JSON.stringify({
   coreVersion: '0.127.0',
   outcome: 'deferred',
@@ -31,7 +30,13 @@ function changelog(version: string, previous?: string): string {
 }
 
 /** A repository tree: core, tui and the starter at the given versions; `revision` changes code. */
-function tree(core: string, tui: string, starter: string, target: string, revision: number) {
+function tree(
+  core: string,
+  tui: string,
+  starter: string,
+  target: string,
+  revision: number,
+) {
   return withLockfile({
     'packages/core/package.json': `{"name":"stitchkit","version":"${core}"}`,
     'packages/core/src/index.ts': `export const v = ${revision};\n`,
@@ -120,7 +125,9 @@ describe('the train after a security deferral is the follow-up starter it named'
       ...tree('0.127.0', '0.5.0', '0.7.1', '0.127.0', 3),
       'release-train.json': train(['create-stitchkit', '0.7.1']),
     });
-    await expect(check()).rejects.toThrow(/named create-stitchkit@0\.7\.0 as the next train/);
+    await expect(check()).rejects.toThrow(
+      /named create-stitchkit@0\.7\.0 as the next train/,
+    );
     // The pre-push gate judges the commit against the same tags.
     await git(root, ['add', '.']);
     await git(root, [...COMMIT, 'release(train): starter in 0.7.1']);
@@ -142,7 +149,9 @@ describe('the train after a security deferral is the follow-up starter it named'
       ...tree('0.127.1', '0.5.0', '0.6.23', '0.126.0', 3),
       'release-train.json': train(['core', '0.127.1']),
     });
-    await expect(check()).rejects.toThrow(/named create-stitchkit@0\.7\.0 as the next train/);
+    await expect(check()).rejects.toThrow(
+      /named create-stitchkit@0\.7\.0 as the next train/,
+    );
 
     // The named starter, still on the old target: new projects would not get the fix.
     await put({

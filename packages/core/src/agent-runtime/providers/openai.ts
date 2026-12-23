@@ -46,7 +46,10 @@ export interface OpenAiProviderSettings {
   readonly organization?: string;
   readonly project?: string;
   readonly headers?: Readonly<Record<string, string>>;
-  readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => Promise<Response>;
   readonly extraBody?: Readonly<Record<string, unknown>>;
 }
 

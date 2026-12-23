@@ -94,7 +94,10 @@ describe('agent conversation archive round trip', () => {
 
       const restored = await target.store.loadSnapshot('with-run');
       expect(restored).toEqual(await source.store.loadSnapshot('with-run'));
-      const events = await target.store.readEvents({ conversationId: 'with-run', limit: 10 });
+      const events = await target.store.readEvents({
+        conversationId: 'with-run',
+        limit: 10,
+      });
       expect(events.items.map((event) => event.kind)).toEqual([
         'runtime/transition',
         'state/set',

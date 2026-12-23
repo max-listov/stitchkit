@@ -16,7 +16,8 @@ import {
 
 const made: string[] = [];
 afterEach(() => {
-  for (const directory of made.splice(0)) rmSync(directory, { recursive: true, force: true });
+  for (const directory of made.splice(0))
+    rmSync(directory, { recursive: true, force: true });
 });
 
 function git(root: string, ...args: string[]): void {

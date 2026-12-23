@@ -37,7 +37,10 @@ export function startNativeCommand(
   const { killOn } = options.stop;
   killOn?.throwIfAborted();
   if (process.platform === 'win32' && driver?.group !== false)
-    throw new NativeCommandError('COMMAND_UNAVAILABLE', 'POSIX process groups are required');
+    throw new NativeCommandError(
+      'COMMAND_UNAVAILABLE',
+      'POSIX process groups are required',
+    );
   if (options.ownerLoss === 'terminate' && !ownerLossAvailable(process.platform))
     throw new NativeCommandError(
       'COMMAND_UNAVAILABLE',
@@ -65,7 +68,8 @@ export function startNativeCommand(
   };
   // A guarded command starts as a second process: the guard's own start is not the command's
   // time, so it gets a floor of its own, and the command's budget begins once it started.
-  const guarded = options.ownerLoss === 'terminate' || driver?.cwdDescriptor !== undefined;
+  const guarded =
+    options.ownerLoss === 'terminate' || driver?.cwdDescriptor !== undefined;
   const deadline =
     timeoutMs === undefined
       ? undefined
@@ -78,7 +82,10 @@ export function startNativeCommand(
   const expired = () => controller.abort(deadline?.signal.reason);
   if (deadline?.signal.aborted) expired();
   else deadline?.signal.addEventListener('abort', expired, { once: true });
-  const settle = createLeaderSettlement({ ...options, cleanupTimeoutMs }, controller.signal);
+  const settle = createLeaderSettlement(
+    { ...options, cleanupTimeoutMs },
+    controller.signal,
+  );
   let acquired: NativeCommandTransport | undefined;
   let finished = false;
   const completion = Promise.withResolvers<NativeCommandResult>();
@@ -185,7 +192,10 @@ export function startNativeCommand(
       if (timeoutMs !== undefined) deadline?.restart(timeoutMs);
       if (pid !== undefined) options.onLeaderStarted?.({ pid });
       admitted.resolve();
-      await raceAbort(Promise.all([drains, leader.then(settleLeader)]), controller.signal);
+      await raceAbort(
+        Promise.all([drains, leader.then(settleLeader)]),
+        controller.signal,
+      );
       const status = await raceAbort(closed, controller.signal);
       if (spawnFailure !== undefined) throw spawnFailure;
       return {

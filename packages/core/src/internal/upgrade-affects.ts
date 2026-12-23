@@ -220,7 +220,9 @@ function parseTarget(text: string): UpgradeAffectsTarget[] {
       `"${text.trim()}" does not start with a backticked stitchkit entrypoint`,
     );
   if (!rest.startsWith(' '))
-    throw new UpgradeAffectsError(`"${text.trim()}" names no export, \`behaviour\` or \`*\``);
+    throw new UpgradeAffectsError(
+      `"${text.trim()}" names no export, \`behaviour\` or \`*\``,
+    );
   const what = rest.trim();
   if (what === 'behaviour')
     return entrypoints.map((entrypoint) => ({ entrypoint, kind: 'behaviour' }));

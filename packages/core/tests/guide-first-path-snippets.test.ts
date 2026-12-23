@@ -64,7 +64,11 @@ declare function stopProcess(error: unknown): void
 `;
 
 async function freePort(): Promise<number> {
-  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
+  const probe = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response(),
+  });
   const { port } = probe;
   await probe.stop(true);
   if (port === undefined) throw new Error('no port');
@@ -72,7 +76,11 @@ async function freePort(): Promise<number> {
 }
 
 async function runBun(root: string, file: string) {
-  const child = Bun.spawn(['bun', 'run', file], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+  const child = Bun.spawn(['bun', 'run', file], {
+    cwd: root,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
   trackProcess(child.pid);
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
@@ -115,7 +123,9 @@ async function runFirstApp(files: ReadonlyMap<string, string>, layout = FIRST_AP
 }
 
 const onPort = (files: ReadonlyMap<string, string>, port: number) =>
-  new Map([...files].map(([file, text]) => [file, text.replaceAll('3000', String(port))]));
+  new Map(
+    [...files].map(([file, text]) => [file, text.replaceAll('3000', String(port))]),
+  );
 
 describe('first-path guide examples compile against the current exports', () => {
   test(
@@ -168,7 +178,9 @@ describe('first-path guide examples compile against the current exports', () => 
         guideSection('docs/guide/application-kernel.md', '## Optional grammY adapter'),
         'grammyBotResources({',
       );
-      expect(compileSnippets([GRAMMY_PRELUDE + fragment.text], 'kernel_grammy')).toEqual([[]]);
+      expect(compileSnippets([GRAMMY_PRELUDE + fragment.text], 'kernel_grammy')).toEqual([
+        [],
+      ]);
     },
     TYPECHECK_TIMEOUT_MS,
   );
@@ -246,7 +258,8 @@ describe('first-path guide programs run', () => {
 
   test('the minimal agent composition answers without a key', async () => {
     const [agent] = minimalAgent();
-    if (agent?.file === undefined) throw new Error('the minimal composition names no file');
+    if (agent?.file === undefined)
+      throw new Error('the minimal composition names no file');
     const root = writeScratchProject(new Map([[agent.file, agent.text]]));
     try {
       const run = await runBun(root, agent.file);

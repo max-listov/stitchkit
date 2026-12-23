@@ -9,6 +9,7 @@
  * the same host would repeat is never replayed — neither this one nor a reply
  * frame that is not a reply or answers another id.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { classifyBridgeTransportRetry } from '../src/browser/bridge-errors';
@@ -20,6 +21,7 @@ import {
   createClient,
   createHttpClient,
 } from '../src/entrypoints/http';
+import { shaped } from './support/narrow';
 
 const UNREADABLE_HEADER = [
   'content-disposition',
@@ -78,9 +80,12 @@ const unreadableReply = (id: string) => ({
 async function settledWithin(call: Promise<unknown>, ms: number): Promise<string> {
   const outcome = call.then(
     () => 'resolved',
-    (error: unknown) => `rejected: ${error instanceof Error ? error.message : String(error)}`,
+    (error: unknown) =>
+      `rejected: ${error instanceof Error ? error.message : String(error)}`,
   );
-  const pending = new Promise<string>((resolve) => setTimeout(() => resolve('pending'), ms));
+  const pending = new Promise<string>((resolve) =>
+    setTimeout(() => resolve('pending'), ms),
+  );
   return Promise.race([outcome, pending]);
 }
 
@@ -153,7 +158,10 @@ describe('a reply the window cannot read', () => {
         const call = bridgeFetch(`${BRIDGE_ORIGIN}/p/ping`);
         expect(await settledWithin(call, 500), name).toStartWith('rejected:');
         const error = await call.catch((refusal: unknown) => refusal);
-        expect((error as { code?: string }).code, name).toBe(code);
+        expect(
+          shaped(error, z.looseObject({ code: z.string().optional() })).code,
+          name,
+        ).toBe(code);
         expect(classifyBridgeTransportRetry(error), name).toBe(false);
         expect(drops, name).toEqual([code ?? 'invalid-frame']);
       } finally {

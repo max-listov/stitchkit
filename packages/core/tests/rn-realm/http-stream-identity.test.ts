@@ -53,7 +53,10 @@ function rawFeed(body: string) {
   return createClient(feed, {
     baseUrl: 'http://feed.invalid',
     fetch: async () =>
-      new Response(body, { status: 200, headers: { 'content-type': 'application/x-ndjson' } }),
+      new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'application/x-ndjson' },
+      }),
   });
 }
 
@@ -87,7 +90,10 @@ describe('stitchkit/http exports contract identity and stream line errors', () =
       fetch: async () =>
         Response.json({ fingerprint: 'f', operations: { 'feed.lines': 'l' } }),
     });
-    expect(answered.server).toEqual({ fingerprint: 'f', operations: { 'feed.lines': 'l' } });
+    expect(answered.server).toEqual({
+      fingerprint: 'f',
+      operations: { 'feed.lines': 'l' },
+    });
     expect(answered.client.operations).toHaveProperty(['feed.lines']);
     const absent = await readContractIdentity(feed, {
       baseUrl: 'http://feed.invalid',
@@ -119,7 +125,12 @@ describe('stitchkit/http exports contract identity and stream line errors', () =
     const realm = createRnRealm({ withTextEncoding: true });
     realm.evaluate(await httpBundlePromise, 'stitchkit-http-identity.iife.js');
     const result = await realm.evaluate<
-      Promise<{ same: boolean; absent: boolean; limitName: string; truncatedName: string }>
+      Promise<{
+        same: boolean;
+        absent: boolean;
+        limitName: string;
+        truncatedName: string;
+      }>
     >(`(async () => {
       const { http, contract, z } = globalThis.__skHttpIdentity;
       const c = contract.defineContract(

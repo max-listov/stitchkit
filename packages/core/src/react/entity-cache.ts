@@ -18,7 +18,9 @@ export type EntityCacheEvent<TData> =
   | { type: 'deleted'; payload: DeletedPayload<TData>; id: string };
 
 /** A static cache key/prefix or an event-aware key factory. */
-export type EntityCacheKey<TData> = QueryKey | ((event: EntityCacheEvent<TData>) => QueryKey);
+export type EntityCacheKey<TData> =
+  | QueryKey
+  | ((event: EntityCacheEvent<TData>) => QueryKey);
 
 export type EntityCacheListShape =
   | 'array'
@@ -152,7 +154,10 @@ function insertAt<TListItem>(
 ): TListItem[] {
   const { createAt, insertCompare } = policy;
   if (insertCompare === undefined) {
-    return ordered(createAt === 'start' ? [item, ...items] : [...items, item], policy.compare);
+    return ordered(
+      createAt === 'start' ? [item, ...items] : [...items, item],
+      policy.compare,
+    );
   }
   // The first row the incoming one sorts ahead of; a tie goes by the declared edge.
   const index = items.findIndex((existing) => {
@@ -170,7 +175,9 @@ function mutateItemArrays<TListItem>(
   config: EntityCacheMutationPolicy<TListItem>,
   getId: (item: TListItem) => string,
 ): ItemArrayMutation<TListItem> {
-  const present = arrays.some((items) => items.some((item) => getId(item) === mutation.id));
+  const present = arrays.some((items) =>
+    items.some((item) => getId(item) === mutation.id),
+  );
   if (mutation.type === 'created' && present) return { arrays, present };
   if (mutation.type === 'updated' && !present && config.updateMissing === 'skip') {
     return { arrays, present };
@@ -270,6 +277,7 @@ function patchList<TData, TListItem>(
         config.membership?.unknown === 'invalidate' ||
         config.total?.unknown === 'invalidate'
       ) {
+        // biome-ignore lint/plugin/require-query-invalidation-reason: only the server knows this list's membership or total.
         void context.queryClient.invalidateQueries({ queryKey: exactKey, exact: true });
       }
       return;
@@ -296,6 +304,7 @@ function patchList<TData, TListItem>(
     };
     const invalidateIfNeeded = (): void => {
       if (invalidateMembership || invalidateTotal) {
+        // biome-ignore lint/plugin/require-query-invalidation-reason: only the server knows this list's membership or total.
         void context.queryClient.invalidateQueries({ queryKey: exactKey, exact: true });
       }
     };
@@ -398,7 +407,8 @@ export function createEntityCacheHandlers<TData, TListItem = TData>(
     throw new Error('Entity cache total policy requires a paginated list shape');
   }
   const deletedId =
-    config.getDeletedId ?? ((payload: DeletedPayload<TData>) => idOf(payload, config.getId));
+    config.getDeletedId ??
+    ((payload: DeletedPayload<TData>) => idOf(payload, config.getId));
 
   const apply = (
     event: EntityCacheEvent<TData>,
@@ -416,7 +426,9 @@ export function createEntityCacheHandlers<TData, TListItem = TData>(
     created(entity, context) {
       const id = config.getId(entity);
       const event: EntityCacheEvent<TData> = { type: 'created', entity, id };
-      if (!apply(event, { type: 'created', id, item: config.toListItem(entity) }, context)) {
+      if (
+        !apply(event, { type: 'created', id, item: config.toListItem(entity) }, context)
+      ) {
         return;
       }
       if (config.detailKey) {
@@ -427,7 +439,9 @@ export function createEntityCacheHandlers<TData, TListItem = TData>(
     updated(entity, context) {
       const id = config.getId(entity);
       const event: EntityCacheEvent<TData> = { type: 'updated', entity, id };
-      if (!apply(event, { type: 'updated', id, item: config.toListItem(entity) }, context)) {
+      if (
+        !apply(event, { type: 'updated', id, item: config.toListItem(entity) }, context)
+      ) {
         return;
       }
       if (config.detailKey) {

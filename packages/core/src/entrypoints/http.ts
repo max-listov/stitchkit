@@ -37,7 +37,10 @@ export {
   type ScopedUrlBuilderRegistry,
   type UrlBuilderConfig,
 } from '../browser/client';
-export { type ContractIdentity, readContractIdentity } from '../browser/contract-identity';
+export {
+  type ContractIdentity,
+  readContractIdentity,
+} from '../browser/contract-identity';
 export {
   type ApiEvent,
   type ApiEventListener,
@@ -84,7 +87,10 @@ export {
   type ProxyFetch,
 } from '../internal/api-proxy';
 export { type BoundedBodyOptions, readBoundedBody } from '../internal/bounded-body';
-export { StreamLineLimitError, StreamTruncatedLineError } from '../internal/bounded-lines';
+export {
+  StreamLineLimitError,
+  StreamTruncatedLineError,
+} from '../internal/bounded-lines';
 export { parseCookieHeader, readCookie } from '../internal/cookie-header';
 export {
   type CachePolicy,

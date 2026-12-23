@@ -26,7 +26,9 @@ export function registerHandlers(bot: Bot, product: Product): void {
     await ctx.reply(`Hello, ${ctx.from.first_name}!`);
   });
 
-  bot.command('users', (ctx) => ctx.reply(`${product.store().userCount()} people so far.`));
+  bot.command('users', (ctx) =>
+    ctx.reply(`${product.store().userCount()} people so far.`),
+  );
 
   bot.on('message:text', (ctx) => ctx.reply(ctx.message.text));
 }

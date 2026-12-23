@@ -10,6 +10,7 @@ import type {
   SocketIOClient,
   SocketIOClientConfig,
 } from './socket-io-contract';
+import { loadDefaultIo } from './socket-io-default-peer';
 
 export type {
   RealtimeClient,
@@ -19,8 +20,6 @@ export type {
   SocketIOClientConfig,
   SocketIOClientPeerLoaders,
 } from './socket-io-contract';
-
-import { loadDefaultIo } from './socket-io-default-peer';
 
 /** Create a validated realtime client with durable subscriptions and typed requests. */
 export function createRealtimeClient<
@@ -37,6 +36,8 @@ export function createRealtimeClient<
 export function createSocketIOClient<
   TServerEvents extends SocketEventMap,
   TClientEvents extends SocketEventMap,
->(config: SocketIOClientConfig<TServerEvents>): SocketIOClient<TServerEvents, TClientEvents> {
+>(
+  config: SocketIOClientConfig<TServerEvents>,
+): SocketIOClient<TServerEvents, TClientEvents> {
   return createSocketIOClientWithPeer(config, loadDefaultIo);
 }

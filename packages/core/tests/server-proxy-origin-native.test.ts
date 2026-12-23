@@ -87,9 +87,13 @@ test('proxy origin carries native request cancellation to the normalized Request
         handler: async (req) => {
           expect(req.url).toBe('https://tenant.invalid/');
           await req.text();
-          req.signal.addEventListener('abort', () => aborted.resolve(req.signal.aborted), {
-            once: true,
-          });
+          req.signal.addEventListener(
+            'abort',
+            () => aborted.resolve(req.signal.aborted),
+            {
+              once: true,
+            },
+          );
           entered.resolve();
           await aborted.promise;
           return new Response('cancelled');
@@ -143,7 +147,9 @@ test('proxy origin preserves explicit wire authority ports and refuses malformed
       'tenant.invalid?x',
       'tenant.invalid#x',
     ]) {
-      expect((await fetch(server.url, { headers: { ...headers, host } })).status).toBe(400);
+      expect((await fetch(server.url, { headers: { ...headers, host } })).status).toBe(
+        400,
+      );
     }
   } finally {
     await server.shutdown();

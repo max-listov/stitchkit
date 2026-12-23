@@ -8,7 +8,8 @@
 import type { Server as HttpServer } from 'node:http';
 import { createServer, type Server } from 'node:net';
 import type { ServerRequest } from 'srvx';
-import { type UnixPeer, unixPeerReader } from '../internal/unix-peer';
+import type { UnixPeer } from '../internal/local-peer';
+import { unixPeerReader } from '../internal/unix-peer';
 import { defineRequestIngress, type RequestIngressSource } from './request-ingress';
 import {
   createUnixSocketCleanup,

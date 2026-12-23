@@ -30,7 +30,8 @@ function service(
   return schedules;
 }
 async function events(sqlite: ReturnType<typeof store>) {
-  return (await sqlite.store.readEvents({ conversationId: 'synthetic', limit: 100 })).items;
+  return (await sqlite.store.readEvents({ conversationId: 'synthetic', limit: 100 }))
+    .items;
 }
 
 test('retry survives reopen, preserves key/due time, caps delay and resets after success', async () => {
@@ -40,7 +41,9 @@ test('retry survives reopen, preserves key/due time, caps delay and resets after
   let sqlite = createBunSqliteAgentRuntimeStore({ filename });
   let failure = true;
   const keys: string[] = [];
-  const dispatch: Parameters<typeof createAgentScheduleService>[0]['dispatch'] = (request) => {
+  const dispatch: Parameters<typeof createAgentScheduleService>[0]['dispatch'] = (
+    request,
+  ) => {
     keys.push(request.idempotencyKey);
     if (failure) return { status: 'retry', reason: 'temporarily unavailable' };
   };
@@ -90,7 +93,9 @@ test('retry survives reopen, preserves key/due time, caps delay and resets after
   });
   expect((await scheduler.listSchedules('synthetic'))[0]?.retryAt).toBeUndefined();
   expect((await scheduler.listSchedules('synthetic'))[0]?.lastError).toBeUndefined();
-  expect((await events(sqlite)).filter((e) => e.kind === 'schedule/failed')).toHaveLength(9);
+  expect((await events(sqlite)).filter((e) => e.kind === 'schedule/failed')).toHaveLength(
+    9,
+  );
 });
 
 test('terminal stops every; cancellation during failure emits no false settlement', async () => {
@@ -174,7 +179,11 @@ test('hanging dispatch has a deadline while a healthy schedule delivers immediat
       } else healthy.resolve();
     },
   });
-  await scheduler.scheduleInput({ conversationId: 'synthetic', input: 'hang', afterMs: 1 });
+  await scheduler.scheduleInput({
+    conversationId: 'synthetic',
+    input: 'hang',
+    afterMs: 1,
+  });
   await scheduler.scheduleInput({
     conversationId: 'synthetic',
     input: 'healthy',
@@ -191,10 +200,9 @@ test('hanging dispatch has a deadline while a healthy schedule delivers immediat
   clock.fire();
   await tick;
   expect(signal?.aborted).toBeTrue();
-  expect((await scheduler.listSchedules('synthetic')).map((s) => s.state).sort()).toEqual([
-    'completed',
-    'scheduled',
-  ]);
+  expect((await scheduler.listSchedules('synthetic')).map((s) => s.state).sort()).toEqual(
+    ['completed', 'scheduled'],
+  );
   const before = await events(sqlite);
   gate.resolve();
   await Promise.resolve();
@@ -315,9 +323,9 @@ test('crash after durable admission replays the key without adding another logic
     (await secondStore.store.loadSnapshot('synthetic')).messages.map((m) => m.id),
   ).toEqual(['scheduled-input']);
   expect((await b.listSchedules('synthetic'))[0]?.state).toBe('completed');
-  expect((await events(secondStore)).filter((e) => e.kind === 'schedule/fired')).toHaveLength(
-    1,
-  );
+  expect(
+    (await events(secondStore)).filter((e) => e.kind === 'schedule/fired'),
+  ).toHaveLength(1);
 });
 
 test('a dispatch returning anything but an outcome delivered; failures stop at maxAttempts', async () => {
@@ -369,8 +377,14 @@ test('a dispatch returning anything but an outcome delivered; failures stop at m
   const [schedule] = await scheduler.listSchedules('synthetic');
   expect(schedule?.state).toBe('scheduled');
   expect(schedule?.lastError?.length).toBeLessThanOrEqual(1_001);
-  const failures = (await events(failing)).filter((event) => event.kind === 'schedule/failed');
-  expect(failures[2]?.payload).toMatchObject({ attempts: 3, terminal: false, skipped: true });
+  const failures = (await events(failing)).filter(
+    (event) => event.kind === 'schedule/failed',
+  );
+  expect(failures[2]?.payload).toMatchObject({
+    attempts: 3,
+    terminal: false,
+    skipped: true,
+  });
 
   // A one-off schedule has no next slot: its occurrence exhausted, it is failed.
   const once = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });

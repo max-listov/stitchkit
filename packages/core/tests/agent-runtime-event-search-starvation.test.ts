@@ -92,13 +92,13 @@ describe('event search under a louder neighbour', () => {
     const search = createAgentEventSearch({ host: runtime.host });
     // Both words occur in the first event, but not adjacent and not in order:
     // the phrase-only query answered `[]` here, which reads as "never said".
-    expect(await search({ requestingConversationId: 'talk', query: 'deploy review' })).toEqual(
-      [expect.objectContaining({ conversationId: 'talk', seq: 1 })],
-    );
+    expect(
+      await search({ requestingConversationId: 'talk', query: 'deploy review' }),
+    ).toEqual([expect.objectContaining({ conversationId: 'talk', seq: 1 })]);
     // A query of only whitespace is an error, never a silent empty result.
-    await expect(search({ requestingConversationId: 'talk', query: '   ' })).rejects.toThrow(
-      TypeError,
-    );
+    await expect(
+      search({ requestingConversationId: 'talk', query: '   ' }),
+    ).rejects.toThrow(TypeError);
     await runtime.close();
   });
 });

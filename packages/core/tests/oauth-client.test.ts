@@ -75,7 +75,9 @@ describe('browser Authorization Code + PKCE client', () => {
     expect(url.searchParams.get('prompt')).toBe('select_account');
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('client_id')).toBe('client-1');
-    expect(url.searchParams.get('redirect_uri')).toBe('https://app.example.com/auth/callback');
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'https://app.example.com/auth/callback',
+    );
     expect(url.searchParams.get('scope')).toBe('openid email');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -109,7 +111,9 @@ describe('browser Authorization Code + PKCE client', () => {
     expect(
       new Set([first.searchParams.get('nonce'), second.searchParams.get('nonce')]).size,
     ).toBe(2);
-    expect(new Set([firstConsumed.codeVerifier, secondConsumed.codeVerifier]).size).toBe(2);
+    expect(new Set([firstConsumed.codeVerifier, secondConsumed.codeVerifier]).size).toBe(
+      2,
+    );
   });
 
   test('reserved parameters are rejected before storage mutation', () => {
@@ -176,6 +180,8 @@ describe('browser Authorization Code + PKCE client', () => {
     expect(safeInternalReturnPath('/\\evil', fallback)).toBe(fallback);
     expect(safeInternalReturnPath('/line\r\nbreak', fallback)).toBe(fallback);
     expect(safeInternalReturnPath('/nul\0byte', fallback)).toBe(fallback);
-    expect(safeInternalReturnPath('/account?tab=auth', fallback)).toBe('/account?tab=auth');
+    expect(safeInternalReturnPath('/account?tab=auth', fallback)).toBe(
+      '/account?tab=auth',
+    );
   });
 });

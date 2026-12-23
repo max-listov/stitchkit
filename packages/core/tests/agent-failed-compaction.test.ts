@@ -8,7 +8,9 @@ import {
 } from '../src/entrypoints/agent-runtime';
 
 const at = '2026-10-25T00:00:00.000Z';
-const evidencePolicy: AgentHistoryEvidencePolicy = { failedAssistant: 'assistant-marked' };
+const evidencePolicy: AgentHistoryEvidencePolicy = {
+  failedAssistant: 'assistant-marked',
+};
 
 function message(
   id: string,
@@ -60,7 +62,9 @@ describe('explicit failed compaction evidence', () => {
       expect((await projectAgentHistoryDetailed(failed)).messages).toHaveLength(1);
       const projected = await projectAgentHistoryDetailed(failed, { evidencePolicy });
       expect(projected.messages).toHaveLength(2);
-      expect(JSON.stringify(projected.messages[1])).toContain('did not complete successfully');
+      expect(JSON.stringify(projected.messages[1])).toContain(
+        'did not complete successfully',
+      );
       expect(projected.decisions[1]).toMatchObject({
         action: 'projected',
         reason: 'projected',
@@ -73,13 +77,15 @@ describe('explicit failed compaction evidence', () => {
     const second = complete('second');
     const recent = complete('recent');
     const messages = [...failed, ...second, ...recent];
-    expect(selectCompactableHistory({ messages, keepRecentTurns: 1 }).compactable).toEqual([]);
-    expect(selectCompactableHistory({ messages, keepRecentTurns: 1, evidencePolicy })).toEqual(
-      {
-        compactable: [...failed, ...second],
-        retained: recent,
-      },
-    );
+    expect(
+      selectCompactableHistory({ messages, keepRecentTurns: 1 }).compactable,
+    ).toEqual([]);
+    expect(
+      selectCompactableHistory({ messages, keepRecentTurns: 1, evidencePolicy }),
+    ).toEqual({
+      compactable: [...failed, ...second],
+      retained: recent,
+    });
     expect(messages[1]?.status).toBe('failed');
   });
 
@@ -134,7 +140,8 @@ describe('explicit failed compaction evidence', () => {
     ]) {
       const messages = [...first, ...complete('later')];
       expect(
-        selectCompactableHistory({ messages, keepRecentTurns: 0, evidencePolicy }).compactable,
+        selectCompactableHistory({ messages, keepRecentTurns: 0, evidencePolicy })
+          .compactable,
       ).toEqual([]);
     }
   });

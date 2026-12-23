@@ -52,7 +52,12 @@ export function terminalJsonLines(value: unknown, indent = 2): TerminalStyledLin
         : raw;
     if (typeof input === 'object' && input !== null) {
       if (seen.has(input)) {
-        lines.push([pad(depth), ...prefix, { text: '[Circular]', tone: 'muted' }, ...comma]);
+        lines.push([
+          pad(depth),
+          ...prefix,
+          { text: '[Circular]', tone: 'muted' },
+          ...comma,
+        ]);
         return;
       }
       seen.add(input);

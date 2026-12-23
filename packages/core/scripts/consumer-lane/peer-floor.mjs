@@ -49,7 +49,8 @@ export function peerFloor(range, installedRange) {
   if (floors.length === 1) return floors[0];
   const installed = /(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(installedRange);
   const line =
-    installed && caretLine(`${installed[1]}.${installed[2] ?? '0'}.${installed[3] ?? '0'}`);
+    installed &&
+    caretLine(`${installed[1]}.${installed[2] ?? '0'}.${installed[3] ?? '0'}`);
   const floor = floors.find((candidate) => caretLine(candidate) === line);
   if (floor === undefined)
     throw new Error(
@@ -193,5 +194,7 @@ export function assertInstalled(name, directory, pinned) {
       );
     return `${peer}@${version}`;
   });
-  console.log(`[consumer-lane] ${name}: installed at the peer floor: ${installed.join(', ')}`);
+  console.log(
+    `[consumer-lane] ${name}: installed at the peer floor: ${installed.join(', ')}`,
+  );
 }

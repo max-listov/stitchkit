@@ -100,9 +100,9 @@ function parseCliArgs(argv: readonly string[]): {
 
 /** Public `/8` first octets outside IANA reserved/private blocks for diverse custom-DB sweeps. */
 const DIVERSE_PUBLIC_OCTETS = [
-  1, 2, 8, 9, 13, 18, 23, 31, 37, 45, 46, 51, 52, 62, 67, 77, 78, 80, 81, 82, 85, 88, 91, 93,
-  95, 103, 104, 109, 118, 128, 138, 142, 146, 151, 162, 176, 178, 185, 193, 194, 195, 208, 212,
-  213, 216, 217,
+  1, 2, 8, 9, 13, 18, 23, 31, 37, 45, 46, 51, 52, 62, 67, 77, 78, 80, 81, 82, 85, 88, 91,
+  93, 95, 103, 104, 109, 118, 128, 138, 142, 146, 151, 162, 176, 178, 185, 193, 194, 195,
+  208, 212, 213, 216, 217,
 ];
 
 function generateDiversePublicIps(count: number): string[] {
@@ -166,7 +166,12 @@ function generateSyntheticEntries(count: number): {
         ],
         city: {
           geoname_id: 4_000_000 + i,
-          names: { en: `City-${i}`, de: `Stadt-${i}`, fr: `Ville-${i}`, cs: `Město-${i}` },
+          names: {
+            en: `City-${i}`,
+            de: `Stadt-${i}`,
+            fr: `Ville-${i}`,
+            cs: `Město-${i}`,
+          },
         },
         postal: { code: String(10_000 + (i % 89_999)) },
         location: {
@@ -217,7 +222,9 @@ async function measureWorkload(options: {
   try {
     await resolver.start(resourceContext());
     if (resolver.snapshot().state !== 'ready') {
-      throw new Error(`Benchmark resolver failed to load: ${resolver.snapshot().reloadError}`);
+      throw new Error(
+        `Benchmark resolver failed to load: ${resolver.snapshot().reloadError}`,
+      );
     }
     Bun.gc(true);
     const afterLoad = process.memoryUsage();
@@ -393,7 +400,9 @@ if (cli.country && cli.city) {
     '::ffff:67.43.156.1',
   ];
   const officialUnique = Array.from({ length: UNIQUE_OFFSETS }, (_, i) =>
-    i % 2 === 0 ? `2001:218::${(i + 1).toString(16)}` : `2600:6000::${(i + 1).toString(16)}`,
+    i % 2 === 0
+      ? `2001:218::${(i + 1).toString(16)}`
+      : `2600:6000::${(i + 1).toString(16)}`,
   );
   allResults.push(
     ...(await runDataset({

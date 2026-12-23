@@ -56,7 +56,10 @@ function installFetchProbe(): Probe {
 async function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} exceeded its test deadline`)), 5_000);
+    timer = setTimeout(
+      () => reject(new Error(`${label} exceeded its test deadline`)),
+      5_000,
+    );
   });
   try {
     return await Promise.race([promise, timeout]);

@@ -139,7 +139,12 @@ describe('managed application kernel', () => {
     });
 
     await expect(app.start()).rejects.toThrow('partial allocation failed');
-    expect(order).toEqual(['first:start', 'partial:start', 'partial:close', 'first:close']);
+    expect(order).toEqual([
+      'first:start',
+      'partial:start',
+      'partial:close',
+      'first:close',
+    ]);
     expect(app.getSnapshot().lifecycle).toBe('failed');
   });
 
@@ -171,10 +176,20 @@ describe('managed application kernel', () => {
     });
 
     await expect(app.start()).rejects.toBeInstanceOf(AggregateError);
-    expect(order).toEqual(['first:start', 'partial:start', 'partial:close', 'first:close']);
+    expect(order).toEqual([
+      'first:start',
+      'partial:start',
+      'partial:close',
+      'first:close',
+    ]);
     expect(app.getSnapshot().lifecycle).toBe('failed');
     const shutdown = await app.shutdown();
-    expect(order).toEqual(['first:start', 'partial:start', 'partial:close', 'first:close']);
+    expect(order).toEqual([
+      'first:start',
+      'partial:start',
+      'partial:close',
+      'first:close',
+    ]);
     expect(phases).toEqual([]);
     expect(shutdown).toMatchObject({
       outcome: 'forced',
@@ -591,10 +606,9 @@ describe('managed application kernel', () => {
     // `toBe(100)` failed on roughly four runs in ten with 99.99999999999997.
     // The property under test is additivity, and this still pins it — an
     // absolute force deadline would be off by the whole grace period.
-    expect((contexts[0]?.forceDeadlineAt ?? 0) - (contexts[0]?.deadlineAt ?? 0)).toBeCloseTo(
-      100,
-      6,
-    );
+    expect(
+      (contexts[0]?.forceDeadlineAt ?? 0) - (contexts[0]?.deadlineAt ?? 0),
+    ).toBeCloseTo(100, 6);
     releaseForces();
     await expect(shuttingDown).resolves.toMatchObject({
       outcome: 'forced',
@@ -697,7 +711,10 @@ describe('managed application kernel', () => {
 
     await expect(app.start()).rejects.toThrow('startup failed');
     expect(calls).toHaveLength(1);
-    expect(app.getSnapshot().resources[0]).toMatchObject({ id: 'http', state: 'stopped' });
+    expect(app.getSnapshot().resources[0]).toMatchObject({
+      id: 'http',
+      state: 'stopped',
+    });
     await app.shutdown();
     expect(calls).toHaveLength(1);
   });
@@ -1061,7 +1078,9 @@ describe('every failing phase reports the cause the phase label cannot carry', (
     expect(seen).toHaveLength(1);
     expect(seen[0]?.resourceId).toBe('faulty');
     expect(seen[0]?.phase).toBe('completion');
-    expect(seen[0]?.error instanceof Error && seen[0].error.message).toBe('the poller died');
+    expect(seen[0]?.error instanceof Error && seen[0].error.message).toBe(
+      'the poller died',
+    );
     expect(app.getSnapshot().health).toBe('unhealthy');
     await app.shutdown({ gracePeriodMs: 50, forceTimeoutMs: 50 });
   });

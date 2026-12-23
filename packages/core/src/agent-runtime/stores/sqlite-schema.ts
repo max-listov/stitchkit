@@ -48,7 +48,9 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       .map((row) => TableRowSchema.parse(row).name);
     const hasMeta = existing.includes('stitchkit_agent_runtime_meta');
     if (!hasMeta && existing.length > 0) {
-      throw new Error('Refusing an unversioned partial StitchKit agent-runtime SQLite schema');
+      throw new Error(
+        'Refusing an unversioned partial StitchKit agent-runtime SQLite schema',
+      );
     }
     database.exec(`
       CREATE TABLE IF NOT EXISTS stitchkit_agent_runtime_meta (
@@ -57,7 +59,9 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       );
     `);
     const versionRow = database
-      .prepare("SELECT value FROM stitchkit_agent_runtime_meta WHERE key = 'schema_version'")
+      .prepare(
+        "SELECT value FROM stitchkit_agent_runtime_meta WHERE key = 'schema_version'",
+      )
       .get();
     if (!missing(versionRow)) {
       const version = Number(MetaRowSchema.parse(versionRow).value);
@@ -98,7 +102,9 @@ export function initializeAgentRuntimeSqlite(database: SqliteDatabase): void {
       return;
     }
     if (existing.some((table) => table !== 'stitchkit_agent_runtime_meta')) {
-      throw new Error('Refusing an unversioned partial StitchKit agent-runtime SQLite schema');
+      throw new Error(
+        'Refusing an unversioned partial StitchKit agent-runtime SQLite schema',
+      );
     }
 
     database.exec(`

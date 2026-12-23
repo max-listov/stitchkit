@@ -43,7 +43,14 @@ export function assertPositiveSafeInteger(
   errorType: ErrorType = TypeError,
   options: IntegerOptions = {},
 ): void {
-  assertSafeIntegerFrom(1, 'must be a positive safe integer', name, value, errorType, options);
+  assertSafeIntegerFrom(
+    1,
+    'must be a positive safe integer',
+    name,
+    value,
+    errorType,
+    options,
+  );
 }
 
 /** Refuse a count or a position that is not a non-negative safe integer. */

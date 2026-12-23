@@ -12,7 +12,14 @@
  * once the command has exited, removes it, and fails the run when the list is not empty. Every
  * `tmpdir()`, `mkdtemp` and child process of the run lands there, whatever prefix it chose.
  */
-import { chmodSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -80,7 +87,10 @@ export function tempResidue(directory: string): TempResidue[] {
 const NAMED_RESIDUE = 40;
 
 /** The report the gate prints for a non-empty residue. */
-export function describeTempResidue(residue: readonly TempResidue[], command: string): string {
+export function describeTempResidue(
+  residue: readonly TempResidue[],
+  command: string,
+): string {
   const lines = residue.slice(0, NAMED_RESIDUE).map(({ name, kind, entries }) => {
     if (kind !== 'directory') return `  ${name} (${kind})`;
     if (entries === undefined) return `  ${name}/ (unreadable)`;

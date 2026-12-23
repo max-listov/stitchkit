@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 async function isolated(fixture: string) {
   const program = fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url));
-  const child = Bun.spawn([process.execPath, program], { stdout: 'pipe', stderr: 'pipe' });
+  const child = Bun.spawn([process.execPath, program], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),

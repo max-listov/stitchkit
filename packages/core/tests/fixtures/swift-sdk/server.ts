@@ -1,10 +1,12 @@
 // The server Live.swift talks to: contract routes, and answers a conforming server never gives.
 import { rmSync } from 'node:fs';
+import { z } from 'zod';
 import { AppError } from '../../../src/entrypoints/contract';
 import { createLiveFeed } from '../../../src/entrypoints/live';
 import { createHandler, implement } from '../../../src/entrypoints/server';
 import { control } from './example';
 
+const Asked = z.object({ how: z.string() });
 const target = { kind: 'managed' as const, machine: 'm', session: 's' };
 const session = {
   target,
@@ -35,11 +37,17 @@ async function* events(how: string, signal: AbortSignal) {
 /** Each service lives for one connection: the first stops after two changes, the next has forgotten a lamp. */
 let lives = 0;
 async function* lamps(floor: string) {
-  if (floor === 'closed') throw new AppError('FORBIDDEN', { status: 403, retryable: false });
+  if (floor === 'closed')
+    throw new AppError('FORBIDDEN', { status: 403, retryable: false });
   lives += 1;
   const first = lives % 2 === 1;
-  const on: Record<string, boolean> = first ? { hall: true, desk: true } : { desk: false };
-  const feed = createLiveFeed<{ on: Record<string, boolean> }, { lamp: string; on: boolean }>({
+  const on: Record<string, boolean> = first
+    ? { hall: true, desk: true }
+    : { desk: false };
+  const feed = createLiveFeed<
+    { on: Record<string, boolean> },
+    { lamp: string; on: boolean }
+  >({
     state: () => ({ on: { ...on } }),
   });
   let sent = 0;
@@ -118,7 +126,9 @@ let pulled = 0;
 
 /** Lines without end, produced only as fast as the connection takes them. */
 function endless() {
-  const line = new TextEncoder().encode(`{"type":"data","data":"${'x'.repeat(64 * 1024)}"}\n`);
+  const line = new TextEncoder().encode(
+    `{"type":"data","data":"${'x'.repeat(64 * 1024)}"}\n`,
+  );
   pulled = 0;
   return lines(
     new ReadableStream({
@@ -153,31 +163,38 @@ async function answer(request: Request): Promise<Response> {
   if (pathname === '/control/marks')
     return json('[{"id":1,"name":"n"},{"id":2,"url":"u"},{"id":3,"name":"n","url":"u"}]');
   if (pathname === '/control/yes') {
-    const { how } = (await request.clone().json()) as { how: string };
+    const { how } = Asked.parse(await request.clone().json());
     return json(how);
   }
   if (pathname === '/control/literals') {
-    const { how } = (await request.clone().json()) as { how: string };
+    const { how } = Asked.parse(await request.clone().json());
     const good = { list: ['on'], map: { a: 1, b: null }, choice: 'auto', maybe: null };
     return json(JSON.stringify({ ...good, ...JSON.parse(how) }));
   }
   if (pathname === '/control/fail') {
-    const { how } = (await request.clone().json()) as { how: string };
+    const { how } = Asked.parse(await request.clone().json());
     if (how === 'redirect')
-      return new Response(null, { status: 307, headers: { location: 'http://127.0.0.1:9/' } });
+      return new Response(null, {
+        status: 307,
+        headers: { location: 'http://127.0.0.1:9/' },
+      });
     if (how === 'proxy') return new Response('<h1>Bad gateway</h1>', { status: 502 });
     if (how === 'newer')
-      return json(JSON.stringify({ sessions: [{ ...session, agent: 'later', added: 1 }] }));
+      return json(
+        JSON.stringify({ sessions: [{ ...session, agent: 'later', added: 1 }] }),
+      );
     if (how === 'broken-promise')
       return json(
-        JSON.stringify({ sessions: [{ ...session, target: { ...target, kind: 'other' } }] }),
+        JSON.stringify({
+          sessions: [{ ...session, target: { ...target, kind: 'other' } }],
+        }),
       );
     if (how === 'malformed')
       return json(JSON.stringify({ sessions: [session, { ...session, self: 5 }] }));
     if (how === 'not-json') return json('{');
   }
   if (pathname === '/control/watch' && request.method === 'POST') {
-    const { how } = (await request.clone().json()) as { how: string };
+    const { how } = Asked.parse(await request.clone().json());
     if (how === 'silent')
       return lines(
         new ReadableStream({
@@ -189,7 +206,9 @@ async function answer(request: Request): Promise<Response> {
         }),
       );
     if (how === 'cut')
-      return lines(`${JSON.stringify({ type: 'data', data: { event: 'gone', target } })}\n`);
+      return lines(
+        `${JSON.stringify({ type: 'data', data: { event: 'gone', target } })}\n`,
+      );
     if (how === 'newer')
       return lines(
         '{"type":"data","data":{"event":"moved","to":"x"}}\n\n{"type":"data","data":{"event":"gone","target":{"kind":"managed"}}}\n',
@@ -204,7 +223,12 @@ async function answer(request: Request): Promise<Response> {
 export function serveSwiftChecks(socket: string) {
   for (const path of [socket, `${socket}.cut`, `${socket}.slow`, `${socket}.early`])
     rmSync(path, { force: true });
-  const tcp = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0, fetch: answer });
+  const tcp = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    idleTimeout: 0,
+    fetch: answer,
+  });
   const unix = Bun.serve({ unix: socket, fetch: answer });
   // A listener that accepts, answers a part and hangs up.
   const cut = Bun.listen({
@@ -248,7 +272,8 @@ export function serveSwiftChecks(socket: string) {
       async data(peer) {
         const list = JSON.stringify({ sessions: [session] });
         const [head, tail] = [list.slice(0, 20), list.slice(20)];
-        const chunk = (text: string) => `${text.length.toString(16)};note=1\r\n${text}\r\n`;
+        const chunk = (text: string) =>
+          `${text.length.toString(16)};note=1\r\n${text}\r\n`;
         const response = `HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n${chunk(head)}${chunk(tail)}0\r\nX-Trailer: 1\r\n\r\n`;
         for (const char of response) {
           peer.write(char);

@@ -16,7 +16,11 @@ function* postgresErrorNodes(
   yield error;
   const meta: unknown = Reflect.get(error, 'meta');
   if (typeof meta === 'object' && meta !== null) {
-    yield* postgresErrorNodes(Reflect.get(meta, 'driverAdapterError'), depth + 1, visited);
+    yield* postgresErrorNodes(
+      Reflect.get(meta, 'driverAdapterError'),
+      depth + 1,
+      visited,
+    );
     yield* postgresErrorNodes(meta, depth + 1, visited);
   }
   yield* postgresErrorNodes(Reflect.get(error, 'cause'), depth + 1, visited);
@@ -27,7 +31,11 @@ function nodeSqlState(node: object): string | undefined {
   // driver adapters in `originalCode` on the cause. Ignore Prisma's own `P2xxx` codes.
   for (const key of ['errno', 'code', 'originalCode', 'sqlState']) {
     const field: unknown = Reflect.get(node, key);
-    if (typeof field === 'string' && /^[0-9A-Z]{5}$/.test(field) && !/^P\d{4}$/.test(field)) {
+    if (
+      typeof field === 'string' &&
+      /^[0-9A-Z]{5}$/.test(field) &&
+      !/^P\d{4}$/.test(field)
+    ) {
       return field;
     }
   }

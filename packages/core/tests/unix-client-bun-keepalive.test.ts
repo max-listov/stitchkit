@@ -30,7 +30,10 @@ import {
 import { createValidatedRealtimeEmitter } from '../src/realtime/socket';
 import { contractStreamResponse } from '../src/server/contract-stream';
 import * as unixClientBun from '../src/server/unix-client-bun';
-import { type BunUnixSocket, createBunUnixPool } from '../src/server/unix-client-bun-pool';
+import {
+  type BunUnixSocket,
+  createBunUnixPool,
+} from '../src/server/unix-client-bun-pool';
 import {
   BodyDecoder,
   readResponseHead,
@@ -61,8 +64,10 @@ function spyBunUnixConnect(
   ) => Promise<BunUnixSocket>,
 ) {
   const realConnect = Bun.connect.bind(Bun);
-  return spyOn(Bun, 'connect').mockImplementation(((options: MockBunConnectOptions) =>
-    handler(options, realConnect)) as unknown as typeof Bun.connect);
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  return spyOn(Bun, 'connect').mockImplementation((options: MockBunConnectOptions) =>
+    handler(options, realConnect),
+  );
 }
 const root = mkdtempSync(join(tmpdir(), 'skka-'));
 
@@ -118,7 +123,9 @@ afterAll(async () => {
 describe('unix-client-http1 WireBuffer and framing rules', () => {
   test('WireBuffer handles 1-byte chunk-straddling delimiters, buffer isolation, and compaction', () => {
     const wire = new WireBuffer();
-    const raw = new TextEncoder().encode('HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody');
+    const raw = new TextEncoder().encode(
+      'HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nbody',
+    );
     for (let i = 0; i < raw.byteLength; i += 1) {
       const single = new Uint8Array([raw[i] ?? 0]);
       wire.append(single);
@@ -209,9 +216,9 @@ describe('unix-client-http1 WireBuffer and framing rules', () => {
         'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n5\r\nhello\r\n0\r\n\r\n',
       ).kind,
     ).toBe('malformed');
-    expect(parse('HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n').kind).toBe(
-      'malformed',
-    );
+    expect(
+      parse('HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n').kind,
+    ).toBe('malformed');
     // RFC 9112 §5.1: whitespace before colon or obs-fold in header name is malformed.
     expect(parse('HTTP/1.1 200 OK\r\nTransfer-Encoding : chunked\r\n\r\n').kind).toBe(
       'malformed',
@@ -246,7 +253,8 @@ describe('unix-client-http1 WireBuffer and framing rules', () => {
     const bwsDecoder = new BodyDecoder(true, undefined, 4096);
     const bwsStep = bwsDecoder.next(bwsWire, false);
     expect(bwsStep.kind).toBe('data');
-    if (bwsStep.kind === 'data') expect(new TextDecoder().decode(bwsStep.value)).toBe('a');
+    if (bwsStep.kind === 'data')
+      expect(new TextDecoder().decode(bwsStep.value)).toBe('a');
     expect(bwsDecoder.next(bwsWire, false)).toEqual({ kind: 'complete' });
 
     // Single-packet trailers exceeding maxHeaderBytes are rejected even when CRLFCRLF is present.
@@ -265,7 +273,9 @@ describe('unix-client-http1 WireBuffer and framing rules', () => {
     expect(postText).toContain('content-length: 0\r\n');
     const closeText = dec.decode(
       requestBytes(
-        new Request('http://local/close', { headers: { connection: 'keep-alive, close' } }),
+        new Request('http://local/close', {
+          headers: { connection: 'keep-alive, close' },
+        }),
         undefined,
       ),
     );
@@ -370,7 +380,8 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
       sockets.add(socket);
       socket.once('close', () => sockets.delete(socket));
       socket.once('data', () => {
-        const payload = responses[index] ?? 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n';
+        const payload =
+          responses[index] ?? 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n';
         const current = index;
         index += 1;
         // Read-to-close (index 4) ends the connection to delimit body; others stay open briefly
@@ -533,7 +544,9 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
       await Bun.sleep(40);
 
       // Next request dials cleanly because idle socket was evicted on server FIN.
-      expect(await transport.fetch('http://local/after-fin').then((r) => r.text())).toBe('ok');
+      expect(await transport.fetch('http://local/after-fin').then((r) => r.text())).toBe(
+        'ok',
+      );
       expect(connections).toBe(3);
 
       // 3. Two concurrent requests populate 2 idle sockets; transport.close() terminates both.
@@ -608,7 +621,9 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
               queueMicrotask(() => {
                 handlers.data?.(
                   fakeSocket,
-                  new TextEncoder().encode('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'),
+                  new TextEncoder().encode(
+                    'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok',
+                  ),
                 );
               });
               return _data.byteLength;
@@ -625,7 +640,7 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
         queueMicrotask(() => handlers.open?.(fakeSocket));
         return Promise.resolve(fakeSocket);
       }
-      return realConnect(options as unknown as Parameters<typeof Bun.connect>[0]);
+      return realConnect(options);
     });
 
     const pool = createBunUnixPool({
@@ -685,7 +700,9 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
               queueMicrotask(() => {
                 socketHandlers?.data?.(
                   fakeSocket,
-                  new TextEncoder().encode('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'),
+                  new TextEncoder().encode(
+                    'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok',
+                  ),
                 );
               });
               return data.byteLength;
@@ -828,9 +845,9 @@ describe('Bun Unix client keep-alive pool and wire safety', () => {
     const forceNodeSpy = spyOn(unixClientBun, 'hasBunUnixRuntime').mockReturnValue(false);
     const nodeTransport = createUnixClientTransport({ socketPath: unsolicitedPath });
     try {
-      expect(await nodeTransport.fetch('http://local/node-check').then((r) => r.text())).toBe(
-        'r2',
-      );
+      expect(
+        await nodeTransport.fetch('http://local/node-check').then((r) => r.text()),
+      ).toBe('r2');
     } finally {
       await nodeTransport.close();
       forceNodeSpy.mockRestore();
@@ -1117,9 +1134,9 @@ describe('dial-time target verification and rejectWorldAccessible', () => {
             rejectWorldAccessible: false,
           });
           try {
-            expect(await relaxed.fetch('http://local/relaxed').then((r) => r.text())).toBe(
-              'ok',
-            );
+            expect(
+              await relaxed.fetch('http://local/relaxed').then((r) => r.text()),
+            ).toBe('ok');
           } finally {
             await relaxed.close();
           }
@@ -1306,14 +1323,20 @@ describe('UnixClientTransport.withOptions', () => {
         ).toThrow(TypeError);
         expect(() => bounded.withOptions({ maxRequestBytes: 0 })).toThrow(TypeError);
         expect(() => bounded.withOptions({ maxResponseBytes: -1 })).toThrow(TypeError);
-        expect(() => bounded.withOptions({ headersTimeoutMs: 2 ** 31 })).toThrow(RangeError);
+        expect(() => bounded.withOptions({ headersTimeoutMs: 2 ** 31 })).toThrow(
+          RangeError,
+        );
 
         // 1. maxRequestBytes override (parent = 4): widen and tighten.
-        const widerReq = bounded.withOptions({ maxRequestBytes: 64, maxResponseBytes: 64 });
+        const widerReq = bounded.withOptions({
+          maxRequestBytes: 64,
+          maxResponseBytes: 64,
+        });
         expect(
-          await widerReq('http://local/echo', { method: 'POST', body: '0123456789' }).then(
-            (r) => r.text(),
-          ),
+          await widerReq('http://local/echo', {
+            method: 'POST',
+            body: '0123456789',
+          }).then((r) => r.text()),
         ).toBe('0123456789');
         const tightReq = bounded.withOptions({ maxRequestBytes: 2 });
         await expect(
@@ -1325,15 +1348,17 @@ describe('UnixClientTransport.withOptions', () => {
 
         // 2. maxResponseBytes override (parent = 8): tighten against 6-byte body (between 4 and 8)
         // and propagate both widening and tightening across redirects.
-        expect(await bounded.fetch('http://local/six').then((r) => r.text())).toBe('012345');
+        expect(await bounded.fetch('http://local/six').then((r) => r.text())).toBe(
+          '012345',
+        );
         const tinyResp = bounded.withOptions({ maxResponseBytes: 4 });
         await expect(tinyResp('http://local/six')).rejects.toMatchObject({
           code: 'UNIX_RESPONSE_TOO_LARGE',
           delivery: 'response-received',
         });
-        expect(await bounded.fetch('http://local/redirect-six').then((r) => r.text())).toBe(
-          '012345',
-        );
+        expect(
+          await bounded.fetch('http://local/redirect-six').then((r) => r.text()),
+        ).toBe('012345');
         await expect(tinyResp('http://local/redirect-six')).rejects.toMatchObject({
           code: 'UNIX_RESPONSE_TOO_LARGE',
           delivery: 'response-received',
@@ -1349,9 +1374,9 @@ describe('UnixClientTransport.withOptions', () => {
 
         // 3. Base bounded + responseBodyMode overrides (streaming widens across redirects too; bounded keeps 8 B).
         const streamOverride = bounded.withOptions({ responseBodyMode: 'streaming' });
-        expect(await streamOverride('http://local/redirect-big').then((r) => r.text())).toBe(
-          bigPayload,
-        );
+        expect(
+          await streamOverride('http://local/redirect-big').then((r) => r.text()),
+        ).toBe(bigPayload);
         const keepBounded = bounded.withOptions({ responseBodyMode: 'bounded' });
         await expect(keepBounded('http://local/ten')).rejects.toMatchObject({
           code: 'UNIX_RESPONSE_TOO_LARGE',
@@ -1377,7 +1402,9 @@ describe('UnixClientTransport.withOptions', () => {
         const resKeep = await streamKeep('http://local/over-default-16m');
         expect(resKeep.status).toBe(200);
         await resKeep.body?.cancel();
-        const streamToDefaultBounded = streaming.withOptions({ responseBodyMode: 'bounded' });
+        const streamToDefaultBounded = streaming.withOptions({
+          responseBodyMode: 'bounded',
+        });
         await expect(
           streamToDefaultBounded('http://local/over-default-16m'),
         ).rejects.toMatchObject({
@@ -1385,7 +1412,9 @@ describe('UnixClientTransport.withOptions', () => {
           delivery: 'response-received',
         });
         const streamToSmallBounded = streaming.withOptions({ maxResponseBytes: 4 });
-        await expect(streamToSmallBounded('http://local/redirect-big')).rejects.toMatchObject({
+        await expect(
+          streamToSmallBounded('http://local/redirect-big'),
+        ).rejects.toMatchObject({
           code: 'UNIX_RESPONSE_TOO_LARGE',
           delivery: 'response-received',
         });
@@ -1398,16 +1427,16 @@ describe('UnixClientTransport.withOptions', () => {
           delivery: 'possibly-dispatched',
         });
         expect(performance.now() - timeoutStart).toBeLessThan(1_000);
-        await expect(shortTimeout.fetch('http://local/delayed-headers')).rejects.toMatchObject(
-          {
-            code: 'UNIX_HEADERS_TIMEOUT',
-            delivery: 'possibly-dispatched',
-          },
-        );
+        await expect(
+          shortTimeout.fetch('http://local/delayed-headers'),
+        ).rejects.toMatchObject({
+          code: 'UNIX_HEADERS_TIMEOUT',
+          delivery: 'possibly-dispatched',
+        });
         const wideTimeout = shortTimeout.withOptions({ headersTimeoutMs: 5_000 });
-        expect(await wideTimeout('http://local/delayed-headers').then((r) => r.text())).toBe(
-          'slow-ok',
-        );
+        expect(
+          await wideTimeout('http://local/delayed-headers').then((r) => r.text()),
+        ).toBe('slow-ok');
 
         // 6. Parent close() closes derived withOptions fetch with exact error code & delivery.
         await bounded.close();
@@ -1450,20 +1479,23 @@ describe('hot-path regressions (streaming, bounded-lines, admission, realtime)',
 
     let dataStringifyCalls = 0;
     const realStringify = JSON.stringify;
-    const stringifySpy = spyOn(JSON, 'stringify').mockImplementation(((
-      value: unknown,
-      replacer?: Parameters<typeof JSON.stringify>[1],
-      space?: Parameters<typeof JSON.stringify>[2],
-    ) => {
-      if (
-        typeof value === 'object' &&
-        value !== null &&
-        Reflect.get(value, 'type') === 'data'
-      ) {
-        dataStringifyCalls += 1;
-      }
-      return realStringify(value, replacer, space);
-    }) as typeof JSON.stringify);
+    const stringifySpy = spyOn(JSON, 'stringify').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (
+        value: unknown,
+        replacer?: Parameters<typeof JSON.stringify>[1],
+        space?: Parameters<typeof JSON.stringify>[2],
+      ) => {
+        if (
+          typeof value === 'object' &&
+          value !== null &&
+          Reflect.get(value, 'type') === 'data'
+        ) {
+          dataStringifyCalls += 1;
+        }
+        return realStringify(value, replacer, space);
+      },
+    );
 
     async function* source() {
       for (let id = 1; id <= 5; id += 1) {
@@ -1541,20 +1573,23 @@ describe('hot-path regressions (streaming, bounded-lines, admission, realtime)',
     if (!sseDescriptor) throw new Error('Missing SSE stream descriptor');
 
     let sseStringifyCalls = 0;
-    const sseSpy = spyOn(JSON, 'stringify').mockImplementation(((
-      value: unknown,
-      replacer?: Parameters<typeof JSON.stringify>[1],
-      space?: Parameters<typeof JSON.stringify>[2],
-    ) => {
-      if (
-        typeof value === 'object' &&
-        value !== null &&
-        Reflect.get(value, 'type') === 'data'
-      ) {
-        sseStringifyCalls += 1;
-      }
-      return realStringify(value, replacer, space);
-    }) as typeof JSON.stringify);
+    const sseSpy = spyOn(JSON, 'stringify').mockImplementation(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      (
+        value: unknown,
+        replacer?: Parameters<typeof JSON.stringify>[1],
+        space?: Parameters<typeof JSON.stringify>[2],
+      ) => {
+        if (
+          typeof value === 'object' &&
+          value !== null &&
+          Reflect.get(value, 'type') === 'data'
+        ) {
+          sseStringifyCalls += 1;
+        }
+        return realStringify(value, replacer, space);
+      },
+    );
     try {
       async function* sseSource() {
         yield { id: 1 };
@@ -1714,7 +1749,10 @@ describe('hot-path regressions (streaming, bounded-lines, admission, realtime)',
 
       // Upstream refusal rolls back keysWithRate cleanly.
       upstreamAllow = false;
-      expect(dynamic.acquire('rated')).toEqual({ outcome: 'refused', reason: 'upstream' });
+      expect(dynamic.acquire('rated')).toEqual({
+        outcome: 'refused',
+        reason: 'upstream',
+      });
       expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
       upstreamAllow = true;
 
@@ -1772,7 +1810,8 @@ describe('hot-path regressions (streaming, bounded-lines, admission, realtime)',
 
     const server = bindRealtimeServer(
       rtContract,
-      { io: fakeIo as never },
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { io: fakeIo },
       {
         onRejected: (report) => {
           rejected.push(report.reason);

@@ -210,7 +210,10 @@ console.log('handler browser: ok');`,
     // Browser, because that is the whole point: a client calling an async
     // operation could not import its schema without dragging in the runtime.
     target: 'browser',
-    source: featureSource('stitchkit/tools/contract', 'createAsyncOperationSnapshotSchema'),
+    source: featureSource(
+      'stitchkit/tools/contract',
+      'createAsyncOperationSnapshotSchema',
+    ),
     runtimePeers: [],
     declarationPeers: [],
     execute: false,
@@ -531,7 +534,11 @@ console.log('tools-toolkit: ok');
     target: 'bun',
     source: featureSource('stitchkit/server', 'bindProcessSignals'),
     runtimePeers: [],
-    declarationPeers: ['@socket.io/bun-engine', '@socket.io/component-emitter', 'socket.io'],
+    declarationPeers: [
+      '@socket.io/bun-engine',
+      '@socket.io/component-emitter',
+      'socket.io',
+    ],
     execute: true,
   },
   {
@@ -542,7 +549,11 @@ console.log('tools-toolkit: ok');
     target: 'node',
     source: featureSource('stitchkit/server', 'createSocketIOServer'),
     runtimePeers: ['socket.io'],
-    declarationPeers: ['@socket.io/bun-engine', '@socket.io/component-emitter', 'socket.io'],
+    declarationPeers: [
+      '@socket.io/bun-engine',
+      '@socket.io/component-emitter',
+      'socket.io',
+    ],
     execute: true,
     missingPeer: {
       fixture: 'minimal',
@@ -683,7 +694,10 @@ console.log('application: ok');
     // Node, deliberately: it reads and moves files, which is why it is not in
     // the browser-safe './application' barrel.
     target: 'node',
-    source: featureSource('stitchkit/application/directory-inbox', 'createDirectoryInbox'),
+    source: featureSource(
+      'stitchkit/application/directory-inbox',
+      'createDirectoryInbox',
+    ),
     runtimePeers: [],
     declarationPeers: [],
     execute: true,
@@ -1168,7 +1182,12 @@ function runExpectFailure(command, args, cwd) {
   }
 }
 
-export function assertMissingPeerDiagnostic({ caseName, result, expected, expectedAny = [] }) {
+export function assertMissingPeerDiagnostic({
+  caseName,
+  result,
+  expected,
+  expectedAny = [],
+}) {
   const missesRequiredText = expected.some((text) => !result.output.includes(text));
   const missesEveryAlternative =
     expectedAny.length > 0 && expectedAny.every((text) => !result.output.includes(text));
@@ -1193,8 +1212,11 @@ export function runOptionalPeerMatrix({ fixtureDirectories }) {
 
   for (const entry of OPTIONAL_PEER_MATRIX) {
     const directory = fixtureDirectories[entry.fixture];
-    if (!directory) throw new Error(`[optional-peer-matrix] ${entry.id}: missing fixture`);
-    const fixtureManifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
+    if (!directory)
+      throw new Error(`[optional-peer-matrix] ${entry.id}: missing fixture`);
+    const fixtureManifest = JSON.parse(
+      readFileSync(join(directory, 'package.json'), 'utf8'),
+    );
     const installed = new Set(Object.keys(fixtureManifest.dependencies ?? {}));
     const expectedInstalled = new Set(entry.installedPeers);
     for (const peer of entry.installedPeers) {
@@ -1245,9 +1267,12 @@ export function runOptionalPeerMatrix({ fixtureDirectories }) {
     });
 
     const exportRecord = installedManifest.exports[entry.subpath];
-    const typePath = typeof exportRecord === 'string' ? exportRecord : exportRecord?.types;
+    const typePath =
+      typeof exportRecord === 'string' ? exportRecord : exportRecord?.types;
     if (!typePath) {
-      throw new Error(`[optional-peer-matrix] ${entry.id}: export has no declaration target`);
+      throw new Error(
+        `[optional-peer-matrix] ${entry.id}: export has no declaration target`,
+      );
     }
     const declarationObserved = declarationPackages(
       join(minimalDir, 'node_modules', 'stitchkit', typePath),
@@ -1259,7 +1284,8 @@ export function runOptionalPeerMatrix({ fixtureDirectories }) {
       allowed: entry.declarationPeers,
     });
 
-    if (entry.execute) run(entry.target === 'node' ? 'node' : 'bun', [outputFile], directory);
+    if (entry.execute)
+      run(entry.target === 'node' ? 'node' : 'bun', [outputFile], directory);
   }
 
   for (const entry of OPTIONAL_PEER_MATRIX.filter((candidate) => candidate.missingPeer)) {

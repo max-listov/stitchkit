@@ -22,7 +22,11 @@ interface RecoveryInspection {
   readonly onUnreadable?: (file: string, error: unknown) => Promise<void>;
 }
 
-function readFile(file: string, maxLineBytes: number, scan: DiagnosticJournalStartupScan) {
+function readFile(
+  file: string,
+  maxLineBytes: number,
+  scan: DiagnosticJournalStartupScan,
+) {
   return scan === 'full'
     ? readDiagnosticJournal({ paths: [file], maxLineBytes, eventSchema: z.json() })
     : readDiagnosticJournalTails([file], maxLineBytes);
@@ -44,7 +48,9 @@ export async function inspectDiagnosticJournalRecovery(
   const { paths } = inspection;
   for (let from = 0; from < paths.length; from += FILES_AT_ONCE) {
     const read = await Promise.all(
-      paths.slice(from, from + FILES_AT_ONCE).map((file) => inspectFile(file, inspection)),
+      paths
+        .slice(from, from + FILES_AT_ONCE)
+        .map((file) => inspectFile(file, inspection)),
     );
     // Results are taken in the order of the files, whichever was read first.
     for (const { file, found, failure } of read) {

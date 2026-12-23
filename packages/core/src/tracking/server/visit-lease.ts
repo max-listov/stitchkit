@@ -135,12 +135,16 @@ export async function issueVisitLease<TTx>(
     // to this caller — the rule is enforced here, not trusted to be applied.
     const continuable = (visit: ActiveVisit | null): ActiveVisit | null =>
       visit &&
-      (visit.ownerId === actor.ownerId || (visit.ownerId === null && ownership === 'adopting'))
+      (visit.ownerId === actor.ownerId ||
+        (visit.ownerId === null && ownership === 'adopting'))
         ? visit
         : null;
     const requested = entry.previousVisitId
       ? continuable(
-          await store.findActive(tx, { ...query, previousVisitId: entry.previousVisitId }),
+          await store.findActive(tx, {
+            ...query,
+            previousVisitId: entry.previousVisitId,
+          }),
         )
       : null;
     const active = requested ?? continuable(await store.findActive(tx, query));

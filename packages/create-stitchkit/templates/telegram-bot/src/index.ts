@@ -6,7 +6,11 @@ import {
   createTelegramOperatorChannel,
   telegramOperatorSender,
 } from 'stitchkit/telegram';
-import { createBotApplication, isRejectedBotToken, REJECTED_BOT_TOKEN } from './application';
+import {
+  createBotApplication,
+  isRejectedBotToken,
+  REJECTED_BOT_TOKEN,
+} from './application';
 import { type Env, readEnv } from './env';
 import type { OperatorTopic } from './handlers';
 import { createLog } from './log';
@@ -48,7 +52,10 @@ const app = createBotApplication({
   log,
   ...(operators && { operators }),
   ...(env.BOT_API_FILES_ROOT && {
-    files: createTelegramLocalFiles({ root: env.BOT_API_FILES_ROOT, token: env.BOT_TOKEN }),
+    files: createTelegramLocalFiles({
+      root: env.BOT_API_FILES_ROOT,
+      token: env.BOT_TOKEN,
+    }),
   }),
   // grammY's poller does not recover in-process: stop the way a signal would,
   // and exit non-zero so the supervisor starts a fresh process.

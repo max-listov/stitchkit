@@ -144,7 +144,11 @@ export function cliCommandSuccessExitCode(
   data: unknown,
 ): number {
   const successExitCode = policy?.exitCode?.(data) ?? 0;
-  if (!Number.isSafeInteger(successExitCode) || successExitCode < 0 || successExitCode > 255) {
+  if (
+    !Number.isSafeInteger(successExitCode) ||
+    successExitCode < 0 ||
+    successExitCode > 255
+  ) {
     throw new Error('CLI success exit code must be an integer from 0 to 255');
   }
   return successExitCode;
@@ -171,7 +175,9 @@ function prepareCliCommandEmission(
     successExitCode = cliCommandSuccessExitCode(policy, result.data);
   } catch (error) {
     return {
-      result: toolResultFromError(new Error('CLI result policy failed', { cause: error })),
+      result: toolResultFromError(
+        new Error('CLI result policy failed', { cause: error }),
+      ),
       successExitCode: 0,
     };
   }
@@ -313,13 +319,22 @@ export function emitCliViewOrResult(
       return mediaExitCode;
     }
     if (viewed.order) {
-      writers.stdout(`${stringifyGroups(viewed.data, viewed.order, options.json === true)}\n`);
+      writers.stdout(
+        `${stringifyGroups(viewed.data, viewed.order, options.json === true)}\n`,
+      );
       return mediaExitCode;
     }
     shown = { ...shown, data: viewed.data };
   }
   const activePolicy = options.view === undefined && !options.wait ? policy : undefined;
-  const exitCode = emitCliCommandResult(activePolicy, result, options, writers, emit, shown);
+  const exitCode = emitCliCommandResult(
+    activePolicy,
+    result,
+    options,
+    writers,
+    emit,
+    shown,
+  );
   return mediaExitCode || exitCode;
 }
 

@@ -31,7 +31,11 @@ import {
 import { consumeStandaloneDriverStream } from './invocation-stream';
 import { hasProviderOrigin, markProviderOrigin } from './provider-origin';
 
-const executingProcess = { instanceId: randomUUID(), pid: process.pid, hostname: hostname() };
+const executingProcess = {
+  instanceId: randomUUID(),
+  pid: process.pid,
+  hostname: hostname(),
+};
 
 export type ModelInvocationAuthorizationInput =
   | {
@@ -56,12 +60,18 @@ export interface ModelInvocationConfig {
   /** Host authentication/authorization; never return identity copied from untrusted request fields. */
   authorize(
     input: ModelInvocationAuthorizationInput,
-  ): z.infer<typeof InvocationCallerSchema> | Promise<z.infer<typeof InvocationCallerSchema>>;
+  ):
+    | z.infer<typeof InvocationCallerSchema>
+    | Promise<z.infer<typeof InvocationCallerSchema>>;
   onAttempt?: InvocationAttemptWriter['onAttempt'];
 }
 
 export interface AgentInvocationScope {
-  wrap(model: AgentResolvedModel, step: number, override?: AgentModelDriver): AgentModelDriver;
+  wrap(
+    model: AgentResolvedModel,
+    step: number,
+    override?: AgentModelDriver,
+  ): AgentModelDriver;
   finish(status: 'succeeded' | 'failed' | 'cancelled'): Promise<void>;
 }
 
@@ -168,7 +178,8 @@ async function collectCompletionText(
     );
     const consumed = await consumeStandaloneDriverStream({
       modelStream: stream,
-      abortAttempt: () => attemptAbort.abort(new Error('Completion released provider stream')),
+      abortAttempt: () =>
+        attemptAbort.abort(new Error('Completion released provider stream')),
       onCleanupFailure: (error) => {
         writer.receiptErrors.push(error);
       },
@@ -203,7 +214,11 @@ async function generateWithFallback(
       const driver = wrapInvocationDriver(writer, selected, step);
       return await collectCompletionText(driver, writer, step, input, abortSignal);
     } catch (error) {
-      if (!hasProviderOrigin(error) || abortSignal.aborted || step === input.models.length - 1)
+      if (
+        !hasProviderOrigin(error) ||
+        abortSignal.aborted ||
+        step === input.models.length - 1
+      )
         throw error;
     }
   }
@@ -319,7 +334,11 @@ export function createModelInvocationLedger(
       requested: { models: input.models, payloadSha256: invocationHash(input.requested) },
     });
     const admission = await appendOnce(
-      { conversationId: input.conversationId, kind: 'invocation/started', payload: started },
+      {
+        conversationId: input.conversationId,
+        kind: 'invocation/started',
+        payload: started,
+      },
       input.key,
     );
     const previous = InvocationStartedSchema.parse(admission.event.payload);
@@ -376,7 +395,9 @@ export function createModelInvocationLedger(
       const input = PurgeInvocationPayloadsInputSchema.parse(rawInput);
       await authorize({
         context,
-        ...(input.conversationId !== undefined && { conversationId: input.conversationId }),
+        ...(input.conversationId !== undefined && {
+          conversationId: input.conversationId,
+        }),
         action: 'purge-payloads',
       });
       if (!store.purgeExpiredPayloads) {

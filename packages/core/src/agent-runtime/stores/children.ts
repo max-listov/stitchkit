@@ -39,9 +39,12 @@ export {
  * `children-usage`, stop, interrupt and messages in `children-control`, and
  * the parent-owned blocking relay in `child-blocking`.
  */
-export function createAgentChildManager(input: AgentChildManagerConfig): AgentChildManager {
+export function createAgentChildManager(
+  input: AgentChildManagerConfig,
+): AgentChildManager {
   const state = createChildManagerState(input);
-  const list = (parentConversationId: string) => listChildren(state, parentConversationId);
+  const list = (parentConversationId: string) =>
+    listChildren(state, parentConversationId);
   const { retireChildBlocking, listChildBlocking, respondToChildBlocking } =
     createChildBlockingRelay({
       store: state.store,
@@ -62,7 +65,12 @@ export function createAgentChildManager(input: AgentChildManagerConfig): AgentCh
     sendMessage: (parentConversationId, childConversationId, message) =>
       sendMessage(state, parentConversationId, childConversationId, message),
     interruptChild: (parentConversationId, childConversationId) =>
-      interruptChild(state, retireChildBlocking, parentConversationId, childConversationId),
+      interruptChild(
+        state,
+        retireChildBlocking,
+        parentConversationId,
+        childConversationId,
+      ),
     waitChild: async (childConversationId) => {
       await state.settlements.get(childConversationId)?.ended;
     },

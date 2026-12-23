@@ -12,8 +12,12 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AgentCodingToolConfig } from '../src/entrypoints/agent-runtime/coding-tools';
-import { createAgentCodingTools } from '../src/entrypoints/agent-runtime/coding-tools';
+import {
+  AgentCodingToolLimitsSchema,
+  createAgentCodingTools,
+} from '../src/entrypoints/agent-runtime/coding-tools';
 import { mountAgent } from '../src/entrypoints/tools/agent';
+import { MAX_TIMER_MS } from '../src/internal/timers';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -96,7 +100,9 @@ for (const tool of [
         const result = await run(tool, args);
         expect(swapped).toBe(true);
         expect(JSON.stringify(result)).not.toContain('outside');
-        expect(await readFile(path.join(outside, 'file.txt'), 'utf8')).toBe('outside-needle');
+        expect(await readFile(path.join(outside, 'file.txt'), 'utf8')).toBe(
+          'outside-needle',
+        );
         if (tool === 'read_file') expect(result.text).toBe('inside-needle');
         if (tool === 'write_file' || tool === 'edit_file')
           expect(
@@ -263,10 +269,6 @@ for (const tool of ['list_directory', 'glob'])
   });
 
 test('search timeout uses the canonical timer ceiling while native entry counts keep their own range', async () => {
-  const { AgentCodingToolLimitsSchema } = await import(
-    '../src/entrypoints/agent-runtime/coding-tools'
-  );
-  const { MAX_TIMER_MS } = await import('../src/internal/timers');
   const { searchTimeoutMs, maxSearchEntries } = AgentCodingToolLimitsSchema.shape;
   expect(searchTimeoutMs.safeParse(MAX_TIMER_MS).success).toBe(true);
   expect(searchTimeoutMs.safeParse(MAX_TIMER_MS + 1).success).toBe(false);
@@ -343,7 +345,12 @@ test('directory arguments that cannot be opened refuse in words, never as a serv
     }
     throw new Error(`${name} accepted ${JSON.stringify(input)}`);
   };
-  const cases: [tool: string, input: Record<string, unknown>, code: string, says: string][] = [
+  const cases: [
+    tool: string,
+    input: Record<string, unknown>,
+    code: string,
+    says: string,
+  ][] = [
     ['glob', { pattern: '**', path: 'missing' }, 'NOT_FOUND', 'does not exist'],
     ['glob', { pattern: '**', path: 'file.txt' }, 'BAD_REQUEST', 'not a directory'],
     ['glob', { pattern: '**', path: 'link' }, 'BAD_REQUEST', 'symlinks are not followed'],
@@ -389,7 +396,9 @@ test('run_command keeps a pathname working directory where contained descriptors
   Object.defineProperty(process, 'platform', { value: 'win32' });
   try {
     expect(
-      (await run('run_command', { executable: 'pwd', args: [], cwd: 'sub' })).stdout.trim(),
+      (
+        await run('run_command', { executable: 'pwd', args: [], cwd: 'sub' })
+      ).stdout.trim(),
     ).toBe(path.join(root, 'sub'));
     await expect(
       run('run_command', { executable: 'pwd', args: [], cwd: 'missing' }),

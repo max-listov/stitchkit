@@ -29,7 +29,9 @@ const definition = {
   input,
   output,
   handler: ({ input }) => ({ doubled: input.value * 2 }),
-  present: { mcp: ({ doubled }) => ({ content: [{ type: 'text', text: `${doubled}` }] }) },
+  present: {
+    mcp: ({ doubled }) => ({ content: [{ type: 'text', text: `${doubled}` }] }),
+  },
 } satisfies Definition;
 const registered: RuntimeToolDefinition = definition;
 const surface: McpSurfaceDefinition = { services: [], runtimeTools: [registered] };

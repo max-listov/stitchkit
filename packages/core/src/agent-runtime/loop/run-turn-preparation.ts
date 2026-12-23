@@ -84,7 +84,9 @@ function createRuntimeContext<CONTEXT, TOOLS extends AgentToolSet>(
 ): AgentRuntimeRunContext<CONTEXT> {
   const { runtimeEpoch, config } = execution.dependencies;
   const { state, executionSignal } = execution;
-  const assertCurrent = async (): Promise<'stale_run' | 'run_interrupted' | undefined> => {
+  const assertCurrent = async (): Promise<
+    'stale_run' | 'run_interrupted' | undefined
+  > => {
     if (executionSignal.aborted) return 'run_interrupted';
     // Runs before EVERY tool call. Reading the whole conversation here is
     // what made a long conversation quadratic in its own length.
@@ -103,7 +105,9 @@ function createRuntimeContext<CONTEXT, TOOLS extends AgentToolSet>(
     runId: state.run.id,
     assertCurrent,
     context: () => ({
-      ...(state.run.fencingToken !== undefined && { fencingToken: state.run.fencingToken }),
+      ...(state.run.fencingToken !== undefined && {
+        fencingToken: state.run.fencingToken,
+      }),
     }),
   });
   return issueRunContext({
@@ -118,7 +122,10 @@ function createRuntimeContext<CONTEXT, TOOLS extends AgentToolSet>(
     get contextUsage(): AgentContextUsage | undefined {
       const descriptor = state.selectedModel?.descriptor;
       if (!descriptor) return undefined;
-      return { usedTokens: state.lastPromptTokens, contextWindow: descriptor.contextWindow };
+      return {
+        usedTokens: state.lastPromptTokens,
+        contextWindow: descriptor.contextWindow,
+      };
     },
     get selectedModel(): AgentResolvedModel | undefined {
       return state.selectedModel;
@@ -161,7 +168,9 @@ async function seedUserInstructions<CONTEXT, TOOLS extends AgentToolSet>(
   const previousIds = new Set(state.snapshot.messages.map((message) => message.id));
   const inserted = seededSnapshot.messages.some(
     (message) =>
-      !previousIds.has(message.id) && message.role === 'user' && message.runId === undefined,
+      !previousIds.has(message.id) &&
+      message.role === 'user' &&
+      message.runId === undefined,
   );
   adoptSnapshot(state, seededSnapshot);
   return inserted;
@@ -196,7 +205,8 @@ export async function prepareTurn<CONTEXT, TOOLS extends AgentToolSet>(
     composedPrompt = await config.prompt({
       context: execution.input.context,
       signal: executionSignal,
-      event: promptSnapshot.runs[0]?.id === state.run.id ? 'session.started' : 'turn.started',
+      event:
+        promptSnapshot.runs[0]?.id === state.run.id ? 'session.started' : 'turn.started',
       model: selectedModel,
       snapshot: promptSnapshot,
     });
@@ -207,7 +217,9 @@ export async function prepareTurn<CONTEXT, TOOLS extends AgentToolSet>(
         context: execution.input.context,
         signal: executionSignal,
         event:
-          promptSnapshot.runs[0]?.id === state.run.id ? 'session.started' : 'turn.started',
+          promptSnapshot.runs[0]?.id === state.run.id
+            ? 'session.started'
+            : 'turn.started',
         model: selectedModel,
         snapshot: promptSnapshot,
       }),
@@ -236,6 +248,16 @@ export async function prepareTurn<CONTEXT, TOOLS extends AgentToolSet>(
     durableSystem: await loadDurableSystem(config, state.run.conversationId),
     tools,
   });
-  const history: AgentModelMessage[] = [...(await projection.projectHistory(promptSnapshot))];
-  return { selectedModel, runtimeContext, prompt, tools, toolApproval, history, projection };
+  const history: AgentModelMessage[] = [
+    ...(await projection.projectHistory(promptSnapshot)),
+  ];
+  return {
+    selectedModel,
+    runtimeContext,
+    prompt,
+    tools,
+    toolApproval,
+    history,
+    projection,
+  };
 }

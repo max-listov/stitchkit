@@ -56,7 +56,10 @@ export function parseLinuxLineage(stat: string): WorkProcessLineage | null {
     .split(/\s+/);
   const ppid = Number(fields[1]);
   const pgid = Number(fields[2]);
-  return Number.isSafeInteger(ppid) && Number.isSafeInteger(pgid) && ppid >= 0 && pgid >= 0
+  return Number.isSafeInteger(ppid) &&
+    Number.isSafeInteger(pgid) &&
+    ppid >= 0 &&
+    pgid >= 0
     ? { ppid, pgid }
     : null;
 }

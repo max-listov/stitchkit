@@ -34,7 +34,11 @@ async function branchDeclarations(bytes: Uint8Array) {
     await sqlite.store.branchConversation({
       requestKey: 'prefix',
       destinationConversationId: 'copy',
-      source: { kind: 'conversation', conversationId: 'source', throughRunId: 'settled-run' },
+      source: {
+        kind: 'conversation',
+        conversationId: 'source',
+        throughRunId: 'settled-run',
+      },
     });
   } finally {
     await sqlite.close();

@@ -26,6 +26,8 @@ import {
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
 import { defineAgentTool } from '../src/entrypoints/tools';
+import type { ModelStreamPart } from './support/model-stream-part';
+import { shaped } from './support/narrow';
 import { expectTimerRefusal } from './support/timer-refusal';
 
 /** The spend fact inside a hook input, without the run context that travels around it. */
@@ -52,7 +54,12 @@ function spendOf(input: AgentStepSpend): AgentStepSpend {
 }
 
 const sdkUsage = (input: number, output: number) => ({
-  inputTokens: { total: input, noCache: input, cacheRead: undefined, cacheWrite: undefined },
+  inputTokens: {
+    total: input,
+    noCache: input,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
   outputTokens: { total: output, text: output, reasoning: undefined },
 });
 
@@ -65,7 +72,18 @@ function normalizePricedUsage({
   usage: { inputTokens?: number; outputTokens?: number };
   providerMetadata?: unknown;
 }): AgentUsage {
-  const meta = providerMetadata as { openrouter?: { usage?: { cost?: number } } } | undefined;
+  const meta = shaped(
+    providerMetadata,
+    z
+      .looseObject({
+        openrouter: z
+          .looseObject({
+            usage: z.looseObject({ cost: z.number().optional() }).optional(),
+          })
+          .optional(),
+      })
+      .optional(),
+  );
   const cost = meta?.openrouter?.usage?.cost;
   return {
     inputTokens: reported(usage.inputTokens ?? 0),
@@ -82,8 +100,17 @@ function readMockUpstream({
 }: {
   providerMetadata?: unknown;
 }): string | undefined {
-  const meta = providerMetadata as { openrouter?: { provider?: unknown } } | undefined;
-  return typeof meta?.openrouter?.provider === 'string' ? meta.openrouter.provider : undefined;
+  const meta = shaped(
+    providerMetadata,
+    z
+      .looseObject({
+        openrouter: z.looseObject({ provider: z.unknown().optional() }).optional(),
+      })
+      .optional(),
+  );
+  return typeof meta?.openrouter?.provider === 'string'
+    ? meta.openrouter.provider
+    : undefined;
 }
 
 function openRouterFixtureProvider(
@@ -116,7 +143,7 @@ describe('step spend hook and unified spend recording', () => {
     const model = new MockLanguageModelV4({
       doStream: async () => {
         calls += 1;
-        const chunks: Record<string, unknown>[] =
+        const chunks: ModelStreamPart[] =
           calls === 1
             ? [
                 {
@@ -156,7 +183,7 @@ describe('step spend hook and unified spend recording', () => {
                   },
                 },
               ];
-        return { stream: simulateReadableStream({ chunks } as never) };
+        return { stream: simulateReadableStream({ chunks }) };
       },
     });
 
@@ -274,10 +301,9 @@ describe('step spend hook and unified spend recording', () => {
       await store.readEvents({ conversationId: 'conv-retry', limit: 100 })
     ).items.filter((event) => event.kind === 'provider/response');
     expect(responses).toHaveLength(2);
-    expect(responses.map((event) => (event.payload as { usage?: AgentUsage }).usage)).toEqual([
-      facts[0]?.spend.usage,
-      facts[1]?.spend.usage,
-    ]);
+    expect(responses.map((event) => Reflect.get(Object(event.payload), 'usage'))).toEqual(
+      [facts[0]?.spend.usage, facts[1]?.spend.usage],
+    );
 
     // observe `step-finished` is built from the same spend facts and exposes `phase`.
     const stepEvents = observed.filter((event) => event.type === 'step-finished');
@@ -309,7 +335,7 @@ describe('step spend hook and unified spend recording', () => {
               providerMetadata: { openrouter: { usage: { cost: 0.2 } } },
             },
           ],
-        } as never),
+        }),
       }),
     });
     const models = defineModelRegistry({
@@ -456,7 +482,11 @@ describe('step spend hook and unified spend recording', () => {
             id: 'gen-or-1',
             provider: 'DeepInfra',
             choices: [
-              { index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null },
+              {
+                index: 0,
+                delta: { role: 'assistant', content: 'ok' },
+                finish_reason: null,
+              },
             ],
           },
           {
@@ -582,7 +612,7 @@ describe('step spend hook and unified spend recording', () => {
                         usage: sdkUsage(10, 5),
                       },
                     ],
-                  } as never),
+                  }),
                 }),
               }),
             ),
@@ -645,7 +675,9 @@ describe('step spend hook and unified spend recording', () => {
       includeInternalCause: true,
     });
     expect(unredacted.result.reason).toBe('success');
-    const stepUnredacted = unredacted.observed.find((event) => event.type === 'step-finished');
+    const stepUnredacted = unredacted.observed.find(
+      (event) => event.type === 'step-finished',
+    );
     expect(stepUnredacted?.spendHookError?.code).toBe('hook_error');
     const unredactedCause = stepUnredacted?.spendHookError?.cause;
     expect(unredactedCause instanceof Error ? unredactedCause.message : undefined).toBe(
@@ -719,7 +751,8 @@ describe('step spend hook and unified spend recording', () => {
     // The reporter threw too: the event is the only report, and says so even to a sink
     // that is not shown the raw causes.
     expect(
-      errorHookFails.observed.find((event) => event.type === 'step-finished')?.spendHookError,
+      errorHookFails.observed.find((event) => event.type === 'step-finished')
+        ?.spendHookError,
     ).toEqual({ code: 'hook_error', reportFailed: true });
 
     // Case 6b: a reporter that never answers is bounded by the same timeout — a store
@@ -1100,7 +1133,7 @@ describe('step spend hook and unified spend recording', () => {
                         usage: sdkUsage(250, 40),
                       },
                     ],
-                  } as never),
+                  }),
                 }),
               }),
             ),
@@ -1152,7 +1185,10 @@ describe('step spend hook and unified spend recording', () => {
       const store: typeof base = {
         ...base,
         async recordRunOperation(input) {
-          if (input.operation.kind === 'compaction' && input.operation.phase === 'completed') {
+          if (
+            input.operation.kind === 'compaction' &&
+            input.operation.phase === 'completed'
+          ) {
             throw new AgentRuntimeConflictError('compaction lifecycle');
           }
           return base.recordRunOperation(input);
@@ -1256,12 +1292,17 @@ describe('step spend hook and unified spend recording', () => {
                       type: 'finish',
                       finishReason: { unified: 'stop', raw: undefined },
                       usage: {
-                        inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+                        inputTokens: {
+                          total: 100,
+                          noCache: 100,
+                          cacheRead: 0,
+                          cacheWrite: 0,
+                        },
                         outputTokens: { total: 10, text: 10, reasoning: 0 },
                       },
                     },
                   ],
-                } as never),
+                }),
               }),
             }),
             {
@@ -1323,7 +1364,7 @@ describe('step spend hook and unified spend recording', () => {
                 doStream: async () => {
                   calls += 1;
                   const failed = calls < 3;
-                  const chunks: Record<string, unknown>[] = failed
+                  const chunks: ModelStreamPart[] = failed
                     ? [
                         { type: 'text-start', id: `a-${calls}` },
                         { type: 'text-delta', id: `a-${calls}`, delta: 'cut' },
@@ -1332,7 +1373,9 @@ describe('step spend hook and unified spend recording', () => {
                           type: 'finish',
                           finishReason: { unified: 'error', raw: undefined },
                           usage: sdkUsage(10 * calls, calls),
-                          providerMetadata: { openrouter: { usage: { cost: 0.01 * calls } } },
+                          providerMetadata: {
+                            openrouter: { usage: { cost: 0.01 * calls } },
+                          },
                         },
                       ]
                     : [
@@ -1346,7 +1389,7 @@ describe('step spend hook and unified spend recording', () => {
                           providerMetadata: { openrouter: { usage: { cost: 0.03 } } },
                         },
                       ];
-                  return { stream: simulateReadableStream({ chunks } as never) };
+                  return { stream: simulateReadableStream({ chunks }) };
                 },
               }),
               { normalizeUsage: normalizePricedUsage },
@@ -1411,7 +1454,7 @@ describe('step spend hook and unified spend recording', () => {
               new MockLanguageModelV4({
                 doStream: async () => {
                   calls += 1;
-                  const chunks: Record<string, unknown>[] =
+                  const chunks: ModelStreamPart[] =
                     calls === 1
                       ? [
                           {
@@ -1438,7 +1481,7 @@ describe('step spend hook and unified spend recording', () => {
                             providerMetadata: { openrouter: { usage: { cost: 0.2 } } },
                           },
                         ];
-                  return { stream: simulateReadableStream({ chunks } as never) };
+                  return { stream: simulateReadableStream({ chunks }) };
                 },
               }),
               { normalizeUsage: normalizePricedUsage },
@@ -1548,7 +1591,10 @@ describe('step spend hook and unified spend recording', () => {
       },
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -1595,7 +1641,9 @@ describe('step spend hook and unified spend recording', () => {
             ...(input.rawFinishReason !== undefined && {
               rawFinishReason: input.rawFinishReason,
             }),
-            ...(input.toolCallCount !== undefined && { toolCallCount: input.toolCallCount }),
+            ...(input.toolCallCount !== undefined && {
+              toolCallCount: input.toolCallCount,
+            }),
             ...(input.costDetails !== undefined && { costDetails: input.costDetails }),
             ...(input.timings !== undefined && { timings: input.timings }),
           }),

@@ -14,7 +14,10 @@ import {
   OpenRouterProviderRoutingSchema,
   serializeOpenRouterProviderRouting,
 } from './openrouter-options';
-import { type OpenRouterStreamResponse, openRouterRequestStream } from './openrouter-stream';
+import {
+  type OpenRouterStreamResponse,
+  openRouterRequestStream,
+} from './openrouter-stream';
 import { assertOpenRouterHttpUrl, assertOpenRouterPathSegment } from './openrouter-url';
 import {
   ExtraBodySchema,
@@ -96,7 +99,9 @@ const ImageGenerationRequestSchema = z.object({
 });
 
 /** Input options for {@link openRouterGenerateImages} (`POST /images`): the request fields plus the shared transport. */
-export type OpenRouterImageGenerationInput = z.input<typeof ImageGenerationRequestSchema> &
+export type OpenRouterImageGenerationInput = z.input<
+  typeof ImageGenerationRequestSchema
+> &
   OpenRouterTransportOptions & {
     /** Maximum JSON response size in bytes (default 16 MiB). */
     readonly maxResponseBytes?: number;
@@ -141,7 +146,9 @@ export async function openRouterGenerateImages(
     ...(request.n !== undefined && { n: request.n }),
     ...(request.aspectRatio !== undefined && { aspect_ratio: request.aspectRatio }),
     ...(request.resolution !== undefined && { resolution: request.resolution }),
-    ...(request.responseFormat !== undefined && { response_format: request.responseFormat }),
+    ...(request.responseFormat !== undefined && {
+      response_format: request.responseFormat,
+    }),
     ...(request.inputReferences !== undefined && {
       input_references: [...request.inputReferences],
     }),
@@ -159,7 +166,9 @@ export async function openRouterGenerateImages(
   return {
     ...(response.data.created !== undefined && { created: response.data.created }),
     images: response.data.data,
-    ...(response.data.expires_at !== undefined && { expiresAt: response.data.expires_at }),
+    ...(response.data.expires_at !== undefined && {
+      expiresAt: response.data.expires_at,
+    }),
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     raw: response.data,
     ...responseMetaOf(response),
@@ -275,13 +284,19 @@ export async function openRouterSubmitVideo(
     VideoSubmitRequestSchema,
     input,
   );
-  const model = assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'model', request.model);
+  const model = assertNonEmptyOpenRouterField(
+    'openRouterSubmitVideo',
+    'model',
+    request.model,
+  );
   assertNonEmptyOpenRouterField('openRouterSubmitVideo', 'prompt', request.prompt);
   if (
     request.duration !== undefined &&
     (!Number.isFinite(request.duration) || request.duration <= 0)
   ) {
-    throw new RangeError('openRouterSubmitVideo: duration must be a positive finite number');
+    throw new RangeError(
+      'openRouterSubmitVideo: duration must be a positive finite number',
+    );
   }
   const callbackUrl =
     request.callbackUrl !== undefined
@@ -320,7 +335,9 @@ export async function openRouterSubmitVideo(
   return {
     id: response.data.id,
     jobStatus: response.data.status,
-    ...(response.data.polling_url !== undefined && { pollingUrl: response.data.polling_url }),
+    ...(response.data.polling_url !== undefined && {
+      pollingUrl: response.data.polling_url,
+    }),
     raw: response.data,
     ...responseMetaOf(response),
   };
@@ -331,7 +348,11 @@ export async function openRouterGetVideo(
   input: Omit<OpenRouterVideoJobInput, 'index'>,
 ): Promise<OpenRouterVideoStatusResult> {
   assertOpenRouterDirectAuth(input);
-  const request = parseOpenRouterRequest('openRouterGetVideo', VideoJobRequestSchema, input);
+  const request = parseOpenRouterRequest(
+    'openRouterGetVideo',
+    VideoJobRequestSchema,
+    input,
+  );
   const jobId = assertOpenRouterPathSegment('jobId', request.jobId);
   const response = await openRouterRequestJson({
     ...pickOpenRouterTransport(input),
@@ -347,7 +368,9 @@ export async function openRouterGetVideo(
     ...(response.data.unsigned_urls !== undefined && {
       unsignedUrls: response.data.unsigned_urls,
     }),
-    ...(response.data.expires_at !== undefined && { expiresAt: response.data.expires_at }),
+    ...(response.data.expires_at !== undefined && {
+      expiresAt: response.data.expires_at,
+    }),
     ...(response.data.usage !== undefined && { usage: response.data.usage }),
     ...(response.data.error !== undefined && { error: response.data.error }),
     raw: response.data,

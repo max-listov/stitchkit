@@ -12,6 +12,7 @@
  *      a consumer report that a bare code with no text reads as a refusal of
  *      permission.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
@@ -19,11 +20,19 @@ import { createClient } from '../src/browser/client';
 import { createHttpClient } from '../src/browser/http';
 import { defineContract } from '../src/entrypoints/contract';
 import { createHandler, createServer, implement } from '../src/entrypoints/server';
+import { instanceOf, shaped } from './support/narrow';
 
 describe('onRequest early response carries CORS', () => {
   const ping = defineContract(
     { prefix: 'ping' },
-    { get: { method: 'GET', path: '/', desc: 'Ping', output: z.object({ ok: z.boolean() }) } },
+    {
+      get: {
+        method: 'GET',
+        path: '/',
+        desc: 'Ping',
+        output: z.object({ ok: z.boolean() }),
+      },
+    },
   );
   const service = implement(ping, { get: () => ({ ok: true }) });
 
@@ -47,7 +56,14 @@ describe('HttpClient path validates output', () => {
   // The server answers with only `{ id }` …
   const serverContract = defineContract(
     { prefix: 'widgets' },
-    { get: { method: 'GET', path: '/', desc: 'Get', output: z.object({ id: z.string() }) } },
+    {
+      get: {
+        method: 'GET',
+        path: '/',
+        desc: 'Get',
+        output: z.object({ id: z.string() }),
+      },
+    },
   );
   const service = implement(serverContract, { get: () => ({ id: '1' }) });
   let server: ReturnType<typeof createServer>;
@@ -101,7 +117,8 @@ async function failureOf(call: () => Promise<unknown>): Promise<ApiError> {
     () => undefined,
     (error: unknown) => error,
   );
-  if (!ApiError.is(settled)) throw new Error(`expected an ApiError, got ${String(settled)}`);
+  if (!ApiError.is(settled))
+    throw new Error(`expected an ApiError, got ${String(settled)}`);
   return settled;
 }
 
@@ -131,13 +148,17 @@ describe('both transports tell the same story about one failure', () => {
     // would throw — which reads as a broken test, not as a failure.
     expect(viaKy.cause).toBeInstanceOf(Error);
     expect(viaFetch.cause).toBeInstanceOf(Error);
-    expect((viaKy.cause as Error).message).toBe((viaFetch.cause as Error).message);
+    expect(instanceOf(viaKy.cause, Error).message).toBe(
+      instanceOf(viaFetch.cause, Error).message,
+    );
 
     // The half that actually regressed. Equality alone would also hold if both
     // paths fell back to the code, so name what the ky path owed: the real text
     // in `message`, and the same text `details` already carried.
     expect(viaKy.message).not.toBe(`${viaKy.code} (no message supplied)`);
-    expect(viaKy.message).toBe((viaKy.details as { message: string }).message);
+    expect(viaKy.message).toBe(
+      shaped(viaKy.details, z.looseObject({ message: z.string() })).message,
+    );
   });
 
   test('an injected adapter error survives as `cause` on both paths', async () => {
@@ -164,8 +185,7 @@ describe('both transports tell the same story about one failure', () => {
       expect(error.code).toBe('UNKNOWN_ERROR');
       // The adapter's own object, not a copy of its text: the decision the guide
       // describes reads a field, and a re-wrapped Error would not carry it.
-      expect(error.cause).toBeInstanceOf(AdapterFailure);
-      expect((error.cause as AdapterFailure).dispatch).toBe('not-dispatched');
+      expect(instanceOf(error.cause, AdapterFailure).dispatch).toBe('not-dispatched');
     }
   });
 });
@@ -267,17 +287,14 @@ describe('a refusal that never left the process', () => {
     },
   });
 
-  type Caller = Record<string, (args?: unknown) => Promise<unknown>>;
-  const transports = (): [string, Caller][] => [
-    ['bare fetch', createClient(refuse, { baseUrl: origin.url.origin }) as unknown as Caller],
-    [
-      'ky adapter',
-      createClient(
-        refuse,
-        createHttpClient({ baseUrl: origin.url.origin, retry: { limit: 0 } }),
-      ) as unknown as Caller,
-    ],
+  const transports = () => [
+    createClient(refuse, { baseUrl: origin.url.origin }),
+    createClient(
+      refuse,
+      createHttpClient({ baseUrl: origin.url.origin, retry: { limit: 0 } }),
+    ),
   ];
+  type Refusing = ReturnType<typeof transports>[number];
 
   /** The refusal, plus whether the call threw instead of returning — the half a matcher hides. */
   async function refusalOf(call: () => Promise<unknown>): Promise<ApiError> {
@@ -285,35 +302,49 @@ describe('a refusal that never left the process', () => {
     try {
       returned = call();
     } catch (error) {
-      throw new Error(`the call threw synchronously instead of rejecting: ${String(error)}`);
+      throw new Error(
+        `the call threw synchronously instead of rejecting: ${String(error)}`,
+      );
     }
     const settled = await returned.then(
       () => undefined,
       (error: unknown) => error,
     );
-    if (!ApiError.is(settled)) throw new Error(`expected an ApiError, got ${String(settled)}`);
+    if (!ApiError.is(settled))
+      throw new Error(`expected an ApiError, got ${String(settled)}`);
     return settled;
   }
 
   test.each([
-    ['a missing multipart file', 'upload', {}, 'file'],
-    ['a missing path param', 'fetchOne', {}, 'id'],
-    ['a nested field in a GET input', 'list', { filter: { deep: 1 } }, 'filter'],
-  ])('%s reads the same on both transports', async (_name, operation, args, field) => {
+    // @ts-expect-error the type refuses it as well
+    ['a missing multipart file', (api: Refusing) => api.upload({}), 'file'],
+    // @ts-expect-error the type refuses it as well
+    ['a missing path param', (api: Refusing) => api.fetchOne({}), 'id'],
+    [
+      'a nested field in a GET input',
+      (api: Refusing) => api.list({ filter: { deep: 1 } }),
+      'filter',
+    ],
+  ] as const)('%s reads the same on both transports', async (_name, call, field) => {
     const seen: { code: string; status: number; paths: string[] }[] = [];
-    for (const [, api] of transports()) {
-      const error = await refusalOf(() =>
-        (api[operation] as (a: unknown) => Promise<unknown>)(args),
-      );
-      const issues = (error.details as { issues: { path: string }[] }).issues;
-      seen.push({ code: error.code, status: error.status, paths: issues.map((i) => i.path) });
+    for (const api of transports()) {
+      const error = await refusalOf(() => call(api));
+      const issues = shaped(
+        error.details,
+        z.looseObject({ issues: z.array(z.looseObject({ path: z.string() })) }),
+      ).issues;
+      seen.push({
+        code: error.code,
+        status: error.status,
+        paths: issues.map((i) => i.path),
+      });
     }
     // Agreement first, then what they must agree ON — two identical wrong answers
     // would satisfy the comparison alone.
-    expect(seen[0]).toEqual(seen[1] as (typeof seen)[0]);
+    expect(seen[0]).toEqual(seen[1]);
     expect(seen[0]?.code).toBe('VALIDATION_ERROR');
     expect(seen[0]?.status).toBe(0);
-    expect(seen[0]?.paths).toEqual([field as string]);
+    expect(seen[0]?.paths).toEqual([field]);
   });
 
   test('a missing scoped prefix key is refused the same way', async () => {
@@ -324,13 +355,17 @@ describe('a refusal that never left the process', () => {
       const api = createClient(refuse, transport, {
         pathPrefix: (args: { tenantId: string }) => `/t/${args.tenantId}`,
         stripPrefixKeys: ['tenantId'],
-      }) as unknown as Caller;
-      const error = await refusalOf(() => api.list?.({ filter: 'ok' }) as Promise<unknown>);
+      });
+      // @ts-expect-error the type refuses it as well
+      const error = await refusalOf(() => api.list({ filter: 'ok' }));
       expect(error.code).toBe('VALIDATION_ERROR');
       expect(error.status).toBe(0);
-      expect((error.details as { issues: { path: string }[] }).issues[0]?.path).toBe(
-        'tenantId',
-      );
+      expect(
+        shaped(
+          error.details,
+          z.looseObject({ issues: z.array(z.looseObject({ path: z.string() })) }),
+        ).issues[0]?.path,
+      ).toBe('tenantId');
     }
   });
 

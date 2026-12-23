@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: an installed entrypoint is loaded inside the check that judges how it loads.
 /**
  * Node-runtime smoke of a local service — run under `node`, against the built `dist/`: the entry
  * loads without Bun, and `serveNode` answers on a private Unix socket. Node cannot ask the kernel

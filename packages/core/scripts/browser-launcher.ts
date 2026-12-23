@@ -48,13 +48,16 @@ export async function loadBrowserLauncher(
 ): Promise<PlaywrightLauncherLike> {
   const req = createRequire(join(starterDir, 'package.json'));
   const modulePath = req.resolve('@playwright/test');
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the caller names the installed browser driver.
   const loaded: unknown = await import(pathToFileURL(modulePath).href);
   if (typeof loaded !== 'object' || loaded === null) {
     throw new Error(`Could not load @playwright/test from ${modulePath}`);
   }
   const launcher = Reflect.get(loaded, name);
   if (!isLauncher(launcher)) {
-    throw new Error(`@playwright/test from ${modulePath} does not export ${name}.launch()`);
+    throw new Error(
+      `@playwright/test from ${modulePath} does not export ${name}.launch()`,
+    );
   }
   return launcher;
 }

@@ -147,7 +147,10 @@ export async function executeLocalDeviceRpc<TIdentity>(
   signal?: AbortSignal,
 ): Promise<DeviceRelayRpcResponse> {
   const session = runtime.localDevices.get(deviceId);
-  if (session?.state.status !== 'online' || runtime.now() >= session.state.leaseExpiresAt) {
+  if (
+    session?.state.status !== 'online' ||
+    runtime.now() >= session.state.leaseExpiresAt
+  ) {
     if (session && runtime.now() >= session.state.leaseExpiresAt) {
       await teardownLocalDevice(runtime, deviceId, session, 'lease-expired');
     }
@@ -185,7 +188,10 @@ export async function executeLocalDeviceRpc<TIdentity>(
     };
     signal?.addEventListener('abort', onAbort, { once: true });
     session.inFlightRpcs.set(request.requestId, { resolve, reject, cleanup });
-    const accepted = session.connection.events.emit('stitchkit.relay.rpc-request', request);
+    const accepted = session.connection.events.emit(
+      'stitchkit.relay.rpc-request',
+      request,
+    );
     if (!accepted) {
       session.inFlightRpcs.delete(request.requestId);
       cleanup();
@@ -227,7 +233,10 @@ export async function openLocalDeviceStream<TIdentity>(
   signal?: AbortSignal,
 ): Promise<RelayBrokerStreamHandle> {
   const session = runtime.localDevices.get(deviceId);
-  if (session?.state.status !== 'online' || runtime.now() >= session.state.leaseExpiresAt) {
+  if (
+    session?.state.status !== 'online' ||
+    runtime.now() >= session.state.leaseExpiresAt
+  ) {
     if (session && runtime.now() >= session.state.leaseExpiresAt) {
       await teardownLocalDevice(runtime, deviceId, session, 'lease-expired');
     }
@@ -266,7 +275,10 @@ export async function openLocalDeviceStream<TIdentity>(
       },
       opened: false,
     });
-    const accepted = session.connection.events.emit('stitchkit.relay.stream-open', request);
+    const accepted = session.connection.events.emit(
+      'stitchkit.relay.stream-open',
+      request,
+    );
     if (!accepted) {
       session.openStreams.delete(request.streamId);
       cleanupAbort();
@@ -354,38 +366,47 @@ export function attachDeviceConnection<TIdentity>(
     );
   });
 
-  const offHeartbeat = connection.events.on('stitchkit.relay.heartbeat', (heartbeat, ack) => {
-    handleDeviceHeartbeat(runtime, binding, heartbeat, ack, teardownLocalDevice);
-  });
+  const offHeartbeat = connection.events.on(
+    'stitchkit.relay.heartbeat',
+    (heartbeat, ack) => {
+      handleDeviceHeartbeat(runtime, binding, heartbeat, ack, teardownLocalDevice);
+    },
+  );
 
-  const offRpcResponse = connection.events.on('stitchkit.relay.rpc-response', (response) => {
-    const pending = binding.activeSession?.inFlightRpcs.get(response.requestId);
-    if (!pending || !binding.activeSession) return;
-    binding.activeSession.inFlightRpcs.delete(response.requestId);
-    pending.cleanup();
-    pending.resolve(response);
-  });
+  const offRpcResponse = connection.events.on(
+    'stitchkit.relay.rpc-response',
+    (response) => {
+      const pending = binding.activeSession?.inFlightRpcs.get(response.requestId);
+      if (!pending || !binding.activeSession) return;
+      binding.activeSession.inFlightRpcs.delete(response.requestId);
+      pending.cleanup();
+      pending.resolve(response);
+    },
+  );
 
-  const offStreamAck = connection.events.on('stitchkit.relay.stream-open-ack', (ackFrame) => {
-    const entry = binding.activeSession?.openStreams.get(ackFrame.streamId);
-    if (!entry) {
-      if (ackFrame.outcome === 'ok') {
-        emitStreamCloseSafely(connection, ackFrame.streamId, 'late-open-ack');
+  const offStreamAck = connection.events.on(
+    'stitchkit.relay.stream-open-ack',
+    (ackFrame) => {
+      const entry = binding.activeSession?.openStreams.get(ackFrame.streamId);
+      if (!entry) {
+        if (ackFrame.outcome === 'ok') {
+          emitStreamCloseSafely(connection, ackFrame.streamId, 'late-open-ack');
+        }
+        return;
       }
-      return;
-    }
-    if (!entry.resolveOpen) {
-      return;
-    }
-    const resolve = entry.resolveOpen;
-    entry.resolveOpen = undefined;
-    if (ackFrame.outcome === 'ok') {
-      entry.opened = true;
-    } else {
-      binding.activeSession?.openStreams.delete(ackFrame.streamId);
-    }
-    resolve(ackFrame);
-  });
+      if (!entry.resolveOpen) {
+        return;
+      }
+      const resolve = entry.resolveOpen;
+      entry.resolveOpen = undefined;
+      if (ackFrame.outcome === 'ok') {
+        entry.opened = true;
+      } else {
+        binding.activeSession?.openStreams.delete(ackFrame.streamId);
+      }
+      resolve(ackFrame);
+    },
+  );
 
   const offStreamEvent = connection.events.on(
     'stitchkit.relay.stream-event',

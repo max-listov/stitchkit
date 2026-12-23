@@ -55,7 +55,11 @@ const RelayCommandSchema = z.strictObject({
 });
 
 const presenceContract = createDevicePresenceContract({
-  media: { state: MediaStateSchema, command: MediaCommandSchema, result: MediaResultSchema },
+  media: {
+    state: MediaStateSchema,
+    command: MediaCommandSchema,
+    result: MediaResultSchema,
+  },
   reading: { state: ReadingStateSchema, command: ReadingCommandSchema },
   relay: { state: DevicePresenceRelayStateSchema, command: RelayCommandSchema },
 });
@@ -83,7 +87,11 @@ async function startPresenceHarness(
   const tokenMap: Record<string, TestSocketIdentity> = {
     'alice-mac': { accountId: 'alice', principalKind: 'user', deviceId: 'mac-alice' },
     'alice-mac-2': { accountId: 'alice', principalKind: 'user', deviceId: 'mac-alice' },
-    'alice-iphone': { accountId: 'alice', principalKind: 'user', deviceId: 'iphone-alice' },
+    'alice-iphone': {
+      accountId: 'alice',
+      principalKind: 'user',
+      deviceId: 'iphone-alice',
+    },
     'bob-mac': { accountId: 'bob', principalKind: 'user', deviceId: 'mac-bob' },
     'space-key-token': { accountId: null, principalKind: 'spaceKey' },
     ...options.tokens,
@@ -99,7 +107,8 @@ async function startPresenceHarness(
   });
 
   const presence = bindDevicePresence(contract, socket, {
-    accountOf: (identity) => (identity.principalKind === 'user' ? identity.accountId : null),
+    accountOf: (identity) =>
+      identity.principalKind === 'user' ? identity.accountId : null,
     ...(options.commandTimeoutMs !== undefined && {
       commandTimeoutMs: options.commandTimeoutMs,
     }),
@@ -155,7 +164,8 @@ async function startPresenceHarness(
 
 describe('account device presence, live capability states and remote command bus', () => {
   test('mounts on one shared RealtimeServerHandle alongside watchContract and DeviceRelayHub, syncs states and executes typed remote commands', async () => {
-    const snapshots: Array<DevicePresenceSnapshot<typeof presenceContract.capabilities>> = [];
+    const snapshots: Array<DevicePresenceSnapshot<typeof presenceContract.capabilities>> =
+      [];
     const harness = await startPresenceHarness({
       now: () => Date.parse('2026-11-28T02:15:00.000Z'),
       onSnapshot: (snap) => snapshots.push(snap),
@@ -177,7 +187,12 @@ describe('account device presence, live capability states and remote command bus
       device: { deviceId: 'mac-alice', name: 'MacBook Pro', platform: 'macos' },
       capabilities: ['media', 'relay'],
       initialStates: {
-        media: { trackId: 'trk-1', title: 'Midnight City', playing: true, positionSec: 42 },
+        media: {
+          trackId: 'trk-1',
+          title: 'Midnight City',
+          playing: true,
+          positionSec: 42,
+        },
       },
     });
     const iphonePresence = createDevicePresenceClient(presenceContract, {
@@ -229,8 +244,8 @@ describe('account device presence, live capability states and remote command bus
           iphonePresence.getDevices().length === 2 &&
           macPresence.getDevices().length === 2 &&
           relayAgent.getState().status === 'online' &&
-          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states.relay
-            ?.status === 'online',
+          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states
+            .relay?.status === 'online',
         5_000,
       );
 
@@ -244,7 +259,12 @@ describe('account device presence, live capability states and remote command bus
         platform: 'macos',
         connectedAt: '2026-11-28T02:15:00.000Z',
         states: {
-          media: { trackId: 'trk-1', title: 'Midnight City', playing: true, positionSec: 42 },
+          media: {
+            trackId: 'trk-1',
+            title: 'Midnight City',
+            playing: true,
+            positionSec: 42,
+          },
           relay: { status: 'online', deviceId: 'mac-alice', capabilities: ['rpc'] },
         },
       });
@@ -282,8 +302,8 @@ describe('account device presence, live capability states and remote command bus
       expect(updateAck.outcome).toBe('ok');
       await eventually(
         () =>
-          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states.media
-            ?.playing === false,
+          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states
+            .media?.playing === false,
         3_000,
       );
 
@@ -291,8 +311,8 @@ describe('account device presence, live capability states and remote command bus
       expect(clearAck.outcome).toBe('ok');
       await eventually(
         () =>
-          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states.media ===
-          undefined,
+          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states
+            .media === undefined,
         3_000,
       );
 
@@ -303,8 +323,8 @@ describe('account device presence, live capability states and remote command bus
       });
       await eventually(
         () =>
-          macPresence.getDevices().find((d) => d.deviceId === 'iphone-alice')?.states.reading
-            ?.documentId === 'doc-42',
+          macPresence.getDevices().find((d) => d.deviceId === 'iphone-alice')?.states
+            .reading?.documentId === 'doc-42',
         3_000,
       );
 
@@ -322,8 +342,8 @@ describe('account device presence, live capability states and remote command bus
       iphoneTransport.connect();
       await eventually(
         () =>
-          macPresence.getDevices().find((d) => d.deviceId === 'iphone-alice')?.states.reading
-            ?.documentId === 'doc-99',
+          macPresence.getDevices().find((d) => d.deviceId === 'iphone-alice')?.states
+            .reading?.documentId === 'doc-99',
         5_000,
       );
 
@@ -331,8 +351,8 @@ describe('account device presence, live capability states and remote command bus
       await relayAdapter.close();
       await eventually(
         () =>
-          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states.relay ===
-          undefined,
+          iphonePresence.getDevices().find((d) => d.deviceId === 'mac-alice')?.states
+            .relay === undefined,
         3_000,
       );
     } finally {
@@ -395,7 +415,9 @@ describe('account device presence, live capability states and remote command bus
 
     let aliceCallerTransport: ReturnType<typeof createSocketIOClient> | undefined;
     let aliceCallerPresence:
-      | ReturnType<typeof createDevicePresenceClient<typeof presenceContract.capabilities>>
+      | ReturnType<
+          typeof createDevicePresenceClient<typeof presenceContract.capabilities>
+        >
       | undefined;
 
     try {
@@ -559,7 +581,10 @@ describe('account device presence, live capability states and remote command bus
       );
 
       // Command stuck on the superseded socket fails immediately with DEVICE_OFFLINE.
-      expect(await stuckCommand).toMatchObject({ outcome: 'error', code: 'DEVICE_OFFLINE' });
+      expect(await stuckCommand).toMatchObject({
+        outcome: 'error',
+        code: 'DEVICE_OFFLINE',
+      });
 
       // Stale socket's delayed disconnect MUST NOT wipe the fresh socket's device registration!
       oldMacTransport.disconnect();
@@ -950,7 +975,8 @@ describe('account device presence, live capability states and remote command bus
 
       // Disconnect Alice's laptop & phone -> all pending commands fail cleanly, account becomes empty,
       // AND Carol now sees DEVICE_OFFLINE!
-      const revisionBeforeDisconnect = harness.presence.getAccountSnapshot('alice').revision;
+      const revisionBeforeDisconnect =
+        harness.presence.getAccountSnapshot('alice').revision;
       expect(revisionBeforeDisconnect).toBeGreaterThanOrEqual(2);
       aliceMacTransport.disconnect();
       alicePhoneTransport.disconnect();
@@ -973,7 +999,8 @@ describe('account device presence, live capability states and remote command bus
       // 5. Empty-account reconnect preserves monotonic revision (never resets back to 1!).
       aliceMacTransport.connect();
       await eventually(() => harness.presence.listDevices('alice').length === 1, 5_000);
-      const revisionAfterReconnect = harness.presence.getAccountSnapshot('alice').revision;
+      const revisionAfterReconnect =
+        harness.presence.getAccountSnapshot('alice').revision;
       expect(revisionAfterReconnect).toBeGreaterThan(revisionBeforeDisconnect);
 
       // 6. Relay adapter constructor catches rejecting initial publishState without unhandled rejection.

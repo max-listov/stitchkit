@@ -51,7 +51,12 @@ class ChangeSubscription {
     this.keys = z.array(z.string().min(1).max(256)).min(1).max(128).parse(config.keys);
     if (new Set(this.keys).size !== this.keys.length)
       throw new Error('Subscription keys must be unique');
-    this.interval = z.number().int().min(10).max(3_600_000).parse(config.reconcileIntervalMs);
+    this.interval = z
+      .number()
+      .int()
+      .min(10)
+      .max(3_600_000)
+      .parse(config.reconcileIntervalMs);
     this.timeout = z
       .number()
       .int()
@@ -240,7 +245,11 @@ class ChangeSubscription {
   start(context: ManagedResourceContext) {
     if (this.lifetime && !this.lifetime.signal.aborted)
       throw new Error('Subscription already started');
-    if (this.opening || this.closing || [...this.tasks.values()].some((task) => task.running))
+    if (
+      this.opening ||
+      this.closing ||
+      [...this.tasks.values()].some((task) => task.running)
+    )
       throw new Error('Previous subscription work has not settled');
     this.context = context;
     this.lifetime = new AbortController();
@@ -279,7 +288,8 @@ class ChangeSubscription {
     this.connection = undefined;
     if (handle) {
       const outcome = await withDeadline(this.release(handle), this.timeout);
-      if (!outcome.settled) this.report(new Error('Subscription shutdown deadline exceeded'));
+      if (!outcome.settled)
+        this.report(new Error('Subscription shutdown deadline exceeded'));
     }
   }
 }

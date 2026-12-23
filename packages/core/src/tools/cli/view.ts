@@ -134,7 +134,8 @@ export function stringifyGroups(
 ): string {
   if (!isRecord(data) || order.length === 0) return stringifyJsonSafe(data);
   const lines = order.map(
-    (key) => `${JSON.stringify(key)}:${compact ? '' : ' '}${stringifyJsonSafe(data[key])}`,
+    (key) =>
+      `${JSON.stringify(key)}:${compact ? '' : ' '}${stringifyJsonSafe(data[key])}`,
   );
   return compact ? `{${lines.join(',')}}` : `{\n  ${lines.join(',\n  ')}\n}`;
 }

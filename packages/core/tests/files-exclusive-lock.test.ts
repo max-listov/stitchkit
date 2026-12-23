@@ -15,6 +15,7 @@ import { open } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ExclusiveLockError, withExclusiveLock } from '../src/entrypoints/files';
+import { instanceOf } from './support/narrow';
 
 const MACHINE = 'test-machine';
 
@@ -109,8 +110,10 @@ describe('withExclusiveLock', () => {
       signal: controller.signal,
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ExclusiveLockError);
-    expect((error as ExclusiveLockError).code).toBe('LOCK_ABORTED');
-    expect((error as ExclusiveLockError).cause).toEqual(new Error('caller gave up'));
+    expect(instanceOf(error, ExclusiveLockError).code).toBe('LOCK_ABORTED');
+    expect(instanceOf(error, ExclusiveLockError).cause).toEqual(
+      new Error('caller gave up'),
+    );
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
@@ -122,7 +125,7 @@ describe('withExclusiveLock', () => {
       timeoutMs: 40,
     }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ExclusiveLockError);
-    const refusal = error as ExclusiveLockError;
+    const refusal = instanceOf(error, ExclusiveLockError);
     expect(refusal.code).toBe('LOCK_TIMEOUT');
     expect(refusal.holder?.pid).toBe(process.pid);
     expect(refusal.message).toContain('"session registry"');
@@ -143,7 +146,7 @@ describe('withExclusiveLock', () => {
         ...options,
         timeoutMs: 60,
       }).catch((caught: unknown) => caught);
-      expect((error as ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
+      expect(instanceOf(error, ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
       expect(JSON.parse(readFileSync(lockPath, 'utf8')).pid).toBe(sleeper.pid);
     } finally {
       sleeper.kill();
@@ -156,7 +159,7 @@ describe('withExclusiveLock', () => {
       ...options,
       timeoutMs: 40,
     }).catch((caught: unknown) => caught);
-    expect((error as ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
+    expect(instanceOf(error, ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
     expect(existsSync(lockPath)).toBe(true);
   });
 
@@ -168,8 +171,8 @@ describe('withExclusiveLock', () => {
       ...options,
       timeoutMs: 30,
     }).catch((caught: unknown) => caught);
-    expect((refused as ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
-    expect((refused as ExclusiveLockError).holder).toBeNull();
+    expect(instanceOf(refused, ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
+    expect(instanceOf(refused, ExclusiveLockError).holder).toBeNull();
 
     const lock = await withExclusiveLock(lockPath, (held) => held, {
       ...options,
@@ -246,10 +249,14 @@ describe('withExclusiveLock', () => {
   });
 
   test('the lock file carries the mode asked for', async () => {
-    const mode = await withExclusiveLock(lockPath, () => statSync(lockPath).mode & 0o777, {
-      ...options,
-      mode: 0o640,
-    });
+    const mode = await withExclusiveLock(
+      lockPath,
+      () => statSync(lockPath).mode & 0o777,
+      {
+        ...options,
+        mode: 0o640,
+      },
+    );
     expect(mode).toBe(0o640);
   });
 
@@ -263,7 +270,7 @@ describe('withExclusiveLock', () => {
       ownerlessGraceMs: 10_000,
       timeoutMs: 20,
     }).catch((caught: unknown) => caught);
-    expect((refused as ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
+    expect(instanceOf(refused, ExclusiveLockError).code).toBe('LOCK_TIMEOUT');
     const lock = await withExclusiveLock(lockPath, (held) => held, {
       ...options,
       ownerlessGraceMs: 1_000,

@@ -1,5 +1,8 @@
 import type { ContractDef, EndpointDef } from '../contract/define';
-import { HTTP_ONLY_EXPOSURE, isHttpOnlyEndpoint } from '../contract/endpoint-capabilities';
+import {
+  HTTP_ONLY_EXPOSURE,
+  isHttpOnlyEndpoint,
+} from '../contract/endpoint-capabilities';
 import { AppError, isStitchErrorCode } from '../contract/errors';
 import { describeRefusals } from '../contract/operation-refusals';
 import { mergeMeta, type RuntimeContext } from '../contract/runtime-context';
@@ -36,7 +39,8 @@ export function contractMethodFields(
     // the default convention reads "MCP + AGENT on", so an exposure reader —
     // an audit script, a bring-your-own transport — would take a download for a
     // tool (ADR 0038). An authored exposure, even an empty one, is kept as is.
-    expose: endpoint.expose ?? (isHttpOnlyEndpoint(endpoint) ? HTTP_ONLY_EXPOSURE : undefined),
+    expose:
+      endpoint.expose ?? (isHttpOnlyEndpoint(endpoint) ? HTTP_ONLY_EXPOSURE : undefined),
     // Effective scope: per-endpoint override, else the contract group scope.
     // Always populated so `beforeHandle(ctx, endpoint)` can scope-gate from
     // `endpoint.scope` alone — no consumer ever re-resolves against a service.
@@ -102,7 +106,11 @@ export function withDeclaredRefusals<THandler extends OperationHandler>(
   if (declared === undefined) return handler;
   const codes = new Set(declared.map((refusal) => refusal.code));
   const held = (error: unknown): unknown => {
-    if (!(error instanceof AppError) || codes.has(error.code) || isStitchErrorCode(error.code))
+    if (
+      !(error instanceof AppError) ||
+      codes.has(error.code) ||
+      isStitchErrorCode(error.code)
+    )
       return error;
     const refused = new AppError('INTERNAL_SERVER_ERROR', {
       message: `Operation ${label} failed with a code it does not declare`,

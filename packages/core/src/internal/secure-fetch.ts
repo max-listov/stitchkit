@@ -12,7 +12,10 @@ import { assertTimerMs, startIdleTimer } from './deadline';
 import { HTTP_REDIRECT_STATUSES, hasRawAuthorityAtSign } from './http-url';
 import type { PinnedTransport } from './pinned-http';
 import * as pinnedHttp from './pinned-http';
-import { assertNonNegativeSafeInteger, assertPositiveSafeInteger } from './positive-integer';
+import {
+  assertNonNegativeSafeInteger,
+  assertPositiveSafeInteger,
+} from './positive-integer';
 import type { SafeFetch, SafeFetchOptions } from './safe-fetch';
 import { SafeFetchError } from './safe-fetch-error';
 import {
@@ -62,7 +65,9 @@ interface ResolvedSafeFetchConfig {
   readonly transport: PinnedTransport | undefined;
 }
 
-function validateSafeFetchOptions(options: InternalSafeFetchOptions): ResolvedSafeFetchConfig {
+function validateSafeFetchOptions(
+  options: InternalSafeFetchOptions,
+): ResolvedSafeFetchConfig {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const bodyTimeoutMs = options.bodyTimeoutMs ?? DEFAULT_BODY_TIMEOUT_MS;
   assertTimerMs('timeoutMs', timeoutMs);
@@ -225,7 +230,8 @@ export function createSafeFetchWithTransport(
           }
           currentMethod = 'GET';
           currentBody = null;
-          for (const header of ENTITY_HEADERS_DROPPED_ON_GET) currentHeaders.delete(header);
+          for (const header of ENTITY_HEADERS_DROPPED_ON_GET)
+            currentHeaders.delete(header);
         } else if (currentBody instanceof ReadableStream) {
           throw new SafeFetchError(
             'redirect-invalid',
@@ -344,7 +350,10 @@ export async function fetchPinnedDocument(
     maxBytes: options.maxBytes,
     signal: totalSignal,
     limitError: () =>
-      new SafeFetchError('response-too-large', 'response body exceeds configured byte limit'),
+      new SafeFetchError(
+        'response-too-large',
+        'response body exceeds configured byte limit',
+      ),
   });
   return {
     status: response.status,

@@ -87,7 +87,10 @@ function publicKeyOf(material: string): KeyObject {
   }
   const raw = Buffer.from(trimmed, 'base64');
   const canonical = raw.toString('base64');
-  if (raw.length !== 32 || (trimmed !== canonical && trimmed !== canonical.slice(0, -1))) {
+  if (
+    raw.length !== 32 ||
+    (trimmed !== canonical && trimmed !== canonical.slice(0, -1))
+  ) {
     throw new Error('[stitchkit] an Ed25519 public key is 32 bytes or SPKI PEM');
   }
   const spki = Buffer.concat([ED25519_SPKI_PREFIX, raw]);

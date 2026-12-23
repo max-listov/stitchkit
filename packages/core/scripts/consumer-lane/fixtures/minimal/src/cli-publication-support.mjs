@@ -69,7 +69,12 @@ export async function distributionServer(storageRoot) {
     record({ requestId, socketId, event: 'request', path: request.url, corrupt });
     response.once('finish', () => record({ requestId, socketId, event: 'finish' }));
     response.once('close', () =>
-      record({ requestId, socketId, event: 'close', finished: response.writableFinished }),
+      record({
+        requestId,
+        socketId,
+        event: 'close',
+        finished: response.writableFinished,
+      }),
     );
     // This fixture qualifies signed files and rollback; every request owns its connection.
     response.setHeader('connection', 'close');
@@ -103,7 +108,9 @@ export async function distributionServer(storageRoot) {
   server.on('connection', (socket) => {
     const socketId = ++nextSocket;
     socketIds.set(socket, socketId);
-    socket.once('close', (hadError) => record({ socketId, event: 'socket-close', hadError }));
+    socket.once('close', (hadError) =>
+      record({ socketId, event: 'socket-close', hadError }),
+    );
   });
   await listenFetchable(server);
   const address = server.address();

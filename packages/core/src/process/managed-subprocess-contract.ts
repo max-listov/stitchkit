@@ -70,7 +70,7 @@ export const ManagedSubprocessExitSchema = z
   .strictObject({
     exitCode: z.number().int().nullable(),
     signal: z.string().nullable(),
-    at: z.string().datetime({ offset: true }),
+    at: z.iso.datetime({ offset: true }),
   })
   .readonly();
 
@@ -92,8 +92,8 @@ export const ManagedSubprocessSnapshotSchema = z
     restarts: z.number().int().nonnegative(),
     consecutiveFailures: z.number().int().nonnegative(),
     breakerOpen: z.boolean(),
-    startedAt: z.string().datetime({ offset: true }).nullable(),
-    readyAt: z.string().datetime({ offset: true }).nullable(),
+    startedAt: z.iso.datetime({ offset: true }).nullable(),
+    readyAt: z.iso.datetime({ offset: true }).nullable(),
     lastExit: ManagedSubprocessExitSchema.nullable(),
   })
   .readonly();
@@ -179,12 +179,16 @@ export const ManagedSubprocessCommandSpecSchema = z.strictObject(
   },
   {
     error: (issue) =>
-      issue.code === 'unrecognized_keys' ? unknownCommandKeyMessage(issue.keys) : undefined,
+      issue.code === 'unrecognized_keys'
+        ? unknownCommandKeyMessage(issue.keys)
+        : undefined,
   },
 );
 
 /** Process command specification accepted by {@link managedSubprocessResource}. */
-export type ManagedSubprocessCommandSpec = z.input<typeof ManagedSubprocessCommandSpecSchema>;
+export type ManagedSubprocessCommandSpec = z.input<
+  typeof ManagedSubprocessCommandSpecSchema
+>;
 export type ParsedManagedSubprocessCommandSpec = z.output<
   typeof ManagedSubprocessCommandSpecSchema
 >;
@@ -202,7 +206,9 @@ export const ManagedSubprocessStopPolicySchema = z.strictObject({
 });
 
 /** Stop policy for {@link managedSubprocessResource}. */
-export type ManagedSubprocessStopPolicy = z.input<typeof ManagedSubprocessStopPolicySchema>;
+export type ManagedSubprocessStopPolicy = z.input<
+  typeof ManagedSubprocessStopPolicySchema
+>;
 export type ParsedManagedSubprocessStopPolicy = z.output<
   typeof ManagedSubprocessStopPolicySchema
 >;
@@ -255,9 +261,12 @@ export interface ManagedSubprocessReadinessConfig {
 }
 
 export const ManagedSubprocessReadinessOptionsSchema = z.strictObject({
-  probe: z.custom<ManagedSubprocessReadinessConfig['probe']>((v) => typeof v === 'function', {
-    message: 'readiness.probe must be a function',
-  }),
+  probe: z.custom<ManagedSubprocessReadinessConfig['probe']>(
+    (v) => typeof v === 'function',
+    {
+      message: 'readiness.probe must be a function',
+    },
+  ),
   timeoutMs: z.number().int().positive().max(MAX_TIMER_MS).default(15_000),
   intervalMs: z.number().int().positive().max(MAX_TIMER_MS).default(100),
   probeTimeoutMs: z.number().int().positive().max(MAX_TIMER_MS).optional(),

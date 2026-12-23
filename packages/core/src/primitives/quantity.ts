@@ -91,7 +91,8 @@ export function defineUnitSystem<const TUnit extends string>(config: {
   return Object.freeze({
     definition: config,
     create<TSelected extends TUnit>(value: string, unit: TSelected): Quantity<TSelected> {
-      if (!config.units.includes(unit)) throw new Error(`[stitchkit] unknown unit "${unit}"`);
+      if (!config.units.includes(unit))
+        throw new Error(`[stitchkit] unknown unit "${unit}"`);
       return quantity(value, unit);
     },
     recorded<TSelected extends TUnit>(

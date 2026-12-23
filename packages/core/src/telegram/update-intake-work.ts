@@ -31,7 +31,9 @@ export interface TelegramUpdateWorkSlots {
   release(): void;
 }
 
-export function createTelegramUpdateWorkSlots(maxConcurrent: number): TelegramUpdateWorkSlots {
+export function createTelegramUpdateWorkSlots(
+  maxConcurrent: number,
+): TelegramUpdateWorkSlots {
   const waiting: (() => void)[] = [];
   let running = 0;
   return {

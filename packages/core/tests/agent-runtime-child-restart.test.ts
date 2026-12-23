@@ -1,11 +1,13 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import {
   createSqliteAgentRuntimeStore,
   type SqliteDatabase,
   type SqliteValue,
 } from '../src/agent-runtime/stores/sqlite-bun';
 import { createAgentChildManager } from '../src/entrypoints/agent-runtime';
+import { shaped } from './support/narrow';
 
 function sqlite(): SqliteDatabase {
   const raw = new Database(':memory:');
@@ -149,7 +151,10 @@ describe('child records across a restart', () => {
       maxActiveChildren: 8,
       store: runtime.store,
       host: runtime.host,
-      spawn: () => ({ result: new Promise(() => undefined), stopPolicy: () => undefined }),
+      spawn: () => ({
+        result: new Promise(() => undefined),
+        stopPolicy: () => undefined,
+      }),
     });
     await before.spawnChild({
       parentConversationId: 'parent',
@@ -219,7 +224,7 @@ describe('child records across a restart', () => {
       await runtime.store.readEvents({ conversationId: 'child', limit: 20 })
     ).items
       .filter((event) => event.kind === 'child/state')
-      .map((event) => (event.payload as { state: string }).state);
+      .map((event) => shaped(event.payload, z.looseObject({ state: z.string() })).state);
     expect(states.at(-1)).toBe('finished');
     await runtime.close();
   });

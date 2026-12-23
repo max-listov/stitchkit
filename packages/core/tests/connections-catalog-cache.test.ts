@@ -111,7 +111,9 @@ function handler(options: { surfaces?: 'role'; extra?: boolean; raw?: boolean } 
   });
 }
 
-function memoryStore(): McpConnectionCatalogStore & { entry?: McpConnectionCatalogEntry } {
+function memoryStore(): McpConnectionCatalogStore & {
+  entry?: McpConnectionCatalogEntry;
+} {
   const store: McpConnectionCatalogStore & { entry?: McpConnectionCatalogEntry } = {
     load: () => store.entry,
     store: (entry) => {
@@ -165,7 +167,10 @@ describe('a stored catalog is used while the server serves the same one', () => 
     const role = handler({ surfaces: 'role' });
     const served = serve(() => role);
     expect(await mount(served.url, store, 'admin')).toHaveLength(3);
-    expect(await mount(served.url, store, 'member')).toEqual(['alpha_member', 'beta_member']);
+    expect(await mount(served.url, store, 'member')).toEqual([
+      'alpha_member',
+      'beta_member',
+    ]);
     expect(served.listed()).toBe(2);
   });
 

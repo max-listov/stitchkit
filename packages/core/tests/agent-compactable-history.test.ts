@@ -114,10 +114,13 @@ describe('selecting compactable history without a store', () => {
   });
 
   test('nothing eligible is an empty selection, not an error', () => {
-    expect(selectCompactableHistory({ messages: [], keepRecentTurns: 2 }).compactable).toEqual(
-      [],
-    );
-    const one = selectCompactableHistory({ messages: completeTurn(1), keepRecentTurns: 2 });
+    expect(
+      selectCompactableHistory({ messages: [], keepRecentTurns: 2 }).compactable,
+    ).toEqual([]);
+    const one = selectCompactableHistory({
+      messages: completeTurn(1),
+      keepRecentTurns: 2,
+    });
     expect(one.compactable).toEqual([]);
     expect(one.retained.length).toBe(2);
   });

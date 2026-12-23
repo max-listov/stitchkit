@@ -48,7 +48,10 @@ export interface ReplaceAppBundleOptions<TVerified = void> {
    * Optional verifier invoked before swap (`'pre-swap'`) on the staged candidate and after swap
    * (`'post-swap'`) on the live destination. Throwing during `'post-swap'` triggers rollback.
    */
-  verify?: (appPath: string, phase: ReplaceAppBundlePhase) => Promise<TVerified> | TVerified;
+  verify?: (
+    appPath: string,
+    phase: ReplaceAppBundlePhase,
+  ) => Promise<TVerified> | TVerified;
   /** Maintain LaunchServices registrations across the swap lifecycle (default: `true`). */
   registerWithLaunchServices?: boolean;
   /** Override staging root discovery options (`watchedDirs`, `cachesDir`, `deviceId`, `realpathFn`). */
@@ -75,13 +78,21 @@ export async function swapDirectoriesDarwin(
   fromDirPath: string,
   toDirPath: string,
 ): Promise<void> {
-  const renameSwapAt = requireDarwinServiceHostMethod(loadDarwinBinding(), 'renameSwapAt');
+  const renameSwapAt = requireDarwinServiceHostMethod(
+    loadDarwinBinding(),
+    'renameSwapAt',
+  );
   const flags = fsConstants.O_RDONLY | fsConstants.O_DIRECTORY;
   const fromParent = await open(dirname(fromDirPath), flags);
   try {
     const toParent = await open(dirname(toDirPath), flags);
     try {
-      renameSwapAt(fromParent.fd, basename(fromDirPath), toParent.fd, basename(toDirPath));
+      renameSwapAt(
+        fromParent.fd,
+        basename(fromDirPath),
+        toParent.fd,
+        basename(toDirPath),
+      );
     } finally {
       await toParent.close();
     }
@@ -110,7 +121,10 @@ export function createDefaultMacosBundleSwapAdapter(
   };
 }
 
-async function safeForget(adapter: MacosBundleSwapAdapter, appPath: string): Promise<void> {
+async function safeForget(
+  adapter: MacosBundleSwapAdapter,
+  appPath: string,
+): Promise<void> {
   try {
     await adapter.forgetRegistration(appPath);
   } catch {
@@ -118,7 +132,10 @@ async function safeForget(adapter: MacosBundleSwapAdapter, appPath: string): Pro
   }
 }
 
-async function safeRegister(adapter: MacosBundleSwapAdapter, appPath: string): Promise<void> {
+async function safeRegister(
+  adapter: MacosBundleSwapAdapter,
+  appPath: string,
+): Promise<void> {
   try {
     await adapter.registerBundle(appPath);
   } catch {
@@ -384,7 +401,9 @@ export async function replaceAppBundle<TVerified = void>(
   });
   if (stagingRoot.kind === 'caches')
     await assertDirectoryNotSymlink(dirname(stagingRoot.root));
-  await assertNoRecoveryMarkers(collectRecoveryRoots(stagingRoot, existingPath, isCaseRename));
+  await assertNoRecoveryMarkers(
+    collectRecoveryRoots(stagingRoot, existingPath, isCaseRename),
+  );
 
   const adapter = createDefaultMacosBundleSwapAdapter(options.adapter);
   const renameDir = adapter.renameDirectory ?? rename;
@@ -455,7 +474,11 @@ export async function replaceAppBundle<TVerified = void>(
 
     return {
       bundlePath,
-      mode: isCaseRename ? 'case-renamed' : actualName !== null ? 'replaced' : 'installed',
+      mode: isCaseRename
+        ? 'case-renamed'
+        : actualName !== null
+          ? 'replaced'
+          : 'installed',
       previousEntryName: isCaseRename ? actualName : null,
       stagingRoot,
       verified,

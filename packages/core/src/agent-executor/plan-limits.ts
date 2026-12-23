@@ -1,5 +1,10 @@
 import { isPositiveSafeInteger } from '../internal/positive-integer';
-import { type PlanLimits, PlanLimitsSchema, type PlanWindow, PlanWindowSchema } from './hello';
+import {
+  type PlanLimits,
+  PlanLimitsSchema,
+  type PlanWindow,
+  PlanWindowSchema,
+} from './hello';
 import { clampPlanName } from './session-primitives';
 
 const MINUTES_SUFFIX = /:([1-9]\d*)m(?::|$)/;
@@ -51,7 +56,8 @@ export function planLimitsDue(input: {
   }
   if (input.limits === undefined) return true;
   if (input.limits.answer !== 'known' && input.limits.error === undefined) return false;
-  if (input.limits.windows.some((window) => planWindowExpired(window, input.now))) return true;
+  if (input.limits.windows.some((window) => planWindowExpired(window, input.now)))
+    return true;
   return input.now.getTime() - Date.parse(input.limits.observedAt) >= input.maxAgeMs;
 }
 
@@ -86,7 +92,8 @@ export function mergeRateLimitEvent(input: {
   const merged = new Map(
     (input.previous?.windows ?? []).map((window) => [window.name, window]),
   );
-  for (const window of input.windows) merged.set(window.name, PlanWindowSchema.parse(window));
+  for (const window of input.windows)
+    merged.set(window.name, PlanWindowSchema.parse(window));
   const all = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
   const plan = clampPlanName(input.plan) ?? input.previous?.plan;
   return PlanLimitsSchema.parse({

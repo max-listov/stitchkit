@@ -52,7 +52,11 @@ function textOf(message: AgentMessage): string {
     .join('\n');
 }
 
-function instructionMessage(conversationId: string, id: string, text: string): AgentMessage {
+function instructionMessage(
+  conversationId: string,
+  id: string,
+  text: string,
+): AgentMessage {
   return AgentMessageSchema.parse({
     schemaVersion: 1,
     id,
@@ -133,14 +137,18 @@ describe('durable once-seeding of user-role instructions', () => {
       CREATE INDEX stitchkit_agent_runtime_schedules_due ON stitchkit_agent_runtime_schedules (state, next_at);
     `);
     fixtureDatabase
-      .prepare("UPDATE stitchkit_agent_runtime_meta SET value='2' WHERE key='schema_version'")
+      .prepare(
+        "UPDATE stitchkit_agent_runtime_meta SET value='2' WHERE key='schema_version'",
+      )
       .run();
     await fixture.close();
     const { database: migratedDatabase, sqlite: migrated } = openSqliteStore(filename);
     try {
       expect(
         migratedDatabase
-          .prepare("SELECT value FROM stitchkit_agent_runtime_meta WHERE key='schema_version'")
+          .prepare(
+            "SELECT value FROM stitchkit_agent_runtime_meta WHERE key='schema_version'",
+          )
           .get(),
       ).toEqual({ value: '4' });
       expect(
@@ -277,7 +285,9 @@ describe('durable once-seeding of user-role instructions', () => {
     ]);
 
     const snapshot = await store.loadSnapshot('c1');
-    expect(snapshot.messages.filter((message) => message.id === 'seed-1')).toHaveLength(1);
+    expect(snapshot.messages.filter((message) => message.id === 'seed-1')).toHaveLength(
+      1,
+    );
   });
 
   test('the sqlite driver seeds durably, in order, once, and survives a reopen', async () => {
@@ -306,7 +316,9 @@ describe('durable once-seeding of user-role instructions', () => {
     });
     expect(appliedSnapshot(replay).version).toBe(appliedSnapshot(first).version);
     expect(
-      appliedSnapshot(replay).messages.filter((message) => message.id.startsWith('seed-')),
+      appliedSnapshot(replay).messages.filter((message) =>
+        message.id.startsWith('seed-'),
+      ),
     ).toHaveLength(2);
     await fixture.close();
 
@@ -319,7 +331,10 @@ describe('durable once-seeding of user-role instructions', () => {
       });
       expect(appliedSnapshot(stillThere).version).toBe(appliedSnapshot(first).version);
       const snapshot = await reopened.store.loadSnapshot(conversationId);
-      expect(snapshot.messages.map((message) => message.id)).toEqual(['seed-1', 'seed-2']);
+      expect(snapshot.messages.map((message) => message.id)).toEqual([
+        'seed-1',
+        'seed-2',
+      ]);
     } finally {
       await reopened.close();
     }
@@ -373,9 +388,9 @@ describe('durable once-seeding of user-role instructions', () => {
     expect(reseeded.outcome).toBe('applied');
     // Already seeded: no version bump, no resurfaced active message.
     expect(appliedSnapshot(reseeded).version).toBe(compactedVersion);
-    expect(appliedSnapshot(reseeded).messages.some((message) => message.id === 'seed-1')).toBe(
-      false,
-    );
+    expect(
+      appliedSnapshot(reseeded).messages.some((message) => message.id === 'seed-1'),
+    ).toBe(false);
 
     const stored = fixtureDatabase
       .prepare(

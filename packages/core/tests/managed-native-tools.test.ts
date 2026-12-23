@@ -116,7 +116,8 @@ describe('managed generic native tools', () => {
         },
         hooks: {
           beforeToolCall: () => void phases.push('before'),
-          afterToolCall: ({ result }) => void phases.push(result.ok ? 'success' : result.code),
+          afterToolCall: ({ result }) =>
+            void phases.push(result.ok ? 'success' : result.code),
         },
       },
       undefined,
@@ -130,7 +131,10 @@ describe('managed generic native tools', () => {
     expect(mcp.content).toEqual([{ type: 'text', text: 'job mcp-job: DONE' }]);
     expect(phases).toEqual(['before', 'lifecycle', 'success']);
 
-    const agent = mountAgent([], { access: { open: 'local-operator' }, runtimeTools: [wait] });
+    const agent = mountAgent([], {
+      access: { open: 'local-operator' },
+      runtimeTools: [wait],
+    });
     expect(
       await executable(agent, 'wait_for_job')(
         { id: 'agent-job' },

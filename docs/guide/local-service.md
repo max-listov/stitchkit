@@ -221,6 +221,7 @@ await clients.home.set({ lamp: 'kitchen', on: true });
   - A program that was given its key passes `key` instead of `keyPath` and `register`. No file is written, and an unknown key is refused. The owner's socket asks for no key, because the mode of its file guards it: pass `key: null`.
 - **Waiting.** While nobody listens on the socket, a call waits for up to `startTimeoutMs`, ten seconds by default. This covers a restart too. Only a call that was never sent is sent again; one that may have arrived fails, and [`sendCommand`](#send-it-from-a-program) repeats it safely.
   - A function decides for each request: `startTimeoutMs: ({ method }) => (method === 'GET' ? 10_000 : 0)`. A lamp that comes on eight seconds later is worse than a refusal.
+- **A slow answer.** Once a call is sent, it may take as long as the `timeout` of its operation in the contract, 30 seconds without one. There is no second limit to set.
 - **Who is speaking.** `headers` may be a function. It is asked before each request, so one program can speak for a screen, a voice and a rule.
 - **Live state.** Follow a [live feed](live.md#live-feeds) with `followLiveFeed` over `clients.home.watch`. Each one holds a connection; `maxConnections` is 32.
 
@@ -284,6 +285,30 @@ const server = await serveNode({
 
 It is `undefined` for a request that did not come over the socket, and always on Node, which cannot ask the kernel. Treat `undefined` as a caller nobody knows, and refuse.
 
+**A caller over TCP** has no such mark on its connection. `loopbackPeerOf` searches for the process that holds the other end, among the processes of this account, on Bun and, on Linux, on Node too:
+
+```ts
+import { createServer, defineRequestIngress, type LoopbackPeer, loopbackPeerOf } from 'stitchkit/server';
+
+const caller = defineRequestIngress<LoopbackPeer>('caller');
+const server = createServer({
+  hostname: '127.0.0.1',
+  port: 3033,
+  services: [home],
+  wrapFetch: (next) => (request, bun) => {
+    const from = bun?.requestIP(request);
+    const peer = from && loopbackPeerOf({ ...from, serverPort: bun?.port ?? 0 });
+    if (peer) caller.attach(request, peer);
+    return next(request, bun);
+  },
+});
+// caller.from(ctx) → { pid: 4711, executable: '/usr/bin/curl', name: 'curl', workingDirectory: '/path/to/project' }
+```
+
+It is `undefined` for an address that is not a loopback one, for a connection that is already closed and for a process the system does not show to this account. It takes a few milliseconds, more on a machine with thousands of open files, so call it only where the answer is used. Do not keep the answer by port: the next program may get the same one. Behind a reverse proxy on this machine the proxy is the caller.
+
+The search sees the connection as it is now, and the kernel notes the peer of a Unix socket when it is opened. Name callers in a journal by either; for the calls of the owner's app prefer the socket.
+
 ### Let only your own app decide
 
 Whoever can press «allow» owns the service, so the owner's calls must not be open to every program with a key. On macOS, check that the caller is your app:
@@ -318,7 +343,7 @@ try await client.owner.accept(input: .init(requestId: request.id))
 
 ## Run it on a Mac
 
-macOS gives access to the local network, the microphone or a folder to a signed identity. A bare file in `~/.local/bin` has none that survives an update, so both the service and the owner's app are signed apps. The functions are in `stitchkit/service-host/macos` and need Apple's command-line tools and a Developer ID certificate.
+macOS gives access to the local network, the microphone or a folder to a signed identity. An unsigned program has none that survives an update, so both the service and the owner's app are signed. The functions are in `stitchkit/service-host/macos` and need Apple's command-line tools and a Developer ID certificate.
 
 ### Build an app
 
@@ -363,6 +388,24 @@ const service = await buildMacosApp({
 A program compiled by Bun runs JavaScript, so under the hardened runtime it needs the entitlements `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`.
 
 A build that fails leaves the previous app as it was. End the output directory in `.noindex`, or Spotlight shows the build as a second installed app.
+
+### Have Apple check it
+
+An app that other people download has to be notarized, or macOS refuses to open it:
+
+```ts
+import { notarizeMacosApp } from 'stitchkit/service-host/macos';
+
+await notarizeMacosApp({
+  path: app.appPath,
+  credentials: { keychainProfile: 'home-release' }, // or { keyPath, keyId, issuer } of App Store Connect
+});
+// { submissionId, stapled: true }
+```
+
+It sends the app, waits up to `timeoutMs` (half an hour), attaches the answer and checks it. `notarytool` ends with code 0 also when Apple refuses; here a refusal is `MacosAppError` with `NOTARIZATION_REFUSED`, its text has the command that shows the reasons, and `error.submissionId` names the submission. No answer in time is `NOTARIZATION_PENDING`. The credentials are in neither.
+
+`path` may be a `.dmg` too, or a signed program without an app. Nothing can be attached to a bare program, so `stapled` is `false` and macOS asks Apple at the first start. Build with Apple's timestamp, which is the default of `buildMacosApp`.
 
 ### Install an app
 
@@ -421,7 +464,21 @@ launchd starts the service at login and again after a crash. After `stop` it sta
 In a checkout, `bundle.install` can call `ensureSignedBundle`, which makes a small signed launcher around `bun`. Two things are then different:
 
 - **The code changes and the app does not.** Let `ready` compare builds and answer `outdated`; `install` then restarts the service.
-- **Every checkout has the same app path.** Name yours with `installation: '/path/to/checkout'`. The service of another one is refused with `FOREIGN_OWNER` and not replaced. If that checkout is gone, `uninstall({ owner: 'any' })` removes its service.
+- **Every checkout has the same app path.** Name yours with `installation: '/path/to/checkout'`. The service of another one is refused with `FOREIGN_OWNER` and not replaced; `error.owner` says whose it is. If that checkout is gone, `uninstall({ owner: 'any' })` removes its service.
+
+**A command line program can be the service itself.** Leave `bundle` out and name the signed file with `program.path`:
+
+```ts
+const browser = createMacosService({
+  label: 'com.example.browser.service',
+  program: { path: '/Users/example-user/.local/bin/browser', args: ['serve'] },
+  associatedApp: 'com.example.browser', // its name and icon in the settings of macOS
+  logPath: '/Users/example-user/Library/Logs/browser.log',
+  ready,
+});
+```
+
+There is no second app to sign and no process around the program. When its own updater replaces the file, let `ready` answer `outdated` and call `install`; or give `program.install`, which puts the file there. `associatedApp` may name an app that is not installed yet, signed by the same developer. `uninstall` leaves the file.
 
 A changed `HOME` is refused with `FOREIGN_HOME`: launchd has one list of services for an account, and a test in another home directory would replace the real one.
 

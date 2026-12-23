@@ -76,7 +76,10 @@ describe('createToolLogger', () => {
 
   test('feeds onRecord the structured parts', async () => {
     const records: ToolCallRecord[] = [];
-    const hooks = createToolLogger({ log: () => undefined, onRecord: (r) => records.push(r) });
+    const hooks = createToolLogger({
+      log: () => undefined,
+      onRecord: (r) => records.push(r),
+    });
     await hooks.afterToolCall?.({
       toolName: 'list_widgets',
       args: {},
@@ -99,7 +102,10 @@ describe('createToolLogger', () => {
 
   test('carries the active trace id, so the call joins its HTTP request', async () => {
     const records: ToolCallRecord[] = [];
-    const hooks = createToolLogger({ log: () => undefined, onRecord: (r) => records.push(r) });
+    const hooks = createToolLogger({
+      log: () => undefined,
+      onRecord: (r) => records.push(r),
+    });
     const call = () =>
       hooks.afterToolCall?.({
         toolName: 'list_widgets',

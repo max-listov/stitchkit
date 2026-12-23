@@ -56,7 +56,10 @@ test.each(['images', 'text'] as const)(
   'an open session carries the image input its agent declared (%s)',
   (mode) =>
     inScratch(`acp-prompt-capabilities-${mode}`, async (root) => {
-      const session = await driver(root, mode).open({ profile: profile(root), cwd: root });
+      const session = await driver(root, mode).open({
+        profile: profile(root),
+        cwd: root,
+      });
       try {
         expect(session.initialized.agentCapabilities?.promptCapabilities?.image).toBe(
           mode === 'images',

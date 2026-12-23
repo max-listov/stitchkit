@@ -92,7 +92,9 @@ describe('the browser and the server', () => {
     expect(
       reasons(
         refusal(() =>
-          withBundledEnv(bundled, () => application.load({ isServer: true, environment: {} })),
+          withBundledEnv(bundled, () =>
+            application.load({ isServer: true, environment: {} }),
+          ),
         ),
       ),
     ).toEqual([
@@ -107,7 +109,9 @@ describe('the browser and the server', () => {
     const previous: unknown = Reflect.get(globalThis, 'document');
     Reflect.set(globalThis, 'document', {});
     try {
-      const env = withBundledEnv(bundled, () => application.load({ environment: server }));
+      const env = withBundledEnv(bundled, () =>
+        application.load({ environment: server }),
+      );
       expect(() => env.DATABASE_URL).toThrow(EnvError);
     } finally {
       if (had) Reflect.set(globalThis, 'document', previous);
@@ -170,12 +174,14 @@ describe('the browser and the server', () => {
 
 describe('skipValidation', () => {
   test('skipValidation returns the raw values unchecked, with secrets hidden and server variables still refused in the browser', () => {
-    const onServer = withBundledEnv({ ...bundled, NEXT_PUBLIC_API_URL: 'not a url' }, () =>
-      application.load({
-        environment: { SESSION_SIGNING_KEY: 'short' },
-        isServer: true,
-        skipValidation: true,
-      }),
+    const onServer = withBundledEnv(
+      { ...bundled, NEXT_PUBLIC_API_URL: 'not a url' },
+      () =>
+        application.load({
+          environment: { SESSION_SIGNING_KEY: 'short' },
+          isServer: true,
+          skipValidation: true,
+        }),
     );
     expect(Reflect.get(onServer, 'NEXT_PUBLIC_API_URL')).toBe('not a url');
     expect(Reflect.get(onServer, 'DATABASE_URL')).toBeUndefined();
@@ -200,7 +206,10 @@ describe('check and extend', () => {
   );
 
   test('check refuses a relation between parsed values, and waits for each to be valid', () => {
-    expect(pool.parse({ POOL_MIN: '2', POOL_MAX: '4' })).toEqual({ POOL_MIN: 2, POOL_MAX: 4 });
+    expect(pool.parse({ POOL_MIN: '2', POOL_MAX: '4' })).toEqual({
+      POOL_MIN: 2,
+      POOL_MAX: 4,
+    });
     const error = refusal(() => pool.parse({ POOL_MIN: '8', POOL_MAX: '4' }));
     expect(reasons(error)).toEqual([['POOL_MIN', 'check']]);
     expect(error.message).toContain('POOL_MIN: must not exceed POOL_MAX');
@@ -222,7 +231,11 @@ describe('check and extend', () => {
     expect(
       reasons(
         refusal(() =>
-          joined.parse({ PUBLIC_SITE: 'https://a.example', POOL_MIN: '9', POOL_MAX: '1' }),
+          joined.parse({
+            PUBLIC_SITE: 'https://a.example',
+            POOL_MIN: '9',
+            POOL_MAX: '1',
+          }),
         ),
       ),
     ).toEqual([['POOL_MIN', 'check']]);

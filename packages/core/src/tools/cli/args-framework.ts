@@ -71,7 +71,11 @@ export function recordAppGlobalError(
 }
 
 /** Append `argv[index]` to both projection buffers (`withoutGlobals`, `withoutCommand`). */
-export function pushRestToken(ctx: FrameworkStepContext, token: string, index: number): void {
+export function pushRestToken(
+  ctx: FrameworkStepContext,
+  token: string,
+  index: number,
+): void {
   ctx.withoutGlobals.push(token);
   ctx.withoutCommand.push(token);
   ctx.withoutCommandFrom.push(index);
@@ -156,7 +160,9 @@ export function tryReadAppGlobalToken(
 }
 
 /** Name of the reserved framework option when an inline `:=JSON` assignment targets one. */
-export function reservedJsonTarget(opt: CliLongOptionToken | undefined): string | undefined {
+export function reservedJsonTarget(
+  opt: CliLongOptionToken | undefined,
+): string | undefined {
   if (!opt?.inline || !opt.name.endsWith(':')) return undefined;
   const target = opt.name.slice(0, -1);
   return RESERVED_CLI_OPTIONS.has(target) ? target : undefined;
@@ -286,7 +292,11 @@ export function readFrameworkOptionToken(
       ctx.bareBool = { name, removedAfter: false };
     },
     onMissingValue: (next) => {
-      if (!ctx.commandFound && next !== undefined && !isOwnLeadingToken(next, ctx.appFields)) {
+      if (
+        !ctx.commandFound &&
+        next !== undefined &&
+        !isOwnLeadingToken(next, ctx.appFields)
+      ) {
         pushRestToken(ctx, next, index + 1);
         return true;
       }
@@ -317,7 +327,14 @@ export function createFrameworkStepContext(
     appFields,
     fwFlags: new Map(),
     viewFlags: new Map(),
-    fw: { json: false, quiet: false, help: false, schema: false, dryRun: false, wait: false },
+    fw: {
+      json: false,
+      quiet: false,
+      help: false,
+      schema: false,
+      dryRun: false,
+      wait: false,
+    },
     ascending: false,
     commandFound: false,
     withoutGlobals: [],
@@ -349,7 +366,10 @@ export function coerceAppGlobalMap(
 }
 
 /** Refusal when a removed token sits between a bare boolean flag and `true`/`false`. */
-export function brokenBooleanBoundaryError(flagName: string, word: string): CliArgumentError {
+export function brokenBooleanBoundaryError(
+  flagName: string,
+  word: string,
+): CliArgumentError {
   const flag = flagName.startsWith('-') ? flagName : `--${flagName}`;
   return new CliArgumentError(
     `Bare ${flag} cannot be separated from "${word}" — use ${flag}=true, ${flag}=false or "-- ${word}"`,

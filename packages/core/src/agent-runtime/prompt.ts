@@ -211,7 +211,11 @@ export async function selectAgentHistory(
     .map(({ index }) => index);
   const protectedRecent = new Set(completeIndexes.slice(-keepRecentTurns));
   const removed = new Set<string>();
-  for (let index = 0; index < turns.length && total > options.availableTokens; index += 1) {
+  for (
+    let index = 0;
+    index < turns.length && total > options.availableTokens;
+    index += 1
+  ) {
     const turn = turns[index];
     if (!turn || turn.protectedSystem || !turn.complete || protectedRecent.has(index))
       continue;
@@ -262,7 +266,11 @@ export async function selectAgentHistory(
     // estimate, which is a weaker claim than `computed` and therefore wins.
     totalTokens: { value: total, provenance: estimated ? 'estimated' : 'computed' },
     outcome:
-      total > options.availableTokens ? 'oversized' : removed.size > 0 ? 'truncated' : 'fits',
+      total > options.availableTokens
+        ? 'oversized'
+        : removed.size > 0
+          ? 'truncated'
+          : 'fits',
   };
 }
 
@@ -281,8 +289,12 @@ function knownValue(value: AgentTokenCount): number | undefined {
   return value.provenance === 'unavailable' ? undefined : value.value;
 }
 
-export function composeAgentPrompt<CONTEXT>(sections: readonly AgentPromptSection<CONTEXT>[]) {
-  return async (options: ComposeAgentPromptOptions<CONTEXT>): Promise<ComposedAgentPrompt> => {
+export function composeAgentPrompt<CONTEXT>(
+  sections: readonly AgentPromptSection<CONTEXT>[],
+) {
+  return async (
+    options: ComposeAgentPromptOptions<CONTEXT>,
+  ): Promise<ComposedAgentPrompt> => {
     const event = z
       .enum(['session.started', 'turn.started'])
       .parse(options.event ?? 'turn.started');
@@ -401,7 +413,9 @@ export function composeAgentPrompt<CONTEXT>(sections: readonly AgentPromptSectio
         if (availableHistoryTokens === undefined || seedTokens === undefined)
           return { contextDecision: 'unavailable' };
         const available = availableHistoryTokens - seedTokens;
-        const history = options.historyTokens ? knownValue(options.historyTokens) : undefined;
+        const history = options.historyTokens
+          ? knownValue(options.historyTokens)
+          : undefined;
         const decision =
           history === undefined
             ? 'unavailable'

@@ -11,7 +11,11 @@ import { assertToolView } from './tool-view';
 import { TOOL_TRANSPORTS, type Transport } from './transports';
 
 /** Multipart is one declarative HTTP-only request boundary. */
-export function assertMultipartEndpoint(prefix: string, key: string, ep: EndpointDef): void {
+export function assertMultipartEndpoint(
+  prefix: string,
+  key: string,
+  ep: EndpointDef,
+): void {
   const where = `Contract "${prefix}": multipart endpoint "${key}"`;
   assertNoToolOptions(where, ep);
   if (ep.method !== 'POST' && ep.method !== 'PUT' && ep.method !== 'PATCH') {
@@ -24,14 +28,25 @@ export function assertMultipartEndpoint(prefix: string, key: string, ep: Endpoin
   assertPositiveSafeInteger(`${where} maxRequestBytes`, multipart.maxRequestBytes, Error);
   assertPositiveSafeInteger(`${where} maxFieldBytes`, multipart.maxFieldBytes, Error);
   const entries = Object.entries(multipart.files);
-  if (entries.length === 0) throw new Error(`${where} must declare at least one file field`);
+  if (entries.length === 0)
+    throw new Error(`${where} must declare at least one file field`);
   for (const [field, policy] of entries) {
     if (!field || isUnsafeKey(field))
       throw new Error(`${where} has an invalid file field name`);
-    assertPositiveSafeInteger(`${where} field "${field}" maxBytes`, policy.maxBytes, Error);
-    assertPositiveSafeInteger(`${where} field "${field}" maxFiles`, policy.maxFiles, Error);
+    assertPositiveSafeInteger(
+      `${where} field "${field}" maxBytes`,
+      policy.maxBytes,
+      Error,
+    );
+    assertPositiveSafeInteger(
+      `${where} field "${field}" maxFiles`,
+      policy.maxFiles,
+      Error,
+    );
     if (policy.multiple !== true && policy.maxFiles !== undefined) {
-      throw new Error(`${where} field "${field}" may set maxFiles only with multiple: true`);
+      throw new Error(
+        `${where} field "${field}" may set maxFiles only with multiple: true`,
+      );
     }
     if (policy.contentTypes) {
       if (policy.contentTypes.length === 0) {
@@ -92,7 +107,8 @@ export function assertStreamingResponseEndpoint(
   assertTimerMs(`${where} heartbeatMs`, ep.stream.heartbeatMs);
   if (
     ep.stream.idleTimeoutSeconds !== undefined &&
-    (!Number.isSafeInteger(ep.stream.idleTimeoutSeconds) || ep.stream.idleTimeoutSeconds < 0)
+    (!Number.isSafeInteger(ep.stream.idleTimeoutSeconds) ||
+      ep.stream.idleTimeoutSeconds < 0)
   ) {
     throw new Error(`${where} idleTimeoutSeconds must be a non-negative safe integer`);
   }
@@ -187,7 +203,9 @@ export function assertToolDepthOptions(
 /** An endpoint that never reaches a tool transport has no tool options to set. */
 export function assertNoToolOptions(where: string, ep: EndpointDef): void {
   if ('tool' in ep && ep.tool !== undefined) {
-    throw new Error(`${where} cannot set tool options — it never reaches a tool transport`);
+    throw new Error(
+      `${where} cannot set tool options — it never reaches a tool transport`,
+    );
   }
 }
 
@@ -201,7 +219,11 @@ export function assertHeadEndpoint(prefix: string, key: string, ep: EndpointDef)
 }
 
 /** Raw JSON text exists only on a validated, body-bearing HTTP operation. */
-export function assertRawBodyEndpoint(prefix: string, key: string, ep: EndpointDef): void {
+export function assertRawBodyEndpoint(
+  prefix: string,
+  key: string,
+  ep: EndpointDef,
+): void {
   const where = `Contract "${prefix}": rawBody endpoint "${key}"`;
   if (!ep.input) throw new Error(`${where} must declare an input schema`);
   if (ep.multipart) throw new Error(`${where} cannot be multipart`);
@@ -226,7 +248,8 @@ export function assertSafelistedBodyEndpoint(
   if (ep.method !== 'POST') throw new Error(`${where} must use POST`);
   if (!ep.input) throw new Error(`${where} must declare an input schema`);
   if (ep.multipart) throw new Error(`${where} cannot be multipart`);
-  if ('stream' in ep && ep.stream) throw new Error(`${where} cannot be a streaming response`);
+  if ('stream' in ep && ep.stream)
+    throw new Error(`${where} cannot be a streaming response`);
 }
 
 /** Typed response metadata is a static, HTTP-only addition to the data path. */
@@ -244,7 +267,9 @@ export function assertResponseMetaEndpoint(
     status !== undefined &&
     (!Number.isSafeInteger(status) || status < 200 || status > 299)
   ) {
-    throw new Error(`${where} status must be a successful 2xx integer, received ${status}`);
+    throw new Error(
+      `${where} status must be a successful 2xx integer, received ${status}`,
+    );
   }
   if (ep.output && (status === 204 || status === 205)) {
     throw new Error(`${where} cannot combine output with bodyless status ${status}`);

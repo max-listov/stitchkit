@@ -13,7 +13,10 @@ function argument(name: string): string | undefined {
   return index < 0 ? undefined : Bun.argv[index + 1];
 }
 
-async function request(sessionId: string, payload: AgentTuiSessionRequest): Promise<void> {
+async function request(
+  sessionId: string,
+  payload: AgentTuiSessionRequest,
+): Promise<void> {
   const client = await createAgentTuiClient({
     rootDirectory: path.resolve(argument('--workspace') ?? process.cwd()),
     sessionId,
@@ -24,6 +27,7 @@ async function request(sessionId: string, payload: AgentTuiSessionRequest): Prom
 }
 
 async function loadConfig(filename: string): Promise<unknown> {
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the user names the config file.
   const module = await import(pathToFileURL(path.resolve(filename)).href);
   return Reflect.get(module, 'default');
 }
@@ -92,6 +96,7 @@ if (command === 'sessions') {
   }
   // Dynamic config loading is an intentional untyped module boundary. The
   // callable surface is checked above; consumer generics stay in the config.
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: only this command draws a screen, and React must read NODE_ENV first.
   const { runAgentTui } = await import('./run');
   await runAgentTui(config);
 } else {

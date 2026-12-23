@@ -164,7 +164,9 @@ export function createProcessSandbox(
     readonly signal?: AbortSignal | undefined;
   }): Promise<ProcessSandboxProbeResult> =>
     probeProcessSandbox({
-      ...(spec.bwrapExecutable !== undefined && { bwrapExecutable: spec.bwrapExecutable }),
+      ...(spec.bwrapExecutable !== undefined && {
+        bwrapExecutable: spec.bwrapExecutable,
+      }),
       ...(spec.sandboxExecExecutable !== undefined && {
         sandboxExecExecutable: spec.sandboxExecExecutable,
       }),

@@ -16,7 +16,11 @@ import { probeLiveness } from '../src/internal/process-identity';
 import { runNativeCommand } from '../src/process/command';
 import { parseLinuxLineage } from '../src/service-host/work/host';
 import { encodeWorkOrigin } from '../src/service-host/work/origin';
-import { reapAfterEachTest, trackGroupLeader, trackWorkScope } from './support/process-reaper';
+import {
+  reapAfterEachTest,
+  trackGroupLeader,
+  trackWorkScope,
+} from './support/process-reaper';
 import { until } from './support/until';
 import {
   createWorkPayload,
@@ -76,7 +80,8 @@ function systemctl(args: string[], env: Record<string, string> = {}) {
   }));
 }
 
-const lineage = (pid: number) => parseLinuxLineage(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+const lineage = (pid: number) =>
+  parseLinuxLineage(readFileSync(`/proc/${pid}/stat`, 'utf8'));
 
 describe('service-host/work transient scope on a real systemd', () => {
   test('this host answers the scope probe by name', () => {
@@ -129,7 +134,9 @@ describe('service-host/work transient scope on a real systemd', () => {
         expect(lineage(pids.get('detached') ?? 0)?.pgid).not.toBe(rootGroup);
 
         // From inside, the variable is believed; the launcher itself carries none.
-        expect(JSON.parse(await payload.text('inherited.json'))).toEqual(launch.origin.work);
+        expect(JSON.parse(await payload.text('inherited.json'))).toEqual(
+          launch.origin.work,
+        );
         expect(readWorkOrigin()).toBeNull();
         expect(await inheritedWork()).toBeNull();
 
@@ -190,7 +197,8 @@ describe('service-host/work transient scope on a real systemd', () => {
       };
       const payload = await createWorkPayload();
       const [first, second] = records;
-      if (first === undefined || second === undefined) throw new Error('two records expected');
+      if (first === undefined || second === undefined)
+        throw new Error('two records expected');
       const launch = await launchWork({
         owner: second,
         placement: SYSTEM,
@@ -237,7 +245,6 @@ describe('service-host/work transient scope on a real systemd', () => {
   test.skipIf(available.system.state !== 'available')(
     'an argument with a dollar sign reaches the scope command as written, and systemd-run rewrites it without the flag',
     async () => {
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal text is the subject.
       const argument = '$HOME ${PATH} $$ %n';
       const payload = await createWorkPayload(argument);
       const launch = await launchWork({
@@ -252,7 +259,6 @@ describe('service-host/work transient scope on a real systemd', () => {
       }
 
       // Negative control: the same systemd-run line minus the one flag rewrites the arguments.
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal text is the subject.
       const braced = '${HOME}';
       const run = async (keepFlag: boolean) => {
         const placed = await workCommand({
@@ -265,7 +271,9 @@ describe('service-host/work transient scope on a real systemd', () => {
         expect(placed.args).toContain('--expand-environment=no');
         const result = await runNativeCommand({
           executable: placed.executable,
-          args: placed.args.filter((arg) => keepFlag || arg !== '--expand-environment=no'),
+          args: placed.args.filter(
+            (arg) => keepFlag || arg !== '--expand-environment=no',
+          ),
           env: placed.env,
           capture: true,
           maxOutputBytes: 65_536,
@@ -313,11 +321,20 @@ describe('service-host/work transient scope on a real systemd', () => {
 
         await launch.stop();
         for (const pid of [launch.root.pid, child, detached])
-          await until(async () => (await probeLiveness(pid)) === 'gone', `pid ${pid} to end`);
+          await until(
+            async () => (await probeLiveness(pid)) === 'gone',
+            `pid ${pid} to end`,
+          );
         expect(
           await checkWorkMembership({ pid: detached, boundary: launch.origin.boundary }),
         ).toEqual({ state: 'gone' });
-        const state = await systemctl(['show', '--property=LoadState', '--value', '--', unit]);
+        const state = await systemctl([
+          'show',
+          '--property=LoadState',
+          '--value',
+          '--',
+          unit,
+        ]);
         expect(state.stdout).toBe('not-found');
         // A second stop of a scope that is gone is not a failure.
         await launch.stop();

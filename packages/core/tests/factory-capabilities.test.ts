@@ -175,9 +175,9 @@ describe('factory capability intersection', () => {
     });
     const handler = createHandler({ services: [service] });
     expect((await handler(new Request('http://localhost/hidden-raw'))).status).toBe(404);
-    expect((await handler(new Request('http://localhost/hidden-raw/visible'))).status).toBe(
-      200,
-    );
+    expect(
+      (await handler(new Request('http://localhost/hidden-raw/visible'))).status,
+    ).toBe(200);
     expect(hiddenCalls).toBe(0);
     expect(visibleCalls).toBe(1);
     expect(listToolNames({ services: [service] })).toEqual([]);
@@ -243,10 +243,18 @@ describe('factory capability intersection', () => {
         : [];
       expect(listToolNames({ services: [service] })).toEqual(expectedNames);
       expect(listContractToolNames([contract])).toEqual(expectedNames);
-      for (const transport of ['MCP', 'AGENT', 'CLI'] satisfies ('MCP' | 'AGENT' | 'CLI')[]) {
+      for (const transport of ['MCP', 'AGENT', 'CLI'] satisfies (
+        | 'MCP'
+        | 'AGENT'
+        | 'CLI'
+      )[]) {
         expect(
-          buildToolManifest({ services: [service], transport }).map((entry) => entry.name),
-        ).toEqual(transport === 'CLI' && cli ? ['echo_capability', 'safe_capability'] : []);
+          buildToolManifest({ services: [service], transport }).map(
+            (entry) => entry.name,
+          ),
+        ).toEqual(
+          transport === 'CLI' && cli ? ['echo_capability', 'safe_capability'] : [],
+        );
       }
       expect(summarizeTransports({ services: [service] }).totals).toEqual({
         HTTP: http ? 8 : 0,

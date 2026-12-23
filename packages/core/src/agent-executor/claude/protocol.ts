@@ -122,7 +122,10 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
     // Parsed leniently so malformed or non-array UUID entries never drop turn-end.
     user_message_uuids: z.unknown().optional(),
   }),
-  z.looseObject({ type: z.literal('rate_limit_event'), rate_limit_info: z.looseObject({}) }),
+  z.looseObject({
+    type: z.literal('rate_limit_event'),
+    rate_limit_info: z.looseObject({}),
+  }),
   z.looseObject({
     type: z.literal('control_request'),
     request_id: z.string().min(1),
@@ -262,7 +265,9 @@ export function resolveClaudePermissionReply<TInput>(
       }
     }
     const updatedInput =
-      reply.updatedInput !== undefined ? safeJsonObject(reply.updatedInput) : detail.input;
+      reply.updatedInput !== undefined
+        ? safeJsonObject(reply.updatedInput)
+        : detail.input;
     return {
       behavior: 'allow',
       input: updatedInput,
@@ -323,5 +328,9 @@ export function claudeControlError(requestId: string, error: string) {
 }
 
 export function claudeInterrupt(requestId: string) {
-  return { type: 'control_request', request_id: requestId, request: { subtype: 'interrupt' } };
+  return {
+    type: 'control_request',
+    request_id: requestId,
+    request: { subtype: 'interrupt' },
+  };
 }

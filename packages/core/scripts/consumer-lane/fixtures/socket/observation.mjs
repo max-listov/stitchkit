@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: a peer loader is what the public API takes.
 import { createRealtimeClient, defineRealtimeContract } from 'stitchkit';
 import { z } from 'zod';
 
@@ -76,8 +77,14 @@ export async function runObservationProof(url, scope) {
     const count = phases.length;
     await wait(100);
     check(phases.length === count, 'late acknowledgement reopened a terminal trace');
-    await refusal(client.request('diagnosticDrop', options), 'REALTIME_REQUEST_DISCONNECTED');
-    await refusal(client.request('ping', { n: 3 }, options), 'REALTIME_REQUEST_DISCONNECTED');
+    await refusal(
+      client.request('diagnosticDrop', options),
+      'REALTIME_REQUEST_DISCONNECTED',
+    );
+    await refusal(
+      client.request('ping', { n: 3 }, options),
+      'REALTIME_REQUEST_DISCONNECTED',
+    );
     client.disconnect();
     await connect(client);
     check(
@@ -108,7 +115,12 @@ export async function runObservationProof(url, scope) {
         'one terminal phase, last',
       );
     }
-    return { scope, requests: byId.size, requestIds: [...byId.keys()], phases: phases.length };
+    return {
+      scope,
+      requests: byId.size,
+      requestIds: [...byId.keys()],
+      phases: phases.length,
+    };
   } finally {
     client.disconnect();
   }

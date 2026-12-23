@@ -106,9 +106,9 @@ describe('CLI option occurrences before coercion', () => {
       value: z.union([z.string(), z.number()]),
     });
     for (const name of ['count', 'mode', 'meta', 'value']) {
-      expect(() => parseCliArgs([`--${name}=invalid`, `--${name}=second`], Scalars)).toThrow(
-        `--${name} was passed 2 times`,
-      );
+      expect(() =>
+        parseCliArgs([`--${name}=invalid`, `--${name}=second`], Scalars),
+      ).toThrow(`--${name} was passed 2 times`);
     }
     expect(() =>
       parseCliArgs(['--opaque=a', '--opaque=b'], undefined, { knownFields: ['opaque'] }),
@@ -155,8 +155,12 @@ describe('CLI option occurrences before coercion', () => {
 
   test('an invalid inline boolean is a usage error in its alias, long and framework forms', () => {
     expect(() => parseCliArgs(['-c=banana'], Input, policy)).toThrow(CliArgumentError);
-    expect(() => parseCliArgs(['--check=banana'], Input, policy)).toThrow(CliArgumentError);
-    expect(() => parseCliArgs(['--json=banana'], Input, policy)).toThrow(CliArgumentError);
+    expect(() => parseCliArgs(['--check=banana'], Input, policy)).toThrow(
+      CliArgumentError,
+    );
+    expect(() => parseCliArgs(['--json=banana'], Input, policy)).toThrow(
+      CliArgumentError,
+    );
   });
 
   test('an invalid repeated alias refuses multiplicity without printing its value', () => {
@@ -164,7 +168,9 @@ describe('CLI option occurrences before coercion', () => {
       ['--check=false', '-c=private-second-value'],
       ['-c=false', '-c=private-second-value'],
     ]) {
-      expect(() => parseCliArgs(flags, Input, policy)).toThrow('--check was passed 2 times');
+      expect(() => parseCliArgs(flags, Input, policy)).toThrow(
+        '--check was passed 2 times',
+      );
     }
   });
 
@@ -180,8 +186,11 @@ describe('CLI option occurrences before coercion', () => {
       ['--no-feature.enabled'],
     ]) {
       expect(
-        parseCliArgs([...flags, '--feature={"mode":"inspect"}'], DottedInput, dottedPolicy)
-          .toolArgs,
+        parseCliArgs(
+          [...flags, '--feature={"mode":"inspect"}'],
+          DottedInput,
+          dottedPolicy,
+        ).toolArgs,
       ).toEqual({ 'feature.enabled': false, feature: '{"mode":"inspect"}' });
     }
     expect(() =>
@@ -219,10 +228,16 @@ describe('CLI option occurrences before coercion', () => {
       expect(NestedOnlyInput.parse(nested)).toEqual({ feature: { enabled } });
     }
     expect(() =>
-      parseCliArgs(['--feature.enabled=false', '--feature={"enabled":true}'], NestedInput),
+      parseCliArgs(
+        ['--feature.enabled=false', '--feature={"enabled":true}'],
+        NestedInput,
+      ),
     ).toThrow('--feature conflicts with --feature.enabled');
     expect(() =>
-      parseCliArgs(['--feature.enabled=false', '--feature.enabled', 'false'], NestedInput),
+      parseCliArgs(
+        ['--feature.enabled=false', '--feature.enabled', 'false'],
+        NestedInput,
+      ),
     ).toThrow('--feature.enabled was passed 2 times');
   });
 });
@@ -244,9 +259,9 @@ describe('framework and application global occurrences', () => {
       ['table', 'name'],
       ['sort', 'name'],
     ]) {
-      expect(() => parseCliArgs([`--${name}=${value}`, `--${name}=${value}`], Input)).toThrow(
-        `--${name} was passed 2 times`,
-      );
+      expect(() =>
+        parseCliArgs([`--${name}=${value}`, `--${name}=${value}`], Input),
+      ).toThrow(`--${name} was passed 2 times`);
     }
   });
 
@@ -266,7 +281,9 @@ describe('framework and application global occurrences', () => {
 
   test('leading framework flags count with flags after the explicit command', () => {
     // The route reads the framework options of the whole line: it refuses it as `createCli` does.
-    const routed = routeCliArgv(['--json=false', 'run', '--json'], { defaultCommand: 'run' });
+    const routed = routeCliArgv(['--json=false', 'run', '--json'], {
+      defaultCommand: 'run',
+    });
     expect(routed).toMatchObject({ commandArgv: [], error: '--json was passed 2 times' });
     expect(routed.command).toBeUndefined();
     expect(() => parseCliArgs(['--json=false', '--json'], Input)).toThrow(
@@ -286,7 +303,10 @@ describe('framework and application global occurrences', () => {
         expect(res.error?.message).toContain('--verbose was passed 2 times');
       }
     }
-    const dupIssuer = extractCliGlobalOptions(['--issuer=a', 'run', '--issuer', 'b'], Globals);
+    const dupIssuer = extractCliGlobalOptions(
+      ['--issuer=a', 'run', '--issuer', 'b'],
+      Globals,
+    );
     expect(dupIssuer.argv).toEqual([]);
     expect(dupIssuer.error?.message).toContain('--issuer was passed 2 times');
   });

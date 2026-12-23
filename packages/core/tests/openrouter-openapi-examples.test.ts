@@ -32,7 +32,10 @@ type Fixture = z.infer<typeof FixtureSchema>;
 
 const FIXTURE = FixtureSchema.parse(
   JSON.parse(
-    readFileSync(join(import.meta.dir, 'fixtures/openrouter-openapi-examples.json'), 'utf8'),
+    readFileSync(
+      join(import.meta.dir, 'fixtures/openrouter-openapi-examples.json'),
+      'utf8',
+    ),
   ),
 );
 
@@ -154,7 +157,9 @@ async function transcribeVerbose(fixture: Fixture): Promise<unknown> {
 describe('OpenRouter non-chat clients against the OpenAPI examples', () => {
   test('the fixture names its source and capture time', () => {
     expect(FIXTURE.source).toBe('https://openrouter.ai/docs/openapi/openapi.yaml');
-    expect(Date.parse(FIXTURE.capturedAt)).toBeGreaterThan(Date.parse('2026-11-01T00:00:00Z'));
+    expect(Date.parse(FIXTURE.capturedAt)).toBeGreaterThan(
+      Date.parse('2026-11-01T00:00:00Z'),
+    );
     expect(Object.keys(FIXTURE.operations).sort()).toEqual([
       'GET /videos/{jobId}',
       'POST /audio/speech',

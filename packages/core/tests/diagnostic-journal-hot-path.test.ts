@@ -402,7 +402,11 @@ describe('isProvablyIdempotentJsonSchema and single-parse admission', () => {
       storage,
     );
     try {
-      expect(journal.submit('42')).toEqual({ outcome: 'accepted', epoch: EPOCH, sequence: 1 });
+      expect(journal.submit('42')).toEqual({
+        outcome: 'accepted',
+        epoch: EPOCH,
+        sequence: 1,
+      });
       await journal.flush();
       // Getter was memoized on first inspection; safeParse never invoked the second branch.
       expect(getterCalls).toBe(1);
@@ -703,7 +707,10 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
         memoryStorage().storage,
       );
       try {
-        expect(tightEvent.submit(sample)).toEqual({ outcome: 'refused', reason: 'oversized' });
+        expect(tightEvent.submit(sample)).toEqual({
+          outcome: 'refused',
+          reason: 'oversized',
+        });
         expect(tightEvent.getStatus().lastAcceptedSequence).toBeUndefined();
       } finally {
         await tightEvent.close();
@@ -724,7 +731,10 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
         memoryStorage().storage,
       );
       try {
-        expect(tightFile.submit(sample)).toEqual({ outcome: 'refused', reason: 'oversized' });
+        expect(tightFile.submit(sample)).toEqual({
+          outcome: 'refused',
+          reason: 'oversized',
+        });
         expect(tightFile.getStatus().lastAcceptedSequence).toBeUndefined();
       } finally {
         await tightFile.close();
@@ -741,7 +751,10 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
         },
       });
       try {
-        expect(journal.submit(sample)).toMatchObject({ outcome: 'accepted', sequence: 1 });
+        expect(journal.submit(sample)).toMatchObject({
+          outcome: 'accepted',
+          sequence: 1,
+        });
         await journal.flush();
       } finally {
         await journal.close();
@@ -839,7 +852,10 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
       })) {
         expect(entry.type).toBe('frame');
         if (entry.type === 'frame') {
-          records.push({ sequence: entry.frame.sequence, index: entry.frame.event.index });
+          records.push({
+            sequence: entry.frame.sequence,
+            index: entry.frame.event.index,
+          });
         }
       }
       expect(records).toEqual(
@@ -959,7 +975,9 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
         expect(entry.type).toBe('frame');
         if (entry.type === 'frame') sequences.push(entry.frame.sequence);
       }
-      expect(sequences).toEqual(Array.from({ length: totalEvents }, (_, index) => index + 1));
+      expect(sequences).toEqual(
+        Array.from({ length: totalEvents }, (_, index) => index + 1),
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -1026,7 +1044,9 @@ describe('single-pass UTF-8 sizing, eager epoch validation, coalescing, and fail
       expect(decodeBatchSequences(batches[0] ?? new Uint8Array())).toEqual([1, 2]);
       expect(decodeBatchSequences(batches[1] ?? new Uint8Array())).toEqual([3, 4]);
       expect(
-        lines.map((line) => DiagnosticJournalFrameSchema.parse(JSON.parse(line)).sequence),
+        lines.map(
+          (line) => DiagnosticJournalFrameSchema.parse(JSON.parse(line)).sequence,
+        ),
       ).toEqual([1, 2]);
       expect(failures).toEqual([{ phase: 'write', sequence: 3 }]);
       expect(journal.getStatus()).toMatchObject({

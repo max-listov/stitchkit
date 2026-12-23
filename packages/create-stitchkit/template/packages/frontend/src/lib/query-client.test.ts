@@ -11,9 +11,12 @@ describe('query dehydration policy', () => {
       queryFn: () => new Promise(() => undefined),
     });
 
-    const shouldDehydrate = queryClient.getDefaultOptions().dehydrate?.shouldDehydrateQuery;
+    const shouldDehydrate =
+      queryClient.getDefaultOptions().dehydrate?.shouldDehydrateQuery;
     if (!shouldDehydrate) throw new Error('dehydration policy is required');
-    const successful = queryClient.getQueryCache().find({ queryKey: ['prefetched-project'] });
+    const successful = queryClient
+      .getQueryCache()
+      .find({ queryKey: ['prefetched-project'] });
     const pending = queryClient.getQueryCache().find({ queryKey: ['pending-project'] });
     if (!successful || !pending) throw new Error('test queries were not created');
 

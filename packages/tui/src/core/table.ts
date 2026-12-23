@@ -5,7 +5,11 @@ import {
   type TerminalCollectionAction,
   type TerminalCollectionState,
 } from './collection';
-import { applyTerminalTextEdit, sanitizeTerminalText, type TerminalTextEdit } from './text';
+import {
+  applyTerminalTextEdit,
+  sanitizeTerminalText,
+  type TerminalTextEdit,
+} from './text';
 import { type TerminalTone, TerminalToneSchema } from './theme';
 
 export const TerminalTableColumnSchema = z
@@ -137,7 +141,9 @@ function parseRows(
     byKey.set(row.key, row);
     for (const column of columns) {
       if (!(column.id in row.cells)) {
-        throw new Error(`Terminal table row ${row.key} has no cell for column ${column.id}`);
+        throw new Error(
+          `Terminal table row ${row.key} has no cell for column ${column.id}`,
+        );
       }
       const value = row.cells[column.id];
       if (
@@ -169,13 +175,14 @@ export function formatTerminalTableCell(
 ): string {
   if (value === null) return '—';
   // Cell text is data: a process name or a log line may carry escapes or newlines.
-  return sanitizeTerminalText(column.format ? column.format(value) : String(value)).replace(
-    /\n/g,
-    ' ',
-  );
+  return sanitizeTerminalText(
+    column.format ? column.format(value) : String(value),
+  ).replace(/\n/g, ' ');
 }
 
-function sortColumn(state: Pick<TerminalTableState, 'columns' | 'sort'>): ParsedColumn | null {
+function sortColumn(
+  state: Pick<TerminalTableState, 'columns' | 'sort'>,
+): ParsedColumn | null {
   if (state.sort === null) return null;
   return state.columns.find(({ id }) => id === state.sort?.columnId) ?? null;
 }
@@ -211,7 +218,8 @@ export function projectTerminalTable(
   const keys = new Set(state.rows.map(({ key }) => key));
   const children = new Map<string | null, TerminalTableRow[]>();
   for (const row of state.rows) {
-    const parent = row.parentKey !== null && keys.has(row.parentKey) ? row.parentKey : null;
+    const parent =
+      row.parentKey !== null && keys.has(row.parentKey) ? row.parentKey : null;
     const siblings = children.get(parent);
     if (siblings) siblings.push(row);
     else children.set(parent, [row]);
@@ -310,7 +318,10 @@ export function createTerminalTable(input: {
   );
 }
 
-function selectedRow(state: TerminalTableState, key?: string): TerminalTableViewRow | null {
+function selectedRow(
+  state: TerminalTableState,
+  key?: string,
+): TerminalTableViewRow | null {
   const target = key ?? state.collection.selectedKey;
   return state.view.find(({ row }) => row.key === target) ?? null;
 }
@@ -375,7 +386,10 @@ export function reduceTerminalTable(
       return withView(
         {
           ...base,
-          sort: { ...base.sort, direction: base.sort.direction === 'asc' ? 'desc' : 'asc' },
+          sort: {
+            ...base.sort,
+            direction: base.sort.direction === 'asc' ? 'desc' : 'asc',
+          },
         },
         collection,
       );
@@ -395,7 +409,11 @@ export function reduceTerminalTable(
             : !target.expanded;
       if (!target.hasChildren || target.expanded === open) {
         // Left on a leaf or a closed row climbs to its parent, as in htop's tree view.
-        if (action.type === 'collapse' && action.key === undefined && target.row.parentKey) {
+        if (
+          action.type === 'collapse' &&
+          action.key === undefined &&
+          target.row.parentKey
+        ) {
           const parent = state.view.find(({ row }) => row.key === target.row.parentKey);
           if (parent) {
             return {
@@ -413,14 +431,21 @@ export function reduceTerminalTable(
       if (open) expanded.add(target.row.key);
       else expanded.delete(target.row.key);
       // Collapsing over the selection moves it to the row closed, not to a stranger.
-      return withView({ ...base, expanded }, collection, open ? undefined : target.row.key);
+      return withView(
+        { ...base, expanded },
+        collection,
+        open ? undefined : target.row.key,
+      );
     }
     case 'filter':
       return withView({ ...base, filter: z.string().parse(action.query) }, collection);
     case 'activate': {
       const key = state.collection.selectedKey;
       if (key === null) return state;
-      return { ...state, activation: { key, serial: (state.activation?.serial ?? 0) + 1 } };
+      return {
+        ...state,
+        activation: { key, serial: (state.activation?.serial ?? 0) + 1 },
+      };
     }
     case 'filter-edit': {
       const filter = applyTerminalTextEdit(state.filter, action.edit);
@@ -432,12 +457,16 @@ export function reduceTerminalTable(
 }
 
 /** The rows inside the scroll window, the only ones a renderer draws. */
-export function visibleTerminalTableRows(state: TerminalTableState): TerminalTableViewRow[] {
+export function visibleTerminalTableRows(
+  state: TerminalTableState,
+): TerminalTableViewRow[] {
   const { start, capacity } = state.collection;
   return state.view.slice(start, start + capacity);
 }
 
-export function selectedTerminalTableRow(state: TerminalTableState): TerminalTableRow | null {
+export function selectedTerminalTableRow(
+  state: TerminalTableState,
+): TerminalTableRow | null {
   return selectedRow(state)?.row ?? null;
 }
 

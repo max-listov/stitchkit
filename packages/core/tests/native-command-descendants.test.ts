@@ -144,7 +144,9 @@ describe('default descendants policy', () => {
   });
 
   /** The fixture leader exits 0 once its group member (stdio detached from the command) is ready. */
-  async function memberLeftBehind(descendants: { descendants?: 'leave' }): Promise<number> {
+  async function memberLeftBehind(descendants: {
+    descendants?: 'leave';
+  }): Promise<number> {
     const result = await runNativeCommand({
       executable: process.execPath,
       args: [COOPERATIVE_LEADER, dir, 'exit-when-ready'],

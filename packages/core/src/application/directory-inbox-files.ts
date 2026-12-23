@@ -76,7 +76,10 @@ async function moveAside(
   destination: string,
 ): Promise<'moved' | 'taken' | 'gone'> {
   try {
-    await publishAtomicFile(source, destination, { replace: false, durability: 'directory' });
+    await publishAtomicFile(source, destination, {
+      replace: false,
+      durability: 'directory',
+    });
     return 'moved';
   } catch (error) {
     if (missingInboxFile(error)) return 'gone';
@@ -152,7 +155,10 @@ export async function createInboxFiles(directory: string, maxBytes: number) {
       singleLink: true,
       stable: true,
     });
-  const matches = async (key: string, observation?: FileObservation): Promise<boolean> => {
+  const matches = async (
+    key: string,
+    observation?: FileObservation,
+  ): Promise<boolean> => {
     if (!observation) return true;
     try {
       const current = await lstat(join(directory, key));
@@ -180,12 +186,17 @@ export async function createInboxFiles(directory: string, maxBytes: number) {
       }
       return names.sort();
     },
-    async read<TEntry>(key: string, schema: z.ZodType<TEntry>): Promise<InboxRead<TEntry>> {
+    async read<TEntry>(
+      key: string,
+      schema: z.ZodType<TEntry>,
+    ): Promise<InboxRead<TEntry>> {
       try {
         const source = await read(key);
         let json: unknown;
         try {
-          json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(source.bytes));
+          json = JSON.parse(
+            new TextDecoder('utf-8', { fatal: true }).decode(source.bytes),
+          );
         } catch (error) {
           return {
             reason: 'invalid',

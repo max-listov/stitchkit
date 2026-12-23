@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { type ContractDef, defineContract, defineErrors } from '../src/entrypoints/contract';
+import {
+  type ContractDef,
+  defineContract,
+  defineErrors,
+} from '../src/entrypoints/contract';
 import { liveFeedStream } from '../src/entrypoints/live';
 import { defineSnapshot } from '../src/entrypoints/realtime';
 import {
@@ -26,7 +30,9 @@ function client(
   const { input, ...options } = more;
   const contract = defineContract(
     { prefix: 'demo' },
-    { read: { method: 'POST', path: '/', desc: 'Read', ...(input && { input }), output } },
+    {
+      read: { method: 'POST', path: '/', desc: 'Read', ...(input && { input }), output },
+    },
   );
   return generateSwiftSDK({ services: { demo: { contract } }, ...options });
 }
@@ -39,7 +45,9 @@ function type(source: string, name: string) {
 }
 
 const declared = (source: string) =>
-  [...source.matchAll(/^nonisolated (?:struct|enum) ([^\s:]+)/gm)].map((match) => match[1]);
+  [...source.matchAll(/^nonisolated (?:struct|enum) ([^\s:]+)/gm)].map(
+    (match) => match[1],
+  );
 
 test('Swift operations and events are deterministic and check names every file that differs', () => {
   const events = { state, count: defineSnapshot('/count', z.number().int()) };
@@ -100,7 +108,9 @@ test('Swift projections require each named field and read nothing else of the re
   expect(() => generateSwiftSDK(items({ projections: { update: ['ok'] } }))).toThrow(
     'unselected',
   );
-  expect(() => generateSwiftSDK(items({ operations: ['read', 'read'] }))).toThrow('twice');
+  expect(() => generateSwiftSDK(items({ operations: ['read', 'read'] }))).toThrow(
+    'twice',
+  );
   const contract = defineContract(
     { prefix: 'demo' },
     {
@@ -138,7 +148,13 @@ test('without operations a service takes everything its contract serves over HTT
     { prefix: 'demo' },
     {
       'job.sleep-now': { method: 'POST', path: '/a', desc: 'A', output: z.string() },
-      local: { method: 'POST', path: '/b', desc: 'B', output: z.string(), expose: ['CLI'] },
+      local: {
+        method: 'POST',
+        path: '/b',
+        desc: 'B',
+        output: z.string(),
+        expose: ['CLI'],
+      },
     },
   );
   const source = generateSwiftSDK({ services: { demo: { contract } } });
@@ -252,7 +268,9 @@ test('literals are written by the initializer, except a boolean a caller has to 
   expect(input).toContain('/// The contract accepts only `true`.');
   const output = type(source, 'DemoReadOutput');
   expect(output).toContain('let `protocol`: Int64');
-  expect(output).toContain('try fields.stitchPromise(self.`protocol` == 1, .`protocol`, "1")');
+  expect(output).toContain(
+    'try fields.stitchPromise(self.`protocol` == 1, .`protocol`, "1")',
+  );
   expect(output).toContain(
     'try fields.stitchPromise(self.accepted == true, .accepted, "true")',
   );
@@ -394,11 +412,19 @@ test('Swift rejects unsafe paths, URL values and names at the boundary', () => {
   expect(() => generateSwiftSDK({ services: { demo: { contract: nested } } })).toThrow(
     'demo.read.input.data',
   );
-  expect(client(z.enum(['a"\\(x)\n', 'b']))).toContain('case "a\\"\\\\(x)\\u{a}": self = .aX');
-  expect(client(z.object({ a: z.string().describe('one\n} two') }))).toContain('/// } two');
+  expect(client(z.enum(['a"\\(x)\n', 'b']))).toContain(
+    'case "a\\"\\\\(x)\\u{a}": self = .aX',
+  );
+  expect(client(z.object({ a: z.string().describe('one\n} two') }))).toContain(
+    '/// } two',
+  );
   expect(() => generateSwiftSDK({})).toThrow('at least one operation');
-  expect(() => generateSwiftSDK({ ...items(), namespace: 'bad name' })).toThrow('namespace');
-  expect(generateSwiftSDK({ ...items(), namespace: 'Wire' })).toContain('extension Wire {');
+  expect(() => generateSwiftSDK({ ...items(), namespace: 'bad name' })).toThrow(
+    'namespace',
+  );
+  expect(generateSwiftSDK({ ...items(), namespace: 'Wire' })).toContain(
+    'extension Wire {',
+  );
 });
 
 test('streams carry their declared bounds and terminal, and the Unix transport is asked for', () => {
@@ -439,7 +465,9 @@ test('streams carry their declared bounds and terminal, and the Unix transport i
   expect(source).toContain(
     '.init(maxFrameBytes: 99, envelope: false, requiresFinalNewline: true)',
   );
-  expect(source).toContain('isTerminal: { switch $0 { case .end: true; default: false } }');
+  expect(source).toContain(
+    'isTerminal: { switch $0 { case .end: true; default: false } }',
+  );
   expect(source).toContain('"GET", timeout: 7, silence: 30, repeatable: true,');
   expect(stream({ heartbeatMs: 20_000 })).toContain('silence: 60,');
   expect(() => stream({ format: 'sse' })).toThrow('demo.follow: SSE');
@@ -521,7 +549,10 @@ test('a terminal is found among the variants of the declaration another operatio
 });
 
 test('the module of the schemas names the types that stand inside others', () => {
-  const PlanLimitsSchema = z.object({ percent: z.number(), resetsAt: z.string().nullable() });
+  const PlanLimitsSchema = z.object({
+    percent: z.number(),
+    resetsAt: z.string().nullable(),
+  });
   const AgentSchema = z.enum(['claude', 'codex']);
   const ReceiptSchema = z.object({ ok: z.boolean() });
   const PageSchema = z.object({
@@ -559,7 +590,9 @@ test('a client is internal unless it is a library, and always off the main actor
   const inner = Object.values(generateFiles(items()));
   const library = Object.values(generateFiles({ ...items(), access: 'public' }));
   for (const file of inner) expect(file).not.toMatch(/^ *(nonisolated )?public /m);
-  expect(library.join('\n')).toContain('nonisolated public struct StitchClient: Sendable');
+  expect(library.join('\n')).toContain(
+    'nonisolated public struct StitchClient: Sendable',
+  );
   for (const file of [...inner, ...library])
     expect(file).not.toMatch(
       /^ *(public |private )*(struct|enum|protocol|final class|extension) /m,
@@ -578,7 +611,9 @@ test('an answer has one optional where a call has two, and a shared type keeps b
   expect(answer).toContain(
     'try fields.decodeIfPresent(DemoReadOutputLimit.self, forKey: .limit)',
   );
-  expect(answer).toContain('stitchPromise((self.left.map { $0 == 1 } ?? true), .left, "1")');
+  expect(answer).toContain(
+    'stitchPromise((self.left.map { $0 == 1 } ?? true), .left, "1")',
+  );
   expect(type(answered, 'DemoReadOutputLimit')).toContain('var until: String?\n');
   const sent = client(z.object({ limit }), { input: row });
   expect(type(sent, 'DemoReadInput')).toContain('var limit: Limit??\n');
@@ -587,7 +622,9 @@ test('an answer has one optional where a call has two, and a shared type keeps b
 
 test('hashing can be left out of the types that cost the most to compile', () => {
   const output = z.object({ mode: z.enum(['a', 'b']), n: z.number() });
-  expect(type(client(output), 'DemoReadOutput')).toContain(': Codable, Hashable, Sendable {');
+  expect(type(client(output), 'DemoReadOutput')).toContain(
+    ': Codable, Hashable, Sendable {',
+  );
   const lean = client(output, { hashable: false });
   expect(type(lean, 'DemoReadOutput')).toContain(': Codable, Sendable {');
   expect(type(lean, 'DemoReadOutputMode')).toContain('StitchOpenEnum');
@@ -622,7 +659,9 @@ test('an operation says what it refuses with, how long it takes and whether it m
   expect(service).toContain('"demo.read", "GET", timeout: 30, repeatable: true)');
   expect(service).toContain('"demo.write", "POST", timeout: 30, repeatable: true)');
   expect(service).toContain('/// Refuses with QUOTA_EXCEEDED.');
-  expect(files['API.swift']).toContain('static let quotaExceeded: Self = "QUOTA_EXCEEDED"');
+  expect(files['API.swift']).toContain(
+    'static let quotaExceeded: Self = "QUOTA_EXCEEDED"',
+  );
   expect(files['API.swift']).toContain(
     'static let validationError: Self = "VALIDATION_ERROR"',
   );
@@ -676,7 +715,9 @@ test('unions of plain types, unions inside unions and open objects keep their me
 });
 
 test('a variant is the same type where it stands alone', () => {
-  const success = z.object({ ok: z.literal(true), v: z.string() }).meta({ id: 'Success' });
+  const success = z
+    .object({ ok: z.literal(true), v: z.string() })
+    .meta({ id: 'Success' });
   const failure = z.object({ ok: z.literal(false), why: z.string() });
   const source = client(
     z.object({ last: success, all: z.array(z.union([success, failure])) }),
@@ -775,7 +816,9 @@ test('what the client cannot carry is refused by operation', () => {
   const base = { method: 'POST', path: '/', desc: 'X' } as const;
   const build = (endpoint: Parameters<typeof defineContract>[1][string]) => () =>
     generateFiles({
-      services: { demo: { contract: defineContract({ prefix: 'demo' }, { x: endpoint }) } },
+      services: {
+        demo: { contract: defineContract({ prefix: 'demo' }, { x: endpoint }) },
+      },
     });
   expect(build({ ...base, multipart: { files: { f: {} } }, output: z.string() })).toThrow(
     'demo.x: multipart',
@@ -803,7 +846,10 @@ test('a live feed gets a reader beside its items, and only a live feed does', ()
 });
 
 test('an operation with the name of the reader is refused', () => {
-  const stream = liveFeedStream({ state: z.object({ n: z.number() }), change: z.number() });
+  const stream = liveFeedStream({
+    state: z.object({ n: z.number() }),
+    change: z.number(),
+  });
   const contract = defineContract(
     { prefix: 'demo' },
     {
@@ -811,5 +857,7 @@ test('an operation with the name of the reader is refused', () => {
       followWatch: { method: 'GET', path: '/follow', desc: 'Other' },
     },
   );
-  expect(() => generateSwiftSDK({ services: { demo: { contract } } })).toThrow('followWatch');
+  expect(() => generateSwiftSDK({ services: { demo: { contract } } })).toThrow(
+    'followWatch',
+  );
 });

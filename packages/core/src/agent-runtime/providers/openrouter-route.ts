@@ -12,8 +12,14 @@ import {
  * that answered first is named outright on every later request.
  */
 export const OpenRouterRoutePinSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('session-sticky'), sessionId: z.string().min(1).max(256) }),
-  z.strictObject({ kind: z.literal('provider-order'), provider: z.string().min(1).max(128) }),
+  z.strictObject({
+    kind: z.literal('session-sticky'),
+    sessionId: z.string().min(1).max(256),
+  }),
+  z.strictObject({
+    kind: z.literal('provider-order'),
+    provider: z.string().min(1).max(128),
+  }),
 ]);
 /** Persisted upstream route pin inferred from `OpenRouterRoutePinSchema`. */
 export type OpenRouterRoutePin = z.infer<typeof OpenRouterRoutePinSchema>;
@@ -50,7 +56,10 @@ export function createMemoryOpenRouterRouteStore(
         if (oldest === undefined) break;
         pins.delete(oldest);
       }
-      pins.set(key, { pin: OpenRouterRoutePinSchema.parse(pin), expiresAt: now() + ttlMs });
+      pins.set(key, {
+        pin: OpenRouterRoutePinSchema.parse(pin),
+        expiresAt: now() + ttlMs,
+      });
     },
   };
 }
@@ -63,7 +72,10 @@ export function openRouterSessionKey(key: string): string {
 /** Resolver that pins thread requests to a consistent OpenRouter upstream provider. */
 export interface OpenRouterRouteResolver {
   /** The policy for the next request of `key` (a thread, a session), with its route pinned. */
-  policyFor(key: string, base?: OpenRouterRequestPolicy): Promise<OpenRouterRequestPolicy>;
+  policyFor(
+    key: string,
+    base?: OpenRouterRequestPolicy,
+  ): Promise<OpenRouterRequestPolicy>;
   /**
    * After a response: which upstream answered, as OpenRouter's provider slug (the
    * `provider.order` vocabulary, not a display name). Pins `provider-order` on the
@@ -107,7 +119,11 @@ export function createOpenRouterRouteResolver(options: {
       });
     },
     async record(key, upstream) {
-      if (strategy !== 'provider-order' || upstream === undefined || upstream.length === 0)
+      if (
+        strategy !== 'provider-order' ||
+        upstream === undefined ||
+        upstream.length === 0
+      )
         return;
       if ((await store.get(key))?.kind === 'provider-order') return;
       await store.set(key, { kind: 'provider-order', provider: upstream });

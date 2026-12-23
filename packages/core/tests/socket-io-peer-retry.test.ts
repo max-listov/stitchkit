@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import {
   createRealtimeClient as createRootRealtimeClient,
   createSocketIOClient as createRootSocketIOClient,
 } from '../src/entrypoints';
 import { createRealtimeClient as createExplicitRealtimeClient } from '../src/entrypoints/realtime';
+import { loadOnDemand } from './support/load-on-demand';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest } from './support/process-reaper';
 import {
   type ConnectErrorReport,
@@ -39,7 +42,7 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
         client: () => {
           attempts += 1;
           if (attempts === 1) return Promise.reject(chunkError);
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => errors.push(error),
@@ -77,7 +80,7 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
           attempts += 1;
           if (attempts === 1)
             return Promise.reject(new Error('ChunkLoadError: loading chunk 42'));
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => errors.push(error),
@@ -106,7 +109,9 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
     const errModuleNotFound = Object.assign(new Error('not found'), {
       code: 'ERR_MODULE_NOT_FOUND',
     });
-    const moduleNotFound = Object.assign(new Error('not found'), { code: 'MODULE_NOT_FOUND' });
+    const moduleNotFound = Object.assign(new Error('not found'), {
+      code: 'MODULE_NOT_FOUND',
+    });
 
     const cases: Array<{
       name: string;
@@ -126,7 +131,9 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
             peers: {
               client: () => {
                 onAttempt();
-                return Promise.reject(new Error("Cannot find package 'socket.io-client'"));
+                return Promise.reject(
+                  new Error("Cannot find package 'socket.io-client'"),
+                );
               },
             },
             onConnectError,
@@ -188,7 +195,8 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
             url: server.url,
             reconnectionDelay: 10,
             // Deliberately bypass TS to prove the runtime guard stays terminal.
-            peers: {} as { client: () => Promise<unknown> },
+            // @ts-expect-error not what the type asks for: the test hands over exactly this
+            peers: {},
             onConnectError: (err) => {
               onAttempt();
               onConnectError(err);
@@ -243,10 +251,10 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
       console.log(JSON.stringify(errors));
     `);
     expect(defaultPeerProbe.exitCode, defaultPeerProbe.stderr).toBe(0);
-    const defaultErrors = JSON.parse(defaultPeerProbe.stdout.trim()) as Array<{
-      message: string;
-      terminal: boolean;
-    }>;
+    const defaultErrors = shaped(
+      JSON.parse(defaultPeerProbe.stdout.trim()),
+      z.array(z.looseObject({ message: z.string(), terminal: z.boolean() })),
+    );
     expect(defaultErrors).toHaveLength(1);
     expect(defaultErrors[0]?.terminal).toBe(true);
     expect(defaultErrors[0]?.message).toContain('needs the "socket.io-client" peer');
@@ -263,7 +271,7 @@ describe('Socket.IO peer-load recovery and terminal classification', () => {
         client: () => {
           attempts += 1;
           if (attempts === 1) return Promise.reject('offline');
-          return import('socket.io-client');
+          return loadOnDemand(() => import('socket.io-client'));
         },
       },
       onConnectError: (error) => errors.push(error),

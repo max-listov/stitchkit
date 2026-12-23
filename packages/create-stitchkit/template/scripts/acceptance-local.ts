@@ -52,7 +52,8 @@ async function run(command: string[], env: Record<string, string>): Promise<void
   });
   gate = child;
   const exitCode = await child.exited;
-  if (exitCode !== 0) throw new Error(`${command.join(' ')} failed with exit code ${exitCode}`);
+  if (exitCode !== 0)
+    throw new Error(`${command.join(' ')} failed with exit code ${exitCode}`);
 }
 
 type RoleProcess = {

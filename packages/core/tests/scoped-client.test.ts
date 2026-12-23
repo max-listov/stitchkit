@@ -47,7 +47,8 @@ const service = implement(widgets, {
   upload: (ctx) => {
     return { title: ctx.input.title, bytes: ctx.files.file.size };
   },
-  download: () => new Response('downloaded', { headers: { 'Content-Type': 'text/plain' } }),
+  download: () =>
+    new Response('downloaded', { headers: { 'Content-Type': 'text/plain' } }),
   hidden: () => ({ ok: true }),
 });
 
@@ -93,7 +94,10 @@ describe('scoped client (stripPrefixKeys) — runtime', () => {
       },
     );
 
-    expect(await api.create({ tenantId: 't1', name: 'w' })).toEqual({ id: '1', name: 'w' });
+    expect(await api.create({ tenantId: 't1', name: 'w' })).toEqual({
+      id: '1',
+      name: 'w',
+    });
     expect(await api.list({ tenantId: 't1' })).toEqual(['w']);
   });
 
@@ -141,8 +145,11 @@ describe('scoped client (stripPrefixKeys) — runtime', () => {
         pathPrefix: ({ tenantId }) => `tenants/${tenantId}`,
       },
     );
-    const loose: { widgets: { list(args: Record<string, unknown>): Promise<unknown> } } = api;
-    await expect(loose.widgets.list({})).rejects.toThrow('Missing path prefix key: tenantId');
+    const loose: { widgets: { list(args: Record<string, unknown>): Promise<unknown> } } =
+      api;
+    await expect(loose.widgets.list({})).rejects.toThrow(
+      'Missing path prefix key: tenantId',
+    );
   });
 });
 
@@ -180,7 +187,9 @@ function _typeChecks() {
     title: 'file',
     file: { uri: 'file:///x', name: 'x', type: 'text/plain' },
   });
-  const rawResult: Promise<Response> = batchKeysFirst.widgets.download({ tenantId: 't1' });
+  const rawResult: Promise<Response> = batchKeysFirst.widgets.download({
+    tenantId: 't1',
+  });
   void rawResult;
   // @ts-expect-error tool-only endpoints are absent from HTTP clients
   void batchKeysFirst.widgets.hidden;

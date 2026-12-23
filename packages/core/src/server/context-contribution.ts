@@ -74,7 +74,8 @@ export function contextContributionDelta(
   for (const key of shadowKeys) {
     const originalDescriptor = Object.getOwnPropertyDescriptor(original, key);
     const shadowDescriptor = Object.getOwnPropertyDescriptor(shadow, key);
-    if (!shadowDescriptor || descriptorsEqual(originalDescriptor, shadowDescriptor)) continue;
+    if (!shadowDescriptor || descriptorsEqual(originalDescriptor, shadowDescriptor))
+      continue;
     Object.defineProperty(contribution, key, shadowDescriptor);
   }
   return contribution;
@@ -117,7 +118,10 @@ export function prepareContextContribution(
     }
     const descriptor = descriptors[key];
     if (!descriptor?.enumerable || !('value' in descriptor)) {
-      throw contributionError(scope, `key ${JSON.stringify(key)} must be enumerable data`);
+      throw contributionError(
+        scope,
+        `key ${JSON.stringify(key)} must be enumerable data`,
+      );
     }
     prepared[key] = descriptor.value;
   }

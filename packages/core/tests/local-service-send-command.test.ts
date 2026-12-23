@@ -11,7 +11,11 @@ import {
   createCommandReceipts,
   sendCommand,
 } from '../src/entrypoints/local-service';
-import { createServer, createUnixClientTransport, implement } from '../src/entrypoints/server';
+import {
+  createServer,
+  createUnixClientTransport,
+  implement,
+} from '../src/entrypoints/server';
 import { localServiceDatabase } from './support/local-service-database';
 
 const contract = defineContract(
@@ -36,7 +40,11 @@ afterEach(async () => {
 async function setup() {
   const directory = mkdtempSync(join(tmpdir(), 'sk-cmd-'));
   closing.push(() => rmSync(directory, { recursive: true, force: true }));
-  const home = { switched: 0, asked: 0, refuse: undefined as AppError | undefined };
+  const home: { switched: number; asked: number; refuse: AppError | undefined } = {
+    switched: 0,
+    asked: 0,
+    refuse: undefined,
+  };
   const receipts = createCommandReceipts({ db: localServiceDatabase() });
   const server = createServer({
     unix: { path: join(directory, 'home.sock'), mode: 0o600 },
@@ -160,7 +168,8 @@ describe('sendCommand', () => {
   test('a stored failure is told from an error that says nothing of the command', async () => {
     const { set, wire, home } = await setup();
     const isOutcome = (error: unknown) =>
-      ApiError.is(error) && z.object({ outcome: z.string() }).safeParse(error.details).success;
+      ApiError.is(error) &&
+      z.object({ outcome: z.string() }).safeParse(error.details).success;
     wire.lose = 1;
     await expect(sendCommand(set(false), { isOutcome })).rejects.toMatchObject({
       code: 'STUCK',

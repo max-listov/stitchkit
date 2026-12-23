@@ -23,7 +23,10 @@ for (const delivery of ['buffer', 'stream']) {
         ? defineMultipartStream(contract.endpoints.file, {
             files: {
               file: async ({ metadata, stream }) => ({
-                value: { name: metadata.filename, text: await new Response(stream).text() },
+                value: {
+                  name: metadata.filename,
+                  text: await new Response(stream).text(),
+                },
                 cleanup: () => undefined,
               }),
             },

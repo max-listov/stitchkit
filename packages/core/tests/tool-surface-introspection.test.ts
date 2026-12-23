@@ -62,7 +62,10 @@ describe('mixed tool-surface introspection', () => {
       runtimeTools: [inspect],
       transport: 'AGENT',
     });
-    expect(manifest.map((entry) => entry.name)).toEqual(['list_catalog', 'inspect_asset']);
+    expect(manifest.map((entry) => entry.name)).toEqual([
+      'list_catalog',
+      'inspect_asset',
+    ]);
   });
 
   test('runtime transport filters match the requested manifest surface', () => {

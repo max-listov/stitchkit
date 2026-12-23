@@ -57,7 +57,8 @@ export async function buildStarter(
   (options.log ?? console.log)(
     '[starter build] Google Fonts failed the build — clearing the build cache and building once more',
   );
-  for (const cache of options.caches ?? []) await rm(cache, { recursive: true, force: true });
+  for (const cache of options.caches ?? [])
+    await rm(cache, { recursive: true, force: true });
   await Bun.sleep(options.pauseMs ?? 5_000);
   return attempt();
 }
@@ -83,14 +84,17 @@ export async function spawnTee(
       chunks.push(decoder.decode(chunk, { stream: true }));
     }
   };
-  await Promise.all([pump(child.stdout, process.stdout), pump(child.stderr, process.stderr)]);
+  await Promise.all([
+    pump(child.stdout, process.stdout),
+    pump(child.stderr, process.stderr),
+  ]);
   return { exitCode: await child.exited, output: chunks.join('') };
 }
 
 // WHATWG Fetch bad ports >= 1024 rejected by Chromium, WebKit and Node undici.
 const FETCH_BAD_PORTS = new Set([
-  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
-  6669, 6697, 10080,
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667,
+  6668, 6669, 6697, 10080,
 ]);
 
 /** Allocate a loopback port outside the WHATWG Fetch bad-port list. */

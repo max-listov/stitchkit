@@ -19,7 +19,10 @@
 import type { Transformer } from 'grammy';
 import { platformSignal } from './grammy-signal';
 import { TelegramNotDispatchedError } from './not-dispatched';
-import type { TelegramOutboundBudget, TelegramOutboundCallOptions } from './outbound-budget';
+import type {
+  TelegramOutboundBudget,
+  TelegramOutboundCallOptions,
+} from './outbound-budget';
 
 /**
  * A grammY client transformer that runs every Bot API call under `budget`.

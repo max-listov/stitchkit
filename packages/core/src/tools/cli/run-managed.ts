@@ -36,7 +36,10 @@ export async function runManagedInvocation<
   TAuth,
   TContext extends Record<string, unknown>,
   TGlobals extends ZodObject,
->(session: CliSession<TAuth, TContext, TGlobals>, route: CliRoute<TGlobals>): Promise<void> {
+>(
+  session: CliSession<TAuth, TContext, TGlobals>,
+  route: CliRoute<TGlobals>,
+): Promise<void> {
   const { config } = session;
   const { stdout, stderr, exit } = session.io;
   const { command, topLevelHelp, helpRequested, schemaRequested } = route;
@@ -162,7 +165,8 @@ async function runManagedCommand<
   }
   const stream = managed.streams.get(command);
   const tool = managed.tools.get(command);
-  if (!tool && !stream) throw new Error('[stitchkit] managed CLI executable invariant failed');
+  if (!tool && !stream)
+    throw new Error('[stitchkit] managed CLI executable invariant failed');
   const prepared = await prepareInvocation(
     command,
     route.commandTokens,
@@ -192,7 +196,8 @@ async function runManagedCommand<
     return exit(0);
   }
 
-  if (stream) return runStreamCommand(session, route, managed, stream, { toolArgs, options });
+  if (stream)
+    return runStreamCommand(session, route, managed, stream, { toolArgs, options });
   if (!tool) throw new Error('[stitchkit] managed CLI executable invariant failed');
   if (options.view !== undefined && !options.wait) {
     try {
@@ -207,7 +212,13 @@ async function runManagedCommand<
     toolArgs,
     options,
   });
-  return emitManagedResult(session, command, result, options, isRepeatableRead(tool.method));
+  return emitManagedResult(
+    session,
+    command,
+    result,
+    options,
+    isRepeatableRead(tool.method),
+  );
 }
 
 /** One call through the shared tool runner, then `--wait` polling over the same runner. */
@@ -260,7 +271,9 @@ async function executeManagedTool<
         return runTool(pollTool, args);
       },
       timeoutSec: options.waitTimeout,
-      onTick: options.quiet ? undefined : (attempt) => stderr(`waiting… (poll ${attempt})\n`),
+      onTick: options.quiet
+        ? undefined
+        : (attempt) => stderr(`waiting… (poll ${attempt})\n`),
       signal: config.signal,
     });
   }

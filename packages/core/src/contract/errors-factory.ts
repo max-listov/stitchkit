@@ -67,11 +67,12 @@ export type ErrorDefinition =
 export type ErrorDefinitions = Record<string, ErrorDefinition>;
 
 /** Parsed details retained by the constructed `AppError`. */
-export type ErrorDetailsOutput<TDefinition extends ErrorDefinition> = TDefinition extends {
-  details: infer TSchema extends ErrorDetailsSchema;
-}
-  ? Extract<z.output<TSchema>, Record<string, unknown> | undefined>
-  : undefined;
+export type ErrorDetailsOutput<TDefinition extends ErrorDefinition> =
+  TDefinition extends {
+    details: infer TSchema extends ErrorDetailsSchema;
+  }
+    ? Extract<z.output<TSchema>, Record<string, unknown> | undefined>
+    : undefined;
 
 /** AppError instance with required details refined when its schema is required. */
 export type DefinedAppError<
@@ -88,25 +89,26 @@ export type DefinedAppError<
  * Factory arguments inferred from the definition: details are forbidden,
  * required or optional according to the declared schema.
  */
-export type ErrorFactoryArguments<TDefinition extends ErrorDefinition> = TDefinition extends {
-  details: infer TSchema extends ErrorDetailsSchema;
-}
-  ? undefined extends z.input<TSchema>
-    ? [
-        options?: {
-          message?: string;
-          details?: Exclude<z.input<TSchema>, undefined>;
-          hint?: string;
-        },
-      ]
-    : [
-        options: {
-          message?: string;
-          details: z.input<TSchema>;
-          hint?: string;
-        },
-      ]
-  : [options?: { message?: string; details?: never; hint?: string }];
+export type ErrorFactoryArguments<TDefinition extends ErrorDefinition> =
+  TDefinition extends {
+    details: infer TSchema extends ErrorDetailsSchema;
+  }
+    ? undefined extends z.input<TSchema>
+      ? [
+          options?: {
+            message?: string;
+            details?: Exclude<z.input<TSchema>, undefined>;
+            hint?: string;
+          },
+        ]
+      : [
+          options: {
+            message?: string;
+            details: z.input<TSchema>;
+            hint?: string;
+          },
+        ]
+    : [options?: { message?: string; details?: never; hint?: string }];
 
 /**
  * Typed constructor for one declared domain error code. It also carries its `code` and
@@ -120,7 +122,10 @@ export type ErrorFactory<TCode extends string, TDefinition extends ErrorDefiniti
 };
 
 export type ErrorFactories<TDefinitions extends ErrorDefinitions> = {
-  readonly [TCode in keyof TDefinitions]: ErrorFactory<TCode & string, TDefinitions[TCode]>;
+  readonly [TCode in keyof TDefinitions]: ErrorFactory<
+    TCode & string,
+    TDefinitions[TCode]
+  >;
 };
 
 /**
@@ -340,7 +345,8 @@ export function defineErrors<
     errors,
     codes,
     definitions,
-    isCode: (code: string): code is Extract<keyof TDefinitions, string> => known.has(code),
+    isCode: (code: string): code is Extract<keyof TDefinitions, string> =>
+      known.has(code),
     codeMap: vocabularyCodeMap,
   });
 }

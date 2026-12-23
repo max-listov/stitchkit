@@ -36,7 +36,8 @@ try {
   });
   for (const change of [{ bootId: 'other-boot' }, { startId: '0' }]) {
     assert.equal(
-      (await probeProcessOwner(process.pid, { ...observed.instance, ...change })).liveness,
+      (await probeProcessOwner(process.pid, { ...observed.instance, ...change }))
+        .liveness,
       'gone',
     );
   }
@@ -102,12 +103,17 @@ try {
   );
   const file = join(root, 'durable');
   await writeFileAtomic(file, 'bytes', { durability: 'directory', replace: false });
-  await assert.rejects(writeFileAtomic(file, 'wrong', { replace: false }), { code: 'EEXIST' });
+  await assert.rejects(writeFileAtomic(file, 'wrong', { replace: false }), {
+    code: 'EEXIST',
+  });
   const selfUid = process.getuid?.();
   const selfGid = process.getgid?.();
   if (selfUid !== undefined && selfGid !== undefined) {
     const owned = join(root, 'owned');
-    await writeFileAtomic(owned, 'v1', { mode: 0o600, owner: { uid: selfUid, gid: selfGid } });
+    await writeFileAtomic(owned, 'v1', {
+      mode: 0o600,
+      owner: { uid: selfUid, gid: selfGid },
+    });
     writeFileAtomicSync(owned, 'v2', { mode: 0o640, owner: 'preserve' });
     const ownedStat = await stat(owned);
     assert.equal(ownedStat.uid, selfUid);
@@ -140,7 +146,10 @@ try {
       return sync.call(this);
     };
     await assert.rejects(
-      writeFileAtomic(ambiguous, 'published', { durability: 'directory', replace: false }),
+      writeFileAtomic(ambiguous, 'published', {
+        durability: 'directory',
+        replace: false,
+      }),
       (error) =>
         error instanceof AtomicFilePublicationError &&
         error.published === true &&

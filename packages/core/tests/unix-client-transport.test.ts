@@ -78,7 +78,8 @@ describe('createUnixClientTransport', () => {
     servers.push(tcp);
     await listen(tcp, 0);
     const address = tcp.address();
-    if (!address || typeof address === 'string') throw new Error('TCP sentinel has no port');
+    if (!address || typeof address === 'string')
+      throw new Error('TCP sentinel has no port');
 
     const paths: string[] = [];
     const unix = createNodeServer((request, response) => {
@@ -333,7 +334,10 @@ describe('createUnixClientTransport', () => {
     servers.push(hanging);
     const socketPath = nextSocketPath();
     await listen(hanging, socketPath);
-    const timedTransport = createUnixClientTransport({ socketPath, headersTimeoutMs: 25 });
+    const timedTransport = createUnixClientTransport({
+      socketPath,
+      headersTimeoutMs: 25,
+    });
     const timedClient = createClient(typedProbe, {
       baseUrl: 'http://local',
       fetch: timedTransport.fetch,
@@ -525,7 +529,9 @@ describe('createUnixClientTransport', () => {
     await expect(pending).rejects.toThrow('caller cancelled upload');
     expect(dialCount).toBe(0);
     expect(transport.closed).toBe(false);
-    expect(await transport.fetch('http://local/ping').then((r) => r.text())).toBe('alive');
+    expect(await transport.fetch('http://local/ping').then((r) => r.text())).toBe(
+      'alive',
+    );
     expect(dialCount).toBeGreaterThanOrEqual(1);
     await transport.close();
   });
@@ -599,11 +605,13 @@ describe('createUnixClientTransport', () => {
     });
 
     try {
-      await expect(transport.fetch('http://local/node-close-race')).rejects.toMatchObject({
-        code: 'UNIX_CLIENT_CLOSED',
-        delivery: 'response-received',
-        socketPath,
-      });
+      await expect(transport.fetch('http://local/node-close-race')).rejects.toMatchObject(
+        {
+          code: 'UNIX_CLIENT_CLOSED',
+          delivery: 'response-received',
+          socketPath,
+        },
+      );
       expect(capturedIncoming).toBeDefined();
       expect(capturedIncoming?.destroyed).toBe(true);
     } finally {
@@ -624,13 +632,15 @@ describe('createUnixClientTransport', () => {
 
     const transport = createUnixClientTransport({ socketPath });
     const realBunRequest = unixClientBun.bunUnixRequest;
-    const bunSpy = spyOn(unixClientBun, 'bunUnixRequest').mockImplementation((options) => {
-      const pending = realBunRequest(options);
-      void pending.then(() => {
-        void transport.close();
-      });
-      return pending;
-    });
+    const bunSpy = spyOn(unixClientBun, 'bunUnixRequest').mockImplementation(
+      (options) => {
+        const pending = realBunRequest(options);
+        void pending.then(() => {
+          void transport.close();
+        });
+        return pending;
+      },
+    );
 
     try {
       await expect(transport.fetch('http://local/bun-close-race')).rejects.toMatchObject({

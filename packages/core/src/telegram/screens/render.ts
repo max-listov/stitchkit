@@ -73,7 +73,9 @@ export interface ButtonResolver {
     readonly params: readonly string[];
   };
   /** The parent of the screen being rendered, or `undefined` at the root. */
-  readonly parent: { readonly id: string; readonly params: readonly string[] } | undefined;
+  readonly parent:
+    | { readonly id: string; readonly params: readonly string[] }
+    | undefined;
   readonly path: string;
 }
 
@@ -94,7 +96,9 @@ export function htmlOf(text: TelegramText): string {
   return text instanceof TelegramHtml ? text.toString() : escapeTelegramHtml(text);
 }
 
-function mediaOf(message: ViewMessage): { kind: ScreenMediaKind; source: string } | undefined {
+function mediaOf(
+  message: ViewMessage,
+): { kind: ScreenMediaKind; source: string } | undefined {
   for (const kind of SCREEN_MEDIA_KINDS) {
     const source = message[kind];
     if (typeof source === 'string') return { kind, source };
@@ -338,7 +342,9 @@ export function renderDetachedButton(
 ): InlineKeyboardButton.CallbackButton {
   const { target } = button;
   if (target.kind !== 'link') {
-    throw new Error('[stitchkit] telegram screens: only a link can be used outside a screen.');
+    throw new Error(
+      '[stitchkit] telegram screens: only a link can be used outside a screen.',
+    );
   }
   const address = addressOf(target.screen);
   const data =

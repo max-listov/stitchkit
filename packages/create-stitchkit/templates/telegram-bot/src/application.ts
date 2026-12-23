@@ -65,7 +65,8 @@ export function createBotApplication(config: BotApplicationConfig): ApplicationH
         dependsOn: [database.resource],
         async start() {
           const check = await files.check();
-          if (!check.ready) throw new Error(`Local Bot API files unavailable: ${check.reason}`);
+          if (!check.ready)
+            throw new Error(`Local Bot API files unavailable: ${check.reason}`);
         },
       }),
     );

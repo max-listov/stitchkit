@@ -9,6 +9,7 @@ import {
   defineAgentProtocol,
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
+import { shaped } from './support/narrow';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -38,21 +39,28 @@ describe('role-aware instructions', () => {
     const prompts: unknown[][] = [];
     const model = new MockLanguageModelV4({
       doStream: async ({ prompt }) => {
-        prompts.push(prompt as unknown[]);
+        prompts.push(shaped(prompt, z.array(z.unknown())));
         return {
           stream: simulateReadableStream({
             chunks: [
               { type: 'text-start', id: 'answer' },
               { type: 'text-delta', id: 'answer', delta: 'ok' },
               { type: 'text-end', id: 'answer' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              },
             ],
-          }) as never,
+          }),
         };
       },
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -84,7 +92,10 @@ describe('role-aware instructions', () => {
       metadata: {},
     }).result;
 
-    const messages = prompts[0] as { role?: string }[];
+    const messages = shaped(
+      prompts[0],
+      z.array(z.looseObject({ role: z.string().optional() })),
+    );
     const briefAt = messages.findIndex((message) =>
       JSON.stringify(message).includes('TENANT BRIEF'),
     );

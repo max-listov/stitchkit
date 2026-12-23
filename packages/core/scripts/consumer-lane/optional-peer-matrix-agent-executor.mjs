@@ -45,7 +45,10 @@ export function agentExecutorPeerCases({ featureSource, minimalPeers }) {
       fixture: 'minimal',
       installedPeers: minimalPeers,
       target: 'node',
-      source: featureSource('stitchkit/agent-executor/claude-sdk', 'createClaudeSdkDriver'),
+      source: featureSource(
+        'stitchkit/agent-executor/claude-sdk',
+        'createClaudeSdkDriver',
+      ),
       runtimePeers: [],
       declarationPeers: ['@anthropic-ai/claude-agent-sdk'],
       execute: true,
@@ -67,7 +70,10 @@ export function agentExecutorPeerCases({ featureSource, minimalPeers }) {
       fixture: 'minimal',
       installedPeers: minimalPeers,
       target: 'node',
-      source: featureSource('stitchkit/agent-executor/testing', 'runAgentEngineConformance'),
+      source: featureSource(
+        'stitchkit/agent-executor/testing',
+        'runAgentEngineConformance',
+      ),
       runtimePeers: [],
       declarationPeers: [],
       execute: true,

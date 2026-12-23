@@ -49,7 +49,8 @@ export function resolveAgentRetryDecision(input: {
     : 0;
   assertTimerMs('Retry delayMs', candidateDelayMs, { min: 0, absent: 'refused' });
   const retry =
-    canRetry && (maxDuration === undefined || elapsedMs + candidateDelayMs <= maxDuration);
+    canRetry &&
+    (maxDuration === undefined || elapsedMs + candidateDelayMs <= maxDuration);
   const delayMs = retry ? candidateDelayMs : 0;
   return { retry, delayMs };
 }

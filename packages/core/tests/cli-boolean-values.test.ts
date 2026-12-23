@@ -34,17 +34,19 @@ describe('a boolean flag followed by true or false', () => {
       botId: 'bot1',
       includeEmbedded: true,
     });
-    expect(parseCliArgs(['bot1', '--includeEmbedded', 'false'], schema).toolArgs).toEqual({
-      botId: 'bot1',
-      includeEmbedded: false,
-    });
-    expect(parseCliArgs(['--includeEmbedded', 'false', 'bot1', 'A'], schema).toolArgs).toEqual(
+    expect(parseCliArgs(['bot1', '--includeEmbedded', 'false'], schema).toolArgs).toEqual(
       {
         botId: 'bot1',
-        visibility: 'A',
         includeEmbedded: false,
       },
     );
+    expect(
+      parseCliArgs(['--includeEmbedded', 'false', 'bot1', 'A'], schema).toolArgs,
+    ).toEqual({
+      botId: 'bot1',
+      visibility: 'A',
+      includeEmbedded: false,
+    });
   });
 
   test('the bare, inline and negated forms mean what they meant', () => {
@@ -93,7 +95,9 @@ describe('a boolean flag followed by true or false', () => {
   });
 
   test('before the command, the word is the flag value, not the command name', () => {
-    const route = routeCliArgv(['--json', 'false', 'list', 'x'], { defaultCommand: 'run' });
+    const route = routeCliArgv(['--json', 'false', 'list', 'x'], {
+      defaultCommand: 'run',
+    });
     expect(route.command).toBe('list');
     expect(route.commandArgv).toEqual(['--json', 'false', 'x']);
   });
@@ -103,7 +107,8 @@ describe('boolean word policy, broken boundaries and passthrough coercion', () =
   const directories: string[] = [];
 
   afterEach(() => {
-    for (const dir of directories.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of directories.splice(0))
+      rmSync(dir, { recursive: true, force: true });
   });
 
   const globals = z.object({ profile: z.string().optional() });
@@ -263,7 +268,9 @@ describe('boolean word policy, broken boundaries and passthrough coercion', () =
   });
 
   test('a line with nothing before the separator names no command', () => {
-    expect(routeCliArgv(['--', 'inspect']).error).toBe('A command is required before "--"');
+    expect(routeCliArgv(['--', 'inspect']).error).toBe(
+      'A command is required before "--"',
+    );
     expect(routeCliArgv(['--', 'inspect']).command).toBeUndefined();
     const scan = scanCliInvocation(['--', 'inspect']);
     expect(scan.command).toBeUndefined();
@@ -282,7 +289,10 @@ describe('boolean word policy, broken boundaries and passthrough coercion', () =
       const result = await runInspect(argv);
       expect(result.code).toBe(0);
       expect(result.calls).toBe(0);
-      expect(JSON.parse(result.out)).toEqual({ command: 'inspect', args: { text: 'false' } });
+      expect(JSON.parse(result.out)).toEqual({
+        command: 'inspect',
+        args: { text: 'false' },
+      });
     }
   });
 

@@ -50,7 +50,9 @@ export const OpenRouterEmbeddingsResponseSchema = z
   .loose();
 
 /** Parsed OpenRouter `POST /embeddings` wire response inferred from `OpenRouterEmbeddingsResponseSchema`. */
-export type OpenRouterEmbeddingsResponse = z.infer<typeof OpenRouterEmbeddingsResponseSchema>;
+export type OpenRouterEmbeddingsResponse = z.infer<
+  typeof OpenRouterEmbeddingsResponseSchema
+>;
 
 const EmbeddingsRequestSchema = z.object({
   /** Embedding model identifier (for example `'openai/text-embedding-3-small'`). */
@@ -94,10 +96,18 @@ export async function openRouterEmbeddings(
     EmbeddingsRequestSchema,
     input,
   );
-  const model = assertNonEmptyOpenRouterField('openRouterEmbeddings', 'model', request.model);
+  const model = assertNonEmptyOpenRouterField(
+    'openRouterEmbeddings',
+    'model',
+    request.model,
+  );
   if (request.dimensions !== undefined)
     assertPositiveSafeInteger('dimensions', request.dimensions);
-  assertNoExtraBodyClash('openRouterEmbeddings', request.extraBody, EMBEDDINGS_OWNED_KEYS);
+  assertNoExtraBodyClash(
+    'openRouterEmbeddings',
+    request.extraBody,
+    EMBEDDINGS_OWNED_KEYS,
+  );
   const provider =
     request.provider !== undefined
       ? serializeOpenRouterProviderRouting(request.provider)
@@ -107,7 +117,9 @@ export async function openRouterEmbeddings(
     ...(request.extraBody ?? {}),
     model,
     input: typeof request.input === 'string' ? request.input : [...request.input],
-    ...(request.encodingFormat !== undefined && { encoding_format: request.encodingFormat }),
+    ...(request.encodingFormat !== undefined && {
+      encoding_format: request.encodingFormat,
+    }),
     ...(request.dimensions !== undefined && { dimensions: request.dimensions }),
     ...(request.user !== undefined && { user: request.user }),
     ...(provider !== undefined && { provider }),
@@ -158,7 +170,7 @@ const RerankResultDocumentSchema = z
 const RerankResultItemSchema = z
   .object({
     index: NonNegativeInt,
-    relevance_score: z.number().finite(),
+    relevance_score: z.number(),
     document: RerankResultDocumentSchema.optional(),
   })
   .loose();

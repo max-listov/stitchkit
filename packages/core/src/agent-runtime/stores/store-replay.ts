@@ -25,11 +25,13 @@ export async function persistRuntimeReplay<T>(
     else
       for (const message of baseline.messages)
         await driver.history.apply(tx, { type: 'admit', input: message });
-    for (const receipt of baseline.admissions) await driver.admissions.create(tx, receipt);
+    for (const receipt of baseline.admissions)
+      await driver.admissions.create(tx, receipt);
   }
   for (const effect of replay.effects) {
     for (const record of effect.runRecords ?? []) await driver.runs.save(tx, record);
-    if (effect.admissionReceipt) await driver.admissions.create(tx, effect.admissionReceipt);
+    if (effect.admissionReceipt)
+      await driver.admissions.create(tx, effect.admissionReceipt);
     if (effect.seedReceipt) await driver.seeds.create(tx, effect.seedReceipt);
     for (const mutation of effect.historyMutations ?? [])
       await driver.history.apply(tx, mutation);

@@ -282,7 +282,10 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
     const realm = createRnRealm();
     realm.evaluate(bundle, 'stitchkit-status-range.iife.js');
 
-    const result = realm.evaluate<{ responseErr: string; jsonResponseErr: string }>(`(() => {
+    const result = realm.evaluate<{
+      responseErr: string;
+      jsonResponseErr: string;
+    }>(`(() => {
       const { jsonResponse } = globalThis.__sk;
       let responseErr = 'no-error';
       try {
@@ -365,7 +368,9 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
     expect(out.customStatus).toBe(422);
     expect(out.boomStatus).toBe(500);
     // Must never record a false 200 before the BigInt serialization throw.
-    expect(out.completed).toEqual([{ statusCode: 500, errorCode: 'INTERNAL_SERVER_ERROR' }]);
+    expect(out.completed).toEqual([
+      { statusCode: 500, errorCode: 'INTERNAL_SERVER_ERROR' },
+    ]);
   });
 
   test('observability.complete receives serviceName, action, error.code and payload without AsyncLocalStorage', async () => {
@@ -451,7 +456,10 @@ describe('RN 0.88 realm — stitchkit/handler', () => {
     const realm = createRnRealm({ withReadableStream: false });
     realm.evaluate(bundle, 'stitchkit-nostream.iife.js');
 
-    const result = realm.evaluate<{ streamError: string; multipartError: string }>(`(() => {
+    const result = realm.evaluate<{
+      streamError: string;
+      multipartError: string;
+    }>(`(() => {
       const { createHandler, defineContract, implement, z } = globalThis.__sk;
       const streamContract = defineContract(
         { prefix: 'events' },
@@ -521,7 +529,9 @@ describe('RN 0.88 realm — stitchkit/http and stitchkit/sync', () => {
     const realm = createRnRealm({ withTextEncoding: true });
     realm.evaluate(bundle, 'stitchkit-http.iife.js');
 
-    const answer = await realm.evaluate<Promise<{ ok: boolean; echo: string }>>(`(async () => {
+    const answer = await realm.evaluate<
+      Promise<{ ok: boolean; echo: string }>
+    >(`(async () => {
       const { createClient, defineContract, z } = globalThis.__skHttp;
       const c = defineContract(
         { prefix: 'echo' },

@@ -61,7 +61,8 @@ export function wireResult(received: readonly unknown[]): Record<string, unknown
       ? [message.result]
       : [],
   );
-  if (results.length === 0) throw new Error('expected at least one tool result on the wire');
+  if (results.length === 0)
+    throw new Error('expected at least one tool result on the wire');
   const last = results.at(-1);
   if (!last) throw new Error('expected a tool result');
   return last;
@@ -103,7 +104,11 @@ export async function runCliSurface(
 }
 
 export type TransportInvocationResult =
-  | { readonly transport: 'agent'; readonly output: unknown; readonly modelOutput: unknown }
+  | {
+      readonly transport: 'agent';
+      readonly output: unknown;
+      readonly modelOutput: unknown;
+    }
   | {
       readonly transport: 'mcp-content';
       readonly content: unknown;
@@ -199,7 +204,12 @@ export async function openTransportHarness(
         const rawResult = wireResult(received);
         const isError = rawResult.isError === true;
         if (transport === 'mcp-content') {
-          return { transport: 'mcp-content', content: rawResult.content, isError, rawResult };
+          return {
+            transport: 'mcp-content',
+            content: rawResult.content,
+            isError,
+            rawResult,
+          };
         }
         return {
           transport: 'mcp-structured',

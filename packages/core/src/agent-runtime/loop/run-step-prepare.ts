@@ -10,7 +10,10 @@ import type {
   AgentModelRequest,
   AgentModelToolSpec,
 } from '../providers/models-driver';
-import type { AgentPrepareStepResult, AgentStepResult } from '../providers/models-driver-step';
+import type {
+  AgentPrepareStepResult,
+  AgentStepResult,
+} from '../providers/models-driver-step';
 import { AgentMessageSchema, type AgentTerminalReason } from '../schemas';
 import { hasPendingInteractionParts } from '../schemas-pending-interactions';
 import { assistantStatus } from '../terminal-status';
@@ -44,7 +47,9 @@ export function buildStepRequest<TOOLS extends AgentToolSet>(input: {
     tools: input.toolSpecs,
     ...(input.deferredSpecs.length > 0 && { deferredTools: input.deferredSpecs }),
     ...(prepared?.toolChoice !== undefined && { toolChoice: prepared.toolChoice }),
-    ...(prepared?.responseFormat !== undefined && { responseFormat: prepared.responseFormat }),
+    ...(prepared?.responseFormat !== undefined && {
+      responseFormat: prepared.responseFormat,
+    }),
     ...(prepared?.cacheControl !== undefined && { cacheControl: prepared.cacheControl }),
     settings: mergeStepCallSettings(undefined, prepared),
     ...(prepared?.providerOptions !== undefined && {
@@ -103,7 +108,11 @@ export async function evaluateTerminalContinuation<
   const { config, now, maxSteps } = execution.dependencies;
   const { state } = execution;
   const acceptTerminal = config.protocol.acceptTerminal;
-  if (!acceptTerminal || attemptSignal.aborted || hasPendingInteractionParts(state.parts)) {
+  if (
+    !acceptTerminal ||
+    attemptSignal.aborted ||
+    hasPendingInteractionParts(state.parts)
+  ) {
     return { action: 'stop' };
   }
   const candidateReason: AgentTerminalReason =

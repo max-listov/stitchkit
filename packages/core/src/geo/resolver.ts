@@ -17,7 +17,8 @@ import type {
 /** How often a resolver re-reads its files unless `reload` says otherwise. */
 const DEFAULT_RELOAD_INTERVAL_MS = 60_000;
 
-const errorMessage = (error: unknown): string => messageOf(error) || 'unknown reload error';
+const errorMessage = (error: unknown): string =>
+  messageOf(error) || 'unknown reload error';
 
 /**
  * Create a server-only GeoIP managed resource with atomic generation swaps.

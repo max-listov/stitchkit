@@ -138,9 +138,9 @@ describe('composeLifecycleHooks', () => {
       { beforeHandle: () => void seen.push(new AbortController().signal) },
     );
 
-    await expect(lifecycle.beforeHandle?.(context(controller.signal), method)).rejects.toThrow(
-      'policy failed',
-    );
+    await expect(
+      lifecycle.beforeHandle?.(context(controller.signal), method),
+    ).rejects.toThrow('policy failed');
     expect(seen).toEqual([controller.signal]);
   });
 });
@@ -179,7 +179,9 @@ describe('composeToolLifecycle', () => {
       { beforeHandle: () => void order.push('unreachable') },
     );
 
-    await expect(lifecycle.beforeHandle?.(context(), operation)).rejects.toThrow('denied');
+    await expect(lifecycle.beforeHandle?.(context(), operation)).rejects.toThrow(
+      'denied',
+    );
     expect(order).toEqual(['first']);
   });
 });

@@ -14,7 +14,7 @@ await writeFile(
 if [ -f '${failed}' ]; then exit 73; fi
 /bin/cat '${table}'
 `,
-  { mode: 0o755 },
+  { mode: 0o700 },
 );
 await writeFile(table, ' 123 S\n');
 const originalPath = process.env.PATH;
@@ -55,7 +55,10 @@ try {
       assert.ok('observations' in error.cause && Number(error.cause.observations) > 0);
       assert.ok('lastStates' in error.cause);
       assert.deepEqual(error.cause.lastStates, ['?E']);
-      const nested = new AggregateError([new Error('leader exited'), error], 'cleanup failed');
+      const nested = new AggregateError(
+        [new Error('leader exited'), error],
+        'cleanup failed',
+      );
       assert.match(inspect(nested), /"lastStates":\["\?E"\]/);
       return true;
     },
@@ -68,7 +71,9 @@ try {
     waitForProcessGroupExit(123, performance.now() + 3000),
     (error: unknown) => {
       assert.ok(error instanceof Error);
-      assert.ok(error.cause && typeof error.cause === 'object' && 'lastStates' in error.cause);
+      assert.ok(
+        error.cause && typeof error.cause === 'object' && 'lastStates' in error.cause,
+      );
       assert.ok(Array.isArray(error.cause.lastStates));
       assert.equal(error.cause.lastStates.length, 16);
       // Each look at the kernel costs this clock a second: the quick looks spend the

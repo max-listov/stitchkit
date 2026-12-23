@@ -7,6 +7,7 @@ import { ApiError } from '../src/browser/api-error';
 import { createClient, createHttpClient } from '../src/entrypoints';
 import { defineContract } from '../src/entrypoints/contract';
 import { createServer, implement } from '../src/entrypoints/server';
+import { createSocketIOServer } from '../src/server/socket-io';
 
 // sun_path is ~104-108 bytes — keep socket paths short and inside a private 0700 dir.
 const socketRoot = mkdtempSync(join(tmpdir(), 'skt-'));
@@ -106,8 +107,6 @@ describe('createServer({ unix })', () => {
     expect(() =>
       createServer({ unix: path, hostname: '127.0.0.1', services: [echoService] }),
     ).toThrow('mutually exclusive');
-
-    const { createSocketIOServer } = await import('../src/server/socket-io');
     const socket = await createSocketIOServer({ cors: { origin: '*' } });
     expect(() => createServer({ unix: path, socket, services: [echoService] })).toThrow(
       'cannot listen on a unix socket',
@@ -159,7 +158,12 @@ describe('createServer({ unix })', () => {
     const slow = defineContract(
       { prefix: 'slow' },
       {
-        wait: { method: 'GET', path: '/', desc: 'Wait for release', output: z.object({}) },
+        wait: {
+          method: 'GET',
+          path: '/',
+          desc: 'Wait for release',
+          output: z.object({}),
+        },
       },
     );
     const busy = createServer({

@@ -38,10 +38,16 @@ function gate() {
 describe('telegram update intake', () => {
   test('accepts both legacy optional-envelope handlers and attempt-aware handlers', () => {
     type LegacyEnvelope = { send(payload: string): Promise<void> };
-    const legacy = async (_update: Message, _envelope?: LegacyEnvelope): Promise<void> => {
+    const legacy = async (
+      _update: Message,
+      _envelope?: LegacyEnvelope,
+    ): Promise<void> => {
       // A direct grammY-style handler may still own this optional second parameter.
     };
-    const attemptAware = (_update: Message, context: TelegramUpdateAttemptContext): void => {
+    const attemptAware = (
+      _update: Message,
+      context: TelegramUpdateAttemptContext,
+    ): void => {
       void context.ownerLost;
     };
     const legacyConfig: TelegramUpdateIntakeConfig<Message> = {
@@ -86,10 +92,11 @@ describe('telegram update intake', () => {
       due: durable.due,
       prune: durable.prune,
     };
-    const config = {
+    const config: TelegramUpdateAttemptIntakeConfig<Message> = {
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       store: base,
       handleAttempt: () => undefined,
-    } as unknown as TelegramUpdateAttemptIntakeConfig<Message>;
+    };
     expect(() => createTelegramUpdateIntake(config)).toThrow(
       'handleAttempt requires a TelegramUpdateFencedStore',
     );
@@ -351,7 +358,10 @@ describe('telegram update intake', () => {
         return inner.due(query);
       },
     };
-    const intake = createTelegramUpdateIntake<Message>({ store, handle: () => undefined });
+    const intake = createTelegramUpdateIntake<Message>({
+      store,
+      handle: () => undefined,
+    });
     const starting = intake.start();
     setTimeout(() => {
       pagesWhenATimerRan = pages;
@@ -363,7 +373,10 @@ describe('telegram update intake', () => {
     await intake.close();
 
     pages = 0;
-    const closed = createTelegramUpdateIntake<Message>({ store, handle: () => undefined });
+    const closed = createTelegramUpdateIntake<Message>({
+      store,
+      handle: () => undefined,
+    });
     const closedStart = closed.start();
     await closed.close();
     await closedStart;
@@ -726,7 +739,11 @@ describe('telegram update intake', () => {
   test('a durable exhaustion survives a restart and repeats until acknowledgement', async () => {
     const stored = memoryTelegramUpdateStore();
     await stored.add({ updateId: 30, body: body(30, 'terminal'), receivedAt: 0 });
-    const identity = await stored.claimOwned(30, { now: 0, leaseUntil: 10, maxAttempts: 5 });
+    const identity = await stored.claimOwned(30, {
+      now: 0,
+      leaseUntil: 10,
+      maxAttempts: 5,
+    });
     if (!identity) throw new Error('fixture claim was not taken');
     await stored.exhaust(identity, { at: 1, error: 'terminal refusal' });
 
@@ -1000,7 +1017,9 @@ describe('telegram update intake', () => {
     const results = await Promise.allSettled([first, second]);
     expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
     expect(
-      results.map((result) => (result.status === 'rejected' ? result.reason.message : '')),
+      results.map((result) =>
+        result.status === 'rejected' ? result.reason.message : '',
+      ),
     ).toEqual(['initial sweep failed', 'initial sweep failed']);
 
     await intake.start();

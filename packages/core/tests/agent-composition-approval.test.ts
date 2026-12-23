@@ -51,7 +51,11 @@ test('browser approval executes one authorized tool and interrupt cancels a live
               { type: 'text-start', id: 'answer' },
               { type: 'text-delta', id: 'answer', delta: 'Done' },
               { type: 'text-end', id: 'answer' },
-              { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
+              {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: undefined },
+                usage,
+              },
             ],
           }),
         };
@@ -171,12 +175,18 @@ test('browser approval executes one authorized tool and interrupt cancels a live
       role: 'assistant',
       parts: [
         { type: 'tool-call', callId: 'effect', toolName: 'change_item', input: {} },
-        { type: 'tool-result', callId: 'effect', toolName: 'change_item', outcome: 'success' },
+        {
+          type: 'tool-result',
+          callId: 'effect',
+          toolName: 'change_item',
+          outcome: 'success',
+        },
       ],
     } satisfies typeof first;
-    inspectAgentRun({ ...proof, messages: [prior, ...proof.messages] }, runId).toolSucceeded(
-      'change_item',
-    );
+    inspectAgentRun(
+      { ...proof, messages: [prior, ...proof.messages] },
+      runId,
+    ).toolSucceeded('change_item');
     const unrelated = {
       ...proof,
       runs: proof.runs.map((run) =>

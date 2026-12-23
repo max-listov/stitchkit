@@ -156,7 +156,10 @@ export async function streamingFixture(sqlite, providerMetadata) {
     kind: 'durability/effect',
     payload: { runId, effectName: 'pending', phase: 'intent' },
   });
-  const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+  const projections = createAgentProjectionStore({
+    store: sqlite.store,
+    host: sqlite.host,
+  });
   for (const definition of [
     agentSummaryProjection,
     agentOutlineProjection,

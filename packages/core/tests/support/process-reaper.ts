@@ -22,7 +22,8 @@ function kill(target: number): void {
   try {
     process.kill(target, 'SIGKILL');
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH'))
+      throw error;
   }
 }
 
@@ -62,7 +63,8 @@ function stopScope(name: string, manager: 'system' | 'user'): void {
   const env = {
     PATH: '/usr/sbin:/usr/bin:/sbin:/bin',
     ...(manager === 'user' && {
-      XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 0}`,
+      XDG_RUNTIME_DIR:
+        process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 0}`,
     }),
   };
   // Neither command fails the reap: a unit that is not loaded is the state being asked for.
@@ -79,7 +81,8 @@ function recordedPid(path: string): number | undefined {
   try {
     text = readFileSync(path, 'utf8');
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return undefined;
     throw error;
   }
   // A bare number or a JSON marker (`{ "pid": 123 }`), either of which may be half written.

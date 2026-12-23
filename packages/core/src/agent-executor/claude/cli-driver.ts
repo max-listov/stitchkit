@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { AgentEngineDriver } from '../engine';
-import { assertEngineWrapCommand, type EngineProcessWrapCommand } from '../engine-process';
+import {
+  assertEngineWrapCommand,
+  type EngineProcessWrapCommand,
+} from '../engine-process';
 import type { ExecutorDriverCapabilities, PlanLimits } from '../hello';
 import { validateImageOptions } from '../image-input';
 import { type ExecutorProfileConfig, engineProfile } from '../profile';
@@ -130,7 +133,8 @@ export function createClaudeCliDriver(
         home: ambient.HOME ?? '/',
       });
       const result = await cli(probe, ['--version']);
-      const out = result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : '';
+      const out =
+        result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : '';
       const version = out.split(/\s+/)[0] || 'unknown';
       return {
         engine: 'claude-cli',
@@ -196,7 +200,9 @@ export function createClaudeCliDriver(
           ambient,
           limits,
           ...(config.resolveFile !== undefined && { resolveFile: config.resolveFile }),
-          ...(config.maxImageBytes !== undefined && { maxImageBytes: config.maxImageBytes }),
+          ...(config.maxImageBytes !== undefined && {
+            maxImageBytes: config.maxImageBytes,
+          }),
           ...(config.wrapCommand !== undefined && { wrapCommand: config.wrapCommand }),
           ...(config.onObserverError !== undefined && {
             onObserverError: config.onObserverError,

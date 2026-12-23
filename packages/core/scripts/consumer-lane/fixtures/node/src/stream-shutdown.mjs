@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { mkdtemp, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,7 +26,11 @@ try {
               method: 'GET',
               path: '/',
               desc: 'Observe a cooperative stream',
-              stream: { item: z.object({ ready: z.boolean() }), format, heartbeatMs: 100 },
+              stream: {
+                item: z.object({ ready: z.boolean() }),
+                format,
+                heartbeatMs: 100,
+              },
             },
           },
         );

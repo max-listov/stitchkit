@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: an installed entrypoint is loaded inside the check that judges how it loads.
 /**
  * Node-runtime smoke for `stitchkit/testing` `checkToolSurface` /
  * `assertToolSurface` / `computeToolSurfaceRatchet` / `writeToolSurfaceBaseline`.
@@ -107,7 +108,11 @@ export async function runToolSurfaceNodeSmoke() {
         },
       },
     });
-    assert.equal(failed.ok, false, 'checkToolSurface negative control under Node must fail');
+    assert.equal(
+      failed.ok,
+      false,
+      'checkToolSurface negative control under Node must fail',
+    );
     assert.equal(failed.checks.getReads.status, 'fail');
     assert.equal(failed.checks.deadReferences.status, 'fail');
     assert.equal(failed.checks.schemaRatchet.status, 'fail');

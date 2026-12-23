@@ -81,13 +81,22 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays:
       'the pause before a repeated call: the retry policy delayMs, refused by assertTimerMs in resolveAgentRetryDecision for every decision',
   },
-  'agent-runtime/loop/run-step-spend.ts': { calls: 1, delays: `stepSpendTimeoutMs: ${RULE}` },
+  'agent-runtime/loop/run-step-spend.ts': {
+    calls: 1,
+    delays: `stepSpendTimeoutMs: ${RULE}`,
+  },
   'agent-runtime/loop/runtime-admission-gate.ts': {
     calls: 1,
     delays: `runtime close forceTimeoutMs: ${RULE}`,
   },
-  'agent-runtime/providers/openrouter-models.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
-  'agent-runtime/providers/openrouter-stream.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
+  'agent-runtime/providers/openrouter-models.ts': {
+    calls: 1,
+    delays: `timeoutMs: ${RULE}`,
+  },
+  'agent-runtime/providers/openrouter-stream.ts': {
+    calls: 1,
+    delays: `timeoutMs: ${RULE}`,
+  },
   'agent-runtime/run-store-retry.ts': { calls: 1, delays: 'constant retry table' },
   'agent-runtime/runtime-internals.ts': {
     calls: 2,
@@ -99,7 +108,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays:
       'constant CHILD_HOST_BOUND_MS: a stop, a probe and every other question to a child host',
   },
-  'agent-runtime/stores/postgres-transactions.ts': { calls: 1, delays: 'jitter under 200 ms' },
+  'agent-runtime/stores/postgres-transactions.ts': {
+    calls: 1,
+    delays: 'jitter under 200 ms',
+  },
   'agent-runtime/stores/schedules.ts': { calls: 1, delays: 'stepped by scheduleAt' },
   'agent-runtime/terminal-commit.ts': { calls: 1, delays: 'constant retry table' },
   'agent-runtime/testing/fault-bench.ts': {
@@ -107,7 +119,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays:
       'scripted milliseconds by schema with MAX_TIMER_MS; a token pace from tokensPerSecond',
   },
-  'agent-runtime/testing/testing.ts': { calls: 1, delays: `race barrier timeoutMs: ${RULE}` },
+  'agent-runtime/testing/testing.ts': {
+    calls: 1,
+    delays: `race barrier timeoutMs: ${RULE}`,
+  },
   'apple/apple.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
   'application/admission-run.ts': { calls: 1, delays: `run timeoutMs: ${RULE}` },
   'application/admission.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
@@ -151,7 +166,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'browser/client-executors.ts': { calls: 1, delays: 'constant replay backoff' },
   'browser/resumable.ts': { calls: 1, delays: 'retry by BackoffPolicySchema' },
-  'browser/session-refresh-policy.ts': { calls: 1, delays: 'a domain range of at most a day' },
+  'browser/session-refresh-policy.ts': {
+    calls: 1,
+    delays: 'a domain range of at most a day',
+  },
   'browser/socket-io-connection.ts': {
     calls: 1,
     delays: `reconnectOnServerDisconnect, reconnectionDelay, reconnectionDelayMax: ${RULE}`,
@@ -168,14 +186,20 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: `leaseSweepIntervalMs, leaseTtlMs: ${RULE}`,
   },
-  'durability/contract.ts': { calls: 1, delays: 'a signature: a durable sleep, re-armed' },
+  'durability/contract.ts': {
+    calls: 1,
+    delays: 'a signature: a durable sleep, re-armed',
+  },
   'durability/effect.ts': { calls: 1, delays: `reconcileTimeoutMs: ${RULE}` },
   'durability/scheduler.ts': { calls: 1, delays: 'stepped by scheduleAt' },
   'files/directory-appearance.ts': { calls: 2, delays: `settleMs: ${RULE}` },
   'files/file-io.ts': { calls: 1, delays: `inspectionTimeoutMs: ${RULE}` },
   'geo/resolver.ts': { calls: 1, delays: `reload intervalMs: ${RULE}` },
   'google/google.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
-  'internal/credit-window.ts': { calls: 1, delays: `credit window wait timeoutMs: ${RULE}` },
+  'internal/credit-window.ts': {
+    calls: 1,
+    delays: `credit window wait timeoutMs: ${RULE}`,
+  },
   'internal/coalesced-task.ts': { calls: 1, delays: 'retry by BackoffPolicySchema' },
   'internal/deadline.ts': { calls: 3, delays: 'the rule itself and its callers' },
   'internal/process-identity.ts': { calls: 1, delays: 'constant; a test seam' },
@@ -236,7 +260,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'inbound deadline budget capped by endpoint timeout and MAX_TIMER_MS',
   },
-  'server/event-bus.ts': { calls: 2, delays: `listenerTimeoutMs: ${RULE} at defineEvents` },
+  'server/event-bus.ts': {
+    calls: 2,
+    delays: `listenerTimeoutMs: ${RULE} at defineEvents`,
+  },
   'server/shutdown.ts': {
     calls: 4,
     delays: 'ShutdownOptionsSchema with MAX_TIMER_MS; constant',
@@ -260,9 +287,18 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'server/unix-client-bun.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
   'server/unix-client-node.ts': { calls: 1, delays: `headersTimeoutMs: ${RULE}` },
-  'service-host/macos/app-install.ts': { calls: 1, delays: 'a constant pause between reads' },
-  'service-host/macos/service.ts': { calls: 1, delays: 'a constant pause between questions' },
-  'service-host/config-reloader-source.ts': { calls: 1, delays: `pollIntervalMs: ${RULE}` },
+  'service-host/macos/app-install.ts': {
+    calls: 1,
+    delays: 'a constant pause between reads',
+  },
+  'service-host/macos/service.ts': {
+    calls: 1,
+    delays: 'a constant pause between questions',
+  },
+  'service-host/config-reloader-source.ts': {
+    calls: 1,
+    delays: `pollIntervalMs: ${RULE}`,
+  },
   'service-host/host-adapter.ts': {
     calls: 2,
     delays: 'the adapter seam; polls under a domain range',
@@ -302,7 +338,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'tools/cli/streaming-stage.ts': { calls: 1, delays: `verifyTimeoutMs: ${RULE}` },
   'tools/cli/update-delta.ts': { calls: 1, delays: `delta timeoutMs: ${RULE}` },
   'tools/connections/catalog-cache.ts': { calls: 2, delays: 'constant' },
-  'tools/durability-port.ts': { calls: 1, delays: 'a signature: a durable sleep, re-armed' },
+  'tools/durability-port.ts': {
+    calls: 1,
+    delays: 'a signature: a durable sleep, re-armed',
+  },
   'tools/mcp/http-sessions.ts': { calls: 1, delays: `sessions.idleTtlMs: ${RULE}` },
   'tools/operations/wait-core.ts': {
     calls: 1,
@@ -356,6 +395,8 @@ test('every timer call in the source is accounted for by where its delay comes f
     }),
   );
   expect(found).toEqual(
-    Object.fromEntries(Object.entries(timerCalls).map(([path, { calls }]) => [path, calls])),
+    Object.fromEntries(
+      Object.entries(timerCalls).map(([path, { calls }]) => [path, calls]),
+    ),
   );
 });

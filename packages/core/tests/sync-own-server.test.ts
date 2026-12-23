@@ -100,7 +100,9 @@ class OwnServer {
       return { ...head, hasMore: false, latestVersion: this.version, rows };
     }
     // A snapshot by id: rows at or below the version it began at; the token carries both.
-    const [at, last] = request.token ? request.token.split(':') : [String(this.version), ''];
+    const [at, last] = request.token
+      ? request.token.split(':')
+      : [String(this.version), ''];
     const snapshotAt = Number(at);
     const rows = live
       .filter((row) => row.version <= snapshotAt && row.id > (last ?? ''))

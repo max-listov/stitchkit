@@ -91,8 +91,8 @@ export function createFakeWorkHost(overrides: Partial<FakeWorkHostState> = {}): 
         : { state: 'observed', instance };
     },
     async liveness(pid) {
-      const process = state.processes.get(pid);
-      return process === undefined || process.ended === true ? 'gone' : 'alive';
+      const known = state.processes.get(pid);
+      return known === undefined || known.ended === true ? 'gone' : 'alive';
     },
     async lineage(pid) {
       return state.processes.get(pid)?.lineage ?? null;

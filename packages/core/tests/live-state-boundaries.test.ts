@@ -87,7 +87,8 @@ function sourceFromSingleHTTPStream(url: string): LiveStateSource<State, Event> 
         try {
           for await (const value of frames) {
             const frame = FrameSchema.parse(value);
-            if (frame.type !== 'event') throw new TypeError('Snapshot may appear only once');
+            if (frame.type !== 'event')
+              throw new TypeError('Snapshot may appear only once');
             onEvent(frame.event);
           }
           if (!request.signal.aborted) onUnavailable();

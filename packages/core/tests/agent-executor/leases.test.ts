@@ -110,7 +110,9 @@ describe('thread leases', () => {
     const { service, advance } = leases();
     await service.claim(claim('a'));
     advance(60_000);
-    await expect(service.claim({ ...claim('a'), executorId: 'other' })).rejects.toMatchObject({
+    await expect(
+      service.claim({ ...claim('a'), executorId: 'other' }),
+    ).rejects.toMatchObject({
       code: 'EXECUTOR_THREAD_LEASED',
     });
   });
@@ -139,7 +141,11 @@ describe('thread leases', () => {
     const b = await service.claim({ ...claim('b'), threadId: 'th-other' });
     await service.report(report('a', a.fence, 1));
     await expect(
-      service.report({ ...report('b', b.fence, 2), threadId: 'th-other', phase: 'failed' }),
+      service.report({
+        ...report('b', b.fence, 2),
+        threadId: 'th-other',
+        phase: 'failed',
+      }),
     ).rejects.toMatchObject({ code: 'EXECUTOR_UNKNOWN_TURN' });
   });
 
@@ -171,14 +177,23 @@ describe('thread leases', () => {
       Number.MAX_SAFE_INTEGER + 1,
     ]) {
       expect(() =>
-        createExecutorLeases({ store: memoryExecutorLeaseStore(), now: () => 0, ttlMs: bad }),
+        createExecutorLeases({
+          store: memoryExecutorLeaseStore(),
+          now: () => 0,
+          ttlMs: bad,
+        }),
       ).toThrow(RangeError);
       expect(() => claimThread(EMPTY_EXECUTOR_LEASES, claim('a'), 1_000, bad)).toThrow(
         RangeError,
       );
       const claimed = claimThread(EMPTY_EXECUTOR_LEASES, claim('a'), 1_000, 30_000);
       expect(() =>
-        renewThread(claimed.state, { threadId: 'th', instance: 'a', fence: 1 }, 2_000, bad),
+        renewThread(
+          claimed.state,
+          { threadId: 'th', instance: 'a', fence: 1 },
+          2_000,
+          bad,
+        ),
       ).toThrow(RangeError);
     }
     expect(() =>
@@ -251,7 +266,11 @@ describe('thread leases', () => {
 
     // Renew while live -> expiresAtMs = 51_000
     now += 20_000;
-    const renewed = await post('/threads/renew', { threadId: 'th', instance: 'a', fence: 1 });
+    const renewed = await post('/threads/renew', {
+      threadId: 'th',
+      instance: 'a',
+      fence: 1,
+    });
     expect(renewed).toEqual({
       status: 200,
       body: { threadId: 'th', fence: 1, ttlMs: 30_000 },
@@ -268,7 +287,10 @@ describe('thread leases', () => {
 
     // Report turn: the first is applied, its resend a duplicate
     const firstReport = await post('/turns/report', report('a', 1, 1, 'dispatching'));
-    expect(firstReport).toEqual({ status: 200, body: { outcome: 'applied', ackedSeq: 1 } });
+    expect(firstReport).toEqual({
+      status: 200,
+      body: { outcome: 'applied', ackedSeq: 1 },
+    });
 
     const duplicateReport = await post('/turns/report', report('a', 1, 1, 'dispatching'));
     expect(duplicateReport).toEqual({
@@ -305,10 +327,15 @@ describe('thread leases', () => {
       phase: 'delivered',
     });
     expect(invalidPhase.status).toBe(409);
-    expect(invalidPhase.body).toMatchObject({ error: { code: EXECUTOR_ERRORS.invalidPhase } });
+    expect(invalidPhase.body).toMatchObject({
+      error: { code: EXECUTOR_ERRORS.invalidPhase },
+    });
 
     // Cross-thread mismatch -> EXECUTOR_UNKNOWN_TURN
-    const otherClaim = await post('/threads/claim', { ...claim('b'), threadId: 'th-other' });
+    const otherClaim = await post('/threads/claim', {
+      ...claim('b'),
+      threadId: 'th-other',
+    });
     expect(otherClaim.status).toBe(200);
     const crossThread = await post('/turns/report', {
       ...report('b', 1, 4),
@@ -316,7 +343,9 @@ describe('thread leases', () => {
       phase: 'failed',
     });
     expect(crossThread.status).toBe(409);
-    expect(crossThread.body).toMatchObject({ error: { code: EXECUTOR_ERRORS.unknownTurn } });
+    expect(crossThread.body).toMatchObject({
+      error: { code: EXECUTOR_ERRORS.unknownTurn },
+    });
 
     // Exact boundary nowMs === expiresAtMs (51_000) -> lease expired, renew refused
     now += 30_000;
@@ -347,7 +376,9 @@ describe('thread leases', () => {
       fence: 2,
     });
     expect(postReleaseRenew.status).toBe(409);
-    expect(postReleaseRenew.body).toMatchObject({ error: { code: 'EXECUTOR_FENCE_STALE' } });
+    expect(postReleaseRenew.body).toMatchObject({
+      error: { code: 'EXECUTOR_FENCE_STALE' },
+    });
 
     const repeatRelease = await post('/threads/release', {
       threadId: 'th',

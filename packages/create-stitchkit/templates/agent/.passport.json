@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "example/stitchkit-agent-starter",
+    "project": "stitchkit-agent-starter"
+  },
+  "rules": {
+    "scan": {
+      "roots": ["src", "tests"]
+    },
+    "boundaries": {
+      "uiPrimitives": ["src/tui"],
+      "mcpAdapter": [],
+      "mcpClientAdapter": [],
+      "mcpAppsAdapter": [],
+      "apiPathPrefix": null
+    },
+    "biomeProfile": "strict"
+  }
+}

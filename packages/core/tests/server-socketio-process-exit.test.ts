@@ -37,7 +37,8 @@ test('a clean managed Socket.IO shutdown lets the Bun process exit naturally', a
   try {
     while (linePayload(output, 'READY ') === undefined) {
       const chunk = await reader.read();
-      if (chunk.done) throw new Error('Socket.IO shutdown fixture exited before readiness');
+      if (chunk.done)
+        throw new Error('Socket.IO shutdown fixture exited before readiness');
       output += decoder.decode(chunk.value, { stream: true });
     }
     const ready = ReadySchema.parse(JSON.parse(linePayload(output, 'READY ') ?? ''));

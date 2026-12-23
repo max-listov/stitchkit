@@ -49,7 +49,10 @@ export function buildAutomaton(
       case 'sequence':
         return node.items.reduceRight((after, item) => build(item, after), next);
       case 'alternation':
-        return add({ kind: 'split', next: node.options.map((option) => build(option, next)) });
+        return add({
+          kind: 'split',
+          next: node.options.map((option) => build(option, next)),
+        });
       case 'repeat': {
         let tail = next;
         if (node.max === Number.POSITIVE_INFINITY) {
@@ -120,7 +123,12 @@ const holds = (at: RegexAssertion, atStart: boolean, behind: Ahead, ahead: Ahead
 };
 
 /** Start-of-line flag, the unit behind and the unit ahead: everything an assertion reads. */
-const KINDS: readonly Ahead[] = [Ahead.End, Ahead.Word, Ahead.LineTerminator, Ahead.Other];
+const KINDS: readonly Ahead[] = [
+  Ahead.End,
+  Ahead.Word,
+  Ahead.LineTerminator,
+  Ahead.Other,
+];
 const contextOf = (atStart: boolean, behind: Ahead, ahead: Ahead) =>
   (atStart ? 16 : 0) + behind * 4 + ahead;
 
@@ -300,7 +308,8 @@ export function lazyMatcher(
         const after = position + 1;
         const ahead = after === length ? Ahead.End : classify(text.charCodeAt(after));
         const unitClass = classOf(text.charCodeAt(position));
-        current = current.next.get(unitClass * 4 + ahead) ?? step(current, unitClass, ahead);
+        current =
+          current.next.get(unitClass * 4 + ahead) ?? step(current, unitClass, ahead);
       }
     },
   };

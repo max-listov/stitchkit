@@ -62,7 +62,8 @@ function chunkedBody(body: Buffer): Buffer {
       throw new Error('Telegram chunked answer had an invalid chunk size');
     if (size === 0) return Buffer.concat(parts);
     const start = lineEnd + 2;
-    if (start + size > body.length) throw new Error('Telegram chunked answer was truncated');
+    if (start + size > body.length)
+      throw new Error('Telegram chunked answer was truncated');
     parts.push(body.subarray(start, start + size));
     at = start + size + 2;
   }
@@ -91,7 +92,8 @@ function answerHead(raw: Buffer): AnswerHead | undefined {
   const headers = new Headers();
   for (const line of lines) {
     const colon = line.indexOf(':');
-    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+    if (colon > 0)
+      headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
   }
   return { bodyStart: headEnd + 4, status: Number(status), headers };
 }
@@ -154,7 +156,10 @@ function parseAnswer(raw: Buffer): Response {
     }
   }
   headers.delete('transfer-encoding');
-  return new Response(bodiless(status) ? null : new Uint8Array(body), { status, headers });
+  return new Response(bodiless(status) ? null : new Uint8Array(body), {
+    status,
+    headers,
+  });
 }
 
 /** Writes the request on the connected socket and reads the answer to the connection's end. */
@@ -188,7 +193,9 @@ function exchange(
     const abort = () => finish(signal === undefined ? undefined : abortReason(signal));
     const timer = setTimeout(
       () =>
-        finish(new Error(`Telegram answer took longer than ${limits.responseTimeoutMs} ms`)),
+        finish(
+          new Error(`Telegram answer took longer than ${limits.responseTimeoutMs} ms`),
+        ),
       limits.responseTimeoutMs,
     );
     socket.on('data', (chunk) => {

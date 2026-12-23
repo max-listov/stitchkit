@@ -154,7 +154,8 @@ async function streamStandaloneCall(input: {
     const onPart = input.onPart;
     const consumed = await consumeStandaloneDriverStream({
       modelStream,
-      abortAttempt: () => stepAbort.abort(new Error('Completion released provider stream')),
+      abortAttempt: () =>
+        stepAbort.abort(new Error('Completion released provider stream')),
       onChunk: () => idleDeadline.touch(),
       onProviderPart: (part) => {
         if (providerToolActed(part)) input.onToolPart();
@@ -174,7 +175,8 @@ async function streamStandaloneCall(input: {
       signal: idleDeadline.signal,
     });
     const responseFinishedAt = performance.now();
-    if (idleDeadline.signal.aborted && !input.callerSignal?.aborted) throw deadlineError();
+    if (idleDeadline.signal.aborted && !input.callerSignal?.aborted)
+      throw deadlineError();
     if (consumed.errorPart !== undefined) {
       return {
         kind: 'failed',
@@ -208,7 +210,10 @@ export function createStandaloneStepPort<TOOLS extends AgentToolSet>(params: {
   readonly idleTimeoutMs: number | undefined;
   readonly emitPart: EmitCompletePart | undefined;
   readonly callerSignal: AbortSignal | undefined;
-}): { readonly port: StepLoopPort<undefined, TOOLS>; stoppedByPolicy(): string | undefined } {
+}): {
+  readonly port: StepLoopPort<undefined, TOOLS>;
+  stoppedByPolicy(): string | undefined;
+} {
   const { input, emitPart, callerSignal } = params;
   const signal = callerSignal ?? new AbortController().signal;
   const conversationId = input.correlation?.conversationId ?? crypto.randomUUID();
@@ -241,7 +246,8 @@ export function createStandaloneStepPort<TOOLS extends AgentToolSet>(params: {
       callInvokedTool = false;
       return driver;
     },
-    buildRequest: (request) => buildCompleteStepRequest({ input, conversationId, ...request }),
+    buildRequest: (request) =>
+      buildCompleteStepRequest({ input, conversationId, ...request }),
     streamCall: (call) =>
       streamStandaloneCall({
         driver: call.driver,
@@ -283,7 +289,10 @@ export function createStandaloneStepPort<TOOLS extends AgentToolSet>(params: {
     announceRetry: async () => undefined,
     refuseRetry: ({ error, attempts, usage }) => {
       const failure = attempts.at(-1)?.failure ?? classifyProviderFailure(error);
-      if (!input.retry || (attempts.length === 1 && (!failure.retryable || callInvokedTool))) {
+      if (
+        !input.retry ||
+        (attempts.length === 1 && (!failure.retryable || callInvokedTool))
+      ) {
         return error;
       }
       return new AgentRetryExhaustedError(

@@ -38,7 +38,11 @@ const fetch: typeof globalThis.fetch = Object.assign(
   (input: RequestInfo | URL, init?: RequestInit) => handler(new Request(input, init)),
   { preconnect: globalThis.fetch.preconnect },
 );
-const http = createHttpClient({ baseUrl: 'http://localhost', fetch, retry: { limit: 0 } });
+const http = createHttpClient({
+  baseUrl: 'http://localhost',
+  fetch,
+  retry: { limit: 0 },
+});
 const remote = implementRemote(contract, http);
 
 test('declared HTTP retryability survives direct and remote CLI and model tool hops', async () => {
@@ -110,7 +114,11 @@ test('HTTP retryability is absent by default and rejects nonboolean wire metadat
     error: { code: 'DEFAULT', message: 'Default' },
   });
   expect(
-    new AppError('EXPLICIT', { message: 'Explicit', status: 502, retryable: false }).toJSON(),
+    new AppError('EXPLICIT', {
+      message: 'Explicit',
+      status: 502,
+      retryable: false,
+    }).toJSON(),
   ).toEqual({ error: { code: 'EXPLICIT', message: 'Explicit', retryable: false } });
   for (const malformed of ['false', 0, null]) {
     const transport: typeof globalThis.fetch = Object.assign(
@@ -125,7 +133,11 @@ test('HTTP retryability is absent by default and rejects nonboolean wire metadat
     );
     const adapted = implementRemote(
       contract,
-      createHttpClient({ baseUrl: 'http://localhost', fetch: transport, retry: { limit: 0 } }),
+      createHttpClient({
+        baseUrl: 'http://localhost',
+        fetch: transport,
+        retry: { limit: 0 },
+      }),
     );
     expect(
       await (
@@ -159,7 +171,11 @@ test('ApiError keeps the existing cause argument and remote transport errors sta
   const causes: unknown[] = [];
   const adapted = implementRemote(
     contract,
-    createHttpClient({ baseUrl: 'http://localhost', fetch: transport, retry: { limit: 0 } }),
+    createHttpClient({
+      baseUrl: 'http://localhost',
+      fetch: transport,
+      retry: { limit: 0 },
+    }),
   );
   const proxy = await createCliInvoker({
     access: { open: 'local-operator' },
@@ -194,12 +210,17 @@ test('an upstream failure without an envelope keeps its status and never leaks i
     [404, 'upstream-secret-body'],
   ] as const) {
     const transport: typeof globalThis.fetch = Object.assign(
-      async () => new Response(body, { status, headers: { 'content-type': 'text/html' } }),
+      async () =>
+        new Response(body, { status, headers: { 'content-type': 'text/html' } }),
       { preconnect: globalThis.fetch.preconnect },
     );
     const adapted = implementRemote(
       contract,
-      createHttpClient({ baseUrl: 'http://localhost', fetch: transport, retry: { limit: 0 } }),
+      createHttpClient({
+        baseUrl: 'http://localhost',
+        fetch: transport,
+        retry: { limit: 0 },
+      }),
     );
     const causes: unknown[] = [];
     const cli = await createCliInvoker({
@@ -219,7 +240,11 @@ test('an upstream failure without an envelope keeps its status and never leaks i
       transport: 'MCP',
     });
     const tool = await tools.invoke('recommendation_fail', { status }, { source: 'mcp' });
-    expect(tool).toMatchObject({ ok: false, code: 'HTTP_ERROR', retryable: status !== 404 });
+    expect(tool).toMatchObject({
+      ok: false,
+      code: 'HTTP_ERROR',
+      retryable: status !== 404,
+    });
     expect(JSON.stringify(tool)).not.toContain('upstream-secret-body');
     const projected = causes[0];
     if (!AppError.is(projected)) throw new Error('Missing projected error');

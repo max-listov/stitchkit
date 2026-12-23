@@ -7,7 +7,7 @@ import {
   type WatchStateFrame,
   type WatchValueFrame,
 } from './watch-contract';
-import { apply } from './watch-delta';
+import { applyWatchDelta } from './watch-delta';
 
 type Listeners<T> = WatchListeners<T>;
 export interface WatchClientEntry {
@@ -71,7 +71,8 @@ export async function openWatch(
   openTimeoutMs: number,
   entry: WatchClientEntry,
 ): Promise<void> {
-  if (entry.opened || entry.released || (config.session && !config.session.current())) return;
+  if (entry.opened || entry.released || (config.session && !config.session.current()))
+    return;
   const epoch = ++entry.epoch;
   entry.opened = true;
   entry.answered = false;
@@ -174,7 +175,7 @@ export function applyWatchFrame(
       };
     }
     try {
-      value = apply(entry.value, frame.delta);
+      value = applyWatchDelta(entry.value, frame.delta);
     } catch (error) {
       return {
         kind: 'resync',

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { runNativeCommand } from '../packages/core/src/process/command';
 
 /** A full lowercase commit SHA: the only form a CI query or a tag may name. */
+// unused-export: the private release tooling reads it.
 export const ShaSchema = z.string().regex(/^[0-9a-f]{40}$/);
 
 export const CiRunListSchema = z.array(
@@ -15,7 +16,10 @@ export const CiRunListSchema = z.array(
 export type CiRunSummary = z.infer<typeof CiRunListSchema>[number];
 
 /** The successful exact-SHA push run of the heavy CI — or a loud, specific refusal. */
-export function selectSuccessfulCiRun(runs: readonly CiRunSummary[], sha: string): number {
+export function selectSuccessfulCiRun(
+  runs: readonly CiRunSummary[],
+  sha: string,
+): number {
   const matching = runs.filter((run) => run.head_sha === sha && run.event === 'push');
   // The oldest successful run holds the packed artifacts: a later push of the
   // same SHA (the master fast-forward) answers with an empty plan and no artifact.

@@ -110,7 +110,9 @@ test('watcher treats a deleted ignored directory as ignored while still catching
   const root = await fixture();
   try {
     // 1. Absent directory matched by `ignored/` in .gitignore (TOCTOU during `rm -rf dist`).
-    let rootListener: ((event: string, filename: string | Buffer | null) => void) | undefined;
+    let rootListener:
+      | ((event: string, filename: string | Buffer | null) => void)
+      | undefined;
     const ignoredGuard = await watchWorktreeInputs(root, (path, listener) => {
       if (path === root) rootListener = listener;
       return watch(path, listener);
@@ -131,7 +133,9 @@ test('watcher treats a deleted ignored directory as ignored while still catching
 
     // 3. Negative control: an existing regular file named `ignored` does not match `ignored/`.
     await writeFile(join(root, 'ignored'), 'regular file');
-    let fileListener: ((event: string, filename: string | Buffer | null) => void) | undefined;
+    let fileListener:
+      | ((event: string, filename: string | Buffer | null) => void)
+      | undefined;
     const fileGuard = await watchWorktreeInputs(root, (path, listener) => {
       if (path === root) fileListener = listener;
       return watch(path, listener);

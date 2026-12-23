@@ -15,7 +15,9 @@ export function storeRetryDelay(failures: number): number | undefined {
  * Run one store call, again on a thrown failure. A conflict is an outcome the
  * store returns, not one it throws, so a retry here never repeats its answer.
  */
-export async function withStoreRetries<RESULT>(work: () => Promise<RESULT>): Promise<RESULT> {
+export async function withStoreRetries<RESULT>(
+  work: () => Promise<RESULT>,
+): Promise<RESULT> {
   for (let failures = 0; ; failures += 1) {
     try {
       return await work();

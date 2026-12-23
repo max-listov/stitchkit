@@ -48,8 +48,14 @@ export interface CacheLoadOptions {
 }
 
 function duration(name: string, seconds: number): number {
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds * 1000 > Number.MAX_SAFE_INTEGER)
-    throw new RangeError(`cache ${name} must be a non-negative finite duration in seconds`);
+  if (
+    !Number.isFinite(seconds) ||
+    seconds < 0 ||
+    seconds * 1000 > Number.MAX_SAFE_INTEGER
+  )
+    throw new RangeError(
+      `cache ${name} must be a non-negative finite duration in seconds`,
+    );
   return seconds * 1000;
 }
 
@@ -136,7 +142,8 @@ export function createCache<T = unknown>(options: CacheOptions = {}) {
     if (oldest !== undefined) {
       const evicted = store.get(oldest);
       store.delete(oldest);
-      if (evicted) cancel(evicted, { ok: false, error: abortError('Cache entry replaced') });
+      if (evicted)
+        cancel(evicted, { ok: false, error: abortError('Cache entry replaced') });
     }
   }
 
@@ -218,8 +225,11 @@ export function createCache<T = unknown>(options: CacheOptions = {}) {
       const until = snapshot ? Math.min(snapshot.expiresAt, snapshot.storedAt + ttl) : 0;
       if (snapshot && now < until) return snapshot.value;
       const stale =
-        snapshot && now < Math.min(snapshot.staleUntil, until + grace) ? snapshot : undefined;
-      if (!stale && waiting >= maxWaiters) throw new RangeError('cache.maxWaiters reached');
+        snapshot && now < Math.min(snapshot.staleUntil, until + grace)
+          ? snapshot
+          : undefined;
+      if (!stale && waiting >= maxWaiters)
+        throw new RangeError('cache.maxWaiters reached');
       if (slot.flight) {
         if (stale) return stale.value;
         const outcome = await join(key, slot, slot.flight, signal);
@@ -286,7 +296,11 @@ export function createCache<T = unknown>(options: CacheOptions = {}) {
       if (closed) throw new Error('Cache destroyed');
       const storedAt = Date.now();
       const expiresAt = storedAt + duration('maxAgeSeconds', maxAgeSeconds);
-      replace(key, { snapshot: { value, storedAt, expiresAt, staleUntil: expiresAt } }, true);
+      replace(
+        key,
+        { snapshot: { value, storedAt, expiresAt, staleUntil: expiresAt } },
+        true,
+      );
     },
     invalidate(prefix: string) {
       invalidate(prefix, true);

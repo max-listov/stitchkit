@@ -30,7 +30,8 @@ export function unwrapMcpResult(result: unknown): unknown {
   if (!Array.isArray(result.content)) return result;
   if (result.content.length === 0) return null;
   const only = result.content.length === 1 ? result.content[0] : undefined;
-  if (!isRecord(only) || only.type !== 'text' || typeof only.text !== 'string') return result;
+  if (!isRecord(only) || only.type !== 'text' || typeof only.text !== 'string')
+    return result;
   try {
     return safeJsonParse(only.text);
   } catch {
@@ -78,7 +79,8 @@ export function mcpToolFailure(toolName: string, result: unknown): AppError {
   const payload = unwrapMcpResult(result);
   if (isRecord(payload) && typeof payload.error === 'string') {
     const details = isRecord(payload.details) ? payload.details : undefined;
-    const message = typeof details?.message === 'string' ? details.message : payload.error;
+    const message =
+      typeof details?.message === 'string' ? details.message : payload.error;
     // `_hint` is the key the model-facing tool envelope emits (`formatToolError`),
     // so it is the key read back here. A remote that declares neither field
     // leaves both `undefined`, and the status decides as it did before.

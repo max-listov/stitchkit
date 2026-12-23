@@ -55,10 +55,8 @@ describe('the spend coverage scan', () => {
     ['const key = Bun.env.OPENROUTER_API_KEY;', 'env-key:1'],
     ['const key = import.meta.env.OPENROUTER_API_KEY;', 'env-key:1'],
     ['const { OPENROUTER_API_KEY } = process.env;', 'env-key:1'],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal JS source fixture under test.
     ['const auth = `Bearer ${process.env.OPENROUTER_API_KEY}`;', 'env-key:1'],
     ["await fetch('https://openrouter.ai/api/v1/chat');", 'host:1'],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal JS source fixture under test.
     ['new WebSocket(`wss://api.openai.com/v1/${path}`);', 'host:1'],
     ["import OpenAI from 'openai/client';", 'module:1'],
     ["import { Anthropic } from '@anthropic-ai/sdk/client';", 'module:1'],
@@ -78,7 +76,6 @@ describe('the spend coverage scan', () => {
     ["export { type as as } from 'openai';", 'module:1'],
     ["export { type as foo } from 'openai';", 'module:1'],
     ['export { type as "foo" } from \'openai\';', 'module:1'],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: literal JS source fixture under test.
     ['const s = `a ${"{"}\nb`;\nconst k = process.env.OPENROUTER_API_KEY;', 'env-key:3'],
   ])('finds %s', (source, finding) => {
     expect(kinds(source)).toEqual([finding]);
@@ -135,7 +132,9 @@ describe('the spend coverage scan', () => {
       '1:imports openai dynamically',
     ]);
     expect(details("import { type as as } from 'openai';")).toEqual(['1:imports openai']);
-    expect(details("import { type as foo } from 'openai';")).toEqual(['1:imports openai']);
+    expect(details("import { type as foo } from 'openai';")).toEqual([
+      '1:imports openai',
+    ]);
     expect(details("import { type as, generateText } from 'ai';")).toEqual([
       '1:imports generateText from ai',
     ]);

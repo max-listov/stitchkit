@@ -130,7 +130,9 @@
         "attempt": 1,
         "bodySha256": "17a9288739f10bd3ffb0711d42ad54169cd093abc38d108a6753fef82625c1e4",
         "instructionsSha256": "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d",
-        "messageShas": ["6ed104971ea602dc9ab5f8d0e83d68e2e89280c54902e46bf82a11592db99846"],
+        "messageShas": [
+          "6ed104971ea602dc9ab5f8d0e83d68e2e89280c54902e46bf82a11592db99846"
+        ],
         "modelId": "stream-fixture",
         "runId": "6b6c85ea-af16-4206-b268-0551cc62d335",
         "stepNumber": 0

@@ -185,7 +185,9 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
           },
         },
       ],
-      () => ({ content: [{ type: 'text', text: JSON.stringify({ id: 'x', ok: true }) }] }),
+      () => ({
+        content: [{ type: 'text', text: JSON.stringify({ id: 'x', ok: true }) }],
+      }),
     );
     await expectErrorOnTransports(
       harness,
@@ -200,7 +202,8 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
       [
         {
           name: 'failing_structured',
-          description: 'Declares outputSchema and returns isError without structuredContent',
+          description:
+            'Declares outputSchema and returns isError without structuredContent',
           inputSchema: { type: 'object', properties: {} },
           outputSchema: {
             type: 'object',
@@ -212,7 +215,10 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
       () => ({
         isError: true,
         content: [
-          { type: 'text', text: JSON.stringify({ error: 'NOT_FOUND', retryable: false }) },
+          {
+            type: 'text',
+            text: JSON.stringify({ error: 'NOT_FOUND', retryable: false }),
+          },
         ],
       }),
     );
@@ -304,18 +310,22 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
       ],
       (_args, name) =>
         name === 'min_props'
-          ? { content: [{ type: 'text', text: '{"a":"ok"}' }], structuredContent: { a: 'ok' } }
+          ? {
+              content: [{ type: 'text', text: '{"a":"ok"}' }],
+              structuredContent: { a: 'ok' },
+            }
           : {
               content: [{ type: 'text', text: '{"a":"x","b":2}' }],
               structuredContent: { a: 'x', b: 2 },
             },
     );
     expect(skipped).toEqual([]);
-    await expectStructuredOnTransports(harness, { name: 'min_props', args: {} }, { a: 'ok' }, [
-      'agent',
-      'mcp-structured',
-      'cli',
-    ]);
+    await expectStructuredOnTransports(
+      harness,
+      { name: 'min_props', args: {} },
+      { a: 'ok' },
+      ['agent', 'mcp-structured', 'cli'],
+    );
     await expectStructuredOnTransports(
       harness,
       { name: 'all_of_obj', args: {} },
@@ -346,7 +356,9 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
     await expect(
       mountConnections([conn], { budget: { maxSchemaBytes: totalBytes - 1 } }),
     ).rejects.toBeInstanceOf(ConnectionBudgetExceededError);
-    const mounted = await mountConnections([conn], { budget: { maxSchemaBytes: totalBytes } });
+    const mounted = await mountConnections([conn], {
+      budget: { maxSchemaBytes: totalBytes },
+    });
     expect(mounted.map((tool) => tool.name)).toEqual(['big_out']);
   });
 

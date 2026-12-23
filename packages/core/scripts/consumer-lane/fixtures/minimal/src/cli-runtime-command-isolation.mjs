@@ -70,11 +70,14 @@ assert.deepEqual(await run(['healthy', '--json']), {
   err: '',
   code: 0,
 });
-assert.deepEqual(await run(['healthy', '--json'], { runtimeTools: [healthy, shadowed] }), {
-  out: '{"text":"hello"}\n',
-  err: '',
-  code: 0,
-});
+assert.deepEqual(
+  await run(['healthy', '--json'], { runtimeTools: [healthy, shadowed] }),
+  {
+    out: '{"text":"hello"}\n',
+    err: '',
+    code: 0,
+  },
+);
 for (const argv of [
   ['--help'],
   ['--help', 'blocked'],

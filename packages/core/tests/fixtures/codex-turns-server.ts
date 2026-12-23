@@ -64,7 +64,9 @@ for await (const line of createInterface({ input: process.stdin })) {
         break;
       }
       const key =
-        message.params?.cursor === undefined ? '__first__' : String(message.params.cursor);
+        message.params?.cursor === undefined
+          ? '__first__'
+          : String(message.params.cursor);
       const entry = scenario.pages[key];
       if (!entry) {
         write({

@@ -62,7 +62,8 @@ export const MacosLauncherConfigSchema = z
         code: 'custom',
         input: value.targetExecutable,
         path: ['targetExecutable'],
-        message: 'targetExecutable must be an absolute path without NUL bytes (<= 4096 bytes)',
+        message:
+          'targetExecutable must be an absolute path without NUL bytes (<= 4096 bytes)',
       });
     }
     for (let index = 0; index < value.fixedArgs.length; index += 1) {
@@ -72,7 +73,8 @@ export const MacosLauncherConfigSchema = z
           code: 'custom',
           input: arg,
           path: ['fixedArgs', index],
-          message: 'fixedArgs entries must not contain NUL bytes and must be <= 4096 bytes',
+          message:
+            'fixedArgs entries must not contain NUL bytes and must be <= 4096 bytes',
         });
       }
     }
@@ -102,7 +104,10 @@ export const MacosLauncherConfigSchema = z
         });
       }
       for (const [key, val] of entries) {
-        if (!ENVIRONMENT_VARIABLE_NAME.test(key) || byteLengthOf(key) > MAX_STRING_BYTES) {
+        if (
+          !ENVIRONMENT_VARIABLE_NAME.test(key) ||
+          byteLengthOf(key) > MAX_STRING_BYTES
+        ) {
           ctx.issues.push({
             code: 'custom',
             input: key,

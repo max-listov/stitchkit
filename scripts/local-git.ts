@@ -9,7 +9,8 @@ export async function git(
   const child = Bun.spawn(['git', ...args], {
     cwd: root,
     env: options.env ? { ...Bun.env, ...options.env } : Bun.env,
-    stdin: options.input === undefined ? 'ignore' : new TextEncoder().encode(options.input),
+    stdin:
+      options.input === undefined ? 'ignore' : new TextEncoder().encode(options.input),
     stdout: 'pipe',
     stderr: 'pipe',
     timeout: GIT_TIMEOUT_MS,

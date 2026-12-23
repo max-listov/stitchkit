@@ -42,9 +42,9 @@ describe('Agent TUI diagnostics', () => {
       state: 'failed',
     });
     expect(JSON.stringify(projected)).not.toContain('private');
-    expect(projectAgentTuiRuntimeDiagnostic({ type: 'assistant-delta', text: 'secret' })).toBe(
-      undefined,
-    );
+    expect(
+      projectAgentTuiRuntimeDiagnostic({ type: 'assistant-delta', text: 'secret' }),
+    ).toBe(undefined);
   });
 
   test('writes a bounded schema-validated lifecycle journal per terminal session', async () => {
@@ -62,7 +62,13 @@ describe('Agent TUI diagnostics', () => {
     });
     await recorder.close();
 
-    const filename = path.join(workspace, '.stitchkit', 'logs', 'tui', `${sessionId}.jsonl`);
+    const filename = path.join(
+      workspace,
+      '.stitchkit',
+      'logs',
+      'tui',
+      `${sessionId}.jsonl`,
+    );
     const [line] = (await Bun.file(filename).text()).trim().split('\n');
     const frame = DiagnosticJournalFrameSchema.parse(JSON.parse(line ?? ''));
     expect(AgentTuiDiagnosticEventSchema.parse(frame.event)).toMatchObject({

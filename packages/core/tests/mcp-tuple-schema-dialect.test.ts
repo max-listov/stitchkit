@@ -78,9 +78,9 @@ describe('a tuple-typed MCP tool is a valid 2020-12 schema', () => {
   test('positional meaning survives: arity, order and rest are enforced on the served schema', async () => {
     const served = await serveInputSchema(LightInput);
     const validate = metaValidator.compile(served);
-    expect(validate({ rgb: [1, 2, 3], points: [[0, 1]], tagged: ['a', true, false] })).toBe(
-      true,
-    );
+    expect(
+      validate({ rgb: [1, 2, 3], points: [[0, 1]], tagged: ['a', true, false] }),
+    ).toBe(true);
     expect(validate({ rgb: [1, 2] })).toBe(false);
     expect(validate({ rgb: [1, 2, 3, 4] })).toBe(false);
     expect(validate({ rgb: [1, 2, 300] })).toBe(false);
@@ -126,10 +126,12 @@ describe('the 2020-12 rewrite follows schema keywords only', () => {
   });
 
   test('a tuple without a rest keyword keeps an open tail, as draft-07 meant', () => {
-    expect(withDraft2020Keywords({ type: 'array', items: [{ type: 'string' }] })).toEqual({
-      type: 'array',
-      prefixItems: [{ type: 'string' }],
-    });
+    expect(withDraft2020Keywords({ type: 'array', items: [{ type: 'string' }] })).toEqual(
+      {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+      },
+    );
   });
 
   test('definition pointer rewrites stay inside schema positions and traverse dependencies subschemas', () => {

@@ -1,4 +1,9 @@
-import type { AgentMessage, AgentRun, AgentRunMetrics, AgentTerminalReason } from './schemas';
+import type {
+  AgentMessage,
+  AgentRun,
+  AgentRunMetrics,
+  AgentTerminalReason,
+} from './schemas';
 
 /** What one completed run reports back to whoever submitted it. */
 export interface AgentRuntimeResult {

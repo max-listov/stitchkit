@@ -71,7 +71,9 @@ function ensureToolStates(
   return track.toolStates;
 }
 
-function isTerminalToolStatus(status: string | undefined): status is 'completed' | 'failed' {
+function isTerminalToolStatus(
+  status: string | undefined,
+): status is 'completed' | 'failed' {
   return status === 'completed' || status === 'failed';
 }
 
@@ -262,7 +264,9 @@ export function mapAcpToolCallUpdate(
   const title = nonEmptyString(update.title) ?? previous?.title;
   const toolKind = nonEmptyString(update.kind) ?? previous?.kind;
   const locations =
-    update.locations && update.locations.length > 0 ? update.locations : previous?.locations;
+    update.locations && update.locations.length > 0
+      ? update.locations
+      : previous?.locations;
   const toolName =
     nonEmptyString(update.name) ??
     nonEmptyString(track?.toolNames.get(callId)) ??

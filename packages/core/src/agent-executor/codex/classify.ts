@@ -11,7 +11,11 @@ export interface CodexTurnState {
 
 export type CodexVerdict =
   | { kind: 'deltas'; deltas: ExecutorDelta[] }
-  | { kind: 'end'; deltas: ExecutorDelta[]; outcome: 'completed' | 'interrupted' | 'failed' }
+  | {
+      kind: 'end';
+      deltas: ExecutorDelta[];
+      outcome: 'completed' | 'interrupted' | 'failed';
+    }
   | { kind: 'limits'; rateLimits: unknown }
   | { kind: 'resolved'; requestId: string }
   | { kind: 'ignore'; reason: string }
@@ -98,7 +102,13 @@ function toolName(item: CodexThreadItem): string {
 }
 
 function toolInput(item: CodexThreadItem): z.infer<ReturnType<typeof z.json>> {
-  const { id: _id, type: _type, status: _status, aggregatedOutput: _output, ...rest } = item;
+  const {
+    id: _id,
+    type: _type,
+    status: _status,
+    aggregatedOutput: _output,
+    ...rest
+  } = item;
   return safeJsonValue(rest);
 }
 
@@ -107,7 +117,9 @@ function isKnownCodexErrorInfo(info: unknown): boolean {
   if (typeof info === 'object' && info !== null && !Array.isArray(info)) {
     const keys = Object.keys(info);
     return (
-      keys.length === 1 && keys[0] !== undefined && KNOWN_CODEX_ERROR_OBJECT_KEYS.has(keys[0])
+      keys.length === 1 &&
+      keys[0] !== undefined &&
+      KNOWN_CODEX_ERROR_OBJECT_KEYS.has(keys[0])
     );
   }
   return false;
@@ -117,7 +129,9 @@ function formatCodexErrorInfo(info: unknown): string | undefined {
   if (info === null || info === undefined) return undefined;
   if (typeof info === 'string') {
     const trimmed = info.trim();
-    return trimmed.length > 0 ? trimmed.slice(0, MAX_ERROR_INFO_SUMMARY_CHARS) : undefined;
+    return trimmed.length > 0
+      ? trimmed.slice(0, MAX_ERROR_INFO_SUMMARY_CHARS)
+      : undefined;
   }
   try {
     const serialized = JSON.stringify(safeJsonValue(info));
@@ -205,7 +219,10 @@ function normalizeCodexTokenTotals(
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
-function classifyCodexTokenUsage(params: unknown, base: { turnId: string }): CodexVerdict {
+function classifyCodexTokenUsage(
+  params: unknown,
+  base: { turnId: string },
+): CodexVerdict {
   const { last, total } =
     CodexNotificationParams['thread/tokenUsage/updated'].parse(params).tokenUsage;
   const normalizedTotal = normalizeCodexTokenTotals(total);
@@ -247,7 +264,9 @@ export function classifyCodexNotification(
       const p = CodexNotificationParams[method].parse(params);
       return {
         kind: 'deltas',
-        deltas: [{ type: 'text', ...base, itemId: p.itemId, raw: raw(method), text: p.delta }],
+        deltas: [
+          { type: 'text', ...base, itemId: p.itemId, raw: raw(method), text: p.delta },
+        ],
       };
     }
     case 'item/reasoning/textDelta':
@@ -256,7 +275,13 @@ export function classifyCodexNotification(
       return {
         kind: 'deltas',
         deltas: [
-          { type: 'reasoning', ...base, itemId: p.itemId, raw: raw(method), text: p.delta },
+          {
+            type: 'reasoning',
+            ...base,
+            itemId: p.itemId,
+            raw: raw(method),
+            text: p.delta,
+          },
         ],
       };
     }
@@ -356,7 +381,13 @@ export function classifyCodexNotification(
           message: codexFailureMessage(turn),
         });
       }
-      deltas.push({ type: 'turn-end', ...base, itemId: 'end', raw: raw(method), outcome });
+      deltas.push({
+        type: 'turn-end',
+        ...base,
+        itemId: 'end',
+        raw: raw(method),
+        outcome,
+      });
       return { kind: 'end', deltas, outcome };
     }
     case 'thread/tokenUsage/updated':
@@ -380,7 +411,8 @@ export function classifyCodexNotification(
       };
     }
     default:
-      if (CODEX_QUIET_NOTIFICATIONS.has(method)) return { kind: 'ignore', reason: method };
+      if (CODEX_QUIET_NOTIFICATIONS.has(method))
+        return { kind: 'ignore', reason: method };
       return {
         kind: 'unhandled',
         delta: {

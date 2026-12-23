@@ -1,5 +1,8 @@
 import { Database } from 'bun:sqlite';
-import { runSqliteMigrations, type SqliteDatabase } from '../../src/entrypoints/application';
+import {
+  runSqliteMigrations,
+  type SqliteDatabase,
+} from '../../src/entrypoints/application';
 import { LOCAL_SERVICE_MIGRATIONS } from '../../src/entrypoints/local-service';
 
 /** A database with the local-service tables; `':memory:'` unless a test needs a file. */

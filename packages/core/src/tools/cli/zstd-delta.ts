@@ -181,7 +181,9 @@ export function zstdWindowLog(oldSize: number, newSize: number): number {
   assertPositiveSafeInteger('newSize', newSize, RangeError, { absent: 'refused' });
   const largest = Math.max(oldSize, newSize);
   if (largest >= 2 ** 30) {
-    throw new RangeError(`zstd patch input size ${largest} must be below ${2 ** 30} bytes`);
+    throw new RangeError(
+      `zstd patch input size ${largest} must be below ${2 ** 30} bytes`,
+    );
   }
   return Math.min(
     ZSTD_MAX_WINDOW_LOG,
@@ -443,7 +445,10 @@ export async function applyZstdDelta(
     timeoutMs: options.timeoutMs,
     ...(options.signal !== undefined && { signal: options.signal }),
   });
-  if (decoded.bytes !== options.expectedSize || decoded.sha256 !== options.expectedSha256) {
+  if (
+    decoded.bytes !== options.expectedSize ||
+    decoded.sha256 !== options.expectedSha256
+  ) {
     await unlink(options.stagedTargetPath).catch(() => undefined);
     throw new ZstdDeltaError(
       'ZSTD_FAILED',

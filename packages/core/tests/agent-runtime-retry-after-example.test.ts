@@ -71,12 +71,16 @@ describe('retryAfterPolicy (guide example)', () => {
       baseDelayMs: 50,
       maxRetryDurationMs: 10_000,
     });
-    const failure = { reason: 'rate-limited', retryable: true, evidence: 'status' } as const;
+    const failure = {
+      reason: 'rate-limited',
+      retryable: true,
+      evidence: 'status',
+    } as const;
     expect(policy.delayMs({ attempt: 1, failure })).toBe(50);
     expect(policy.delayMs({ attempt: 2, failure })).toBe(100);
-    expect(policy.delayMs({ attempt: 2, failure: { ...failure, retryAfterMs: 400 } })).toBe(
-      400,
-    );
+    expect(
+      policy.delayMs({ attempt: 2, failure: { ...failure, retryAfterMs: 400 } }),
+    ).toBe(400);
   });
 
   test('a Retry-After past maxRetryDurationMs surfaces the failure instead of waiting', async () => {
@@ -86,7 +90,11 @@ describe('retryAfterPolicy (guide example)', () => {
       completeText({
         driver,
         prompt: 'hi',
-        retry: retryAfterPolicy({ maxAttempts: 2, baseDelayMs: 1, maxRetryDurationMs: 1_000 }),
+        retry: retryAfterPolicy({
+          maxAttempts: 2,
+          baseDelayMs: 1,
+          maxRetryDurationMs: 1_000,
+        }),
       }),
     ).rejects.toBeInstanceOf(AgentRetryExhaustedError);
     expect(driver.calls).toBe(1);

@@ -21,12 +21,17 @@ async function gate(script: string, env?: Record<string, string>) {
     stderr: 'pipe',
     env: { ...process.env, ...env },
   });
-  const [stderr, exitCode] = await Promise.all([new Response(run.stderr).text(), run.exited]);
+  const [stderr, exitCode] = await Promise.all([
+    new Response(run.stderr).text(),
+    run.exited,
+  ]);
   return { stderr, exitCode };
 }
 
 /** What a process still is, for a failure that must name its cause; undefined once it is gone. */
-function survivor(pid: number): { state: string; ppid: number; wchan: string } | undefined {
+function survivor(
+  pid: number,
+): { state: string; ppid: number; wchan: string } | undefined {
   try {
     const { state, ppid } = parseProcessStat(readFileSync(`/proc/${pid}/stat`, 'utf8'));
     if (state === 'Z') return undefined;
@@ -54,7 +59,9 @@ test('only process disappearance errors count as missing, never an unreadable pr
   for (const code of ['ENOENT', 'ESRCH'])
     expect(isMissingProcess(Object.assign(new Error('gone'), { code }))).toBe(true);
   for (const code of ['EACCES', 'EIO', 'EMFILE'])
-    expect(isMissingProcess(Object.assign(new Error('unreadable'), { code }))).toBe(false);
+    expect(isMissingProcess(Object.assign(new Error('unreadable'), { code }))).toBe(
+      false,
+    );
   expect(isMissingProcess(new Error('unknown read failure'))).toBe(false);
   expect(isMissingProcess({ code: 'ESRCH' })).toBe(false);
 });
@@ -100,7 +107,9 @@ test.skipIf(!hasProcfs)(
 test.skipIf(!hasProcfs)(
   'a member left behind is named, killed, and fails a green command',
   async () => {
-    const { stderr, exitCode } = await gate('sleep 31 >/dev/null 2>&1 </dev/null & exit 0');
+    const { stderr, exitCode } = await gate(
+      'sleep 31 >/dev/null 2>&1 </dev/null & exit 0',
+    );
     expect(exitCode).toBe(1);
     expect(stderr).toContain('1 process(es) outlived');
     const pid = Number(/pid (\d+): sleep 31/.exec(stderr)?.[1]);
@@ -146,7 +155,9 @@ test.skipIf(!hasProcfs)(
 test.skipIf(!hasProcfs)(
   'a failing command keeps its own code even when it also leaked',
   async () => {
-    const { stderr, exitCode } = await gate('sleep 33 >/dev/null 2>&1 </dev/null & exit 7');
+    const { stderr, exitCode } = await gate(
+      'sleep 33 >/dev/null 2>&1 </dev/null & exit 7',
+    );
     expect(exitCode).toBe(7);
     expect(stderr).toMatch(/pid \d+: sleep 33/);
   },
@@ -198,7 +209,9 @@ test('the gate reads its options before the command, and only before it', () => 
     noProcessCheck: false,
     command: ['bun', 'test', '--tmpdir'],
   });
-  expect(parseGateArguments(['--tmpdir', '--no-process-check', '--', 'bun', 'test'])).toEqual({
+  expect(
+    parseGateArguments(['--tmpdir', '--no-process-check', '--', 'bun', 'test']),
+  ).toEqual({
     tmpdir: true,
     noProcessCheck: true,
     command: ['bun', 'test'],

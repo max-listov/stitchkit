@@ -66,8 +66,14 @@ async function finalizeCompleteResult(params: {
   readonly emitPart: EmitCompletePart | undefined;
   readonly effectiveSignal: AbortSignal | undefined;
 }): Promise<CompleteTextResult> {
-  const { steps, responseMessages, totalUsage, stoppedByPolicy, emitPart, effectiveSignal } =
-    params;
+  const {
+    steps,
+    responseMessages,
+    totalUsage,
+    stoppedByPolicy,
+    emitPart,
+    effectiveSignal,
+  } = params;
   const lastStep = steps.at(-1);
   const finalUsage = statedUsage(totalUsage ?? unknownUsage());
   const finalFinishReason = lastStep?.finishReason ?? 'other';
@@ -153,7 +159,11 @@ export async function completeText<TOOLS extends AgentToolSet = AgentToolSet>(
   input: CompleteTextInput<TOOLS>,
 ): Promise<CompleteTextResult> {
   const onPart = input.onPart;
-  return runCompleteLoop(input, onPart ? (part) => onPart(part) : undefined, input.signal);
+  return runCompleteLoop(
+    input,
+    onPart ? (part) => onPart(part) : undefined,
+    input.signal,
+  );
 }
 
 /**

@@ -25,7 +25,8 @@ class FakeElement extends EventTarget implements LayerScope<FakeElement> {
     super();
   }
   contains(other: FakeElement | null): boolean {
-    for (let node = other; node !== null; node = node.parent) if (node === this) return true;
+    for (let node = other; node !== null; node = node.parent)
+      if (node === this) return true;
     return false;
   }
   closest(selectors: string): FakeElement | null {

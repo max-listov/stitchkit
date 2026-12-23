@@ -13,7 +13,11 @@ const start = transitionProcessStart(null, {
   now: at(0),
 });
 const ready = transitionProcessReady(start.state, { runId: 'old', pid: 10, now: at(1) });
-const draining = transitionProcessDraining(ready.state, { runId: 'old', pid: 10, now: at(3) });
+const draining = transitionProcessDraining(ready.state, {
+  runId: 'old',
+  pid: 10,
+  now: at(3),
+});
 const input = { runId: 'next', pid: 11, version: '1', now: at(7) };
 const interrupted = transitionProcessStart(draining.state, input);
 assert.equal(interrupted.fact.previousExit, 'interrupted');

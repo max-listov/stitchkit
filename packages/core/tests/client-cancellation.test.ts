@@ -109,7 +109,8 @@ describe.each([
     const cases: Array<(signal: AbortSignal) => Promise<unknown>> = [
       (signal) => api.search.withOptions({ query: 'value' }, { signal }),
       (signal) => api.create.withOptions({ value: 'value' }, { signal }),
-      (signal) => api.upload.withOptions({ file: new File(['data'], 'data.txt') }, { signal }),
+      (signal) =>
+        api.upload.withOptions({ file: new File(['data'], 'data.txt') }, { signal }),
       (signal) => api.download.withOptions({ signal }),
     ];
     for (const call of cases) {
@@ -125,7 +126,10 @@ describe.each([
     const before = requestCount('/slow/ping');
     const controller = new AbortController();
     controller.abort();
-    await expectCode(api.ping.withOptions({ signal: controller.signal }), 'REQUEST_ABORTED');
+    await expectCode(
+      api.ping.withOptions({ signal: controller.signal }),
+      'REQUEST_ABORTED',
+    );
     await Bun.sleep(10);
     expect(requestCount('/slow/ping')).toBe(before);
   });
@@ -222,7 +226,8 @@ test('a streaming open keeps an earlier caller origin when its transport rejects
   const evidence = new Error('transport closed after cancellation');
   const transport: ClientFetch = (input, init) =>
     new Promise<Response>((_resolve, reject) => {
-      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const signal =
+        init?.signal ?? (input instanceof Request ? input.signal : undefined);
       if (!signal) throw new Error('Expected a transport signal');
       const rejectLater = (): void => {
         setTimeout(() => reject(evidence), 15);
@@ -246,11 +251,15 @@ class TransportEvidence extends Error {
   readonly traceId = 'private-trace';
 }
 
-function rejectOnAbort(failure: Error, onDispatch: () => void = () => undefined): ClientFetch {
+function rejectOnAbort(
+  failure: Error,
+  onDispatch: () => void = () => undefined,
+): ClientFetch {
   return (input, init) =>
     new Promise<Response>((_resolve, reject) => {
       onDispatch();
-      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const signal =
+        init?.signal ?? (input instanceof Request ? input.signal : undefined);
       if (!signal) throw new Error('Expected a transport signal');
       if (signal.aborted) {
         reject(failure);
@@ -285,7 +294,10 @@ describe.each([
       ),
   ],
 ])('typed client cancellation evidence — %s', (_name, makeClientWith) => {
-  test.each([['caller', 'REQUEST_ABORTED'] as const, ['timeout', 'REQUEST_TIMEOUT'] as const])(
+  test.each([
+    ['caller', 'REQUEST_ABORTED'] as const,
+    ['timeout', 'REQUEST_TIMEOUT'] as const,
+  ])(
     '%s cancellation keeps the transport cause without exposing it publicly',
     async (kind, code) => {
       const evidence = new TransportEvidence('credential=must-not-be-public');
@@ -347,7 +359,8 @@ const encoder = new TextEncoder();
 const streamTransport: ClientFetch = async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const signal = init?.signal ?? request.signal;
-  if (!new URL(request.url).pathname.endsWith('/stream')) return Response.json({ ok: true });
+  if (!new URL(request.url).pathname.endsWith('/stream'))
+    return Response.json({ ok: true });
   const ends = request.headers.get('x-end') === 'yes';
   const body = new ReadableStream<Uint8Array>({
     start(controller) {

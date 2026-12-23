@@ -81,7 +81,10 @@ export async function handleDeviceHello<TIdentity>(input: {
       });
       return;
     }
-    if (binding.activeDeviceId !== undefined && binding.activeDeviceId !== verified.deviceId) {
+    if (
+      binding.activeDeviceId !== undefined &&
+      binding.activeDeviceId !== verified.deviceId
+    ) {
       const priorDeviceId = binding.activeDeviceId;
       const priorSession = binding.activeSession;
       binding.activeDeviceId = undefined;

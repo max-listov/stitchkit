@@ -12,7 +12,9 @@ function formatOwnerSuffix(owner: DiagnosticJournalLockDiagnosis['owner']): stri
   return parts.join(', ');
 }
 
-function formatLivenessNote(liveness: DiagnosticJournalLockDiagnosis['liveness']): string {
+function formatLivenessNote(
+  liveness: DiagnosticJournalLockDiagnosis['liveness'],
+): string {
   switch (liveness) {
     case 'alive':
       return 'liveness reported alive';

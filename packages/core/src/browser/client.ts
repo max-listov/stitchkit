@@ -18,8 +18,12 @@ import {
   createFetchExecutor,
   createHttpExecutor,
 } from './client-executors';
-import { createClientRouteMatcher, joinClientBaseUrl, planClientRequest } from './client-url';
-import type { HttpClient as HttpAdapter, UnauthorizedMatcher } from './http';
+import {
+  createClientRouteMatcher,
+  joinClientBaseUrl,
+  planClientRequest,
+} from './client-url';
+import type { HttpClient, UnauthorizedMatcher } from './http';
 import { readOperationRefusal } from './operation-refusal';
 import type { ClientFetch } from './transport';
 import { namedOperation } from './unknown-operation';
@@ -107,7 +111,9 @@ export function contractEndpointMatchers<
       }
       continue;
     }
-    matchers.push(createClientRouteMatcher(endpoint, contract.meta.prefix, contractConfig));
+    matchers.push(
+      createClientRouteMatcher(endpoint, contract.meta.prefix, contractConfig),
+    );
   }
   if (selected && matchers.length !== selected.size) {
     throw new Error('Cannot create an HTTP route matcher for an unknown endpoint');
@@ -127,7 +133,7 @@ export function createClient<
   const B extends Record<string, unknown> = Record<never, never>,
 >(
   contract: ContractDef<T, string>,
-  configOrClient: ClientConfig | HttpAdapter,
+  configOrClient: ClientConfig | HttpClient,
   contractConfig?: ContractClientConfig<K, B>,
 ): ScopedHttpClient<T, ScopedKeys<K>, keyof B> {
   const client: Partial<TypedHttpClient<T>> = {};
@@ -164,6 +170,7 @@ export function createClient<
     );
   }
 
+  // biome-ignore lint/plugin/no-type-assertions: the surface was built by walking this contract.
   return client as unknown as ScopedHttpClient<T, ScopedKeys<K>, keyof B>;
 }
 
@@ -178,7 +185,7 @@ export function createClients<
   const B extends Record<string, unknown> = Record<never, never>,
 >(
   contracts: T,
-  configOrClient: ClientConfig | HttpAdapter,
+  configOrClient: ClientConfig | HttpClient,
   contractConfig?: ContractClientConfig<K, B>,
 ): { [P in keyof T]: ScopedHttpClient<T[P]['endpoints'], ScopedKeys<K>, keyof B> } {
   type BatchClients = {
@@ -198,7 +205,9 @@ export type ScopeClientConfigs<TScope extends string> = {
 
 type RegistryContract<R> = R extends readonly (infer C)[] ? C : R;
 export type RegistryScope<R> =
-  RegistryContract<R> extends ContractDef<Record<string, EndpointDef>, infer S> ? S : never;
+  RegistryContract<R> extends ContractDef<Record<string, EndpointDef>, infer S>
+    ? S
+    : never;
 type PrefixKeys<C> = C extends { stripPrefixKeys: readonly (infer K extends string)[] }
   ? K
   : never;
@@ -227,7 +236,10 @@ type ScopedUrlNamespace<R, Configs> = UnionToIntersection<
   UrlBuilderForContract<RegistryContract<R>, Configs>
 >;
 
-export type ScopedClientRegistry<T extends Record<string, ClientRegistryValue>, Configs> = {
+export type ScopedClientRegistry<
+  T extends Record<string, ClientRegistryValue>,
+  Configs,
+> = {
   [P in keyof T]: ScopedNamespace<T[P], Configs>;
 };
 
@@ -255,7 +267,9 @@ export function buildScopedRegistry<Output>(
     for (const contract of list) {
       const scope = contract.meta.scope;
       if (!scope) {
-        throw new Error(`Contract in ${surfaceName} namespace "${namespace}" has no scope`);
+        throw new Error(
+          `Contract in ${surfaceName} namespace "${namespace}" has no scope`,
+        );
       }
       const scopeConfig = scopeConfigs[scope];
       if (!scopeConfig) {
@@ -276,6 +290,7 @@ export function buildScopedRegistry<Output>(
   }
   // Typed registry construction is the loose→exact boundary; every method was
   // produced by createClient/createUrlBuilder from the corresponding contract.
+  // biome-ignore lint/plugin/no-type-assertions: every method came from the contract of its namespace, see above.
   return registry as Output;
 }
 
@@ -285,7 +300,7 @@ export function createScopedClients<
   const Configs extends ScopeClientConfigs<RegistryScope<T[keyof T]>>,
 >(
   contracts: T,
-  configOrClient: ClientConfig | HttpAdapter,
+  configOrClient: ClientConfig | HttpClient,
   scopeConfigs: Configs,
 ): ScopedClientRegistry<T, Configs> {
   return buildScopedRegistry<ScopedClientRegistry<T, Configs>>(
@@ -296,12 +311,12 @@ export function createScopedClients<
   );
 }
 
-function isHttpAdapter(value: ClientConfig | HttpAdapter): value is HttpAdapter {
+function isHttpAdapter(value: ClientConfig | HttpClient): value is HttpClient {
   return typeof value === 'object' && 'get' in value && typeof value.get === 'function';
 }
 
 function setClientMethod(target: object, key: PropertyKey, method: unknown): void {
-  (target as Record<PropertyKey, unknown>)[key] = method;
+  Reflect.set(target, key, method);
 }
 
 function createEndpointMethod(
@@ -315,12 +330,17 @@ function createEndpointMethod(
       ...readClientRequestArgs(requestArgs),
       ...bound.values,
     });
-    const method = (requestArgs: unknown) => settle(execute, readArgs(requestArgs), undefined);
+    const method = (requestArgs: unknown) =>
+      settle(execute, readArgs(requestArgs), undefined);
     return Object.assign(method, {
       refusal: (error: unknown) => readOperationRefusal(endpoint, error),
       withOptions: (...args: unknown[]) => {
         refuseExtraWithOptionsArguments(endpoint, args.length, 2);
-        return settle(execute, readArgs(args[0]), readClientRequestOptions(endpoint, args[1]));
+        return settle(
+          execute,
+          readArgs(args[0]),
+          readClientRequestOptions(endpoint, args[1]),
+        );
       },
     });
   }
@@ -330,7 +350,11 @@ function createEndpointMethod(
     refusal: (error: unknown) => readOperationRefusal(endpoint, error),
     withOptions: (...args: unknown[]) => {
       refuseExtraWithOptionsArguments(endpoint, args.length, 1);
-      return settle(execute, { ...bound.values }, readClientRequestOptions(endpoint, args[0]));
+      return settle(
+        execute,
+        { ...bound.values },
+        readClientRequestOptions(endpoint, args[0]),
+      );
     },
   });
 }
@@ -404,6 +428,7 @@ export function createUrlBuilder<
       return joinClientBaseUrl(source.baseUrl, plan.relativeUrl);
     });
   }
+  // biome-ignore lint/plugin/no-type-assertions: the surface was built by walking this contract.
   return builder as unknown as ScopedUrlBuilder<T, ScopedKeys<K>, keyof B>;
 }
 

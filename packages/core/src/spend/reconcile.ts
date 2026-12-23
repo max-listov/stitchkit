@@ -46,7 +46,10 @@ export interface SpendReconcileResult {
   failed: number;
 }
 
-function readCheckedAt(now: () => Date): { readonly epoch: number; readonly iso: string } {
+function readCheckedAt(now: () => Date): {
+  readonly epoch: number;
+  readonly iso: string;
+} {
   const value: unknown = now();
   if (!isRecord(value)) {
     throw new TypeError(
@@ -157,7 +160,10 @@ export async function reconcilePendingSpend(
         rank: 3,
         at: checkedAt.iso,
         outcome: record.receipt?.outcome ?? 'pending',
-        facts: SpendFactsSchema.parse({ costStatus: 'unknown', ...withoutUndefined(facts) }),
+        facts: SpendFactsSchema.parse({
+          costStatus: 'unknown',
+          ...withoutUndefined(facts),
+        }),
       });
     } catch (error) {
       result.failed += 1;

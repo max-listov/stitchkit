@@ -115,7 +115,9 @@ describe('runManagedResourceConformance', () => {
     }));
     expect(error.message).toContain('fixture disposal failed');
     await expect(
-      error.trace.some((entry) => entry.phase === 'dispose' && entry.outcome === 'reject'),
+      error.trace.some(
+        (entry) => entry.phase === 'dispose' && entry.outcome === 'reject',
+      ),
     ).toBe(true);
   });
 
@@ -138,7 +140,10 @@ describe('runManagedResourceConformance', () => {
       ...conformingFixture(input),
       dispose: () => Promise.reject(undefined),
     }));
-    expect(disposalError.trace.at(-1)).toMatchObject({ phase: 'dispose', outcome: 'reject' });
+    expect(disposalError.trace.at(-1)).toMatchObject({
+      phase: 'dispose',
+      outcome: 'reject',
+    });
   });
 
   test('rejects an explicitly empty scenario selection', async () => {

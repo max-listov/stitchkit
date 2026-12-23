@@ -6,7 +6,11 @@ import {
   readFromReleaseTags,
   requiredCompanions,
 } from './release-companions';
-import { CADENCE_GUIDE, promoteMigrationHeading, refreshCadence } from './release-derived';
+import {
+  CADENCE_GUIDE,
+  promoteMigrationHeading,
+  refreshCadence,
+} from './release-derived';
 import {
   RELEASE_TARGETS,
   ReleaseTargetSchema,
@@ -36,7 +40,9 @@ export function assertNextReleaseVersion(previous: string, next: string): void {
       .every((part) => /^\d+$/.test(part) && Number.isSafeInteger(Number(part))) ||
     (next !== `${major}.${minor}.${patch + 1}` && next !== `${major}.${minor + 1}.0`)
   ) {
-    throw new Error(`Release must be the next patch or minor after ${previous}; got ${next}`);
+    throw new Error(
+      `Release must be the next patch or minor after ${previous}; got ${next}`,
+    );
   }
 }
 
@@ -77,8 +83,11 @@ export function setManifestVersion(source: string, version: string): string {
 function currentVersion(source: string): string {
   const parsed: unknown = JSON.parse(source);
   const version =
-    typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'version') : undefined;
-  if (typeof version !== 'string') throw new Error('package manifest has no string version');
+    typeof parsed === 'object' && parsed !== null
+      ? Reflect.get(parsed, 'version')
+      : undefined;
+  if (typeof version !== 'string')
+    throw new Error('package manifest has no string version');
   return version;
 }
 
@@ -109,7 +118,11 @@ function nextPatch(version: string): string {
 }
 
 /** Add `note` as the last item of the `[Unreleased]` `### Changed` section, which it opens if there is none. */
-function noteUnreleased(changelog: string, note: string, fallbackSummary?: string): string {
+function noteUnreleased(
+  changelog: string,
+  note: string,
+  fallbackSummary?: string,
+): string {
   const heading = /^## \[Unreleased\][^\n]*\n/m.exec(changelog);
   if (!heading) throw new Error('Changelog has no Unreleased heading');
   const start = heading.index + heading[0].length;
@@ -136,7 +149,7 @@ function noteUnreleased(changelog: string, note: string, fallbackSummary?: strin
 /** Reads a file as the last commit holds it; `undefined` outside Git or for a new file. */
 export type HeadReader = (path: string) => Promise<string | undefined>;
 
-export function readFromHead(root: string): HeadReader {
+function readFromHead(root: string): HeadReader {
   return async (path) => {
     const show = Bun.spawnSync(['git', '-C', root, 'show', `HEAD:${path}`], {
       stdout: 'pipe',
@@ -182,7 +195,8 @@ export async function prepareTrain(
     const committed = await readHead(path);
     if (committed !== undefined) return committed;
     const current = await live(path);
-    if (current === undefined) throw new Error(`Release metadata file is missing: ${path}`);
+    if (current === undefined)
+      throw new Error(`Release metadata file is missing: ${path}`);
     return current;
   };
   const readPublished = dependencies.readPublished ?? readFromReleaseTags(root);
@@ -234,7 +248,10 @@ export async function prepareTrain(
         .filter((name) => before !== undefined && !before.has(name))
         .map((name) => [name, coreRelease.version]),
     );
-    derived.set(CADENCE_GUIDE, refreshCadence(await base(CADENCE_GUIDE), core, introduced));
+    derived.set(
+      CADENCE_GUIDE,
+      refreshCadence(await base(CADENCE_GUIDE), core, introduced),
+    );
   }
   const train = ReleaseTrainSchema.parse({ schemaVersion: 1, releases });
   derived.set('release-train.json', `${JSON.stringify(train, null, 2)}\n`);

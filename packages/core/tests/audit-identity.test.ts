@@ -185,7 +185,8 @@ describe('audit — endpoint identity (A) + domain dimensions (B)', () => {
     });
 
     expect(
-      (await fetch(new Request('http://localhost/internal/fail', { method: 'POST' }))).status,
+      (await fetch(new Request('http://localhost/internal/fail', { method: 'POST' })))
+        .status,
     ).toBe(500);
     await Bun.sleep(10);
 

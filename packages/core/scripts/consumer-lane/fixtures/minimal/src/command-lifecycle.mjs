@@ -66,7 +66,11 @@ export async function verifyBlockedGroup(root, helperStartDelayMs = 0) {
     await assert.rejects(pending, (error) => error === reason);
     const stopped = await readFile(counter, 'utf8');
     await delay(50);
-    assert.equal(await readFile(counter, 'utf8'), stopped, 'TERM-resistant helper stopped');
+    assert.equal(
+      await readFile(counter, 'utf8'),
+      stopped,
+      'TERM-resistant helper stopped',
+    );
     assert.equal(foreign.exitCode, null, 'unrelated child remains alive');
   } finally {
     controller.abort(reason);
@@ -116,7 +120,10 @@ async function undrainedPipe() {
     const began = performance.now();
     controller.abort(reason);
     await assert.rejects(pending, (error) => error === reason);
-    assert.ok(performance.now() - began < 1500, 'bounded cancellation before reader teardown');
+    assert.ok(
+      performance.now() - began < 1500,
+      'bounded cancellation before reader teardown',
+    );
     assert.equal(reader.exitCode, null);
     assert.equal(outputSignal.aborted, true);
     const count = sinks;

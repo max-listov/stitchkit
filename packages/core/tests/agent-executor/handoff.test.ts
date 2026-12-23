@@ -47,7 +47,10 @@ describe('buildContextHandoff', () => {
 
     // Both inlineText and structuredItems must strictly fit maxBytes and maxTokens.
     const inlineBytes = Buffer.byteLength(result.inlineText, 'utf8');
-    const structuredBytes = Buffer.byteLength(JSON.stringify(result.structuredItems), 'utf8');
+    const structuredBytes = Buffer.byteLength(
+      JSON.stringify(result.structuredItems),
+      'utf8',
+    );
     expect(Math.max(inlineBytes, structuredBytes)).toBeLessThanOrEqual(maxBytes);
     expect(result.bytes).toBeLessThanOrEqual(maxBytes);
     expect(result.estimatedTokens).toBeLessThanOrEqual(maxTokens);

@@ -41,7 +41,10 @@ async function withDeadline<T>(promise: Promise<T>, label: string): Promise<T> {
     return await Promise.race([
       promise,
       new Promise<T>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}`)), 2_000);
+        timer = setTimeout(
+          () => reject(new Error(`Timed out waiting for ${label}`)),
+          2_000,
+        );
       }),
     ]);
   } finally {
@@ -83,7 +86,9 @@ function waitForRequestAbort(req: Request, observed: Deferred): Promise<never> {
   return new Promise<never>((_resolve, reject) => {
     const rejectWithReason = (): void => {
       observed.resolve();
-      reject(req.signal.reason ?? new DOMException('The connection was closed', 'AbortError'));
+      reject(
+        req.signal.reason ?? new DOMException('The connection was closed', 'AbortError'),
+      );
     };
     if (req.signal.aborted) rejectWithReason();
     else req.signal.addEventListener('abort', rejectWithReason, { once: true });
@@ -155,7 +160,9 @@ describe('client-closed HTTP request classification', () => {
           fields: expect.objectContaining({ status: 499 }),
         }),
       ]);
-      expect(Object.hasOwn(completionRows(logs)[0]?.fields ?? {}, 'errorCode')).toBe(false);
+      expect(Object.hasOwn(completionRows(logs)[0]?.fields ?? {}, 'errorCode')).toBe(
+        false,
+      );
     } finally {
       diagnostic.mockRestore();
       await observability.close();

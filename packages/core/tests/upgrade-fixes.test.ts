@@ -77,9 +77,9 @@ describe('the fixes of an upgrade range', () => {
   test('a release without a breaking section still gives its fixes, and the plan is unchanged', () => {
     expect(planUpgrade(CHANGELOG, '0.3.0', '0.4.0')).toEqual([]);
     expect(planFixes(CHANGELOG, '0.3.1', '0.4.0').declared).toHaveLength(3);
-    expect(planFixes(CHANGELOG, '0.4.0', '0.4.0'.replace('0.4.0', '0.4.1')).declared).toEqual(
-      [],
-    );
+    expect(
+      planFixes(CHANGELOG, '0.4.0', '0.4.0'.replace('0.4.0', '0.4.1')).declared,
+    ).toEqual([]);
   });
 
   test('a heading written inside a fenced block does not end the Fixed section', () => {
@@ -146,7 +146,9 @@ describe('stitchkit upgrade prints the fixes against the project imports', () =>
       const { output, code } = run(cwd, changelog);
       expect(code).toBe(0);
       const fixes = output.slice(output.indexOf('## Fixes that touch this project'));
-      expect(fixes).toContain('stopping a group no longer blocks: **affects this project**');
+      expect(fixes).toContain(
+        'stopping a group no longer blocks: **affects this project**',
+      );
       expect(fixes).toContain('src/app.ts:1 `runNativeCommand`');
       expect(fixes).toContain('a read keeps the lock longer: **not used here**');
       expect(fixes).toContain('closing: **behavioural — check by hand**');
@@ -192,7 +194,14 @@ describe('stitchkit upgrade prints the fixes against the project imports', () =>
         changelog,
       ]).output;
       expect(output).not.toContain('Fixes that touch');
-      const same = runUpgradeCli(['upgrade', '--from', '0.4.0', '--to', '0.4.0', '--json']);
+      const same = runUpgradeCli([
+        'upgrade',
+        '--from',
+        '0.4.0',
+        '--to',
+        '0.4.0',
+        '--json',
+      ]);
       expect(JSON.parse(same.output)).toMatchObject({
         items: [],
         fixes: [],

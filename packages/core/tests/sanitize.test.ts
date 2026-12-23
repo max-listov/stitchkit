@@ -132,12 +132,14 @@ describe('redact — secret masking', () => {
     for (const key of Object.keys(compact)) expect(out).toHaveProperty(key, '[redacted]');
     const described = { maxtokens: 1, tokenizer: 'bpe', auth_date: 1, authMethod: 'otp' };
     expect(redact(described)).toEqual(described);
-    expect(redact({ auth: 's', 'X-Auth': 's', basicAuth: 's', authHeader: 's' })).toEqual({
-      auth: '[redacted]',
-      'X-Auth': '[redacted]',
-      basicAuth: '[redacted]',
-      authHeader: '[redacted]',
-    });
+    expect(redact({ auth: 's', 'X-Auth': 's', basicAuth: 's', authHeader: 's' })).toEqual(
+      {
+        auth: '[redacted]',
+        'X-Auth': '[redacted]',
+        basicAuth: '[redacted]',
+        authHeader: '[redacted]',
+      },
+    );
   });
 
   test('model token counts stay readable; a list of tokens is still masked', () => {
@@ -149,11 +151,13 @@ describe('redact — secret masking', () => {
       reasoningTokens: 0,
     };
     expect(redact(counts)).toEqual(counts);
-    expect(redact({ tokens: ['t'], accessTokens: ['t'], refresh_tokens: ['t'] })).toEqual({
-      tokens: '[redacted]',
-      accessTokens: '[redacted]',
-      refresh_tokens: '[redacted]',
-    });
+    expect(redact({ tokens: ['t'], accessTokens: ['t'], refresh_tokens: ['t'] })).toEqual(
+      {
+        tokens: '[redacted]',
+        accessTokens: '[redacted]',
+        refresh_tokens: '[redacted]',
+      },
+    );
   });
 
   test('word-boundary matching survives benign compounds around secret-looking words', () => {
@@ -300,7 +304,9 @@ describe('a secret is masked by its key wherever the key exists', () => {
    */
   test('a Map entry is masked by its key, like the identical object field', () => {
     const secret = 'Bearer sk-live-abc123';
-    const asObject = JSON.stringify(sanitizePayload({ headers: { authorization: secret } }));
+    const asObject = JSON.stringify(
+      sanitizePayload({ headers: { authorization: secret } }),
+    );
     const asMap = JSON.stringify(
       sanitizePayload({ headers: new Map([['authorization', secret]]) }),
     );
@@ -338,7 +344,10 @@ describe('a secret is masked by its key wherever the key exists', () => {
     expect(rendered).toContain('hunter-two');
   });
   test('a truncated object keeps its own `_truncated` property and marks the cut in brackets', () => {
-    const out = redact({ _truncated: 'real', a: 1, b: 2, c: 3 }, { maxCollectionLength: 2 });
+    const out = redact(
+      { _truncated: 'real', a: 1, b: 2, c: 3 },
+      { maxCollectionLength: 2 },
+    );
     expect(out).toEqual({ _truncated: 'real', a: 1, '[truncated]': 2 });
   });
 
@@ -351,10 +360,16 @@ describe('a secret is masked by its key wherever the key exists', () => {
 
   test('dates and URLs are logged as their text, and a URL is masked like any string', () => {
     const out = redact(
-      { at: new Date('2026-09-06T04:00:00.000Z'), where: new URL('https://h/x?token=abc') },
+      {
+        at: new Date('2026-09-06T04:00:00.000Z'),
+        where: new URL('https://h/x?token=abc'),
+      },
       { sensitiveUrlPatterns: [/token=\w+/] },
     );
-    expect(out).toEqual({ at: '2026-09-06T04:00:00.000Z', where: 'https://h/x?[redacted]' });
+    expect(out).toEqual({
+      at: '2026-09-06T04:00:00.000Z',
+      where: 'https://h/x?[redacted]',
+    });
   });
   test('a shared acyclic subtree cannot make one log entry cost billions of visits', () => {
     // A diamond: every node at each level points at all nodes of the next.

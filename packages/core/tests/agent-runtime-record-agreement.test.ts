@@ -30,10 +30,18 @@ const base = {
 describe('a run record has to agree with itself', () => {
   test('a state that contradicts its reason is refused', () => {
     expect(() =>
-      AgentRunSchema.parse({ ...base, state: 'completed', terminalReason: 'interrupted' }),
+      AgentRunSchema.parse({
+        ...base,
+        state: 'completed',
+        terminalReason: 'interrupted',
+      }),
     ).toThrow(/ends a run in state/);
     expect(() =>
-      AgentRunSchema.parse({ ...base, state: 'interrupted', terminalReason: 'interrupted' }),
+      AgentRunSchema.parse({
+        ...base,
+        state: 'interrupted',
+        terminalReason: 'interrupted',
+      }),
     ).not.toThrow();
   });
 
@@ -54,7 +62,11 @@ describe('a run record has to agree with itself', () => {
 
   test('a policy stop names the policy, which the changelog already promised', () => {
     expect(() =>
-      AgentRunSchema.parse({ ...base, state: 'completed', terminalReason: 'policy_stop' }),
+      AgentRunSchema.parse({
+        ...base,
+        state: 'completed',
+        terminalReason: 'policy_stop',
+      }),
     ).toThrow(/names the policy/);
     expect(() =>
       AgentRunSchema.parse({
@@ -104,7 +116,10 @@ describe('what a run reports is required on both channels', () => {
 describe('a refusal this runtime made does not blame the provider', () => {
   test('an oversized context reports context_overflow', async () => {
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -117,7 +132,7 @@ describe('a refusal this runtime made does not blame the provider', () => {
           driver: fromAiSdkModel(
             new MockLanguageModelV4({
               doStream: async () => ({
-                stream: simulateReadableStream({ chunks: [] } as never),
+                stream: simulateReadableStream({ chunks: [] }),
               }),
             }),
           ),
@@ -147,7 +162,7 @@ describe('a refusal this runtime made does not blame the provider', () => {
 
   test('a typed step refusal agrees across result, durable state, delivery and observability', async () => {
     const model = new MockLanguageModelV4({
-      doStream: async () => ({ stream: simulateReadableStream({ chunks: [] } as never) }),
+      doStream: async () => ({ stream: simulateReadableStream({ chunks: [] }) }),
     });
     const store = createMemoryAgentRuntimeStore();
     const delivery: Array<{ type: string; reason?: string }> = [];
@@ -159,11 +174,19 @@ describe('a refusal this runtime made does not blame the provider', () => {
       },
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
-          descriptor: { provider: 'test', modelId: 'm', contextWindow: 10, capabilities: [] },
+          descriptor: {
+            provider: 'test',
+            modelId: 'm',
+            contextWindow: 10,
+            capabilities: [],
+          },
           driver: fromAiSdkModel(model),
         }),
       },
@@ -204,7 +227,10 @@ describe('a refusal this runtime made does not blame the provider', () => {
       expect.objectContaining({ type: 'terminal', reason: 'context_overflow' }),
     );
     expect(observed).toContainEqual(
-      expect.objectContaining({ type: 'run-terminal', terminalReason: 'context_overflow' }),
+      expect.objectContaining({
+        type: 'run-terminal',
+        terminalReason: 'context_overflow',
+      }),
     );
     await runtime.close();
   });
@@ -219,14 +245,22 @@ describe('a refusal this runtime made does not blame the provider', () => {
       },
     });
     const model = new MockLanguageModelV4({
-      doStream: async () => ({ stream: simulateReadableStream({ chunks: [] } as never) }),
+      doStream: async () => ({ stream: simulateReadableStream({ chunks: [] }) }),
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
-          descriptor: { provider: 'test', modelId: 'm', contextWindow: 10, capabilities: [] },
+          descriptor: {
+            provider: 'test',
+            modelId: 'm',
+            contextWindow: 10,
+            capabilities: [],
+          },
           driver: fromAiSdkModel(model),
         }),
       },

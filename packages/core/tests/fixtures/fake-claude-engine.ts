@@ -55,5 +55,8 @@ await runFakeClaudeEngine({
     appendFileSync(transcript, `${JSON.stringify({ type: 'user', uuid, sessionId })}\n`);
   },
   exit: (code) => process.exit(code),
-  crash: () => process.kill(process.pid, 'SIGKILL') as never,
+  crash() {
+    process.kill(process.pid, 'SIGKILL');
+    throw new Error('outlived its own SIGKILL');
+  },
 });

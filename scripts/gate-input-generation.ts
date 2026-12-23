@@ -112,7 +112,8 @@ export async function watchWorktreeInputs(
       try {
         await stat(join(root, directory));
       } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+          continue;
         throw error;
       }
       const watcher = createWatcher(join(root, directory), (_event, filename) => {

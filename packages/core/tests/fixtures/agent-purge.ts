@@ -30,7 +30,10 @@ export function purgeAdmission(conversationId = 'target', suffix = '1') {
   return { idempotencyKey: `request-${suffix}`, input, run };
 }
 
-export async function beginPurgeFixture(store: AgentRuntimeStore, conversationId = 'target') {
+export async function beginPurgeFixture(
+  store: AgentRuntimeStore,
+  conversationId = 'target',
+) {
   const admission = purgeAdmission(conversationId);
   await store.acceptInputAndAssignRun(admission);
   const acquired = await store.acquireRun({

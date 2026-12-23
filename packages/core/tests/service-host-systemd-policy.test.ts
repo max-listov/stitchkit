@@ -98,7 +98,7 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
           scope: 'system',
           execStart: ['/usr/bin/true'],
           ...bad,
-        } as Parameters<typeof renderSystemdServiceUnit>[0]),
+        }),
       ).toThrow(SystemdUnitError);
     }
   });
@@ -255,14 +255,17 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       { ...baseService, nice: 1.5 },
       { ...baseService, ioSchedulingClass: 'fastest' },
     ]) {
-      expect(() =>
-        renderSystemdServiceUnit(invalid as Parameters<typeof renderSystemdServiceUnit>[0]),
-      ).toThrow(SystemdUnitError);
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expect(() => renderSystemdServiceUnit(invalid)).toThrow(SystemdUnitError);
     }
 
     // oneshot with restart: 'on-failure' is valid in systemd
     expect(
-      renderSystemdServiceUnit({ ...baseService, type: 'oneshot', restart: 'on-failure' }),
+      renderSystemdServiceUnit({
+        ...baseService,
+        type: 'oneshot',
+        restart: 'on-failure',
+      }),
     ).toContain('Restart=on-failure\n');
 
     for (const badTimer of [
@@ -274,7 +277,12 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
         persistent: true,
       },
       { description: 'Infinity monotonic', scope: 'system', onUnitActiveSec: 'infinity' },
-      { description: 'Wrong unit suffix', scope: 'system', onBootSec: 10, unit: 'foo.timer' },
+      {
+        description: 'Wrong unit suffix',
+        scope: 'system',
+        onBootSec: 10,
+        unit: 'foo.timer',
+      },
       { description: 'Empty calendar', scope: 'system', onCalendar: '   ' },
       {
         description: 'Newline in calendar',
@@ -287,9 +295,8 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
         onBootSec: 1e-7,
       },
     ]) {
-      expect(() =>
-        renderSystemdTimerUnit(badTimer as Parameters<typeof renderSystemdTimerUnit>[0]),
-      ).toThrow(SystemdUnitError);
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      expect(() => renderSystemdTimerUnit(badTimer)).toThrow(SystemdUnitError);
     }
   });
 
@@ -407,7 +414,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       }
       if (args.includes('enable')) {
         timerEnabled = true;
-        linkOnFakeHost(state, '/etc/systemd/system/timers.target.wants/job.timer', timerPath);
+        linkOnFakeHost(
+          state,
+          '/etc/systemd/system/timers.target.wants/job.timer',
+          timerPath,
+        );
         return { exitCode: 0, stdout: '', stderr: '' };
       }
       if (args.includes('start') || args.includes('restart')) {
@@ -473,7 +484,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       scope: 'system',
       adapter: fake.adapter,
     });
-    expect(second).toMatchObject({ changed: false, timerActive: true, timerEnabled: true });
+    expect(second).toMatchObject({
+      changed: false,
+      timerActive: true,
+      timerEnabled: true,
+    });
     const noopCommands = fake.state.commands.slice(commandsAfterFirst);
     expect(
       noopCommands.some((cmd) =>
@@ -658,7 +673,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       }
       const unit = args.at(-1);
       const path = unit === 'backup.service' ? servicePath : timerPath;
-      return { exitCode: 0, stdout: showFor(state, path, 'inactive', 'disabled'), stderr: '' };
+      return {
+        exitCode: 0,
+        stdout: showFor(state, path, 'inactive', 'disabled'),
+        stderr: '',
+      };
     });
     const quietResult = await installSystemdTimerPair({
       serviceUnitName: 'backup.service',
@@ -691,7 +710,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       }
       const unit = args.at(-1);
       const path = unit === 'backup.service' ? servicePath : timerPath;
-      return { exitCode: 0, stdout: showFor(state, path, 'inactive', 'disabled'), stderr: '' };
+      return {
+        exitCode: 0,
+        stdout: showFor(state, path, 'inactive', 'disabled'),
+        stderr: '',
+      };
     });
     writeFailFake.state.files.set(servicePath, oldService);
     const origWrite = writeFailFake.adapter.writeFileAtomic;
@@ -732,7 +755,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       }
       const unit = args.at(-1);
       const path = unit === 'backup.service' ? servicePath : timerPath;
-      return { exitCode: 0, stdout: showFor(state, path, 'inactive', 'disabled'), stderr: '' };
+      return {
+        exitCode: 0,
+        stdout: showFor(state, path, 'inactive', 'disabled'),
+        stderr: '',
+      };
     });
     startFailFake.state.files.set(servicePath, oldService);
     await expect(
@@ -750,7 +777,9 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
     expect(startFailFake.state.files.get(servicePath)).toBe(oldService);
     expect(startFailFake.state.files.has(timerPath)).toBe(false);
     expect(
-      startFailFake.state.links.has('/etc/systemd/system/timers.target.wants/backup.timer'),
+      startFailFake.state.links.has(
+        '/etc/systemd/system/timers.target.wants/backup.timer',
+      ),
     ).toBe(false);
 
     // (enable: true, start: false) enables without starting; (enable: false, start: true) starts without enabling
@@ -819,7 +848,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
         return { exitCode: 0, stdout: '/etc/systemd/system\n', stderr: '' };
       const unit = args.at(-1);
       const path = unit === 'backup.service' ? servicePath : timerPath;
-      return { exitCode: 0, stdout: showFor(state, path, 'inactive', 'disabled'), stderr: '' };
+      return {
+        exitCode: 0,
+        stdout: showFor(state, path, 'inactive', 'disabled'),
+        stderr: '',
+      };
     });
     linkOnFakeHost(symFake.state, timerPath, '/usr/lib/systemd/system/vendor.timer');
     await expect(
@@ -894,10 +927,14 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       scope: 'system',
       adapter: unloadedFake.adapter,
     });
-    expect(loadedRes).toMatchObject({ changed: true, timerActive: true, timerEnabled: true });
-    expect(unloadedFake.state.commands.some((c) => c.args.includes('daemon-reload'))).toBe(
-      true,
-    );
+    expect(loadedRes).toMatchObject({
+      changed: true,
+      timerActive: true,
+      timerEnabled: true,
+    });
+    expect(
+      unloadedFake.state.commands.some((c) => c.args.includes('daemon-reload')),
+    ).toBe(true);
 
     // Rollback of an EXISTING timer (previousTimerBytes !== null) restores prior bytes, enablement, and active state
     const oldTimer = renderSystemdTimerUnit({
@@ -921,7 +958,11 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       }
       const unit = args.at(-1);
       const path = unit === 'backup.service' ? servicePath : timerPath;
-      return { exitCode: 0, stdout: showFor(state, path, 'active', 'enabled'), stderr: '' };
+      return {
+        exitCode: 0,
+        stdout: showFor(state, path, 'active', 'enabled'),
+        stderr: '',
+      };
     });
     existingRollbackFake.state.files.set(servicePath, oldService);
     existingRollbackFake.state.modes.set(servicePath, 0o644);

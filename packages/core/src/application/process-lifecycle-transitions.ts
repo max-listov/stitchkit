@@ -25,7 +25,7 @@ export const LifecycleTerminationSchema = z.enum([
 ]);
 export type LifecycleTermination = z.infer<typeof LifecycleTerminationSchema>;
 
-const timestamp = z.string().datetime({ offset: true });
+const timestamp = z.iso.datetime({ offset: true });
 
 export const LifecycleRunSchema = z
   .object({
@@ -248,7 +248,8 @@ function closeAbandoned(
   const closed = { ...candidate, stoppedAt: run.startedAt };
   if (candidate.pid === run.pid) return { ...closed, termination: 'hot-reload' };
   const overlapsThisBuild =
-    overlap.versionChange === 'handoff' || !isVersionChange(candidate.version, run.version);
+    overlap.versionChange === 'handoff' ||
+    !isVersionChange(candidate.version, run.version);
   if (overlap.sameVersion === 'handoff' && overlapsThisBuild) return candidate;
   if (candidate.runId === previous?.runId && previousExit === 'handoff') return candidate;
   return {
@@ -291,7 +292,10 @@ export function transitionProcessStart(
   const runs = state.runs.map((candidate) =>
     closeAbandoned(candidate, previous, previousExit, run, overlap),
   );
-  const next = normalizeLifecycleState({ schemaVersion: 1, runs: [run, ...runs] }, retain);
+  const next = normalizeLifecycleState(
+    { schemaVersion: 1, runs: [run, ...runs] },
+    retain,
+  );
   return {
     state: next,
     fact: {
@@ -325,7 +329,10 @@ export interface TransitionRunInput {
   readonly retain?: number;
 }
 
-function findOpen(state: LifecycleState, input: TransitionRunInput): LifecycleRun | undefined {
+function findOpen(
+  state: LifecycleState,
+  input: TransitionRunInput,
+): LifecycleRun | undefined {
   return state.runs.find(
     (run) => run.runId === input.runId && run.pid === input.pid && isOpenRun(run),
   );
@@ -422,7 +429,9 @@ export function transitionProcessDraining(
     state: {
       schemaVersion: 1,
       runs: state.runs.map((run) =>
-        run.runId === target.runId ? { ...run, termination: 'draining', unavailableAt } : run,
+        run.runId === target.runId
+          ? { ...run, termination: 'draining', unavailableAt }
+          : run,
       ),
     },
     fact: {
@@ -462,7 +471,8 @@ export function transitionProcessShutdown(
   }
   const termination = target.readyAt === null ? 'startup-failed' : requested;
   // A run that served and stops without having drained stops answering now.
-  const unavailableAt = target.unavailableAt ?? (target.readyAt === null ? null : input.now);
+  const unavailableAt =
+    target.unavailableAt ?? (target.readyAt === null ? null : input.now);
   return {
     state: {
       schemaVersion: 1,

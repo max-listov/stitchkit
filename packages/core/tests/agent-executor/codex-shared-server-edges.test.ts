@@ -25,7 +25,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 const OVERFLOW = /exceeded the turn queue limit/;
 
 function startInput(id: string, text: string) {
@@ -47,7 +50,10 @@ function openShared(
     ambient: { PATH: process.env.PATH, HOME: root },
     ...observers,
   })
-    .openSharedServer({ profile: { profileId: 'p-edges', engine: 'codex', home }, cwd: root })
+    .openSharedServer({
+      profile: { profileId: 'p-edges', engine: 'codex', home },
+      cwd: root,
+    })
     .then((server) => ({ server, home }));
 }
 
@@ -106,7 +112,9 @@ describe('Codex connection edges', () => {
           profile: { profileId: 'p-flood', engine: 'codex', home: join(root, 'h') },
           cwd: root,
         });
-        await expect(session.startTurn(startInput('t-1', 'flood'))).rejects.toThrow(OVERFLOW);
+        await expect(session.startTurn(startInput('t-1', 'flood'))).rejects.toThrow(
+          OVERFLOW,
+        );
         // Before the fix the overflow was thrown into the reader and ended the session.
         const next = await session.startTurn(startInput('t-2', 'again'));
         expect(await drainText(next.deltas)).toEqual(['turn-end']);
@@ -166,7 +174,9 @@ describe('Codex connection edges', () => {
           }),
         ]);
         // The entry is gone: a late answer is refused instead of reaching the server.
-        await expect(request.respond({ kind: 'approve' })).rejects.toBeInstanceOf(TypeError);
+        await expect(request.respond({ kind: 'approve' })).rejects.toBeInstanceOf(
+          TypeError,
+        );
       } finally {
         await server.close();
       }
@@ -206,7 +216,9 @@ describe('Codex connection edges', () => {
       if (sharedWithOtherClients) expect(outcome).toBe('pending');
       else {
         expect(outcome).toBeInstanceOf(JsonRpcError);
-        expect(outcome instanceof Error ? outcome.message : '').not.toContain('/private/path');
+        expect(outcome instanceof Error ? outcome.message : '').not.toContain(
+          '/private/path',
+        );
       }
     }
   });

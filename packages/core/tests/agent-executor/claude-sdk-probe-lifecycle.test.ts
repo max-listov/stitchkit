@@ -27,7 +27,10 @@ import { observe, until } from '../support/until';
 reapAfterEachTest();
 
 const CORE_ROOT = resolve(import.meta.dir, '../..');
-const CLAUDE_SDK_ENTRY = resolve(CORE_ROOT, 'src/entrypoints/agent-executor/claude-sdk.ts');
+const CLAUDE_SDK_ENTRY = resolve(
+  CORE_ROOT,
+  'src/entrypoints/agent-executor/claude-sdk.ts',
+);
 
 function pidIn(path: string): number | undefined {
   if (!existsSync(path)) return undefined;
@@ -123,7 +126,10 @@ function listen(
 ) {
   function registered(event: 'exit', listener: ExitListener): void;
   function registered(event: 'error', listener: ErrorListener): void;
-  function registered(event: 'exit' | 'error', listener: ExitListener | ErrorListener): void {
+  function registered(
+    event: 'exit' | 'error',
+    listener: ExitListener | ErrorListener,
+  ): void {
     register(event, listener);
   }
   return registered;
@@ -204,9 +210,8 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
       );
       const positive = await runTrackedBun(positiveScript, CORE_ROOT);
       expect(positive.exitCode).toBe(0);
-      const positivePayload: { warnings: Array<{ name: string; code: unknown }> } = JSON.parse(
-        positive.stdout,
-      );
+      const positivePayload: { warnings: Array<{ name: string; code: unknown }> } =
+        JSON.parse(positive.stdout);
       expect(
         positivePayload.warnings.filter(
           (w) => w.code === 'CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED',
@@ -254,11 +259,12 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
       );
       const negative = await runTrackedBun(negativeScript, CORE_ROOT);
       expect(negative.exitCode).toBe(0);
-      const negativePayload: { warnings: Array<{ name: string; code: unknown }> } = JSON.parse(
-        negative.stdout,
-      );
+      const negativePayload: { warnings: Array<{ name: string; code: unknown }> } =
+        JSON.parse(negative.stdout);
       expect(
-        negativePayload.warnings.some((w) => w.code === 'CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED'),
+        negativePayload.warnings.some(
+          (w) => w.code === 'CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED',
+        ),
       ).toBe(true);
 
       // 3. Direct options inspection confirms settings + settingsDelivery on probeCapabilities.
@@ -410,7 +416,10 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
       });
       const session = await plainDriver.open({ profile, cwd: root });

@@ -47,10 +47,12 @@ export function advanceExecutorConnection(
       }
       return { phase: 'connecting', generation: state.generation + 1 };
     case 'hello-acked':
-      if (state.phase !== 'connecting' || event.generation !== state.generation) return state;
+      if (state.phase !== 'connecting' || event.generation !== state.generation)
+        return state;
       return { phase: 'ready', generation: state.generation, instance: event.instance };
     case 'disconnected':
-      if (event.generation !== state.generation || state.phase === 'stopping') return state;
+      if (event.generation !== state.generation || state.phase === 'stopping')
+        return state;
       return { phase: 'disconnected', generation: state.generation };
     case 'stop':
       return { phase: 'stopping', generation: state.generation };
@@ -62,6 +64,9 @@ export function advanceExecutorConnection(
 }
 
 /** Whether a turn may be accepted: only while ready, and only under the generation it came on. */
-export function canAcceptTurn(state: ExecutorConnectionState, generation: number): boolean {
+export function canAcceptTurn(
+  state: ExecutorConnectionState,
+  generation: number,
+): boolean {
   return state.phase === 'ready' && state.generation === generation;
 }

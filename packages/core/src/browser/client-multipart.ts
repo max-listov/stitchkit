@@ -45,7 +45,11 @@ export function isMultipartFile(value: unknown): value is MultipartFile {
  * method-parameter bivariance lets the real `FormData` satisfy it, so the
  * descriptor path stays cast-free. Web / Bun still pass a `Blob`.
  */
-export function appendMultipartFile(form: FormData, field: string, file: MultipartFile): void {
+export function appendMultipartFile(
+  form: FormData,
+  field: string,
+  file: MultipartFile,
+): void {
   const sink: { append(name: string, value: string | MultipartFile): void } = form;
   sink.append(field, file);
 }

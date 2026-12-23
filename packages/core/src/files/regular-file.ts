@@ -75,7 +75,10 @@ export type RegularFileRefusal =
   | 'schema';
 
 /** The refusals of bytes that were read but are not the expected value. */
-export type JsonValueRefusal = Extract<RegularFileRefusal, 'encoding' | 'syntax' | 'schema'>;
+export type JsonValueRefusal = Extract<
+  RegularFileRefusal,
+  'encoding' | 'syntax' | 'schema'
+>;
 
 /** Thrown when a path cannot be read as a stable regular file; `reason` says which rule refused it. */
 export class RegularFileError extends Error {
@@ -93,7 +96,9 @@ export class RegularFileError extends Error {
  * well as lightweight custom validators.
  */
 export interface JsonValueSchema<T> {
-  safeParse(input: unknown): { success: true; data: T } | { success: false; error: unknown };
+  safeParse(
+    input: unknown,
+  ): { success: true; data: T } | { success: false; error: unknown };
 }
 
 /**
@@ -156,13 +161,21 @@ function acceptCheck<S extends FileStatsView>(
  * One translation of the descriptor reader's refusals for the sync and async reads,
  * each naming the path. `changed` is returned rather than thrown: the caller retries once.
  */
-function refusalOf(error: unknown, path: string, limit: number): RegularFileError | undefined {
+function refusalOf(
+  error: unknown,
+  path: string,
+  limit: number,
+): RegularFileError | undefined {
   if (error instanceof RegularFileError) return error;
   if (error instanceof BoundedFileReadError) {
     const options = { cause: error };
     switch (error.code) {
       case 'FILE_CHANGED':
-        return new RegularFileError('changed', `File changed while reading: ${path}`, options);
+        return new RegularFileError(
+          'changed',
+          `File changed while reading: ${path}`,
+          options,
+        );
       case 'FILE_UNSAFE_LINK':
         return new RegularFileError(
           'symbolic-link',
@@ -182,7 +195,11 @@ function refusalOf(error: unknown, path: string, limit: number): RegularFileErro
           options,
         );
       case 'FILE_NOT_REGULAR':
-        return new RegularFileError('not-regular', `Not a regular file: ${path}`, options);
+        return new RegularFileError(
+          'not-regular',
+          `Not a regular file: ${path}`,
+          options,
+        );
     }
   }
   return undefined;
@@ -192,7 +209,8 @@ function refusalOf(error: unknown, path: string, limit: number): RegularFileErro
 function retryOn(error: unknown, path: string, limit: number): RegularFileError {
   const refusal = refusalOf(error, path, limit);
   if (refusal === undefined) throw error;
-  if (!(error instanceof BoundedFileReadError) || error.code !== 'FILE_CHANGED') throw refusal;
+  if (!(error instanceof BoundedFileReadError) || error.code !== 'FILE_CHANGED')
+    throw refusal;
   return refusal;
 }
 
@@ -305,7 +323,12 @@ export async function readRegularFileFromOpen(
   ) => Promise<FileReadDescriptor<RegularFileStat>> = open,
   snapshot?: BoundedFileSnapshotHooks,
 ): Promise<Uint8Array> {
-  const { bytes } = await readRegularFileWithMeta(path, options, openDescriptor, snapshot);
+  const { bytes } = await readRegularFileWithMeta(
+    path,
+    options,
+    openDescriptor,
+    snapshot,
+  );
   return bytes;
 }
 
@@ -375,7 +398,13 @@ export function validateJsonValue<T>(
     parsed = schema.safeParse(raw);
   } catch (error) {
     // A schema that throws (a throwing transform) refuses the value like one that fails.
-    throw refuseValue('schema', 'Schema validation failed', messageOf(error), path, error);
+    throw refuseValue(
+      'schema',
+      'Schema validation failed',
+      messageOf(error),
+      path,
+      error,
+    );
   }
   if (!parsed.success) {
     throw refuseValue(
@@ -409,5 +438,9 @@ export function readJsonFileSync<T>(
   options?: RegularFileReadOptions,
 ): T {
   const bytes = readRegularFileSync(path, options);
-  return validateJsonValue(parseJsonText(decodeJsonText(bytes, path), path), schema, path);
+  return validateJsonValue(
+    parseJsonText(decodeJsonText(bytes, path), path),
+    schema,
+    path,
+  );
 }

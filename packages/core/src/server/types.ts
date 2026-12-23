@@ -1,5 +1,8 @@
 import type { ZodType } from 'zod';
-import type { MultipartBufferedFiles, MultipartDescriptor } from '../contract/client-types';
+import type {
+  MultipartBufferedFiles,
+  MultipartDescriptor,
+} from '../contract/client-types';
 import type {
   EndpointDef,
   EndpointResponseMeta,
@@ -34,7 +37,9 @@ type InferOutput<E> = Prop<E, 'output'> extends ZodType<infer O> ? O : never;
 type McpInputOf<R> = R extends readonly { key: string; schema: ZodType }[]
   ? {
       mcpInput?: {
-        [Request in R[number] as Request['key']]: Request['schema'] extends ZodType<infer I>
+        [Request in R[number] as Request['key']]: Request['schema'] extends ZodType<
+          infer I
+        >
           ? I
           : never;
       };
@@ -210,7 +215,8 @@ export interface StreamingMultipartImplementation {
  * tool lifecycle/audit read. `MethodDef` adds the HTTP route path and executable contract schemas;
  * the tool options are the endpoint's `tool` group (`EndpointToolOptions`).
  */
-export interface OperationIdentity extends Pick<EndpointToolOptions, OperationToolOption> {
+export interface OperationIdentity
+  extends Pick<EndpointToolOptions, OperationToolOption> {
   method: HttpMethod;
   desc: string;
   /**

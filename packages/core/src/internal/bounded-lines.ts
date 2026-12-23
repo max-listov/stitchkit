@@ -58,7 +58,10 @@ interface LineSplitter extends BoundedLineDecoder {
   lines(chunk: Uint8Array): Generator<string>;
 }
 
-function createLineSplitter(maxLineBytes?: number, requireFinalNewline = false): LineSplitter {
+function createLineSplitter(
+  maxLineBytes?: number,
+  requireFinalNewline = false,
+): LineSplitter {
   const limit = lineLimit(maxLineBytes);
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let parts: Uint8Array[] = [];
@@ -106,7 +109,11 @@ function createLineSplitter(maxLineBytes?: number, requireFinalNewline = false):
       throw new Error('Line decoder stopped at an earlier error; read the source again');
     try {
       let start = 0;
-      for (let index = chunk.indexOf(0x0a); index !== -1; index = chunk.indexOf(0x0a, start)) {
+      for (
+        let index = chunk.indexOf(0x0a);
+        index !== -1;
+        index = chunk.indexOf(0x0a, start)
+      ) {
         const segmentLen = index - start;
         if (parts.length === 0) {
           if (segmentLen > limit) {

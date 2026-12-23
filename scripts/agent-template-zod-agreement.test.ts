@@ -22,9 +22,11 @@
  * Both were live at once when the toolchain was moved "to latest" in one tree.
  * A comment cannot live in a `package.json`; this can.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { lockedResolutions } from './update-starter';
 
 const root = join(import.meta.dir, '..');
@@ -85,7 +87,9 @@ describe('one zod across the repository and both templates', () => {
         'utf8',
       ),
     );
-    const pin = (manifest as { dependencies: Record<string, string> }).dependencies.zod;
+    const pin = z
+      .object({ dependencies: z.record(z.string(), z.string()) })
+      .parse(manifest).dependencies.zod;
     expect(pin).toMatch(/^\d+\.\d+\.\d+$/);
     expect(pin).toBe(resolvedZod('bun.lock'));
   });

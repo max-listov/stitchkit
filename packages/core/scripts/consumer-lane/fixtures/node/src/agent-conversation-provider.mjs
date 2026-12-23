@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -15,7 +16,8 @@ import { streamingFixture } from './agent-conversation-streaming-fixture.mjs';
 
 const open = process.versions.bun
   ? (await import('stitchkit/agent-runtime/sqlite/bun')).createBunSqliteAgentRuntimeStore
-  : (await import('stitchkit/agent-runtime/sqlite/node')).createNodeSqliteAgentRuntimeStore;
+  : (await import('stitchkit/agent-runtime/sqlite/node'))
+      .createNodeSqliteAgentRuntimeStore;
 const options = {
   example: { signature: 'synthetic-provider-signature', cache: { type: 'ephemeral' } },
 };
@@ -83,7 +85,8 @@ try {
       ['sqlite', label === 'fresh' ? sqlite.store : legacySqlite.store],
       ['memory', createMemoryAgentRuntimeStore()],
     ]) {
-      if (label !== 'fresh' || backend !== 'sqlite') await store.importConversation(bytes);
+      if (label !== 'fresh' || backend !== 'sqlite')
+        await store.importConversation(bytes);
       for (const kind of ['archive', 'conversation']) {
         const id = `${label}-${backend}-${kind}`;
         const source =
@@ -110,7 +113,9 @@ try {
         );
         assert.equal(snapshot.messages[0].role, 'summary');
         assert.equal(output.projections.length, 1);
-        assert.ok(output.events.some((event) => event.kind === 'runtime/branch-observation'));
+        assert.ok(
+          output.events.some((event) => event.kind === 'runtime/branch-observation'),
+        );
         const states = createAgentStateSlotStore({
           store,
           definitions: [defineStateSlot({ name: 'permission', schema: z.boolean() })],
@@ -126,7 +131,8 @@ try {
           event.payload.message.content.some((part) => part.type === 'tool-call'),
       );
       assert.ok(messageEvent);
-      if (defect === 'unknown') messageEvent.payload.message.content[0].undocumented = true;
+      if (defect === 'unknown')
+        messageEvent.payload.message.content[0].undocumented = true;
       if (defect === 'identity')
         messageEvent.payload.message.content.find(
           (part) => part.type === 'tool-call',
@@ -134,8 +140,9 @@ try {
       if (defect === 'hash') messageEvent.payload.sha256 = '0'.repeat(64);
       else messageEvent.payload.sha256 = hash(messageEvent.payload.message);
       if (defect === 'request')
-        changed.events.find((event) => event.kind === 'provider/request').payload.bodySha256 =
-          '0'.repeat(64);
+        changed.events.find(
+          (event) => event.kind === 'provider/request',
+        ).payload.bodySha256 = '0'.repeat(64);
       for (const store of [sqlite.store, createMemoryAgentRuntimeStore()]) {
         const id = `bad-${label}-${defect}`;
         await assert.rejects(
@@ -153,7 +160,10 @@ try {
       }
     }
   }
-  assert.deepEqual(await sqlite.store.exportConversation(fresh.conversationId), fresh.bytes);
+  assert.deepEqual(
+    await sqlite.store.exportConversation(fresh.conversationId),
+    fresh.bytes,
+  );
   await sqlite.close();
   await legacySqlite.close();
   sqlite = open({ filename: join(scratch, 'store.sqlite') });

@@ -5,7 +5,11 @@ import {
   leaveEngineRequestUnanswered,
 } from '../engine-requests';
 import type { InteractionReply } from '../executor-contract';
-import { JSON_RPC_METHOD_NOT_FOUND, JsonRpcError, type JsonRpcValue } from '../json-rpc-peer';
+import {
+  JSON_RPC_METHOD_NOT_FOUND,
+  JsonRpcError,
+  type JsonRpcValue,
+} from '../json-rpc-peer';
 import {
   invokeObserver,
   type ObserverErrorHandler,
@@ -100,11 +104,15 @@ export function codexObserverOptions(
 ): CodexObserverOptions {
   return {
     ...(config.onNotification !== undefined && { onNotification: config.onNotification }),
-    ...(config.onServerRequest !== undefined && { onServerRequest: config.onServerRequest }),
+    ...(config.onServerRequest !== undefined && {
+      onServerRequest: config.onServerRequest,
+    }),
     ...(config.serverRequestDelivery !== undefined && {
       serverRequestDelivery: config.serverRequestDelivery,
     }),
-    ...(config.onObserverError !== undefined && { onObserverError: config.onObserverError }),
+    ...(config.onObserverError !== undefined && {
+      onObserverError: config.onObserverError,
+    }),
   };
 }
 

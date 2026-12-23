@@ -33,19 +33,24 @@ for (const example of [undefined, 'repository']) {
     expect(await placeholderFiles(destination)).toEqual([]);
     for (const name of ['backend', 'frontend', 'shared', 'db', 'config']) {
       expect(
-        JSON.parse(await readFile(join(destination, 'packages', name, 'package.json'), 'utf8'))
-          .name,
+        JSON.parse(
+          await readFile(join(destination, 'packages', name, 'package.json'), 'utf8'),
+        ).name,
       ).toBe(`@demo-shop/${name}`);
     }
     const lockfile = await readFile(join(destination, 'bun.lock'), 'utf8');
     expect(lockfile).toContain('"@demo-shop/shared"');
     expect(lockfile).toContain('"@demo-shop/config"');
-    const rootManifest = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
+    const rootManifest = JSON.parse(
+      await readFile(join(destination, 'package.json'), 'utf8'),
+    );
     expect(rootManifest.scripts['db:generate']).toContain('--filter @demo-shop/db');
     expect(rootManifest.scripts.build).toContain('--filter @demo-shop/backend');
     const dependency = example
       ? 'packages/backend/src/transport/repository-service.ts'
       : 'packages/backend/src/surface.ts';
-    expect(await readFile(join(destination, dependency), 'utf8')).toContain('@demo-shop/');
+    expect(await readFile(join(destination, dependency), 'utf8')).toContain(
+      '@demo-shop/',
+    );
   });
 }

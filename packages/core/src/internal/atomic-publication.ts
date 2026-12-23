@@ -1,4 +1,11 @@
-import { closeSync, fsyncSync, linkSync, openSync, renameSync, unlinkSync } from 'node:fs';
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  openSync,
+  renameSync,
+  unlinkSync,
+} from 'node:fs';
 import { link, open, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { closeAfter, closeAfterSync } from './close-after';
@@ -26,7 +33,10 @@ export interface PublicationIO {
   rename(from: string, to: string): Promise<void>;
   link(from: string, to: string): Promise<void>;
   unlink(path: string): Promise<void>;
-  open(path: string, flags: 'r'): Promise<{ sync(): Promise<void>; close(): Promise<void> }>;
+  open(
+    path: string,
+    flags: 'r',
+  ): Promise<{ sync(): Promise<void>; close(): Promise<void> }>;
 }
 const native: PublicationIO = { rename, link, unlink, open };
 
@@ -56,7 +66,10 @@ export function assertDirectoryDurability(): void {
 }
 
 /** Make a rename, link or unlink inside `path` durable: the one directory fsync. */
-export async function syncDirectory(path: string, io: PublicationIO = native): Promise<void> {
+export async function syncDirectory(
+  path: string,
+  io: PublicationIO = native,
+): Promise<void> {
   assertDirectoryDurability();
   const directory = await io.open(path, 'r');
   await closeAfter(directory, () => directory.sync());

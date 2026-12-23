@@ -38,7 +38,9 @@ const APP_ERROR_BRAND = Symbol.for('stitchkit.AppError');
  */
 export class AppError<
   TCode extends string = string,
-  TDetails extends Record<string, unknown> | undefined = Record<string, unknown> | undefined,
+  TDetails extends Record<string, unknown> | undefined =
+    | Record<string, unknown>
+    | undefined,
 > extends Error {
   readonly status: number;
   readonly details?: TDetails;
@@ -76,7 +78,10 @@ export class AppError<
       cause?: unknown;
     } = {},
   ) {
-    super(options.message ?? code, 'cause' in options ? { cause: options.cause } : undefined);
+    super(
+      options.message ?? code,
+      'cause' in options ? { cause: options.cause } : undefined,
+    );
     this.name = 'AppError';
     this.status =
       options.status ?? (isStitchErrorCode(code) ? STITCH_ERROR_STATUS[code] : 500);

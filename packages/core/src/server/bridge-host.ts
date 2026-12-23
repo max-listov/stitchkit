@@ -328,7 +328,10 @@ function handleInboundMessage<TServer>(
   const parsed = BridgeFrameSchema.safeParse(parsedJson);
   if (!parsed.success) {
     runtime.counters.rejectedInvalid += 1;
-    warnHost(runtime.logger, '[stitchkit] bridge dropped frame failing schema validation');
+    warnHost(
+      runtime.logger,
+      '[stitchkit] bridge dropped frame failing schema validation',
+    );
     return;
   }
 
@@ -411,7 +414,9 @@ export function serveBridge<TServer = unknown>(
     throw new TypeError('[stitchkit] serveBridge requires at least one allowed origin');
   }
   if (config.secret !== undefined && config.secret.length < 16) {
-    throw new TypeError('[stitchkit] serveBridge requires a secret of at least 16 characters');
+    throw new TypeError(
+      '[stitchkit] serveBridge requires a secret of at least 16 characters',
+    );
   }
   if (config.hostInstance !== undefined && config.hostInstance.length === 0) {
     throw new TypeError('[stitchkit] serveBridge: hostInstance cannot be empty');
@@ -421,7 +426,8 @@ export function serveBridge<TServer = unknown>(
   assertPositiveSafeInteger('BridgeHostConfig.maxFrameBytes', maxFrameBytes, TypeError);
   assertPositiveSafeInteger('BridgeHostConfig.maxInFlight', maxInFlight, TypeError);
 
-  const hostInstance = config.hostInstance ?? `${Date.now().toString(36)}-${randomHex(4)}`;
+  const hostInstance =
+    config.hostInstance ?? `${Date.now().toString(36)}-${randomHex(4)}`;
   const runtime: BridgeRuntime<TServer> = {
     port,
     handler,

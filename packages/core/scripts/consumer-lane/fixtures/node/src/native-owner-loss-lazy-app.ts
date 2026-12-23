@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bootstrapPackageProcess } from 'stitchkit/process/bootstrap';

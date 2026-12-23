@@ -229,7 +229,9 @@ export async function projectAgentHistoryDetailed(
     }
     if (!observedUser && options.leadingAssistant !== 'allow') {
       if (options.leadingAssistant === 'error') {
-        throw new Error(`Assistant message ${message.id} precedes the first user message`);
+        throw new Error(
+          `Assistant message ${message.id} precedes the first user message`,
+        );
       }
       decisions.push(decide(message, 'omitted', 'leading-assistant'));
       continue;

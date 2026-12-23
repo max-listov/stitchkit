@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { createRealtimeClient, defineRealtimeContract } from '../src/entrypoints/realtime';
+import {
+  createRealtimeClient,
+  defineRealtimeContract,
+} from '../src/entrypoints/realtime';
 
 test('a synchronous peer loader failure is reported and a later connect retries it', async () => {
   const cause = new Error('injected loader failed synchronously');
@@ -25,7 +28,11 @@ test('a synchronous peer loader failure is reported and a later connect retries 
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(attempts).toBe(attempt);
       expect(reports).toHaveLength(attempt);
-      expect(reports.at(-1)).toEqual({ message: cause.message, data: cause, terminal: true });
+      expect(reports.at(-1)).toEqual({
+        message: cause.message,
+        data: cause,
+        terminal: true,
+      });
       expect(client.connected).toBe(false);
     }
   } finally {

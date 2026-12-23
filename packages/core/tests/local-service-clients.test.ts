@@ -2,7 +2,10 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { defineSqliteMigrations, runSqliteMigrations } from '../src/entrypoints/application';
+import {
+  defineSqliteMigrations,
+  runSqliteMigrations,
+} from '../src/entrypoints/application';
 import {
   createActivityJournal,
   createCommandReceipts,
@@ -10,7 +13,11 @@ import {
   LOCAL_SERVICE_MIGRATIONS,
   type LocalClientStoreConfig,
 } from '../src/entrypoints/local-service';
-import { codeOf, handClock, localServiceDatabase } from './support/local-service-database';
+import {
+  codeOf,
+  handClock,
+  localServiceDatabase,
+} from './support/local-service-database';
 import { sqliteScratchDir } from './support/sqlite-scratch';
 
 const PolicySchema = z.object({
@@ -49,7 +56,9 @@ describe('connecting', () => {
     expect(client).toMatchObject({ name: 'Panel', policy: NOTHING, lastUsedAt: null });
     expect(key.startsWith('home_')).toBe(true);
     expect(clients.authenticate(key).id).toBe(client.id);
-    const stored = JSON.stringify(db.prepare('SELECT * FROM stitchkit_local_clients').all());
+    const stored = JSON.stringify(
+      db.prepare('SELECT * FROM stitchkit_local_clients').all(),
+    );
     expect(stored).not.toContain(key);
     expect(stored).toContain(client.keyPreview);
   });
@@ -99,7 +108,10 @@ describe('keys', () => {
     const { clients } = setup();
     const { client, key } = clients.connect({ name: 'Panel' });
     clients.rename(client.id, 'Wall panel');
-    expect(clients.authenticate(key)).toMatchObject({ id: client.id, name: 'Wall panel' });
+    expect(clients.authenticate(key)).toMatchObject({
+      id: client.id,
+      name: 'Wall panel',
+    });
   });
 });
 
@@ -158,7 +170,9 @@ describe('policies', () => {
     clients.revoke(client.id);
     expect(clients.request(request?.id ?? '').state).toBe('revoked');
     expect(codeOf(() => clients.accept(request?.id ?? ''))).toBe('CLIENT_REQUEST_CLOSED');
-    expect(codeOf(() => clients.requestPolicy(client.id, KITCHEN))).toBe('CLIENT_REVOKED');
+    expect(codeOf(() => clients.requestPolicy(client.id, KITCHEN))).toBe(
+      'CLIENT_REVOKED',
+    );
     expect(codeOf(() => clients.setPolicy(client.id, KITCHEN))).toBe('CLIENT_REVOKED');
     expect(clients.list()).toEqual([]);
     expect(clients.list({ revoked: 'include' })).toHaveLength(1);
@@ -204,7 +218,9 @@ describe('waiting for the owner', () => {
   test('a listener that throws does not undo the write or stop the next one', () => {
     const logged: string[] = [];
     const log = (message: string) => void logged.push(message);
-    const { clients } = setup({ logger: { info: log, warn: log, error: log, debug: log } });
+    const { clients } = setup({
+      logger: { info: log, warn: log, error: log, debug: log },
+    });
     let told = 0;
     clients.onChange(() => {
       throw new Error('broken screen');
@@ -228,7 +244,10 @@ describe('the application’s database', () => {
   test('a version that was given out keeps its statements: a change to the tables is the next version', () => {
     // A database that ran a version refuses it with another checksum. Add a line, never change one.
     expect(
-      LOCAL_SERVICE_MIGRATIONS.migrations.map(({ version, checksum }) => [version, checksum]),
+      LOCAL_SERVICE_MIGRATIONS.migrations.map(({ version, checksum }) => [
+        version,
+        checksum,
+      ]),
     ).toEqual([[1, '595e9b38']]);
   });
 

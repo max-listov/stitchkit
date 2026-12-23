@@ -142,7 +142,11 @@ export interface SyncStoreBackend<TX> {
   upsertFeed(tx: TX, scope: string, changes: readonly SyncFeedChange[]): Promise<void>;
   readLedger(tx: TX, key: SyncLedgerKey): Promise<SyncLedgerRecord | undefined>;
   writeLedger(tx: TX, key: SyncLedgerKey, record: SyncLedgerRecord): Promise<void>;
-  changesAfter(scope: string, after: number | null, read: SyncFeedRead): Promise<SyncFeedPage>;
+  changesAfter(
+    scope: string,
+    after: number | null,
+    read: SyncFeedRead,
+  ): Promise<SyncFeedPage>;
   prune(prune: SyncPrune): Promise<number>;
 }
 
@@ -166,7 +170,11 @@ export interface SyncServerStore<TX> {
     request: SyncPushRequest<CHANGE>,
     apply: SyncApply<TX, CHANGE, EFFECT>,
   ): Promise<SyncPushOutcome<EFFECT>>;
-  changesAfter(scope: string, after: number | null, read: SyncFeedRead): Promise<SyncFeedPage>;
+  changesAfter(
+    scope: string,
+    after: number | null,
+    read: SyncFeedRead,
+  ): Promise<SyncFeedPage>;
   /** Forget old ledger records; a repeat of a forgotten change runs again. */
   prune(prune: SyncPrune): Promise<number>;
 }
@@ -255,7 +263,11 @@ export function createSyncServerStore<TX>(
     change: CHANGE,
     apply: SyncApply<TX, CHANGE, EFFECT>,
   ): Promise<PushOne<EFFECT>> => {
-    const key = { scope: request.scope, replicaId: request.replicaId, changeId: change.id };
+    const key = {
+      scope: request.scope,
+      replicaId: request.replicaId,
+      changeId: change.id,
+    };
     const fingerprint = syncChangeFingerprint(change);
     try {
       return await backend.transaction(async (tx): Promise<PushOne<EFFECT>> => {

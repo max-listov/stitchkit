@@ -27,16 +27,26 @@ import { generateOpenApiDocument } from '../src/server/openapi';
 import { listToolNames } from '../src/tools/list-names';
 import { collectTools } from '../src/tools/mount';
 import { implementRemote } from '../src/tools/remote';
+import { shaped } from './support/narrow';
 
 /** Read one operation out of the generated document without a cast. */
-function operation(doc: { paths: Record<string, Record<string, unknown>> }, path: string) {
+function operation(
+  doc: { paths: Record<string, Record<string, unknown>> },
+  path: string,
+) {
   const item = doc.paths[path];
   if (!item) throw new Error(`no path ${path}`);
   const get = item.get;
   if (!get || typeof get !== 'object') throw new Error(`no GET on ${path}`);
-  const responses = (get as { responses?: unknown }).responses;
-  if (!responses || typeof responses !== 'object') throw new Error('no responses');
-  return responses as Record<string, { description?: string; content?: object } | undefined>;
+  return shaped(
+    get,
+    z.looseObject({
+      responses: z.record(
+        z.string(),
+        z.looseObject({ content: z.record(z.string(), z.unknown()).optional() }),
+      ),
+    }),
+  ).responses;
 }
 
 function noop(): void {
@@ -95,7 +105,8 @@ const server = createServer({
   services: [service],
   hooks: {
     authorize: createAuthHook({
-      resolve: async (ctx) => (ctx.req?.headers.get('authorization') ? { id: 'u1' } : null),
+      resolve: async (ctx) =>
+        ctx.req?.headers.get('authorization') ? { id: 'u1' } : null,
       rules: { admin: 'authenticated', public: 'public' },
     }),
     // Records what it was handed. A raw endpoint must not appear here at all —
@@ -173,9 +184,16 @@ describe('the response reaches the wire untouched', () => {
     const sneaky = implement(
       defineContract(
         { prefix: 'sneaky' },
-        { go: { method: 'GET', path: '/', desc: 'Returns a Response without declaring raw' } },
+        {
+          go: {
+            method: 'GET',
+            path: '/',
+            desc: 'Returns a Response without declaring raw',
+          },
+        },
       ),
-      { go: () => new Response('bytes') as unknown as undefined },
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { go: () => new Response('bytes') },
     );
     const s = createServer({ port: 0, services: [sneaky] });
     const port = s.port;
@@ -217,10 +235,18 @@ describe('the response reaches the wire untouched', () => {
     const broken = implement(
       defineContract(
         { prefix: 'broken' },
-        { go: { method: 'GET', path: '/', desc: 'Broken raw endpoint', rawResponse: true } },
+        {
+          go: {
+            method: 'GET',
+            path: '/',
+            desc: 'Broken raw endpoint',
+            rawResponse: true,
+          },
+        },
       ),
       // The type forbids this; a runtime-assembled service can still do it.
-      { go: () => ({ not: 'a response' }) as unknown as Response },
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      { go: () => ({ not: 'a response' }) },
     );
     const s = createServer({ port: 0, services: [broken] });
     const port = s.port;
@@ -264,11 +290,14 @@ describe('the contract refuses a nonsensical raw endpoint', () => {
   for (const [what, extra, expected] of cases) {
     test(`throws at definition time on ${what}`, () => {
       expect(() =>
-        defineContract({ prefix: 'p' }, {
-          // Runtime-assembled: the type forbids each of these, this is the
-          // second line of defence.
-          go: { method: 'GET', path: '/', desc: 'd', rawResponse: true, ...extra },
-        } as never),
+        defineContract(
+          { prefix: 'p' },
+          {
+            // Runtime-assembled: the type forbids each of these, this is the
+            // second line of defence.
+            go: { method: 'GET', path: '/', desc: 'd', rawResponse: true, ...extra },
+          },
+        ),
       ).toThrow(expected);
     });
   }
@@ -369,7 +398,9 @@ describe('OpenAPI documents the media type, not "no content"', () => {
       info: { title: 'T', version: '1' },
     });
     const responses = operation(doc, '/blobs');
-    expect(Object.keys(responses['200']?.content ?? {})).toEqual(['application/octet-stream']);
+    expect(Object.keys(responses['200']?.content ?? {})).toEqual([
+      'application/octet-stream',
+    ]);
   });
 });
 
@@ -400,7 +431,11 @@ describe('a leftover raw route that shadows the endpoint is reported at startup'
 
   test('an exact-shape raw route is named, with the scope it bypasses', async () => {
     const lines = await warningsFor([
-      { method: 'GET', path: '/documents/:id/pdf', handler: () => new Response('LEFTOVER') },
+      {
+        method: 'GET',
+        path: '/documents/:id/pdf',
+        handler: () => new Response('LEFTOVER'),
+      },
     ]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('/documents/:id/pdf');

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 
@@ -168,7 +169,12 @@ for (const ascending of [false, true]) {
     { id: 'absent' },
   ]);
 }
-for (const field of ['toString', 'constructor', 'nested.toString', 'nested.constructor']) {
+for (const field of [
+  'toString',
+  'constructor',
+  'nested.toString',
+  'nested.constructor',
+]) {
   const data = [{ amount: 2, nested: { status: 'DONE' } }];
   for (const argv of [
     ['--count-by', field],
@@ -179,7 +185,9 @@ for (const field of ['toString', 'constructor', 'nested.toString', 'nested.const
   ]) {
     const result = await run(data, [...argv, '--json']);
     assert.ok(
-      assertPresentationFailure(result).includes(`no record carries the field "${field}"`),
+      assertPresentationFailure(result).includes(
+        `no record carries the field "${field}"`,
+      ),
     );
   }
 }
@@ -225,7 +233,14 @@ assert.ok(
   ).includes('no record carries the field "missing"'),
 );
 // Largest first holds for keys a JSON object would otherwise sort, and markers stay distinct.
-const years = [{ y: 2024 }, { y: 2025 }, { y: 2025 }, { y: 2023 }, { y: 2025 }, { y: 2024 }];
+const years = [
+  { y: 2024 },
+  { y: 2025 },
+  { y: 2025 },
+  { y: 2023 },
+  { y: 2025 },
+  { y: 2024 },
+];
 assert.equal(
   (await run(years, ['--count-by', 'y', '--top', '2', '--json'])).out,
   '{"2025":3,"2024":2}\n',
@@ -251,7 +266,9 @@ for (const [data, argv] of [
   [{ total: 0, items: [] }, ['--sort', 'total']],
 ]) {
   assert.ok(
-    assertPresentationFailure(await run(data, argv)).includes('belongs to the result object'),
+    assertPresentationFailure(await run(data, argv)).includes(
+      'belongs to the result object',
+    ),
   );
 }
 for (const data of [null, 0, { total: 0 }, { items: [], other: [] }]) {

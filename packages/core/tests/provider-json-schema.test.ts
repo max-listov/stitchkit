@@ -6,6 +6,7 @@ import {
   stripStrictOptionalNulls,
 } from '../src/agent-runtime/providers/provider-json-schema';
 import { toJsonSchema } from '../src/json-schema/json-schema';
+import { shaped } from './support/narrow';
 
 describe('normalizeOpenAiJsonSchema (strict and loose modes)', () => {
   test('rewrites optional $ref, const, oneOf, enum (with and without type), and empty objects in strict mode', () => {
@@ -47,7 +48,7 @@ describe('normalizeOpenAiJsonSchema (strict and loose modes)', () => {
       'emptyObj',
       'lookaround',
     ]);
-    const props = normalized.properties as Record<string, unknown>;
+    const props = shaped(normalized.properties, z.record(z.string(), z.unknown()));
     expect(props.reqStr).toEqual({ type: 'string' });
     expect(props.optStr).toEqual({ type: ['string', 'null'] });
     expect(props.optRef).toEqual({ anyOf: [{ $ref: '#/$defs/Tag' }, { type: 'null' }] });
@@ -61,7 +62,9 @@ describe('normalizeOpenAiJsonSchema (strict and loose modes)', () => {
       enum: ['x', 'y', null],
     });
     // Already nullable anyOf must NOT receive a duplicate { type: 'null' } branch
-    expect(props.optAlreadyNull).toEqual({ anyOf: [{ type: 'string' }, { type: 'null' }] });
+    expect(props.optAlreadyNull).toEqual({
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+    });
     // Empty object gets properties:{}, required:[], additionalProperties:false and becomes nullable because optional
     expect(props.emptyObj).toEqual({
       type: ['object', 'null'],
@@ -72,7 +75,7 @@ describe('normalizeOpenAiJsonSchema (strict and loose modes)', () => {
     // Lookaround regex stripped
     expect(props.lookaround).toEqual({ type: ['string', 'null'] });
     // Nested $defs object also normalized strictly
-    expect((normalized.$defs as Record<string, unknown>).Tag).toEqual({
+    expect(shaped(normalized.$defs, z.record(z.string(), z.unknown())).Tag).toEqual({
       type: 'object',
       properties: { label: { type: ['string', 'null'] } },
       required: ['label'],
@@ -228,7 +231,9 @@ describe('stripStrictOptionalNulls', () => {
       },
     };
     expect(stripStrictOptionalNulls({ addr: null }, refSchema)).toEqual({});
-    expect(stripStrictOptionalNulls({ addr: { city: 'KL', zip: null } }, refSchema)).toEqual({
+    expect(
+      stripStrictOptionalNulls({ addr: { city: 'KL', zip: null } }, refSchema),
+    ).toEqual({
       addr: { city: 'KL' },
     });
   });
@@ -293,7 +298,10 @@ describe('stripStrictOptionalNulls', () => {
       z.object({ a: z.string(), b: z.boolean() }),
     ]);
     const bothRequiredJson = toJsonSchema(bothRequiredUnion, 'input');
-    const keptInvalidNull = stripStrictOptionalNulls({ a: 'hi', b: null }, bothRequiredJson);
+    const keptInvalidNull = stripStrictOptionalNulls(
+      { a: 'hi', b: null },
+      bothRequiredJson,
+    );
     expect(keptInvalidNull).toEqual({ a: 'hi', b: null });
     expect(bothRequiredUnion.safeParse(keptInvalidNull).success).toBe(false);
 
@@ -355,7 +363,9 @@ describe('prepareAnthropicJsonSchema (real DFS cycle detection & additionalPrope
         definitions: {
           Tree: {
             type: 'object',
-            properties: { children: { type: 'array', items: { $ref: '#/definitions/Tree' } } },
+            properties: {
+              children: { type: 'array', items: { $ref: '#/definitions/Tree' } },
+            },
           },
         },
       }),
@@ -383,9 +393,15 @@ describe('prepareAnthropicJsonSchema (real DFS cycle detection & additionalPrope
 
     expect(prepared.$schema).toBeUndefined();
     expect(prepared.additionalProperties).toBe(false);
-    const defs = prepared.$defs as Record<string, Record<string, unknown>>;
+    const defs = shaped(
+      prepared.$defs,
+      z.record(z.string(), z.record(z.string(), z.unknown())),
+    );
     expect(defs.Tag?.additionalProperties).toBe(false);
-    const tagProps = defs.Tag?.properties as Record<string, Record<string, unknown>>;
+    const tagProps = shaped(
+      defs.Tag?.properties,
+      z.record(z.string(), z.record(z.string(), z.unknown())),
+    );
     expect(tagProps.name?.minLength).toBeUndefined();
     expect(tagProps.name?.description).toContain('minLength=2');
   });
@@ -415,7 +431,10 @@ describe('prepareAnthropicJsonSchema (real DFS cycle detection & additionalPrope
     expect(containsKeyword(unionJson, 'oneOf')).toBe(true);
     const strictUnion = normalizeOpenAiJsonSchema(unionJson, true);
     expect(containsKeyword(strictUnion, 'oneOf')).toBe(false);
-    const strictProps = strictUnion.properties as Record<string, Record<string, unknown>>;
+    const strictProps = shaped(
+      strictUnion.properties,
+      z.record(z.string(), z.record(z.string(), z.unknown())),
+    );
     expect(Array.isArray(strictProps.choice?.anyOf)).toBe(true);
     const nullableBranches = Array.isArray(strictProps.nullableChoice?.anyOf)
       ? strictProps.nullableChoice.anyOf
@@ -462,7 +481,10 @@ describe('prepareAnthropicJsonSchema (real DFS cycle detection & additionalPrope
     });
     expect(nullableArraySchema.safeParse(cleanedArr).success).toBe(true);
 
-    const cleanedNull = stripStrictOptionalNulls({ items: null, pair: null }, nullableArrJson);
+    const cleanedNull = stripStrictOptionalNulls(
+      { items: null, pair: null },
+      nullableArrJson,
+    );
     expect(cleanedNull).toEqual({ items: null, pair: null });
     expect(nullableArraySchema.safeParse(cleanedNull).success).toBe(true);
 
@@ -518,7 +540,10 @@ describe('prepareAnthropicJsonSchema (real DFS cycle detection & additionalPrope
       z.object({ b: z.number(), shared: z.string().nullable() }),
     ]);
     const nonDiscJson = toJsonSchema(nonDiscUnion, 'input');
-    const branchACleaned = stripStrictOptionalNulls({ a: 'hello', shared: null }, nonDiscJson);
+    const branchACleaned = stripStrictOptionalNulls(
+      { a: 'hello', shared: null },
+      nonDiscJson,
+    );
     expect(branchACleaned).toEqual({ a: 'hello' });
     expect(nonDiscUnion.safeParse(branchACleaned).success).toBe(true);
     const branchBCleaned = stripStrictOptionalNulls({ b: 7, shared: null }, nonDiscJson);

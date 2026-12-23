@@ -63,7 +63,9 @@ describe('telegram screens: the report of a refused display', () => {
       ]);
     }
     await chat.press('Next');
-    expect(chat.messages.filter((m) => m.from === 'bot').map((m) => m.kind)).toEqual(['rich']);
+    expect(chat.messages.filter((m) => m.from === 'bot').map((m) => m.kind)).toEqual([
+      'rich',
+    ]);
     expect((await storage.read(CHAT))?.expiring).toEqual([]);
   });
 
@@ -83,9 +85,9 @@ describe('telegram screens: the report of a refused display', () => {
       expect(methods.filter((method) => method === 'sendRichMessage')).toHaveLength(1);
       expect(methods).not.toContain('deleteMessage');
       expect(chat.messages.find((m) => m.id === menu?.id)).toEqual(menu);
-      expect(chat.messages.filter((m) => m.id !== menu?.id && m.from === 'bot')).toHaveLength(
-        said.length,
-      );
+      expect(
+        chat.messages.filter((m) => m.id !== menu?.id && m.from === 'bot'),
+      ).toHaveLength(said.length);
       expect(chat.messages.filter((m) => m.text === 'Failed')).toHaveLength(said.length);
     });
   }
@@ -189,7 +191,9 @@ describe('telegram screens: the record after a plan stopped halfway', () => {
       .load(() => ({}))
       .view(() => ({ text: 'Item' }));
     const buttons = (set: string) =>
-      Array.from({ length: 100 }, (_, i) => [link('Open', item, { slug: longSlug(set, i) })]);
+      Array.from({ length: 100 }, (_, i) => [
+        link('Open', item, { slug: longSlug(set, i) }),
+      ]);
     const card = (set: string) => () => [
       { key: 'top', text: `Top ${set}`, keyboard: buttons(set) },
       { key: 'main', rich: { markdown: set } },
@@ -283,7 +287,8 @@ describe('telegram screens: the record after a plan stopped halfway', () => {
     const recorded = chat.messages.at(-1);
     const data = (message: typeof outside) => {
       const button = message?.markup?.inline_keyboard[0]?.[0];
-      if (!message || !button || !('callback_data' in button)) throw new Error('No button');
+      if (!message || !button || !('callback_data' in button))
+        throw new Error('No button');
       return [message.id, button.callback_data] as const;
     };
     chat.failNext('sendRichMessage', refused);

@@ -107,7 +107,9 @@ function readProduct(
   if (field('absent') !== undefined) return ABSENT;
   const found = field('found');
   if (found === undefined) return unknown(`nothing was read about ${command}`);
-  const status = brief ? briefStatus(id, field('brief-code'), field('brief-out') ?? '') : null;
+  const status = brief
+    ? briefStatus(id, field('brief-code'), field('brief-out') ?? '')
+    : null;
   if (status !== null && typeof status !== 'string')
     return { presence: 'installed', version: status.version, status, reason: null };
   const why = status === null ? null : `${command} status --brief --json ${status}`;
@@ -115,7 +117,9 @@ function readProduct(
     field('version-code') === '0' ? printedVersion(field('version-out') ?? '') : null;
   if (version === null)
     return unknown(
-      [`${found} --version named no version`, why].filter((part) => part !== null).join('; '),
+      [`${found} --version named no version`, why]
+        .filter((part) => part !== null)
+        .join('; '),
     );
   return { presence: 'installed', version, status: null, reason: why };
 }
@@ -152,7 +156,8 @@ export async function readMachine(input: {
     return unread(messageOf(error));
   }
   const fields = parseReadOutput(marker, tail.stdout());
-  if (fields === null) return unread(tail.lastError() ?? `the script ended with ${exitCode}`);
+  if (fields === null)
+    return unread(tail.lastError() ?? `the script ended with ${exitCode}`);
   const products = new Map(
     commands.map((command) => [command.id, readProduct(fields, command)] as const),
   );

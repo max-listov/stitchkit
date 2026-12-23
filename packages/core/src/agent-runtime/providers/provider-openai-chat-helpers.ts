@@ -39,7 +39,8 @@ export function encodeChatFilePart(
       : { type: 'text', text: `[file:${mediaType}]` };
   }
   const mime = normalizeMime(payload.kind === 'base64' ? payload.mediaType : mediaType);
-  const url = payload.kind === 'url' ? payload.url : `data:${mime};base64,${payload.base64}`;
+  const url =
+    payload.kind === 'url' ? payload.url : `data:${mime};base64,${payload.base64}`;
   if (mime.startsWith('image/')) return { type: 'image_url', image_url: { url } };
   if (mime.startsWith('video/')) return { type: 'video_url', video_url: { url } };
   if (mime.startsWith('audio/')) {
@@ -51,7 +52,9 @@ export function encodeChatFilePart(
     const format = AUDIO_FORMAT_ALIASES[mime] ?? mime.slice('audio/'.length);
     return { type: 'input_audio', input_audio: { data: payload.base64, format } };
   }
-  const name = filename ? sanitizeSurrogates(filename) : fallbackFilenameForMediaType(mime);
+  const name = filename
+    ? sanitizeSurrogates(filename)
+    : fallbackFilenameForMediaType(mime);
   return { type: 'file', file: { filename: name, file_data: url } };
 }
 
@@ -62,7 +65,8 @@ export function collectChatReasoningDetails(
   const collected: Record<string, unknown>[] = [];
   const seen = new Set<string>();
   for (const options of optionsList) {
-    const ns = options && isRecord(options[providerKey]) ? options[providerKey] : undefined;
+    const ns =
+      options && isRecord(options[providerKey]) ? options[providerKey] : undefined;
     if (!Array.isArray(ns?.reasoning_details)) continue;
     for (const item of ns.reasoning_details) {
       if (!isRecord(item)) continue;
@@ -93,7 +97,9 @@ export function extractChatToolExtraContent(
   const ns = isRecord(options[providerKey]) ? options[providerKey] : undefined;
   if (isRecord(ns?.extra_content)) return ns.extra_content;
   const orNs =
-    providerKey !== 'openrouter' && isRecord(options.openrouter) ? options.openrouter : null;
+    providerKey !== 'openrouter' && isRecord(options.openrouter)
+      ? options.openrouter
+      : null;
   if (isRecord(orNs?.extra_content)) return orNs.extra_content;
   const google = isRecord(options.google) ? options.google : undefined;
   const sig = google?.thought_signature ?? google?.thoughtSignature;
@@ -109,7 +115,9 @@ export function encodeChatResponseFormat(
   if (!format || format.type === 'text') return undefined;
   if (format.type === 'json-object') return { type: 'json_object' };
   const strict = format.strict ?? true;
-  const schema = normalize ? normalizeOpenAiJsonSchema(format.schema, strict) : format.schema;
+  const schema = normalize
+    ? normalizeOpenAiJsonSchema(format.schema, strict)
+    : format.schema;
   const jsonSchema: Record<string, unknown> = { name: format.name, schema, strict };
   if (format.description !== undefined) {
     jsonSchema.description = sanitizeSurrogates(format.description);
@@ -123,7 +131,11 @@ export function toChatJsonRecord(
   const toVal = (v: unknown): AgentModelJsonValue => {
     if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
     if (typeof v === 'number' && Number.isFinite(v)) return v;
-    return Array.isArray(v) ? v.map(toVal) : isRecord(v) ? toChatJsonRecord(v) : String(v);
+    return Array.isArray(v)
+      ? v.map(toVal)
+      : isRecord(v)
+        ? toChatJsonRecord(v)
+        : String(v);
   };
   const out: Record<string, AgentModelJsonValue> = {};
   for (const [k, v] of Object.entries(record)) if (v !== undefined) out[k] = toVal(v);
@@ -166,9 +178,12 @@ const ABNORMAL_NATIVE_FINISH_REASONS = new Set([
 ]);
 
 /** Whether a gateway `native_finish_reason` indicates an abnormal empty completion. */
-export function isAbnormalNativeFinishReason(native: string | undefined): native is string {
+export function isAbnormalNativeFinishReason(
+  native: string | undefined,
+): native is string {
   return (
-    native !== undefined && ABNORMAL_NATIVE_FINISH_REASONS.has(native.trim().toUpperCase())
+    native !== undefined &&
+    ABNORMAL_NATIVE_FINISH_REASONS.has(native.trim().toUpperCase())
   );
 }
 
@@ -202,7 +217,8 @@ export function isToolCallSlotCollision(input: {
     prev.rawId === rawId &&
     (name === undefined || prev.name.length === 0 || name === prev.name);
   if (sameIdAndName) return startsNewJsonObject;
-  if (rawId !== undefined && prev.rawId !== undefined && prev.rawId !== rawId) return true;
+  if (rawId !== undefined && prev.rawId !== undefined && prev.rawId !== rawId)
+    return true;
   return (
     prev.name.length > 0 &&
     name !== undefined &&
@@ -229,14 +245,20 @@ export function* decodeChatMediaAndSources(
     }
   }
   for (const ann of Array.isArray(delta.annotations) ? delta.annotations : []) {
-    if (!isRecord(ann) || ann.type !== 'url_citation' || !isRecord(ann.url_citation)) continue;
+    if (!isRecord(ann) || ann.type !== 'url_citation' || !isRecord(ann.url_citation))
+      continue;
     const c = ann.url_citation;
     const url = nonEmptyString(c.url);
     if (!url || !URL.canParse(url)) continue;
     const title = typeof c.title === 'string' ? c.title : undefined;
     yield {
       type: 'source',
-      source: { type: 'source', sourceId: crypto.randomUUID(), url, ...(title && { title }) },
+      source: {
+        type: 'source',
+        sourceId: crypto.randomUUID(),
+        url,
+        ...(title && { title }),
+      },
     };
   }
 }

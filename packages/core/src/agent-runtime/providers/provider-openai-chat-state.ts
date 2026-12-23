@@ -103,7 +103,13 @@ export function* processToolCallDelta(
     }
     const id = rawId && !state.seenIds.has(rawId) ? rawId : crypto.randomUUID();
     state.seenIds.add(id);
-    entry = { id, ...(rawId && { rawId }), name: name ?? '', arguments: '', started: false };
+    entry = {
+      id,
+      ...(rawId && { rawId }),
+      name: name ?? '',
+      arguments: '',
+      started: false,
+    };
     state.toolCalls.set(slot, entry);
   } else {
     if (rawId && !entry.rawId) entry.rawId = rawId;

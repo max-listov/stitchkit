@@ -23,6 +23,7 @@ export const CodexReadThreadResponseSchema = z.looseObject({
 export type CodexReadThreadResponse = z.infer<typeof CodexReadThreadResponseSchema>;
 
 /** Loose Zod schema for Codex `thread/resume` response. */
+// alias: `thread/resume` answers what `thread/start` does today, and each method has its own public name.
 export const CodexResumeThreadResponseSchema = CodexStartedThreadSchema;
 
 /** Response returned by Codex `thread/resume`, inferred from {@link CodexResumeThreadResponseSchema}. */
@@ -319,7 +320,9 @@ export const CodexThreadUnarchiveResponseSchema = z.looseObject({
 });
 
 /** Response returned by Codex `thread/unarchive`. */
-export type CodexThreadUnarchiveResponse = z.infer<typeof CodexThreadUnarchiveResponseSchema>;
+export type CodexThreadUnarchiveResponse = z.infer<
+  typeof CodexThreadUnarchiveResponseSchema
+>;
 
 /** Loose Zod schema for Codex `thread/metadata/update` response. */
 export const CodexThreadMetadataUpdateResponseSchema = z.looseObject({

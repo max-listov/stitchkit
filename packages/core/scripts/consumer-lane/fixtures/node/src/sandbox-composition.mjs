@@ -3,7 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createMemoryAgentRuntimeStore, defineAgentProtocol } from 'stitchkit/agent-runtime';
+import {
+  createMemoryAgentRuntimeStore,
+  defineAgentProtocol,
+} from 'stitchkit/agent-runtime';
 import { createHeadlessAgentHarness } from 'stitchkit/agent-runtime/harness';
 import {
   createBubblewrapSandboxBackend,
@@ -39,7 +42,10 @@ if (probe.status === 0) {
     onBrokerError: console.error,
   });
   const template = await backend.prewarm({ template: 'composed' });
-  let handle = await backend.create({ template: template.templateKey, network: 'deny-all' });
+  let handle = await backend.create({
+    template: template.templateKey,
+    network: 'deny-all',
+  });
   let harness;
   try {
     const store = createMemoryAgentRuntimeStore();

@@ -32,7 +32,10 @@ try {
   );
   const reference = result?.artifact?.reference;
   const found = reference
-    ? await execute('search_output')({ reference, query: '199999', maxMatches: 5 }, options)
+    ? await execute('search_output')(
+        { reference, query: '199999', maxMatches: 5 },
+        options,
+      )
     : undefined;
   const preview = `${result?.stdout ?? ''}`;
   proof(

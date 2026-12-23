@@ -27,7 +27,14 @@
  * one packed install.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -61,10 +68,20 @@ const pkgRoot = join(here, '..', '..');
  * A name that stops appearing is reported, not failed — shrinking this list is
  * a good change and should not break an unrelated release. Read the report.
  */
-const ACCEPTED_UNRESOLVED = ['Bun', 'bun', 'node:http', 'socket.io', '@socket.io/bun-engine'];
+const ACCEPTED_UNRESOLVED = [
+  'Bun',
+  'bun',
+  'node:http',
+  'socket.io',
+  '@socket.io/bun-engine',
+];
 
 function run(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 }
 
 /**
@@ -98,7 +115,8 @@ export function packCoreTarball(options) {
 }
 
 const isMain =
-  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isMain) {
   const { containedFilesOnly, nativeUIDOnly, nativeOwnersOnly, peerFloorOnly, repeat } =
@@ -176,7 +194,9 @@ if (isMain) {
     await runBoundedPool(FIXTURES, concurrency, async (name) => {
       const dir = join(workdir, name);
       fixtureDirectories[name] = dir;
-      cpSync(join(here, 'fixtures', peerFloor.fixtureSource(name)), dir, { recursive: true });
+      cpSync(join(here, 'fixtures', peerFloor.fixtureSource(name)), dir, {
+        recursive: true,
+      });
       if (existsSync(join(dir, 'src'))) placeFixtureSupport(join(dir, 'src'));
 
       const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
@@ -200,7 +220,9 @@ if (isMain) {
     const proofFixtures = laneProofFixtures(FIXTURES, pkgRoot);
     for (let attempt = 0; attempt < repeat; attempt += 1) {
       if (repeat > 1) {
-        console.log(`[consumer-lane] native-owners qualification ${attempt + 1}/${repeat}`);
+        console.log(
+          `[consumer-lane] native-owners qualification ${attempt + 1}/${repeat}`,
+        );
       }
       await runLaneInstalledProofs({
         fixtures: FIXTURES,

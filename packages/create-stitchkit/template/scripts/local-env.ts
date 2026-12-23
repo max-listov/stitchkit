@@ -54,7 +54,10 @@ function unresolvedCredentialLines(
  * scaffolding renders `.env` before anyone could have filled it in — while a start that proceeds
  * into a driver stack is the defect. So `env:ensure` writes and reports; `dev` writes and refuses.
  */
-export function assertUsableEnvironment(root: string, variables: readonly string[]): void {
+export function assertUsableEnvironment(
+  root: string,
+  variables: readonly string[],
+): void {
   const destination = resolve(root, '.env');
   const unresolved = unresolvedCredentialLines(destination, variables);
   if (unresolved.length === 0) return;

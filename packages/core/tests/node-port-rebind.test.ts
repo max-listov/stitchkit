@@ -4,10 +4,14 @@
  * for that to happen proves nothing — the only honest way to pin the rebind is
  * to make the first allocation look blocked and watch the server move.
  */
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { loadOnDemand } from './support/load-on-demand';
 
 // Capture the real module namespace dynamically before mock.module replaces its export.
-const realFetchPortModule = { ...(await import('../src/internal/fetch-port')) };
+const realFetchPortModule = {
+  ...(await loadOnDemand(() => import('../src/internal/fetch-port'))),
+};
 const realIsFetchBlockedPort = realFetchPortModule.isFetchBlockedPort;
 
 const seenPorts: number[] = [];
@@ -25,7 +29,7 @@ mock.module('../src/internal/fetch-port', () => ({
   },
 }));
 
-const { serveNode } = await import('../src/server/node');
+const { serveNode } = await loadOnDemand(() => import('../src/server/node'));
 
 afterEach(() => {
   active = false;

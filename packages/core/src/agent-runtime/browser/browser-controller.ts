@@ -16,7 +16,10 @@ import {
   withConfirmedWriteOutcome,
   withUnknownDelivery,
 } from './browser-controller-view';
-import type { AgentPermissionMode, AgentWriteOperation } from './control-interaction-schema';
+import type {
+  AgentPermissionMode,
+  AgentWriteOperation,
+} from './control-interaction-schema';
 import type {
   AgentControlDelivery,
   AgentControlErrorCode,
@@ -120,7 +123,9 @@ class ConversationController implements AgentController {
     assertPositiveSafeInteger('maxPendingRequests', this.maxPending);
     if (!config.conversationId) throw new TypeError('conversationId must not be empty');
     this.client = bindRealtimeClient(agentControlRealtimeContract, config.transport);
-    this.offDelivery = this.client.on('agent:delivery', (delivery) => this.receive(delivery));
+    this.offDelivery = this.client.on('agent:delivery', (delivery) =>
+      this.receive(delivery),
+    );
     this.offConnection = this.client.onConnectionChange((connected) =>
       this.changed(connected),
     );
@@ -354,7 +359,8 @@ class ConversationController implements AgentController {
     this.activeWrite = undefined;
     const previous = [...this.pending.values()];
     this.pending.clear();
-    for (const settle of previous) settle(new Error('Agent controller connection changed'));
+    for (const settle of previous)
+      settle(new Error('Agent controller connection changed'));
     this.busy = false;
     this.buffered = [];
     this.bufferedBytes = 0;

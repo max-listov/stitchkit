@@ -194,7 +194,9 @@ export async function runTransportParityCheck(
 
   for (const [index, testCase] of config.cases.entries()) {
     const opKey = `${testCase.service}.${testCase.action}`;
-    const caseLabel = testCase.name ? `${testCase.name} (${opKey})` : `${opKey}#${index + 1}`;
+    const caseLabel = testCase.name
+      ? `${testCase.name} (${opKey})`
+      : `${opKey}#${index + 1}`;
     const service = serviceMap.get(testCase.service);
     const methodDef = service?.methods[testCase.action];
     if (!service || !methodDef) {
@@ -244,7 +246,8 @@ export async function runTransportParityCheck(
           findings.push({
             check: 'transportParity',
             subject: `${caseLabel}:HTTP`,
-            message: 'HTTP transport requested by case but not configured in transportParity',
+            message:
+              'HTTP transport requested by case but not configured in transportParity',
           });
           continue;
         }
@@ -263,17 +266,21 @@ export async function runTransportParityCheck(
           findings.push({
             check: 'transportParity',
             subject: `${caseLabel}:MCP`,
-            message: 'MCP transport requested by case but not configured in transportParity',
+            message:
+              'MCP transport requested by case but not configured in transportParity',
           });
           continue;
         }
-        outcomes.push(await callMcpParityTarget(config.mcp, mcpState, toolName, toolArgs));
+        outcomes.push(
+          await callMcpParityTarget(config.mcp, mcpState, toolName, toolArgs),
+        );
       } else if (transport === 'AGENT') {
         if (!config.agent) {
           findings.push({
             check: 'transportParity',
             subject: `${caseLabel}:AGENT`,
-            message: 'AGENT transport requested by case but not configured in transportParity',
+            message:
+              'AGENT transport requested by case but not configured in transportParity',
           });
           continue;
         }
@@ -283,7 +290,8 @@ export async function runTransportParityCheck(
           findings.push({
             check: 'transportParity',
             subject: `${caseLabel}:CLI`,
-            message: 'CLI transport requested by case but not configured in transportParity',
+            message:
+              'CLI transport requested by case but not configured in transportParity',
           });
           continue;
         }

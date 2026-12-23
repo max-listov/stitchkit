@@ -118,7 +118,8 @@ describe('createRuntimeToolFactory', () => {
     const terminal: string[] = [];
     const hooks: ToolCallHooks = {
       onToolError: () => void terminal.push('error'),
-      afterToolCall: ({ result }) => void terminal.push(result.ok ? 'success' : result.code),
+      afterToolCall: ({ result }) =>
+        void terminal.push(result.ok ? 'success' : result.code),
     };
     const tool = factory.define({
       name: 'context_guard',
@@ -196,7 +197,9 @@ describe('createRuntimeToolFactory', () => {
   });
 
   test('produces ordinary runtime definitions for introspection', () => {
-    expect(buildToolManifest({ runtimeTools: [countRecords], transport: 'AGENT' })).toEqual([
+    expect(
+      buildToolManifest({ runtimeTools: [countRecords], transport: 'AGENT' }),
+    ).toEqual([
       {
         name: 'count_records',
         description: 'Count records',

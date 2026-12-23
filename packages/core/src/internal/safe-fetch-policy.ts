@@ -80,7 +80,12 @@ function normalizeHostname(raw: string): string | null {
   if (!lower) return null;
   if (isIP(lower) !== 0) return lower;
   const trimmed = lower.endsWith('.') ? lower.slice(0, -1) : lower;
-  if (!trimmed || trimmed.endsWith('.') || trimmed.startsWith('.') || trimmed.includes('..')) {
+  if (
+    !trimmed ||
+    trimmed.endsWith('.') ||
+    trimmed.startsWith('.') ||
+    trimmed.includes('..')
+  ) {
     return null;
   }
   return trimmed;
@@ -93,7 +98,9 @@ export function parseAllowPrivateHosts(
   if (input === undefined || input === false) return { mode: 'none' };
   if (input === true) return { mode: 'all' };
   if (!Array.isArray(input)) {
-    throw new TypeError('allowPrivateHosts must be a boolean or an array of host entries');
+    throw new TypeError(
+      'allowPrivateHosts must be a boolean or an array of host entries',
+    );
   }
   const entries: AllowlistEntry[] = [];
   for (const raw of input) {
@@ -133,7 +140,9 @@ export function parseAllowPrivateHosts(
     if (!host) {
       throw new TypeError(`Invalid allowPrivateHosts entry ${JSON.stringify(raw)}`);
     }
-    const bracketedPort = raw.startsWith('[') ? raw.slice(raw.indexOf(']') + 1) : undefined;
+    const bracketedPort = raw.startsWith('[')
+      ? raw.slice(raw.indexOf(']') + 1)
+      : undefined;
     const explicitPort =
       bracketedPort !== undefined
         ? bracketedPort.startsWith(':')
@@ -146,11 +155,15 @@ export function parseAllowPrivateHosts(
             : undefined;
     if (explicitPort !== undefined) {
       if (!/^\d+$/.test(explicitPort)) {
-        throw new TypeError(`Invalid port in allowPrivateHosts entry ${JSON.stringify(raw)}`);
+        throw new TypeError(
+          `Invalid port in allowPrivateHosts entry ${JSON.stringify(raw)}`,
+        );
       }
       const portNum = Number(explicitPort);
       if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65_535) {
-        throw new TypeError(`Invalid port in allowPrivateHosts entry ${JSON.stringify(raw)}`);
+        throw new TypeError(
+          `Invalid port in allowPrivateHosts entry ${JSON.stringify(raw)}`,
+        );
       }
     }
     entries.push({
@@ -167,7 +180,10 @@ function effectivePort(url: URL): string {
 }
 
 /** True when `url` matches an entry in a host-list `allowPrivateHosts` (never by resolved IP). */
-function matchesAllowPrivateHost(url: URL, allowlist: ParsedPrivateHostAllowlist): boolean {
+function matchesAllowPrivateHost(
+  url: URL,
+  allowlist: ParsedPrivateHostAllowlist,
+): boolean {
   if (allowlist.mode !== 'list') return false;
   const host = normalizeHostname(url.hostname);
   if (!host) return false;
@@ -200,7 +216,12 @@ function assertAllowedSchemeAndCredentials(
 }
 
 function validateLookupAddress(raw: unknown): ResolvedPinnedAddress {
-  if (typeof raw !== 'string' || raw.length === 0 || raw !== raw.trim() || raw.includes('%')) {
+  if (
+    typeof raw !== 'string' ||
+    raw.length === 0 ||
+    raw !== raw.trim() ||
+    raw.includes('%')
+  ) {
     throw new SafeFetchError('dns-invalid', 'DNS lookup returned an invalid IP address');
   }
   const family = isIP(raw);

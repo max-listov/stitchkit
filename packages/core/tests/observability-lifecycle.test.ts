@@ -384,7 +384,8 @@ describe('bounded observability drain', () => {
     admit(other);
     // The timeout wins: a signal that never aborts must not make it unbounded.
     expect(
-      (await other.close({ timeoutMs: 20, signal: new AbortController().signal })).drained,
+      (await other.close({ timeoutMs: 20, signal: new AbortController().signal }))
+        .drained,
     ).toBe(false);
   });
 
@@ -422,7 +423,10 @@ describe('bounded observability drain', () => {
 
       const { total } = await closing;
 
-      expect({ ticks, impossible: total.accepted < total.completed + total.pending }).toEqual({
+      expect({
+        ticks,
+        impossible: total.accepted < total.completed + total.pending,
+      }).toEqual({
         ticks,
         impossible: false,
       });

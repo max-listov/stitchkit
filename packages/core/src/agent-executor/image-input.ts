@@ -24,7 +24,9 @@ const SupportedImageMediaTypeSchema = z.enum([
 export type SupportedImageMediaType = z.infer<typeof SupportedImageMediaTypeSchema>;
 
 /** Narrow a MIME type string to the image types supported by Claude and Codex. */
-export function isSupportedImageMediaType(value: string): value is SupportedImageMediaType {
+export function isSupportedImageMediaType(
+  value: string,
+): value is SupportedImageMediaType {
   return SupportedImageMediaTypeSchema.safeParse(value).success;
 }
 
@@ -120,7 +122,9 @@ export async function inlineOrderedParts<
     }
     if (part.type === 'text') continue;
     if (part.type !== 'file') {
-      throw new TypeError(`${options.driverLabel} sends ${accepted}, received ${part.type}`);
+      throw new TypeError(
+        `${options.driverLabel} sends ${accepted}, received ${part.type}`,
+      );
     }
     if (
       !('mediaType' in part) ||

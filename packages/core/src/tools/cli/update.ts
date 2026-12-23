@@ -95,7 +95,9 @@ export type CliUpdateCheck =
   | { status: 'unknown'; reason: string };
 
 /** Ask whether a newer build exists. Never throws; never blocks for long. */
-export async function checkCliUpdate(config: CliUpdateCheckConfig): Promise<CliUpdateCheck> {
+export async function checkCliUpdate(
+  config: CliUpdateCheckConfig,
+): Promise<CliUpdateCheck> {
   const now = config.now ?? Date.now();
   const interval = config.intervalMs ?? DEFAULT_CHECK_INTERVAL_MS;
   if (config.lastCheckedAt !== undefined && now - config.lastCheckedAt < interval) {
@@ -118,7 +120,8 @@ export async function checkCliUpdate(config: CliUpdateCheckConfig): Promise<CliU
     const body = await readCapped(response, MANIFEST_MAX_BYTES);
     if (!body) return { status: 'unknown', reason: 'manifest is larger than expected' };
     const parsed = CliBuildManifestSchema.safeParse(JSON.parse(body.toString('utf8')));
-    if (!parsed.success) return { status: 'unknown', reason: 'manifest did not validate' };
+    if (!parsed.success)
+      return { status: 'unknown', reason: 'manifest did not validate' };
     const manifest = parsed.data;
     const order = compareCliVersions(config.currentVersion, manifest.version);
     if (order === undefined) {
@@ -237,12 +240,16 @@ function assertTrustedManifest(config: CliUpdateApplyConfig): void {
     );
   }
   if (!config.manifest) {
-    throw new Error('[stitchkit] update: a trust root needs the manifest the asset came from');
+    throw new Error(
+      '[stitchkit] update: a trust root needs the manifest the asset came from',
+    );
   }
   const trust = freezeTrustRoot(parsedTrust.data);
   const verdict = verifyCliManifest(config.manifest, config.manifest.signature, trust);
   if (verdict !== 'valid') {
-    throw new Error(`[stitchkit] update: refusing to install — manifest signature ${verdict}`);
+    throw new Error(
+      `[stitchkit] update: refusing to install — manifest signature ${verdict}`,
+    );
   }
   if (
     !config.manifest.assets.some(
@@ -268,7 +275,9 @@ function assertTrustedManifest(config: CliUpdateApplyConfig): void {
  * an atomic rename inside that directory, so the executable on the PATH is either the
  * old one or the new one and never a partial write.
  */
-export async function applyCliUpdate(config: CliUpdateApplyConfig): Promise<AppliedCliUpdate> {
+export async function applyCliUpdate(
+  config: CliUpdateApplyConfig,
+): Promise<AppliedCliUpdate> {
   const target = config.targetPath ?? process.execPath;
   // Before any filesystem or HTTP I/O: invalid options refuse cleanly up front.
   assertTimerMs('[stitchkit] update: timeoutMs', config.timeoutMs);

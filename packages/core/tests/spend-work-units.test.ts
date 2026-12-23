@@ -110,7 +110,10 @@ test('control: a refused admission records the transcription and never uploads i
   });
   await expect(
     runWithSpendAttribution({ purpose: 'transcription' }, () =>
-      gateway.fetchFor('speech')(`${ORIGIN}/v1/transcriptions`, { method: 'POST', body: 'x' }),
+      gateway.fetchFor('speech')(`${ORIGIN}/v1/transcriptions`, {
+        method: 'POST',
+        body: 'x',
+      }),
     ),
   ).rejects.toMatchObject({ code: 'refused' });
   expect(uploads).toBe(0);

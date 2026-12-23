@@ -47,6 +47,7 @@ export const ThreadRenewSchema = z.strictObject({
   fence: Fence,
 });
 /** Request payload to release an active thread lease under its current instance and fence. */
+// alias: a release carries what a renewal does, and each request has its own public name.
 export const ThreadReleaseSchema = ThreadRenewSchema;
 
 /**

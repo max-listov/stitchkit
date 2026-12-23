@@ -35,7 +35,7 @@ function sequenceLength(lead: number): number | undefined {
 export function utf8AlignedEnd(data: Uint8Array, start: number, limit: number): number {
   const safe = Math.max(start, Math.min(start + limit, data.byteLength));
   for (let back = 1; back <= 4 && safe - back >= start; back += 1) {
-    const byte = data[safe - back] as number;
+    const byte = data[safe - back] ?? 0;
     if ((byte & 0xc0) === 0x80) continue;
     const length = sequenceLength(byte);
     if (length === undefined) return safe;
@@ -49,6 +49,6 @@ export function utf8AlignedEnd(data: Uint8Array, start: number, limit: number): 
 /** The smallest `start' >= start` that begins on a character boundary. */
 export function utf8AlignedStart(data: Uint8Array, start: number, end: number): number {
   let safe = Math.max(0, Math.min(start, end));
-  while (safe < end && ((data[safe] as number) & 0xc0) === 0x80) safe += 1;
+  while (safe < end && ((data[safe] ?? 0) & 0xc0) === 0x80) safe += 1;
   return safe;
 }

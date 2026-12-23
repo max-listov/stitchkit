@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { PublicChangelogFinding } from 'stitchdevkit/release';
 import { git } from './local-git';
-import { PUBLIC_SURFACE_PATH, PUBLIC_SURFACE_PRODUCERS_PATH } from './release-affects-names';
+import {
+  PUBLIC_SURFACE_PATH,
+  PUBLIC_SURFACE_PRODUCERS_PATH,
+} from './release-affects-names';
 import { prepareTrain } from './release-prepare';
 import {
   existsInCommit,
@@ -140,7 +143,11 @@ describe('public changelog standard floors and shared StitchDevKit validation', 
 
 describe('public changelog standard refusals and soft warnings', () => {
   test('refuses missing summary, bad summary formatting, Security out of order, post-1.0 breaking minor, split bullets, and Cyrillic', async () => {
-    const baseFiles = (version: string, changelog: string, migration = '# Upgrading\n') => ({
+    const baseFiles = (
+      version: string,
+      changelog: string,
+      migration = '# Upgrading\n',
+    ) => ({
       'packages/core/package.json': JSON.stringify({
         version,
         exports: { './process': {} },
@@ -403,13 +410,15 @@ describe('public changelog commit-tree and companion prepare integration', () =>
       ].join('\n'),
     });
     const goodSha = await commitAll('release(train): starter in 0.9.7');
-    expect(await existsInCommit(root, goodSha)('packages/create-stitchkit/UPGRADING.md')).toBe(
+    expect(
+      await existsInCommit(root, goodSha)('packages/create-stitchkit/UPGRADING.md'),
+    ).toBe(true);
+    expect(await existsInCommit(root, goodSha)('packages/create-stitchkit/docs')).toBe(
       true,
     );
-    expect(await existsInCommit(root, goodSha)('packages/create-stitchkit/docs')).toBe(true);
-    expect(await existsInCommit(root, goodSha)('packages/create-stitchkit/MISSING.md')).toBe(
-      false,
-    );
+    expect(
+      await existsInCommit(root, goodSha)('packages/create-stitchkit/MISSING.md'),
+    ).toBe(false);
     await expect(
       validateReleaseCommit(
         root,
@@ -480,7 +489,9 @@ describe('public changelog commit-tree and companion prepare integration', () =>
       async () => new Map(),
       { root, onWarning: () => undefined },
     );
-    expect(notes).toContain('Align stitchkit-tui peer compatibility with stitchkit 0.139.0.');
+    expect(notes).toContain(
+      'Align stitchkit-tui peer compatibility with stitchkit 0.139.0.',
+    );
     expect(notes).toContain('accepts `stitchkit@^0.139.0` as its peer');
   });
 });

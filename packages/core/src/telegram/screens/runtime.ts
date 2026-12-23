@@ -22,8 +22,16 @@ import type { InlineKeyboardButton } from 'grammy/types';
 import { type DisplayRequest, displayScreen, sweepDue } from './display';
 import type { ExecutionReport, ScreenApi } from './execute';
 import type { ScreenOutcomeBuilders } from './outcome';
-import { createScreenRegistry, type DeclaredScreen, type ScreenRegistry } from './registry';
-import type { AnyTelegramScreen, ScreenHandlerResult, ScreenLinkArgs } from './screen-types';
+import {
+  createScreenRegistry,
+  type DeclaredScreen,
+  type ScreenRegistry,
+} from './registry';
+import type {
+  AnyTelegramScreen,
+  ScreenHandlerResult,
+  ScreenLinkArgs,
+} from './screen-types';
 import {
   type ChatQueue,
   createChatQueue,
@@ -186,8 +194,13 @@ export function createScreensRuntime<C extends Context>(
     clock: config.clock ?? Date.now,
     timers,
     chatKey: (ctx) =>
-      config.chatKey ? config.chatKey(ctx) : ctx.chat ? `screens:${ctx.chat.id}` : undefined,
-    answers: (ctx) => (config.chats ?? 'private') === 'all' || ctx.chat?.type === 'private',
+      config.chatKey
+        ? config.chatKey(ctx)
+        : ctx.chat
+          ? `screens:${ctx.chat.id}`
+          : undefined,
+    answers: (ctx) =>
+      (config.chats ?? 'private') === 'all' || ctx.chat?.type === 'private',
     exclusive: async (ctx, chat, task) => {
       if (running.has(ctx)) return task();
       return queue(chat, async () => {
@@ -223,8 +236,8 @@ export function createScreensRuntime<C extends Context>(
     scheduleSweep: (api, chat, chatId, delayMs) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        void queue(chat, () => sweepDue(runtime, api, chat, chatId)).catch((error: unknown) =>
-          runtime.emit({ type: 'sweep-failed', chat, error }),
+        void queue(chat, () => sweepDue(runtime, api, chat, chatId)).catch(
+          (error: unknown) => runtime.emit({ type: 'sweep-failed', chat, error }),
         );
       }, delayMs);
       timers.add(timer);

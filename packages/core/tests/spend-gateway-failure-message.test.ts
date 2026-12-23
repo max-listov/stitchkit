@@ -32,7 +32,9 @@ function makeGateway(
       },
     ],
     newAttemptId: () => `attempt-${++seq}`,
-    ...(options.maxEventLength !== undefined && { maxEventLength: options.maxEventLength }),
+    ...(options.maxEventLength !== undefined && {
+      maxEventLength: options.maxEventLength,
+    }),
     fetch: (request) => Promise.resolve(respond(request)),
   };
   return createSpendGateway(config).fetchFor('models');
@@ -107,11 +109,14 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
   });
 
   test('redacts secrets straddling the 512-char boundary, handles >512 leading whitespace, and preserves multi-byte UTF-8 across chunks within <=512 chars', async () => {
-    const jwtSecret = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlMTIzNDU2';
+    const jwtSecret =
+      'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlMTIzNDU2';
     // JWT begins at index 499 and ends at 562 — straddling the 512-char output ceiling.
     const straddlingBody = `${'a'.repeat(492)} token=${jwtSecret} tail`;
     const paddedHtml = `${' '.repeat(700)}<html><body>502 Bad Gateway after whitespace</body></html>`;
-    const emojiBytes = new TextEncoder().encode(`${'Ž'.repeat(300)}${'😀'.repeat(200)}end`);
+    const emojiBytes = new TextEncoder().encode(
+      `${'Ž'.repeat(300)}${'😀'.repeat(200)}end`,
+    );
     const splitAt = 11; // splits a multi-byte UTF-8 sequence across chunks
 
     const ledger = memorySpendLedger();
@@ -140,7 +145,9 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
     });
 
     for (let i = 0; i < 3; i++) {
-      const res = await runWithSpendAttribution(ATTRIBUTION, () => call(`${ORIGIN}/v1/audio`));
+      const res = await runWithSpendAttribution(ATTRIBUTION, () =>
+        call(`${ORIGIN}/v1/audio`),
+      );
       await res.text();
     }
 
@@ -176,7 +183,9 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
           headers: { 'content-type': 'text/plain' },
         }),
     );
-    await (await runWithSpendAttribution(ATTRIBUTION, () => wsCall(`${ORIGIN}/v1/ws`))).text();
+    await (
+      await runWithSpendAttribution(ATTRIBUTION, () => wsCall(`${ORIGIN}/v1/ws`))
+    ).text();
     const wsReceipt = await wsLedger.settled('attempt-1');
     expect(wsReceipt.facts.failureMessage).toBe('error [REDACTED] done');
     expect(wsReceipt.facts.failureMessage).not.toContain('eyJhbGciOiJSUzI1NiJ9');
@@ -255,7 +264,9 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
 
     // 3..5) null, whitespace-only, control-char-only
     for (let i = 0; i < 3; i++) {
-      const res = await runWithSpendAttribution(ATTRIBUTION, () => call(`${ORIGIN}/v1/c`));
+      const res = await runWithSpendAttribution(ATTRIBUTION, () =>
+        call(`${ORIGIN}/v1/c`),
+      );
       await res.text();
     }
 
@@ -282,7 +293,8 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
   test('provider facts reader failureMessage always wins over raw body, while malformed/oversized JSON and 5xx SSE fall back to raw prefix', async () => {
     const customFacts: SpendFactsReader = {
       headers(headers) {
-        if (headers.get('x-throw-headers') === '1') throw new Error('header reader failed');
+        if (headers.get('x-throw-headers') === '1')
+          throw new Error('header reader failed');
         const edge = headers.get('x-edge-reason');
         return edge ? { failureMessage: edge } : {};
       },
@@ -293,7 +305,9 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
           'reason' in value &&
           typeof value.reason === 'string'
         ) {
-          return { failureMessage: value.reason.length > 0 ? `parsed:${value.reason}` : '' };
+          return {
+            failureMessage: value.reason.length > 0 ? `parsed:${value.reason}` : '',
+          };
         }
         return {};
       },
@@ -317,7 +331,10 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
         if (step === 2) {
           return new Response('<html>502 from proxy</html>', {
             status: 502,
-            headers: { 'content-type': 'text/html', 'x-edge-reason': 'header-reason-wins' },
+            headers: {
+              'content-type': 'text/html',
+              'x-edge-reason': 'header-reason-wins',
+            },
           });
         }
         if (step === 3) {
@@ -361,7 +378,9 @@ describe('spend gateway failureMessage on non-JSON and error responses', () => {
     );
 
     for (let i = 0; i < 7; i++) {
-      const res = await runWithSpendAttribution(ATTRIBUTION, () => call(`${ORIGIN}/v1/chat`));
+      const res = await runWithSpendAttribution(ATTRIBUTION, () =>
+        call(`${ORIGIN}/v1/chat`),
+      );
       await res.text();
     }
 
@@ -448,7 +467,8 @@ describe('openRouterSpendProvider error facts extraction', () => {
                   provider_name: 'xAI',
                   raw: JSON.stringify({
                     error: {
-                      message: 'voice backend overloaded for api_key=sk-secret-abc1234567',
+                      message:
+                        'voice backend overloaded for api_key=sk-secret-abc1234567',
                     },
                   }),
                 },
@@ -536,7 +556,11 @@ describe('openRouterSpendProvider error facts extraction', () => {
           );
         }
         // Negative controls: code-only error without message.
-        return Response.json({ id: 'gen-ok-5', error: { code: 502 }, usage: { cost: 0.001 } });
+        return Response.json({
+          id: 'gen-ok-5',
+          error: { code: 502 },
+          usage: { cost: 0.001 },
+        });
       },
     });
 

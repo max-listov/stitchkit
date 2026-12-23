@@ -302,7 +302,12 @@ export const installedConsumerProofs = z.array(InstalledConsumerProofSchema).par
       'contained-entry-controls.mjs',
       'cli-download-controls.mjs',
     ],
-    peers: ['zod', 'ai', '@modelcontextprotocol/server', '@modelcontextprotocol/ext-apps'],
+    peers: [
+      'zod',
+      'ai',
+      '@modelcontextprotocol/server',
+      '@modelcontextprotocol/ext-apps',
+    ],
     platforms: ['darwin'],
     runtimes: ['bun'],
     kind: 'runtime',

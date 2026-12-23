@@ -74,7 +74,11 @@ test('remote caller cancellation reaches both typed endpoint argument shapes', a
     const controller = new AbortController();
     const service = implementRemote(
       contract,
-      createHttpClient({ baseUrl: 'http://localhost', fetch: transport, retry: { limit: 0 } }),
+      createHttpClient({
+        baseUrl: 'http://localhost',
+        fetch: transport,
+        retry: { limit: 0 },
+      }),
     );
     const invoker = await createCliInvoker({
       access: { open: 'local-operator' },

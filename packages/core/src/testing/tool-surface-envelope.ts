@@ -116,7 +116,10 @@ function excludesType(
 
   if (typeof node.$ref === 'string' && !visiting.has(node.$ref)) {
     const resolved = resolveLocalPointer(root, node.$ref);
-    if (resolved && excludesType(root, resolved, target, addVisiting(visiting, node.$ref))) {
+    if (
+      resolved &&
+      excludesType(root, resolved, target, addVisiting(visiting, node.$ref))
+    ) {
       return true;
     }
   }
@@ -194,7 +197,9 @@ function mergePropertyMaps(left: PropertyMap, right: PropertyMap): PropertyMap {
 
 function isEmptyBranchList(branches: readonly PropertyMap[]): boolean {
   return (
-    branches.length === 1 && branches[0] !== undefined && Object.keys(branches[0]).length === 0
+    branches.length === 1 &&
+    branches[0] !== undefined &&
+    Object.keys(branches[0]).length === 0
   );
 }
 
@@ -286,7 +291,9 @@ export function inspectEnvelope(
   const violations = new Set<string>();
   const hasBareArray = isArraySchema(json, json, EMPTY_VISITING);
   if (hasBareArray) {
-    violations.add(`${subject}: root output must be an object envelope, not a bare array`);
+    violations.add(
+      `${subject}: root output must be an object envelope, not a bare array`,
+    );
   }
 
   const objectBranches = collectObjectBranches(json, json, EMPTY_VISITING);
@@ -312,7 +319,9 @@ export function inspectEnvelope(
     }
     for (const cursorKey of FORBIDDEN_LIST_CURSOR_KEYS) {
       if (Object.hasOwn(props, cursorKey)) {
-        violations.add(`${subject}: the cursor of a list is nextCursor, not ${cursorKey}`);
+        violations.add(
+          `${subject}: the cursor of a list is nextCursor, not ${cursorKey}`,
+        );
       }
     }
   }

@@ -6,7 +6,10 @@ import {
 } from '../internal/bounded-lines';
 import type { StreamByteSource } from '../internal/stream-chunks';
 
-export { StreamLineLimitError, StreamTruncatedLineError } from '../internal/bounded-lines';
+export {
+  StreamLineLimitError,
+  StreamTruncatedLineError,
+} from '../internal/bounded-lines';
 export type { StreamByteSource } from '../internal/stream-chunks';
 
 /** Options for `parseNDJSON` and `createNDJSONDecoder`. */
@@ -131,7 +134,9 @@ export function createNDJSONDecoder<T>(
   };
   const guarded = (step: () => string[]): T[] => {
     if (failed)
-      throw new Error('NDJSON decoder stopped at an earlier error; read the source again');
+      throw new Error(
+        'NDJSON decoder stopped at an earlier error; read the source again',
+      );
     try {
       return values(step());
     } catch (error) {

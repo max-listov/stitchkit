@@ -117,10 +117,12 @@ describe('static agent-runtime tool descriptors', () => {
       ...AGENT_EVENT_SEARCH_TOOL_DESCRIPTORS,
     ];
     const names = listToolNames({ runtimeTools: allDescriptors });
-    expect(names.map((e) => e.name).sort()).toEqual(allDescriptors.map((d) => d.name).sort());
-    expect(names.every((e) => e.kind === 'runtime' && e.expose.join(',') === 'AGENT')).toBe(
-      true,
+    expect(names.map((e) => e.name).sort()).toEqual(
+      allDescriptors.map((d) => d.name).sort(),
     );
+    expect(
+      names.every((e) => e.kind === 'runtime' && e.expose.join(',') === 'AGENT'),
+    ).toBe(true);
 
     const manifest = buildToolManifest({
       transport: 'AGENT',
@@ -151,11 +153,12 @@ describe('static agent-runtime tool descriptors', () => {
       store,
       definitions: [agentGoalStateSlot, agentTodoStateSlot],
     });
-    const forged = {
+    const forged: AgentRuntimeRunContext<unknown> = {
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       id: 'forged-run',
       conversationId: 'conv-other',
       signal: new AbortController().signal,
-    } as unknown as AgentRuntimeRunContext<unknown>;
+    };
     expect(() => createAgentStateTools({ state, run: forged })).toThrow();
   });
 });

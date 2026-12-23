@@ -60,7 +60,9 @@ describe('sessionLiveness', () => {
     // The session's own abort is the last reason asked.
     linked.abort(new Error('own abort'));
     expect(liveness.isAlive()).toBe(false);
-    expect(thrownBy(() => liveness.ensureAlive())).toMatchObject({ message: 'own abort' });
+    expect(thrownBy(() => liveness.ensureAlive())).toMatchObject({
+      message: 'own abort',
+    });
     // The caller's abort is named before it.
     const callerReason = new Error('caller abort');
     caller.abort(callerReason);
@@ -169,7 +171,12 @@ describe('interruptEngineTurn', () => {
 describe('respondToEngineRequest', () => {
   test('answers a held request from its detail and closes it on the stream', () => {
     const { turn, answers } = turnHolding('r1');
-    respondToEngineRequest(turn, session().liveness, 'r1', (detail) => `allow ${detail.tool}`);
+    respondToEngineRequest(
+      turn,
+      session().liveness,
+      'r1',
+      (detail) => `allow ${detail.tool}`,
+    );
     expect(answers).toEqual(['allow Write']);
     expect(turn.pending.size).toBe(0);
   });
@@ -186,15 +193,17 @@ describe('respondToEngineRequest', () => {
     const lostTurn = turnHolding('r1');
     const loss = new Error('the query ended');
     loseEngineTurn(lostTurn.turn, () => 'lost', loss);
-    expect(thrownBy(() => respondToEngineRequest(lostTurn.turn, alive, 'r1', answer))).toBe(
-      loss,
-    );
+    expect(
+      thrownBy(() => respondToEngineRequest(lostTurn.turn, alive, 'r1', answer)),
+    ).toBe(loss);
 
     const stopped = session();
     const reason = new Error('caller abort');
     stopped.caller.abort(reason);
     expect(
-      thrownBy(() => respondToEngineRequest(lostTurn.turn, stopped.liveness, 'r1', answer)),
+      thrownBy(() =>
+        respondToEngineRequest(lostTurn.turn, stopped.liveness, 'r1', answer),
+      ),
     ).toBe(reason);
   });
 });

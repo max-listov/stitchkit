@@ -116,7 +116,9 @@ test('invalidation transparently coalesces waiting readers onto one fresh load w
   const loader = (signal: AbortSignal) => {
     signals.push(signal);
     const deferred = Promise.withResolvers<number>();
-    signal.addEventListener('abort', () => deferred.reject(signal.reason), { once: true });
+    signal.addEventListener('abort', () => deferred.reject(signal.reason), {
+      once: true,
+    });
     pending.push(deferred);
     return deferred.promise;
   };
@@ -136,7 +138,10 @@ test('invalidation transparently coalesces waiting readers onto one fresh load w
     // Cascading invalidations beyond the bound stop cleanly with AbortError and zero leaked listeners.
     cache.clear();
     const controller = new AbortController();
-    const doomed = cache.getOrLoad('storm', loader, { ...fresh, signal: controller.signal });
+    const doomed = cache.getOrLoad('storm', loader, {
+      ...fresh,
+      signal: controller.signal,
+    });
     for (let i = 0; i < 4; i++) {
       cache.clear();
       await Promise.resolve();
@@ -200,7 +205,8 @@ test('loadTimeoutMs and destroy release waiters without admitting late writes', 
     pending.resolve(4);
     await Promise.resolve();
     expect(cache.get('a')).toBeNull();
-    if (destroy) await expect(cache.getOrLoad('a', () => 3, fresh)).rejects.toThrow('destroy');
+    if (destroy)
+      await expect(cache.getOrLoad('a', () => 3, fresh)).rejects.toThrow('destroy');
     cache.destroy();
   }
 });

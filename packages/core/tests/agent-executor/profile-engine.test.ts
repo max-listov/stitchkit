@@ -29,7 +29,11 @@ import { reapAfterEachTest } from '../support/process-reaper';
 reapAfterEachTest();
 
 /** Every driver method that takes a profile, called with `profile`. */
-function profileCalls(driver: AgentEngineDriver, profile: ExecutorProfileConfig, cwd: string) {
+function profileCalls(
+  driver: AgentEngineDriver,
+  profile: ExecutorProfileConfig,
+  cwd: string,
+) {
   const calls: [string, () => Promise<unknown>][] = [
     ['status', () => driver.status(profile)],
     ['open', () => driver.open({ profile, cwd })],

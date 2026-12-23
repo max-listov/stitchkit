@@ -136,7 +136,8 @@ export function unitClasses(atoms: UnitAtom[], check: () => void) {
     const key = `${kind}:${segment}:${native.join(',')}`;
     let found = known.get(key);
     if (found === undefined) {
-      found = classes.push({ kind, ranged: members[segment] ?? new Int32Array(), native }) - 1;
+      found =
+        classes.push({ kind, ranged: members[segment] ?? new Int32Array(), native }) - 1;
       known.set(key, found);
     }
     classOfUnit[unit] = found;

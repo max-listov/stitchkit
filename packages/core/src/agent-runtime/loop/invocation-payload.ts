@@ -63,7 +63,11 @@ function walkInvocationJson(
     }
     const out: Record<string, InvocationJsonValue> = {};
     for (const [key, entry] of Object.entries(value)) {
-      if (entry === undefined || typeof entry === 'function' || typeof entry === 'symbol') {
+      if (
+        entry === undefined ||
+        typeof entry === 'function' ||
+        typeof entry === 'symbol'
+      ) {
         continue;
       }
       // A payload key is the SDK's data: `__proto__` is a field, not the prototype.

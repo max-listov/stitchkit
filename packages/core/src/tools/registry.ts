@@ -39,13 +39,16 @@ export interface AgentToolRegistryBuilder {
  * refusing at composition time rather than silently leaving the default in
  * place. → ADR 0176
  */
-export function defineToolRegistry(input: AgentToolRegistryInput): AgentToolRegistryBuilder {
+export function defineToolRegistry(
+  input: AgentToolRegistryInput,
+): AgentToolRegistryBuilder {
   const defaults = [...input.defaults];
   const slots = new Set<string>();
   for (const tool of defaults) {
     if (!tool.name) throw new Error('A default tool must carry a non-empty name');
     assertNoLegacyTransports(tool, `Runtime tool "${tool.name}"`);
-    if (slots.has(tool.name)) throw new Error(`Duplicate default tool name: ${tool.name}`);
+    if (slots.has(tool.name))
+      throw new Error(`Duplicate default tool name: ${tool.name}`);
     slots.add(tool.name);
   }
   const disabled = new Set<string>();

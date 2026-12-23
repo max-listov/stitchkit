@@ -5,8 +5,12 @@
  * wider environment. Kept by hand it drifts the moment a role changes — and the
  * only thing that noticed was the packed lane, minutes into a run.
  */
+
 import { expect, test } from 'bun:test';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { worktreeInputGeneration } from './gate-input-generation';
 import {
   declarationPath,
   EXAMPLES,
@@ -29,10 +33,6 @@ for (const example of EXAMPLES) {
 }
 
 test('actual declaration CLI preserves no-op generation, repairs stale/missing files and exposes IO refusals', async () => {
-  const { cp, mkdir, mkdtemp, rm, writeFile, stat } = await import('node:fs/promises');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
-  const { worktreeInputGeneration } = await import('./gate-input-generation');
   const scratch = await mkdtemp(join(tmpdir(), 'declaration-writer-cli-'));
   try {
     await mkdir(join(scratch, 'scripts'));
@@ -69,7 +69,13 @@ test('actual declaration CLI preserves no-op generation, repairs stale/missing f
     async function run() {
       const child = Bun.spawn(
         [process.execPath, join(scratch, 'scripts/sync-example-declarations.ts')],
-        { cwd: scratch, stdout: 'pipe', stderr: 'pipe', timeout: 5000, killSignal: 'SIGKILL' },
+        {
+          cwd: scratch,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          timeout: 5000,
+          killSignal: 'SIGKILL',
+        },
       );
       const [out, err, code] = await Promise.all([
         new Response(child.stdout).text(),

@@ -70,7 +70,11 @@ export const ContextHandoffBudgetSchema = z.strictObject({
    * The receiving thread's context window. When set, the token ceiling is the smaller of
    * `maxTokens` and `contextWindowTokens - usedTokens - workReserveTokens`.
    */
-  contextWindowTokens: z.int().positive().max(HANDOFF_LIMITS.contextWindowTokens).optional(),
+  contextWindowTokens: z
+    .int()
+    .positive()
+    .max(HANDOFF_LIMITS.contextWindowTokens)
+    .optional(),
   /**
    * Tokens the receiving thread's context already holds. Omitted, it is counted as `0` — the
    * caller's statement that the thread is new, not a measurement: the builder reads no thread.
@@ -82,7 +86,11 @@ export const ContextHandoffBudgetSchema = z.strictObject({
    * Tokens kept free for the receiving thread's own work. Default: a quarter of the window, at
    * least 16 000, at most half the window.
    */
-  workReserveTokens: z.int().nonnegative().max(HANDOFF_LIMITS.contextWindowTokens).optional(),
+  workReserveTokens: z
+    .int()
+    .nonnegative()
+    .max(HANDOFF_LIMITS.contextWindowTokens)
+    .optional(),
 });
 
 /** Input accepted by {@link buildContextHandoff}. */
@@ -139,7 +147,9 @@ export type ContextHandoffEntry = z.infer<typeof ContextHandoffEntrySchema>;
 /** Input accepted by {@link buildContextHandoff}. */
 export type ContextHandoffInput = z.infer<typeof ContextHandoffInputSchema>;
 /** Responses API item returned in {@link ContextHandoffResult.structuredItems}. */
-export type ContextHandoffStructuredItem = z.infer<typeof ContextHandoffStructuredItemSchema>;
+export type ContextHandoffStructuredItem = z.infer<
+  typeof ContextHandoffStructuredItemSchema
+>;
 /** Selected historical item returned in {@link ContextHandoffResult.selectedItems}. */
 export type ContextHandoffSelectedItem = z.infer<typeof ContextHandoffSelectedItemSchema>;
 /** Deterministic handoff payload returned by {@link buildContextHandoff}. */

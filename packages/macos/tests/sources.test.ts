@@ -10,7 +10,8 @@ import { macosAppSources } from '../src/index';
 const files = macosAppSources();
 const TYPE =
   /^(?:@\w+(?:\([^)]*\))?\s+)*(?:nonisolated |public |final |private )*(?:class|struct|enum|actor|protocol) (\w+)/gm;
-const typesOf = (source: string) => [...source.matchAll(TYPE)].map((match) => match[1] ?? '');
+const typesOf = (source: string) =>
+  [...source.matchAll(TYPE)].map((match) => match[1] ?? '');
 
 describe('macosAppSources', () => {
   test('names every Swift file by its absolute path', () => {
@@ -58,7 +59,9 @@ describe('macosAppSources', () => {
     for (const path of files) {
       const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
       expect(
-        code.match(/cornerRadius|\bfont\b|NSVisualEffectView|Material|Color\(|\.opacity/g),
+        code.match(
+          /cornerRadius|\bfont\b|NSVisualEffectView|Material|Color\(|\.opacity/g,
+        ),
       ).toBeNull();
     }
   });

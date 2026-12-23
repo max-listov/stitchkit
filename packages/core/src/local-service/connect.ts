@@ -13,7 +13,7 @@ import { createBackoff } from '../internal/backoff';
 import { assertTimerMs } from '../internal/deadline';
 import { errnoOf } from '../internal/errno';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
-import { sleep } from '../internal/timers';
+import { MAX_TIMER_MS, sleep } from '../internal/timers';
 import { isRecord } from '../internal/typed';
 import { UnixClientTransportError } from '../internal/unix-client-error';
 import { withExclusiveLock } from '../internal/with-exclusive-lock';
@@ -86,7 +86,8 @@ export interface LocalServiceConnection<TContracts extends LocalServiceContracts
   readonly clients: LocalServiceClients<TContracts>;
   /**
    * The same connection for a client that is built elsewhere, such as `implementRemote` behind a CLI
-   * or an MCP server: it sends the key and waits. The host of the URL does not matter.
+   * or an MCP server: it sends the key and waits. The host of the URL does not matter. How long an
+   * answer may take is up to that client; a request made without one ends with its own signal.
    */
   readonly fetch: ClientFetch;
   /** Closes every connection; calls under way fail. */
@@ -129,7 +130,9 @@ async function saysKeyUnknown(response: Response): Promise<boolean> {
     .clone()
     .json()
     .catch(() => undefined);
-  return isRecord(body) && isRecord(body.error) && body.error.code === 'CLIENT_KEY_UNKNOWN';
+  return (
+    isRecord(body) && isRecord(body.error) && body.error.code === 'CLIENT_KEY_UNKNOWN'
+  );
 }
 
 /** Where a program's key comes from; one that was given to it cannot be renewed. */
@@ -183,7 +186,8 @@ export async function connectLocalService<const TContracts extends LocalServiceC
   const { startTimeoutMs = DEFAULT_START_TIMEOUT_MS, headers: ownHeaders } = config;
   const registrationWaitMs =
     typeof startTimeoutMs === 'number' ? startTimeoutMs : DEFAULT_START_TIMEOUT_MS;
-  const waitFor = typeof startTimeoutMs === 'function' ? startTimeoutMs : () => startTimeoutMs;
+  const waitFor =
+    typeof startTimeoutMs === 'function' ? startTimeoutMs : () => startTimeoutMs;
   if (typeof startTimeoutMs === 'number') assertWait(startTimeoutMs);
   assertPositiveSafeInteger('connectLocalService maxConnections', config.maxConnections);
   if (config.keyPath !== undefined && !config.keyPath.startsWith('/'))
@@ -192,6 +196,9 @@ export async function connectLocalService<const TContracts extends LocalServiceC
     socketPath: config.socketPath,
     responseBodyMode: 'streaming',
     maxConnections: config.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
+    // The client ends each call after the `timeout` of its operation. A limit here would cut short
+    // an operation that declares a longer one.
+    headersTimeoutMs: MAX_TIMER_MS,
   });
 
   /** Sends one request, again and again only while nobody listens. */

@@ -1,5 +1,8 @@
 import type { RealtimeEventRegistry } from '../realtime/contract';
-import type { RealtimeRequestOptions, RealtimeRequestPhaseHook } from '../realtime/request';
+import type {
+  RealtimeRequestOptions,
+  RealtimeRequestPhaseHook,
+} from '../realtime/request';
 import type { BindRealtimeClientOptions, BoundRealtimeClient } from './realtime-client';
 
 /**
@@ -39,7 +42,9 @@ export interface SocketEventMap {
   [event: string]: any;
 }
 
-export interface SocketIOClientConfig<TServerEvents extends SocketEventMap = SocketEventMap> {
+export interface SocketIOClientConfig<
+  TServerEvents extends SocketEventMap = SocketEventMap,
+> {
   /** Server origin, e.g. `https://api.example.com`. */
   url: string;
   /** Socket.IO endpoint path. Default `/socket.io/`. */
@@ -125,7 +130,11 @@ export interface SocketIOClientConfig<TServerEvents extends SocketEventMap = Soc
    * re-reads a function-form `auth`. For retrying failures the hook fires once
    * **per retry attempt** — debounce before wiring it to user-facing alerts.
    */
-  onConnectError?: (error: { message: string; data?: unknown; terminal: boolean }) => void;
+  onConnectError?: (error: {
+    message: string;
+    data?: unknown;
+    terminal: boolean;
+  }) => void;
   /**
    * Observe every emit dropped because the socket was disconnected (the
    * central alternative to guarding each call with `connected`). Receives the
@@ -160,7 +169,10 @@ export interface SocketIOClient<
    * is durable — it is re-attached onto every socket the client builds, so it
    * survives a `disconnect()` / `connect()` cycle.
    */
-  on<E extends keyof TServerEvents & string>(event: E, handler: TServerEvents[E]): () => void;
+  on<E extends keyof TServerEvents & string>(
+    event: E,
+    handler: TServerEvents[E],
+  ): () => void;
   /**
    * Emit a client → server event. Returns `true` when the event was handed to
    * the transport (not a delivery guarantee) and `false` when it was dropped

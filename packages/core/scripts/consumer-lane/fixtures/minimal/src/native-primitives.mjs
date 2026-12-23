@@ -34,7 +34,9 @@ try {
     durability: 'directory',
     mode: 0o640,
   });
-  await assert.rejects(writeFileAtomic(file, 'wrong', { replace: false }), { code: 'EEXIST' });
+  await assert.rejects(writeFileAtomic(file, 'wrong', { replace: false }), {
+    code: 'EEXIST',
+  });
   writeFileAtomicSync(join(root, 'sync'), expected, { durability: 'directory' });
   const files = await createManagedFileBoundary({ root });
   const source = await files.read('receipt', {

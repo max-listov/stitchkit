@@ -16,7 +16,9 @@ const useFeed = createCursorQuery<{ tag: string }, Page>({
     return { items: [cursors.length], nextCursor: cursors.length < 2 ? 'next' : null };
   },
 });
-const first = await queryClient.fetchInfiniteQuery(useFeed.getFetchOptions({ tag: 'floor' }));
+const first = await queryClient.fetchInfiniteQuery(
+  useFeed.getFetchOptions({ tag: 'floor' }),
+);
 if (first.pages[0]?.items[0] !== 1 || cursors[0] !== undefined)
   throw new Error('the cursor query lost its first page');
 queryClient.clear();

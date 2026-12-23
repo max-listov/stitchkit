@@ -304,13 +304,19 @@ async function applyFinishStep<CONTEXT, TOOLS extends AgentToolSet>(
       response: {
         id: part.responseId,
         ...(part.responseModelId !== undefined && { modelId: part.responseModelId }),
-        ...(part.responseTimestamp !== undefined && { timestamp: part.responseTimestamp }),
+        ...(part.responseTimestamp !== undefined && {
+          timestamp: part.responseTimestamp,
+        }),
       },
       usage: part.usage,
       finishReason: part.finishReason,
       ...(part.toolCallCount !== undefined && { toolCallCount: part.toolCallCount }),
-      ...(part.responseProvider !== undefined && { responseProvider: part.responseProvider }),
-      ...(part.rawFinishReason !== undefined && { rawFinishReason: part.rawFinishReason }),
+      ...(part.responseProvider !== undefined && {
+        responseProvider: part.responseProvider,
+      }),
+      ...(part.rawFinishReason !== undefined && {
+        rawFinishReason: part.rawFinishReason,
+      }),
       ...(part.costDetails !== undefined && { costDetails: part.costDetails }),
       ...(part.timings !== undefined && { timings: part.timings }),
     },

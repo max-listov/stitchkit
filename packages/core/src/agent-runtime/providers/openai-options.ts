@@ -104,7 +104,9 @@ export function mergeOpenAiStepPolicy(
         }),
     ...(override.parallelToolCalls !== undefined
       ? { parallelToolCalls: override.parallelToolCalls }
-      : base.parallelToolCalls !== undefined && { parallelToolCalls: base.parallelToolCalls }),
+      : base.parallelToolCalls !== undefined && {
+          parallelToolCalls: base.parallelToolCalls,
+        }),
     strictTools: override.strictTools ?? base.strictTools,
     ...(override.include !== undefined
       ? { include: override.include }

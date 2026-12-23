@@ -190,7 +190,12 @@ describe('the fingerprint covers what constrains a value, on both sides alike', 
       { prefix: 'shapes' },
       {
         plain: { method: 'GET', path: '/', desc: 'No arguments', output: Entry },
-        routed: { method: 'GET', path: '/:id', desc: 'Route param, no schema', output: Entry },
+        routed: {
+          method: 'GET',
+          path: '/:id',
+          desc: 'Route param, no schema',
+          output: Entry,
+        },
         typed: {
           method: 'GET',
           path: '/typed/:id',
@@ -198,7 +203,12 @@ describe('the fingerprint covers what constrains a value, on both sides alike', 
           params: z.object({ id: z.string().min(2) }),
           output: Entry,
         },
-        wild: { method: 'GET', path: '/files/*filePath', desc: 'Wildcard', output: Entry },
+        wild: {
+          method: 'GET',
+          path: '/files/*filePath',
+          desc: 'Wildcard',
+          output: Entry,
+        },
         create: {
           method: 'POST',
           path: '/',
@@ -305,8 +315,12 @@ describe('a client of a newer contract against an older server, over a Unix sock
   test('an object the operation did not find stays NOT_FOUND', async () => {
     await withUnixServer(false, async (config) => {
       const client = createClient(current, config);
-      expect(await client.get({ name: 'main' })).toMatchObject({ address: 'node-a/main' });
-      const refusal = await client.get({ name: 'ghost' }).catch((error: unknown) => error);
+      expect(await client.get({ name: 'main' })).toMatchObject({
+        address: 'node-a/main',
+      });
+      const refusal = await client
+        .get({ name: 'ghost' })
+        .catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(ApiError);
       if (!(refusal instanceof ApiError)) return;
       expect(refusal.code).toBe('NOT_FOUND');
@@ -317,7 +331,9 @@ describe('a client of a newer contract against an older server, over a Unix sock
   test('a 405 a handler throws itself stays METHOD_NOT_ALLOWED', async () => {
     await withUnixServer(false, async (config) => {
       const client = createClient(current, config);
-      const refusal = await client.get({ name: 'locked' }).catch((error: unknown) => error);
+      const refusal = await client
+        .get({ name: 'locked' })
+        .catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(ApiError);
       if (!(refusal instanceof ApiError)) return;
       expect(refusal.code).toBe('METHOD_NOT_ALLOWED');

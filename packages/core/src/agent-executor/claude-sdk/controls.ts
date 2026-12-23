@@ -45,7 +45,9 @@ export interface ClaudeSdkControlHost {
 }
 
 /** Build a `ClaudeSdkUsageRead` for an SDK build without the experimental usage endpoint. */
-export function unpublishedClaudeSdkUsageRead(now: Date = new Date()): ClaudeSdkUsageRead {
+export function unpublishedClaudeSdkUsageRead(
+  now: Date = new Date(),
+): ClaudeSdkUsageRead {
   return {
     supported: false,
     planLimits: PlanLimitsSchema.parse({
@@ -100,9 +102,13 @@ export function createClaudeSdkControls(host: ClaudeSdkControlHost): LiveMethods
       await guarded(requireMethod(query, 'setModel').call(query, model));
       host.setActiveModel(model);
     },
-    async setPermissionMode(mode): Promise<SDKControlSetPermissionModeResponse | undefined> {
+    async setPermissionMode(
+      mode,
+    ): Promise<SDKControlSetPermissionModeResponse | undefined> {
       const query = await activeQuery();
-      const raw = await guarded(requireMethod(query, 'setPermissionMode').call(query, mode));
+      const raw = await guarded(
+        requireMethod(query, 'setPermissionMode').call(query, mode),
+      );
       const parsed = SetPermissionModeResponseSchema.safeParse(raw);
       const effectiveMode =
         parsed.success && parsed.data.mode !== undefined ? parsed.data.mode : mode;
@@ -163,7 +169,9 @@ export function createClaudeSdkControls(host: ClaudeSdkControlHost): LiveMethods
     },
     async toggleMcpServer(serverName, enabled) {
       const query = await activeQuery();
-      await guarded(requireMethod(query, 'toggleMcpServer').call(query, serverName, enabled));
+      await guarded(
+        requireMethod(query, 'toggleMcpServer').call(query, serverName, enabled),
+      );
     },
     async reconnectMcpServer(serverName) {
       const query = await activeQuery();

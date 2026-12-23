@@ -73,7 +73,10 @@ async function ancestorNodeModules(from: string): Promise<string[]> {
  * mirror the project's ancestor chain. Returns the innermost directory where
  * the generated `tsconfig.json` is written.
  */
-async function prepareDeclarationConfigHost(hostRoot: string, root: string): Promise<string> {
+async function prepareDeclarationConfigHost(
+  hostRoot: string,
+  root: string,
+): Promise<string> {
   const targets = await ancestorNodeModules(root);
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
   let current = hostRoot;
@@ -99,7 +102,9 @@ async function prepareDeclarationConfigHost(hostRoot: string, root: string): Pro
  * exposes symlinked type paths separately from imported modules, and an ambient
  * `node_modules` above `input.work` remains reachable after the mirrored chain.
  */
-export async function emitClientDeclarations(input: ClientDeclarationsInput): Promise<void> {
+export async function emitClientDeclarations(
+  input: ClientDeclarationsInput,
+): Promise<void> {
   const root = dirname(input.tsconfig);
   const hostRoot = await mkdtemp(join(input.work, 'declarations-'));
   try {
@@ -158,7 +163,9 @@ export interface DeclarationClosure {
 
 function isPlatformModule(specifier: string, closure: DeclarationClosure): boolean {
   if (specifier.startsWith('node:') || builtinModules.includes(specifier)) return true;
-  return closure.runtime === 'bun' && (specifier === 'bun' || specifier.startsWith('bun:'));
+  return (
+    closure.runtime === 'bun' && (specifier === 'bun' || specifier.startsWith('bun:'))
+  );
 }
 
 /**
@@ -176,7 +183,8 @@ export function normalizeClientDeclarations(
     const packed = relative(directory, file).replaceAll('\\', '/');
     if (specifier.kind !== 'reference-path' && !isRelativeSpecifier(specifier.text)) {
       const rule = forbiddenSpecifier(specifier.text, closure.forbidden);
-      if (rule !== undefined) throw new ForbiddenModuleError(specifier.text, packed, rule);
+      if (rule !== undefined)
+        throw new ForbiddenModuleError(specifier.text, packed, rule);
     }
     // Extra declarations are caller-owned assets. Enforce the import policy
     // without rewriting their contents or changing how the compiler emitted dist.

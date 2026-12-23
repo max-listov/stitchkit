@@ -180,9 +180,14 @@ export function classifyChangeResults(
       RangeError,
     );
     if (reading.failuresOf === undefined)
-      throw new RangeError('[stitchkit] sync: holdAfterFailures needs failuresOf to count');
+      throw new RangeError(
+        '[stitchkit] sync: holdAfterFailures needs failuresOf to count',
+      );
   }
-  if (reading.rejected !== undefined && !['acknowledge', 'hold'].includes(reading.rejected))
+  if (
+    reading.rejected !== undefined &&
+    !['acknowledge', 'hold'].includes(reading.rejected)
+  )
     throw new RangeError("[stitchkit] sync: rejected is 'acknowledge' or 'hold'");
   const classified: ClassifiedChangeResult[] = [];
   let invalid = 0;

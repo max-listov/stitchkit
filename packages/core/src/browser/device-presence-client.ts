@@ -82,7 +82,9 @@ export interface DevicePresenceClient<TCaps extends DevicePresenceCapabilityMap>
  * Create a typed device presence & remote command client over a shared `RealtimeClientTransport`.
  * Automatically re-announces the device and republishes its local capability states after every reconnect.
  */
-export function createDevicePresenceClient<const TCaps extends DevicePresenceCapabilityMap>(
+export function createDevicePresenceClient<
+  const TCaps extends DevicePresenceCapabilityMap,
+>(
   contract: DevicePresenceContract<TCaps>,
   config: DevicePresenceClientConfig<TCaps>,
 ): DevicePresenceClient<TCaps> {
@@ -128,7 +130,10 @@ export function createDevicePresenceClient<const TCaps extends DevicePresenceCap
   };
 
   const offSnapshot = state.client.on(contract.events.snapshot, (rawSnapshot) => {
-    applyClientSnapshot(state, transportResult<DevicePresenceSnapshot<TCaps>>(rawSnapshot));
+    applyClientSnapshot(
+      state,
+      transportResult<DevicePresenceSnapshot<TCaps>>(rawSnapshot),
+    );
   });
   const offCommand = state.client.on(contract.events.commandDeliver, (rawDelivery) => {
     handleDeliveredCommand(state, rawDelivery);
@@ -163,7 +168,8 @@ export function createDevicePresenceClient<const TCaps extends DevicePresenceCap
         throw new TypeError(`Unknown device presence capability "${capability}"`);
       }
       const had =
-        state.commandHandlers.has(capability) || state.explicitCapabilities.has(capability);
+        state.commandHandlers.has(capability) ||
+        state.explicitCapabilities.has(capability);
       state.commandHandlers.set(capability, (command, context) =>
         handler(transportResult(command), transportResult(context)),
       );

@@ -168,7 +168,9 @@ function mapV4StreamPart(
     }
     case 'source': {
       const validUrl =
-        part.sourceType === 'url' && typeof part.url === 'string' && URL.canParse(part.url)
+        part.sourceType === 'url' &&
+        typeof part.url === 'string' &&
+        URL.canParse(part.url)
           ? part.url
           : undefined;
       const source: AgentSourcePart = {
@@ -200,7 +202,10 @@ function mapV4StreamPart(
     case 'finish': {
       const sdkUsage = toLanguageModelUsage(part.usage);
       const usage = options.normalizeUsage
-        ? options.normalizeUsage({ usage: sdkUsage, providerMetadata: part.providerMetadata })
+        ? options.normalizeUsage({
+            usage: sdkUsage,
+            providerMetadata: part.providerMetadata,
+          })
         : normalizeTokenUsage({
             inputTokens: sdkUsage.inputTokens,
             outputTokens: sdkUsage.outputTokens,
@@ -215,7 +220,9 @@ function mapV4StreamPart(
       return {
         type: 'finish',
         finishReason: mapFinishReason(part.finishReason),
-        ...(part.finishReason.raw !== undefined && { rawFinishReason: part.finishReason.raw }),
+        ...(part.finishReason.raw !== undefined && {
+          rawFinishReason: part.finishReason.raw,
+        }),
         usage,
         ...(responseProvider !== undefined && { responseProvider }),
         ...(provider && { provider }),

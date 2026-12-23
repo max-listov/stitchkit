@@ -47,8 +47,8 @@ export const ManagedScheduleStatusSchema = z
     descriptor: ManagedScheduleDescriptorSchema,
     state: z.enum(['inactive', 'scheduled', 'running', 'draining', 'stopped']),
     revision: NonNegativeSafeIntegerSchema,
-    capturedAt: z.string().datetime({ offset: true }),
-    changedAt: z.string().datetime({ offset: true }),
+    capturedAt: z.iso.datetime({ offset: true }),
+    changedAt: z.iso.datetime({ offset: true }),
     accepting: z.boolean(),
     active: NonNegativeSafeIntegerSchema,
     queued: z.boolean(),
@@ -59,10 +59,10 @@ export const ManagedScheduleStatusSchema = z
     ticksSkipped: NonNegativeSafeIntegerSchema,
     wakesCoalesced: NonNegativeSafeIntegerSchema,
     lastTrigger: ManagedScheduleTriggerSchema.nullable(),
-    nextRunAt: z.string().datetime({ offset: true }).nullable(),
-    lastScheduledAt: z.string().datetime({ offset: true }).nullable(),
-    lastStartedAt: z.string().datetime({ offset: true }).nullable(),
-    lastFinishedAt: z.string().datetime({ offset: true }).nullable(),
+    nextRunAt: z.iso.datetime({ offset: true }).nullable(),
+    lastScheduledAt: z.iso.datetime({ offset: true }).nullable(),
+    lastStartedAt: z.iso.datetime({ offset: true }).nullable(),
+    lastFinishedAt: z.iso.datetime({ offset: true }).nullable(),
   })
   .readonly();
 export type ManagedScheduleStatus = z.infer<typeof ManagedScheduleStatusSchema>;

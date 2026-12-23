@@ -30,7 +30,9 @@ export async function run(args: string[]): Promise<number> {
       ...(options.template !== 'application' && {
         identityModule: false,
         lockfile: false,
-        stitchkitCatalogTarget: await readStitchkitCatalogTarget(applicationTemplateDirectory),
+        stitchkitCatalogTarget: await readStitchkitCatalogTarget(
+          applicationTemplateDirectory,
+        ),
       }),
     });
 
@@ -42,7 +44,8 @@ export async function run(args: string[]): Promise<number> {
         stderr: 'inherit',
       });
       const exitCode = await install.exited;
-      if (exitCode !== 0) throw new Error(`bun install failed with exit code ${exitCode}`);
+      if (exitCode !== 0)
+        throw new Error(`bun install failed with exit code ${exitCode}`);
     }
 
     const mode =

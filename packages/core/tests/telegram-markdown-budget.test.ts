@@ -73,7 +73,8 @@ const ADVERSARIAL: readonly (readonly [string, (size: number) => string])[] = [
   ],
   [
     'table whose missing cells would be padded to a wide column',
-    (n) => `| a | b |\n| - | - |\n| ${'x'.repeat(half(n))} | |\n${repeatTo('|\n', half(n))}`,
+    (n) =>
+      `| a | b |\n| - | - |\n| ${'x'.repeat(half(n))} | |\n${repeatTo('|\n', half(n))}`,
   ],
   ['quote nested on one line', (n) => `${'>'.repeat(n / 4)} a`],
   ['quote nested with spaces', (n) => `${'> '.repeat(n / 4)}a`],
@@ -151,7 +152,8 @@ function expectLinear(run: (size: number) => unknown): void {
   const over = (steps: [number, number][]) =>
     steps.filter(([smaller, larger]) => larger / smaller > MAX_GROWTH);
   for (let retry = 0; retry < 2; retry += 1) {
-    if ((best.at(-1) ?? 0) >= CEILING_MS || over(measurableSteps(best)).length === 0) break;
+    if ((best.at(-1) ?? 0) >= CEILING_MS || over(measurableSteps(best)).length === 0)
+      break;
     best = timings(run);
   }
   expect(best.at(-1)).toBeLessThan(CEILING_MS);
@@ -180,18 +182,25 @@ describe('telegram markdown: linear conversion', () => {
 
   test('a long converted text splits into valid parts, in linear time', () => {
     const unit = '**bold** _it_ `code` [link](https://example.com) <u>u</u>\n';
-    const sources = new Map<number, string>(SIZES.map((size) => [size, repeatTo(unit, size)]));
+    const sources = new Map<number, string>(
+      SIZES.map((size) => [size, repeatTo(unit, size)]),
+    );
     const parts = splitTelegramHtml(markdownToTelegramHtml(sources.get(LARGEST) ?? ''));
     expect(parts.length).toBeGreaterThan(1);
     for (const part of parts) expect(checkTelegramHtml(part).problem).toBeUndefined();
-    expectLinear((size) => splitTelegramHtml(markdownToTelegramHtml(sources.get(size) ?? '')));
+    expectLinear((size) =>
+      splitTelegramHtml(markdownToTelegramHtml(sources.get(size) ?? '')),
+    );
   });
 
   // A small limit makes many parts of each size, so work per part that grows with the whole
   // text — a walk of the tree, a scan of every atomic range — shows as growth over 4×.
   // Inputs of 16K, 64K and 256K characters: over a thousand parts at the largest.
   for (const [name, html] of [
-    ['styled words', (size: number) => markdownToTelegramHtml(repeatTo('**b** _i_ ', size))],
+    [
+      'styled words',
+      (size: number) => markdownToTelegramHtml(repeatTo('**b** _i_ ', size)),
+    ],
     [
       'custom emoji',
       (size: number) =>
@@ -202,7 +211,9 @@ describe('telegram markdown: linear conversion', () => {
     ],
   ] as const) {
     test(`${name} split into parts of 64: each ${STEP}× the input takes at most ${MAX_GROWTH}× the time`, () => {
-      const sources = new Map<number, string>(SIZES.map((size) => [size, html(size * 4)]));
+      const sources = new Map<number, string>(
+        SIZES.map((size) => [size, html(size * 4)]),
+      );
       const parts = splitTelegramHtml(sources.get(LARGEST) ?? '', { limit: 64 });
       expect(parts.length).toBeGreaterThan(1_000);
       for (const part of parts) {

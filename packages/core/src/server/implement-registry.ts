@@ -57,7 +57,9 @@ export function createScopedImplementRegistry<TScopes extends ScopeContexts>() {
     options?: ImplementOptions,
   ): KeyedServices<TContracts> =>
     // Same boundary as `implementRegistry` — see the comment there.
-    transportResult<KeyedServices<TContracts>>(bindRegistry(contracts, handlers, options));
+    transportResult<KeyedServices<TContracts>>(
+      bindRegistry(contracts, handlers, options),
+    );
 }
 
 type ImplementationContract = ContractDef<Record<string, EndpointDef>, string>;
@@ -93,7 +95,10 @@ export type ExactRegistryHandlers<
   RegistryHandlers<TContracts, TCtx> &
   Record<Exclude<keyof THandlers, keyof TContracts>, never> & {
     [K in keyof THandlers & keyof TContracts]: THandlers[K] &
-      Record<Exclude<keyof THandlers[K], keyof RegistryHandlers<TContracts, TCtx>[K]>, never>;
+      Record<
+        Exclude<keyof THandlers[K], keyof RegistryHandlers<TContracts, TCtx>[K]>,
+        never
+      >;
   };
 
 /**
@@ -139,13 +144,12 @@ function bindRegistry(
   const prefixes = new Map<string, string>();
   const services: ServiceDef[] = [];
   const byKey: Record<string, ServiceDef> = {};
-  for (const [key, candidate] of Object.entries(contracts)) {
-    if (!isImplementationContract(candidate)) {
+  for (const [key, contract] of Object.entries(contracts)) {
+    if (!isImplementationContract(contract)) {
       throw new TypeError(
         `[stitchkit] implementRegistry: registry entry "${key}" must be one contract; composed arrays and namespaces are not supported`,
       );
     }
-    const contract = candidate;
     // Duplicate detection keys on (scope, prefix), not prefix alone: the same
     // prefix under two different group scopes is a legal, mounted-in-production
     // shape — `scopePrefixes` separates their URLs, and a genuine path clash is
@@ -165,7 +169,9 @@ function bindRegistry(
     // A contract with no handlers object at all: every one of its endpoints
     // becomes a stub below, rather than the whole application refusing to start.
     const entryHandlers =
-      handlers[key] === undefined && options?.onMissingHandler === 'stub' ? {} : handlers[key];
+      handlers[key] === undefined && options?.onMissingHandler === 'stub'
+        ? {}
+        : handlers[key];
     if (!isRecord(entryHandlers)) {
       throw new TypeError(
         `[stitchkit] implementRegistry: handlers for "${key}" must be an object`,
@@ -232,5 +238,7 @@ export function createImplementRegistry<TCtx extends RuntimeContext>() {
     options?: ImplementOptions,
   ): KeyedServices<TContracts> =>
     // Same boundary as `implementRegistry` — see the comment there.
-    transportResult<KeyedServices<TContracts>>(bindRegistry(contracts, handlers, options));
+    transportResult<KeyedServices<TContracts>>(
+      bindRegistry(contracts, handlers, options),
+    );
 }

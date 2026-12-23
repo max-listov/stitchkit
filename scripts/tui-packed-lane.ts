@@ -20,7 +20,8 @@ function peerRange(name: string): string {
       : undefined;
   const range =
     typeof peers === 'object' && peers !== null ? Reflect.get(peers, name) : undefined;
-  if (typeof range !== 'string') throw new Error(`stitchkit-tui declares no peer ${name}`);
+  if (typeof range !== 'string')
+    throw new Error(`stitchkit-tui declares no peer ${name}`);
   return range;
 }
 const rendererPeers = {
@@ -190,7 +191,9 @@ export default defineAgentTui({
 
   await run(['bun', 'install', '--ignore-scripts'], consumer);
   await run(['bun', 'install', '--ignore-scripts'], monitorConsumer);
-  if (await Bun.file(join(monitorConsumer, 'node_modules/stitchkit/package.json')).exists())
+  if (
+    await Bun.file(join(monitorConsumer, 'node_modules/stitchkit/package.json')).exists()
+  )
     throw new Error('a monitor consumer received stitchkit it did not ask for');
   for (const name of Object.keys(rendererPeers)) {
     for (const directory of [consumer, monitorConsumer]) {
@@ -217,11 +220,15 @@ export default defineAgentTui({
   const declares = (name: string) => {
     const dependencies = field(name);
     return (
-      typeof dependencies === 'object' && dependencies !== null && 'stitchkit' in dependencies
+      typeof dependencies === 'object' &&
+      dependencies !== null &&
+      'stitchkit' in dependencies
     );
   };
   if (declares('dependencies') || !declares('peerDependencies'))
-    throw new Error('packed TUI manifest must declare stitchkit as a peer, not a dependency');
+    throw new Error(
+      'packed TUI manifest must declare stitchkit as a peer, not a dependency',
+    );
   if (
     await Bun.file(
       join(consumer, 'node_modules/stitchkit-tui/node_modules/stitchkit/package.json'),
@@ -276,7 +283,10 @@ export default defineAgentTui({
   );
   const probe = await run(['bun', 'probe.ts'], consumer);
   const nodeProbe = await run(['node', 'core-probe.mjs'], consumer);
-  const cli = await run(['bun', 'node_modules/.bin/stitchkit-agent', 'sessions'], consumer);
+  const cli = await run(
+    ['bun', 'node_modules/.bin/stitchkit-agent', 'sessions'],
+    consumer,
+  );
   if (!probe.includes('packed TUI consumer: ok'))
     throw new Error('packed import probe was silent');
   if (cli.trim() !== '')
@@ -295,7 +305,8 @@ export default defineAgentTui({
     ['bun', 'node_modules/.bin/stitchkit-agent', 'sessions'],
     consumer,
   );
-  if (afterExit.trim() !== '') throw new Error('PTY host left a discoverable live session');
+  if (afterExit.trim() !== '')
+    throw new Error('PTY host left a discoverable live session');
   const sessionDirectory = join(consumer, '.stitchkit', 'tui', 'sessions');
   const leftovers = await readdir(sessionDirectory).catch(() => []);
   if (leftovers.some((entry) => entry.endsWith('.json') || entry.endsWith('.sock')))
@@ -309,7 +320,9 @@ export default defineAgentTui({
     consumer,
   );
   const failureLeftovers = await readdir(sessionDirectory).catch(() => []);
-  if (failureLeftovers.some((entry) => entry.endsWith('.json') || entry.endsWith('.sock')))
+  if (
+    failureLeftovers.some((entry) => entry.endsWith('.json') || entry.endsWith('.sock'))
+  )
     throw new Error(
       `Failed PTY close left local session artifacts: ${failureLeftovers.join(', ')}`,
     );

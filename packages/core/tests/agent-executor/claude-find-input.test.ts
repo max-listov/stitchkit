@@ -71,10 +71,15 @@ describe('Claude findInput full user history', () => {
         }
 
         const cli = createClaudeCliDriver({ ambient: ambientIn(root) });
-        const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.0.0-test' });
+        const sdk = createClaudeSdkDriver({
+          query: unusedSdkQuery,
+          sdkVersion: '0.0.0-test',
+        });
         for (const driver of [cli, sdk]) {
           const engine =
-            driver.engine === 'claude-cli' ? ('claude-cli' as const) : ('claude-sdk' as const);
+            driver.engine === 'claude-cli'
+              ? ('claude-cli' as const)
+              : ('claude-sdk' as const);
           const profile = { profileId: 'probe', engine, home: root };
           expect(
             await driver.findInput?.({
@@ -122,9 +127,16 @@ describe('Claude findInput full user history', () => {
         '',
         `${JSON.stringify({ type: 'user', uuid: 'img-user', message: { content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: bigBase64 } }] } })}\r`,
         '',
-        JSON.stringify({ type: 'user', uuid: 'tail-no-lf', message: { content: 'last' } }),
+        JSON.stringify({
+          type: 'user',
+          uuid: 'tail-no-lf',
+          message: { content: 'last' },
+        }),
       ]);
-      const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.0.0-test' });
+      const sdk = createClaudeSdkDriver({
+        query: unusedSdkQuery,
+        sdkVersion: '0.0.0-test',
+      });
       const profile = { profileId: 'p', engine: 'claude-sdk' as const, home: root };
       expect(
         await sdk.findInput?.({
@@ -143,7 +155,12 @@ describe('Claude findInput full user history', () => {
         }),
       ).toBe(true);
       expect(
-        await sdk.findInput?.({ profile, cwd, nativeThreadId: sessionId, clientId: 'none' }),
+        await sdk.findInput?.({
+          profile,
+          cwd,
+          nativeThreadId: sessionId,
+          clientId: 'none',
+        }),
       ).toBe(false);
     }));
 
@@ -152,12 +169,20 @@ describe('Claude findInput full user history', () => {
     () =>
       inScratch('claude-find-corrupt', async (root) => {
         const cwd = '/probe';
-        const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.0.0-test' });
+        const sdk = createClaudeSdkDriver({
+          query: unusedSdkQuery,
+          sdkVersion: '0.0.0-test',
+        });
         const profile = { profileId: 'p', engine: 'claude-sdk' as const, home: root };
 
         // Missing file -> false
         expect(
-          await sdk.findInput?.({ profile, cwd, nativeThreadId: 'missing', clientId: 'any' }),
+          await sdk.findInput?.({
+            profile,
+            cwd,
+            nativeThreadId: 'missing',
+            clientId: 'any',
+          }),
         ).toBe(false);
 
         // Corrupt JSON: match after corrupt still returns true, absent throws
@@ -174,7 +199,12 @@ describe('Claude findInput full user history', () => {
           }),
         ).toBe(true);
         await expect(
-          sdk.findInput?.({ profile, cwd, nativeThreadId: 'corrupt', clientId: 'absent' }),
+          sdk.findInput?.({
+            profile,
+            cwd,
+            nativeThreadId: 'corrupt',
+            clientId: 'absent',
+          }),
         ).rejects.toThrow(/could not prove absence/i);
 
         // User record without string uuid -> throws on absent
@@ -182,11 +212,20 @@ describe('Claude findInput full user history', () => {
           JSON.stringify({ type: 'user', message: { content: 'no id' } }),
         ]);
         await expect(
-          sdk.findInput?.({ profile, cwd, nativeThreadId: 'no-uuid', clientId: 'absent' }),
+          sdk.findInput?.({
+            profile,
+            cwd,
+            nativeThreadId: 'no-uuid',
+            clientId: 'absent',
+          }),
         ).rejects.toThrow(/could not prove absence/i);
 
         // Overlong line (>16 MiB) -> match on another line returns true, absent throws
-        const overlongPath = claudeTranscriptPath({ home: root, cwd, sessionId: 'overlong' });
+        const overlongPath = claudeTranscriptPath({
+          home: root,
+          cwd,
+          sessionId: 'overlong',
+        });
         mkdirSync(dirname(overlongPath), { recursive: true });
         const fd = openSync(overlongPath, 'w');
         try {
@@ -207,11 +246,20 @@ describe('Claude findInput full user history', () => {
           }),
         ).toBe(true);
         await expect(
-          sdk.findInput?.({ profile, cwd, nativeThreadId: 'overlong', clientId: 'absent' }),
+          sdk.findInput?.({
+            profile,
+            cwd,
+            nativeThreadId: 'overlong',
+            clientId: 'absent',
+          }),
         ).rejects.toThrow(/16777216|record limit/i);
 
         // Multi-byte UTF-8 character straddling a 64 KiB read chunk boundary decodes cleanly
-        const utf8Path = claudeTranscriptPath({ home: root, cwd, sessionId: 'utf8-boundary' });
+        const utf8Path = claudeTranscriptPath({
+          home: root,
+          cwd,
+          sessionId: 'utf8-boundary',
+        });
         mkdirSync(dirname(utf8Path), { recursive: true });
         const prefix = '{"type":"assistant","pad":"';
         const padBytes = 65_535 - Buffer.byteLength(prefix); // puts a 4-byte emoji right across byte 65536
@@ -227,7 +275,11 @@ describe('Claude findInput full user history', () => {
         ).toBe(true);
 
         // Invalid UTF-8 bytes fail closed when absent, while a later valid user record still returns true
-        const badUtf8Path = claudeTranscriptPath({ home: root, cwd, sessionId: 'bad-utf8' });
+        const badUtf8Path = claudeTranscriptPath({
+          home: root,
+          cwd,
+          sessionId: 'bad-utf8',
+        });
         mkdirSync(dirname(badUtf8Path), { recursive: true });
         writeFileSync(
           badUtf8Path,
@@ -245,7 +297,12 @@ describe('Claude findInput full user history', () => {
           }),
         ).toBe(true);
         await expect(
-          sdk.findInput?.({ profile, cwd, nativeThreadId: 'bad-utf8', clientId: 'absent' }),
+          sdk.findInput?.({
+            profile,
+            cwd,
+            nativeThreadId: 'bad-utf8',
+            clientId: 'absent',
+          }),
         ).rejects.toThrow(/UTF-8|corrupt|invalid/i);
       }),
     30_000,
@@ -256,7 +313,10 @@ describe('Claude findInput full user history', () => {
       const cwd = '/probe';
       const sessionId = 'dispatch-s';
       writeTranscript(root, cwd, sessionId, ['{"broken":']);
-      const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.0.0-test' });
+      const sdk = createClaudeSdkDriver({
+        query: unusedSdkQuery,
+        sdkVersion: '0.0.0-test',
+      });
       const profile = { profileId: 'p', engine: 'claude-sdk' as const, home: root };
       const store = createMemoryAgentRuntimeStore();
       // First attempt records intent, then crashes before completion.
@@ -333,7 +393,11 @@ describe('Claude findInput full user history', () => {
       // so the test proves alignment with Claude CLI's own realpath layout rather than tautology.
       const canonicalReal = realpathSync(realDir);
       const canonicalNested = realpathSync(nestedRealDir);
-      const writeRawTranscript = (canonicalCwd: string, sessionId: string, uuid: string) => {
+      const writeRawTranscript = (
+        canonicalCwd: string,
+        sessionId: string,
+        uuid: string,
+      ) => {
         const encoded = canonicalCwd.replace(/[^A-Za-z0-9-]/g, '-');
         const transcript = join(home, 'projects', encoded, `${sessionId}.jsonl`);
         mkdirSync(dirname(transcript), { recursive: true });
@@ -356,9 +420,9 @@ describe('Claude findInput full user history', () => {
         'u-deleted',
       );
 
-      expect(claudeTranscriptPath({ home, cwd: symlinkDir, sessionId: 'sym-session' })).toBe(
-        rawRootTranscript,
-      );
+      expect(
+        claudeTranscriptPath({ home, cwd: symlinkDir, sessionId: 'sym-session' }),
+      ).toBe(rawRootTranscript);
       expect(
         claudeTranscriptPath({ home, cwd: `${symlinkDir}/`, sessionId: 'sym-session' }),
       ).toBe(rawRootTranscript);
@@ -386,7 +450,9 @@ describe('Claude findInput full user history', () => {
       expect(missingPath).toBe(
         join(home, 'projects', '-nonexistent-claude-cwd-project', 'missing-s.jsonl'),
       );
-      expect(claudeTranscriptPath({ home, cwd: danglingLink, sessionId: 'dangling-s' })).toBe(
+      expect(
+        claudeTranscriptPath({ home, cwd: danglingLink, sessionId: 'dangling-s' }),
+      ).toBe(
         join(
           home,
           'projects',
@@ -426,7 +492,10 @@ describe('Claude findInput full user history', () => {
             }
           }
           const records = run();
-          return { [Symbol.asyncIterator]: () => records, interrupt: async () => undefined };
+          return {
+            [Symbol.asyncIterator]: () => records,
+            interrupt: async () => undefined,
+          };
         },
         sdkVersion: '0.3.330',
         ambient: ambientIn(root),
@@ -434,7 +503,9 @@ describe('Claude findInput full user history', () => {
 
       for (const driver of [cli, sdk]) {
         const engine =
-          driver.engine === 'claude-cli' ? ('claude-cli' as const) : ('claude-sdk' as const);
+          driver.engine === 'claude-cli'
+            ? ('claude-cli' as const)
+            : ('claude-sdk' as const);
         const profile = { profileId: 'p-sym', engine, home };
         expect(
           await driver.findInput?.({
@@ -547,7 +618,9 @@ describe('Claude findInput full user history', () => {
       const sdk = createClaudeSdkDriver({ query: unusedSdkQuery, sdkVersion: '0.3.353' });
       for (const driver of [cli, sdk]) {
         const engine =
-          driver.engine === 'claude-cli' ? ('claude-cli' as const) : ('claude-sdk' as const);
+          driver.engine === 'claude-cli'
+            ? ('claude-cli' as const)
+            : ('claude-sdk' as const);
         const profile = { profileId: 'p', engine, home: root };
         const find = (clientId: string) =>
           driver.findInput?.({ profile, cwd, nativeThreadId: sessionId, clientId });

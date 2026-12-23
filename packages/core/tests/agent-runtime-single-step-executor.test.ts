@@ -20,7 +20,11 @@ import {
   streamComplete,
 } from '../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
-import { AgentToolError, type AgentToolSet, defineAgentTool } from '../src/entrypoints/tools';
+import {
+  AgentToolError,
+  type AgentToolSet,
+  defineAgentTool,
+} from '../src/entrypoints/tools';
 
 const AGENT_RUNTIME_SRC = resolve(import.meta.dir, '../src/agent-runtime');
 /** The step sequence written out: a step loop, or a call that runs or assembles one step. */
@@ -127,13 +131,15 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
     expect(executors[0]).toMatch(/(?:^|\/)run-tool-call\.ts$/);
 
     // Negative controls: pattern catches both direct and .call/.apply tool execution while ignoring non-tool execute().
-    expect(TOOL_EXECUTE_CALL_PATTERN.test('await execute.call(tool, parsedInput, call)')).toBe(
-      true,
-    );
+    expect(
+      TOOL_EXECUTE_CALL_PATTERN.test('await execute.call(tool, parsedInput, call)'),
+    ).toBe(true);
     expect(
       TOOL_EXECUTE_CALL_PATTERN.test('await execute.apply(tool, [parsedInput, call])'),
     ).toBe(true);
-    expect(TOOL_EXECUTE_CALL_PATTERN.test('await tool.execute(parsedInput, call)')).toBe(true);
+    expect(TOOL_EXECUTE_CALL_PATTERN.test('await tool.execute(parsedInput, call)')).toBe(
+      true,
+    );
     expect(TOOL_EXECUTE_CALL_PATTERN.test('await coordinated.execute()')).toBe(false);
   });
 
@@ -152,16 +158,16 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       expect(existsSync(join(AGENT_RUNTIME_SRC, removed))).toBe(false);
     }
     // Negative controls: a step loop, a step's tool execution or assembly is a copy; a definition is not.
-    expect(STEP_SEQUENCE_PATTERN.test('for (let stepNumber = 0; ; stepNumber += 1) {')).toBe(
-      true,
-    );
+    expect(
+      STEP_SEQUENCE_PATTERN.test('for (let stepNumber = 0; ; stepNumber += 1) {'),
+    ).toBe(true);
     expect(
       STEP_SEQUENCE_PATTERN.test('const toolExecution = await executeStepToolCalls({'),
     ).toBe(true);
     expect(STEP_SEQUENCE_PATTERN.test('const built = assembleStepResult({')).toBe(true);
-    expect(STEP_SEQUENCE_PATTERN.test('export function assembleStepResult(input: {')).toBe(
-      false,
-    );
+    expect(
+      STEP_SEQUENCE_PATTERN.test('export function assembleStepResult(input: {'),
+    ).toBe(false);
   });
 
   test('standalone approval preflight rejects before any earlier safe tool executes across completeText, streamComplete, and completeObject', async () => {
@@ -222,7 +228,9 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       },
       { type: 'finish', finishReason: 'tool-calls', usage: reportedUsage(10, 5) },
     ];
-    const makeDynamicStep = (mode: 'safe' | 'danger' | 'boom'): AgentModelStreamPart[] => [
+    const makeDynamicStep = (
+      mode: 'safe' | 'danger' | 'boom',
+    ): AgentModelStreamPart[] => [
       {
         type: 'tool-call',
         toolCallId: 'c-charge',
@@ -410,7 +418,10 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
         refuse: new Map([
           [
             'c-delete',
-            new AgentToolError({ code: 'POLICY_DENIED', message: 'Denied by batch hook' }),
+            new AgentToolError({
+              code: 'POLICY_DENIED',
+              message: 'Denied by batch hook',
+            }),
           ],
         ]),
       }),
@@ -437,14 +448,17 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
     expect(cappedRes.text).toBe('Capped cleanly.');
     expect(chargeExecutions).toBe(4);
     expect(deleteExecutions).toBe(1);
-    const cappedToolMsg = cappedRes.steps[0]?.response.messages.find((m) => m.role === 'tool');
+    const cappedToolMsg = cappedRes.steps[0]?.response.messages.find(
+      (m) => m.role === 'tool',
+    );
     expect(JSON.stringify(cappedToolMsg)).toContain('STEP_TOOL_CALL_LIMIT');
   });
 
   test('parity: beforeStepToolCalls allows and refuses calls with safe error redaction across createAgentRuntime, completeText, streamComplete, and completeObject', async () => {
     const runVariant = async (variant: 'durable' | 'text' | 'stream' | 'object') => {
       const executed: string[] = [];
-      const seenBatch: { stepNumber: number; ids: string[]; instructionCount: number }[] = [];
+      const seenBatch: { stepNumber: number; ids: string[]; instructionCount: number }[] =
+        [];
       const tools = {
         allowed: defineAgentTool({
           description: 'Allowed tool',
@@ -473,7 +487,12 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       };
       const steps: AgentModelStreamPart[][] = [
         [
-          { type: 'tool-call', toolCallId: 'c1', toolName: 'allowed', input: '{"id":"1"}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'c1',
+            toolName: 'allowed',
+            input: '{"id":"1"}',
+          },
           {
             type: 'tool-call',
             toolCallId: 'c2',
@@ -503,7 +522,10 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
           refuse: new Map<string, AgentToolError | Error>([
             [
               'c2',
-              new AgentToolError({ code: 'POLICY_BLOCK', message: 'Blocked by batch policy' }),
+              new AgentToolError({
+                code: 'POLICY_BLOCK',
+                message: 'Blocked by batch policy',
+              }),
             ],
             ['c3', new Error('SECRET_INTERNAL_TOKEN_999')],
           ]),
@@ -601,7 +623,9 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       return toolName.startsWith('write') ? { writes: [entity] } : { reads: [entity] };
     };
 
-    const runBarriersSuite = async (variant: 'durable' | 'text' | 'stream' | 'object') => {
+    const runBarriersSuite = async (
+      variant: 'durable' | 'text' | 'stream' | 'object',
+    ) => {
       // A. maxToolCallsPerStep caps at 1 and refuses extra call with STEP_TOOL_CALL_LIMIT.
       const cappedRan: string[] = [];
       const cappedTools = {
@@ -776,7 +800,9 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       }
 
       // On doc-a: write finished strictly before read ran.
-      expect(timeline.indexOf('write:doc-a:end')).toBeLessThan(timeline.indexOf('read:doc-a'));
+      expect(timeline.indexOf('write:doc-a:end')).toBeLessThan(
+        timeline.indexOf('read:doc-a'),
+      );
       // On doc-b: read was refused because write failed.
       expect(timeline).not.toContain('read:doc-b');
       expect(JSON.stringify(depToolMsg)).toContain('STEP_PREDECESSOR_FAILED');
@@ -891,7 +917,11 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
           };
         }
         if (error.kind === 'invalid-input' && toolCall.toolName === 'lookup') {
-          return { toolCallId: toolCall.toolCallId, toolName: 'lookup', input: '{"id":42}' };
+          return {
+            toolCallId: toolCall.toolCallId,
+            toolName: 'lookup',
+            input: '{"id":42}',
+          };
         }
         if (toolCall.toolName === 'inactiveSecret') {
           return {
@@ -904,7 +934,12 @@ describe('single step tool executor ratchet & standalone approval preflight', ()
       };
       const steps: AgentModelStreamPart[][] = [
         [
-          { type: 'tool-call', toolCallId: 'r1', toolName: 'lookup_typo', input: '{"id":7}' },
+          {
+            type: 'tool-call',
+            toolCallId: 'r1',
+            toolName: 'lookup_typo',
+            input: '{"id":7}',
+          },
           { type: 'tool-call', toolCallId: 'r2', toolName: 'lookup', input: '{"id":-1}' },
           {
             type: 'tool-call',

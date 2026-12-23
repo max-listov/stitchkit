@@ -16,6 +16,7 @@ import {
   SandboxError,
 } from '../../src/entrypoints/agent-runtime/sandbox';
 import { isZombieProcessSync } from '../../src/internal/process-identity';
+import { instanceOf } from '../support/narrow';
 import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 import { until } from '../support/until';
 
@@ -202,7 +203,7 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
         openError = error;
       }
       expect(openError).toBeInstanceOf(SandboxError);
-      expect((openError as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+      expect(instanceOf(openError, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
       expect(existsSync(sentinelPath)).toBe(false);
 
       let probeError: unknown;
@@ -215,7 +216,7 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
         probeError = error;
       }
       expect(probeError).toBeInstanceOf(SandboxError);
-      expect((probeError as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+      expect(instanceOf(probeError, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
       expect(existsSync(sentinelPath)).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -236,7 +237,12 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
           steps: [
             {
               do: 'emit',
-              record: { type: 'result', subtype: 'success', is_error: false, result: 'ok' },
+              record: {
+                type: 'result',
+                subtype: 'success',
+                is_error: false,
+                result: 'ok',
+              },
             },
           ],
         }),
@@ -307,7 +313,10 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
             profileId: 'p',
             engine: 'claude-cli',
             home,
-            env: { FAKE_ENGINE_SCENARIO: scenarioPath, FAKE_ENGINE_PID_FILE: sentinelPid },
+            env: {
+              FAKE_ENGINE_SCENARIO: scenarioPath,
+              FAKE_ENGINE_PID_FILE: sentinelPid,
+            },
           },
           cwd: root,
         });
@@ -315,7 +324,7 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
         openError = error;
       }
       expect(openError).toBeInstanceOf(SandboxError);
-      expect((openError as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+      expect(instanceOf(openError, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
       expect(existsSync(sentinelPid)).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -402,7 +411,12 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
             steps: [
               {
                 do: 'emit',
-                record: { type: 'result', subtype: 'success', is_error: false, result: 'ok' },
+                record: {
+                  type: 'result',
+                  subtype: 'success',
+                  is_error: false,
+                  result: 'ok',
+                },
               },
             ],
           }),
@@ -450,9 +464,13 @@ describe('Claude SDK & Claude CLI wrapCommand hook', () => {
         seenSignals.push(command.signal);
         onEnter?.();
         return await new Promise<EngineProcessCommandSpec>((_resolve, reject) => {
-          command.signal?.addEventListener('abort', () => reject(command.signal?.reason), {
-            once: true,
-          });
+          command.signal?.addEventListener(
+            'abort',
+            () => reject(command.signal?.reason),
+            {
+              once: true,
+            },
+          );
         });
       };
 

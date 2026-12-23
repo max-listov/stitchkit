@@ -92,8 +92,11 @@ function setup(overrides: Partial<NavZoneOptions<string>> = {}) {
 
 describe('nextZoneIndex', () => {
   test('moves by one, jumps to the ends, and reports the end it ran past', () => {
-    const at = (index: number, move: 'next' | 'previous' | 'first' | 'last', loop = false) =>
-      nextZoneIndex({ length: 3, index, move, loop });
+    const at = (
+      index: number,
+      move: 'next' | 'previous' | 'first' | 'last',
+      loop = false,
+    ) => nextZoneIndex({ length: 3, index, move, loop });
     expect(at(0, 'next')).toBe(1);
     expect(at(1, 'previous')).toBe(0);
     expect(at(1, 'first')).toBe(0);
@@ -142,7 +145,9 @@ describe('zoneIntent', () => {
       'shiftKey',
     ];
     for (const modifier of modifiers) {
-      expect(zoneIntent(key('ArrowDown', null, { [modifier]: true }), 'vertical')).toBeNull();
+      expect(
+        zoneIntent(key('ArrowDown', null, { [modifier]: true }), 'vertical'),
+      ).toBeNull();
     }
   });
 });
@@ -434,7 +439,9 @@ describe('focus on the zone element itself', () => {
     expect(elements.get('b')?.focusedTimes).toBe(0);
 
     // Now on an item, the same key moves.
-    expect(zone.keyDown(key('ArrowDown', elements.get('a') ?? null), zoneElement)).toBe(true);
+    expect(zone.keyDown(key('ArrowDown', elements.get('a') ?? null), zoneElement)).toBe(
+      true,
+    );
     expect(elements.get('b')?.focusedTimes).toBe(1);
 
     const {
@@ -518,7 +525,9 @@ describe('an area that contains the zone keeps its own keys without switching th
     const panel = new FakeNode(null, marks.panel === false ? new Set() : FIELD);
     const zoneElement = new FakeNode(
       panel,
-      marks.zone === true ? new Set([ZONE_MARK, KEY_FIELD_SELECTOR]) : new Set([ZONE_MARK]),
+      marks.zone === true
+        ? new Set([ZONE_MARK, KEY_FIELD_SELECTOR])
+        : new Set([ZONE_MARK]),
     );
     const items = ['a', 'b', 'c'];
     const rows = new Map(items.map((id) => [id, new FakeNode(zoneElement)]));

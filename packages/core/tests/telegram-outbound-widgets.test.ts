@@ -86,7 +86,11 @@ describe('widget calls in the token outbound budget', () => {
         });
         await expectRefusal(call, failure, refusal.throws);
         expect(attempts).toBe(1);
-        expect(budget.stats()).toMatchObject({ pausedChats: 1, pausedForMs: 0, messages: 1 });
+        expect(budget.stats()).toMatchObject({
+          pausedChats: 1,
+          pausedForMs: 0,
+          messages: 1,
+        });
 
         const sameAt: number[] = [];
         const otherAt: number[] = [];
@@ -134,7 +138,11 @@ describe('widget calls in the token outbound budget', () => {
         await clock.advance(1);
         await failed;
         expect(attempts).toBe(1);
-        expect(budget.stats()).toMatchObject({ messages: 1, pausedChats: 0, pausedForMs: 0 });
+        expect(budget.stats()).toMatchObject({
+          messages: 1,
+          pausedChats: 0,
+          pausedForMs: 0,
+        });
         const at: number[] = [];
         const next = budget.run('sendMessage', { chat_id: 1 }, undefined, async () => {
           at.push(clock.now());
@@ -226,7 +234,11 @@ describe('widget calls in the token outbound budget', () => {
         await expectRefusal(call, failure, refusal.throws);
         expect(attempts).toBe(1);
         expect(clock.now()).toBe(0);
-        expect(budget.stats()).toMatchObject({ granted: 0, messages: 0, pausedForMs: 1_000 });
+        expect(budget.stats()).toMatchObject({
+          granted: 0,
+          messages: 0,
+          pausedForMs: 1_000,
+        });
       }
       const at: number[] = [];
       const next = budget.run('sendMessage', { chat_id: 1 }, undefined, async () => {

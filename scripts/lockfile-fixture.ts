@@ -2,6 +2,7 @@
  * Test support: the `bun.lock` a synthetic release tree carries, written from that tree's own
  * workspace manifests so `release:check` reads a lock that records them, as `bun install` would.
  */
+import { z } from 'zod';
 import { LOCKED_WORKSPACES } from './release-lockfile';
 
 const ROOT_MANIFEST = '{"name":"fixture-monorepo","private":true}';
@@ -17,7 +18,7 @@ export function withLockfile(files: Record<string, string>): Record<string, stri
   for (const directory of LOCKED_WORKSPACES) {
     const source = tree[manifestPath(directory)];
     if (source === undefined) continue;
-    const manifest: Record<string, unknown> = JSON.parse(source);
+    const manifest = z.record(z.string(), z.unknown()).parse(JSON.parse(source));
     const meta = manifest.peerDependenciesMeta;
     const optionalPeers =
       typeof meta === 'object' && meta !== null

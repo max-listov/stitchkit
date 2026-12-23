@@ -9,7 +9,14 @@ import { casedUnits, caseVariants } from './coding-search-case-fold';
 export type UnitRanges = [number, number][];
 
 const MAX_UNIT = 0xffff;
-const CONTROL_ESCAPES: Record<string, number> = { b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+const CONTROL_ESCAPES: Record<string, number> = {
+  b: 8,
+  t: 9,
+  n: 10,
+  v: 11,
+  f: 12,
+  r: 13,
+};
 
 let classEscapes: Map<string, UnitRanges> | undefined;
 

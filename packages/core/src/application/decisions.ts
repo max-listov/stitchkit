@@ -114,7 +114,11 @@ export class DecisionUndecidedError extends Error {
 export class DecisionPolicyError extends Error {
   readonly policyId: string;
   readonly trace: readonly DecisionTraceEntry[];
-  constructor(policyId: string, detail: string, trace: readonly DecisionTraceEntry[] = []) {
+  constructor(
+    policyId: string,
+    detail: string,
+    trace: readonly DecisionTraceEntry[] = [],
+  ) {
     super(
       `Policy "${policyId}" did not answer (${detail}). A policy returns { outcome: "allow" | "deny" | "defer" } within its deadline, and a deny carries a reason.`,
     );

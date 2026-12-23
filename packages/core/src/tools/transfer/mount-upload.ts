@@ -35,7 +35,9 @@ export function mountUpload(server: McpServer, config: UploadToolConfig): void {
     {
       description: config.description,
       inputSchema: {
-        path: ManagedFilePathSchema.describe('Path relative to the configured file boundary'),
+        path: ManagedFilePathSchema.describe(
+          'Path relative to the configured file boundary',
+        ),
       },
     },
     async (rawArgs) => {
@@ -50,7 +52,10 @@ export function mountUpload(server: McpServer, config: UploadToolConfig): void {
         return textResult(JSON.stringify(uploaded ?? null, null, 2));
       } catch (error) {
         const normalized = normalizeFileToolError(error);
-        return textResult(`Upload failed [${normalized.code}]: ${normalized.message}`, true);
+        return textResult(
+          `Upload failed [${normalized.code}]: ${normalized.message}`,
+          true,
+        );
       }
     },
   );

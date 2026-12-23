@@ -85,7 +85,9 @@ export interface ApplicationConfig {
    * kernel isolates it — it does not await it, so an observer cannot slow a
    * shutdown down either.
    */
-  readonly onResourceFailure?: (failure: ApplicationResourceFailure) => void | Promise<void>;
+  readonly onResourceFailure?: (
+    failure: ApplicationResourceFailure,
+  ) => void | Promise<void>;
 }
 
 export interface ApplicationOperationLease {

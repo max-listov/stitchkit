@@ -159,7 +159,10 @@ describe('external channel composition', () => {
     const runtime: ExternalChannelAgentRuntime = {
       submit() {
         submissions += 1;
-        return { accepted: Promise.resolve(), admission: Promise.resolve({ runId: 'run-1' }) };
+        return {
+          accepted: Promise.resolve(),
+          admission: Promise.resolve({ runId: 'run-1' }),
+        };
       },
     };
     const delivery: ExternalDeliveryAdapter = {
@@ -184,7 +187,10 @@ describe('external channel composition', () => {
 
     const restarted = createExternalChannelHarness({ runtime, store, delivery });
     await restarted.application.start();
-    expect(await restarted.ingest(ingress)).toEqual({ outcome: 'duplicate', runId: 'run-1' });
+    expect(await restarted.ingest(ingress)).toEqual({
+      outcome: 'duplicate',
+      runId: 'run-1',
+    });
     expect(submissions).toBe(1);
     await restarted.application.shutdown();
   });
@@ -193,7 +199,10 @@ describe('external channel composition', () => {
     const store = new MemoryChannelStore();
     const runtime: ExternalChannelAgentRuntime = {
       submit() {
-        return { accepted: Promise.resolve(), admission: Promise.resolve({ runId: 'run-1' }) };
+        return {
+          accepted: Promise.resolve(),
+          admission: Promise.resolve({ runId: 'run-1' }),
+        };
       },
     };
     let sends = 0;
@@ -253,7 +262,10 @@ describe('external channel composition', () => {
     const delivered: string[] = [];
     const runtime: ExternalChannelAgentRuntime = {
       submit() {
-        return { accepted: Promise.resolve(), admission: Promise.resolve({ runId: 'run-1' }) };
+        return {
+          accepted: Promise.resolve(),
+          admission: Promise.resolve({ runId: 'run-1' }),
+        };
       },
     };
     const delivery: ExternalDeliveryAdapter = {

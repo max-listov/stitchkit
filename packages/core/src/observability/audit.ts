@@ -200,7 +200,9 @@ export function createDimensionsProjector<
 }
 
 /** Pull the raw human-readable message out of a failed `ToolResult`, bypassing wire redaction. */
-function toolErrorMessage(result: Extract<ToolResult, { ok: false }>): string | undefined {
+function toolErrorMessage(
+  result: Extract<ToolResult, { ok: false }>,
+): string | undefined {
   const canonical = canonicalErrorFor(result);
   if (canonical !== undefined) return canonical.message;
   const { details, hint } = result;
@@ -281,7 +283,9 @@ function readMcpContext(value: unknown): RequestEvent['mcp'] | undefined {
   };
 }
 
-function createSinkManager(config: RequestEventSinkConfig): BoundedSinkManager<RequestEvent> {
+function createSinkManager(
+  config: RequestEventSinkConfig,
+): BoundedSinkManager<RequestEvent> {
   return createBoundedSinkManager(config);
 }
 
@@ -349,7 +353,9 @@ export function createObservability(config: ObservabilityConfig): Observability 
               // request the status still decides, exactly as before.
               ok:
                 !cancelled &&
-                (statusCode !== undefined ? statusCode < 400 : context.error === undefined),
+                (statusCode !== undefined
+                  ? statusCode < 400
+                  : context.error === undefined),
               ...(cancelled && { outcome: 'cancelled' }),
               ...(statusCode !== undefined && { statusCode }),
               durationMs,
@@ -357,7 +363,10 @@ export function createObservability(config: ObservabilityConfig): Observability 
                 errorCode: context.error?.code,
                 errorMessage: context.error?.message,
                 ...(context.error?.details !== undefined && {
-                  errorDetail: sanitizePayload(context.error.details, requestConfig.sanitize),
+                  errorDetail: sanitizePayload(
+                    context.error.details,
+                    requestConfig.sanitize,
+                  ),
                 }),
               }),
               payload: cancelled ? null : sanitizePayload(body, requestConfig.sanitize),
@@ -376,7 +385,15 @@ export function createObservability(config: ObservabilityConfig): Observability 
 
   const toolCall: ToolCallHooks | undefined = config.tools
     ? {
-        afterToolCall: ({ toolName, args, result, durationMs, context, endpoint, error }) => {
+        afterToolCall: ({
+          toolName,
+          args,
+          result,
+          durationMs,
+          context,
+          endpoint,
+          error,
+        }) => {
           try {
             // EVERYTHING lives inside the try — even reading the config: a
             // throwing config getter must not reach the observed call.
@@ -389,8 +406,10 @@ export function createObservability(config: ObservabilityConfig): Observability 
             const measure = result.ok
               ? measureSize(result.data)
               : { resultSize: null, responseBytes: 0 };
-            const mcp = context.source === 'mcp' ? readMcpContext(context.mcp) : undefined;
-            const toolPhase = mcp?.outcome === 'input_required' ? 'input-round' : 'operation';
+            const mcp =
+              context.source === 'mcp' ? readMcpContext(context.mcp) : undefined;
+            const toolPhase =
+              mcp?.outcome === 'input_required' ? 'input-round' : 'operation';
             const rawDetail = result.ok ? undefined : toolErrorDetail(result);
             toolManager?.submit(() => ({
               source: context.source,
@@ -457,7 +476,10 @@ export function createObservability(config: ObservabilityConfig): Observability 
       // Not `async`: the refusal of a nonsensical bound is thrown the same way
       // `close` throws it. As an async function this one alone turned it into a
       // rejection, so the same bad input reached a caller through two channels.
-      return withinBound(Promise.all([requestManager?.flush(), toolManager?.flush()]), bound);
+      return withinBound(
+        Promise.all([requestManager?.flush(), toolManager?.flush()]),
+        bound,
+      );
     },
     getStatus,
     close(bound) {

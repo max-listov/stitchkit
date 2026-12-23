@@ -84,7 +84,9 @@ function liveSwapFixture() {
     // Forget after the removal: `lsd` may record a bundle it can still see at any moment.
     await liveLsAdapter.forgetRegistration(canonicalAppPath).catch(() => undefined);
     await liveLsAdapter.forgetRegistration(lowerAppPath).catch(() => undefined);
-    await rm(join(homedir(), 'Library', 'Caches', bundleId), force).catch(() => undefined);
+    await rm(join(homedir(), 'Library', 'Caches', bundleId), force).catch(
+      () => undefined,
+    );
   };
   return {
     token,
@@ -223,16 +225,15 @@ describe.skipIf(process.platform !== 'darwin')(
         assertValidIcnsBytes(new Uint8Array(await readFile(icnsPath)));
         // What the system will show, not what was drawn on the way there.
         const slots = join(dir, 'Back.iconset');
-        const unpacked = await createDefaultMacosCommandRunner().runCommand(ICONUTIL_PATH, [
-          '-c',
-          'iconset',
-          icnsPath,
-          '-o',
-          slots,
-        ]);
+        const unpacked = await createDefaultMacosCommandRunner().runCommand(
+          ICONUTIL_PATH,
+          ['-c', 'iconset', icnsPath, '-o', slots],
+        );
         expect(unpacked.exitCode).toBe(0);
         for (const slot of ['icon_128x128.png', 'icon_512x512@2x.png'])
-          expect(cornerOpacity(new Uint8Array(await readFile(join(slots, slot))))).toBe(0);
+          expect(cornerOpacity(new Uint8Array(await readFile(join(slots, slot))))).toBe(
+            0,
+          );
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
@@ -321,7 +322,8 @@ describe.skipIf(process.platform !== 'darwin')(
 
     test('a registration macOS adds between the forget and the removal does not outlive the swap', async () => {
       const fixture = liveSwapFixture();
-      const { liveLsAdapter, hostRunner, bundleId, canonicalAppPath, lowerAppPath } = fixture;
+      const { liveLsAdapter, hostRunner, bundleId, canonicalAppPath, lowerAppPath } =
+        fixture;
       // `lsd` adds such a record on its own schedule; here one follows every forget.
       const lateRecords: string[] = [];
       const forgottenAfterRemoval: string[] = [];
@@ -456,7 +458,10 @@ describe.skipIf(process.platform !== 'darwin')(
         ]);
         expect(adhocEntSign.exitCode).toBe(0);
         expect(
-          await readSignedEntitlements({ targetPath: helperEntitled, runner: hostRunner }),
+          await readSignedEntitlements({
+            targetPath: helperEntitled,
+            runner: hostRunner,
+          }),
         ).toEqual({
           'com.apple.security.cs.allow-jit': true,
           'com.apple.security.cs.allow-unsigned-executable-memory': true,
@@ -521,7 +526,9 @@ describe.skipIf(process.platform !== 'darwin')(
           dmgPath,
         ]);
         expect(hdi.exitCode).toBe(0);
-        await expect(verifySignedDmg({ dmgPath, runner: hostRunner })).rejects.toMatchObject({
+        await expect(
+          verifySignedDmg({ dmgPath, runner: hostRunner }),
+        ).rejects.toMatchObject({
           code: 'VERIFICATION_FAILED',
         });
         const adhocDmg = await hostRunner.runCommand(CODESIGN_PATH, [
@@ -531,7 +538,9 @@ describe.skipIf(process.platform !== 'darwin')(
           dmgPath,
         ]);
         expect(adhocDmg.exitCode).toBe(0);
-        await expect(verifySignedDmg({ dmgPath, runner: hostRunner })).rejects.toMatchObject({
+        await expect(
+          verifySignedDmg({ dmgPath, runner: hostRunner }),
+        ).rejects.toMatchObject({
           code: 'VERIFICATION_FAILED',
         });
 
@@ -554,9 +563,9 @@ describe.skipIf(process.platform !== 'darwin')(
           });
           expect(signed.bundleEntitlements).toEqual({});
           expect(signed.components[0]?.entitlements).toEqual({});
-          expect(signed.components[1]?.entitlements['com.apple.security.cs.allow-jit']).toBe(
-            true,
-          );
+          expect(
+            signed.components[1]?.entitlements['com.apple.security.cs.allow-jit'],
+          ).toBe(true);
           expect(signed.components[1]?.smoke?.exitCode).toBe(0);
 
           const builtDmg = await buildSignedDmg({

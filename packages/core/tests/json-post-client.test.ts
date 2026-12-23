@@ -131,7 +131,9 @@ test('one adapter prepares different schemas, forwards defaults and never sends 
   ).rejects.toMatchObject({
     code: 'REQUEST_ABORTED',
   });
-  await expect(sdk.account.ping({}, { signal: AbortSignal.abort() })).rejects.toMatchObject({
+  await expect(
+    sdk.account.ping({}, { signal: AbortSignal.abort() }),
+  ).rejects.toMatchObject({
     code: 'REQUEST_ABORTED',
   });
   expect(requests).toEqual([]);
@@ -197,7 +199,10 @@ test('a bare callback ignores the second argument and projection can redact the 
       calls++;
       return calls === 1
         ? Response.json('ok')
-        : Response.json({ error: { code: 'BAD_REQUEST', message: marker } }, { status: 400 });
+        : Response.json(
+            { error: { code: 'BAD_REQUEST', message: marker } },
+            { status: 400 },
+          );
     },
   };
   const client = createScopedClients(registry, config, scopes);
@@ -206,7 +211,9 @@ test('a bare callback ignores the second argument and projection can redact the 
       throw new Error('callback argument read');
     },
   };
-  expect(await Reflect.apply(client.account.grants, undefined, [{}, unrelated])).toBe('ok');
+  expect(await Reflect.apply(client.account.grants, undefined, [{}, unrelated])).toBe(
+    'ok',
+  );
   const sdk = createJsonPostClients(registry, config, scopes, async (op) => {
     try {
       return await op.call();
@@ -238,7 +245,13 @@ test('static JSON POST projections reject unsupported operations and configs bef
       file: { ...read, multipart: { files: { file: {} } }, expose: ['HTTP'] },
     }),
     defineContract(meta, {
-      bytes: { method: 'POST', path: '/', desc: 'Raw', rawResponse: true, expose: ['HTTP'] },
+      bytes: {
+        method: 'POST',
+        path: '/',
+        desc: 'Raw',
+        rawResponse: true,
+        expose: ['HTTP'],
+      },
     }),
     defineContract(meta, {
       events: {
@@ -256,7 +269,9 @@ test('static JSON POST projections reject unsupported operations and configs bef
       }),
     ).toThrow('static JSON POST');
   expect(() =>
-    createJsonPostClients({ test: [account, account] }, config, scopes, (op) => op.call()),
+    createJsonPostClients({ test: [account, account] }, config, scopes, (op) =>
+      op.call(),
+    ),
   ).toThrow('duplicate method');
   for (const scope of [
     { bound: { limit: 1 } },

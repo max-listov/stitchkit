@@ -218,9 +218,9 @@ describe('observability event-loop-delay monitor', () => {
   test('validates options (I10 bucket cap) and fails loud when perf_hooks is unavailable', () => {
     const dummy = () => createFakeHistogram();
 
-    expect(() => createEventLoopDelayMonitor({ windowMs: 0, createHistogram: dummy })).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      createEventLoopDelayMonitor({ windowMs: 0, createHistogram: dummy }),
+    ).toThrow(TypeError);
     expect(() =>
       createEventLoopDelayMonitor({ bucketMs: -10, createHistogram: dummy }),
     ).toThrow(RangeError);

@@ -1,6 +1,12 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import { ORPHAN_LANE_TESTS, runSuites, type Suite, selectSuites, suites } from './test-suites';
+import {
+  ORPHAN_LANE_TESTS,
+  runSuites,
+  type Suite,
+  selectSuites,
+  suites,
+} from './test-suites';
 
 test('the core shards cover 1..N of N and every package suite is present', () => {
   const all = suites(4);
@@ -92,18 +98,20 @@ test('every suite runs, a failure does not stop the others, and the width is kep
     active -= 1;
     return { name: suite.name, code: suite.name === 'suite 1' ? 1 : 0, seconds: 0 };
   });
-  expect(results.map((result) => result.name).sort()).toEqual(all.map((suite) => suite.name));
-  expect(results.filter((result) => result.code !== 0).map((result) => result.name)).toEqual([
-    'suite 1',
-  ]);
+  expect(results.map((result) => result.name).sort()).toEqual(
+    all.map((suite) => suite.name),
+  );
+  expect(
+    results.filter((result) => result.code !== 0).map((result) => result.name),
+  ).toEqual(['suite 1']);
   expect(widest).toBe(3);
 });
 
 test('named suites run alone, as CI runs the repository scripts; an unknown name is refused', () => {
   const all = suites(4);
   expect(selectSuites(all, []).length).toBe(all.length);
-  expect(selectSuites(all, ['scripts', 'scripts orphans']).map((suite) => suite.name)).toEqual(
-    ['scripts', 'scripts orphans'],
-  );
+  expect(
+    selectSuites(all, ['scripts', 'scripts orphans']).map((suite) => suite.name),
+  ).toEqual(['scripts', 'scripts orphans']);
   expect(() => selectSuites(all, ['script'])).toThrow('no suite named script');
 });

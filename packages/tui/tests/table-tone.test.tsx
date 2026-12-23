@@ -71,12 +71,12 @@ describe('table row and cell tone', () => {
       });
       try {
         await screen.frame();
-        const { lines } = screen.setup.captureSpans() as unknown as {
-          lines: { spans: Span[] }[];
-        };
+        const { lines } = screen.setup.captureSpans();
         // Row tone: the whole stopped row muted and dim, the errored row red and bold.
         expect(rgb(spanOf(lines, 'cron', 'cron').fg)).toBe(hex(palette.muted));
-        expect(spanOf(lines, 'cron', 'cron').attributes & TextAttributes.DIM).toBeTruthy();
+        expect(
+          spanOf(lines, 'cron', 'cron').attributes & TextAttributes.DIM,
+        ).toBeTruthy();
         expect(rgb(spanOf(lines, 'mailer', 'mailer').fg)).toBe(hex(palette.danger));
         expect(
           spanOf(lines, 'mailer', 'mailer').attributes & TextAttributes.BOLD,
@@ -96,9 +96,7 @@ describe('table row and cell tone', () => {
     try {
       await screen.press('ARROW_DOWN');
       await screen.press('ARROW_DOWN');
-      const { lines } = screen.setup.captureSpans() as unknown as {
-        lines: { spans: Span[] }[];
-      };
+      const { lines } = screen.setup.captureSpans();
       expect(rgb(spanOf(lines, 'mailer', 'mailer').fg)).toBe(
         hex(terminalPalettes.dark.danger),
       );

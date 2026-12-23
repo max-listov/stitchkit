@@ -77,7 +77,10 @@ function prepareTelegramSqliteUpdateStatements(
       .all()
       .some(
         (row) =>
-          typeof row === 'object' && row !== null && 'name' in row && row.name === 'claim_id',
+          typeof row === 'object' &&
+          row !== null &&
+          'name' in row &&
+          row.name === 'claim_id',
       );
   if (!hasClaimId()) {
     try {
@@ -228,9 +231,13 @@ export function sqliteTelegramUpdateStore(
       claimId,
     );
     const attempt =
-      typeof row === 'object' && row !== null && 'attempts' in row ? row.attempts : undefined;
+      typeof row === 'object' && row !== null && 'attempts' in row
+        ? row.attempts
+        : undefined;
     const persistedClaimId =
-      typeof row === 'object' && row !== null && 'claim_id' in row ? row.claim_id : undefined;
+      typeof row === 'object' && row !== null && 'claim_id' in row
+        ? row.claim_id
+        : undefined;
     if (typeof attempt === 'number' && typeof persistedClaimId === 'string') {
       return { updateId, attempt, claimId: persistedClaimId };
     }
@@ -245,7 +252,9 @@ export function sqliteTelegramUpdateStore(
   };
   return {
     async add(update) {
-      return Number(insert.run(update.updateId, update.body, update.receivedAt).changes) > 0;
+      return (
+        Number(insert.run(update.updateId, update.body, update.receivedAt).changes) > 0
+      );
     },
     async claim(updateId, options) {
       return takeAttempt(updateId, options)?.attempt;
@@ -254,7 +263,9 @@ export function sqliteTelegramUpdateStore(
       return takeAttempt(updateId, options);
     },
     async renew(updateId, attempt, leaseUntil, at) {
-      return Number(renew.run(leaseUntil, updateId, attempt, at ?? null, null).changes) > 0;
+      return (
+        Number(renew.run(leaseUntil, updateId, attempt, at ?? null, null).changes) > 0
+      );
     },
     async settle(updateId, attempt, settlement: TelegramUpdateSettlement) {
       settleCurrent(updateId, attempt, settlement);
@@ -270,7 +281,9 @@ export function sqliteTelegramUpdateStore(
         .flatMap((row) => rowOf(row) ?? []);
     },
     async owns(identity: TelegramUpdateAttemptIdentity, at) {
-      return owns.all(identity.updateId, identity.attempt, at, identity.claimId).length > 0;
+      return (
+        owns.all(identity.updateId, identity.attempt, at, identity.claimId).length > 0
+      );
     },
     async renewOwned(identity, leaseUntil, at) {
       return (
@@ -286,7 +299,12 @@ export function sqliteTelegramUpdateStore(
       );
     },
     async settleOwned(identity, settlement) {
-      return settleCurrent(identity.updateId, identity.attempt, settlement, identity.claimId);
+      return settleCurrent(
+        identity.updateId,
+        identity.attempt,
+        settlement,
+        identity.claimId,
+      );
     },
     async exhaust(identity, exhaustion) {
       return (
@@ -309,8 +327,12 @@ export function sqliteTelegramUpdateStore(
     async acknowledgeExhaustion(identity, at) {
       return (
         Number(
-          acknowledgeExhaustion.run(at, identity.updateId, identity.attempt, identity.claimId)
-            .changes,
+          acknowledgeExhaustion.run(
+            at,
+            identity.updateId,
+            identity.attempt,
+            identity.claimId,
+          ).changes,
         ) > 0
       );
     },

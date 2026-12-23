@@ -37,7 +37,13 @@ export function StoryHeader({
   );
 }
 
-export function StorySection({ title, children }: { title: string; children: ReactNode }) {
+export function StorySection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <details className='group mb-5 rounded-2xl border border-border bg-card/45' open>
       <summary className='flex list-none items-center justify-between px-5 py-4 text-lg font-medium marker:hidden'>

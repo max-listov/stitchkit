@@ -190,7 +190,9 @@ export function assertToolView(prefix: string, key: string, ep: EndpointDef): vo
   const view: unknown = isRecord(tool) ? tool.view : undefined;
   if (!isRecord(view)) throw new Error(`${where} must be an object`);
   if (Reflect.get(view, DECLARED_TOOL_VIEW) !== true) {
-    throw new Error(`${where} must be declared with withToolView, which types its project`);
+    throw new Error(
+      `${where} must be declared with withToolView, which types its project`,
+    );
   }
 
   if (isHttpOnlyEndpoint(ep)) {
@@ -199,7 +201,9 @@ export function assertToolView(prefix: string, key: string, ep: EndpointDef): vo
     );
   }
   if (!ep.output) {
-    throw new Error(`${where} needs the endpoint's full output — the view is derived from it`);
+    throw new Error(
+      `${where} needs the endpoint's full output — the view is derived from it`,
+    );
   }
 
   const output: unknown = view.output;
@@ -239,7 +243,9 @@ export function assertToolView(prefix: string, key: string, ep: EndpointDef): vo
     }
     const field = ep.input.shape[name];
     if (field === undefined || !z.safeParse(field, value).success) {
-      throw new Error(`${where}.defaults.${name} is not a valid value for that input key`);
+      throw new Error(
+        `${where}.defaults.${name} is not a valid value for that input key`,
+      );
     }
   }
 }

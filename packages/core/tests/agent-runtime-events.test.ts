@@ -14,7 +14,9 @@ import {
 
 const emittedAt = '2026-08-22T00:00:00.000Z';
 
-function runState(snapshotVersion: number): Extract<AgentRuntimeEvent, { type: 'run-state' }> {
+function runState(
+  snapshotVersion: number,
+): Extract<AgentRuntimeEvent, { type: 'run-state' }> {
   return {
     type: 'run-state',
     eventId: agentDurableEventId('run-state', 'run-1', snapshotVersion),
@@ -108,7 +110,9 @@ describe('agent application delivery events', () => {
   test('detects durable and transient duplicates or reconnect gaps', () => {
     const first = advanceAgentRuntimeEventCursor({}, runState(2));
     expect(first.status).toBe('accepted');
-    expect(advanceAgentRuntimeEventCursor(first.cursor, runState(2)).status).toBe('duplicate');
+    expect(advanceAgentRuntimeEventCursor(first.cursor, runState(2)).status).toBe(
+      'duplicate',
+    );
     expect(
       advanceAgentRuntimeEventCursor(first.cursor, {
         ...runState(2),
@@ -122,7 +126,9 @@ describe('agent application delivery events', () => {
     // compaction and unstarted acceptances all bump the version and publish
     // nothing — so this reported a gap after essentially every run, and the
     // guide told consumers a gap means "reload the whole conversation".
-    expect(advanceAgentRuntimeEventCursor(first.cursor, runState(4)).status).toBe('accepted');
+    expect(advanceAgentRuntimeEventCursor(first.cursor, runState(4)).status).toBe(
+      'accepted',
+    );
 
     const delta: AgentRuntimeEvent = {
       type: 'assistant-delta',

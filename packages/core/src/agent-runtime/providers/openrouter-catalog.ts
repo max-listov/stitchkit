@@ -72,7 +72,9 @@ export const OpenRouterModelReasoningMetaSchema = z.strictObject({
   defaultEffort: z.string().min(1).optional(),
 });
 /** Reasoning metadata inferred from `OpenRouterModelReasoningMetaSchema`. */
-export type OpenRouterModelReasoningMeta = z.infer<typeof OpenRouterModelReasoningMetaSchema>;
+export type OpenRouterModelReasoningMeta = z.infer<
+  typeof OpenRouterModelReasoningMetaSchema
+>;
 
 /** One upstream serving a model, as `/models/{author}/{slug}/endpoints` reports it. */
 export const OpenRouterEndpointSchema = z.strictObject({
@@ -258,7 +260,11 @@ export async function fetchOpenRouterModelEndpoints(
   assertValidOpenRouterApiKey(options.apiKey);
   validateOpenRouterBaseUrl(options.baseUrl);
   const path = openRouterEndpointsPath(modelId);
-  const parsed = await readOpenRouterCatalog(options, OpenRouterEndpointsResponseSchema, path);
+  const parsed = await readOpenRouterCatalog(
+    options,
+    OpenRouterEndpointsResponseSchema,
+    path,
+  );
   return parsed.data.endpoints.map((endpoint) => {
     const prompt = usdPerMillion(endpoint.pricing?.prompt);
     const completion = usdPerMillion(endpoint.pricing?.completion);
@@ -328,7 +334,9 @@ export async function loadOpenRouterCatalogSnapshot(
     }
   };
   try {
-    await Promise.all(Array.from({ length: Math.min(concurrency, wanted.length) }, worker));
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, wanted.length) }, worker),
+    );
   } finally {
     release();
   }

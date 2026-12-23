@@ -36,7 +36,12 @@ export function exampleContract(path = '/:id') {
         input: z.object({ title: z.string(), note: z.string().optional() }),
         output: z.object({ ok: z.boolean() }),
       },
-      other: { method: 'GET', path: '/other', desc: 'Excluded operation', output: z.string() },
+      other: {
+        method: 'GET',
+        path: '/other',
+        desc: 'Excluded operation',
+        output: z.string(),
+      },
     },
   );
 }

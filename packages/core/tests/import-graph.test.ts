@@ -16,6 +16,7 @@
  *   import the core, and nothing in the core imports it. → ADR 0197.
  * - `internal` is the leaf: it imports no other part. → PRINCIPLES I8.
  */
+
 import { describe, expect, test } from 'bun:test';
 import {
   mkdirSync,
@@ -28,8 +29,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { z } from 'zod';
 // @ts-expect-error — the manifest is plain ESM shared by the build and the gates.
 import { BINARIES, ENTRYPOINTS } from '../entrypoints.mjs';
+import { shaped } from './support/narrow';
 
 const SRC = resolve(import.meta.dir, '../src');
 const AGENT_RUNTIME_SRC = join(SRC, 'agent-runtime');
@@ -148,10 +151,10 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
 };
 
 const entryFiles = new Set([
-  ...(ENTRYPOINTS as readonly { source: string }[]).map((entry) =>
+  ...shaped(ENTRYPOINTS, z.array(z.looseObject({ source: z.string() }))).map((entry) =>
     resolve(SRC, '..', entry.source),
   ),
-  ...(BINARIES as readonly { source: string }[]).map((binary) =>
+  ...shaped(BINARIES, z.array(z.looseObject({ source: z.string() }))).map((binary) =>
     resolve(SRC, '..', binary.source),
   ),
 ]);
@@ -389,7 +392,10 @@ describe('the module graph', () => {
 
   test('src/entrypoints/ is the published list, laid out as the subpaths', () => {
     const declared = new Set(
-      (ENTRYPOINTS as readonly { subpath: string; source: string }[]).map((entry) => {
+      shaped(
+        ENTRYPOINTS,
+        z.array(z.looseObject({ subpath: z.string(), source: z.string() })),
+      ).map((entry) => {
         const expected = `src/entrypoints/${entry.subpath === '.' ? 'index' : entry.subpath.slice(2)}.ts`;
         expect(entry.source).toBe(expected);
         return resolve(SRC, '..', entry.source);
@@ -403,7 +409,7 @@ describe('the module graph', () => {
   });
 
   test('an entry only re-exports', () => {
-    const offenders = (ENTRYPOINTS as readonly { source: string }[])
+    const offenders = shaped(ENTRYPOINTS, z.array(z.looseObject({ source: z.string() })))
       .map((entry) => resolve(SRC, '..', entry.source))
       .filter((file) => entryCode(readFileSync(file, 'utf8')).length > 0)
       .map((file) => relative(SRC, file));
@@ -456,7 +462,8 @@ describe('the internal module graph of agent-runtime', () => {
   test('providers/ never imports loop/ or stores/', () => {
     expect(
       agentRuntimeEdges.filter(
-        (edge) => edge.from === 'providers' && (edge.to === 'loop' || edge.to === 'stores'),
+        (edge) =>
+          edge.from === 'providers' && (edge.to === 'loop' || edge.to === 'stores'),
       ),
     ).toEqual([]);
     expect(AGENT_RUNTIME_ALLOWED.providers).not.toContain('loop');

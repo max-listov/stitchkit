@@ -1,4 +1,9 @@
-import { type Bot, Context, type PollingOptions, type WebhookReplyEnvelope } from 'grammy';
+import {
+  type Bot,
+  Context,
+  type PollingOptions,
+  type WebhookReplyEnvelope,
+} from 'grammy';
 import { AppError } from '../contract/errors';
 import { grammySignal } from '../telegram/grammy-signal';
 import { updateAdmissionGate } from './grammy-update-admission';
@@ -9,7 +14,9 @@ import {
 } from './resource';
 
 if (typeof Context !== 'function') {
-  throw new TypeError('[stitchkit] stitchkit/application/grammy requires the grammY peer');
+  throw new TypeError(
+    '[stitchkit] stitchkit/application/grammy requires the grammY peer',
+  );
 }
 
 export interface GrammyPollingResourceConfig<C extends Context> {
@@ -153,7 +160,9 @@ export function grammyPollingResource<C extends Context>(
   });
 }
 
-export type GrammyUpdate<C extends Context = Context> = Parameters<Bot<C>['handleUpdate']>[0];
+export type GrammyUpdate<C extends Context = Context> = Parameters<
+  Bot<C>['handleUpdate']
+>[0];
 
 export interface GrammyWebhookResourceConfig<C extends Context> {
   readonly id: string;

@@ -15,7 +15,10 @@ import {
  */
 export function openSqliteStore(
   filename: string,
-  options: { initialize?: boolean; wrap?: (database: SqliteDatabase) => SqliteDatabase } = {},
+  options: {
+    initialize?: boolean;
+    wrap?: (database: SqliteDatabase) => SqliteDatabase;
+  } = {},
 ): { database: SqliteDatabase; sqlite: SqliteAgentRuntimeStore } {
   const raw = new Database(filename, { create: true, readwrite: true });
   raw.exec('PRAGMA busy_timeout = 0; PRAGMA foreign_keys = ON;');

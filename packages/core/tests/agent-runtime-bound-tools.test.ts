@@ -127,7 +127,10 @@ test('child tools act only for the conversation of their run', async () => {
   for (const [name, input] of [
     ['subagent', { parentConversationId: 'theirs', childInput: 'go', budget }],
     ['list_agents', { parentConversationId: 'theirs' }],
-    ['send_message', { parentConversationId: 'theirs', childConversationId: 'c', input: 1 }],
+    [
+      'send_message',
+      { parentConversationId: 'theirs', childConversationId: 'c', input: 1 },
+    ],
     ['interrupt_agent', { parentConversationId: 'theirs', childConversationId: 'c' }],
   ] as const) {
     expect(tool(tools, name).input.safeParse(input).success).toBe(false);
@@ -140,7 +143,9 @@ test('schedule tools act only for the conversation of their run', async () => {
     service,
     run: issuedRunContext('mine'),
   });
-  await tool(tools, 'schedule_after').handler({ input: { input: 'later', afterMs: 1000 } });
+  await tool(tools, 'schedule_after').handler({
+    input: { input: 'later', afterMs: 1000 },
+  });
   await tool(tools, 'schedule_at').handler({
     input: { input: 'then', at: '2026-11-22T00:00:00+08:00' },
   });
@@ -199,13 +204,15 @@ test('a child of another conversation is out of reach of the bound tools', async
     await expect(
       tool(tools, 'send_message').handler({ input: { ...target, input: 'stop that' } }),
     ).rejects.toThrow('Unknown child conversation for this parent');
-    await expect(tool(tools, 'interrupt_agent').handler({ input: target })).rejects.toThrow(
-      'Unknown child conversation for this parent',
-    );
+    await expect(
+      tool(tools, 'interrupt_agent').handler({ input: target }),
+    ).rejects.toThrow('Unknown child conversation for this parent');
     expect((await manager.listChildren('theirs')).map((child) => child.state)).toEqual([
       'running',
     ]);
-    expect(await tool(tools, 'list_agents').handler({ input: {} })).toEqual({ children: [] });
+    expect(await tool(tools, 'list_agents').handler({ input: {} })).toEqual({
+      children: [],
+    });
   } finally {
     await manager.stopChildren('theirs');
     await durable.close();

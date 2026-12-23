@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildClientPackage, ForbiddenModuleError } from '../src/entrypoints/files/packaging';
+import {
+  buildClientPackage,
+  ForbiddenModuleError,
+} from '../src/entrypoints/files/packaging';
 import {
   clientPackageOptions,
   createClientProject,
@@ -44,11 +47,16 @@ for (const [kind, source] of [
     } finally {
       await rm(consumer, { recursive: true, force: true });
     }
-    const error = await buildClientPackage({ ...options, forbiddenModules: [rule] }).catch(
-      (cause: unknown) => cause,
-    );
+    const error = await buildClientPackage({
+      ...options,
+      forbiddenModules: [rule],
+    }).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(ForbiddenModuleError);
-    expect(error).toMatchObject({ module: rule, importedBy: 'dist/src/shape.d.ts', rule });
+    expect(error).toMatchObject({
+      module: rule,
+      importedBy: 'dist/src/shape.d.ts',
+      rule,
+    });
     expect(existsSync(built.tarball)).toBe(false);
   }, 60_000);
 }

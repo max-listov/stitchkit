@@ -3,7 +3,6 @@ import { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { createRealtimeCacheBridge } from '../src/react/cache-bridge';
 import type { RealtimeEventHandler } from '../src/realtime/contract';
-import type { ValidatedRealtimeSocket } from '../src/realtime/socket';
 
 const NoteSchema = z.object({ id: z.string(), title: z.string() });
 const inbound = { noteUpdated: { args: z.tuple([NoteSchema]) } } as const;
@@ -36,7 +35,8 @@ describe('cache bridge over a validated realtime contract', () => {
     const seen: string[] = [];
 
     const bridge = createRealtimeCacheBridge<Inbound>({
-      socket: fake.socket as unknown as ValidatedRealtimeSocket<Inbound, Inbound>,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      socket: fake.socket,
       queryClient,
       handlers: {
         noteUpdated: (data) => {
@@ -57,7 +57,8 @@ describe('cache bridge over a validated realtime contract', () => {
     const queryClient = new QueryClient();
     const fake = fakeRealtimeSocket();
     createRealtimeCacheBridge<Inbound>({
-      socket: fake.socket as unknown as ValidatedRealtimeSocket<Inbound, Inbound>,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      socket: fake.socket,
       queryClient,
       handlers: {
         noteUpdated: (data) => {

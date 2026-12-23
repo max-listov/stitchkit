@@ -145,7 +145,9 @@ function coerceValue(
     return out;
   }
   if (base instanceof z.ZodArray && Array.isArray(current)) {
-    return current.map((item, index) => coerceValue(item, base.element, [...path, index]));
+    return current.map((item, index) =>
+      coerceValue(item, base.element, [...path, index]),
+    );
   }
   if (base instanceof z.ZodDiscriminatedUnion && isRecord(current)) {
     const variant = matchingVariant(base, current);

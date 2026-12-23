@@ -16,7 +16,17 @@ describe('contract operation effects', () => {
     expect(OperationEffectSchema.parse('read')).toBe('read');
     expect(OperationEffectSchema.parse('write')).toBe('write');
 
-    for (const invalid of ['delete', 'mutate', 'admin', 'READ', '', null, undefined, 42, {}]) {
+    for (const invalid of [
+      'delete',
+      'mutate',
+      'admin',
+      'READ',
+      '',
+      null,
+      undefined,
+      42,
+      {},
+    ]) {
       expect(OperationEffectSchema.safeParse(invalid).success).toBe(false);
     }
   });
@@ -133,7 +143,9 @@ describe('contract operation effects', () => {
       ),
     };
 
-    expect(() => contractOperationEffects(handAssembled)).toThrow(/invalid effect "execute"/i);
+    expect(() => contractOperationEffects(handAssembled)).toThrow(
+      /invalid effect "execute"/i,
+    );
     expect(() => requireContractOperationEffects(handAssembled)).toThrow(
       /invalid effect "execute"/i,
     );
@@ -164,7 +176,9 @@ describe('contract operation effects', () => {
 
     expect(rootEntry.OperationEffectSchema).toBe(OperationEffectSchema);
     expect(rootEntry.contractOperationEffects).toBe(contractOperationEffects);
-    expect(rootEntry.requireContractOperationEffects).toBe(requireContractOperationEffects);
+    expect(rootEntry.requireContractOperationEffects).toBe(
+      requireContractOperationEffects,
+    );
   });
 
   test('supports empty contracts, multipart endpoints, and non-HEAD rawResponse endpoints', () => {

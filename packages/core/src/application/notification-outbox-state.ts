@@ -19,7 +19,9 @@ export const DEFAULT_OUTBOX_BACKOFF = {
 } as const;
 
 /** Every bound of the outbox, validated once at construction. */
-export function resolveOutboxLimits<TPayload>(config: NotificationOutboxConfig<TPayload>) {
+export function resolveOutboxLimits<TPayload>(
+  config: NotificationOutboxConfig<TPayload>,
+) {
   const pollIntervalMs = z
     .number()
     .int()
@@ -57,13 +59,22 @@ export function resolveOutboxLimits<TPayload>(config: NotificationOutboxConfig<T
     .min(0)
     .max(100_000)
     .parse(config.retainReceipts ?? 1_000);
-  return { pollIntervalMs, leaseMs, maxAttempts, maxQueue, maxStateBytes, retainReceipts };
+  return {
+    pollIntervalMs,
+    leaseMs,
+    maxAttempts,
+    maxQueue,
+    maxStateBytes,
+    retainReceipts,
+  };
 }
 
 /** The state would not fit `maxStateBytes` even with every receipt dropped. */
 export class OutboxStateLimitError extends Error {
   constructor(maxStateBytes: number) {
-    super(`[stitchkit] notification outbox state limit (${maxStateBytes} bytes) exceeded`);
+    super(
+      `[stitchkit] notification outbox state limit (${maxStateBytes} bytes) exceeded`,
+    );
     this.name = 'OutboxStateLimitError';
   }
 }

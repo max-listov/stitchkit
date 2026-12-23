@@ -11,7 +11,11 @@
 
 import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseJsonBytes, RegularFileError, readRegularFile } from '../../files/regular-file';
+import {
+  parseJsonBytes,
+  RegularFileError,
+  readRegularFile,
+} from '../../files/regular-file';
 import { BoundedFileReadError } from '../../internal/bounded-file-read';
 import { errnoOf } from '../../internal/errno';
 import { isWithinDir } from '../../internal/within-dir';
@@ -147,10 +151,17 @@ async function resolveDistributionParent(
   try {
     canonicalParent = await realpath(currentDir);
   } catch (error) {
-    return { ok: false, reason: errnoOf(error) === 'ENOENT' ? 'missing' : 'io-error', error };
+    return {
+      ok: false,
+      reason: errnoOf(error) === 'ENOENT' ? 'missing' : 'io-error',
+      error,
+    };
   }
   const expectedParent = join(canonicalRoot, ...parts);
-  if (!isWithinDir(canonicalRoot, canonicalParent) || canonicalParent !== expectedParent) {
+  if (
+    !isWithinDir(canonicalRoot, canonicalParent) ||
+    canonicalParent !== expectedParent
+  ) {
     return { ok: false, reason: 'unsafe-path' };
   }
   return { ok: true, canonicalParent };
@@ -235,7 +246,10 @@ async function readVerifiedManifest(
   return { ok: true, bytes, manifest, canonicalParent };
 }
 
-async function streamDescriptorAsset(assetPath: string, assetName: string): Promise<Response> {
+async function streamDescriptorAsset(
+  assetPath: string,
+  assetName: string,
+): Promise<Response> {
   return streamDescriptorFile(assetPath, {
     'Content-Type': 'application/octet-stream',
     'Content-Disposition': `attachment; filename="${assetName}"`,
@@ -243,7 +257,9 @@ async function streamDescriptorAsset(assetPath: string, assetName: string): Prom
   });
 }
 
-function isServiceUnavailable(reason: CliDistributionUnavailableEvent['reason']): boolean {
+function isServiceUnavailable(
+  reason: CliDistributionUnavailableEvent['reason'],
+): boolean {
   return reason === 'unconfigured-root' || reason === 'empty-trust-root';
 }
 
@@ -251,7 +267,9 @@ function routeServiceMeta(
   config: ResolvedDistributionConfig,
   action: string,
 ): { readonly serviceName: string; readonly action: string } | Record<string, never> {
-  return config.serviceName !== undefined ? { serviceName: config.serviceName, action } : {};
+  return config.serviceName !== undefined
+    ? { serviceName: config.serviceName, action }
+    : {};
 }
 
 const DELTA_DEPS: DistributionDeltaDeps = {
@@ -326,7 +344,13 @@ function buildChannelRoutes(
             },
           });
         }
-        const record = await readVerifiedManifest(config, 'asset', channel, version, asset);
+        const record = await readVerifiedManifest(
+          config,
+          'asset',
+          channel,
+          version,
+          asset,
+        );
         if (!record.ok) {
           return isServiceUnavailable(record.reason)
             ? unavailableResponse()
@@ -386,9 +410,13 @@ export function createCliDistributionRoutes(
 ): RawRoute[] {
   const config = resolveDistributionConfig(options);
   const deltaService =
-    config.deltas !== undefined ? createDistributionDeltaService(config.deltas) : undefined;
+    config.deltas !== undefined
+      ? createDistributionDeltaService(config.deltas)
+      : undefined;
   return [
-    ...config.channels.flatMap((channel) => buildChannelRoutes(config, channel, deltaService)),
+    ...config.channels.flatMap((channel) =>
+      buildChannelRoutes(config, channel, deltaService),
+    ),
     {
       method: 'GET',
       ...routeServiceMeta(config, 'installer'),

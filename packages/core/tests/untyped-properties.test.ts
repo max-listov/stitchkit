@@ -32,7 +32,9 @@ const service = (input: z.ZodType) =>
 describe('findUntypedProperties', () => {
   test('flags a property with only a description', () => {
     expect(
-      findUntypedProperties({ properties: { partIndex: { description: 'Required if …' } } }),
+      findUntypedProperties({
+        properties: { partIndex: { description: 'Required if …' } },
+      }),
     ).toEqual([{ path: 'partIndex', description: 'Required if …' }]);
   });
 

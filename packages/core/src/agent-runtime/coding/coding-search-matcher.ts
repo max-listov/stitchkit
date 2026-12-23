@@ -135,7 +135,10 @@ function validated(pattern: string): RegExp {
     return new RegExp(pattern);
   } catch (error) {
     codingRefusal('BAD_REQUEST', 'This pattern is not a valid regular expression', {
-      details: { pattern, reason: error instanceof Error ? error.message : String(error) },
+      details: {
+        pattern,
+        reason: error instanceof Error ? error.message : String(error),
+      },
       hint: 'Fix the expression, or use regex: false.',
       cause: error,
     });
@@ -151,7 +154,10 @@ function refuseUnsupported(error: unknown): never {
 }
 
 /** The linear automaton alone, for any accepted pattern. */
-export function compileLinearSearchRegex(pattern: string, check: () => void): SearchRegex {
+export function compileLinearSearchRegex(
+  pattern: string,
+  check: () => void,
+): SearchRegex {
   validated(pattern);
   try {
     return lazyMatcher(buildAutomaton(parseSearchRegex(pattern, check), check), check);

@@ -36,12 +36,19 @@ function writeExecutable(directory: string, name: string, source: string): strin
   return target;
 }
 
-function isolatedEnv(extraPathDirs: readonly string[], extra: Record<string, string> = {}) {
+function isolatedEnv(
+  extraPathDirs: readonly string[],
+  extra: Record<string, string> = {},
+) {
   const env: Record<string, string | undefined> = { ...process.env };
   delete env[NODE_QUEUE_ACTIVE_ENV];
   delete env[NODE_QUEUE_DISABLE_ENV];
   const bunDir = dirname(process.execPath);
-  return { ...env, PATH: [...extraPathDirs, bunDir, '/usr/bin', '/bin'].join(':'), ...extra };
+  return {
+    ...env,
+    PATH: [...extraPathDirs, bunDir, '/usr/bin', '/bin'].join(':'),
+    ...extra,
+  };
 }
 
 async function runProcess(
@@ -65,7 +72,9 @@ async function runProcess(
 
 describe('node-queue step-plan (--plan -) support', () => {
   test('parses --step specifications and rejects mixing --step with --', () => {
-    expect(parseNodeQueueStepSpec('stitchkit check::bun --filter stitchkit check')).toEqual({
+    expect(
+      parseNodeQueueStepSpec('stitchkit check::bun --filter stitchkit check'),
+    ).toEqual({
       name: 'stitchkit check',
       argv: ['bun', '--filter', 'stitchkit', 'check'],
     });
@@ -90,7 +99,16 @@ describe('node-queue step-plan (--plan -) support', () => {
     });
     expect(() => parseNodeQueueStepSpec('missing-separator')).toThrow('expected --step');
     expect(() =>
-      parseNodeQueueArgs(['--label', 'x', '--step', 'a::bun -e 0', '--', 'bun', '-e', '0']),
+      parseNodeQueueArgs([
+        '--label',
+        'x',
+        '--step',
+        'a::bun -e 0',
+        '--',
+        'bun',
+        '-e',
+        '0',
+      ]),
     ).toThrow('mutually exclusive');
   });
 
@@ -107,7 +125,9 @@ describe('node-queue step-plan (--plan -) support', () => {
       name: 'quoted',
       argv: ['/opt/my tools/bun', '-e', `console.log('a "b" \\ c')`, ''],
     });
-    expect(parseNodeQueueStepSpec('escaped::bun /tmp/my\\ dir/script.ts --flag=val')).toEqual({
+    expect(
+      parseNodeQueueStepSpec('escaped::bun /tmp/my\\ dir/script.ts --flag=val'),
+    ).toEqual({
       name: 'escaped',
       argv: ['bun', '/tmp/my dir/script.ts', '--flag=val'],
     });
@@ -119,14 +139,16 @@ describe('node-queue step-plan (--plan -) support', () => {
     expect(() => parseNodeQueueStepSpec('bad::bun -e "unterminated')).toThrow(
       /unterminated " quote/,
     );
-    expect(() => parseNodeQueueStepSpec('bad::bun trailing\\')).toThrow(/trailing backslash/);
+    expect(() => parseNodeQueueStepSpec('bad::bun trailing\\')).toThrow(
+      /trailing backslash/,
+    );
     expect(() => parseNodeQueueStepSpec('bad::"" -e 1')).toThrow(/invalid --step value/);
   });
 
   test('plans queued-plan when host supports --plan, falls back to queued without --plan, and direct without devkit', () => {
-    const steps = [
-      { name: 'first', argv: ['bun', '-e', '1'] as [string, ...string[]] },
-      { name: 'second', argv: ['bun', '-e', '2'] as [string, ...string[]] },
+    const steps: { name: string; argv: [string, ...string[]] }[] = [
+      { name: 'first', argv: ['bun', '-e', '1'] },
+      { name: 'second', argv: ['bun', '-e', '2'] },
     ];
     const withPlan = planNodeQueueStepsExecution({
       label: 'stitchkit-build',
@@ -246,7 +268,11 @@ describe('node-queue step-plan (--plan -) support', () => {
       heavyConcurrency: 'auto',
       runtime: 'bun',
     });
-    expect(fullAuto.map((step) => step.name)).toEqual(['lockfile', 'build', 'heavy-lanes']);
+    expect(fullAuto.map((step) => step.name)).toEqual([
+      'lockfile',
+      'build',
+      'heavy-lanes',
+    ]);
     expect(fullAuto[2]?.argv).toEqual([
       'bun',
       '/repo/scripts/verify.ts',
@@ -283,7 +309,10 @@ fi
 exit 2
 `,
     );
-    expect(probeHostNodeQueue(devkitPath)).toEqual({ supported: true, supportsPlan: true });
+    expect(probeHostNodeQueue(devkitPath)).toEqual({
+      supported: true,
+      supportsPlan: true,
+    });
 
     const queued = await runProcess(
       [

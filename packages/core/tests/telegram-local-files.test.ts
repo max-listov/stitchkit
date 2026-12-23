@@ -17,7 +17,9 @@ import {
 const token = '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((path) => rm(path, { recursive: true, force: true })),
+  );
 });
 
 async function serverRoot() {
@@ -54,7 +56,9 @@ describe('createTelegramLocalFiles', () => {
   test('../, an absolute path elsewhere and a link out of the directory are refused', async () => {
     const { base, bot, files } = await serverRoot();
     await symlink(join(base, 'secret.txt'), join(bot, 'videos', 'link.mp4'));
-    expect(await refusal(files.resolve('../../secret.txt'))).toBe('outside-bot-directory');
+    expect(await refusal(files.resolve('../../secret.txt'))).toBe(
+      'outside-bot-directory',
+    );
     expect(await refusal(files.resolve(join(base, 'secret.txt')))).toBe(
       'outside-bot-directory',
     );
@@ -70,7 +74,9 @@ describe('createTelegramLocalFiles', () => {
     expect(await refusal(files.resolve('videos/none.mp4'))).toBe('missing');
     expect(await refusal(files.resolve('videos'))).toBe('not-a-file');
     const relative = createTelegramLocalFiles({ root: 'files', token });
-    expect(await refusal(relative.resolve('videos/file_1.mp4'))).toBe('root-not-absolute');
+    expect(await refusal(relative.resolve('videos/file_1.mp4'))).toBe(
+      'root-not-absolute',
+    );
     const otherBot = createTelegramLocalFiles({ root, token: '42:another' });
     expect(await refusal(otherBot.resolve('videos/file_1.mp4'))).toBe(
       'bot-directory-unavailable',
@@ -87,10 +93,12 @@ describe('createTelegramLocalFiles', () => {
   test('check reports whether the bot directory is there for readiness', async () => {
     const { root, files } = await serverRoot();
     expect(await files.check()).toEqual({ ready: true });
-    expect(await createTelegramLocalFiles({ root, token: '42:another' }).check()).toEqual({
-      ready: false,
-      reason: 'bot-directory-unavailable',
-    });
+    expect(await createTelegramLocalFiles({ root, token: '42:another' }).check()).toEqual(
+      {
+        ready: false,
+        reason: 'bot-directory-unavailable',
+      },
+    );
     expect(await createTelegramLocalFiles({ root: 'relative', token }).check()).toEqual({
       ready: false,
       reason: 'root-not-absolute',

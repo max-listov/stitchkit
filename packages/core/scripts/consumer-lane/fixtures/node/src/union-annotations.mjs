@@ -9,7 +9,10 @@ const many = 'TWO_TO_TEN: multiple references belong to group.value.';
 const ref = z.object({ id: z.string().min(1) });
 const part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('single'), value: ref.optional().describe(one) }),
-  z.object({ kind: z.literal('group'), value: z.array(ref).min(2).max(10).describe(many) }),
+  z.object({
+    kind: z.literal('group'),
+    value: z.array(ref).min(2).max(10).describe(many),
+  }),
   z.object({ kind: z.literal('marker'), note: z.string() }),
 ]);
 const input = z.object({ content: z.object({ parts: z.array(part) }) });
@@ -62,7 +65,8 @@ for (const value of [
   assert.ok(input.safeParse({ content: { parts: [value] } }).success);
 }
 assert.ok(
-  !input.safeParse({ content: { parts: [{ kind: 'group', value: [{ id: 'a' }] }] } }).success,
+  !input.safeParse({ content: { parts: [{ kind: 'group', value: [{ id: 'a' }] }] } })
+    .success,
 );
 const nullableContract = defineContract(
   { prefix: 'nullable_probe' },

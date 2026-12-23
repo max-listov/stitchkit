@@ -49,7 +49,8 @@ export function resolveMcpLimits(config: {
     const discovery = phase === 'discovery';
     // Discovery's defaults replace an undeclared deadline as a pair; a declared `timeoutMs`
     // keeps meaning exactly what it did, with an idle deadline only when one is declared too.
-    const declaredTimeout = override?.timeoutMs !== undefined || sharedTimeoutMs !== undefined;
+    const declaredTimeout =
+      override?.timeoutMs !== undefined || sharedTimeoutMs !== undefined;
     const idleTimeoutMs = connectionIdleTimeoutMs(
       override?.idleTimeoutMs ??
         (discovery && !declaredTimeout ? DEFAULT_DISCOVERY_IDLE_TIMEOUT_MS : undefined),

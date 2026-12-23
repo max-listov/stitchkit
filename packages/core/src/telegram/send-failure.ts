@@ -196,7 +196,11 @@ function descriptionOf(value: unknown, depth = 0): string {
 export function classifyTelegramSendFailure(error: unknown): TelegramSendFailure {
   // A request that never left carries no answer to read; the transport's word is the fact.
   if (isTelegramNotDispatched(error))
-    return { reason: 'not-dispatched', ...TRAITS['not-dispatched'], evidence: 'transport' };
+    return {
+      reason: 'not-dispatched',
+      ...TRAITS['not-dispatched'],
+      evidence: 'transport',
+    };
   const status = statusOf(error);
   const retryAfterSeconds = retryAfterOf(error);
   const description = descriptionOf(error);

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import type {
   AgentModelRequest,
   AgentModelStreamPart,
@@ -24,6 +25,7 @@ import {
   OpenRouterRequestPolicySchema,
   openRouterProvider,
 } from '../src/entrypoints/agent-runtime/openrouter';
+import { instanceOf, shaped } from './support/narrow';
 
 function makeRequest(overrides: Partial<AgentModelRequest> = {}): AgentModelRequest {
   return {
@@ -131,7 +133,9 @@ describe('openRouterProvider settings, policy validation, and per-request overri
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe('https://gateway.example.test/api/v1/chat/completions');
     expect(calls[0]?.redirect).toBe('error');
-    expect(calls[0]?.headers.get('authorization')).toBe('Bearer sk-or-test-secret-1234567890');
+    expect(calls[0]?.headers.get('authorization')).toBe(
+      'Bearer sk-or-test-secret-1234567890',
+    );
     expect(calls[0]?.headers.get('http-referer')).toBe('https://demo.example.test');
     expect(calls[0]?.headers.get('x-openrouter-title')).toBe('DemoApp');
     expect(calls[0]?.headers.get('x-provider-api-keys')).toBe(
@@ -164,9 +168,9 @@ describe('openRouterProvider settings, policy validation, and per-request overri
       'messages',
       'response_format',
     ]) {
-      expect(() => openRouterProvider({ apiKey: 'k', extraBody: { [key]: 'bad' } })).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        openRouterProvider({ apiKey: 'k', extraBody: { [key]: 'bad' } }),
+      ).toThrow(TypeError);
     }
   });
 
@@ -174,7 +178,9 @@ describe('openRouterProvider settings, policy validation, and per-request overri
     const { calls, fetcher } = mockFetch(() =>
       Response.json({
         id: 'gen-s',
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          { message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        ],
       }),
     );
     const factory = openRouterProvider(
@@ -214,8 +220,11 @@ describe('openRouterProvider settings, policy validation, and per-request overri
 
     // Negative control: pinned provider.order suppresses session_id.
     await collectParts(
-      (await factory.create('pinned/model').stream(shortReq, new AbortController().signal))
-        .parts,
+      (
+        await factory
+          .create('pinned/model')
+          .stream(shortReq, new AbortController().signal)
+      ).parts,
     );
     expect(calls[2]?.body.session_id).toBeUndefined();
     expect(calls[2]?.body.provider).toEqual({ order: ['DeepInfra'] });
@@ -225,7 +234,9 @@ describe('openRouterProvider settings, policy validation, and per-request overri
     const { calls, fetcher } = mockFetch(() =>
       Response.json({
         id: 'gen-a3',
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          { message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        ],
       }),
     );
     const factory = openRouterProvider(
@@ -269,7 +280,14 @@ describe('openRouterProvider settings, policy validation, and per-request overri
     expect(calls[0]?.body.transforms).toEqual(['middle-out']);
     const sentTools = Array.isArray(calls[0]?.body.tools) ? calls[0]?.body.tools : [];
     expect(
-      (sentTools[0] as { function?: { strict?: boolean } } | undefined)?.function?.strict,
+      shaped(
+        sentTools[0],
+        z
+          .looseObject({
+            function: z.looseObject({ strict: z.boolean().optional() }).optional(),
+          })
+          .optional(),
+      )?.function?.strict,
     ).toBe(false);
 
     // When provider.order is set per-request, defaultPolicy sessionId must NOT be emitted.
@@ -362,7 +380,10 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
       },
     });
 
-    const wireMessages = body.messages as Record<string, unknown>[];
+    const wireMessages = shaped(
+      body.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     const toolMessages = wireMessages.filter((m) => m.role === 'tool');
     expect(toolMessages).toHaveLength(6);
     for (let i = 0; i < 6; i += 1) {
@@ -377,7 +398,10 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
     }
     // Deterministic JSON key sorting on tool arguments.
     const assistantMsg = wireMessages.find((m) => m.role === 'assistant');
-    const calls = assistantMsg?.tool_calls as Array<{ function: { arguments: string } }>;
+    const calls = shaped(
+      assistantMsg?.tool_calls,
+      z.array(z.looseObject({ function: z.looseObject({ arguments: z.string() }) })),
+    );
     expect(calls[0]?.function.arguments).toBe('{"a":1,"b":2}');
   });
 
@@ -401,7 +425,11 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
         ],
         messages: [
           { role: 'user', content: 'old-1', cacheControl: { type: 'ephemeral' } },
-          { role: 'assistant', content: 'old-assistant', cacheControl: { type: 'ephemeral' } },
+          {
+            role: 'assistant',
+            content: 'old-assistant',
+            cacheControl: { type: 'ephemeral' },
+          },
           {
             role: 'user',
             cacheControl: { type: 'ephemeral' },
@@ -427,12 +455,19 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
       },
     });
 
-    const wireMessages = body.messages as Record<string, unknown>[];
-    const wireTools = body.tools as Record<string, unknown>[];
+    const wireMessages = shaped(
+      body.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    );
+    const wireTools = shaped(body.tools, z.array(z.record(z.string(), z.unknown())));
     // Tools (1) + System (1) + last 2 messages (image-only user + assistant) = 4 total!
     expect(wireTools[0]?.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
     expect(wireMessages[0]?.content).toEqual([
-      { type: 'text', text: 'Sys prompt', cache_control: { type: 'ephemeral', ttl: '1h' } },
+      {
+        type: 'text',
+        text: 'Sys prompt',
+        cache_control: { type: 'ephemeral', ttl: '1h' },
+      },
     ]);
     // Earlier message breakpoints trimmed by budgetCacheBreakpoints.
     expect(wireMessages[1]?.content).toBe('old-1');
@@ -455,7 +490,9 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
     const { calls, fetcher } = mockFetch(() =>
       Response.json({
         id: 'gen-cc',
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          { message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        ],
       }),
     );
     const factory = openRouterProvider(
@@ -522,20 +559,37 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
           },
         ],
       }),
-      hooks: { providerKey: 'openrouter', looseTools: true, supportsInlineCacheControl: true },
+      hooks: {
+        providerKey: 'openrouter',
+        looseTools: true,
+        supportsInlineCacheControl: true,
+      },
     });
 
-    const wireTools = body.tools as Array<{ function: { name: string; strict?: boolean } }>;
+    const wireTools = shaped(
+      body.tools,
+      z.array(
+        z.looseObject({
+          function: z.looseObject({ name: z.string(), strict: z.boolean().optional() }),
+        }),
+      ),
+    );
     expect(wireTools[0]?.function.strict).toBe(true);
     expect(wireTools[1]?.function.strict).toBe(false);
 
-    const wireMessages = body.messages as Record<string, unknown>[];
+    const wireMessages = shaped(
+      body.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     // Empty string user does NOT get `{ type: 'text', text: '', cache_control }`.
     expect(wireMessages[1]).toEqual({ role: 'user', content: '' });
     // Empty string assistant without tool calls is omitted completely.
     const assistants = wireMessages.filter((m) => m.role === 'assistant');
     expect(assistants).toHaveLength(1);
-    const assistantCalls = assistants[0]?.tool_calls as Array<{ id: string }>;
+    const assistantCalls = shaped(
+      assistants[0]?.tool_calls,
+      z.array(z.looseObject({ id: z.string() })),
+    );
     expect(assistantCalls.map((c) => c.id)).toEqual(['cli-1']);
     // Empty tool output replaced with `(no tool output)`.
     const toolMsg = wireMessages.find((m) => m.role === 'tool');
@@ -611,11 +665,18 @@ describe('OpenAI-Chat wire encoding: cache control, strict tools, responseFormat
       json_schema: {
         name: 'answer_payload',
         description: 'Structured answer',
-        schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+        schema: {
+          type: 'object',
+          properties: { ok: { type: 'boolean' } },
+          required: ['ok'],
+        },
         strict: true,
       },
     });
-    const userMsg = (schemaBody.messages as Record<string, unknown>[])[1];
+    const userMsg = shaped(
+      schemaBody.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    )[1];
     expect(userMsg?.content).toEqual([
       {
         type: 'file',
@@ -706,7 +767,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       completion_tokens_details: { reasoning_tokens: 50 },
     };
     const direct = normalizeOpenRouterUsage(byokUsage);
-    expect(direct.cost).toEqual({ value: 0.0125, currency: 'USD', provenance: 'computed' });
+    expect(direct.cost).toEqual({
+      value: 0.0125,
+      currency: 'USD',
+      provenance: 'computed',
+    });
     expect(direct.cacheWriteTokens).toEqual({ provenance: 'unavailable' });
 
     // Fallback when upstream_inference_cost is absent: prompt_cost + completions_cost.
@@ -740,7 +805,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     const { fetcher } = mockFetch(() =>
       Response.json({
         id: 'gen-byok',
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          { message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' },
+        ],
         usage: byokUsage,
       }),
     );
@@ -891,7 +958,7 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     expect(errPart?.type).toBe('error');
     if (errPart?.type === 'error') {
       expect(errPart.error).toBeInstanceOf(AgentProviderError);
-      const err = errPart.error as AgentProviderError;
+      const err = instanceOf(errPart.error, AgentProviderError);
       expect(err.message).toContain('[Anthropic]');
       expect(err.message).not.toContain('sk-ant-secret123456');
       expect(classifyProviderFailure(err).reason).toBe('overloaded');
@@ -1022,7 +1089,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     const rStart = parts.find((p) => p.type === 'reasoning-start');
     const rEnd = parts.find((p) => p.type === 'reasoning-end');
     expect(rStart).toBeDefined();
-    expect(rEnd?.type === 'reasoning-end' && rEnd.provider?.data.reasoning_details).toEqual([
+    expect(
+      rEnd?.type === 'reasoning-end' && rEnd.provider?.data.reasoning_details,
+    ).toEqual([
       {
         type: 'reasoning.encrypted',
         id: 'enc_1',
@@ -1109,7 +1178,10 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       }),
       hooks: { providerKey: 'openrouter', supportsReasoningDetails: true },
     });
-    const assistant = (replayBody.messages as Record<string, unknown>[])[1];
+    const assistant = shaped(
+      replayBody.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    )[1];
     expect(assistant?.reasoning_details).toEqual([
       { type: 'reasoning.text', text: 'deepseek unsigned (no format)' },
       {
@@ -1225,8 +1297,14 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       }),
       hooks: { providerKey: 'openrouter', supportsToolExtraContent: true },
     });
-    const replayedAssistant = (replay.messages as Record<string, unknown>[])[1];
-    const replayedCalls = replayedAssistant?.tool_calls as Array<Record<string, unknown>>;
+    const replayedAssistant = shaped(
+      replay.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    )[1];
+    const replayedCalls = shaped(
+      replayedAssistant?.tool_calls,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     expect(replayedCalls[0]?.extra_content).toEqual({
       google: { thought_signature: 'sig-gemini-1' },
     });
@@ -1244,9 +1322,10 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     try {
       // `url` is the API root a provider `baseUrl` takes, not an endpoint URL.
       expect(new URL(server.url).pathname).toBe('/v1');
-      const driver = openRouterProvider({ apiKey: 'test-key', baseUrl: server.url }).create(
-        'demo/m',
-      );
+      const driver = openRouterProvider({
+        apiKey: 'test-key',
+        baseUrl: server.url,
+      }).create('demo/m');
 
       const passParts = await collectParts(
         (await driver.stream(makeRequest(), new AbortController().signal)).parts,
@@ -1272,7 +1351,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       });
 
       await expect(
-        collectParts((await driver.stream(makeRequest(), new AbortController().signal)).parts),
+        collectParts(
+          (await driver.stream(makeRequest(), new AbortController().signal)).parts,
+        ),
       ).rejects.toBeInstanceOf(AgentProviderStreamCutError);
 
       let rateErr: unknown;
@@ -1365,7 +1446,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       data: { type: 'data', data: 'BBBB' },
     });
     const jsonTool = jsonParts.find((p) => p.type === 'tool-call');
-    expect(jsonTool?.type === 'tool-call' && jsonTool.provider?.data.extra_content).toEqual({
+    expect(
+      jsonTool?.type === 'tool-call' && jsonTool.provider?.data.extra_content,
+    ).toEqual({
       google: { thought_signature: 'sig-json-1' },
     });
     const jsonFinish = jsonParts.find((p) => p.type === 'finish');
@@ -1408,7 +1491,10 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       }),
       hooks: { providerKey: 'openrouter' },
     });
-    const orphanMessages = orphanBody.messages as Record<string, unknown>[];
+    const orphanMessages = shaped(
+      orphanBody.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     expect(
       orphanMessages.some((m) => m.role === 'tool' && m.tool_call_id === 'orphan-1'),
     ).toBe(true);
@@ -1424,7 +1510,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
         sseData({
           id: 'gen-cap',
           choices: [
-            { index: 0, delta: { tool_calls: tooManyCalls }, finish_reason: 'tool_calls' },
+            {
+              index: 0,
+              delta: { tool_calls: tooManyCalls },
+              finish_reason: 'tool_calls',
+            },
           ],
         }),
         sseData('[DONE]'),
@@ -1567,9 +1657,12 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
           )
       ).parts,
     );
-    const wireRf = schemaCalls[0]?.body.response_format as {
-      json_schema: { schema: Record<string, unknown> };
-    };
+    const wireRf = shaped(
+      schemaCalls[0]?.body.response_format,
+      z.looseObject({
+        json_schema: z.looseObject({ schema: z.record(z.string(), z.unknown()) }),
+      }),
+    );
     expect(wireRf.json_schema.schema.$schema).toBeUndefined();
     expect(wireRf.json_schema.schema.additionalProperties).toBe(false);
     expect(wireRf.json_schema.schema.required).toEqual(['a', 'b']);
@@ -1587,7 +1680,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
             },
           ],
           messages: [
-            { role: 'user', content: 'long', cacheControl: { type: 'ephemeral', ttl: '1h' } },
+            {
+              role: 'user',
+              content: 'long',
+              cacheControl: { type: 'ephemeral', ttl: '1h' },
+            },
           ],
         }),
         hooks: { providerKey: 'openrouter', supportsInlineCacheControl: true },
@@ -1637,7 +1734,10 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       }),
       hooks: { providerKey: 'openrouter', supportsReasoningDetails: true },
     });
-    const reasoningOnlyMsg = (reasoningOnlyBody.messages as Record<string, unknown>[])[2];
+    const reasoningOnlyMsg = shaped(
+      reasoningOnlyBody.messages,
+      z.array(z.record(z.string(), z.unknown())),
+    )[2];
     expect(reasoningOnlyMsg?.content).toBe('');
     expect(reasoningOnlyMsg?.tool_calls).toBeUndefined();
 
@@ -1664,7 +1764,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       sseResponse([
         sseData({
           id: 'gen-col',
-          choices: [{ index: 0, delta: { reasoning_content: 'Step A' }, finish_reason: null }],
+          choices: [
+            { index: 0, delta: { reasoning_content: 'Step A' }, finish_reason: null },
+          ],
         }),
         sseData({
           id: 'gen-col',
@@ -1673,7 +1775,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
               index: 0,
               delta: {
                 tool_calls: [
-                  { index: 0, id: 'dup_id', function: { name: 'tool_one', arguments: '   ' } },
+                  {
+                    index: 0,
+                    id: 'dup_id',
+                    function: { name: 'tool_one', arguments: '   ' },
+                  },
                 ],
               },
               finish_reason: null,
@@ -1841,7 +1947,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
               index: 0,
               delta: {
                 tool_calls: [
-                  { index: 0, id: 'call_rep', function: { name: 'search', arguments: '' } },
+                  {
+                    index: 0,
+                    id: 'call_rep',
+                    function: { name: 'search', arguments: '' },
+                  },
                 ],
               },
               finish_reason: 'tool_calls',
@@ -1953,7 +2063,11 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
               index: 0,
               delta: {
                 tool_calls: [
-                  { index: 0, id: 'call_2', function: { name: 'tool_b', arguments: '{"b":' } },
+                  {
+                    index: 0,
+                    id: 'call_2',
+                    function: { name: 'tool_b', arguments: '{"b":' },
+                  },
                 ],
               },
               finish_reason: null,
@@ -1996,7 +2110,12 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     );
     expect(multiCollisionParts.filter((p) => p.type === 'tool-call')).toEqual([
       { type: 'tool-call', toolCallId: 'call_1', toolName: 'tool_a', input: '{"a":1}' },
-      { type: 'tool-call', toolCallId: 'call_2', toolName: 'tool_b', input: '{"b":2,"c":3}' },
+      {
+        type: 'tool-call',
+        toolCallId: 'call_2',
+        toolName: 'tool_b',
+        input: '{"b":2,"c":3}',
+      },
     ]);
 
     // 3. mergeReasoningDetail NEVER concatenates reasoning.encrypted base64 ciphertext
@@ -2045,8 +2164,18 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       data: 'BLOB_A==',
     });
     expect(noIdAcc).toEqual([
-      { type: 'reasoning.encrypted', format: 'google-gemini-v1', index: 0, data: 'BLOB_A==' },
-      { type: 'reasoning.encrypted', format: 'google-gemini-v1', index: 0, data: 'BLOB_B==' },
+      {
+        type: 'reasoning.encrypted',
+        format: 'google-gemini-v1',
+        index: 0,
+        data: 'BLOB_A==',
+      },
+      {
+        type: 'reasoning.encrypted',
+        format: 'google-gemini-v1',
+        index: 0,
+        data: 'BLOB_B==',
+      },
     ]);
 
     // 4. Step providerOptions.openrouter.sessionId clears inherited defaultPolicy.provider.order
@@ -2066,7 +2195,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     await collectParts(
       (
         await orderedProvider.stream(
-          makeRequest({ providerOptions: { openrouter: { sessionId: 'step-session-99' } } }),
+          makeRequest({
+            providerOptions: { openrouter: { sessionId: 'step-session-99' } },
+          }),
           new AbortController().signal,
         )
       ).parts,
@@ -2082,7 +2213,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     await collectParts(
       (
         await orderOnlyProvider.stream(
-          makeRequest({ providerOptions: { openrouter: { sessionId: 'step-only-sess' } } }),
+          makeRequest({
+            providerOptions: { openrouter: { sessionId: 'step-only-sess' } },
+          }),
           new AbortController().signal,
         )
       ).parts,
@@ -2115,9 +2248,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       'seed',
       'stop',
     ]) {
-      expect(() => openRouterProvider({ apiKey: 'k', extraBody: { [key]: 'bad' } })).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        openRouterProvider({ apiKey: 'k', extraBody: { [key]: 'bad' } }),
+      ).toThrow(TypeError);
     }
 
     // 6. normalizeMime handles uppercase / parameters / image/jpg in Chat Completions encoding
@@ -2144,7 +2277,10 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       }),
       hooks: { providerKey: 'openrouter' },
     });
-    const userMsg = (mediaBody.messages as Array<{ content: unknown[] }>)[1];
+    const userMsg = shaped(
+      mediaBody.messages,
+      z.array(z.looseObject({ content: z.unknown() })),
+    )[1];
     expect(userMsg?.content).toEqual([
       { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AQID' } },
       { type: 'input_audio', input_audio: { data: 'BAUG', format: 'mp3' } },
@@ -2341,7 +2477,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     const decodeOpts = {
       provider: 'openrouter',
       parseError: (payload: unknown) => parseOpenRouterError(payload),
-      normalizeUsage: (rawUsage: unknown) => ({ usage: normalizeOpenRouterUsage(rawUsage) }),
+      normalizeUsage: (rawUsage: unknown) => ({
+        usage: normalizeOpenRouterUsage(rawUsage),
+      }),
     };
 
     let caught: unknown;
@@ -2430,7 +2568,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     const decodeOpts = {
       provider: 'openrouter',
       parseError: (payload: unknown) => parseOpenRouterError(payload),
-      normalizeUsage: (rawUsage: unknown) => ({ usage: normalizeOpenRouterUsage(rawUsage) }),
+      normalizeUsage: (rawUsage: unknown) => ({
+        usage: normalizeOpenRouterUsage(rawUsage),
+      }),
     };
     const sseBody = (frames: readonly string[]): ReadableStream<Uint8Array> => {
       const encoder = new TextEncoder();
@@ -2446,7 +2586,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
     const cutStream = sseBody([
       sseData({
         id: 'gen-cut-after-finish',
-        choices: [{ index: 0, delta: { content: 'Partial answer' }, finish_reason: 'stop' }],
+        choices: [
+          { index: 0, delta: { content: 'Partial answer' }, finish_reason: 'stop' },
+        ],
       }),
     ]);
     let cutError: unknown;
@@ -2476,7 +2618,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       decodeOpenAiChatSseStream(doneWithoutUsageStream, decodeOpts),
     );
     const doneFinish = doneParts.find((part) => part.type === 'finish');
-    expect(doneFinish?.type === 'finish' ? doneFinish.finishReason : undefined).toBe('stop');
+    expect(doneFinish?.type === 'finish' ? doneFinish.finishReason : undefined).toBe(
+      'stop',
+    );
 
     // Negative control (b): finish_reason + usage chunk without [DONE] succeeds.
     const usageWithoutDoneStream = sseBody([
@@ -2494,7 +2638,9 @@ describe('SSE & JSON decoding, reasoning round-trip, Gemini thought_signature, a
       decodeOpenAiChatSseStream(usageWithoutDoneStream, decodeOpts),
     );
     const usageFinish = usageParts.find((part) => part.type === 'finish');
-    expect(usageFinish?.type === 'finish' ? usageFinish.finishReason : undefined).toBe('stop');
+    expect(usageFinish?.type === 'finish' ? usageFinish.finishReason : undefined).toBe(
+      'stop',
+    );
     expect(
       usageFinish?.type === 'finish' &&
         usageFinish.usage.inputTokens.provenance === 'provider-reported'

@@ -188,9 +188,11 @@ export function createRelayStreamConsumer(input: {
             return Promise.reject(error);
           }
           if (ended) return Promise.resolve({ value: undefined, done: true });
-          return new Promise<IteratorResult<DeviceRelayStreamFrame>>((resolve, reject) => {
-            waiters.push({ resolve, reject });
-          });
+          return new Promise<IteratorResult<DeviceRelayStreamFrame>>(
+            (resolve, reject) => {
+              waiters.push({ resolve, reject });
+            },
+          );
         },
         return(): Promise<IteratorResult<DeviceRelayStreamFrame>> {
           finishClose('iterator-return');

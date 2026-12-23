@@ -124,7 +124,8 @@ export function sqlHistory(dialect: AgentSqlDialect): SqlStoreDriver['history'] 
           `SELECT position FROM ${messages} WHERE conversation_id = ? AND id = ? AND active = 1`,
           [message.conversationId, mutation.beforeMessageId],
         );
-        if (missing(anchor)) throw new Error('Insert anchor is not in the active history');
+        if (missing(anchor))
+          throw new Error('Insert anchor is not in the active history');
         const { position } = PositionedMessageRowSchema.parse(anchor);
         await transaction.run(
           `UPDATE ${messages} SET position = position + 1
@@ -152,7 +153,9 @@ export function sqlHistory(dialect: AgentSqlDialect): SqlStoreDriver['history'] 
          ORDER BY position DESC LIMIT 1`,
         [message.conversationId],
       );
-      const position = missing(last) ? 0 : PositionedMessageRowSchema.parse(last).position + 1;
+      const position = missing(last)
+        ? 0
+        : PositionedMessageRowSchema.parse(last).position + 1;
       await transaction.run(insert, [
         message.conversationId,
         message.id,

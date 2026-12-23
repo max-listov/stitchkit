@@ -144,7 +144,11 @@ export async function parseMcpInitializeBody(
   ) {
     return {
       ok: false,
-      response: mcpSessionJsonRpcError(-32000, 'Bad Request: Server not initialized', 400),
+      response: mcpSessionJsonRpcError(
+        -32000,
+        'Bad Request: Server not initialized',
+        400,
+      ),
     };
   }
   return { ok: true, parsedBody };

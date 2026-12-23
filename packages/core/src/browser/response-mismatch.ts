@@ -34,7 +34,9 @@ export function responseContractMismatch(
     },
     retryable: false,
     ...(options.traceId !== undefined && { traceId: options.traceId }),
-    ...('cause' in options && options.cause !== undefined ? { cause: options.cause } : {}),
+    ...('cause' in options && options.cause !== undefined
+      ? { cause: options.cause }
+      : {}),
   });
 }
 
@@ -59,7 +61,10 @@ function readMismatchIssues(raw: unknown): ZodIssueSummary[] {
  * operation name was known (e.g. a void response carrying body bytes in `http-fetch`),
  * without touching remote `502` errors forwarded from a downstream proxy.
  */
-export function attachResponseMismatchOperation(error: unknown, operation: string): unknown {
+export function attachResponseMismatchOperation(
+  error: unknown,
+  operation: string,
+): unknown {
   if (
     !ApiError.is(error) ||
     error.code !== 'RESPONSE_CONTRACT_MISMATCH' ||

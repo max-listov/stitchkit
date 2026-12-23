@@ -178,7 +178,9 @@ export function bindProcessSignals<TResult = ShutdownResult>(
   const requested = options.shutdown ?? {};
   const validated = ShutdownOptionsSchema.omit({ signal: true }).parse(requested);
   const budgets: Omit<ShutdownOptions, 'signal'> = {
-    ...(requested.gracePeriodMs !== undefined && { gracePeriodMs: validated.gracePeriodMs }),
+    ...(requested.gracePeriodMs !== undefined && {
+      gracePeriodMs: validated.gracePeriodMs,
+    }),
     ...(requested.forceTimeoutMs !== undefined && {
       forceTimeoutMs: validated.forceTimeoutMs,
     }),
@@ -267,7 +269,9 @@ export function bindProcessSignals<TResult = ShutdownResult>(
         sameTurnAsStart = false;
       });
       // `run` never rejects on its own, but a callback reached through it might.
-      void run(signal).catch((error) => reportSignalError('shutdown', error, options.onError));
+      void run(signal).catch((error) =>
+        reportSignalError('shutdown', error, options.onError),
+      );
       return;
     }
 

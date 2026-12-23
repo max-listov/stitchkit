@@ -109,11 +109,12 @@ export const roomContract = contractOf(
 );
 export const roomContractV1 = contractOf(ItemV1Schema, JoinV1, RefusalV1);
 
-type Frame = z.infer<(typeof roomContract.serverToClient)['room:frame']['args']>[0];
-export type RoomFrame = Frame;
+export type RoomFrame = z.infer<
+  (typeof roomContract.serverToClient)['room:frame']['args']
+>[0];
 /** A frame before the recipient's own stream numbers it. */
-export type RoomChange = Frame extends infer F
-  ? F extends Frame
+export type RoomChange = RoomFrame extends infer F
+  ? F extends RoomFrame
     ? Omit<F, 'stream' | 'revision'>
     : never
   : never;
@@ -150,10 +151,11 @@ export function unreadableByPrevious(
   });
 }
 
-type Issue = z.core.$ZodIssue;
-
 /** A union reports its branches; only the one that got furthest names the field. */
-function issuePaths(issues: readonly Issue[], at: readonly PropertyKey[] = []): string[] {
+function issuePaths(
+  issues: readonly z.core.$ZodIssue[],
+  at: readonly PropertyKey[] = [],
+): string[] {
   return issues.flatMap((issue) => {
     const path = [...at, ...issue.path];
     if (issue.code === 'unrecognized_keys') {

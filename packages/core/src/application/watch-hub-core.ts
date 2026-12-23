@@ -33,7 +33,11 @@ import {
   valueFingerprintFromCanonical,
 } from './watch-hub-source';
 
-const DEFAULT_BACKOFF: BackoffPolicy = { minDelayMs: 250, maxDelayMs: 30_000, jitter: 0.2 };
+const DEFAULT_BACKOFF: BackoffPolicy = {
+  minDelayMs: 250,
+  maxDelayMs: 30_000,
+  jitter: 0.2,
+};
 
 /**
  * The hub's shared sources and what each subscriber holds. A class because
@@ -203,7 +207,12 @@ export class WatchHubCore {
     });
   }
 
-  acquire(operation: WatchOperation, routed: WatchKey, args: unknown, scope?: string): Source {
+  acquire(
+    operation: WatchOperation,
+    routed: WatchKey,
+    args: unknown,
+    scope?: string,
+  ): Source {
     const id = sourceId(scope, routed);
     const key = sharedKey(routed);
     const existing = this.sources.get(id);
@@ -338,7 +347,10 @@ export class WatchHubCore {
             reason: `this connection is already watching ${keys.size} reads (limit ${maxWatches})`,
           };
         }
-        if (!this.sources.has(id) && this.sources.size >= (this.config.maxSources ?? 1024))
+        if (
+          !this.sources.has(id) &&
+          this.sources.size >= (this.config.maxSources ?? 1024)
+        )
           return { accepted: false, reason: 'Watch source capacity exceeded' };
         const source = this.acquire(operation, key, args, scope?.key);
         // A baseline belongs to the subscriber, so it describes its first

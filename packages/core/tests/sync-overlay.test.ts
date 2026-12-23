@@ -79,7 +79,10 @@ describe('the overlay of pending edits', () => {
 
   test('a payload that is not an update is skipped; nothing pending means nothing on top', () => {
     expect(
-      deriveOverlay([{ payload: { unknown: 1 }, createdAt: 'a' }], { current: current, spec }),
+      deriveOverlay([{ payload: { unknown: 1 }, createdAt: 'a' }], {
+        current: current,
+        spec,
+      }),
     ).toEqual({});
     expect(deriveOverlay([], { current: current, spec })).toEqual({});
   });
@@ -97,7 +100,10 @@ describe('the overlay of pending edits', () => {
       parse: () => ({ values: {}, protects: ['text'] }),
     };
     expect(
-      deriveOverlay([{ payload: {}, createdAt: 'a' }], { current: current, spec: protecting }),
+      deriveOverlay([{ payload: {}, createdAt: 'a' }], {
+        current: current,
+        spec: protecting,
+      }),
     ).toEqual({
       text: 'local',
       updatedAt: current.updatedAt,
@@ -125,7 +131,11 @@ describe('tombstones', () => {
   });
 
   test('a child of a parent deleted in this page, or tombstoned and not brought back, is hidden', () => {
-    const base = { tombstone: null, deletedInPage: false, resurrectedInPage: false } as const;
+    const base = {
+      tombstone: null,
+      deletedInPage: false,
+      resurrectedInPage: false,
+    } as const;
     expect(dependentRowVisible(base)).toBe(true);
     expect(dependentRowVisible({ ...base, deletedInPage: true })).toBe(false);
     expect(dependentRowVisible({ ...base, tombstone: 'local' })).toBe(false);
@@ -169,7 +179,12 @@ describe('the protocol', () => {
     ]);
     expect(invalid).toBe(1);
     expect(
-      results.map((result) => [result.changeId, result.outcome, result.known, result.action]),
+      results.map((result) => [
+        result.changeId,
+        result.outcome,
+        result.known,
+        result.action,
+      ]),
     ).toEqual([
       ['a', 'applied', true, 'acknowledge'],
       ['b', 'replayed', true, 'acknowledge'],
@@ -196,20 +211,22 @@ describe('the protocol', () => {
       { holdAfter: 3, unknownOutcomesOf: (id) => seen.get(id) ?? 0 },
     );
     expect(results.map((result) => result.action)).toEqual(['hold', 'retry', 'retry']);
-    expect(classifyChangeResults([{ changeId: 'x', outcome: 'new' }]).results[0]?.action).toBe(
-      'retry',
-    );
+    expect(
+      classifyChangeResults([{ changeId: 'x', outcome: 'new' }]).results[0]?.action,
+    ).toBe('retry');
   });
 
   test('a rejection waits for a person by default; an app whose rows stand alone acknowledges it', () => {
-    const answer = [{ changeId: 'E1', outcome: 'terminal_rejected', code: 'not_allowed' }];
+    const answer = [
+      { changeId: 'E1', outcome: 'terminal_rejected', code: 'not_allowed' },
+    ];
     expect(classifyChangeResults(answer).results[0]).toMatchObject({
       action: 'hold',
       code: 'not_allowed',
     });
-    expect(classifyChangeResults(answer, { rejected: 'acknowledge' }).results[0]?.action).toBe(
-      'acknowledge',
-    );
+    expect(
+      classifyChangeResults(answer, { rejected: 'acknowledge' }).results[0]?.action,
+    ).toBe('acknowledge');
     expect(() =>
       // @ts-expect-error — a rejection is acknowledged or held.
       classifyChangeResults(answer, { rejected: 'drop' }),
@@ -271,7 +288,8 @@ describe('the protocol', () => {
   test('a merged cursor fits the page header; a stream cut without a version is refused', () => {
     const empty = mergeStreamCursors([{ lastVersion: null, truncated: false }]);
     expect(
-      SyncPageHeaderSchema.safeParse({ sessionId: 's', requestId: 'r', ...empty }).success,
+      SyncPageHeaderSchema.safeParse({ sessionId: 's', requestId: 'r', ...empty })
+        .success,
     ).toBe(true);
     expect(() => mergeStreamCursors([{ lastVersion: null, truncated: true }])).toThrow(
       'names its last version',
@@ -284,9 +302,9 @@ describe('the protocol', () => {
       maxBytes: 30,
     });
     expect(Push.safeParse({ changes: [{ id: 'a' }, { id: 'b' }] }).success).toBe(true);
-    expect(Push.safeParse({ changes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }).success).toBe(
-      false,
-    );
+    expect(
+      Push.safeParse({ changes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }).success,
+    ).toBe(false);
     expect(Push.safeParse({ changes: [{ id: 'x'.repeat(40) }] }).success).toBe(false);
     expect(Push.safeParse({ changes: [] }).success).toBe(false);
   });

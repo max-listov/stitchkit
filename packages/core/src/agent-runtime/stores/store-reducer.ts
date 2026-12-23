@@ -9,7 +9,11 @@ import {
   reduceOperation,
   reduceRecover,
 } from './store-reduce-run';
-import type { ReducedApplied, ReducedMutation, StoreOperation } from './store-reduce-shared';
+import type {
+  ReducedApplied,
+  ReducedMutation,
+  StoreOperation,
+} from './store-reduce-shared';
 import { reduceTerminal } from './store-reduce-terminal';
 
 /**

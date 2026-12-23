@@ -175,7 +175,9 @@ function validateTrust(trust: unknown): CliTrustRoot {
       throw new TypeError(`trust.keys contains an unsafe key id: ${keyId}`);
     }
     if (typeof publicKey !== 'string') {
-      throw new TypeError(`trust.keys.${keyId} must be a PEM or base64 public key string`);
+      throw new TypeError(
+        `trust.keys.${keyId} must be a PEM or base64 public key string`,
+      );
     }
     keys[keyId] = publicKey;
   }
@@ -183,7 +185,11 @@ function validateTrust(trust: unknown): CliTrustRoot {
 }
 
 function validateInstallDir(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || CONTROL_CHAR_PATTERN.test(value)) {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    CONTROL_CHAR_PATTERN.test(value)
+  ) {
     throw new TypeError('installDir must be a safe POSIX path expression');
   }
   const hasHomePrefix = value === '$HOME' || value.startsWith('$HOME/');
@@ -230,7 +236,10 @@ function validateDeltas(
       throw new TypeError('deltas.cacheDir must be an absolute directory path');
     }
     const normalizedCache = resolve(rawCacheDir);
-    if (root !== undefined && isWithinDir(join(resolve(root), 'channels'), normalizedCache)) {
+    if (
+      root !== undefined &&
+      isWithinDir(join(resolve(root), 'channels'), normalizedCache)
+    ) {
       throw new TypeError('deltas.cacheDir must not be inside <root>/channels/');
     }
     cacheDir = normalizedCache;
@@ -327,7 +336,10 @@ export function resolveDistributionConfig(
   ) {
     throw new TypeError('serviceName must be a non-empty string when provided');
   }
-  if (options.onUnavailable !== undefined && typeof options.onUnavailable !== 'function') {
+  if (
+    options.onUnavailable !== undefined &&
+    typeof options.onUnavailable !== 'function'
+  ) {
     throw new TypeError('onUnavailable must be a function when provided');
   }
   const deltas = validateDeltas(options.deltas, options.root);

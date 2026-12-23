@@ -96,7 +96,9 @@ export const ExecutorProfileSchema = z.strictObject({
   profileId: z.string().min(1).max(128),
   engine: ExecutorEngineSchema,
   accountLabel: z.string().min(1).max(200).optional(),
-  login: z.strictObject({ state: z.enum(['signed-in', 'signed-out', 'expired', 'unknown']) }),
+  login: z.strictObject({
+    state: z.enum(['signed-in', 'signed-out', 'expired', 'unknown']),
+  }),
   /** What the engine would bill: the subscription, an API key, or nothing it can use. */
   effectiveCredential: z.enum(['subscription', 'api-key', 'none', 'unknown']),
   /** Names of credential variables found in the executor's own environment — never their values. */

@@ -79,7 +79,9 @@ describe('which commit a release tag may sit on', () => {
 
   test('an empty commit is refused as head, above the release commit and as the release commit', async () => {
     const empty = commit('e', 'fix(tools): nothing', []);
-    await expect(tag([empty, RELEASE])).rejects.toThrow(/above the release commit is empty/);
+    await expect(tag([empty, RELEASE])).rejects.toThrow(
+      /above the release commit is empty/,
+    );
     await expect(tag([{ ...RELEASE, files: [] }])).rejects.toThrow(/is empty/);
     // The shape of a repeated release subject on top of a test commit.
     await expect(
@@ -126,12 +128,16 @@ describe('which commit a release tag may sit on', () => {
     await expect(run('stitchkit-tui-v0.1.1')).resolves.toBeUndefined();
     await expect(run('create-stitchkit-v0.4.4')).resolves.toBeUndefined();
     await expect(run('v0.70.1')).rejects.toThrow(/does not select core/);
-    await expect(run('stitchkit-tui-v0.1.2')).rejects.toThrow(/does not select tui@0\.1\.2/);
+    await expect(run('stitchkit-tui-v0.1.2')).rejects.toThrow(
+      /does not select tui@0\.1\.2/,
+    );
   });
 });
 
 describe('whether a head stacks on a release no tag contains yet', () => {
-  const FIX = commit('c', 'fix(core): repair a red candidate', ['packages/core/src/a.ts']);
+  const FIX = commit('c', 'fix(core): repair a red candidate', [
+    'packages/core/src/a.ts',
+  ]);
   const asks = (history: CommitFacts[], tagged: boolean) =>
     stacksOnUnpublishedRelease({
       head: history[0]?.sha ?? SHA,
@@ -179,7 +185,9 @@ describe('which files a release commit may change', () => {
       'scripts/a.ts',
       'README.md',
     ]) {
-      expect(() => assertReleaseMetadataOnly(SHA, ['CHANGELOG.md', foreign])).toThrow(foreign);
+      expect(() => assertReleaseMetadataOnly(SHA, ['CHANGELOG.md', foreign])).toThrow(
+        foreign,
+      );
     }
     expect(() => assertReleaseMetadataOnly(SHA, [])).toThrow(/is empty/);
   });
@@ -192,7 +200,11 @@ describe('first-parent history read from a real repository', () => {
   });
 
   const git = (cwd: string, ...args: string[]) => {
-    const result = Bun.spawnSync(['git', ...args], { cwd, stderr: 'pipe', stdout: 'pipe' });
+    const result = Bun.spawnSync(['git', ...args], {
+      cwd,
+      stderr: 'pipe',
+      stdout: 'pipe',
+    });
     if (result.exitCode !== 0) throw new Error(result.stderr.toString());
     return result.stdout.toString().trim();
   };

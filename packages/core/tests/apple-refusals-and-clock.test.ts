@@ -37,7 +37,9 @@ describe('a refusal of Apple', () => {
     ['invalid_client', 'MISCONFIGURED'],
     ['unauthorized_client', 'MISCONFIGURED'],
   ] as const)('%s is %s, for an exchange and a revocation', async (error, code) => {
-    const { exchange, revoke } = refusing(() => Response.json({ error }, { status: 400 }));
+    const { exchange, revoke } = refusing(() =>
+      Response.json({ error }, { status: 400 }),
+    );
     for (const failure of [await exchange(), await revoke()]) {
       expect(failure.code).toBe(code);
       expect(failure.cause).toBeInstanceOf(AppleEndpointRefusal);
@@ -48,14 +50,24 @@ describe('a refusal of Apple', () => {
   test.each([
     ['a page', () => new Response('<html>', { status: 403 }), 403, 'INVALID_CREDENTIAL'],
     ['no body', () => new Response(null, { status: 400 }), 400, 'INVALID_CREDENTIAL'],
-    ['another shape', () => Response.json([1], { status: 400 }), 400, 'INVALID_CREDENTIAL'],
+    [
+      'another shape',
+      () => Response.json([1], { status: 400 }),
+      400,
+      'INVALID_CREDENTIAL',
+    ],
     [
       'a large body',
       () => new Response('x'.repeat(100_000), { status: 400 }),
       400,
       'INVALID_CREDENTIAL',
     ],
-    ['an outage', () => new Response('busy', { status: 503 }), 503, 'UPSTREAM_UNAVAILABLE'],
+    [
+      'an outage',
+      () => new Response('busy', { status: 503 }),
+      503,
+      'UPSTREAM_UNAVAILABLE',
+    ],
   ] as const)('with %s keeps its status', async (_what, answer, status, code) => {
     const failure = await refusing(answer).exchange();
     expect(failure.code).toBe(code);

@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { attachOwnerLossControl, awaitCommandStart } from '../src/process/owner-loss-control';
+import {
+  attachOwnerLossControl,
+  awaitCommandStart,
+} from '../src/process/owner-loss-control';
 
 test('guard exit cannot overtake a started message buffered in its control socket', async () => {
   const child = Object.assign(new EventEmitter(), { pid: 123 });

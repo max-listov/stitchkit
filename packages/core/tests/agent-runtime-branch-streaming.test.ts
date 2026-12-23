@@ -22,7 +22,10 @@ test('public SQLite streaming export with companion projection branches and rest
       parts: [{ type: 'text', text: 'retain streamed context' }],
       metadata: {},
     }).result;
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     await projections.advance('source', agentSummaryProjection);
     const bytes = await sqlite.store.exportConversation('source');
     const archive = decodeAgentConversationArchive(bytes);
@@ -36,9 +39,9 @@ test('public SQLite streaming export with companion projection branches and rest
     ).toBe(true);
     for (const event of archive.events) {
       if (event.kind === 'runtime/transition')
-        expect(z.json().parse(AgentStoreTransitionRecordSchema.parse(event.payload))).toEqual(
-          event.payload,
-        );
+        expect(
+          z.json().parse(AgentStoreTransitionRecordSchema.parse(event.payload)),
+        ).toEqual(event.payload);
     }
     const imported = createMemoryAgentRuntimeStore();
     await imported.importConversation(bytes);

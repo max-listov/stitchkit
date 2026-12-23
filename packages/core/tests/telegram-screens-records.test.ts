@@ -23,7 +23,9 @@ import {
 const RATE_LIMIT = 'Too Many Requests: retry after 5';
 
 const botTexts = (chat: ReturnType<typeof createScreenTestChat>) =>
-  chat.messages.filter((message) => message.from === 'bot').map((message) => message.text);
+  chat.messages
+    .filter((message) => message.from === 'bot')
+    .map((message) => message.text);
 
 /** Home with a text input, an editor screen that also takes text, and a two-message screen. */
 function workshop(
@@ -96,15 +98,15 @@ describe('telegram screens: a plan Telegram stopped halfway', () => {
   test('a view that failed halfway below keeps the one above it tracked', async () => {
     const { chat, storage } = workshop();
     await chat.send('/start');
-    const home = (await recordOf(storage))?.view?.messages.map((message) => message.id) ?? [];
+    const home =
+      (await recordOf(storage))?.view?.messages.map((message) => message.id) ?? [];
     // The cover photo goes out; the body after it is refused.
     chat.failNext('sendMessage', RATE_LIMIT, 429);
     await chat.send('/gallery');
     const cover = chat.messages.find((message) => message.kind === 'photo');
-    expect((await recordOf(storage))?.view?.messages.map((message) => message.id)).toEqual([
-      ...home,
-      cover?.id ?? -1,
-    ]);
+    expect(
+      (await recordOf(storage))?.view?.messages.map((message) => message.id),
+    ).toEqual([...home, cover?.id ?? -1]);
   });
 
   test('messages sent anew are recorded below the ones they replaced, and repair in order', async () => {
@@ -145,7 +147,8 @@ describe('telegram screens: a plan Telegram stopped halfway', () => {
     const shown = chat.messages.map((message) => message.id);
     const record = await recordOf(storage);
     expect(record?.view?.screen).toBe(second.definition.id);
-    for (const message of record?.view?.messages ?? []) expect(shown).toContain(message.id);
+    for (const message of record?.view?.messages ?? [])
+      expect(shown).toContain(message.id);
   });
 });
 
@@ -181,9 +184,9 @@ describe('telegram screens: open inside a handler', () => {
     const shown = chat.messages.find((message) => message.text === 'other');
     expect(chat.answers).toEqual(['Opened']);
     expect((await recordOf(storage))?.view?.screen).toBe(other.definition.id);
-    expect((await recordOf(storage))?.view?.messages.map((message) => message.id)).toEqual([
-      shown?.id ?? -1,
-    ]);
+    expect(
+      (await recordOf(storage))?.view?.messages.map((message) => message.id),
+    ).toEqual([shown?.id ?? -1]);
   });
 
   test('navigating or posting after open is refused, not silently dropped', async () => {
@@ -202,9 +205,10 @@ describe('telegram screens: input that may be a secret', () => {
     const storage = new MemorySessionStorage<ScreenChatState>();
     const received: string[] = [];
     let gone = false;
-    const home = tg
-      .screen('/')
-      .view(() => ({ text: 'home', keyboard: [[link('Token', token, { botId: 'b1' })]] }));
+    const home = tg.screen('/').view(() => ({
+      text: 'home',
+      keyboard: [[link('Token', token, { botId: 'b1' })]],
+    }));
     const token = tg
       .group('/bot/:botId')
       .load((c) => {

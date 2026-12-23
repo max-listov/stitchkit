@@ -39,7 +39,9 @@ export function useTerminalPalette(): TerminalPalette {
  * (OSC colour query) and switches when it changes; until it answers, and on a
  * terminal that never does, the palette is dark.
  */
-export function useTerminalThemeMode(mode: TerminalThemeMode | 'auto'): TerminalThemeMode {
+export function useTerminalThemeMode(
+  mode: TerminalThemeMode | 'auto',
+): TerminalThemeMode {
   const renderer = useRenderer();
   const [reported, setReported] = useState<TerminalThemeMode | null>(renderer.themeMode);
   useEffect(() => {
@@ -65,6 +67,9 @@ export function TerminalThemeProvider({
   children: ReactNode;
 }) {
   const resolved = useTerminalThemeMode(mode);
-  const value = useMemo(() => resolveTerminalPalette(resolved, palette), [resolved, palette]);
+  const value = useMemo(
+    () => resolveTerminalPalette(resolved, palette),
+    [resolved, palette],
+  );
   return <PaletteContext.Provider value={value}>{children}</PaletteContext.Provider>;
 }

@@ -117,7 +117,9 @@ describe('createEntityCacheHandlers list-shape matrix', () => {
     cache.deleted({ id: '2' }, context(queryClient));
 
     expect(
-      queryClient.getQueryData<Paginated<WidgetListItem> & { total: number }>(['widgets']),
+      queryClient.getQueryData<Paginated<WidgetListItem> & { total: number }>([
+        'widgets',
+      ]),
     ).toEqual({
       items: [
         { id: '3', label: 'three', rank: 3 },
@@ -142,16 +144,18 @@ describe('createEntityCacheHandlers list-shape matrix', () => {
     cache.updated({ ...one, id: '0', name: 'zero', rank: 0 }, context(queryClient));
     cache.deleted(two, context(queryClient));
 
-    expect(queryClient.getQueryData<InfiniteData<WidgetListItem[]>>(['widgets'])).toEqual({
-      pages: [
-        [{ id: '1', label: 'ONE', rank: 4 }],
-        [
-          { id: '0', label: 'zero', rank: 0 },
-          { id: '3', label: 'three', rank: 3 },
+    expect(queryClient.getQueryData<InfiniteData<WidgetListItem[]>>(['widgets'])).toEqual(
+      {
+        pages: [
+          [{ id: '1', label: 'ONE', rank: 4 }],
+          [
+            { id: '0', label: 'zero', rank: 0 },
+            { id: '3', label: 'three', rank: 3 },
+          ],
         ],
-      ],
-      pageParams: [undefined, 'cursor'],
-    });
+        pageParams: [undefined, 'cursor'],
+      },
+    );
   });
 
   test('infinite paginated: page envelopes and pageParams survive every mutation', () => {
@@ -171,9 +175,9 @@ describe('createEntityCacheHandlers list-shape matrix', () => {
     cache.deleted({ id: '1' }, context(queryClient));
 
     expect(
-      queryClient.getQueryData<InfiniteData<Paginated<WidgetListItem> & { marker: string }>>([
-        'widgets',
-      ]),
+      queryClient.getQueryData<
+        InfiniteData<Paginated<WidgetListItem> & { marker: string }>
+      >(['widgets']),
     ).toEqual({
       pages: [
         {
@@ -203,7 +207,10 @@ function workspaceKey(event: EntityCacheEvent<Widget>): readonly unknown[] {
 describe('scoped keys, detail cache and echo guard', () => {
   test('dynamic keys patch only the event workspace', () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData<WidgetListItem[]>(['workspace', 'a', 'widgets'], [item(one)]);
+    queryClient.setQueryData<WidgetListItem[]>(
+      ['workspace', 'a', 'widgets'],
+      [item(one)],
+    );
     queryClient.setQueryData<WidgetListItem[]>(
       ['workspace', 'b', 'widgets'],
       [{ id: 'b1', label: 'other', rank: 1 }],
@@ -223,12 +230,12 @@ describe('scoped keys, detail cache and echo guard', () => {
 
     cache.updated({ ...one, name: 'ONE' }, context(queryClient));
 
-    expect(queryClient.getQueryData<WidgetListItem[]>(['workspace', 'a', 'widgets'])).toEqual([
-      { id: '1', label: 'ONE', rank: 1 },
-    ]);
-    expect(queryClient.getQueryData<WidgetListItem[]>(['workspace', 'b', 'widgets'])).toEqual([
-      { id: 'b1', label: 'other', rank: 1 },
-    ]);
+    expect(
+      queryClient.getQueryData<WidgetListItem[]>(['workspace', 'a', 'widgets']),
+    ).toEqual([{ id: '1', label: 'ONE', rank: 1 }]);
+    expect(
+      queryClient.getQueryData<WidgetListItem[]>(['workspace', 'b', 'widgets']),
+    ).toEqual([{ id: 'b1', label: 'other', rank: 1 }]);
     expect(queryClient.getQueryData<Widget>(['workspace', 'a', 'widgets', '1'])).toEqual({
       ...one,
       name: 'ONE',
@@ -545,7 +552,8 @@ describe('insertCompare: an order that only a row entering the list needs', () =
           shape: 'array',
           createAt: 'start',
           updateMissing: 'skip',
-          compare: (left: WidgetListItem, right: WidgetListItem) => left.rank - right.rank,
+          compare: (left: WidgetListItem, right: WidgetListItem) =>
+            left.rank - right.rank,
           insertCompare: byRank,
         },
       }),

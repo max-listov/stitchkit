@@ -60,7 +60,9 @@ describe('service-host default adapters run host commands with a declared enviro
           expect(env.get('PATH')).toBe('/usr/sbin:/usr/bin:/sbin:/bin');
           expect(env.get('HOME')).toBe('/home/example-user');
           expect(env.get('XDG_RUNTIME_DIR')).toBe('/run/user/4242');
-          expect(env.get('DBUS_SESSION_BUS_ADDRESS')).toBe('unix:path=/run/user/4242/bus');
+          expect(env.get('DBUS_SESSION_BUS_ADDRESS')).toBe(
+            'unix:path=/run/user/4242/bus',
+          );
         },
       );
     });
@@ -83,9 +85,10 @@ describe('service-host default adapters run host commands with a declared enviro
     async () => {
       expect(existsSync(SYSTEMCTL_PATH)).toBe(true);
       await withAmbient({ PATH: '/nonexistent' }, async () => {
-        const result = await createDefaultSystemdHostAdapter().runCommand(SYSTEMCTL_PATH, [
-          '--version',
-        ]);
+        const result = await createDefaultSystemdHostAdapter().runCommand(
+          SYSTEMCTL_PATH,
+          ['--version'],
+        );
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toMatch(/^systemd \d+/);
       });

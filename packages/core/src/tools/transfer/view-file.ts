@@ -81,7 +81,9 @@ function isHttpUrl(pathOrUrl: string): boolean {
 
 /** The file name of a viewed source: a file keeps its own, a URL takes its download name. */
 function sourceName(pathOrUrl: string, mimeType: string): string {
-  return isHttpUrl(pathOrUrl) ? downloadFileName(pathOrUrl, mimeType) : basename(pathOrUrl);
+  return isHttpUrl(pathOrUrl)
+    ? downloadFileName(pathOrUrl, mimeType)
+    : basename(pathOrUrl);
 }
 
 /**
@@ -116,7 +118,10 @@ async function fetchSource(
     if (!res.ok) {
       // Nothing of an error body is shown: release it, as the other refusals below do.
       await res.body?.cancel().catch(() => undefined);
-      throw new AppError('VIEW_HTTP_ERROR', { message: `HTTP ${res.status}`, status: 502 });
+      throw new AppError('VIEW_HTTP_ERROR', {
+        message: `HTTP ${res.status}`,
+        status: 502,
+      });
     }
     const headerMime = mediaTypeEssence(res.headers.get('content-type'));
     const mimeType = headerMime || extMime || 'application/octet-stream';

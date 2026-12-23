@@ -43,8 +43,8 @@ const AnthropicRequestPolicyFieldsSchema = z.strictObject({
 });
 
 /** Per-model request policy for the native Anthropic Messages driver. */
-export const AnthropicRequestPolicySchema = AnthropicRequestPolicyFieldsSchema.superRefine(
-  (policy, context) => {
+export const AnthropicRequestPolicySchema =
+  AnthropicRequestPolicyFieldsSchema.superRefine((policy, context) => {
     if (
       policy.thinking?.type === 'enabled' &&
       policy.maxOutputTokens !== undefined &&
@@ -56,8 +56,7 @@ export const AnthropicRequestPolicySchema = AnthropicRequestPolicyFieldsSchema.s
         message: 'maxOutputTokens must be strictly greater than thinking.budgetTokens',
       });
     }
-  },
-);
+  });
 
 /** Anthropic request policy inferred from `AnthropicRequestPolicySchema`. */
 export type AnthropicRequestPolicy = z.infer<typeof AnthropicRequestPolicySchema>;
@@ -207,7 +206,9 @@ export function validateAnthropicRequest(
     );
   }
   if (!Number.isInteger(maxTokens) || maxTokens <= 0) {
-    throw new TypeError('anthropicProvider requires maxOutputTokens to be a positive integer');
+    throw new TypeError(
+      'anthropicProvider requires maxOutputTokens to be a positive integer',
+    );
   }
   if (policy.thinking?.type === 'enabled' && maxTokens <= policy.thinking.budgetTokens) {
     throw new TypeError(
@@ -217,7 +218,8 @@ export function validateAnthropicRequest(
 
   const unsupported: string[] = [];
   if (request.settings.presencePenalty !== undefined) unsupported.push('presencePenalty');
-  if (request.settings.frequencyPenalty !== undefined) unsupported.push('frequencyPenalty');
+  if (request.settings.frequencyPenalty !== undefined)
+    unsupported.push('frequencyPenalty');
   if (request.settings.seed !== undefined) unsupported.push('seed');
   if (unsupported.length > 0) {
     throw new TypeError(
@@ -249,7 +251,10 @@ export function validateAnthropicRequest(
   }
 
   if (isAnthropicThinkingEnabled(policy.thinking)) {
-    if (request.settings.temperature !== undefined && request.settings.temperature !== 1) {
+    if (
+      request.settings.temperature !== undefined &&
+      request.settings.temperature !== 1
+    ) {
       throw new TypeError(
         'anthropicProvider does not allow temperature other than 1 when thinking is enabled',
       );
@@ -263,7 +268,9 @@ export function validateAnthropicRequest(
       );
     }
     if (request.settings.topK !== undefined) {
-      throw new TypeError('anthropicProvider does not allow topK when thinking is enabled');
+      throw new TypeError(
+        'anthropicProvider does not allow topK when thinking is enabled',
+      );
     }
   }
   if (policy.thinking?.type === 'enabled' && forcedToolChoice) {
@@ -308,7 +315,9 @@ function encodeTools(
       opts?.eager_input_streaming === true;
     if (eager) eagerUsed = true;
     const inputSchema =
-      spec.strict === true ? prepareAnthropicJsonSchema(spec.inputSchema) : spec.inputSchema;
+      spec.strict === true
+        ? prepareAnthropicJsonSchema(spec.inputSchema)
+        : spec.inputSchema;
     const toolObj: Record<string, unknown> = {
       name: spec.name,
       ...(spec.description !== undefined && {
@@ -345,7 +354,9 @@ function encodeToolChoice(
     return hasToolsField && toolChoice === 'none' ? { type: 'none' } : undefined;
   }
   if (toolChoice === undefined) {
-    return disableParallel ? { type: 'auto', disable_parallel_tool_use: true } : undefined;
+    return disableParallel
+      ? { type: 'auto', disable_parallel_tool_use: true }
+      : undefined;
   }
   if (toolChoice === 'none') return { type: 'none' };
   const parallel = disableParallel ? { disable_parallel_tool_use: true } : {};
@@ -366,8 +377,14 @@ export function buildAnthropicPolicyFields(input: {
   readonly systemBreakpoints: readonly PlannedCacheBreakpoint<Record<string, unknown>>[];
   readonly messageBreakpoints: readonly PlannedCacheBreakpoint<Record<string, unknown>>[];
 }): { readonly fields: Record<string, unknown>; readonly autoBetas: readonly string[] } {
-  const { request, policy, maxTokens, hasToolTraffic, systemBreakpoints, messageBreakpoints } =
-    input;
+  const {
+    request,
+    policy,
+    maxTokens,
+    hasToolTraffic,
+    systemBreakpoints,
+    messageBreakpoints,
+  } = input;
   const toolBreakpoints: PlannedCacheBreakpoint<Record<string, unknown>>[] = [];
   const deferredTools = request.deferredTools ?? [];
   const deferredNames = new Set(deferredTools.map((spec) => spec.name));
@@ -380,7 +397,9 @@ export function buildAnthropicPolicyFields(input: {
 
   const topLevelCacheControl = request.cacheControl ?? policy.cacheControl;
   const explicitLimit =
-    topLevelCacheControl !== undefined ? MAX_CACHE_BREAKPOINTS - 1 : MAX_CACHE_BREAKPOINTS;
+    topLevelCacheControl !== undefined
+      ? MAX_CACHE_BREAKPOINTS - 1
+      : MAX_CACHE_BREAKPOINTS;
   const kept = budgetCacheBreakpoints(
     [...toolBreakpoints, ...systemBreakpoints, ...messageBreakpoints],
     explicitLimit,

@@ -23,7 +23,6 @@ import {
 import {
   type AnthropicProviderAccess,
   type AnthropicProviderSettings,
-  type AnthropicRequestPolicy,
   AnthropicRequestPolicySchema,
   type AnthropicThinkingPolicy,
   AnthropicThinkingPolicySchema,
@@ -31,6 +30,7 @@ import {
   normalizeAnthropicUsage,
 } from '../src/entrypoints/agent-runtime/anthropic';
 import { createFaultProviderServer } from '../src/entrypoints/agent-runtime/testing';
+import { instanceOf, shaped } from './support/narrow';
 
 /** A fetch stand-in; Bun's `typeof fetch` also carries `preconnect`. */
 function mockFetch(
@@ -118,7 +118,7 @@ describe('anthropic-options: policy schemas and upfront validation', () => {
     expect(() =>
       AnthropicRequestPolicySchema.parse({
         unknownKey: true,
-      } as unknown as AnthropicRequestPolicy),
+      }),
     ).toThrow();
   });
 
@@ -180,7 +180,7 @@ describe('anthropic-messages: I9 fail-fast validations before network', () => {
     // Missing maxOutputTokens (never silently invent 4096)
     const missingMax = await callExpectReject(makeRequest({ settings: {} }));
     expect(missingMax).toBeInstanceOf(TypeError);
-    expect((missingMax as Error).message).toContain('maxOutputTokens');
+    expect(instanceOf(missingMax, Error).message).toContain('maxOutputTokens');
 
     // maxOutputTokens <= budgetTokens from request + policy combination
     const lowBudget = await callExpectReject(
@@ -412,10 +412,15 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
     // Empty request.tools WITH tool traffic emits `tools: []`
     expect(built.body.tools).toEqual([]);
 
-    const messages = built.body.messages as Array<{
-      role: string;
-      content: Array<Record<string, unknown>>;
-    }>;
+    const messages = shaped(
+      built.body.messages,
+      z.array(
+        z.looseObject({
+          role: z.string(),
+          content: z.array(z.record(z.string(), z.unknown())),
+        }),
+      ),
+    );
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
 
     // Adjacent assistant turns merged (text before tool_use, empty text dropped)
@@ -464,7 +469,12 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
       { type: 'text', text: 'User follow-up' },
     ]);
 
-    expect(direct.map((b) => b.type)).toEqual(['tool_result', 'tool_result', 'text', 'image']);
+    expect(direct.map((b) => b.type)).toEqual([
+      'tool_result',
+      'tool_result',
+      'text',
+      'image',
+    ]);
     expect(direct[0]?.content).toEqual([{ type: 'text', text: 'Screenshot failed' }]);
     // Non-error tool_result keeps its embedded image untouched (negative control)
     expect(direct[1]?.content).toEqual([imgBlock]);
@@ -507,8 +517,10 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
       }),
     });
     const userTurn =
-      (built.body.messages as Array<{ content: Array<Record<string, unknown>> }>)[1]
-        ?.content ?? [];
+      shaped(
+        built.body.messages,
+        z.array(z.looseObject({ content: z.array(z.record(z.string(), z.unknown())) })),
+      )[1]?.content ?? [];
     expect(userTurn.map((b) => b.type)).toEqual(['tool_result', 'image']);
     expect(userTurn[0]?.is_error).toBe(true);
     expect(typeof userTurn[0]?.content).toBe('string');
@@ -533,7 +545,9 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
                 type: 'reasoning',
                 text: 'Line 1\n  indented verbatim',
                 cacheControl: { type: 'ephemeral' },
-                providerOptions: { anthropic: { type: 'thinking', signature: 'sig_alpha' } },
+                providerOptions: {
+                  anthropic: { type: 'thinking', signature: 'sig_alpha' },
+                },
               },
               {
                 type: 'reasoning',
@@ -561,11 +575,21 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
     });
 
     const assistantBlocks =
-      (
-        built.body.messages as Array<{ role: string; content: Array<Record<string, unknown>> }>
+      shaped(
+        built.body.messages,
+        z.array(
+          z.looseObject({
+            role: z.string(),
+            content: z.array(z.record(z.string(), z.unknown())),
+          }),
+        ),
       )[1]?.content ?? [];
     expect(assistantBlocks).toEqual([
-      { type: 'thinking', thinking: 'Line 1\n  indented verbatim', signature: 'sig_alpha' },
+      {
+        type: 'thinking',
+        thinking: 'Line 1\n  indented verbatim',
+        signature: 'sig_alpha',
+      },
       { type: 'redacted_thinking', data: 'Cm0K_opaque' },
       { type: 'text', text: 'Final answer', cache_control: { type: 'ephemeral' } },
     ]);
@@ -620,10 +644,15 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
     });
 
     const blocks =
-      (built.body.messages as Array<{ content: Array<Record<string, unknown>> }>)[0]
-        ?.content ?? [];
+      shaped(
+        built.body.messages,
+        z.array(z.looseObject({ content: z.array(z.record(z.string(), z.unknown())) })),
+      )[0]?.content ?? [];
     expect(blocks).toEqual([
-      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } },
+      {
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/png', data: 'AQID' },
+      },
       { type: 'image', source: { type: 'url', url: 'https://example.com/pic.webp' } },
       {
         type: 'document',
@@ -654,7 +683,11 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
       },
       request: makeRequest({
         instructions: [
-          { role: 'system', content: 'Sys 1', cacheControl: { type: 'ephemeral', ttl: '1h' } },
+          {
+            role: 'system',
+            content: 'Sys 1',
+            cacheControl: { type: 'ephemeral', ttl: '1h' },
+          },
         ],
         tools: [
           {
@@ -682,7 +715,11 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
         },
         messages: [
           { role: 'user', content: 'm1', cacheControl: { type: 'ephemeral', ttl: '5m' } },
-          { role: 'assistant', content: 'a1', cacheControl: { type: 'ephemeral', ttl: '5m' } },
+          {
+            role: 'assistant',
+            content: 'a1',
+            cacheControl: { type: 'ephemeral', ttl: '5m' },
+          },
           { role: 'user', content: 'm2', cacheControl: { type: 'ephemeral', ttl: '5m' } },
         ],
       }),
@@ -728,7 +765,10 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
 
     // 5 planned explicit breakpoints (1 tool + 1 system + 3 messages) budgeted to 4:
     // tool + system + latest 2 messages (m1 dropped, a1 + m2 kept)
-    const msgs = built.body.messages as Array<{ content: Array<Record<string, unknown>> }>;
+    const msgs = shaped(
+      built.body.messages,
+      z.array(z.looseObject({ content: z.array(z.record(z.string(), z.unknown())) })),
+    );
     expect(msgs[0]?.content[0]?.cache_control).toBeUndefined();
     expect(msgs[1]?.content[0]?.cache_control).toEqual({ type: 'ephemeral', ttl: '5m' });
     expect(msgs[2]?.content[0]?.cache_control).toEqual({ type: 'ephemeral', ttl: '5m' });
@@ -803,8 +843,10 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
     expect(built.body.tool_choice).toEqual({ type: 'none' });
     expect(built.body.cache_control).toEqual({ type: 'ephemeral', ttl: '5m' });
     const toolTurn =
-      (built.body.messages as Array<{ content: Array<Record<string, unknown>> }>)[1]
-        ?.content ?? [];
+      shaped(
+        built.body.messages,
+        z.array(z.looseObject({ content: z.array(z.record(z.string(), z.unknown())) })),
+      )[1]?.content ?? [];
     expect(toolTurn[0]?.cache_control).toBeUndefined();
     expect(toolTurn[1]?.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
   });
@@ -819,7 +861,12 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
           {
             role: 'assistant',
             content: [
-              { type: 'tool-call', toolCallId: 'toolu_orphan', toolName: 'run', input: {} },
+              {
+                type: 'tool-call',
+                toolCallId: 'toolu_orphan',
+                toolName: 'run',
+                input: {},
+              },
             ],
           },
           { role: 'user', content: 'Never mind, continue' },
@@ -827,10 +874,15 @@ describe('anthropic-messages: encoding, turns, thinking, media, tools, and cache
       }),
     });
 
-    const messages = built.body.messages as Array<{
-      role: string;
-      content: Array<Record<string, unknown>>;
-    }>;
+    const messages = shaped(
+      built.body.messages,
+      z.array(
+        z.looseObject({
+          role: z.string(),
+          content: z.array(z.record(z.string(), z.unknown())),
+        }),
+      ),
+    );
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     const turn2 = messages[2]?.content ?? [];
     expect(turn2.map((b) => b.type)).toEqual(['tool_result', 'text']);
@@ -907,7 +959,7 @@ describe('anthropic-response: usage normalization, error classification, and JSO
       .stream(makeRequest(), new AbortController().signal)
       .catch((e: unknown) => e);
     expect(overloaded).toBeInstanceOf(AgentProviderError);
-    expect((overloaded as AgentProviderError).message).not.toContain(
+    expect(instanceOf(overloaded, AgentProviderError).message).not.toContain(
       'sk-ant-secret1234567890',
     );
     expect(classifyProviderFailure(overloaded)).toMatchObject({
@@ -989,9 +1041,9 @@ describe('anthropic-response: usage normalization, error classification, and JSO
 
     const stream = await okDriver.stream(makeRequest(), new AbortController().signal);
     const parts = await collectParts(stream.parts);
-    expect(parts.some((p) => p.type === 'response-metadata' && p.id === 'msg_json_1')).toBe(
-      true,
-    );
+    expect(
+      parts.some((p) => p.type === 'response-metadata' && p.id === 'msg_json_1'),
+    ).toBe(true);
     expect(
       parts.some(
         (p) =>
@@ -1038,7 +1090,9 @@ describe('anthropic-response: usage normalization, error classification, and JSO
       ),
     }).create('claude-sonnet-4-5');
     const errStream = await errDriver.stream(makeRequest(), new AbortController().signal);
-    await expect(collectParts(errStream.parts)).rejects.toBeInstanceOf(AgentProviderError);
+    await expect(collectParts(errStream.parts)).rejects.toBeInstanceOf(
+      AgentProviderError,
+    );
   });
 });
 
@@ -1058,7 +1112,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
       fetch: mockFetch(async (input, init) => {
         capturedUrl = String(input);
         capturedHeaders = new Headers(init?.headers);
-        capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        capturedBody = shaped(
+          JSON.parse(String(init?.body)),
+          z.record(z.string(), z.unknown()),
+        );
         return sseResponse(
           [
             ': keepalive comment\n\n',
@@ -1125,7 +1182,12 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
             sseFrame('content_block_start', {
               type: 'content_block_start',
               index: 3,
-              content_block: { type: 'tool_use', id: 'toolu_args', name: 'search', input: {} },
+              content_block: {
+                type: 'tool_use',
+                id: 'toolu_args',
+                name: 'search',
+                input: {},
+              },
             }),
             sseFrame('content_block_delta', {
               type: 'content_block_delta',
@@ -1141,7 +1203,12 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
             sseFrame('content_block_start', {
               type: 'content_block_start',
               index: 4,
-              content_block: { type: 'tool_use', id: 'toolu_empty', name: 'now', input: {} },
+              content_block: {
+                type: 'tool_use',
+                id: 'toolu_empty',
+                name: 'now',
+                input: {},
+              },
             }),
             sseFrame('content_block_stop', { type: 'content_block_stop', index: 4 }),
             sseFrame('message_delta', {
@@ -1268,7 +1335,11 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
           sseResponse([
             sseFrame('message_start', {
               type: 'message_start',
-              message: { id: 'm', model: 'c', usage: { input_tokens: 1, output_tokens: 0 } },
+              message: {
+                id: 'm',
+                model: 'c',
+                usage: { input_tokens: 1, output_tokens: 0 },
+              },
             }),
             sseFrame('message_delta', {
               type: 'message_delta',
@@ -1401,7 +1472,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
       );
 
       // 3. malformed SSE JSON
-      const badJsonStream = await driver.stream(makeRequest(), new AbortController().signal);
+      const badJsonStream = await driver.stream(
+        makeRequest(),
+        new AbortController().signal,
+      );
       await expect(collectParts(badJsonStream.parts)).rejects.toBeInstanceOf(
         AgentProviderStreamCutError,
       );
@@ -1421,7 +1495,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
     // 1. Interleaved thinking preserves exact [thinking_1, tool_use_1, thinking_2, tool_use_2] order
     const interleaved = buildAnthropicRequest({
       modelId: 'claude-sonnet-4-5',
-      policy: { maxOutputTokens: 4096, thinking: { type: 'enabled', budgetTokens: 1024 } },
+      policy: {
+        maxOutputTokens: 4096,
+        thinking: { type: 'enabled', budgetTokens: 1024 },
+      },
       request: makeRequest({
         settings: {},
         messages: [
@@ -1490,10 +1567,15 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
         ],
       }),
     });
-    const wireMsgs = interleaved.body.messages as Array<{
-      role: string;
-      content: Array<Record<string, unknown>>;
-    }>;
+    const wireMsgs = shaped(
+      interleaved.body.messages,
+      z.array(
+        z.looseObject({
+          role: z.string(),
+          content: z.array(z.record(z.string(), z.unknown())),
+        }),
+      ),
+    );
     expect(wireMsgs[1]?.content.map((b) => b.type)).toEqual([
       'thinking',
       'tool_use',
@@ -1504,9 +1586,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
     expect(wireMsgs[1]?.content[1]?.input).toEqual({ bad: 'hi\ufffdthere' });
     expect(wireMsgs[2]?.content[0]?.content).toBe('{"note":"bad\ufffdsurrogate"}');
     // Empty filename omits title; lone surrogate filename is sanitized; custom part serialized
-    const secondResultBlocks = wireMsgs[2]?.content[1]?.content as Array<
-      Record<string, unknown>
-    >;
+    const secondResultBlocks = shaped(
+      wireMsgs[2]?.content[1]?.content,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     expect('title' in (secondResultBlocks[0] ?? {})).toBe(false);
     expect(secondResultBlocks[1]?.title).toBe('bad\ufffdname.txt');
     expect(secondResultBlocks[2]).toEqual({
@@ -1523,7 +1606,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
         betas: ['base-beta-1'],
         fetch: mockFetch(async (_url, init) => {
           capturedHeaders = new Headers(init?.headers);
-          capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          capturedBody = shaped(
+            JSON.parse(String(init?.body)),
+            z.record(z.string(), z.unknown()),
+          );
           return Response.json({
             id: 'msg_ok_null_err',
             type: 'message',
@@ -1598,13 +1684,19 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
     expect(() =>
       buildAnthropicRequest({
         modelId: 'claude-sonnet-4-5',
-        policy: { maxOutputTokens: 4096, thinking: { type: 'enabled', budgetTokens: 1024 } },
+        policy: {
+          maxOutputTokens: 4096,
+          thinking: { type: 'enabled', budgetTokens: 1024 },
+        },
         request: makeRequest({ settings: { topP: 0.9 } }),
       }),
     ).toThrow(TypeError);
     const validTopP = buildAnthropicRequest({
       modelId: 'claude-sonnet-4-5',
-      policy: { maxOutputTokens: 4096, thinking: { type: 'enabled', budgetTokens: 1024 } },
+      policy: {
+        maxOutputTokens: 4096,
+        thinking: { type: 'enabled', budgetTokens: 1024 },
+      },
       request: makeRequest({ settings: { topP: 0.95 } }),
     });
     expect(validTopP.body.top_p).toBe(0.95);
@@ -1814,7 +1906,10 @@ describe('anthropic-sse & anthropicProvider: streaming state machine, headers, a
         ],
       }),
     });
-    const wireTools = strictToolBuilt.body.tools as Array<Record<string, unknown>>;
+    const wireTools = shaped(
+      strictToolBuilt.body.tools,
+      z.array(z.record(z.string(), z.unknown())),
+    );
     expect(wireTools[0]).toEqual({
       name: 'strict_tool',
       description: 'Strict schema tool',
@@ -1877,7 +1972,10 @@ describe('anthropic current API contract: xhigh effort, error codes, x-should-re
   ) {
     return createAgentRuntime({
       store: createMemoryAgentRuntimeStore(),
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: {
         resolve: () => ({
           descriptor: {
@@ -2157,14 +2255,14 @@ describe('anthropic current API contract: xhigh effort, error codes, x-should-re
       retryable: false,
       evidence: 'status',
     });
-    expect(classifyProviderFailure(new Error('wrapped', { cause: headerOnly }))).toMatchObject(
-      {
-        reason: 'server-error',
-        status: 503,
-        retryable: false,
-        evidence: 'status',
-      },
-    );
+    expect(
+      classifyProviderFailure(new Error('wrapped', { cause: headerOnly })),
+    ).toMatchObject({
+      reason: 'server-error',
+      status: 503,
+      retryable: false,
+      evidence: 'status',
+    });
 
     // Negative control: x-should-retry: true does NOT disable retry on 500 and does NOT make 402 retryable
     const retryTrue500 = new AgentProviderError('Transient 500', {

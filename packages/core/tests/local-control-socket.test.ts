@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -26,6 +33,7 @@ import {
   respondJson,
   sseRoute,
 } from '../src/entrypoints/server';
+import { shaped } from './support/narrow';
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
@@ -130,7 +138,12 @@ describe('local control socket guard, call journal, reported client & peer-creds
         }),
       );
       expect(bigHeaderRes.status).toBe(431);
-      expect((await bigHeaderRes.json()) as { error: { code: string } }).toMatchObject({
+      expect(
+        shaped(
+          await bigHeaderRes.json(),
+          z.looseObject({ error: z.looseObject({ code: z.string() }) }),
+        ),
+      ).toMatchObject({
         error: { code: 'HEADERS_TOO_LARGE' },
       });
       expect(routeHits).toBe(1);
@@ -144,7 +157,9 @@ describe('local control socket guard, call journal, reported client & peer-creds
         }),
       );
       expect(bigBodyRes.status).toBe(413);
-      expect(await bigBodyRes.json()).toMatchObject({ error: { code: 'REQUEST_TOO_LARGE' } });
+      expect(await bigBodyRes.json()).toMatchObject({
+        error: { code: 'REQUEST_TOO_LARGE' },
+      });
       expect(routeHits).toBe(1);
 
       // 4. Transfer-Encoding and unsized streaming body -> 400 BAD_REQUEST, route not called
@@ -199,7 +214,9 @@ describe('local control socket guard, call journal, reported client & peer-creds
           new Request('http://localhost/v1/ping', { method: 'POST' }),
         );
         expect(busyRes.status).toBe(503);
-        expect(await busyRes.json()).toMatchObject({ error: { code: 'CONTROL_API_BUSY' } });
+        expect(await busyRes.json()).toMatchObject({
+          error: { code: 'CONTROL_API_BUSY' },
+        });
         expect(routeHits).toBe(1);
 
         // Clean server shutdown closes open SSE cleanly and releases slots
@@ -308,7 +325,9 @@ describe('native-consent local key issuance and CLI command', () => {
         }),
       );
       expect(adminRes.status).toBe(403);
-      expect(await adminRes.json()).toMatchObject({ error: { code: 'ROLE_NOT_ALLOWED' } });
+      expect(await adminRes.json()).toMatchObject({
+        error: { code: 'ROLE_NOT_ALLOWED' },
+      });
       expect(consentCalls).toBe(0);
       expect(issueCalls).toBe(0);
 
@@ -379,7 +398,9 @@ describe('native-consent local key issuance and CLI command', () => {
           }),
         );
         expect(secondInit.status).toBe(409);
-        expect(await secondInit.json()).toMatchObject({ error: { code: 'CONSENT_PENDING' } });
+        expect(await secondInit.json()).toMatchObject({
+          error: { code: 'CONSENT_PENDING' },
+        });
 
         const otherControl = await secondTransport.fetch(
           new Request('http://localhost/v1/other-control'),
@@ -436,7 +457,10 @@ describe('native-consent local key issuance and CLI command', () => {
       });
       expect(cliExit).toBe(0);
       expect(cliStdout).not.toContain('sk_live_secret_2');
-      const out = JSON.parse(cliStdout.trim()) as { profile: string; path: string };
+      const out = shaped(
+        JSON.parse(cliStdout.trim()),
+        z.looseObject({ profile: z.string(), path: z.string() }),
+      );
       expect(out.profile).toBe('agent');
       expect(statSync(out.path).mode & 0o777).toBe(0o600);
       expect(profileStore.read('agent')).toEqual({
@@ -527,9 +551,10 @@ describe('native-consent local key issuance and CLI command', () => {
     const okRes = await okWrapped(new Request('http://localhost/v1/clock'), undefined);
     expect(okRes.status).toBe(200);
     await journal.flush();
-    const firstEntry = JSON.parse(readFileSync(journalPath, 'utf8').trim()) as {
-      durationMs: number;
-    };
+    const firstEntry = shaped(
+      JSON.parse(readFileSync(journalPath, 'utf8').trim()),
+      z.looseObject({ durationMs: z.number() }),
+    );
     expect(firstEntry.durationMs).toBe(42);
 
     const lockedStreamWrapped = guard.wrapFetch(() => {
@@ -864,7 +889,9 @@ describe('native-consent local key issuance and CLI command', () => {
     });
 
     // Fire 10 concurrent appends synchronously: 1 in-flight + 1 queued are kept, 8 are dropped via onError.
-    await Promise.all(Array.from({ length: 10 }, (_, idx) => journal.append(entryFor(idx))));
+    await Promise.all(
+      Array.from({ length: 10 }, (_, idx) => journal.append(entryFor(idx))),
+    );
     await journal.flush();
 
     expect(droppedErrors).toHaveLength(8);
@@ -883,7 +910,9 @@ describe('native-consent local key issuance and CLI command', () => {
     await journal.flush();
     const linesAfterRecovery = readFileSync(journalPath, 'utf8').trim().split('\n');
     expect(linesAfterRecovery).toHaveLength(3);
-    expect(JSON.parse(linesAfterRecovery[2] ?? '{}')).toMatchObject({ path: '/v1/burst/99' });
+    expect(JSON.parse(linesAfterRecovery[2] ?? '{}')).toMatchObject({
+      path: '/v1/burst/99',
+    });
 
     // Re-exports in stitchkit/node point to the exact same implementations as stitchkit/server.
     expect(createNodeLocalControlGuard).toBe(createLocalControlGuard);

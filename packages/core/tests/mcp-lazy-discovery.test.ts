@@ -115,7 +115,10 @@ describe('opt-in lazy MCP tool discovery', () => {
 
     const { client, listChangedCount } = await connectClient(server);
     const initial = await client.listTools();
-    expect(initial.tools.map((t) => t.name).sort()).toEqual(['discover_tools', 'health_ping']);
+    expect(initial.tools.map((t) => t.name).sort()).toEqual([
+      'discover_tools',
+      'health_ping',
+    ]);
 
     // Hidden tool cannot be called before discovery (MCP protocol refuses disabled tools).
     await expect(
@@ -278,7 +281,10 @@ describe('opt-in lazy MCP tool discovery', () => {
     });
     // A server built with discovery announces no served catalog, so a connection's catalog store
     // never keys a listing that is only one session's subset; the eager server still does.
-    expect(servedMcpCatalog(eagerServer)).toEqual({ digest: expect.any(String), tools: 4 });
+    expect(servedMcpCatalog(eagerServer)).toEqual({
+      digest: expect.any(String),
+      tools: 4,
+    });
     expect(servedMcpCatalog(lazyServer)).toBeUndefined();
     const lazy = await connectClient(lazyServer);
     const result = await lazy.client.callTool({
@@ -463,7 +469,9 @@ describe('opt-in lazy MCP tool discovery', () => {
     expect((await unscoped.client.callTool(search)).isError).toBe(true);
     await unscoped.client.close();
 
-    const scoped = await connectClient(build({ scope: 'public', meta: { audit: 'catalog' } }));
+    const scoped = await connectClient(
+      build({ scope: 'public', meta: { audit: 'catalog' } }),
+    );
     const found = await scoped.client.callTool(search);
     expect(found.isError).not.toBe(true);
     expect(found.structuredContent).toMatchObject({ enabledTools: ['ledger_balance'] });
@@ -489,7 +497,9 @@ describe('opt-in lazy MCP tool discovery', () => {
     const { client } = await connectClient(server);
     const search = { name: 'tool_search', arguments: { query: 'invoices_refund' } };
     const first = await client.callTool(search);
-    const listed = (await client.listTools()).tools.find((t) => t.name === 'invoices_refund');
+    const listed = (await client.listTools()).tools.find(
+      (t) => t.name === 'invoices_refund',
+    );
     expect(listed?.inputSchema).toMatchObject({
       type: 'object',
       properties: { invoiceId: { type: 'string', minLength: 1 } },

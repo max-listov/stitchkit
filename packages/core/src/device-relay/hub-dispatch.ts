@@ -57,7 +57,8 @@ export function buildRelayFetch(
 ): ClientFetch {
   const timeoutMs = options.timeoutMs ?? ctx.defaultRpcTimeoutMs;
   const maxRequestBodyBytes = options.maxRequestBodyBytes ?? ctx.defaultMaxRequestBytes;
-  const maxResponseBodyBytes = options.maxResponseBodyBytes ?? ctx.defaultMaxResponseBytes;
+  const maxResponseBodyBytes =
+    options.maxResponseBodyBytes ?? ctx.defaultMaxResponseBytes;
   assertTimerMs('DeviceRelayFetchOptions.timeoutMs', timeoutMs);
   assertPositiveSafeInteger(
     'DeviceRelayFetchOptions.maxRequestBodyBytes',
@@ -69,7 +70,8 @@ export function buildRelayFetch(
   );
 
   return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    if (ctx.isClosed()) throw new DeviceRelayError('CLOSED', 'Device relay hub is closed');
+    if (ctx.isClosed())
+      throw new DeviceRelayError('CLOSED', 'Device relay hub is closed');
     const isRequest = input instanceof Request;
     const method = (init?.method ?? (isRequest ? input.method : 'GET')).toUpperCase();
     const path = normalizeRelativeRelayPath(isRequest ? input.url : input);
@@ -80,14 +82,20 @@ export function buildRelayFetch(
       method,
       path,
     });
-    const callerSignal = init?.signal ?? (isRequest ? input.signal : undefined) ?? undefined;
+    const callerSignal =
+      init?.signal ?? (isRequest ? input.signal : undefined) ?? undefined;
     if (callerSignal?.aborted) throw abortReason(callerSignal);
 
     const headers = normalizeRelayHeaders(
       init?.headers ?? (isRequest ? input.headers : undefined),
       true,
     );
-    const encoded = await encodeFetchRequestBody(input, init, method, maxRequestBodyBytes);
+    const encoded = await encodeFetchRequestBody(
+      input,
+      init,
+      method,
+      maxRequestBodyBytes,
+    );
     const frame: DeviceRelayRpcRequest = {
       schemaVersion: 1,
       requestId: crypto.randomUUID(),
@@ -126,11 +134,15 @@ export function buildRelayFetch(
       );
     } catch (error) {
       if (timedOut) {
-        throw new DeviceRelayError('TIMEOUT', `Relay RPC timed out after ${timeoutMs}ms`, {
-          delivery: 'unknown',
-          deviceId: options.deviceId,
-          cause: error,
-        });
+        throw new DeviceRelayError(
+          'TIMEOUT',
+          `Relay RPC timed out after ${timeoutMs}ms`,
+          {
+            delivery: 'unknown',
+            deviceId: options.deviceId,
+            cause: error,
+          },
+        );
       }
       throw error;
     } finally {
@@ -204,10 +216,14 @@ async function openUpstreamWithTimeout(input: {
   } catch (error) {
     settled = true;
     if (timedOut) {
-      throw new DeviceRelayError('TIMEOUT', `Stream open timed out after ${openTimeoutMs}ms`, {
-        deviceId: device.deviceId,
-        cause: error,
-      });
+      throw new DeviceRelayError(
+        'TIMEOUT',
+        `Stream open timed out after ${openTimeoutMs}ms`,
+        {
+          deviceId: device.deviceId,
+          cause: error,
+        },
+      );
     }
     throw error;
   } finally {
@@ -257,7 +273,9 @@ async function openDirectRelayStream(input: {
   const openController = new AbortController();
   const callerSignal = options.signal;
   const onCallerAbort = (): void => {
-    openController.abort(callerSignal ? abortReason(callerSignal) : abortError('Aborted'));
+    openController.abort(
+      callerSignal ? abortReason(callerSignal) : abortError('Aborted'),
+    );
   };
   callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
 

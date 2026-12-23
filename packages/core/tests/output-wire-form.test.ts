@@ -17,13 +17,17 @@ import {
 } from '../src/entrypoints/tools';
 import { createMcpHandler } from '../src/entrypoints/tools/mcp';
 import { omitUndefinedProperties } from '../src/internal/json-stringify';
-import { projectJsonSafe, stringifyJsonSafe } from '../src/tools/internal/json-projection';
+import {
+  projectJsonSafe,
+  stringifyJsonSafe,
+} from '../src/tools/internal/json-projection';
 
 const Out = z.object({ data: z.json() });
 
 /** Test boundary: simulate a handler returning values outside `z.json()`'s static TS type. */
 function uncheckedOut(value: unknown): z.output<typeof Out> {
-  return value as z.output<typeof Out>;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  return value;
 }
 
 function mcpCallRequest(name: string, args: Record<string, unknown> = {}): Request {
@@ -117,7 +121,10 @@ describe('declared output validation reads the JSON wire form across every surfa
       data: {
         kept: 1,
         dropped: undefined,
-        nested: [{ ok: true, skip: undefined }, { deep: { label: 'x', absent: undefined } }],
+        nested: [
+          { ok: true, skip: undefined },
+          { deep: { label: 'x', absent: undefined } },
+        ],
       },
     }));
     const expected = {
@@ -161,7 +168,9 @@ describe('declared output validation reads the JSON wire form across every surfa
       { toolCallId: 'c1', messages: [] },
     );
     expect(mounted).toEqual(expected);
-    const mountedData = z.object({ data: z.record(z.string(), z.unknown()) }).parse(mounted);
+    const mountedData = z
+      .object({ data: z.record(z.string(), z.unknown()) })
+      .parse(mounted);
     expect('dropped' in mountedData.data).toBe(false);
 
     // MCP — createMcpHandler (exercises validateDeclaredOutput, formatMcpResult, and mcpOutputSchema)
@@ -172,7 +181,9 @@ describe('declared output validation reads the JSON wire form across every surfa
       services: [service],
     });
     try {
-      const mcpResult = await parseMcpResult(await mcp.fetch(mcpCallRequest('read_repro')));
+      const mcpResult = await parseMcpResult(
+        await mcp.fetch(mcpCallRequest('read_repro')),
+      );
       expect(mcpResult.isError).toBeUndefined();
       expect(mcpResult.structuredContent).toEqual(expected);
       expect(JSON.parse(mcpResult.content[0]?.text ?? 'null')).toEqual(expected);
@@ -230,7 +241,8 @@ describe('declared output validation reads the JSON wire form across every surfa
           },
           {
             output: Out,
-            project: (full) => uncheckedOut({ data: { raw: full.raw, dropped: undefined } }),
+            project: (full) =>
+              uncheckedOut({ data: { raw: full.raw, dropped: undefined } }),
           },
         ),
         events: {
@@ -267,7 +279,10 @@ describe('declared output validation reads the JSON wire form across every surfa
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    expect(frames).toEqual([{ type: 'data', data: { data: { kept: 1 } } }, { type: 'end' }]);
+    expect(frames).toEqual([
+      { type: 'data', data: { data: { kept: 1 } } },
+      { type: 'end' },
+    ]);
 
     const cliStream = await runCliTerminal([service], ['events_sibling']);
     expect(cliStream.code).toBe(0);
@@ -308,7 +323,10 @@ describe('declared output validation reads the JSON wire form across every surfa
         mcp: (data) => ({
           content: [{ type: 'text' as const, text: `MCP:${JSON.stringify(data)}` }],
         }),
-        agent: (data) => ({ type: 'text' as const, value: `AGENT:${JSON.stringify(data)}` }),
+        agent: (data) => ({
+          type: 'text' as const,
+          value: `AGENT:${JSON.stringify(data)}`,
+        }),
       },
     });
     const mcp = createMcpHandler({
@@ -341,8 +359,16 @@ describe('declared output validation reads the JSON wire form across every surfa
 
   test('still refuses non-JSON values inside z.json() with their field path across HTTP, MCP, AGENT, and CLI', async () => {
     const cases: Array<{ name: string; value: () => unknown; expectedPath: string }> = [
-      { name: 'function', value: () => ({ data: { fn: () => 1 } }), expectedPath: 'data.fn' },
-      { name: 'NaN', value: () => ({ data: { bad: Number.NaN } }), expectedPath: 'data.bad' },
+      {
+        name: 'function',
+        value: () => ({ data: { fn: () => 1 } }),
+        expectedPath: 'data.fn',
+      },
+      {
+        name: 'NaN',
+        value: () => ({ data: { bad: Number.NaN } }),
+        expectedPath: 'data.bad',
+      },
       {
         name: 'Infinity',
         value: () => ({ data: { bad: Number.POSITIVE_INFINITY } }),
@@ -359,7 +385,11 @@ describe('declared output validation reads the JSON wire form across every surfa
         value: () => ({ data: [1, undefined, 2] }),
         expectedPath: 'data.1',
       },
-      { name: 'Date', value: () => ({ data: { at: new Date(0) } }), expectedPath: 'data.at' },
+      {
+        name: 'Date',
+        value: () => ({ data: { at: new Date(0) } }),
+        expectedPath: 'data.at',
+      },
       {
         name: 'custom toJSON object',
         value: () => ({
@@ -386,7 +416,9 @@ describe('declared output validation reads the JSON wire form across every surfa
         }),
       );
       expect(httpRes.status, `${entry.name} HTTP`).toBe(500);
-      expect(await httpRes.text(), `${entry.name} HTTP path`).toContain(entry.expectedPath);
+      expect(await httpRes.text(), `${entry.name} HTTP path`).toContain(
+        entry.expectedPath,
+      );
 
       const invoker = createToolInvoker([service], {
         transport: 'AGENT',
@@ -407,7 +439,9 @@ describe('declared output validation reads the JSON wire form across every surfa
         services: [service],
       });
       try {
-        const mcpRes = await parseMcpResult(await mcp.fetch(mcpCallRequest('read_repro')));
+        const mcpRes = await parseMcpResult(
+          await mcp.fetch(mcpCallRequest('read_repro')),
+        );
         expect(mcpRes.isError, `${entry.name} MCP`).toBe(true);
         expect(mcpRes.content[0]?.text ?? '', `${entry.name} MCP path`).toContain(
           entry.expectedPath,
@@ -472,7 +506,11 @@ describe('schema variants, transforms, strip diagnostics and existing contracts 
     expect(exactRes.ok && Object.keys(Object(exactRes.data))).toEqual([]);
 
     const loose = z.object({ a: z.string() }).loose();
-    const looseRes = validateDeclaredOutput(loose, { a: 'ok', extra: 7, drop: undefined });
+    const looseRes = validateDeclaredOutput(loose, {
+      a: 'ok',
+      extra: 7,
+      drop: undefined,
+    });
     expect(looseRes).toEqual({ ok: true, data: { a: 'ok', extra: 7 } });
     expect(looseRes.ok && 'drop' in Object(looseRes.data)).toBe(false);
 
@@ -537,7 +575,10 @@ describe('schema variants, transforms, strip diagnostics and existing contracts 
         throw new Error('boom');
       },
     };
-    const stripRes = validateHandlerOutput(z.object({ id: z.string() }), withThrowingGetter);
+    const stripRes = validateHandlerOutput(
+      z.object({ id: z.string() }),
+      withThrowingGetter,
+    );
     expect(stripRes).toEqual({ ok: true, data: { id: '1' } });
     expect(getterCalls).toBe(0);
     expect(validateHandlerOutput(z.unknown(), withThrowingGetter).ok).toBe(true);
@@ -556,7 +597,8 @@ describe('schema variants, transforms, strip diagnostics and existing contracts 
     cyclic.self = cyclic;
     const cyclicStripped: string[] = [];
     expect(
-      validateHandlerOutput(z.unknown(), cyclic, (paths) => cyclicStripped.push(...paths)).ok,
+      validateHandlerOutput(z.unknown(), cyclic, (paths) => cyclicStripped.push(...paths))
+        .ok,
     ).toBe(true);
     expect(cyclicStripped).toEqual([]);
   });
@@ -574,7 +616,9 @@ describe('omitUndefinedProperties and projectJsonSafe edge cases', () => {
     root.dropped = undefined;
     const cloned = omitUndefinedProperties(root);
     expect(cloned).not.toBe(root);
-    expect(typeof cloned === 'object' && cloned !== null && 'dropped' in cloned).toBe(false);
+    expect(typeof cloned === 'object' && cloned !== null && 'dropped' in cloned).toBe(
+      false,
+    );
     const clonedChild = Reflect.get(Object(cloned), 'child');
     expect(clonedChild).not.toBe(child);
     expect(Reflect.get(Object(clonedChild), 'kept')).toBe(1);
@@ -598,7 +642,7 @@ describe('omitUndefinedProperties and projectJsonSafe edge cases', () => {
     expect('dropped' in Object(cursor)).toBe(false);
 
     // null-prototype, sparse arrays, Array subclass, Uint8Array, throwing Proxy, and own __proto__
-    const nullProto = Object.assign(Object.create(null) as Record<string, unknown>, {
+    const nullProto = Object.assign(Object.create(null), {
       kept: 1,
       dropped: undefined,
     });
@@ -631,7 +675,10 @@ describe('omitUndefinedProperties and projectJsonSafe edge cases', () => {
         },
       },
     );
-    const withProxy = omitUndefinedProperties({ dropped: undefined, proxy: throwingProxy });
+    const withProxy = omitUndefinedProperties({
+      dropped: undefined,
+      proxy: throwingProxy,
+    });
     expect(Reflect.get(Object(withProxy), 'proxy')).toBe(throwingProxy);
 
     const withProto = JSON.parse('{"__proto__":{"polluted":true},"kept":1}');
@@ -647,7 +694,8 @@ describe('omitUndefinedProperties and projectJsonSafe edge cases', () => {
     expect(withUndefined.value).toEqual({ data: { kept: 1 } });
     expect(
       'dropped' in
-        z.object({ data: z.record(z.string(), z.unknown()) }).parse(withUndefined.value).data,
+        z.object({ data: z.record(z.string(), z.unknown()) }).parse(withUndefined.value)
+          .data,
     ).toBe(false);
     expect(JSON.parse(withUndefined.text)).toEqual(withUndefined.value);
 
@@ -659,10 +707,18 @@ describe('omitUndefinedProperties and projectJsonSafe edge cases', () => {
     expect(Reflect.get(Object.prototype, 'admin')).toBeUndefined();
 
     // Fallback path (cycle + BigInt + undefined key): undefined key is dropped, not turned into null
-    const cyclic: Record<string, unknown> = { name: 'root', dropped: undefined, count: 42n };
+    const cyclic: Record<string, unknown> = {
+      name: 'root',
+      dropped: undefined,
+      count: 42n,
+    };
     cyclic.self = cyclic;
     const projectedCycle = projectJsonSafe(cyclic);
-    expect(projectedCycle.value).toEqual({ name: 'root', count: '42', self: '[circular]' });
+    expect(projectedCycle.value).toEqual({
+      name: 'root',
+      count: '42',
+      self: '[circular]',
+    });
     expect('dropped' in Object(projectedCycle.value)).toBe(false);
     expect(JSON.parse(stringifyJsonSafe(cyclic))).toEqual({
       name: 'root',

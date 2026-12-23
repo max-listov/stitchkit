@@ -1,5 +1,5 @@
 /** One call connects a program to a local service, whatever the service is doing at that moment. */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   chmodSync,
@@ -12,12 +12,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { createClient, createHttpClient } from '../src/entrypoints';
+import { defineContract } from '../src/entrypoints/contract';
 import { followLiveFeed } from '../src/entrypoints/live';
 import {
   connectLocalService,
   type LocalServiceConfig,
 } from '../src/entrypoints/local-service';
+import { createServer, implement } from '../src/entrypoints/server';
 import { homeContract, serveHome } from './support/local-service-home';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 import { until } from './support/until';
@@ -118,7 +121,9 @@ describe('the key', () => {
     const old = readFileSync(keyPath, 'utf8');
     await before.stop();
     const after = serve();
-    const ids = await Promise.all([1, 2, 3].map(async () => (await clients.home.whoami()).id));
+    const ids = await Promise.all(
+      [1, 2, 3].map(async () => (await clients.home.whoami()).id),
+    );
     expect(new Set(ids).size).toBe(1);
     expect(registered()).toBe(2);
     expect(after.clients.list()).toHaveLength(1);
@@ -130,7 +135,9 @@ describe('the key', () => {
     const home = serve();
     const { clients } = await connect();
     home.clients.revoke((await clients.home.whoami()).id);
-    await expect(clients.home.whoami()).rejects.toMatchObject({ code: 'CLIENT_KEY_REVOKED' });
+    await expect(clients.home.whoami()).rejects.toMatchObject({
+      code: 'CLIENT_KEY_REVOKED',
+    });
     expect(registered()).toBe(1);
   });
 
@@ -163,7 +170,9 @@ describe('a key the program was given', () => {
     const { clients } = await connect({ key: null });
     // The one call of this service that asks for no key.
     expect((await clients.home.connect({ name: 'by hand' })).key).toStartWith('home_');
-    await expect(clients.home.whoami()).rejects.toMatchObject({ code: 'CLIENT_KEY_UNKNOWN' });
+    await expect(clients.home.whoami()).rejects.toMatchObject({
+      code: 'CLIENT_KEY_UNKNOWN',
+    });
     expect(home.clients.list().map(({ name }) => name)).toEqual(['by hand']);
     expect(registered()).toBe(0);
     expect(existsSync(keyPath)).toBe(false);
@@ -276,6 +285,74 @@ describe('the connection', () => {
     const http = createHttpClient({ baseUrl: 'http://home', fetch });
     const { id } = await createClient(homeContract, http).whoami();
     expect(id).toBe((await clients.home.whoami()).id);
+  });
+
+  test('lets an operation take as long as its own `timeout` says', async () => {
+    const { socketPath } = setup();
+    const lamp = defineContract(
+      { prefix: 'lamp' },
+      {
+        fade: {
+          method: 'POST',
+          path: '/fade',
+          desc: 'Fade slowly',
+          timeout: 45_000,
+          output: z.string(),
+        },
+      },
+    );
+    let arrived = 0;
+    let faded = Promise.withResolvers<string>();
+    const server = createServer({
+      unix: { path: socketPath, mode: 0o600 },
+      services: [
+        implement(lamp, {
+          fade: () => {
+            arrived += 1;
+            return faded.promise;
+          },
+        }),
+      ],
+    });
+    closing.push(() => server.shutdown({ gracePeriodMs: 100 }));
+    const { clients, close } = await connectLocalService({
+      socketPath,
+      contracts: { lamp },
+      key: null,
+    });
+    closing.push(close);
+
+    // The long timers of a call are held here and run out when the test says how late it is.
+    const held: { ms: number; expire: () => void }[] = [];
+    const holding = new Proxy(globalThis.setTimeout, {
+      apply(target, self, args: unknown[]) {
+        const [expire, ms] = args;
+        if (typeof expire === 'function' && typeof ms === 'number' && ms >= 10_000)
+          held.push({ ms, expire: () => void expire() });
+        return Reflect.apply(target, self, args);
+      },
+    });
+    const spy = spyOn(globalThis, 'setTimeout').mockImplementation(holding);
+    closing.push(() => spy.mockRestore());
+    const isNow = (ms: number) => {
+      for (const timer of held.splice(0))
+        if (timer.ms <= ms) timer.expire();
+        else held.push(timer);
+    };
+
+    const answered = clients.lamp.fade();
+    await until(() => arrived === 1, 'the call');
+    isNow(44_999);
+    faded.resolve('done');
+    expect(await answered).toBe('done');
+
+    held.splice(0);
+    faded = Promise.withResolvers();
+    const late = clients.lamp.fade();
+    await until(() => arrived === 2, 'the second call');
+    isNow(45_000);
+    await expect(late).rejects.toThrow('Request timed out');
+    faded.resolve('too late');
   });
 
   test('close ends calls under way', async () => {

@@ -120,13 +120,15 @@ export function isSecretKeyName(key: string): boolean {
   if (
     only !== undefined &&
     /^[a-z0-9]+$/.test(key) &&
-    (only.startsWith('password') || COMPACT_SECRET_ENDINGS.some((end) => only.endsWith(end)))
+    (only.startsWith('password') ||
+      COMPACT_SECRET_ENDINGS.some((end) => only.endsWith(end)))
   ) {
     return true;
   }
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index] ?? '';
-    if (word === 'tokens' && words.some((other) => TOKEN_COUNT_WORDS.has(other))) continue;
+    if (word === 'tokens' && words.some((other) => TOKEN_COUNT_WORDS.has(other)))
+      continue;
     if (SENSITIVE_WORDS.has(word)) return true;
     const next = words[index + 1];
     if (next !== undefined && SENSITIVE_WORD_PAIRS.has(word + next)) return true;
@@ -301,7 +303,8 @@ function maskNamedValues(input: string, options: SecretShapeOptions): string {
       )
         return whole;
       const quote = value.startsWith('"') || value.startsWith("'") ? value[0] : '';
-      if (quote === '' && separator.includes(':') && !isBearerCredential(value)) return whole;
+      if (quote === '' && separator.includes(':') && !isBearerCredential(value))
+        return whole;
       return `${name}${nameQuote}${separator}${quote}${options.mask}${quote}`;
     },
   );

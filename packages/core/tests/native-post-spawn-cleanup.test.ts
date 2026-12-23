@@ -6,7 +6,11 @@ import { NativeCommandError } from '../src/process/contract';
 import { waitForCommandClose } from '../src/process/group';
 import { nativeCommandOwner } from '../src/process/launch';
 import { spawnOwnedCommand } from '../src/process/owned-child';
-import { reapAfterEachTest, trackGroupLeader, trackProcess } from './support/process-reaper';
+import {
+  reapAfterEachTest,
+  trackGroupLeader,
+  trackProcess,
+} from './support/process-reaper';
 
 reapAfterEachTest();
 
@@ -106,7 +110,8 @@ test.skipIf(process.platform === 'win32')(
       Object.defineProperty(child, 'stdout', {
         value: output(source, cause, refusal === 'destroy' ? cleanupCause : undefined),
       });
-      if (refusal === 'kill') Object.defineProperty(child, 'kill', { value: () => false });
+      if (refusal === 'kill')
+        Object.defineProperty(child, 'kill', { value: () => false });
       if (refusal === 'close') {
         const on = child.on.bind(child);
         Object.defineProperty(child, 'on', {

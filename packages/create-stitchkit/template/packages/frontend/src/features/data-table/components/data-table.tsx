@@ -57,7 +57,10 @@ interface PaginationItem {
 
 function paginationItems(currentPage: number, totalPages: number): PaginationItem[] {
   if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, page) => ({ id: `page-${page}`, page }));
+    return Array.from({ length: totalPages }, (_, page) => ({
+      id: `page-${page}`,
+      page,
+    }));
   }
   const pages: PaginationItem[] = [{ id: 'page-0', page: 0 }];
   if (currentPage > 2) pages.push({ id: 'ellipsis-left' });

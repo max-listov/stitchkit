@@ -31,7 +31,7 @@ export const LOAD_SENSITIVE_TESTS = [
 
 export const LOAD_RERUNS = 5;
 /** The longest a busy worker lives, whatever became of the lane that started it. */
-export const LOAD_WORKER_MAX_MS = 30 * 60_000;
+const LOAD_WORKER_MAX_MS = 30 * 60_000;
 
 /**
  * One busy worker. It burns its core in short slices and looks at its parent between them:

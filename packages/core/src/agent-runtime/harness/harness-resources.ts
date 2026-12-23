@@ -34,7 +34,9 @@ export function validateHarnessResources(
     throw new Error('Agent harness diagnostic count exceeds maxDiagnostics');
   }
   const resources = AgentHarnessResourceSchema.array().parse(result.resources);
-  const diagnostics = AgentHarnessResourceDiagnosticSchema.array().parse(result.diagnostics);
+  const diagnostics = AgentHarnessResourceDiagnosticSchema.array().parse(
+    result.diagnostics,
+  );
   const names = new Set<string>();
   let bytes = 0;
   for (const resource of resources) {
@@ -58,7 +60,9 @@ function xmlAttribute(value: string): string {
     .replaceAll('>', '&gt;');
 }
 
-export function renderHarnessResources(resources: readonly AgentHarnessResource[]): string {
+export function renderHarnessResources(
+  resources: readonly AgentHarnessResource[],
+): string {
   return resources
     .map(
       (resource) =>

@@ -36,7 +36,9 @@ export function InlineStat({
         {isLoading ? (
           <div className='h-5 lg:h-7 w-16 bg-muted animate-pulse rounded' />
         ) : (
-          <span className='text-base lg:text-lg font-semibold tracking-tight'>{value}</span>
+          <span className='text-base lg:text-lg font-semibold tracking-tight'>
+            {value}
+          </span>
         )}
       </div>
     </div>
@@ -92,7 +94,9 @@ export function DualInlineStat({
                 {/* On mobile a dot, on desktop the text */}
                 {item.dotColor ? (
                   <>
-                    <span className={cn('w-1.5 h-1.5 rounded-full lg:hidden', item.dotColor)} />
+                    <span
+                      className={cn('w-1.5 h-1.5 rounded-full lg:hidden', item.dotColor)}
+                    />
                     <span className='hidden lg:inline text-[10px] lg:text-xs text-muted-foreground'>
                       {item.suffix}
                     </span>
@@ -102,7 +106,9 @@ export function DualInlineStat({
                     {item.suffix}
                   </span>
                 )}
-                {i < items.length - 1 && <span className='w-px h-3 bg-border ml-1 lg:ml-1' />}
+                {i < items.length - 1 && (
+                  <span className='w-px h-3 bg-border ml-1 lg:ml-1' />
+                )}
               </span>
             ))}
           </div>

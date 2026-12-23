@@ -98,9 +98,12 @@ async function createSampleBundle(root: string): Promise<{
   const bundlePath = join(root, 'Example.app');
   await mkdir(join(bundlePath, 'Contents', 'MacOS'), { recursive: true });
   await mkdir(join(bundlePath, 'Contents', 'Helpers'), { recursive: true });
-  await mkdir(join(bundlePath, 'Contents', 'Frameworks', 'Inner.framework', 'Versions', 'A'), {
-    recursive: true,
-  });
+  await mkdir(
+    join(bundlePath, 'Contents', 'Frameworks', 'Inner.framework', 'Versions', 'A'),
+    {
+      recursive: true,
+    },
+  );
   await writeFile(join(bundlePath, 'Contents', 'MacOS', 'Example'), 'macho-gui', 'utf8');
   await writeFile(
     join(bundlePath, 'Contents', 'Helpers', 'example-launcher'),
@@ -117,9 +120,21 @@ async function createSampleBundle(root: string): Promise<{
     'macho-bun',
     'utf8',
   );
-  await writeFile(join(bundlePath, 'Contents', 'Helpers', 'example-cli'), 'macho-bun', 'utf8');
   await writeFile(
-    join(bundlePath, 'Contents', 'Frameworks', 'Inner.framework', 'Versions', 'A', 'Inner'),
+    join(bundlePath, 'Contents', 'Helpers', 'example-cli'),
+    'macho-bun',
+    'utf8',
+  );
+  await writeFile(
+    join(
+      bundlePath,
+      'Contents',
+      'Frameworks',
+      'Inner.framework',
+      'Versions',
+      'A',
+      'Inner',
+    ),
     'macho-fw',
     'utf8',
   );
@@ -132,7 +147,12 @@ async function createSampleBundle(root: string): Promise<{
   await writeFile(bunEntitlementsPath, BUN_ENTITLEMENTS_XML, 'utf8');
   await writeFile(outerEntitlementsPath, OUTER_ENTITLEMENTS_XML, 'utf8');
   await writeFile(forbiddenEntitlementsPath, FORBIDDEN_DYLD_ENTITLEMENTS_XML, 'utf8');
-  return { bundlePath, bunEntitlementsPath, outerEntitlementsPath, forbiddenEntitlementsPath };
+  return {
+    bundlePath,
+    bunEntitlementsPath,
+    outerEntitlementsPath,
+    forbiddenEntitlementsPath,
+  };
 }
 
 function createStatefulCodesignRunner(options: {
@@ -211,16 +231,25 @@ function createStatefulCodesignRunner(options: {
           const target = args[1] ?? '';
           const record = signed.get(target);
           if (!record)
-            return { exitCode: 1, stdout: '', stderr: 'code object is not signed at all' };
+            return {
+              exitCode: 1,
+              stdout: '',
+              stderr: 'code object is not signed at all',
+            };
           return { exitCode: 0, stdout: '', stderr: renderDvvv(target, record) };
         }
         if (args[0] === '-d' && args[1] === '--entitlements') {
           const target = args.at(-1) ?? '';
           const override = options.entitlementsOverride?.[target];
-          if (override !== undefined) return { exitCode: 0, stdout: override, stderr: '' };
+          if (override !== undefined)
+            return { exitCode: 0, stdout: override, stderr: '' };
           const record = signed.get(target);
           if (!record)
-            return { exitCode: 1, stdout: '', stderr: 'code object is not signed at all' };
+            return {
+              exitCode: 1,
+              stdout: '',
+              stderr: 'code object is not signed at all',
+            };
           return {
             exitCode: 0,
             stdout: record.entitlementsXml,
@@ -233,14 +262,19 @@ function createStatefulCodesignRunner(options: {
           if (options.verifyFailTargets?.has(target)) {
             return { exitCode: 3, stdout: '', stderr: 'test-requirement: failed' };
           }
-          if (!signed.has(target)) return { exitCode: 1, stdout: '', stderr: 'not signed' };
+          if (!signed.has(target))
+            return { exitCode: 1, stdout: '', stderr: 'not signed' };
           return { exitCode: 0, stdout: '', stderr: '' };
         }
       }
       smokeCalls.push({ exe, args, timeoutMs: cmdOpts?.timeoutMs, env: cmdOpts?.env });
       const stub = options.smokeResults?.[exe];
       if (stub)
-        return { exitCode: stub.exitCode, stdout: stub.stdout, stderr: stub.stderr ?? '' };
+        return {
+          exitCode: stub.exitCode,
+          stdout: stub.stdout,
+          stderr: stub.stderr ?? '',
+        };
       return { exitCode: 0, stdout: '1.2.3\n', stderr: '' };
     },
   };
@@ -292,8 +326,10 @@ describe('service-host/macos entitlements parsing and reading', () => {
       );
     }
 
-    const withProto = parseCodesignEntitlements('<dict><key>__proto__</key><true/></dict>');
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    const withProto = parseCodesignEntitlements(
+      '<dict><key>__proto__</key><true/></dict>',
+    );
+    expect(Reflect.get({}, 'polluted')).toBeUndefined();
     expect(Object.hasOwn(withProto, '__proto__')).toBe(true);
   });
 
@@ -469,7 +505,9 @@ describe('service-host/macos multi-component inside-out signing and verification
       expect(outerVerify).toContain('--strict');
 
       // Entitlements isolation verified on outer bundle and every helper.
-      expect(result.bundleEntitlements).toEqual({ 'com.apple.security.network.client': true });
+      expect(result.bundleEntitlements).toEqual({
+        'com.apple.security.network.client': true,
+      });
       const launcherRes = result.components.find(
         (comp) => comp.relativePath === 'Contents/Helpers/example-launcher',
       );
@@ -479,7 +517,10 @@ describe('service-host/macos multi-component inside-out signing and verification
       expect(launcherRes?.entitlements).toEqual({});
       expect(launcherRes?.smoke).toBeNull();
       expect(serverRes?.entitlements['com.apple.security.cs.allow-jit']).toBe(true);
-      expect(serverRes?.smoke).toEqual({ exitCode: 0, stdout: 'example-server v2.4.0\n' });
+      expect(serverRes?.smoke).toEqual({
+        exitCode: 0,
+        stdout: 'example-server v2.4.0\n',
+      });
       expect(state.smokeCalls[0]?.timeoutMs).toBe(5_000);
       expect(state.smokeCalls[0]?.env).toEqual({ EXAMPLE_SMOKE: '1' });
 
@@ -595,7 +636,12 @@ describe('service-host/macos multi-component inside-out signing and verification
       }
 
       // Entitlements leak onto a non-entitled helper (simulating --deep contamination) is refused!
-      const launcherFullPath = join(bundlePath, 'Contents', 'Helpers', 'example-launcher');
+      const launcherFullPath = join(
+        bundlePath,
+        'Contents',
+        'Helpers',
+        'example-launcher',
+      );
       const leakedState = createStatefulCodesignRunner({
         bundlePath,
         bundleId: 'com.example.app',
@@ -681,7 +727,14 @@ describe('service-host/macos multi-component inside-out signing and verification
       await symlink(outsideFile, join(bundlePath, 'Contents', 'Helpers', 'symlink-bin'));
       await symlink(
         'A',
-        join(bundlePath, 'Contents', 'Frameworks', 'Inner.framework', 'Versions', 'Current'),
+        join(
+          bundlePath,
+          'Contents',
+          'Frameworks',
+          'Inner.framework',
+          'Versions',
+          'Current',
+        ),
       );
 
       for (const badComponents of [

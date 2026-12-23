@@ -7,7 +7,13 @@ const roots = ['packages', 'scripts', 'e2e'];
 const rootFiles = ['playwright.config.ts', 'devkit.config.ts'];
 const processEnvMarker = ['process', 'env'].join('.');
 const replacedThemePackage = ['next', 'themes'].join('-');
-const generatedDirectories = new Set(['.devkit', '.git', '.next', 'dist', 'node_modules']);
+const generatedDirectories = new Set([
+  '.devkit',
+  '.git',
+  '.next',
+  'dist',
+  'node_modules',
+]);
 // Roles read their own validated bindings from `env`, which reads the process
 // environment itself; DevKit supervision passes no environment values in argv.
 // Only tooling hands the process environment on, to the processes it starts.
@@ -32,7 +38,9 @@ function isConstAssertion(node: { typeAnnotation?: unknown }): boolean {
   const annotation = node.typeAnnotation;
   if (!isRecord(annotation) || annotation.type !== 'TSTypeReference') return false;
   const typeName = annotation.typeName;
-  return isRecord(typeName) && typeName.type === 'Identifier' && typeName.name === 'const';
+  return (
+    isRecord(typeName) && typeName.type === 'Identifier' && typeName.name === 'const'
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

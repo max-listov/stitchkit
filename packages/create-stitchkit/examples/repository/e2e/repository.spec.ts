@@ -7,7 +7,8 @@ async function gotoWithRealtime(page: Page): Promise<void> {
     })
     .then((socket) =>
       socket.waitForEvent('framereceived', {
-        predicate: ({ payload }) => typeof payload === 'string' && payload.startsWith('40'),
+        predicate: ({ payload }) =>
+          typeof payload === 'string' && payload.startsWith('40'),
       }),
     );
   await page.goto('/en');

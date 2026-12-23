@@ -78,12 +78,14 @@ export interface McpInputRequiredCall {
  * refused rather than silently asking round 2's question under round 1's key.
  */
 export type McpInputRequiredResolver<
-  TRequests extends readonly EndpointMcpInputRequired[] = readonly EndpointMcpInputRequired[],
+  TRequests extends
+    readonly EndpointMcpInputRequired[] = readonly EndpointMcpInputRequired[],
 > = (call: McpInputRequiredCall) => TRequests | Promise<TRequests>;
 
 /** MCP-only execution policy attached to a contract or runtime tool. */
 export interface EndpointMcpPolicy<
-  TRequests extends readonly EndpointMcpInputRequired[] = readonly EndpointMcpInputRequired[],
+  TRequests extends
+    readonly EndpointMcpInputRequired[] = readonly EndpointMcpInputRequired[],
 > {
   /**
    * Ordered elicitation rounds — a fixed list, or a function of the parsed

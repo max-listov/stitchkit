@@ -14,6 +14,14 @@
   "rules": {
     "scan": {
       "roots": ["packages", "scripts", "e2e"]
-    }
+    },
+    "boundaries": {
+      "uiPrimitives": ["packages/frontend/src/components/ui"],
+      "mcpAdapter": [],
+      "mcpClientAdapter": ["packages/backend", "scripts", "e2e"],
+      "mcpAppsAdapter": [],
+      "apiPathPrefix": null
+    },
+    "biomeProfile": "strict"
   }
 }

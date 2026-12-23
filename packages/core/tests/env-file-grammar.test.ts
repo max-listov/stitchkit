@@ -113,7 +113,11 @@ describe('the environment file grammar', () => {
       const ours = parseAssignments(text);
       if (!ours.ok) return;
       accepted += 1;
-      const readings = { bun: parseEnv(text), node: node[index], dotenv: dotenv.parse(text) };
+      const readings = {
+        bun: parseEnv(text),
+        node: node[index],
+        dotenv: dotenv.parse(text),
+      };
       for (const [reader, reading] of Object.entries(readings)) {
         if (Bun.deepEquals(plain(reading ?? {}), plain(ours.values))) continue;
         disagreements.push(`${reader}: ${JSON.stringify(text)}`);

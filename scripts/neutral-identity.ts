@@ -8,7 +8,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export const NEUTRAL_IDENTITY_MARKERS = [
+const NEUTRAL_IDENTITY_MARKERS = [
   'stitchkit-starter',
   'stitchkit_starter',
   'StitchKit Starter',

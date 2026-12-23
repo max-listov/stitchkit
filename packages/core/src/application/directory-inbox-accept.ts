@@ -20,7 +20,9 @@ export function createInboxAccept<TEntry, TInput>(options: {
   maxEntryBytes: number;
   maxPendingEntries: number;
 }) {
-  return async (input: DirectoryInboxAccept<TInput>): Promise<DirectoryInboxAcceptResult> => {
+  return async (
+    input: DirectoryInboxAccept<TInput>,
+  ): Promise<DirectoryInboxAcceptResult> => {
     if (!options.accepting()) throw new Error('Directory inbox is not accepting entries');
     const identity = DirectoryInboxIdentitySchema.parse({
       source: input.source,
@@ -34,7 +36,8 @@ export function createInboxAccept<TEntry, TInput>(options: {
       options.maxEntryBytes,
     );
     return options.access.update<DirectoryInboxAcceptResult>(async (state, context) => {
-      if (!options.accepting()) throw new Error('Directory inbox is not accepting entries');
+      if (!options.accepting())
+        throw new Error('Directory inbox is not accepting entries');
       const files = options.files();
       const remembered = [...state.receipts, ...state.rejected, ...state.claims].find(
         (item) => item.key === filename,
@@ -45,9 +48,12 @@ export function createInboxAccept<TEntry, TInput>(options: {
           throw new Error('Inbox filename belongs to a different producer identity');
         return { state, result: { status: 'duplicate', filename } };
       }
-      if ((await files.names(options.maxPendingEntries)).length >= options.maxPendingEntries)
+      if (
+        (await files.names(options.maxPendingEntries)).length >= options.maxPendingEntries
+      )
         throw new RangeError('Directory inbox reached maxPendingEntries');
-      if (!options.accepting()) throw new Error('Directory inbox is not accepting entries');
+      if (!options.accepting())
+        throw new Error('Directory inbox is not accepting entries');
       await files.publish(filename, bytes, context);
       return { state, result: { status: 'accepted', filename } };
     });

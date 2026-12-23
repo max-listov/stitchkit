@@ -70,7 +70,9 @@ test('schema refusal and pre-abort do not acquire a native settlement obligation
   const onLeaderSettled = () => {
     calls++;
   };
-  expect(() => runNativeCommand({ executable: '', timeoutMs: 1, onLeaderSettled })).toThrow();
+  expect(() =>
+    runNativeCommand({ executable: '', timeoutMs: 1, onLeaderSettled }),
+  ).toThrow();
   const controller = new AbortController();
   controller.abort(new Error('pre-abort'));
   expect(() =>
@@ -96,14 +98,21 @@ test('a throwing start-failure hook retains its exact error alongside the origin
     },
   }).catch((error: unknown) => error);
   expect(failure).toBeInstanceOf(NativeCommandError);
-  if (!(failure instanceof NativeCommandError) || !(failure.cause instanceof AggregateError))
+  if (
+    !(failure instanceof NativeCommandError) ||
+    !(failure.cause instanceof AggregateError)
+  )
     throw failure;
   const [original, cleanup] = failure.cause.errors;
   expect(original).toBeInstanceOf(NativeCommandError);
   if (!(original instanceof NativeCommandError)) throw original;
   expect(original.code).toBe('COMMAND_UNAVAILABLE');
-  if (process.platform === 'linux') expect(original.cause).toMatchObject({ code: 'E2BIG' });
-  if (!(cleanup instanceof NativeCommandError) || !(cleanup.cause instanceof AggregateError))
+  if (process.platform === 'linux')
+    expect(original.cause).toMatchObject({ code: 'E2BIG' });
+  if (
+    !(cleanup instanceof NativeCommandError) ||
+    !(cleanup.cause instanceof AggregateError)
+  )
     throw cleanup;
   expect(cleanup.cause.errors).toContain(cleanupFailure);
   expect(calls).toBe(1);

@@ -95,5 +95,8 @@ export function visibleTerminalFeedRange(state: TerminalFeedViewport): {
   end: number;
 } {
   const parsed = TerminalFeedViewportSchema.parse(state);
-  return { start: parsed.start, end: Math.min(parsed.total, parsed.start + parsed.capacity) };
+  return {
+    start: parsed.start,
+    end: Math.min(parsed.total, parsed.start + parsed.capacity),
+  };
 }

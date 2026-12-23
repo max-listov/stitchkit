@@ -133,7 +133,11 @@ export function runBunInstall(cwd, args = ['install', '--no-save'], options = {}
  * Asynchronous `bun install` with bounded backoff retries on transient npm registry
  * tarball/network failures. Uses non-blocking timer backoff so sibling installs overlap.
  */
-export async function runBunInstallAsync(cwd, args = ['install', '--no-save'], options = {}) {
+export async function runBunInstallAsync(
+  cwd,
+  args = ['install', '--no-save'],
+  options = {},
+) {
   const delaysMs = validateDelaysMs(
     'runBunInstallAsync',
     options.delaysMs ?? DEFAULT_NPM_INSTALL_BACKOFF_MS,

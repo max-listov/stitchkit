@@ -94,7 +94,10 @@ async function assertGeneratedStarterSupportsHead(generatedRoot: string): Promis
     join(generatedRoot, 'packages/backend/package.json'),
     'utf8',
   );
-  const backend = await readFile(join(generatedRoot, 'packages/backend/src/index.ts'), 'utf8');
+  const backend = await readFile(
+    join(generatedRoot, 'packages/backend/src/index.ts'),
+    'utf8',
+  );
   const smoke = await readFile(join(generatedRoot, 'scripts/runtime-smoke.ts'), 'utf8');
   const surfaceSnapshot = await readFile(
     join(generatedRoot, 'scripts/surface-snapshot.ts'),
@@ -119,7 +122,9 @@ async function assertGeneratedStarterSupportsHead(generatedRoot: string): Promis
   ];
   for (const [source, requirement] of requirements) {
     if (!source.includes(requirement)) {
-      throw new Error(`Generated starter is missing its MCP v2 invariant: ${requirement}`);
+      throw new Error(
+        `Generated starter is missing its MCP v2 invariant: ${requirement}`,
+      );
     }
   }
   if (
@@ -278,7 +283,9 @@ try {
     }
   }
   if (
-    !packedScaffolderFiles.includes('package/examples/repository/packages/shared/src/index.ts')
+    !packedScaffolderFiles.includes(
+      'package/examples/repository/packages/shared/src/index.ts',
+    )
   ) {
     throw new Error('Published scaffolder is missing the repository example overlay');
   }
@@ -331,7 +338,10 @@ try {
     const allowlist = parseIdentityAllowlist(
       JSON.parse(
         await readFile(
-          join(import.meta.dir, '../packages/create-stitchkit/tests/identity-allowlist.json'),
+          join(
+            import.meta.dir,
+            '../packages/create-stitchkit/tests/identity-allowlist.json',
+          ),
           'utf8',
         ),
       ),
@@ -443,7 +453,9 @@ try {
       const installedVersion = await packageVersion(installedPackage);
       const resolvedFromPackedCore = installedPath.includes('/.bun/stitchkit@+');
       if (mode === 'target' && resolvedFromPackedCore) {
-        throw new Error(`Static starter target resolved a file dependency: ${installedPath}`);
+        throw new Error(
+          `Static starter target resolved a file dependency: ${installedPath}`,
+        );
       }
       if (mode === 'head') {
         if (!resolvedFromPackedCore) {
@@ -504,7 +516,9 @@ try {
       );
       const healedByTooling = await readFile(join(generated, '.env'), 'utf8');
       if (healedByTooling !== healed) {
-        throw new Error('the tooling entry healed a different environment than env:ensure');
+        throw new Error(
+          'the tooling entry healed a different environment than env:ensure',
+        );
       }
       await writeFile(join(generated, '.env'), environmentLines.join('\n'));
 
@@ -569,13 +583,19 @@ try {
         });
 
         // The same artifact with the default a real deployment gets.
-        await Promise.allSettled([api && stopProcessGroup(api), web && stopProcessGroup(web)]);
+        await Promise.allSettled([
+          api && stopProcessGroup(api),
+          web && stopProcessGroup(web),
+        ]);
         const closed = { ...env, SERVICE_SURFACES: 'closed' };
         await startRoles(closed);
         await run(['bun', 'run', 'surfaces:closed'], generated, { env: closed });
       } finally {
         roles = [];
-        await Promise.allSettled([api && stopProcessGroup(api), web && stopProcessGroup(web)]);
+        await Promise.allSettled([
+          api && stopProcessGroup(api),
+          web && stopProcessGroup(web),
+        ]);
       }
 
       if (variant === 'blank') {
@@ -610,7 +630,10 @@ try {
     const failures = [...(laneFailure ? [laneFailure.error] : []), ...cleanupFailures];
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) {
-      throw new AggregateError(failures, 'The starter lane failed, and so did its cleanup');
+      throw new AggregateError(
+        failures,
+        'The starter lane failed, and so did its cleanup',
+      );
     }
   }
 

@@ -106,7 +106,11 @@ export function asRealtimeRejection(value: unknown): RealtimeRejectionReport | n
   const event = Reflect.get(report, 'event');
   const reason = Reflect.get(report, 'reason');
   const message = Reflect.get(report, 'message');
-  if (typeof event !== 'string' || typeof reason !== 'string' || typeof message !== 'string') {
+  if (
+    typeof event !== 'string' ||
+    typeof reason !== 'string' ||
+    typeof message !== 'string'
+  ) {
     return null;
   }
   if (reason.length === 0) return null;
@@ -125,7 +129,11 @@ function parseIssues(value: unknown): RealtimeRejectionIssue[] | undefined {
     const path = Reflect.get(entry, 'path');
     const code = Reflect.get(entry, 'code');
     const message = Reflect.get(entry, 'message');
-    if (typeof path === 'string' && typeof code === 'string' && typeof message === 'string') {
+    if (
+      typeof path === 'string' &&
+      typeof code === 'string' &&
+      typeof message === 'string'
+    ) {
       const branch = Reflect.get(entry, 'branch');
       issues.push({
         path,

@@ -35,7 +35,9 @@ export interface DevicePresenceRelayAdapterConfig<
 /** Bridge publishing a desktop or mobile relay host's lifecycle state into a `DevicePresenceClient` slot. */
 export interface DevicePresenceRelayAdapter {
   /** Pass directly to `createDeviceRelayAgent({ onStateChange: adapter.onStateChange })`. */
-  onStateChange(state: DevicePresenceRelayStateSource): Promise<DevicePresenceStateUpdateAck>;
+  onStateChange(
+    state: DevicePresenceRelayStateSource,
+  ): Promise<DevicePresenceStateUpdateAck>;
   /** Pull the current relay state via `getState()` and publish it to presence. */
   sync(): Promise<DevicePresenceStateUpdateAck | undefined>;
   /** Detach the adapter and optionally clear the relay capability slot on presence. */

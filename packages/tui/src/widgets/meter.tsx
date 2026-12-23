@@ -71,7 +71,12 @@ export function TerminalMeterGrid({
   minMeterWidth = 20,
   gap = 1,
 }: TerminalMeterGridProps) {
-  const grid = layoutTerminalMeterGrid({ count: meters.length, width, minMeterWidth, gap });
+  const grid = layoutTerminalMeterGrid({
+    count: meters.length,
+    width,
+    minMeterWidth,
+    gap,
+  });
   const labelWidth = Math.max(1, ...meters.map(({ label }) => label.length));
   return (
     <box style={{ flexDirection: 'column', width, height: grid.rows }}>
@@ -82,7 +87,11 @@ export function TerminalMeterGrid({
             if (!meter) return null;
             return (
               <box key={index} style={{ width: grid.meterWidth, height: 1 }}>
-                <TerminalMeter {...meter} width={grid.meterWidth} labelWidth={labelWidth} />
+                <TerminalMeter
+                  {...meter}
+                  width={grid.meterWidth}
+                  labelWidth={labelWidth}
+                />
               </box>
             );
           })}

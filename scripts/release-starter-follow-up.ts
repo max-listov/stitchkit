@@ -55,7 +55,8 @@ export async function pendingStarterFollowUp(
   if (deferral?.followUp === undefined) return undefined;
   const starterVersion = followUpStarterVersion(deferral.followUp);
   const starterTag = releaseTagForTarget('create-stitchkit', starterVersion);
-  if ((await git(root, ['tag', '--list', starterTag])).trim() === starterTag) return undefined;
+  if ((await git(root, ['tag', '--list', starterTag])).trim() === starterTag)
+    return undefined;
   return { coreVersion, starterVersion };
 }
 

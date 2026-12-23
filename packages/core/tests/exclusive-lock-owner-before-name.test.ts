@@ -7,7 +7,9 @@ import { ExclusiveLockError, withExclusiveLock } from '../src/entrypoints/files'
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 interface Gate {
@@ -35,7 +37,8 @@ async function stallFirstOwnerWrite(): Promise<{
   const prototype: { writeFile: unknown } = Object.getPrototypeOf(probe);
   await probe.close();
   const original = prototype.writeFile;
-  if (typeof original !== 'function') throw new Error('FileHandle.writeFile is unavailable');
+  if (typeof original !== 'function')
+    throw new Error('FileHandle.writeFile is unavailable');
   const reached = gate();
   const resumed = gate();
   let armed = true;
@@ -134,9 +137,9 @@ test('an empty reclaim guard left by an older writer is taken under default opti
   const old = new Date(Date.now() - 60_000);
   await utimes(path, old, old);
   await utimes(`${path}.reclaim`, old, old);
-  expect(await withExclusiveLock(path, (lock) => lock.reclaimed, { timeoutMs: 2_000 })).toBe(
-    true,
-  );
+  expect(
+    await withExclusiveLock(path, (lock) => lock.reclaimed, { timeoutMs: 2_000 }),
+  ).toBe(true);
 });
 
 const deadOwner = () =>
@@ -155,10 +158,13 @@ test('a holder that died between link and unlink leaves a lock that is still rec
   await writeFile(join(root, STAGED), deadOwner());
   await link(join(root, STAGED), path);
   // A staging file of another dead holder, killed before it reached the link.
-  await writeFile(join(root, '.lock-00000000-0000-4000-8000-000000000002.tmp'), deadOwner());
-  expect(await withExclusiveLock(path, (lock) => lock.reclaimed, { timeoutMs: 2_000 })).toBe(
-    true,
+  await writeFile(
+    join(root, '.lock-00000000-0000-4000-8000-000000000002.tmp'),
+    deadOwner(),
   );
+  expect(
+    await withExclusiveLock(path, (lock) => lock.reclaimed, { timeoutMs: 2_000 }),
+  ).toBe(true);
   expect(await readdir(root)).toEqual([]);
 });
 

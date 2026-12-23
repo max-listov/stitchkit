@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { describeJsonRefusal, type JsonValue, projectJson } from '../internal/json-stringify';
+import {
+  describeJsonRefusal,
+  type JsonValue,
+  projectJson,
+} from '../internal/json-stringify';
 import type {
   NotificationOutboxItem,
   NotificationOutboxState,
@@ -28,7 +32,7 @@ export const NotificationDeliveryStateSchema = z
           .strict(),
       )
       .max(128),
-    projectedAt: z.string().datetime({ offset: true }).optional(),
+    projectedAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict()
   .refine(
@@ -148,7 +152,9 @@ export async function deliverNotification<T>(input: {
               ? {
                   ...row,
                   delivery,
-                  leaseUntil: new Date(input.clock().getTime() + input.leaseMs).toISOString(),
+                  leaseUntil: new Date(
+                    input.clock().getTime() + input.leaseMs,
+                  ).toISOString(),
                 }
               : row,
           ),
@@ -205,7 +211,10 @@ export async function deliverNotification<T>(input: {
   if (live.delivery.projectedAt === undefined) {
     await project(notification, live.delivery.receipts);
     if (
-      !(await checkpoint((value) => ({ ...value, projectedAt: input.clock().toISOString() })))
+      !(await checkpoint((value) => ({
+        ...value,
+        projectedAt: input.clock().toISOString(),
+      })))
     )
       return false;
   }

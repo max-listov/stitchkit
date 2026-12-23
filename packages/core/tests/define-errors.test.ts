@@ -177,14 +177,16 @@ describe('domain error transport normalization', () => {
     expect(mcp.isError).toBe(true);
     expect(JSON.stringify(mcp.content)).toContain('QUOTA_EXCEEDED');
     expect(JSON.stringify(mcp.content)).toContain('retryAfterSeconds');
-    expect(JSON.stringify(mcp.content)).toContain('Wait for the current window to expire');
+    expect(JSON.stringify(mcp.content)).toContain(
+      'Wait for the current window to expire',
+    );
     await client.close();
 
     await expect(
-      executable(mountAgent([service], { access: { open: 'local-operator' } }), 'quota_check')(
-        {},
-        { toolCallId: 'quota', messages: [], context: undefined },
-      ),
+      executable(
+        mountAgent([service], { access: { open: 'local-operator' } }),
+        'quota_check',
+      )({}, { toolCallId: 'quota', messages: [], context: undefined }),
     ).rejects.toMatchObject({
       output: {
         error: 'QUOTA_EXCEEDED',
@@ -251,7 +253,8 @@ describe('defineErrors — declared message', () => {
     // The consumer path: a code arriving as a plain string, narrowed by isCode.
     const fromTheWire: string = 'SESSION_EXPIRED';
     if (!registry.isCode(fromTheWire)) throw new Error('expected a declared code');
-    const byNarrowedString: string | undefined = registry.definitions[fromTheWire].message;
+    const byNarrowedString: string | undefined =
+      registry.definitions[fromTheWire].message;
     expect(byNarrowedString).toBe('Your session expired');
   });
 
@@ -265,9 +268,9 @@ describe('defineErrors — declared message', () => {
     expect(() => defineErrors(JSON.parse('{"BAD":{"status":400,"message":42}}'))).toThrow(
       '[stitchkit] Error "BAD" message must be a non-empty string',
     );
-    expect(() => defineErrors(JSON.parse('{"BAD":{"status":400,"message":null}}'))).toThrow(
-      '[stitchkit] Error "BAD" message must be a non-empty string',
-    );
+    expect(() =>
+      defineErrors(JSON.parse('{"BAD":{"status":400,"message":null}}')),
+    ).toThrow('[stitchkit] Error "BAD" message must be a non-empty string');
   });
 
   test('an empty declared message is rejected when the registry is declared', () => {

@@ -108,7 +108,9 @@ test('a long audited stream answers in full; its evidence is truncated and finge
     const snapshot = JSON.stringify(await store.loadSnapshot('conv'));
     expect(snapshot).toContain(delta.repeat(200));
     const { items } = await ledger.read({ conversationId: 'conv', limit: 10_000 }, {});
-    const response = items.find(({ record }) => record.type === 'provider/response')?.record;
+    const response = items.find(
+      ({ record }) => record.type === 'provider/response',
+    )?.record;
     if (response?.type !== 'provider/response' || !response.artifactId)
       throw new Error('no provider response');
     expect(response.status).toBe('succeeded');
@@ -148,9 +150,9 @@ test('an answer the provider gave survives a receipt that cannot be written', as
   const result = await broken.complete(input, {});
   expect(result).toMatchObject({ outcome: 'succeeded', text: 'the answer' });
   expect(String(result.receiptError)).toContain('store unavailable');
-  expect((await ledger.complete({ ...input, idempotencyKey: 'plain' }, {})).receiptError).toBe(
-    undefined,
-  );
+  expect(
+    (await ledger.complete({ ...input, idempotencyKey: 'plain' }, {})).receiptError,
+  ).toBe(undefined);
 });
 
 test('the summary projection names the model an audited request sent', () => {
@@ -174,7 +176,11 @@ test('an error whose cause chain loops serializes once per error', () => {
     error: {
       name: 'Error',
       message: 'loop',
-      cause: { name: 'Error', message: 'inner', cause: { name: 'Error', message: 'loop' } },
+      cause: {
+        name: 'Error',
+        message: 'inner',
+        cause: { name: 'Error', message: 'loop' },
+      },
     },
   });
 });
@@ -211,7 +217,9 @@ test("a provider attempt's own receipt failing costs neither the answer nor a lo
 
 test('invocationJson handles undefined, BigInt, circular plain objects, and shared DAG references', () => {
   expect(invocationJson(undefined)).toBeNull();
-  expect(invocationJson({ count: 9007199254740993n })).toEqual({ count: '9007199254740993' });
+  expect(invocationJson({ count: 9007199254740993n })).toEqual({
+    count: '9007199254740993',
+  });
 
   const cyclic: Record<string, unknown> = { label: 'root' };
   cyclic.self = cyclic;
@@ -245,7 +253,10 @@ test('streamEvidence trims thousands of small stream parts in linear O(N) time',
                     rawFinishReason: 'r'.repeat(800),
                     usage: {
                       inputTokens: { value: 8, provenance: 'provider-reported' as const },
-                      outputTokens: { value: 2, provenance: 'provider-reported' as const },
+                      outputTokens: {
+                        value: 2,
+                        provenance: 'provider-reported' as const,
+                      },
                     },
                   };
                 },

@@ -42,7 +42,8 @@ export function makeCodexNotificationEvent(
       '[stitchkit] makeCodexNotificationEvent: method must be a non-empty string',
     );
   }
-  const validatedParams = params !== undefined ? JsonRpcValueSchema.parse(params) : undefined;
+  const validatedParams =
+    params !== undefined ? JsonRpcValueSchema.parse(params) : undefined;
   const validatedDeltas = (overrides?.deltas ?? []).map((delta) =>
     ExecutorDeltaSchema.parse(delta),
   );

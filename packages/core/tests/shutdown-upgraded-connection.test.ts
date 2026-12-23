@@ -31,7 +31,8 @@ async function drainWithShutdown(options: { readonly withSocket: boolean }) {
   const client = options.withSocket
     ? io(server.url, { transports: ['websocket'], reconnection: false })
     : undefined;
-  if (client) await new Promise<void>((resolve) => client.once('connect', () => resolve()));
+  if (client)
+    await new Promise<void>((resolve) => client.once('connect', () => resolve()));
 
   try {
     const response = await fetch(`${server.url}/data`);

@@ -13,7 +13,10 @@ import {
   InvocationResponseSchema,
   InvocationStartedSchema,
 } from '../invocation-schema';
-import { AgentSandboxGradeSchema, AgentSandboxRestrictionSchema } from '../sandbox/sandbox';
+import {
+  AgentSandboxGradeSchema,
+  AgentSandboxRestrictionSchema,
+} from '../sandbox/sandbox';
 import type { BranchIdentities } from './branch-identities';
 import { branchOpaqueJson } from './branch-messages';
 import {
@@ -263,7 +266,8 @@ const OBSERVATION_RULES = {
     invocation(ids, InvocationRequestSchema.parse(raw), inherited),
   'provider/response': (ids, raw, _kind, inherited) =>
     invocation(ids, InvocationResponseSchema.parse(raw), inherited),
-  'provider/payload': (ids, raw, _kind, inherited) => invocationPayload(ids, raw, inherited),
+  'provider/payload': (ids, raw, _kind, inherited) =>
+    invocationPayload(ids, raw, inherited),
 } satisfies Record<ObservedKind, ObservationRule>;
 
 function isObservedKind(kind: string): kind is ObservedKind {
@@ -297,7 +301,7 @@ const Defines = z
     callId: Id.optional(),
     batchId: Id.optional(),
   })
-  .passthrough();
+  .loose();
 
 /**
  * The identities an observation defines — keys, schedules, children and the
@@ -305,7 +309,11 @@ const Defines = z
  * above define them. A malformed payload defines nothing here; its rule
  * refuses it when the event is read.
  */
-export function collectObservationDefinitions(ids: BranchIdentities, kind: string, raw: Json) {
+export function collectObservationDefinitions(
+  ids: BranchIdentities,
+  kind: string,
+  raw: Json,
+) {
   const value = Defines.safeParse(raw);
   if (!value.success) return;
   const {

@@ -13,7 +13,12 @@ import {
   encodeAgentConversationArchive,
 } from '../src/entrypoints/agent-runtime';
 import { createLocalStepDurability } from '../src/entrypoints/tools';
-import { branch, branchInput, branchTime, branchTurn } from './support/agent-branch-fixture';
+import {
+  branch,
+  branchInput,
+  branchTime,
+  branchTurn,
+} from './support/agent-branch-fixture';
 
 test('a migrated baseline retains inactive rows and exact active context in memory and SQLite', async () => {
   const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
@@ -22,7 +27,12 @@ test('a migrated baseline retains inactive rows and exact active context in memo
     const assistant = AgentMessageSchema.parse({
       ...branchInput('source', 'answer'),
       parts: [
-        { type: 'tool-call', callId: 'baseline-call', toolName: 'run_command', input: {} },
+        {
+          type: 'tool-call',
+          callId: 'baseline-call',
+          toolName: 'run_command',
+          input: {},
+        },
         {
           type: 'tool-result',
           callId: 'baseline-call',

@@ -5,7 +5,10 @@ import type { NativeCommandLaunchedOutput, NativeCommandLaunchedProcess } from '
 /** Acquired before subscriptions: failed setup and normal execution own the same handles. */
 export function createCommandTransport(child: NativeCommandLaunchedProcess) {
   const leader = Promise.withResolvers<NativeCommandSettlement>();
-  const closed = Promise.withResolvers<{ exitCode: number | null; signal: string | null }>();
+  const closed = Promise.withResolvers<{
+    exitCode: number | null;
+    signal: string | null;
+  }>();
   const released = Promise.withResolvers<void>();
   const pendingHandles = new Set(['leader', 'launcher', 'stdout', 'stderr']);
   const destructors = new Map<string, () => unknown>();
@@ -79,12 +82,14 @@ export function createCommandTransport(child: NativeCommandLaunchedProcess) {
           if (destroy) destroy();
           else if (name === 'stdout') child.stdout.destroy();
           else if (name === 'stderr') child.stderr.destroy();
-          else if ('stdin' in child && child.stdin instanceof Writable) child.stdin.destroy();
+          else if ('stdin' in child && child.stdin instanceof Writable)
+            child.stdin.destroy();
         } catch (cause) {
           failures.push(cause);
         }
       }
-      if (failures.length) throw new AggregateError(failures, 'Command pipe teardown failed');
+      if (failures.length)
+        throw new AggregateError(failures, 'Command pipe teardown failed');
     },
   };
 }

@@ -55,7 +55,9 @@ export type SignedLinkVerdict =
 
 function assertSecret(secret: string): void {
   if (secret.length < MIN_SECRET_LENGTH)
-    throw new TypeError(`A signed-link secret needs at least ${MIN_SECRET_LENGTH} characters`);
+    throw new TypeError(
+      `A signed-link secret needs at least ${MIN_SECRET_LENGTH} characters`,
+    );
 }
 
 /** The bytes the signature covers: method, path and the query without the signature, sorted by name. */
@@ -90,7 +92,11 @@ export async function signLink(options: SignLinkOptions): Promise<string> {
   if (!METHOD.test(options.method))
     throw new TypeError(`"${options.method}" is not an upper-case HTTP method`);
   const lifetime = options.expiresInSeconds;
-  if (!Number.isSafeInteger(lifetime) || lifetime < 1 || lifetime > MAX_SIGNED_LINK_SECONDS)
+  if (
+    !Number.isSafeInteger(lifetime) ||
+    lifetime < 1 ||
+    lifetime > MAX_SIGNED_LINK_SECONDS
+  )
     throw new TypeError(
       `A link lives 1 to ${MAX_SIGNED_LINK_SECONDS} whole seconds, not ${lifetime}`,
     );
@@ -102,7 +108,10 @@ export async function signLink(options: SignLinkOptions): Promise<string> {
     );
   const issued = (options.now ?? (() => new Date()))().getTime();
   url.searchParams.set(EXPIRES, String(Math.floor(issued / 1000) + lifetime));
-  url.searchParams.set(SIGNATURE, await hmac(options.secret, signedText(options.method, url)));
+  url.searchParams.set(
+    SIGNATURE,
+    await hmac(options.secret, signedText(options.method, url)),
+  );
   return relative ? `${url.pathname}${url.search}` : url.href;
 }
 

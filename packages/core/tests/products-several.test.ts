@@ -28,7 +28,10 @@ import {
 } from './support/product-release';
 
 const key = signingKey();
-const needs = (tool: string, version = '1.0.0'): ProductRequirement => ({ tool, version });
+const needs = (tool: string, version = '1.0.0'): ProductRequirement => ({
+  tool,
+  version,
+});
 
 let shelf: ReleaseShelf;
 let runs: string[];
@@ -55,7 +58,9 @@ function machine(env: Record<string, string> = {}): ProductMachine {
     },
   };
 }
-function installer(options: { tools?: readonly string[]; machine?: ProductMachine } = {}) {
+function installer(
+  options: { tools?: readonly string[]; machine?: ProductMachine } = {},
+) {
   return createProductInstaller({
     machine: options.machine ?? machine(),
     products: (options.tools ?? ['base', 'left', 'right', 'other']).map((tool) => ({
@@ -71,12 +76,17 @@ async function install(
   options: Pick<ProductApplyOptions, 'onEvent' | 'signal'> = {},
 ) {
   const { digest } = await products.plan(request);
-  const outcome = await products.apply({ ...request, digest: digest ?? 'none', ...options });
+  const outcome = await products.apply({
+    ...request,
+    digest: digest ?? 'none',
+    ...options,
+  });
   return ProductOutcomeSchema.parse(outcome);
 }
 const stepsOf = (plan: { steps: readonly { product: string }[] }) =>
   plan.steps.map((step) => step.product);
-const installed = () => readFileSync(join(shelf.home, 'order'), 'utf8').trim().split('\n');
+const installed = () =>
+  readFileSync(join(shelf.home, 'order'), 'utf8').trim().split('\n');
 
 describe('one plan for a list', () => {
   test('has a shared requirement once, before both, and one digest for all', async () => {
@@ -153,13 +163,13 @@ describe('one plan for a list', () => {
     publish('right', [needs('base')]);
     const products = installer();
     const plan = await products.plan({ products: ['left', 'right', 'other'] });
-    expect(plan.products.map((entry) => [entry.product, entry.refusal?.code ?? null])).toEqual(
-      [
-        ['left', 'requirement'],
-        ['right', null],
-        ['other', 'release-unavailable'],
-      ],
-    );
+    expect(
+      plan.products.map((entry) => [entry.product, entry.refusal?.code ?? null]),
+    ).toEqual([
+      ['left', 'requirement'],
+      ['right', null],
+      ['other', 'release-unavailable'],
+    ]);
     expect(stepsOf(plan)).toEqual(['base', 'right']);
   });
 
@@ -217,7 +227,9 @@ describe('a step that is not done', () => {
     chain();
     const products = installer({ machine: machine({ DEMO_REFUSE_TOOL: 'left' }) });
     const events: ProductInstallEvent[] = [];
-    const outcome = await install(products, all, { onEvent: (event) => events.push(event) });
+    const outcome = await install(products, all, {
+      onEvent: (event) => events.push(event),
+    });
     expect(outcome.outcome).toBe('incomplete');
     expect(outcome.steps.map((step) => [step.product, step.outcome])).toEqual([
       ['base', 'done'],
@@ -281,7 +293,12 @@ describe('a step that is not done', () => {
         onEvent: (event) => {
           if (event.type !== 'step-started' || event.step.product !== 'base') return;
           const update = { maxVersion: '1.0.0', reason: 'the new base needs it' };
-          shelf.publish({ tool: 'left', version: '1.0.0', keys: [key], status: { update } });
+          shelf.publish({
+            tool: 'left',
+            version: '1.0.0',
+            keys: [key],
+            status: { update },
+          });
           shelf.install('left', '1.0.0');
         },
       },
@@ -311,7 +328,15 @@ describe('the machine is read once', () => {
     expect(runs).toEqual(['read']);
     runs = [];
     await products.apply({ ...request, digest: digest ?? '' });
-    expect(runs).toEqual(['read', 'install', 'read', 'install', 'read', 'install', 'read']);
+    expect(runs).toEqual([
+      'read',
+      'install',
+      'read',
+      'install',
+      'read',
+      'install',
+      'read',
+    ]);
   });
 
   test('one product that is gone does not hide the others', async () => {

@@ -253,7 +253,12 @@ describe('deferred Agent tool surface', () => {
       createDeferredAgentToolSurface({
         runtimeTools: [tool],
         alwaysOn: ['missing'],
-        search: { name: 'tool_search', maxQueryBytes: 10, maxResults: 1, maxResultBytes: 512 },
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 10,
+          maxResults: 1,
+          maxResultBytes: 512,
+        },
         activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 1_000 },
       }),
     ).toThrow(/unknown or duplicate alwaysOn/);
@@ -261,7 +266,12 @@ describe('deferred Agent tool surface', () => {
       createDeferredAgentToolSurface({
         runtimeTools: [tool],
         alwaysOn: ['base'],
-        search: { name: 'tool_search', maxQueryBytes: 10, maxResults: 1, maxResultBytes: 512 },
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 10,
+          maxResults: 1,
+          maxResultBytes: 512,
+        },
         activation: { maxSelectedTools: 1, maxActiveTools: 1, maxSchemaBytes: 1_000 },
       }),
     ).toThrow(/base tools exceed maxActiveTools/);
@@ -273,10 +283,17 @@ describe('deferred Agent tool surface', () => {
     const surface = (tool: unknown) => () =>
       createDeferredAgentToolSurface({
         runtimeTools: [Object.assign({}, base, tool)],
-        search: { name: 'tool_search', maxQueryBytes: 10, maxResults: 1, maxResultBytes: 512 },
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 10,
+          maxResults: 1,
+          maxResultBytes: 512,
+        },
         activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 1_000 },
       });
-    expect(surface({ present: { agent: 5 } })).toThrow(/Agent presenter must be a function/);
+    expect(surface({ present: { agent: 5 } })).toThrow(
+      /Agent presenter must be a function/,
+    );
     expect(surface({ output: undefined, present: { agent: () => 'x' } })).toThrow(
       /Agent presenter requires an output schema/,
     );
@@ -358,7 +375,13 @@ describe('deferred Agent tool surface', () => {
     });
     expect(prepared).toMatchObject({
       instructions: 'application instruction',
-      activeTools: ['tool_search', 'member_pin', 'member_one', 'member_two', 'member_three'],
+      activeTools: [
+        'tool_search',
+        'member_pin',
+        'member_one',
+        'member_two',
+        'member_three',
+      ],
     });
 
     const isolated = await prepare({
@@ -643,7 +666,10 @@ describe('a search marked inactive_call', () => {
     );
 
     expect(asked).toEqual([]);
-    expect(marked).toMatchObject({ status: 'SEARCH_REQUIRED', selected: ['residence_read'] });
+    expect(marked).toMatchObject({
+      status: 'SEARCH_REQUIRED',
+      selected: ['residence_read'],
+    });
     expect(rejected).toMatchObject({
       status: 'SEARCH_REQUIRED',
       selected: ['residence_read'],
@@ -651,7 +677,10 @@ describe('a search marked inactive_call', () => {
   });
 
   test('a name in another case is ranked, and an empty selection answers nothing', async () => {
-    const cased = await receiptFor({ query: ' Residence_Read ', reason: 'inactive_call' });
+    const cased = await receiptFor({
+      query: ' Residence_Read ',
+      reason: 'inactive_call',
+    });
     const empty = await receiptFor(
       { query: 'how long may I stay', reason: 'inactive_call' },
       () => [],
@@ -832,7 +861,9 @@ describe('deferred tool repair is passed explicitly as repairToolCall', () => {
 
   test('completeText repairs only through an explicit repairToolCall, application repair first', async () => {
     const calls: string[] = [];
-    const deferred = deferredSurface('tool_search', [runtimeTool('operation_known', calls)]);
+    const deferred = deferredSurface('tool_search', [
+      runtimeTool('operation_known', calls),
+    ]);
     const tools = deferred.mount(standaloneRunContext(), {
       access: { open: 'local-operator' },
     });
@@ -846,7 +877,12 @@ describe('deferred tool repair is passed explicitly as repairToolCall', () => {
               toolName: 'operation_known',
               input: JSON.stringify({ value: 'not-run' }),
             },
-            { type: 'tool-call', toolCallId: 'c2', toolName: 'totally_unknown', input: '{}' },
+            {
+              type: 'tool-call',
+              toolCallId: 'c2',
+              toolName: 'totally_unknown',
+              input: '{}',
+            },
             { type: 'finish', finishReason: 'tool-calls', usage },
           ],
           [
@@ -864,9 +900,9 @@ describe('deferred tool repair is passed explicitly as repairToolCall', () => {
       maxSteps: 2,
       prepareStep: () => ({ activeTools: ['tool_search'] }),
     });
-    expect(unrepaired.steps[0]?.toolResults.map((result) => result.toolName)).not.toContain(
-      'tool_search',
-    );
+    expect(
+      unrepaired.steps[0]?.toolResults.map((result) => result.toolName),
+    ).not.toContain('tool_search');
 
     let appRepairCalls = 0;
     const repaired = await completeText({
@@ -891,8 +927,12 @@ describe('deferred tool repair is passed explicitly as repairToolCall', () => {
 
   test('two merged mounts each repair their own inactive calls', async () => {
     const calls: string[] = [];
-    const first = deferredSurface('search_first', [runtimeTool('operation_first', calls)]);
-    const second = deferredSurface('search_second', [runtimeTool('operation_second', calls)]);
+    const first = deferredSurface('search_first', [
+      runtimeTool('operation_first', calls),
+    ]);
+    const second = deferredSurface('search_second', [
+      runtimeTool('operation_second', calls),
+    ]);
     const runContext = standaloneRunContext();
     const tools = {
       ...first.mount(runContext, { access: { open: 'local-operator' } }),
@@ -1016,7 +1056,10 @@ describe('deferred Agent tool mount configuration', () => {
 
     let runtimeThrown: unknown;
     try {
-      await mappedTools.runtime_quota?.execute?.({}, { toolCallId: 'call-2', messages: [] });
+      await mappedTools.runtime_quota?.execute?.(
+        {},
+        { toolCallId: 'call-2', messages: [] },
+      );
     } catch (err) {
       runtimeThrown = err;
     }
@@ -1053,10 +1096,18 @@ describe('deferred Agent tool mount configuration', () => {
   });
 });
 
-function deferredSurface(searchName: string, runtimeTools: ReturnType<typeof runtimeTool>[]) {
+function deferredSurface(
+  searchName: string,
+  runtimeTools: ReturnType<typeof runtimeTool>[],
+) {
   return createDeferredAgentToolSurface<{ mode: 'member' | 'broadcast' }>({
     runtimeTools,
-    search: { name: searchName, maxQueryBytes: 128, maxResults: 2, maxResultBytes: 2_048 },
+    search: {
+      name: searchName,
+      maxQueryBytes: 128,
+      maxResults: 2,
+      maxResultBytes: 2_048,
+    },
     activation: { maxSelectedTools: 2, maxActiveTools: 4, maxSchemaBytes: 4_096 },
   });
 }

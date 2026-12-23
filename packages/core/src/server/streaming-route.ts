@@ -43,6 +43,7 @@
 import type { HttpMethod } from '../contract/define';
 import { assertTimerMs } from '../internal/deadline';
 import { ownHttpStream, settleStreamCleanup } from './http-stream-lifetime';
+import { applyIdleTimeout } from './idle-timeout';
 /** How a value becomes bytes on the wire. The only thing the two formats differ in. */
 import { pumpFrames } from './streaming-pump';
 import type { RawRoute, RawRouteContext } from './types';
@@ -124,7 +125,8 @@ export interface StreamingRouteOptions<TServer = unknown> {
  * })
  * ```
  */
-export interface StreamingSourceContext<TServer = unknown> extends RawRouteContext<TServer> {
+export interface StreamingSourceContext<TServer = unknown>
+  extends RawRouteContext<TServer> {
   /** Aborted when the consumer goes away. A waiting source must honour it. */
   signal: AbortSignal;
 }
@@ -173,25 +175,6 @@ const FRAMINGS: Record<StreamingFormat, Framing> = {
     done: asciiBytes('data: [DONE]\n\n'),
   },
 };
-
-/**
- * Ask the runtime to stop timing this request out.
- *
- * Duck-typed on purpose: `createHandler` is Web Fetch-clean (→ ADR 0013), so
- * this file must not name a Bun type. A runtime without per-request timeouts
- * simply has no such method and needs nothing done.
- */
-function applyIdleTimeout(server: unknown, request: Request, seconds: number): void {
-  if (typeof server !== 'object' || server === null) return;
-  const timeout = Reflect.get(server, 'timeout');
-  if (typeof timeout !== 'function') return;
-  try {
-    Reflect.apply(timeout, server, [request, seconds]);
-  } catch {
-    // A runtime that has the method but refuses this request is not a reason to
-    // fail the subscription — the heartbeat is the portable half of the defence.
-  }
-}
 
 /**
  * A heartbeat must never be the reason a process cannot exit.
@@ -391,7 +374,8 @@ export function streamingRoute<TServer = unknown>(
               // Skipped while the queue is full. A keep-alive exists to hold an
               // IDLE connection open; feeding one whose consumer has stopped
               // reading only grows a buffer nobody is draining.
-              if ((controller.desiredSize ?? 1) > 0) send(new Uint8Array(framing.keepAlive));
+              if ((controller.desiredSize ?? 1) > 0)
+                send(new Uint8Array(framing.keepAlive));
             }, heartbeatMs);
             // A heartbeat must never be the reason a process cannot exit.
             unrefTimer(heartbeat);

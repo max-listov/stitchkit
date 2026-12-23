@@ -66,7 +66,10 @@ describe('a release starts this source, not a previous one', () => {
     // nothing — so hashing
     // `.env` would refuse a correct artifact every time a deployment edited its
     // own environment.
-    const root = await tree({ 'src/index.ts': 'export const a = 1;\n', '.env': 'PORT=1\n' });
+    const root = await tree({
+      'src/index.ts': 'export const a = 1;\n',
+      '.env': 'PORT=1\n',
+    });
     writeBuildStamp(root, []);
     await writeFile(join(root, '.env'), 'PORT=2\n');
     expect(() => assertArtifactMatchesSource(root, [])).not.toThrow();
@@ -91,7 +94,10 @@ describe('a release starts this source, not a previous one', () => {
       'src/generated/checked-in.ts': 'export const kept = 1;\n',
     });
     writeBuildStamp(root, []);
-    await writeFile(join(root, 'src/generated/checked-in.ts'), 'export const kept = 2;\n');
+    await writeFile(
+      join(root, 'src/generated/checked-in.ts'),
+      'export const kept = 2;\n',
+    );
     expect(() => assertArtifactMatchesSource(root, [])).toThrow(/not this source's/);
   });
 
@@ -122,7 +128,10 @@ describe('a release starts this source, not a previous one', () => {
       join(root, 'packages/db/src/generated/client.ts'),
       'export const generated = 2;\n',
     );
-    await writeFile(join(root, 'packages/frontend/.next/build-manifest.json'), '{"c":1}\n');
+    await writeFile(
+      join(root, 'packages/frontend/.next/build-manifest.json'),
+      '{"c":1}\n',
+    );
     expect(() => assertArtifactMatchesSource(root, artifacts)).not.toThrow();
   });
 
@@ -134,7 +143,10 @@ describe('a release starts this source, not a previous one', () => {
       'packages/frontend/.next/build-manifest.json': '{}\n',
     });
     writeBuildStamp(root, []);
-    await writeFile(join(root, 'packages/frontend/.next/build-manifest.json'), '{"c":1}\n');
+    await writeFile(
+      join(root, 'packages/frontend/.next/build-manifest.json'),
+      '{"c":1}\n',
+    );
     expect(() => assertArtifactMatchesSource(root, [])).toThrow(/not this source's/);
   });
 
@@ -144,6 +156,8 @@ describe('a release starts this source, not a previous one', () => {
 
   test('no stamp at all is refused, not assumed fresh', async () => {
     const root = await tree({ 'src/index.ts': 'export const a = 1;\n' });
-    expect(() => assertArtifactMatchesSource(root, [])).toThrow(new RegExp(BUILD_STAMP_PATH));
+    expect(() => assertArtifactMatchesSource(root, [])).toThrow(
+      new RegExp(BUILD_STAMP_PATH),
+    );
   });
 });

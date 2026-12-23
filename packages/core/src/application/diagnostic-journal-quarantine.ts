@@ -29,7 +29,9 @@ export type DiagnosticJournalStartupRefusal = Omit<
 export function createStartupRefusalHandler(
   policy: DiagnosticJournalStartupRefusalPolicy,
   epoch: string,
-): (refusal: DiagnosticJournalStartupRefusal) => Promise<DiagnosticJournalQuarantinedFile> {
+): (
+  refusal: DiagnosticJournalStartupRefusal,
+) => Promise<DiagnosticJournalQuarantinedFile> {
   return async (refusal) => {
     if (policy === 'fail') throw new DiagnosticJournalRecoveryError(refusal);
     const quarantinedAs = `${refusal.file}.quarantined-${epoch}`;
@@ -68,7 +70,9 @@ export function createStartupRefusalHandler(
  */
 export function quarantinedOrigin(name: string, prefix: string): string | undefined {
   if (!name.startsWith(prefix)) return undefined;
-  const match = /^(?:(\d+(?:\.gz)?)\.)?quarantined-[\s\S]+$/.exec(name.slice(prefix.length));
+  const match = /^(?:(\d+(?:\.gz)?)\.)?quarantined-[\s\S]+$/.exec(
+    name.slice(prefix.length),
+  );
   if (!match) return undefined;
   const index = match[1];
   return index === undefined ? prefix.slice(0, -1) : `${prefix}${index}`;
@@ -89,10 +93,12 @@ export function listQuarantinedFiles(
 ): ListedQuarantine {
   const total = movedNow.length + movedEarlier.length;
   if (total === 0) return {};
-  const limit = DIAGNOSTIC_JOURNAL_LISTED_QUARANTINE_LIMIT;
   const quarantined = [
-    ...movedNow.slice(0, limit),
-    ...movedEarlier.slice(0, Math.max(0, limit - movedNow.length)),
+    ...movedNow.slice(0, DIAGNOSTIC_JOURNAL_LISTED_QUARANTINE_LIMIT),
+    ...movedEarlier.slice(
+      0,
+      Math.max(0, DIAGNOSTIC_JOURNAL_LISTED_QUARANTINE_LIMIT - movedNow.length),
+    ),
   ];
   const unlisted = total - quarantined.length;
   return { quarantined, ...(unlisted > 0 && { quarantinedUnlisted: unlisted }) };

@@ -93,14 +93,22 @@ export type OAuthTransactionConsumeResult<TContext = undefined> =
 /** Server-side OAuth cookie transaction helper returned by {@link createOAuthTransactionCookie}. */
 export interface OAuthTransactionCookie<TContext = undefined> {
   /** Mint `state`, `nonce`, PKCE S256 pair, and a signed `Set-Cookie` header. */
-  begin(input?: BeginOAuthTransactionInput<TContext>): Promise<BeginOAuthTransactionResult>;
+  begin(
+    input?: BeginOAuthTransactionInput<TContext>,
+  ): Promise<BeginOAuthTransactionResult>;
   /** Verify the signed cookie and `callbackState` in constant time, always returning a one-shot `clearCookie`. */
-  consume(request: Request, callbackState: string): OAuthTransactionConsumeResult<TContext>;
+  consume(
+    request: Request,
+    callbackState: string,
+  ): OAuthTransactionConsumeResult<TContext>;
   /** Build a `Set-Cookie` header value that clears the transaction cookie. */
   clear(): string;
 }
 
-function sanitizeReturnTo(candidate: string | null | undefined, fallback: string): string {
+function sanitizeReturnTo(
+  candidate: string | null | undefined,
+  fallback: string,
+): string {
   if (typeof candidate !== 'string' || candidate.length > MAX_RETURN_TO_LENGTH) {
     return fallback;
   }

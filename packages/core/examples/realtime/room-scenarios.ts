@@ -35,7 +35,8 @@ const ATTEMPT = 'a'.repeat(32);
 
 const generations: RoomScenario = {
   id: 'contract-generations',
-  expected: 'an empty room hides the new field, a used one does not; the number ends it first',
+  expected:
+    'an empty room hides the new field, a used one does not; the number ends it first',
   run: async (context) => {
     const join = { invitation: 'guest-invitation', attempt: ATTEMPT };
     const rows: Record<string, string> = {};
@@ -75,7 +76,8 @@ const generations: RoomScenario = {
 
 const agreement: RoomScenario = {
   id: 'protocol-agreement',
-  expected: 'an outdated client stops once with an action and leaves the invitation unspent',
+  expected:
+    'an outdated client stops once with an action and leaves the invitation unspent',
   run: (context) =>
     staged(context, {}, async (room) => {
       room.store.items.set('ball', { x: 1, angle: 0 });
@@ -113,8 +115,16 @@ const agreement: RoomScenario = {
           denied: denied.phase === 'stopped' && denied.stop,
         },
         {
-          missing: { step: 'admission', reason: 'protocol-missing', action: 'update-client' },
-          older: { step: 'admission', reason: 'client-outdated', action: 'update-client' },
+          missing: {
+            step: 'admission',
+            reason: 'protocol-missing',
+            action: 'update-client',
+          },
+          older: {
+            step: 'admission',
+            reason: 'client-outdated',
+            action: 'update-client',
+          },
           newer: { step: 'admission', reason: 'server-outdated', action: 'retry' },
           previous: 'incompatible',
           denied: {
@@ -303,7 +313,8 @@ const slowParticipant: RoomScenario = {
           {
             work: async (frame) => {
               seen.push(frame);
-              if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+              if (delayMs > 0)
+                await new Promise((resolve) => setTimeout(resolve, delayMs));
               times.guest = performance.now();
             },
           },
@@ -435,7 +446,10 @@ const negativeControls: RoomScenario = {
     const uninformed = await staged(context, { defects: { lose } }, async (room) => {
       const { host, guest } = await room.pair();
       await act(host, 'kick', 1);
-      await until(() => placeOf(host.entry.getState())?.position === 1, 'the host to see it');
+      await until(
+        () => placeOf(host.entry.getState())?.position === 1,
+        'the host to see it',
+      );
       // Nothing follows the lost frame, so no gap shows: only comparing both sides does.
       await assert.rejects(
         until(

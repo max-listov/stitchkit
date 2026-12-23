@@ -36,7 +36,8 @@ export interface NodeServerConfig extends HandlerConfig, FetchComposition {
 // Type via the root `srvx` entrypoint instead of `ReturnType<typeof serve>` from `srvx/node`:
 // `srvx@1.0.10/dist/adapters/node.d.mts` references DOM-only `HeadersInit` on an internal helper,
 // breaking strict `--lib ES2023 --skipLibCheck false` consumers without DOM libs.
-export type NodeRuntimeServer = SrvxServer;
+// biome-ignore lint/plugin/no-useless-type-alias: the public name of a peer's type.
+export type NodeRuntimeServer = SrvxServer; // alias: a public name.
 export type NodeServerHandle = ManagedServerHandle<NodeRuntimeServer>;
 
 export async function serveNode(config: NodeServerConfig): Promise<NodeServerHandle> {
@@ -60,7 +61,8 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   /** Connections without a request in flight: they carry no work a graceful stop waits for. */
   const closeIdleSockets = () => {
     const busy = new Set([...responses].map((response) => response.req.socket));
-    for (const activeSocket of sockets) if (!busy.has(activeSocket)) activeSocket.destroy();
+    for (const activeSocket of sockets)
+      if (!busy.has(activeSocket)) activeSocket.destroy();
   };
   const socketDrainWaiters = new Set<() => void>();
   const resolveSocketDrain = () => {
@@ -85,7 +87,8 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
     ).then(() => undefined);
   };
   const requireRuntime = (): NodeRuntimeServer => {
-    if (!runtime) throw new Error('[stitchkit] Node server lifecycle started before srvx');
+    if (!runtime)
+      throw new Error('[stitchkit] Node server lifecycle started before srvx');
     return runtime;
   };
   const requireNodeServer = (): HttpServer => {

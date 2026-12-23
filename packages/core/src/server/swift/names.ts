@@ -105,5 +105,7 @@ export function docComment(text: string | undefined, indent = ''): string[] {
   return text
     .trim()
     .split(/\r\n|[\n\r\u2028\u2029]/)
-    .map((line) => `${indent}/// ${line.replace(/\s*\p{Cc}+\s*/gu, ' ').trim()}`.trimEnd());
+    .map((line) =>
+      `${indent}/// ${line.replace(/\s*\p{Cc}+\s*/gu, ' ').trim()}`.trimEnd(),
+    );
 }

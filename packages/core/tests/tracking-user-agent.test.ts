@@ -76,7 +76,9 @@ describe('describeUserAgent writes the values applications stored', () => {
 
   test('the corpus measures 1086 of 1176 user agents equal in every field', () => {
     expect(corpus.entries.length).toBe(1176);
-    expect(corpus.entries.filter((entry) => entry.differs === undefined)).toHaveLength(1086);
+    expect(corpus.entries.filter((entry) => entry.differs === undefined)).toHaveLength(
+      1086,
+    );
   });
 
   test.each([
@@ -199,9 +201,9 @@ describe('bot is what isBotUserAgent decides, beside the form factor', () => {
       .filter((entry) => describeUserAgent(entry.ua).bot !== isBotUserAgent(entry.ua))
       .map((entry) => entry.ua);
     expect(disagreements).toEqual([]);
-    expect(corpus.entries.filter((entry) => isBotUserAgent(entry.ua)).length).toBeGreaterThan(
-      5,
-    );
+    expect(
+      corpus.entries.filter((entry) => isBotUserAgent(entry.ua)).length,
+    ).toBeGreaterThan(5);
   });
 
   test('a bot token past 500 characters still makes a bot', () => {
@@ -245,7 +247,11 @@ describe('bot is what isBotUserAgent decides, beside the form factor', () => {
 
 test('every form factor a device rule names is declared', () => {
   const named = new Set<string>();
-  for (const rule of [...BRAND_DEVICE_RULES, ...MIXED_DEVICE_RULES, ...OTHER_DEVICE_RULES]) {
+  for (const rule of [
+    ...BRAND_DEVICE_RULES,
+    ...MIXED_DEVICE_RULES,
+    ...OTHER_DEVICE_RULES,
+  ]) {
     for (const take of rule.takes) {
       if (typeof take !== 'string' && take.field === 'type' && 'value' in take)
         named.add(take.value);
@@ -283,7 +289,9 @@ function unreachedPatterns(rules: readonly Rule<string>[]): string[] {
   }
   return rules
     .flatMap((rule) => rule.patterns)
-    .filter((pattern) => !reached.has(pattern) && !UNREACHABLE_PATTERNS.has(String(pattern)))
+    .filter(
+      (pattern) => !reached.has(pattern) && !UNREACHABLE_PATTERNS.has(String(pattern)),
+    )
     .map(String);
 }
 
@@ -297,9 +305,10 @@ test.each([
 
 test('an unreachable pattern is listed only while it is in the tables', () => {
   const patterns = new Set(
-    [...BRAND_DEVICE_RULES, ...MIXED_DEVICE_RULES, ...OTHER_DEVICE_RULES].flatMap((rule) =>
-      rule.patterns.map(String),
+    [...BRAND_DEVICE_RULES, ...MIXED_DEVICE_RULES, ...OTHER_DEVICE_RULES].flatMap(
+      (rule) => rule.patterns.map(String),
     ),
   );
-  for (const pattern of UNREACHABLE_PATTERNS.keys()) expect(patterns.has(pattern)).toBe(true);
+  for (const pattern of UNREACHABLE_PATTERNS.keys())
+    expect(patterns.has(pattern)).toBe(true);
 });

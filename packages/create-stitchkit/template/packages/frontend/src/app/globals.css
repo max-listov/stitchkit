@@ -139,11 +139,13 @@
 }
 
 html[data-theme-transition="crossfade"]::view-transition-new(root) {
-  animation: theme-crossfade var(--theme-transition-duration) var(--theme-transition-easing);
+  animation: theme-crossfade var(--theme-transition-duration)
+    var(--theme-transition-easing);
 }
 
 html[data-theme-transition="radial"]::view-transition-new(root) {
-  animation: theme-radial-reveal var(--theme-transition-duration) var(--theme-transition-easing);
+  animation: theme-radial-reveal var(--theme-transition-duration)
+    var(--theme-transition-easing);
 }
 
 @keyframes theme-crossfade {

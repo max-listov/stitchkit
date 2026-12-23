@@ -138,4 +138,6 @@ check('the event sink saw lifecycle revisions', revisions.length > 1);
 if (failures.length > 0) {
   throw new Error(`application primitives conformance FAILED: ${failures.join(', ')}`);
 }
-console.log('application primitives conformance: ok (6 previously unexercised factories)');
+console.log(
+  'application primitives conformance: ok (6 previously unexercised factories)',
+);

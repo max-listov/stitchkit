@@ -89,7 +89,10 @@ export function createSessionRefreshTimer<TSession>(
   // full cooldown, a token shorter than twice the cooldown would expire before its refresh.
   // A token that arrives already expired, or with almost no life, gets no such discount: the
   // cooldown is all that stands between that server and one refresh after another.
-  const remainingCooldown = (expiresAt: number, receivedAt: number | undefined): number => {
+  const remainingCooldown = (
+    expiresAt: number,
+    receivedAt: number | undefined,
+  ): number => {
     if (lastFiredAt === null) return 0;
     const halfLife = receivedAt === undefined ? 0 : (expiresAt - receivedAt) / 2;
     const pause =

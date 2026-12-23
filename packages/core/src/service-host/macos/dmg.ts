@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { cp, lstat, mkdir, mkdtemp, realpath, rename, rm, symlink } from 'node:fs/promises';
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  symlink,
+} from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
 import { errnoOf } from '../../internal/errno';
@@ -179,7 +188,10 @@ async function measureRegularFile(
 ): Promise<{ byteLength: number; sha256: string }> {
   const stats = await lstat(filePath);
   if (stats.isSymbolicLink() || !stats.isFile()) {
-    throw new MacosDmgError('HDIUTIL_FAILED', `Staged DMG is not a regular file: ${filePath}`);
+    throw new MacosDmgError(
+      'HDIUTIL_FAILED',
+      `Staged DMG is not a regular file: ${filePath}`,
+    );
   }
   const hash = createHash('sha256');
   let byteLength = 0;
@@ -240,7 +252,10 @@ export async function buildSignedDmg(
   try {
     appStats = await lstat(appPath);
   } catch (cause) {
-    failDmgPath(`Source .app bundle does not exist at ${appPath}: ${messageOf(cause)}`, cause);
+    failDmgPath(
+      `Source .app bundle does not exist at ${appPath}: ${messageOf(cause)}`,
+      cause,
+    );
   }
   if (appStats.isSymbolicLink() || !appStats.isDirectory()) {
     failDmgPath(`appPath must be a non-symlink directory: ${appPath}`);

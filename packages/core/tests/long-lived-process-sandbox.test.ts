@@ -13,6 +13,7 @@ import {
 import { createConnection, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { z } from 'zod';
 import { buildLinuxBubblewrapArgs } from '../src/agent-runtime/sandbox/sandbox-process-linux';
 import {
   buildSeatbeltProfile,
@@ -22,6 +23,7 @@ import {
   SandboxError,
 } from '../src/entrypoints/agent-runtime/sandbox';
 import { runNativeCommand } from '../src/entrypoints/process';
+import { instanceOf, shaped } from './support/narrow';
 import { reapAfterEachTest } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -88,7 +90,7 @@ async function expectSandboxUnavailable(fn: () => Promise<unknown>): Promise<voi
     thrown = error;
   }
   expect(thrown).toBeInstanceOf(SandboxError);
-  expect((thrown as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+  expect(instanceOf(thrown, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
 }
 
 describe('long-lived OS process sandbox', () => {
@@ -144,7 +146,12 @@ describe('long-lived OS process sandbox', () => {
     );
     expect((await unsupported.probe()).available).toBe(false);
     await expectSandboxUnavailable(() =>
-      unsupported.wrapCommand({ executable: '/bin/true', args: [], cwd: '/tmp', env: {} }),
+      unsupported.wrapCommand({
+        executable: '/bin/true',
+        args: [],
+        cwd: '/tmp',
+        env: {},
+      }),
     );
   });
 
@@ -162,7 +169,9 @@ describe('long-lived OS process sandbox', () => {
     expect(roProfile).toContain(
       '(allow file-write* (subpath "/Users/example-user/profile-a"))',
     );
-    expect(roProfile).toContain('(allow file-write* (subpath "/Users/example-user/home-a"))');
+    expect(roProfile).toContain(
+      '(allow file-write* (subpath "/Users/example-user/home-a"))',
+    );
     const denyWsRule = '(deny file-write* (subpath "/Users/example-user/space-a"))';
     const allowSockRule =
       '(allow file-read* file-write* (literal "/Users/example-user/space-a/mcp.sock"))';
@@ -180,7 +189,9 @@ describe('long-lived OS process sandbox', () => {
     expect(roProfile).toContain(denyControlSockOutbound);
     expect(roProfile).toContain(denyControlSockBind);
     // SBPL is last-match-wins: explicit socket allows follow workspace-readonly/network denies and precede denyPaths.
-    expect(roProfile.indexOf(allowSockRule)).toBeGreaterThan(roProfile.indexOf(denyWsRule));
+    expect(roProfile.indexOf(allowSockRule)).toBeGreaterThan(
+      roProfile.indexOf(denyWsRule),
+    );
     expect(roProfile.indexOf(denyControlRule)).toBeGreaterThan(
       roProfile.indexOf(allowSockRule),
     );
@@ -598,10 +609,10 @@ describe('long-lived OS process sandbox', () => {
 
         const res = await runWrapped(wrapped);
         expect(res.exitCode).toBe(0);
-        const report = JSON.parse(new TextDecoder().decode(res.stdout).trim()) as Record<
-          string,
-          unknown
-        >;
+        const report = shaped(
+          JSON.parse(new TextDecoder().decode(res.stdout).trim()),
+          z.record(z.string(), z.unknown()),
+        );
         expect(report).toEqual({
           cwd: spaceA,
           home: profileDir,
@@ -652,7 +663,9 @@ describe('long-lived OS process sandbox', () => {
         const res = await runWrapped(wrapped);
         expect(res.exitCode).toBe(42);
         expect(new TextDecoder().decode(res.stdout).trim()).toBe('READ_ONLY_CONTENT');
-        expect(await readFile(join(profileDir, 'state.txt'), 'utf8')).toContain('profile-ok');
+        expect(await readFile(join(profileDir, 'state.txt'), 'utf8')).toContain(
+          'profile-ok',
+        );
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -709,7 +722,9 @@ describe('long-lived OS process sandbox', () => {
         expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
         const lines = new TextDecoder().decode(res.stdout).trim().split('\n');
         expect(lines).toEqual([workspace, 'masked-ok']);
-        expect((await readFile(join(privateTmp, 'out.txt'), 'utf8')).trim()).toBe('tmp-ok');
+        expect((await readFile(join(privateTmp, 'out.txt'), 'utf8')).trim()).toBe(
+          'tmp-ok',
+        );
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -756,7 +771,9 @@ describe('long-lived OS process sandbox', () => {
         expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
         const lines = new TextDecoder().decode(res.stdout).trim().split('\n');
         expect(lines).toEqual(['WS_VISIBLE', 'sibling-hidden']);
-        expect((await readFile(join(workspace, 'written.txt'), 'utf8')).trim()).toBe('ws-ok');
+        expect((await readFile(join(workspace, 'written.txt'), 'utf8')).trim()).toBe(
+          'ws-ok',
+        );
       } finally {
         await rm(root, { recursive: true, force: true });
       }
@@ -1066,10 +1083,12 @@ describe('long-lived OS process sandbox', () => {
             join(workspace, 'secret'),
             join(workspace, 'later'),
             join(workspace, 'not-yet', 'deeper', 'later'),
-          ].map((denied): readonly [Parameters<typeof createProcessSandbox>[0], string] => [
-            { profile: 'workspace-readonly', workspace, denyPaths: [denied] },
-            workspace,
-          ]),
+          ].map(
+            (denied): readonly [Parameters<typeof createProcessSandbox>[0], string] => [
+              { profile: 'workspace-readonly', workspace, denyPaths: [denied] },
+              workspace,
+            ],
+          ),
           // Symlinked spellings resolve before the check: none of them is lexically under a mount.
           [
             {
@@ -1353,18 +1372,40 @@ describe('long-lived OS process sandbox', () => {
           });
           const res = await runWrapped(wrapped);
           expect(res.exitCode, new TextDecoder().decode(res.stderr)).toBe(0);
-          return JSON.parse(
-            new TextDecoder().decode(res.stdout).trim(),
-          ) as SeatbeltSocketProbeReport;
+          return shaped(
+            JSON.parse(new TextDecoder().decode(res.stdout).trim()),
+            z.looseObject({
+              dirSock: z.looseObject({
+                ok: z.boolean(),
+                code: z.string().optional(),
+                data: z.string().optional(),
+              }),
+              exactSock: z.looseObject({
+                ok: z.boolean(),
+                code: z.string().optional(),
+                data: z.string().optional(),
+              }),
+              okSock: z.looseObject({
+                ok: z.boolean(),
+                code: z.string().optional(),
+                data: z.string().optional(),
+              }),
+              fileCode: z.string(),
+            }),
+          );
         };
 
         // Under Bun 1.4.5, uSockets maps syscall connect(AF_UNIX) EPERM to ECONNREFUSED,
         // while pre/post unsandboxed probes prove both denied listeners stayed live.
         const bunReport = await runProbeWith(process.execPath);
         expect(bunReport.dirSock.ok).toBe(false);
-        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(bunReport.dirSock.code ?? '');
+        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(
+          bunReport.dirSock.code ?? '',
+        );
         expect(bunReport.exactSock.ok).toBe(false);
-        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(bunReport.exactSock.code ?? '');
+        expect(['EPERM', 'EACCES', 'ECONNREFUSED']).toContain(
+          bunReport.exactSock.code ?? '',
+        );
         expect(['EPERM', 'EACCES']).toContain(bunReport.fileCode);
         expect(bunReport.okSock).toEqual({ ok: true, data: 'ALLOWED_PONG' });
 

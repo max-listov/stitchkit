@@ -1,4 +1,7 @@
-import type { EndpointMcpInputRequired, EndpointMcpPolicy } from '../../contract/tool-options';
+import type {
+  EndpointMcpInputRequired,
+  EndpointMcpPolicy,
+} from '../../contract/tool-options';
 
 /**
  * The declared rounds, when the declaration is a fixed list.
@@ -27,7 +30,9 @@ export function validateMcpRoundPolicy(
   }
   const { maxRounds } = runtime;
   if (!Number.isInteger(maxRounds) || maxRounds < 1) {
-    throw new Error('[stitchkit] multiRound.serving.maxRounds must be a positive integer');
+    throw new Error(
+      '[stitchkit] multiRound.serving.maxRounds must be a positive integer',
+    );
   }
   const declared = staticInputRounds(policy);
   // A resolver is checked when it answers — `validateResolvedInputRounds` below.

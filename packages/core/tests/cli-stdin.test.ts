@@ -54,7 +54,11 @@ test('whitespace-only data keeps the existing empty-input semantics', async () =
 });
 
 describe('piped stdin coercion with explicit positional policies', () => {
-  async function runWithPipedStdin(config: Partial<CliConfig>, argv: string[], piped: string) {
+  async function runWithPipedStdin(
+    config: Partial<CliConfig>,
+    argv: string[],
+    piped: string,
+  ) {
     let out = '';
     let err = '';
     let code = -1;

@@ -66,7 +66,9 @@ function metadataPaths(): string[] {
 
 function nextVersion(current: string, breaking: boolean): string {
   const [major, minor, patch] = current.split('.').map(Number);
-  return breaking ? `${major}.${(minor ?? 0) + 1}.0` : `${major}.${minor}.${(patch ?? 0) + 1}`;
+  return breaking
+    ? `${major}.${(minor ?? 0) + 1}.0`
+    : `${major}.${minor}.${(patch ?? 0) + 1}`;
 }
 
 /** A target's version when its `[Unreleased]` notes are released, or `undefined` with none queued. */
@@ -138,7 +140,8 @@ describe('queued release notes pass the release checks before the train', () => 
         () => previousCoreSurface(root, plan.version),
         {
           root: scratch,
-          exists: async (relPath) => (await inScratch(relPath)) || (await inRoot(relPath)),
+          exists: async (relPath) =>
+            (await inScratch(relPath)) || (await inRoot(relPath)),
         },
       );
       expect(notes).toBe(extractReleaseNotes(await read(plan.changelog), plan.version));
@@ -148,13 +151,16 @@ describe('queued release notes pass the release checks before the train', () => 
   /** A tree of the packages with `tui` carrying `files`; the others have nothing queued. */
   function tuiTree(files: Record<string, string>) {
     const tree: Record<string, string> = {
-      'packages/core/package.json': '{\n  "name": "stitchkit",\n  "version": "0.9.0"\n}\n',
-      'CHANGELOG.md': '# Changelog\n\n## [Unreleased]\n\n## [0.9.0] - 2026-11-21\n\n- old\n',
+      'packages/core/package.json':
+        '{\n  "name": "stitchkit",\n  "version": "0.9.0"\n}\n',
+      'CHANGELOG.md':
+        '# Changelog\n\n## [Unreleased]\n\n## [0.9.0] - 2026-11-21\n\n- old\n',
       'packages/create-stitchkit/package.json':
         '{\n  "name": "create-stitchkit",\n  "version": "0.1.0"\n}\n',
       'packages/create-stitchkit/CHANGELOG.md':
         '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-11-21\n\n- old\n',
-      'packages/tui/package.json': '{\n  "name": "stitchkit-tui",\n  "version": "0.4.7"\n}\n',
+      'packages/tui/package.json':
+        '{\n  "name": "stitchkit-tui",\n  "version": "0.4.7"\n}\n',
       'packages/macos/package.json':
         '{\n  "name": "stitchkit-macos",\n  "version": "0.1.0"\n}\n',
       'packages/macos/CHANGELOG.md': '# Changelog\n\n## [Unreleased]\n',
@@ -211,7 +217,9 @@ describe('root package.json releaseUnits parity with RELEASE_TARGETS', () => {
     const manifest = z
       .object({ releaseUnits: z.unknown() })
       .parse(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')));
-    const parsed = ReleaseContentDeclarationSchema.parse({ units: manifest.releaseUnits });
+    const parsed = ReleaseContentDeclarationSchema.parse({
+      units: manifest.releaseUnits,
+    });
     const expected: ReleaseContentDeclaration['units'] = ReleaseTargetSchema.options.map(
       (target) => {
         const info = RELEASE_TARGETS[target];

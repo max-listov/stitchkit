@@ -158,7 +158,10 @@ describe('Agent TUI controller model selection', () => {
     await expect(controller.submit('third')).rejects.toThrow('capturing submit');
 
     expect(
-      fixture.submissions.map(({ conversationId, metadata }) => [conversationId, metadata]),
+      fixture.submissions.map(({ conversationId, metadata }) => [
+        conversationId,
+        metadata,
+      ]),
     ).toEqual([
       ['one', { modelId: 'model-a' }],
       ['two', { modelId: 'model-b' }],
@@ -190,7 +193,9 @@ describe('Agent TUI controller model selection', () => {
       context: () => ({}),
     });
 
-    await expect(controller.respondToApproval(true)).rejects.toThrow('capturing approval');
+    await expect(controller.respondToApproval(true)).rejects.toThrow(
+      'capturing approval',
+    );
     expect(fixture.approvalDecisions[0]?.metadata).toEqual({ modelId: 'model-a' });
     await controller.close();
   });

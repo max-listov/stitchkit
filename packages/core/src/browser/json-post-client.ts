@@ -179,7 +179,9 @@ function projectMethod(
  * Project a scoped registry for SDKs whose second argument is a signal bag.
  * Keep bare client callback semantics intact and dispatch via the same withOptions.
  */
-export function createJsonPostClients<const T extends Record<string, ClientRegistryValue>>(
+export function createJsonPostClients<
+  const T extends Record<string, ClientRegistryValue>,
+>(
   contracts: T,
   configOrClient: ClientConfig | HttpClient,
   scopeConfigs: {
@@ -200,7 +202,8 @@ export function createJsonPostClients<const T extends Record<string, ClientRegis
         config.bound !== undefined ||
         config.stripPrefixKeys !== undefined ||
         typeof config.pathPrefix === 'function' ||
-        parseRoutePattern(`/${config.pathPrefix ?? ''}/${contract.meta.prefix}`).length > 0
+        parseRoutePattern(`/${config.pathPrefix ?? ''}/${contract.meta.prefix}`).length >
+          0
       )
         throw new TypeError(
           `JSON POST namespace "${namespace}" needs a static prefix and unbound arguments`,

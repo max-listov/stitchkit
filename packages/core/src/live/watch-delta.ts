@@ -22,14 +22,14 @@
  * ## The rule that makes it safe to use
  *
  * **A difference that is not smaller than the value is not sent.** Every caller
- * measures — {@link deltaWins} — because a difference can be larger: a list that
+ * measures — {@link watchDeltaWins} — because a difference can be larger: a list that
  * was replaced wholesale produces one `put` per element plus the framing. There
  * is no shape of value for which sending the delta is the only option, so the
  * failure mode of a bad diff is a wasted comparison, never a bigger frame.
  *
  * ## Fidelity
  *
- * `apply(previous, diff(previous, next))` reconstructs `next` exactly, for every
+ * `applyWatchDelta(previous, watchDiff(previous, next))` reconstructs `next` exactly, for every
  * value that survives `JSON.parse(JSON.stringify(x))` — which is every value a
  * contract read can return, because it crossed a socket to get here. The
  * property test over random pairs is the standing proof; it is a property rather
@@ -123,7 +123,7 @@ function arrayElementSignature(value: unknown, cache: WeakMap<object, string>): 
  * changed" cannot be confused with "everything at the top level was replaced by
  * an empty object".
  */
-export function diff(previous: unknown, next: unknown): WatchDelta | undefined {
+export function watchDiff(previous: unknown, next: unknown): WatchDelta | undefined {
   if (Object.is(previous, next)) return undefined;
   return diffValue(previous, next, new WeakMap());
 }
@@ -134,14 +134,20 @@ function diffValue(
   cache: WeakMap<object, string>,
 ): WatchDelta | undefined {
   if (Object.is(previous, next)) return undefined;
-  if (Array.isArray(previous) && Array.isArray(next)) return arrayDiff(previous, next, cache);
+  if (Array.isArray(previous) && Array.isArray(next))
+    return arrayDiff(previous, next, cache);
   if (isRecord(previous) && isRecord(next)) return objectDiff(previous, next, cache);
   if (typeof previous === 'function' || typeof next === 'function') {
     return serializeCanonicalJson(previous, cache) === serializeCanonicalJson(next, cache)
       ? undefined
       : { t: 'set', v: next };
   }
-  if (isRecord(previous) || Array.isArray(previous) || isRecord(next) || Array.isArray(next)) {
+  if (
+    isRecord(previous) ||
+    Array.isArray(previous) ||
+    isRecord(next) ||
+    Array.isArray(next)
+  ) {
     return { t: 'set', v: next };
   }
   if (previous === next || JSON.stringify(previous) === JSON.stringify(next)) {
@@ -319,7 +325,9 @@ function arrayDiff(
         ? cursor
         : undefined;
     const nested =
-      counterpart === undefined ? undefined : diffValue(previous[counterpart], element, cache);
+      counterpart === undefined
+        ? undefined
+        : diffValue(previous[counterpart], element, cache);
     if (counterpart !== undefined && nested !== undefined) {
       taken.add(counterpart);
       ops.push({ o: 'patch', from: counterpart, d: nested });
@@ -343,7 +351,7 @@ function arrayDiff(
  * revision and the fingerprint exist to prevent. The caller catches and
  * resynchronises that one key.
  */
-export function apply(previous: unknown, delta: WatchDelta): unknown {
+export function applyWatchDelta(previous: unknown, delta: WatchDelta): unknown {
   if (delta.t === 'set') return delta.v;
   if (delta.t === 'obj') {
     if (!isRecord(previous))
@@ -354,7 +362,7 @@ export function apply(previous: unknown, delta: WatchDelta): unknown {
       setOwnMember(
         result,
         key,
-        apply(Object.hasOwn(result, key) ? result[key] : undefined, nested),
+        applyWatchDelta(Object.hasOwn(result, key) ? result[key] : undefined, nested),
       );
     }
     return result;
@@ -373,7 +381,7 @@ export function apply(previous: unknown, delta: WatchDelta): unknown {
       );
     }
     if (op.o === 'patch') {
-      result.push(apply(previous[op.from], op.d));
+      result.push(applyWatchDelta(previous[op.from], op.d));
       continue;
     }
     if (op.from + op.count > previous.length) {
@@ -394,6 +402,6 @@ export function apply(previous: unknown, delta: WatchDelta): unknown {
  * framing is written out. Ties go to the value: identical cost, one fewer thing
  * that can go wrong at the other end.
  */
-export function deltaWins(delta: WatchDelta, value: unknown): boolean {
+export function watchDeltaWins(delta: WatchDelta, value: unknown): boolean {
   return JSON.stringify(delta).length < (JSON.stringify(value) ?? 'null').length;
 }

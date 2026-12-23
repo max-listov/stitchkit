@@ -20,7 +20,12 @@ function processGroups(timeoutMs: number): Promise<string> {
     execFile(
       'ps',
       ['-axo', 'pgid=,stat='],
-      { encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 },
+      {
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        killSignal: 'SIGKILL',
+        maxBuffer: 1024 * 1024,
+      },
       (error, stdout) => {
         if (error) reject(error);
         else resolve(stdout);
@@ -90,7 +95,9 @@ export async function waitForProcessGroupExit(
         .split(/\r?\n/)
         .flatMap((row) => {
           const fields = /^\s*(\d+)\s+(\S+)\s*$/.exec(row);
-          return Number(fields?.[1]) === pid ? [(fields?.[2] ?? 'unknown').slice(0, 32)] : [];
+          return Number(fields?.[1]) === pid
+            ? [(fields?.[2] ?? 'unknown').slice(0, 32)]
+            : [];
         })
         .slice(0, 16);
       // ps is a snapshot: do not let a stale row override a newer kernel absence,
@@ -107,7 +114,11 @@ export async function waitForProcessGroupExit(
     if (cause instanceof GroupSettlementError) throw cause;
     throw new GroupSettlementError(
       'Could not observe command process group settlement',
-      { ...observation(), failure: 'observation', reason: observationFailureReason(cause) },
+      {
+        ...observation(),
+        failure: 'observation',
+        reason: observationFailureReason(cause),
+      },
       cause,
     );
   }

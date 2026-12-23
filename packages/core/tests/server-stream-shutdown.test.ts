@@ -36,7 +36,12 @@ for (const format of ['ndjson', 'sse'] satisfies Array<'ndjson' | 'sse'>) {
     const contract = defineContract(
       { prefix: 'probe' },
       {
-        events: { method: 'GET', path: '/', desc: 'Observe', stream: { item: Item, format } },
+        events: {
+          method: 'GET',
+          path: '/',
+          desc: 'Observe',
+          stream: { item: Item, format },
+        },
       },
     );
     const service = implement(contract, {
@@ -170,9 +175,9 @@ test('non-cooperative contract source remains pending after bounded force failur
   const reader = await open(`${server.url}/probe`);
   await waiting.promise;
   try {
-    await expect(server.shutdown({ gracePeriodMs: 20, forceTimeoutMs: 30 })).rejects.toThrow(
-      'forced shutdown did not complete within 30ms',
-    );
+    await expect(
+      server.shutdown({ gracePeriodMs: 20, forceTimeoutMs: 30 }),
+    ).rejects.toThrow('forced shutdown did not complete within 30ms');
     expect(server.status.state).toBe('forced');
     expect(server.status.pendingRequests).toBe(1);
     expect(server.status.completedRequests).toBe(0);
@@ -202,7 +207,9 @@ test('source cleanup error is not reported as a clean managed shutdown', async (
     ],
   });
   const reader = await open(`${server.url}/probe`);
-  await expect(server.shutdown({ gracePeriodMs: 200, forceTimeoutMs: 200 })).rejects.toThrow();
+  await expect(
+    server.shutdown({ gracePeriodMs: 200, forceTimeoutMs: 200 }),
+  ).rejects.toThrow();
   expect(server.status.state).toBe('forced');
   await reader.cancel();
 });

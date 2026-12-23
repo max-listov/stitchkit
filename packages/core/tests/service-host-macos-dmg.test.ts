@@ -73,7 +73,11 @@ describe('service-host/macos DMG verification and atomic builder', () => {
       identifier: 'Example-1.0.0',
       teamIdentifier: 'A1B2C3D4E5',
       cdHash: VALID_CDHASH,
-      authorities: [VALID_DEV_ID, 'Developer ID Certification Authority', 'Apple Root CA'],
+      authorities: [
+        VALID_DEV_ID,
+        'Developer ID Certification Authority',
+        'Apple Root CA',
+      ],
     });
     expect(calls[1]?.args).toEqual([
       '--verify',
@@ -122,7 +126,11 @@ describe('service-host/macos DMG verification and atomic builder', () => {
     try {
       const appPath = join(root, 'build', 'Example.app');
       await mkdir(join(appPath, 'Contents', 'MacOS'), { recursive: true });
-      await writeFile(join(appPath, 'Contents', 'MacOS', 'Example'), 'binary-bytes', 'utf8');
+      await writeFile(
+        join(appPath, 'Contents', 'MacOS', 'Example'),
+        'binary-bytes',
+        'utf8',
+      );
       await symlink('Example', join(appPath, 'Contents', 'MacOS', 'Current'));
 
       const outDir = join(root, 'dist');
@@ -220,7 +228,11 @@ describe('service-host/macos DMG verification and atomic builder', () => {
           identifier: 'Example-1.0.0-arm64',
           teamIdentifier: 'A1B2C3D4E5',
           cdHash: VALID_CDHASH,
-          authorities: [VALID_DEV_ID, 'Developer ID Certification Authority', 'Apple Root CA'],
+          authorities: [
+            VALID_DEV_ID,
+            'Developer ID Certification Authority',
+            'Apple Root CA',
+          ],
         },
       });
       expect(observed.stageDir?.endsWith('/stage.noindex')).toBe(true);
@@ -235,8 +247,12 @@ describe('service-host/macos DMG verification and atomic builder', () => {
       expect(observed.signArgs).not.toContain('--deep');
       expect(observed.timeoutMs).toBe(90_000);
       expect(observed.outputExistedDuringVerify).toBe(false);
-      expect(events.indexOf('hdiutil:create')).toBeLessThan(events.indexOf('codesign:sign'));
-      expect(events.indexOf('codesign:sign')).toBeLessThan(events.indexOf('codesign:verify'));
+      expect(events.indexOf('hdiutil:create')).toBeLessThan(
+        events.indexOf('codesign:sign'),
+      );
+      expect(events.indexOf('codesign:sign')).toBeLessThan(
+        events.indexOf('codesign:verify'),
+      );
 
       // Final DMG exists with exact bytes; staging directory was removed in finally.
       expect(await readFile(outputPath)).toEqual(payload);
@@ -346,7 +362,8 @@ describe('service-host/macos DMG verification and atomic builder', () => {
       // hdiutil failure leaves previous outputPath intact and cleans staging.
       const failHdiutilRunner: MacosCommandRunner = {
         async runCommand(exe) {
-          if (exe === HDIUTIL_PATH) return { exitCode: 1, stdout: '', stderr: 'disk full' };
+          if (exe === HDIUTIL_PATH)
+            return { exitCode: 1, stdout: '', stderr: 'disk full' };
           return { exitCode: 0, stdout: '', stderr: '' };
         },
       };
@@ -388,7 +405,8 @@ describe('service-host/macos DMG verification and atomic builder', () => {
         buildSignedDmg({
           appPath,
           outputPath,
-          format: 'UDRW' as 'UDZO',
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          format: 'UDRW',
           signingIdentity: VALID_DEV_ID,
           runner: zeroRunner,
         }),

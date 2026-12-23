@@ -1,5 +1,8 @@
 import { abortReason } from '../internal/abort-race';
-import { ApplicationAdmissionError, type ApplicationOperationLease } from './kernel-contract';
+import {
+  ApplicationAdmissionError,
+  type ApplicationOperationLease,
+} from './kernel-contract';
 import { canAccept, type KernelState, publish } from './kernel-state';
 
 /** Admit one operation, or refuse it while the application is not accepting. */

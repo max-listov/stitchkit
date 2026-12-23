@@ -10,13 +10,15 @@ import {
   DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS,
   findForbiddenEntitlements,
 } from './entitlements';
-import { type CodesignEntitlementValue, parseCodesignEntitlements } from './entitlements-xml';
+import {
+  type CodesignEntitlementValue,
+  parseCodesignEntitlements,
+} from './entitlements-xml';
 import { isPathWithinDirectory, macosPathKey } from './runner';
 
 const SAFE_IDENTIFIER_PATTERN = /^[A-Za-z0-9._-]+$/;
-const EMPTY_ENTITLEMENTS: Readonly<Record<string, CodesignEntitlementValue>> = Object.freeze(
-  {},
-);
+const EMPTY_ENTITLEMENTS: Readonly<Record<string, CodesignEntitlementValue>> =
+  Object.freeze({});
 
 /** Post-sign execution smoke check verifying a signed helper starts intact (for example, Bun `__BUN` payload integrity). */
 export interface AppBundleComponentSmoke {
@@ -171,7 +173,10 @@ async function prepareEntitlements(
   if (entitlementsPath === undefined) {
     return { bytes: null, expected: EMPTY_ENTITLEMENTS };
   }
-  const cleanPath = assertCleanAbsolutePath(`${label}.entitlementsPath`, entitlementsPath);
+  const cleanPath = assertCleanAbsolutePath(
+    `${label}.entitlementsPath`,
+    entitlementsPath,
+  );
   const cached = cache.get(cleanPath);
   if (cached !== undefined) return cached;
 
@@ -179,7 +184,10 @@ async function prepareEntitlements(
   try {
     bytes = await readRegularFile(cleanPath);
   } catch (cause) {
-    failCommand(`Unable to read entitlements file ${cleanPath}: ${messageOf(cause)}`, cause);
+    failCommand(
+      `Unable to read entitlements file ${cleanPath}: ${messageOf(cause)}`,
+      cause,
+    );
   }
   const expected = parseCodesignEntitlements(new TextDecoder().decode(bytes));
   const forbidden = findForbiddenEntitlements(expected, forbiddenKeys);
@@ -224,7 +232,9 @@ export async function prepareBundleSigningPlan(options: {
     );
   }
   const forbiddenKeys = validateForbiddenEntitlementKeys(options.forbiddenEntitlements);
-  const { bundlePath, canonicalBundlePath } = await validateAppBundleDir(options.bundlePath);
+  const { bundlePath, canonicalBundlePath } = await validateAppBundleDir(
+    options.bundlePath,
+  );
   const entitlementsCache = new Map<string, PreparedEntitlements>();
   const bundleEntitlements = await prepareEntitlements(
     'bundle',
@@ -273,7 +283,9 @@ export async function prepareBundleSigningPlan(options: {
       !isPathWithinDirectory(realComponentPath, canonicalBundlePath) ||
       macosPathKey(realComponentPath) === macosPathKey(canonicalBundlePath)
     ) {
-      failCommand(`Declared bundle component resolves outside ${bundlePath}: ${relativePath}`);
+      failCommand(
+        `Declared bundle component resolves outside ${bundlePath}: ${relativePath}`,
+      );
     }
     const realDedupeKey = macosPathKey(realComponentPath);
     if (realSeen.has(realDedupeKey)) {

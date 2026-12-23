@@ -16,7 +16,11 @@ import {
   withToolView,
 } from '../src/entrypoints/contract';
 import { implementRemote } from '../src/entrypoints/remote';
-import { createHandler, createScopedImplement, implement } from '../src/entrypoints/server';
+import {
+  createHandler,
+  createScopedImplement,
+  implement,
+} from '../src/entrypoints/server';
 import { createRuntimeToolFactory, defineRuntimeTool } from '../src/entrypoints/tools';
 import { mountAgent } from '../src/entrypoints/tools/agent';
 import { buildMcpServer } from '../src/entrypoints/tools/mcp';
@@ -93,8 +97,11 @@ describe('HTTP hooks observe endpoint.effect on MethodDef', () => {
   });
 
   test('global and group authorize, beforeHandle, afterHandle and onError receive endpoint.effect', async () => {
-    const events: Array<{ hook: string; key: string; effect: OperationEffect | undefined }> =
-      [];
+    const events: Array<{
+      hook: string;
+      key: string;
+      effect: OperationEffect | undefined;
+    }> = [];
 
     const handler = createHandler({
       groups: [
@@ -123,10 +130,18 @@ describe('HTTP hooks observe endpoint.effect on MethodDef', () => {
           events.push({ hook: 'authorize', key: endpoint.key, effect: endpoint.effect });
         },
         beforeHandle: (_ctx, endpoint) => {
-          events.push({ hook: 'beforeHandle', key: endpoint.key, effect: endpoint.effect });
+          events.push({
+            hook: 'beforeHandle',
+            key: endpoint.key,
+            effect: endpoint.effect,
+          });
         },
         afterHandle: (_ctx, result, endpoint) => {
-          events.push({ hook: 'afterHandle', key: endpoint.key, effect: endpoint.effect });
+          events.push({
+            hook: 'afterHandle',
+            key: endpoint.key,
+            effect: endpoint.effect,
+          });
           return result;
         },
         onError: (_ctx, _error, endpoint) => {
@@ -637,9 +652,9 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     // 5. Fallback when effect is omitted: GET/HEAD && destructiveHint !== true
     expect(isRepeatableRead({ method: 'GET' })).toBe(true);
     expect(isRepeatableRead({ method: 'HEAD' })).toBe(true);
-    expect(isRepeatableRead({ method: 'GET', annotations: { destructiveHint: true } })).toBe(
-      false,
-    );
+    expect(
+      isRepeatableRead({ method: 'GET', annotations: { destructiveHint: true } }),
+    ).toBe(false);
     expect(isRepeatableRead({ method: 'POST' })).toBe(false);
   });
 
@@ -729,7 +744,12 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
       defineRuntimeTool({
         name: 'bad_rt_write_true',
         description: 'Contradictory runtime tool',
-        identity: { serviceName: 'bad', action: 'writeTrue', method: 'GET', effect: 'write' },
+        identity: {
+          serviceName: 'bad',
+          action: 'writeTrue',
+          method: 'GET',
+          effect: 'write',
+        },
         annotations: { readOnlyHint: true },
         expose: ['MCP'],
         input: z.object({}),
@@ -820,7 +840,12 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     const rtPostRead = defineRuntimeTool({
       name: 'fx_rt_post_read',
       description: 'Runtime POST read',
-      identity: { serviceName: 'fx', action: 'rtPostRead', method: 'POST', effect: 'read' },
+      identity: {
+        serviceName: 'fx',
+        action: 'rtPostRead',
+        method: 'POST',
+        effect: 'read',
+      },
       expose: ['MCP', 'CLI'],
       input: z.object({}),
       output: OpenItemList,
@@ -830,7 +855,12 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
     const rtGetWrite = defineRuntimeTool({
       name: 'fx_rt_get_write',
       description: 'Runtime GET write',
-      identity: { serviceName: 'fx', action: 'rtGetWrite', method: 'GET', effect: 'write' },
+      identity: {
+        serviceName: 'fx',
+        action: 'rtGetWrite',
+        method: 'GET',
+        effect: 'write',
+      },
       expose: ['MCP', 'CLI'],
       input: z.object({}),
       output: OpenItemList,
@@ -888,7 +918,11 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
 
     for (const readCommand of ['fx_post_read', 'fx_post_true', 'fx_rt_post_read']) {
       const before = executedCount;
-      const res = await runCliSurface(surface, [readCommand, '--table', 'id,nosuchcolumn']);
+      const res = await runCliSurface(surface, [
+        readCommand,
+        '--table',
+        'id,nosuchcolumn',
+      ]);
       expect(executedCount).toBe(before + 1);
       expect(res.code).toBe(8);
       expect(res.out).toBe('');
@@ -902,7 +936,11 @@ describe('isRepeatableRead and publishedToolAnnotations honor effect priority', 
       'fx_rt_get_write',
     ]) {
       const before = executedCount;
-      const res = await runCliSurface(surface, [nonReadCommand, '--table', 'id,nosuchcolumn']);
+      const res = await runCliSurface(surface, [
+        nonReadCommand,
+        '--table',
+        'id,nosuchcolumn',
+      ]);
       expect(executedCount).toBe(before + 1);
       expect(res.code).toBe(8);
       expect(JSON.parse(res.out)).toEqual(SAMPLE_ITEMS);

@@ -37,7 +37,9 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * Compares the operations of the contracts with a surface. Take the contracts from the exports of
  * your contract package, so that a new one cannot be forgotten in a list.
  */
-export function checkOperationCoverage(config: OperationCoverageConfig): OperationCoverage {
+export function checkOperationCoverage(
+  config: OperationCoverageConfig,
+): OperationCoverage {
   const { by, exceptions = {} } = config;
   const text = 'sources' in by ? by.sources.map(withoutComments).join('\n') : '';
   const isCovered = (service: string, name: string, endpoint: EndpointDef) => {
@@ -57,6 +59,8 @@ export function checkOperationCoverage(config: OperationCoverageConfig): Operati
     missing: [...operations]
       .filter(([operation, covered]) => !covered && !Object.hasOwn(exceptions, operation))
       .map(([operation]) => operation),
-    stale: Object.keys(exceptions).filter((operation) => operations.get(operation) !== false),
+    stale: Object.keys(exceptions).filter(
+      (operation) => operations.get(operation) !== false,
+    ),
   };
 }

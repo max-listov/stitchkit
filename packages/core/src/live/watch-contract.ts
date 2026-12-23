@@ -107,7 +107,9 @@ const watchValueParts = {
 };
 
 export const WatchValueSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('full'), ...watchValueParts, value: z.unknown() }).readonly(),
+  z
+    .object({ kind: z.literal('full'), ...watchValueParts, value: z.unknown() })
+    .readonly(),
   z
     .object({
       kind: z.literal('delta'),

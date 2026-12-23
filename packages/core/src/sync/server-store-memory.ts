@@ -46,14 +46,19 @@ export function memorySyncStore(
   config: MemorySyncStoreConfig = {},
 ): SyncServerStore<MemorySyncTransaction> {
   const startAfter = config.startAfter ?? 0;
-  assertNonNegativeSafeInteger('[stitchkit] sync store: startAfter', startAfter, RangeError);
+  assertNonNegativeSafeInteger(
+    '[stitchkit] sync store: startAfter',
+    startAfter,
+    RangeError,
+  );
   let committed: Tables = { counters: new Map(), feed: new Map(), ledger: new Map() };
   let working: Tables | undefined;
   const queue = createMutationQueue();
   const inside = new AsyncLocalStorage<true>();
   const handle: MemorySyncTransaction = { memory: true };
   const open = (): Tables => {
-    if (!working) throw new Error('[stitchkit] sync store: this call needs its transaction');
+    if (!working)
+      throw new Error('[stitchkit] sync store: this call needs its transaction');
     return working;
   };
   const ledgerKey = (key: SyncLedgerKey) =>
@@ -101,7 +106,9 @@ export function memorySyncStore(
         const rows = [...tables.feed.values()]
           .filter(
             (row) =>
-              row.scope === scope && row.version > (after ?? 0) && !(read.full && row.deleted),
+              row.scope === scope &&
+              row.version > (after ?? 0) &&
+              !(read.full && row.deleted),
           )
           .toSorted((left, right) => left.version - right.version);
         const page = rows.slice(0, read.limit);

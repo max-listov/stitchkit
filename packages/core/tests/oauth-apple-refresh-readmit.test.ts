@@ -7,6 +7,7 @@ import { AppleOidcError, createAppleOidcClient } from '../src/entrypoints/apple'
 import { createOAuthTransactionCookie } from '../src/server/security/oauth-transaction-cookie';
 import { createRefreshRotation } from '../src/server/security/refresh-rotation';
 import { createSocketIOServer } from '../src/server/socket-io';
+import { instanceOf } from './support/narrow';
 
 const SECRET_A = 'A'.repeat(32);
 const SECRET_B = 'B'.repeat(32);
@@ -101,7 +102,8 @@ describe('createOAuthTransactionCookie', () => {
       returnTo: '/settings',
       context: { provider: 'apple' },
     });
-    const inFlightVal = inFlight.setCookie.split(';')[0]?.split('=').slice(1).join('=') ?? '';
+    const inFlightVal =
+      inFlight.setCookie.split(';')[0]?.split('=').slice(1).join('=') ?? '';
     const rotatedRes = rotatedTx.consume(
       new Request('https://app.test/callback', {
         headers: { cookie: `__Host-oauth_tx=${inFlightVal}` },
@@ -204,8 +206,8 @@ describe('createAppleOidcClient (stitchkit/apple)', () => {
         throw new Error(`expected AppleOidcError(${code})`);
       } catch (err) {
         expect(err).toBeInstanceOf(AppleOidcError);
-        expect((err as AppleOidcError).code).toBe(code);
-        expect((err as AppleOidcError).retryable).toBe(retryable);
+        expect(instanceOf(err, AppleOidcError).code).toBe(code);
+        expect(instanceOf(err, AppleOidcError).retryable).toBe(retryable);
       }
     };
 
@@ -222,11 +224,12 @@ describe('createAppleOidcClient (stitchkit/apple)', () => {
     );
     await expectAppleError(
       () =>
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         client.verifyIdToken({
           idToken,
           rawNonce: 'a',
           expectedNonce: 'b',
-        } as unknown as Parameters<typeof client.verifyIdToken>[0]),
+        }),
       'MISCONFIGURED',
       false,
     );
@@ -284,7 +287,10 @@ describe('createAppleOidcClient (stitchkit/apple)', () => {
           allowedAlgorithms: ['HS256'],
         }),
       () =>
-        createAppleOidcClient({ audiences: ['com.example.app'], allowedAlgorithms: ['none'] }),
+        createAppleOidcClient({
+          audiences: ['com.example.app'],
+          allowedAlgorithms: ['none'],
+        }),
       () =>
         createAppleOidcClient({
           audiences: ['com.example.app'],

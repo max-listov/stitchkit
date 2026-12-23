@@ -15,11 +15,14 @@ import { z } from 'zod';
 
 const [sourceRoot, target] = process.argv.slice(2);
 if (sourceRoot === undefined || target === undefined) {
-  throw new Error('Usage: executor-wire-snapshot.ts <release src directory> <output.json>');
+  throw new Error(
+    'Usage: executor-wire-snapshot.ts <release src directory> <output.json>',
+  );
 }
 
 const SchemaModule = z.record(z.string(), z.unknown());
 const load = async (file: string) =>
+  // biome-ignore lint/plugin/no-unapproved-dynamic-import: the caller names the source tree to read.
   SchemaModule.parse(await import(resolve(sourceRoot, 'agent-executor', file)));
 const contract = await load('executor-contract.ts');
 const hello = await load('hello.ts');

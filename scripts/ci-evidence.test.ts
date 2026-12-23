@@ -29,7 +29,13 @@ describe('named CI evidence', () => {
         for (const [job, required] of Object.entries(expectedCiEvidence(plan, phase))) {
           if (!required) continue;
           // `abandoned`: GitHub found no runner for the job (a macOS queue at capacity).
-          for (const result of ['skipped', 'failure', 'cancelled', 'abandoned', 'missing']) {
+          for (const result of [
+            'skipped',
+            'failure',
+            'cancelled',
+            'abandoned',
+            'missing',
+          ]) {
             const needs = context(plan, phase);
             if (result === 'missing') delete needs[job];
             else needs[job] = { ...needs[job], result };
@@ -51,7 +57,11 @@ describe('named CI evidence', () => {
     expect(expected['darwin-native']).toBe(true);
     expect(expected['universal-native-build']).toBe(true);
     expect(expected['universal-native-run']).toBe(true);
-    for (const job of ['darwin-native', 'universal-native-build', 'universal-native-run']) {
+    for (const job of [
+      'darwin-native',
+      'universal-native-build',
+      'universal-native-run',
+    ]) {
       const needs = context(plan, 'assembly');
       needs[job] = { result: 'failure' };
       expect(() => assertCiEvidence(needs, 'assembly')).toThrow(job);

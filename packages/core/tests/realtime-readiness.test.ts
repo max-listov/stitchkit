@@ -5,7 +5,10 @@ import {
   exampleRealtimeContract,
   publishExampleNote,
 } from '../examples/realtime/realtime-room';
-import { createValidatedRealtimeSocket, REALTIME_TARGET_FORMS } from '../src/realtime/socket';
+import {
+  createValidatedRealtimeSocket,
+  REALTIME_TARGET_FORMS,
+} from '../src/realtime/socket';
 
 function adapter(target: object) {
   return createValidatedRealtimeSocket({

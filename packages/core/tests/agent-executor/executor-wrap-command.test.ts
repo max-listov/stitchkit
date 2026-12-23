@@ -12,12 +12,15 @@ import {
   SandboxError,
 } from '../../src/entrypoints/agent-runtime/sandbox';
 import { isZombieProcessSync } from '../../src/internal/process-identity';
+import { instanceOf } from '../support/narrow';
 import { reapAfterEachTest } from '../support/process-reaper';
 
 reapAfterEachTest();
 
 const FAKE_ACP = fileURLToPath(new URL('../fixtures/fake-acp-agent.ts', import.meta.url));
-const FAKE_CODEX = fileURLToPath(new URL('../fixtures/fake-codex-engine.ts', import.meta.url));
+const FAKE_CODEX = fileURLToPath(
+  new URL('../fixtures/fake-codex-engine.ts', import.meta.url),
+);
 
 const bwrapSupported =
   process.platform === 'linux' &&
@@ -129,7 +132,7 @@ describe('agent-executor wrapCommand hook', () => {
         openError = error;
       }
       expect(openError).toBeInstanceOf(SandboxError);
-      expect((openError as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+      expect(instanceOf(openError, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -214,7 +217,7 @@ describe('agent-executor wrapCommand hook', () => {
         openError = error;
       }
       expect(openError).toBeInstanceOf(SandboxError);
-      expect((openError as SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
+      expect(instanceOf(openError, SandboxError).code).toBe('SANDBOX_UNAVAILABLE');
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -365,9 +368,13 @@ describe('agent-executor wrapCommand hook', () => {
       const hangingWrap = async (command: EngineProcessCommandSpec) => {
         seenSignals.push(command.signal);
         return await new Promise<EngineProcessCommandSpec>((_resolve, reject) => {
-          command.signal?.addEventListener('abort', () => reject(command.signal?.reason), {
-            once: true,
-          });
+          command.signal?.addEventListener(
+            'abort',
+            () => reject(command.signal?.reason),
+            {
+              once: true,
+            },
+          );
         });
       };
 

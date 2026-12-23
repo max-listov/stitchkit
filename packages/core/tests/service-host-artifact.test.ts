@@ -60,7 +60,9 @@ function buildArtifactDir(
       path: file.path,
       sha256: sha256(bytes),
       ...(file.declareSize !== false ? { size: bytes.byteLength } : {}),
-      ...(file.declareExecutable !== undefined ? { executable: file.declareExecutable } : {}),
+      ...(file.declareExecutable !== undefined
+        ? { executable: file.declareExecutable }
+        : {}),
     };
   });
   const manifest = {
@@ -126,7 +128,9 @@ describe('service-host artifact verification', () => {
     expect(verified.version).toBe('1.2.3');
     expect(verified.files).toHaveLength(2);
     expect(verified.manifestDigest).toMatch(/^[0-9a-f]{64}$/);
-    expect(verified.manifestDigest).toBe(computeArtifactManifestDigest(verified.manifest));
+    expect(verified.manifestDigest).toBe(
+      computeArtifactManifestDigest(verified.manifest),
+    );
 
     const reordered = ArtifactManifestSchema.parse({
       version: verified.manifest.version,
@@ -155,7 +159,10 @@ describe('service-host artifact verification', () => {
     const external = join(root, 'secret.txt');
     writeFileSync(external, 'secret');
     symlinkSync(external, join(dirWithLink, 'escape.txt'));
-    await expectArtifactError(() => verifyArtifactDirectory(dirWithLink), 'UNSUPPORTED_ENTRY');
+    await expectArtifactError(
+      () => verifyArtifactDirectory(dirWithLink),
+      'UNSUPPORTED_ENTRY',
+    );
 
     const dirWithFileLink = join(root, 'with-file-symlink');
     buildArtifactDir(dirWithFileLink, '1.0.0', [{ path: 'app.js', content: 'secret' }]);
@@ -170,7 +177,10 @@ describe('service-host artifact verification', () => {
     buildArtifactDir(dirWithFifo, '1.0.0', [{ path: 'app.js', content: 'ok' }]);
     const made = spawnSync('mkfifo', [join(dirWithFifo, 'pipe.fifo')]);
     expect(made.status).toBe(0);
-    await expectArtifactError(() => verifyArtifactDirectory(dirWithFifo), 'UNSUPPORTED_ENTRY');
+    await expectArtifactError(
+      () => verifyArtifactDirectory(dirWithFifo),
+      'UNSUPPORTED_ENTRY',
+    );
 
     const dirWithSocket = join(root, 'with-sock');
     buildArtifactDir(dirWithSocket, '1.0.0', [{ path: 'app.js', content: 'ok' }]);
@@ -203,7 +213,10 @@ describe('service-host artifact verification', () => {
       mkdirSync(dir, { recursive: true });
       writeFileSync(
         join(dir, ARTIFACT_MANIFEST_FILENAME),
-        JSON.stringify({ version: '1.0.0', files: [{ path: badPath, sha256: validSha }] }),
+        JSON.stringify({
+          version: '1.0.0',
+          files: [{ path: badPath, sha256: validSha }],
+        }),
       );
       await expectArtifactError(() => verifyArtifactDirectory(dir), 'INVALID_MANIFEST');
     }
@@ -237,7 +250,9 @@ describe('service-host artifact verification', () => {
       { manifestFileName: 'custom.json' },
     );
 
-    const verified = await verifyArtifactDirectory(dir, { manifestFileName: 'custom.json' });
+    const verified = await verifyArtifactDirectory(dir, {
+      manifestFileName: 'custom.json',
+    });
     expect(verified.files.map((file) => file.path)).toContain('manifest.json');
 
     // Declaring custom.json inside custom.json is still refused
@@ -278,7 +293,10 @@ describe('service-host artifact verification', () => {
     const badHashDir = join(root, 'bad-hash');
     buildArtifactDir(badHashDir, '1.0.0', [{ path: 'app.js', content: 'hello' }]);
     writeFileSync(join(badHashDir, 'app.js'), 'hell0');
-    await expectArtifactError(() => verifyArtifactDirectory(badHashDir), 'DIGEST_MISMATCH');
+    await expectArtifactError(
+      () => verifyArtifactDirectory(badHashDir),
+      'DIGEST_MISMATCH',
+    );
 
     const badSizeDir = join(root, 'bad-size');
     buildArtifactDir(badSizeDir, '1.0.0', [{ path: 'app.js', content: 'hello' }]);
@@ -287,7 +305,12 @@ describe('service-host artifact verification', () => {
 
     const badExecDir = join(root, 'bad-exec');
     buildArtifactDir(badExecDir, '1.0.0', [
-      { path: 'bin/run', content: '#!/bin/sh\n', executable: false, declareExecutable: true },
+      {
+        path: 'bin/run',
+        content: '#!/bin/sh\n',
+        executable: false,
+        declareExecutable: true,
+      },
     ]);
     await expectArtifactError(
       () => verifyArtifactDirectory(badExecDir),

@@ -17,7 +17,12 @@ describe('agent runtime store driver', () => {
   test('memory driver passes the reusable production-store contract', async () => {
     await runAgentStoreConformance({
       createStore: createMemoryAgentRuntimeStore,
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { impossible: 'single-writer' },
     });
   });
@@ -29,7 +34,10 @@ describe('agent runtime store driver', () => {
     // Narrowing to the interface here is the point: nothing extra is in scope.
     const store: AgentRuntimeStore = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -125,7 +133,9 @@ describe('agent runtime store driver', () => {
       { conversationId: 'acquired', runId: 'acquired-run', outcome: 'skipped' },
       { conversationId: 'queued', runId: 'queued-run', outcome: 'resumed' },
     ]);
-    const recoveredResult = outcomes.find((outcome) => outcome.runId === queued.id)?.result;
+    const recoveredResult = outcomes.find(
+      (outcome) => outcome.runId === queued.id,
+    )?.result;
     if (!recoveredResult) throw new Error('resumed recovery did not expose its result');
     expect((await recoveredResult).reason).toBe('runtime_failure');
     await runtime.close({ forceTimeoutMs: 1_000 });
@@ -171,7 +181,10 @@ describe('agent runtime store driver', () => {
     if (!acquiredRun) throw new Error('fixture run missing');
     const published: Array<{ type: string; state?: string }> = [];
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -200,7 +213,10 @@ describe('agent runtime store driver', () => {
       staleOwner: true,
     });
     expect(abandoned.outcome).toBe('applied');
-    const view = await store.loadRun({ conversationId: run.conversationId, runId: run.id });
+    const view = await store.loadRun({
+      conversationId: run.conversationId,
+      runId: run.id,
+    });
     expect(view?.run.state).toBe('abandoned');
     expect(view?.run.terminalReason).toBe('abandoned');
     expect(view?.assistant?.status).toBe('failed');
@@ -332,7 +348,10 @@ describe('agent runtime store driver', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -360,7 +379,8 @@ describe('agent runtime store driver', () => {
       error: expect.any(Error),
     });
     expect(
-      (await durable.loadRun({ conversationId: input.conversationId, runId: run.id }))?.run,
+      (await durable.loadRun({ conversationId: input.conversationId, runId: run.id }))
+        ?.run,
     ).toMatchObject({ state: 'queued' });
     await runtime.close({ forceTimeoutMs: 1_000 });
   });

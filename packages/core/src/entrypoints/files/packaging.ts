@@ -11,7 +11,10 @@ export {
   type ClientPackageManifest,
   type ClientPackageOptions,
 } from '../../files/client-package-contract';
-export { inspectNativeArtifact, type NativeArtifactLoader } from '../../files/native-artifact';
+export {
+  inspectNativeArtifact,
+  type NativeArtifactLoader,
+} from '../../files/native-artifact';
 export type {
   NativePackagingAsset,
   NativePackagingEmbeddedAsset,

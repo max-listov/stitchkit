@@ -5,8 +5,10 @@
  * lived here: the filter disagreed with itself on `OPTIONS`, and five of the six
  * lost the event whenever the store was down.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { auditChanges } from '../src/observability/changes';
@@ -14,6 +16,7 @@ import type { RequestEvent } from '../src/observability/event';
 import { createSpooledSink } from '../src/observability/spool';
 
 function event(patch: Partial<RequestEvent> = {}): RequestEvent {
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
   return {
     source: 'http',
     method: 'GET',
@@ -28,7 +31,7 @@ function event(patch: Partial<RequestEvent> = {}): RequestEvent {
     responseBytes: 0,
     startedAt: new Date('2026-09-15T02:00:00.000Z'),
     ...patch,
-  } as RequestEvent;
+  };
 }
 
 describe('the filter every project was writing itself', () => {
@@ -52,7 +55,9 @@ describe('the filter every project was writing itself', () => {
     expect(auditChanges(event({ method: 'GET', ok: false, statusCode: 403 }))).toBe(true);
     // Not every failure is a security outcome: an audit of every stale bookmark
     // buries the rows that mean something.
-    expect(auditChanges(event({ method: 'GET', ok: false, statusCode: 404 }))).toBe(false);
+    expect(auditChanges(event({ method: 'GET', ok: false, statusCode: 404 }))).toBe(
+      false,
+    );
   });
 
   test('an unrecognised verb is kept, because the two mistakes do not cost the same', () => {
@@ -90,7 +95,9 @@ describe('an audit row survives the store being down', () => {
     await expect(down.write(event({ spanId: 'aaaa', method: 'POST' }))).rejects.toThrow(
       'the database is unreachable',
     );
-    await expect(down.write(event({ spanId: 'bbbb', method: 'DELETE' }))).rejects.toThrow();
+    await expect(
+      down.write(event({ spanId: 'bbbb', method: 'DELETE' })),
+    ).rejects.toThrow();
     expect(down.pending()).toBe(2);
 
     // Second process, same path: the store is back.
@@ -203,7 +210,6 @@ describe('an audit row survives the store being down', () => {
       },
     });
     await expect(sink.write(event({ spanId: 'eeee', method: 'POST' }))).rejects.toThrow();
-    const { appendFile } = await import('node:fs/promises');
     await appendFile(path, '{"k":"ffff","e":{"spanId":"ff', 'utf8');
 
     const stored: RequestEvent[] = [];
@@ -245,7 +251,9 @@ describe('an audit row survives the store being down', () => {
     const stored: RequestEvent[] = [];
     const sink = createSpooledSink({ path, write: (value) => void stored.push(value) });
     await sink.write(event({ spanId: 'gggg', method: 'POST' }));
-    expect(readFileSync(path, 'utf8').split('\n').filter(Boolean).length).toBeGreaterThan(0);
+    expect(readFileSync(path, 'utf8').split('\n').filter(Boolean).length).toBeGreaterThan(
+      0,
+    );
     expect(stored).toHaveLength(1);
   });
 });

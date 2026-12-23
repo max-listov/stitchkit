@@ -15,6 +15,34 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A signed command line program can be a Mac service without an app, Apple's check of an app is one call, and slow answers are no longer cut off.
+
+### Added
+
+- `createMacosService` of `stitchkit/service-host/macos` takes a signed file as the service: `program: { path, args }` without `bundle` ([guide](docs/guide/local-service.md)).
+  - `associatedApp` names the app whose name and icon macOS shows for the service, also one that is not installed yet.
+  - A path with no program is refused with `NOT_INSTALLED` before launchd is touched.
+- `notarizeMacosApp` of `stitchkit/service-host/macos` has Apple check a signed app, disk image or bare program, waits, attaches the answer and verifies it ([guide](docs/guide/local-service.md#have-apple-check-it)).
+  - It signs in with a keychain profile or an App Store Connect key, and no error text holds them.
+  - `notarytool` ends with code 0 also when Apple refuses. Here that is `MacosAppError` with `NOTARIZATION_REFUSED`, and no answer in time is `NOTARIZATION_PENDING`.
+- `MacosAppError` of `stitchkit/service-host/macos` has `owner` with `FOREIGN_OWNER`: the program, the installation or the bundle identifier that stands there, without reading it out of the message.
+- `loopbackPeerOf` of `stitchkit/server` and `stitchkit/node` names the process on this machine that opened a TCP connection: pid, executable, name and working directory ([guide](docs/guide/local-service.md#know-the-program-that-calls)).
+
+### Fixed
+
+- `stitchkit/local-service` — a call through `connectLocalService` may take as long as the `timeout` its operation declares.
+  Any answer slower than 30 seconds failed with `UNIX_HEADERS_TIMEOUT`, while the service went on and finished the work.
+  **Affects:** `stitchkit/local-service` connectLocalService
+- `stitchkit/server` — `createServer` no longer closes the connection of an operation that takes longer than ten seconds and declares its `timeout`.
+  Bun closes a quiet connection after its `idleTimeout`, also while a handler works, so the caller lost an answer it was still waiting for. An operation without a `timeout` keeps that limit.
+  **Affects:** `stitchkit/server` createServer
+- `stitchkit/server` — `createServer({ unix })` has no idle limit, and `bun: { idleTimeout }` sets one.
+  The option was dropped there without a word, and every answer slower than ten seconds was cut off.
+  **Affects:** `stitchkit/server` createServer
+- `stitchkit/service-host` — `activateVersionedArtifact` gives every directory of a release the mode 0755, whatever the umask of the process that installs it.
+  Under `umask 077` the directories came out as 0700, and a service that runs as another account could not enter its own release.
+  **Affects:** `stitchkit/service-host` activateVersionedArtifact
+
 ## [0.150.0] - 2026-12-23
 
 A service on the owner's machine gets clients, commands that run once, a journal, and the tools to run it as a signed Mac app.

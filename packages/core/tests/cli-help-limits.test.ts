@@ -137,7 +137,9 @@ describe('CLI help exposes the schema limits before execution', () => {
     expect(argument(out, 'floor')).toContain('<integer> [>=1]');
     expect(argument(out, 'positive')).toContain('<integer> [>0]');
     expect(argument(out, 'ceiling')).toContain('<integer> [<=9]');
-    expect(argument(out, 'either')).toContain('[any of: integer [>=2] | string [length >=3]]');
+    expect(argument(out, 'either')).toContain(
+      '[any of: integer [>=2] | string [length >=3]]',
+    );
     expect(out).not.toContain('9007199254740991');
   });
 
@@ -221,7 +223,10 @@ describe('CLI help exposes the schema limits before execution', () => {
       handler: () => undefined,
     });
     const globalOptions = z.object({ tenant: z.uuid().optional() });
-    const { out } = await run(['shaped', '--help'], { commands: [shaped], globalOptions });
+    const { out } = await run(['shaped', '--help'], {
+      commands: [shaped],
+      globalOptions,
+    });
     expect(argument(out, 'requestKey')).toContain(
       '<string> [uuid] (required) — Idempotency key',
     );
@@ -345,12 +350,17 @@ describe('CLI help exposes the schema limits before execution', () => {
         const surface = mounted.byOrigin.get(origin);
         if (!surface) throw new Error(`missing mounted origin ${origin}`);
         if (origin === 'managed-cli-catalog') expect(surface.catalogCacheHit).toBe(true);
-        const help = await runCliSurface(surface, [surface.commandName('served'), '--help']);
+        const help = await runCliSurface(surface, [
+          surface.commandName('served'),
+          '--help',
+        ]);
         expect(help.code).toBe(0);
         expect(argument(help.out, 'requestKey')).toContain(
           '<string> [uuid] (required) — Idempotency key',
         );
-        expect(argument(help.out, 'contact')).toContain('[any of: string [email] | null]');
+        expect(argument(help.out, 'contact')).toContain(
+          '[any of: string [email] | null]',
+        );
         expect(argument(help.out, 'since')).toContain('<string> [date-time]');
         expect(argument(help.out, 'callback')).toContain('<string> [uri]');
         expect(help.out).not.toContain('all of:');
@@ -396,7 +406,9 @@ describe('CLI help exposes the schema limits before execution', () => {
         expect(argument(foreignHelp.out, 'linked')).toContain('<string> [uri]');
         expect(argument(foreignHelp.out, 'clock')).toContain('<string> [time]');
         expect(argument(foreignHelp.out, 'ticking')).toContain('<string> [time]');
-        expect(argument(foreignHelp.out, 'relative')).toContain('<string> [uri-reference]');
+        expect(argument(foreignHelp.out, 'relative')).toContain(
+          '<string> [uri-reference]',
+        );
         expect(argument(foreignHelp.out, 'mailbox')).toContain(
           '[any of: string [idn-email] | null]',
         );
@@ -406,7 +418,9 @@ describe('CLI help exposes the schema limits before execution', () => {
         expect(argument(foreignHelp.out, 'slug')).toContain(
           '<string> [pattern /^[a-z]+$/, length >=2]',
         );
-        expect(argument(foreignHelp.out, 'plain').trimEnd().endsWith('<string>')).toBe(true);
+        expect(argument(foreignHelp.out, 'plain').trimEnd().endsWith('<string>')).toBe(
+          true,
+        );
         expect(foreignHelp.out).not.toContain('all of:');
         expect(foreignHelp.out).not.toContain('0-9a-fA-F');
         expect(foreignHelp.out).not.toContain('x-stitchkit');

@@ -155,7 +155,10 @@ function parseIpv6Bytes(address: string): number[] {
     throw new Error(`Invalid IPv6 compression in MMDB fixture: ${address}`);
   }
   const words = [...left, ...Array<number>(fill).fill(0), ...right];
-  if (words.length !== 8 || words.some((w) => !Number.isInteger(w) || w < 0 || w > 0xffff)) {
+  if (
+    words.length !== 8 ||
+    words.some((w) => !Number.isInteger(w) || w < 0 || w > 0xffff)
+  ) {
     throw new Error(`Invalid IPv6 address in MMDB fixture: ${address}`);
   }
   const bytes: number[] = [];
@@ -173,7 +176,11 @@ function parseCidr(cidr: string, ipVersion: 4 | 6): { bits: number[]; prefix: nu
   const defaultPrefix = isV6 ? 128 : 32;
   const parsedPrefix =
     rawPrefix === undefined ? defaultPrefix : Number.parseInt(rawPrefix, 10);
-  if (!Number.isInteger(parsedPrefix) || parsedPrefix < 1 || parsedPrefix > defaultPrefix) {
+  if (
+    !Number.isInteger(parsedPrefix) ||
+    parsedPrefix < 1 ||
+    parsedPrefix > defaultPrefix
+  ) {
     throw new Error(`Invalid CIDR prefix in MMDB fixture: ${cidr}`);
   }
   const fullBytes =
@@ -212,9 +219,15 @@ function encodeMetadata(options: {
   const fields: [string, () => void][] = [
     ['binary_format_major_version', () => encodeUint(5, 2, out)],
     ['binary_format_minor_version', () => encodeUint(5, 0, out)],
-    ['build_epoch', () => encodeUint64(BigInt(Math.trunc(options.buildEpochSeconds)), out)],
+    [
+      'build_epoch',
+      () => encodeUint64(BigInt(Math.trunc(options.buildEpochSeconds)), out),
+    ],
     ['database_type', () => encodeValue(options.databaseType, out)],
-    ['description', () => encodeValue({ en: `${options.databaseType} test database` }, out)],
+    [
+      'description',
+      () => encodeValue({ en: `${options.databaseType} test database` }, out),
+    ],
     ['ip_version', () => encodeUint(5, options.ipVersion, out)],
     ['languages', () => encodeValue(options.languages, out)],
     ['node_count', () => encodeUint(6, options.nodeCount, out)],

@@ -12,7 +12,12 @@ export const GEO_CITY_RECORD = {
   ],
   city: { geoname_id: 5, names: { en: 'River City', de: 'Flussstadt', 'zh-CN': '河城' } },
   postal: { code: '10110' },
-  location: { latitude: 0, longitude: 100.5, accuracy_radius: 0, time_zone: 'Asia/Bangkok' },
+  location: {
+    latitude: 0,
+    longitude: 100.5,
+    accuracy_radius: 0,
+    time_zone: 'Asia/Bangkok',
+  },
 };
 
 export const GEO_ASN_RECORD = {

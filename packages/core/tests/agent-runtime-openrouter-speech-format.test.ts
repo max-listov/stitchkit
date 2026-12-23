@@ -37,7 +37,10 @@ function wavHead(sampleRate: number, channels: number): Uint8Array {
 
 /** A fetch answering with `chunks` as the audio body; records each JSON body and whether the body was cancelled. */
 function speechFetch(contentType: string, chunks: readonly Uint8Array[]) {
-  const seen = { bodies: [] as unknown[], cancelled: false };
+  const seen: { bodies: unknown[]; cancelled: boolean } = {
+    bodies: [],
+    cancelled: false,
+  };
   const fetch = async (_input: unknown, init?: RequestInit): Promise<Response> => {
     seen.bodies.push(JSON.parse(String(init?.body)));
     let at = 0;
@@ -135,7 +138,10 @@ describe('openRouterAudioSpeech sampleRate and bitRate', () => {
   });
 
   test('refuses audio at another rate with reason mismatch and cancels the stream', async () => {
-    const { seen, fetch } = speechFetch('audio/mpeg', [XAI_DEFAULT_MP3, new Uint8Array(8)]);
+    const { seen, fetch } = speechFetch('audio/mpeg', [
+      XAI_DEFAULT_MP3,
+      new Uint8Array(8),
+    ]);
     const refusal = await openRouterAudioSpeech({
       ...base,
       responseFormat: 'mp3',
@@ -153,7 +159,9 @@ describe('openRouterAudioSpeech sampleRate and bitRate', () => {
       bitRate: 128000,
     });
     expect(refusal.generationId).toBe('gen-tts-format');
-    expect(refusal.message).toMatch(/requested 48000 Hz, the response carries mp3, 24000 Hz/);
+    expect(refusal.message).toMatch(
+      /requested 48000 Hz, the response carries mp3, 24000 Hz/,
+    );
     expect(seen.cancelled).toBe(true);
   });
 
@@ -200,7 +208,10 @@ describe('openRouterAudioSpeech sampleRate and bitRate', () => {
         sampleRate: 24000,
         fetch: speechFetch('audio/pcm', [new Uint8Array([1, 2])]).fetch,
       }),
-    ).rejects.toMatchObject({ name: 'OpenRouterSpeechFormatError', reason: 'unverifiable' });
+    ).rejects.toMatchObject({
+      name: 'OpenRouterSpeechFormatError',
+      reason: 'unverifiable',
+    });
   });
 
   test('reads a wav fmt chunk split across chunks', async () => {
@@ -259,7 +270,9 @@ describe('openRouterAudioSpeech sampleRate and bitRate', () => {
         provider: { options: { xai: { output_format: { sample_rate: 24000 } } } },
         fetch: counting,
       }),
-    ).rejects.toThrow(/provider.options.xai.output_format and sampleRate\/bitRate both set/);
+    ).rejects.toThrow(
+      /provider.options.xai.output_format and sampleRate\/bitRate both set/,
+    );
     await expect(
       openRouterAudioSpeech({ ...base, sampleRate: 44100.5, fetch: counting }),
     ).rejects.toThrow(/invalid request: sampleRate/);

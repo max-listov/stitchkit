@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { assertDeploymentIsAnswering } from './deployment-preflight';
 import { assertLiveSurface } from './surface-snapshot';
 import { loadToolingEnv } from './tooling-env';
-import { assertArtifactIsPlacementFree, assertPublicWebSurface } from './web-surface-smoke';
+import {
+  assertArtifactIsPlacementFree,
+  assertPublicWebSurface,
+} from './web-surface-smoke';
 
 const toolingEnv = loadToolingEnv();
 const apiOrigin = toolingEnv.SMOKE_API_ORIGIN;

@@ -122,7 +122,11 @@ describe('createHttpClient body retry materialization', () => {
     const form = new FormData();
     form.append('name', 'sync-batch');
     form.append('file', new File(['hello-retry'], 'batch.txt', { type: 'text/plain' }));
-    const formHttp = createHttpClient({ baseUrl, credentials: 'omit', fetch: makeFlaky() });
+    const formHttp = createHttpClient({
+      baseUrl,
+      credentials: 'omit',
+      fetch: makeFlaky(),
+    });
     const formReply = await formHttp.post<{
       name: string | null;
       fileText: string | null;
@@ -144,7 +148,11 @@ describe('createHttpClient body retry materialization', () => {
       if (multiCalls <= 2) return Promise.reject(new TypeError('Failed to fetch'));
       return fetch(input, init);
     };
-    const multiHttp = createHttpClient({ baseUrl, credentials: 'omit', fetch: twoFailures });
+    const multiHttp = createHttpClient({
+      baseUrl,
+      credentials: 'omit',
+      fetch: twoFailures,
+    });
     const multiReply = await multiHttp.post<{ body: string }>(
       '/echo',
       { third: true },
@@ -181,9 +189,9 @@ describe('createHttpClient body retry materialization', () => {
     const json = await runProgressRetry('/echo', { text: 'retry-progress' });
     expect(json.calls).toBe(2);
     expect(json.reply.body).toBe('{"text":"retry-progress"}');
-    expect(json.events.some((event) => event.attempt === 2 && event.sentBytes === 0)).toBe(
-      true,
-    );
+    expect(
+      json.events.some((event) => event.attempt === 2 && event.sentBytes === 0),
+    ).toBe(true);
     expect(json.events.at(-1)).toMatchObject({
       attempt: 2,
       sentBytes: '{"text":"retry-progress"}'.length,
@@ -276,7 +284,9 @@ describe('createHttpClient body retry materialization', () => {
 
   test('createHttpClient validates config.retry upfront even for non-retriable POST calls', () => {
     for (const limit of [-1, Number.NaN, 1.5, Number.POSITIVE_INFINITY]) {
-      expect(() => createHttpClient({ baseUrl, retry: { limit } })).toThrow('retry.limit');
+      expect(() => createHttpClient({ baseUrl, retry: { limit } })).toThrow(
+        'retry.limit',
+      );
     }
     const callWith = (retry: unknown) => () =>
       Reflect.apply(createHttpClient, undefined, [{ baseUrl, retry }]);

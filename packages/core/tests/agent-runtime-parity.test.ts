@@ -149,7 +149,9 @@ describe('agent runtime mature-consumer parity', () => {
     expect(structured.message.parts).toContainEqual(
       expect.objectContaining({ type: 'provider' }),
     );
-    expect((await store.loadSnapshot('terminal-acceptance-1')).runs[0]?.state).toBe('failed');
+    expect((await store.loadSnapshot('terminal-acceptance-1')).runs[0]?.state).toBe(
+      'failed',
+    );
     await runtime.close();
   });
 
@@ -338,10 +340,18 @@ describe('agent runtime mature-consumer parity', () => {
     expect(terminal.reason).toBe('context_overflow');
     expect(driver.requests).toHaveLength(1);
     expect(terminal.message.parts).toContainEqual(
-      expect.objectContaining({ type: 'tool-call', callId: 'call-1', toolName: 'lookup' }),
+      expect.objectContaining({
+        type: 'tool-call',
+        callId: 'call-1',
+        toolName: 'lookup',
+      }),
     );
     expect(terminal.message.parts).toContainEqual(
-      expect.objectContaining({ type: 'tool-result', callId: 'call-1', toolName: 'lookup' }),
+      expect.objectContaining({
+        type: 'tool-result',
+        callId: 'call-1',
+        toolName: 'lookup',
+      }),
     );
     await runtime.close();
   });
@@ -420,7 +430,10 @@ describe('agent runtime mature-consumer parity', () => {
     }).result;
 
     const lastRequest = driver.requests[3];
-    const prompt = [...(lastRequest?.instructions ?? []), ...(lastRequest?.messages ?? [])];
+    const prompt = [
+      ...(lastRequest?.instructions ?? []),
+      ...(lastRequest?.messages ?? []),
+    ];
     expect(prompt.map((entry) => entry.role)).toEqual([
       'system',
       'user',

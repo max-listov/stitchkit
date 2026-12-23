@@ -12,7 +12,11 @@ export interface CliStreamOperation {
 }
 
 /** Read the shell name of a CLI stream without materialising its schemas. */
-export function cliStreamIdentity(serviceName: string, methodName: string, method: MethodDef) {
+export function cliStreamIdentity(
+  serviceName: string,
+  methodName: string,
+  method: MethodDef,
+) {
   if (!method.stream || !method.expose?.includes('CLI')) return undefined;
   return { name: toToolName(serviceName, methodName), descriptor: method.stream };
 }

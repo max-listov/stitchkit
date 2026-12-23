@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { DEADLINE_BUDGET_HEADER, defineContract } from '../src/entrypoints/contract';
 import { ApiError, createClient, createHttpClient } from '../src/entrypoints/http';
-import { AppError, createHandler, createServer, implement } from '../src/entrypoints/server';
+import {
+  AppError,
+  createHandler,
+  createServer,
+  implement,
+} from '../src/entrypoints/server';
 
 const EventSchema = z.object({
   step: z.string(),
@@ -37,7 +42,11 @@ async function readNdjsonFrames(response: Response): Promise<EnvelopeFrame[]> {
       const chunk = await reader.read();
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
-      for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
+      for (
+        let newline = buffer.indexOf('\n');
+        newline >= 0;
+        newline = buffer.indexOf('\n')
+      ) {
         const line = buffer.slice(0, newline).trim();
         buffer = buffer.slice(newline + 1);
         if (line.length > 0) {
@@ -369,7 +378,9 @@ describe('streaming endpoint open timeout vs stream.lifetimeMs', () => {
         failure = error;
       }
       expect(received).toEqual(['client-received-past-timeout']);
-      expect(ApiError.is(failure) ? failure.code : undefined).toBe('STREAM_LIFETIME_EXCEEDED');
+      expect(ApiError.is(failure) ? failure.code : undefined).toBe(
+        'STREAM_LIFETIME_EXCEEDED',
+      );
     } finally {
       const shutdown = await server.shutdown({ gracePeriodMs: 500 });
       expect(shutdown.outcome).toBe('clean');
@@ -410,7 +421,9 @@ describe('streaming endpoint open timeout vs stream.lifetimeMs', () => {
         failure = error;
       }
       expect(received).toEqual(['ky-received-past-timeout']);
-      expect(ApiError.is(failure) ? failure.code : undefined).toBe('STREAM_LIFETIME_EXCEEDED');
+      expect(ApiError.is(failure) ? failure.code : undefined).toBe(
+        'STREAM_LIFETIME_EXCEEDED',
+      );
     } finally {
       const shutdown = await server.shutdown({ gracePeriodMs: 500 });
       expect(shutdown.outcome).toBe('clean');
@@ -437,7 +450,9 @@ describe('streaming endpoint open timeout vs stream.lifetimeMs', () => {
               start(controller) {
                 const signal = ctx.signal;
                 if (!signal) {
-                  controller.error(new Error('Expected ctx.signal on rawResponse endpoint'));
+                  controller.error(
+                    new Error('Expected ctx.signal on rawResponse endpoint'),
+                  );
                   return;
                 }
                 const finish = (): void => {

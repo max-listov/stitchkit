@@ -175,13 +175,16 @@ export function decodeParams(segments: readonly string[]): ActionValue[] | null 
 }
 
 /** Named input entries; `null` when any is malformed, unsafe or repeated. */
-export function decodeInput(segments: readonly string[]): Record<string, ActionValue> | null {
+export function decodeInput(
+  segments: readonly string[],
+): Record<string, ActionValue> | null {
   const input: Record<string, ActionValue> = {};
   for (const segment of segments) {
     const equals = segment.indexOf('=');
     if (equals === -1) return null;
     const key = segment.slice(0, equals);
-    if (!INPUT_KEY.test(key) || isUnsafeKey(key) || Object.hasOwn(input, key)) return null;
+    if (!INPUT_KEY.test(key) || isUnsafeKey(key) || Object.hasOwn(input, key))
+      return null;
     const value = decodeValue(segment.slice(equals + 1));
     if (value === undefined) return null;
     input[key] = value;

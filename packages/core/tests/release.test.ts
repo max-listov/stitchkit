@@ -8,7 +8,10 @@ import { z } from 'zod';
 import { createHttpClient } from '../src/browser/http';
 import { defineContract } from '../src/entrypoints/contract';
 import { createReleaseMarker } from '../src/release/marker';
-import { bindReleaseToSocketServer, observeReleaseFromSocket } from '../src/release/socket';
+import {
+  bindReleaseToSocketServer,
+  observeReleaseFromSocket,
+} from '../src/release/socket';
 import {
   browserReleaseHost,
   createReleaseWatcher,
@@ -110,7 +113,10 @@ describe('marker', () => {
     let value = 'aaa1111';
     const errors: unknown[] = [];
     const heard: string[] = [];
-    const marker = createReleaseMarker({ read: () => value, onError: (e) => errors.push(e) });
+    const marker = createReleaseMarker({
+      read: () => value,
+      onError: (e) => errors.push(e),
+    });
     marker.subscribe(() => {
       throw new Error('listener');
     });
@@ -148,7 +154,11 @@ describe('watcher', () => {
     same.observe(undefined);
     same.observe('');
     expect(same.stale()).toBe(false);
-    const dev = createReleaseWatcher({ own: 'dev', policy: 'immediate', host: fake.host });
+    const dev = createReleaseWatcher({
+      own: 'dev',
+      policy: 'immediate',
+      host: fake.host,
+    });
     dev.observe('aaa1111');
     expect(dev.stale()).toBe(false);
     expect(fake.reloads()).toBe(0);
@@ -266,7 +276,11 @@ describe('watcher', () => {
 
   test('an empty own id never reloads', () => {
     const fake = fakeHost();
-    const watcher = createReleaseWatcher({ own: '', policy: 'immediate', host: fake.host });
+    const watcher = createReleaseWatcher({
+      own: '',
+      policy: 'immediate',
+      host: fake.host,
+    });
     watcher.observe('new0000');
     expect(fake.reloads()).toBe(0);
     expect(watcher.stale()).toBe(false);
@@ -322,7 +336,9 @@ describe('watcher', () => {
 
 describe('socket channel', () => {
   function fakeIo() {
-    const connections: Array<(socket: { emit: (e: string, p: unknown) => void }) => void> = [];
+    const connections: Array<
+      (socket: { emit: (e: string, p: unknown) => void }) => void
+    > = [];
     const broadcasts: Array<[string, unknown]> = [];
     return {
       io: {

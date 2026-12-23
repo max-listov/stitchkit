@@ -4,7 +4,11 @@ import { UniversalManifestSchema } from './universal-native-contract';
 test('shared archive qualification refuses missing targets, duplicate modes and duplicate paths', () => {
   const artifacts = ['universal', 'renamed', 'single-arm64', 'single-x64'].map((mode) => {
     const architectures =
-      mode === 'single-arm64' ? ['arm64'] : mode === 'single-x64' ? ['x64'] : ['arm64', 'x64'];
+      mode === 'single-arm64'
+        ? ['arm64']
+        : mode === 'single-x64'
+          ? ['x64']
+          : ['arm64', 'x64'];
     return {
       mode,
       architectures,

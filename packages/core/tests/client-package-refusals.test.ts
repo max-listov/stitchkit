@@ -28,7 +28,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const directory of temporary) await rm(directory, { recursive: true, force: true });
+  for (const directory of temporary)
+    await rm(directory, { recursive: true, force: true });
 });
 
 /** One entry, so a test states only the module it is about. */
@@ -80,7 +81,10 @@ describe('what a client package refuses', () => {
     expect(external.importedBy).toEndWith('src/client/locale.ts');
     // A rule names a subpath exactly: the peer's other subpaths stay allowed.
     await expect(
-      buildClientPackage({ ...single('src/client/locale.ts'), forbiddenModules: ['zod/v3'] }),
+      buildClientPackage({
+        ...single('src/client/locale.ts'),
+        forbiddenModules: ['zod/v3'],
+      }),
     ).resolves.toMatchObject({ tarball });
   }, 120_000);
 
@@ -114,7 +118,9 @@ describe('what a client package refuses', () => {
       dependencies: { '@example/shapes': '^1.0.0' },
       proof: { exports: { '.': ['describeShape'] } },
     });
-    expect(built.modules.some((module) => module.includes('@example/shapes'))).toBe(false);
+    expect(built.modules.some((module) => module.includes('@example/shapes'))).toBe(
+      false,
+    );
     expect(built.proof.externals).toMatchObject({ '@example/shapes': '1.0.0' });
     const consumer = await installConsumer(
       { [NAME]: `file:${built.tarball}`, zod: `file:${ZOD}` },
@@ -137,7 +143,8 @@ describe('what a client package refuses', () => {
         extends: './tsconfig.json',
         compilerOptions: { paths: { '@/*': ['./src/*'] } },
       }),
-      'src/client/aliased.ts': "export { type Session, SessionSchema } from '@/schema';\n",
+      'src/client/aliased.ts':
+        "export { type Session, SessionSchema } from '@/schema';\n",
     });
     // The bundler and the compiler both follow the alias; a consumer has no such mapping.
     const refusal = await refusalOf(
@@ -176,7 +183,9 @@ describe('what a client package refuses', () => {
     expect(refusal.reason).toBe('declarations');
     expect(String(refusal.details.output)).toContain('TS2322');
     // `src/server.ts` of the fixture has the same error and is in the tsconfig's `include`.
-    await expect(buildClientPackage(clientPackageOptions(project))).resolves.toMatchObject({
+    await expect(
+      buildClientPackage(clientPackageOptions(project)),
+    ).resolves.toMatchObject({
       tarball,
     });
   }, 120_000);
@@ -198,10 +207,16 @@ describe('what a client package refuses', () => {
     });
     // A workspace neighbour: linked into node_modules, living outside it.
     await mkdir(join(project, 'node_modules/@example'), { recursive: true });
-    await symlink(join(project, 'packages/kit'), join(project, 'node_modules/@example/kit'));
+    await symlink(
+      join(project, 'packages/kit'),
+      join(project, 'node_modules/@example/kit'),
+    );
     const peers = { peerDependencies: { '@example/kit': '^1.0.0' } };
 
-    const built = await buildClientPackage({ ...single('src/client/by-name.ts'), ...peers });
+    const built = await buildClientPackage({
+      ...single('src/client/by-name.ts'),
+      ...peers,
+    });
     expect(built.modules.some((module) => module.includes('packages/kit'))).toBe(false);
 
     const refusal = await refusalOf(
@@ -260,7 +275,10 @@ describe('what a client package refuses', () => {
       sideEffects: false,
       type: 'module',
       exports: {
-        '.': { types: './dist/src/client/index.d.ts', import: './dist/src/client/index.js' },
+        '.': {
+          types: './dist/src/client/index.d.ts',
+          import: './dist/src/client/index.js',
+        },
         './monitoring': {
           types: './dist/src/client/monitoring.d.ts',
           import: './dist/src/client/monitoring.js',
@@ -274,9 +292,15 @@ describe('what a client package refuses', () => {
 
     for (const field of ['exports', 'peerDependencies', 'version']) {
       const refusal = await refusalOf(
-        buildClientPackage({ ...options, manifest: { ...options.manifest, [field]: {} } }),
+        buildClientPackage({
+          ...options,
+          manifest: { ...options.manifest, [field]: {} },
+        }),
       );
-      expect(refusal).toMatchObject({ reason: 'manifest-owned-field', details: { field } });
+      expect(refusal).toMatchObject({
+        reason: 'manifest-owned-field',
+        details: { field },
+      });
     }
     await expect(
       buildClientPackage({
@@ -289,7 +313,8 @@ describe('what a client package refuses', () => {
   test('runtime selects the platform the package is built for and where it is proven', async () => {
     await writeFiles(project, {
       // The fixture project installs no Bun types; this stands in for them.
-      'src/bun-sqlite.d.ts': "declare module 'bun:sqlite' {\n  export class Database {}\n}\n",
+      'src/bun-sqlite.d.ts':
+        "declare module 'bun:sqlite' {\n  export class Database {}\n}\n",
       'src/client/store.ts':
         '/// <reference path="../bun-sqlite.d.ts" />\n' +
         "import { Database } from 'bun:sqlite';\nexport const storeName = (): string => Database.name;\n",
@@ -297,7 +322,9 @@ describe('what a client package refuses', () => {
     const options = { ...single('src/client/store.ts'), peerDependencies: {} };
     const built = await buildClientPackage({ ...options, runtime: 'bun' });
     expect(built.proof.runtimes).toEqual(['bun']);
-    const refusal = await refusalOf(buildClientPackage({ ...options, runtime: 'browser' }));
+    const refusal = await refusalOf(
+      buildClientPackage({ ...options, runtime: 'browser' }),
+    );
     expect(refusal.reason).toBe('build');
     expect(String(refusal.details.output)).toContain('bun:sqlite');
   }, 120_000);
@@ -305,7 +332,10 @@ describe('what a client package refuses', () => {
   test('executables, timeoutMs and signal bound every tool of the package build', async () => {
     const options = clientPackageOptions(project);
     await expect(
-      buildClientPackage({ ...options, executables: { bun: join(project, 'no-such-bun') } }),
+      buildClientPackage({
+        ...options,
+        executables: { bun: join(project, 'no-such-bun') },
+      }),
     ).rejects.toThrow();
 
     // Stand-ins that fail by name: each tool is the one the build actually ran.
@@ -321,7 +351,10 @@ describe('what a client package refuses', () => {
     expect(compiler.reason).toBe('declarations');
     expect(String(compiler.details.output)).toContain('stand-in fake-tsc');
     const runtime = await refusalOf(
-      buildClientPackage({ ...options, executables: { node: await failing('fake-node') } }),
+      buildClientPackage({
+        ...options,
+        executables: { node: await failing('fake-node') },
+      }),
     );
     expect(runtime).toMatchObject({ reason: 'install', details: { runtime: 'node' } });
     expect(String(runtime.details.output)).toContain('stand-in fake-node');

@@ -23,7 +23,13 @@ const NON_OBJECT_SCHEMA_KEYWORDS = new Set(
     .split(' '),
 );
 
-const ROOT_DOCUMENT_KEYWORDS = new Set(['$schema', '$defs', 'definitions', 'oneOf', 'anyOf']);
+const ROOT_DOCUMENT_KEYWORDS = new Set([
+  '$schema',
+  '$defs',
+  'definitions',
+  'oneOf',
+  'anyOf',
+]);
 
 const ROOT_REF_DOCUMENT_KEYS = new Set(
   [
@@ -45,7 +51,9 @@ export function hasNonObjectKeywords(node: Record<string, unknown>): boolean {
 }
 
 function isNonObjectNode(node: Record<string, unknown>): boolean {
-  return (node.type !== undefined && node.type !== 'object') || hasNonObjectKeywords(node);
+  return (
+    (node.type !== undefined && node.type !== 'object') || hasNonObjectKeywords(node)
+  );
 }
 
 function stringList(value: unknown): string[] {
@@ -234,7 +242,8 @@ function collectAllOfMembers(
     const { target, nextSeen } = derefLocal(root, node.$ref, seen, 'Top-level allOf');
     collectAllOfMembers(target, root, nextSeen, out);
     const siblings = withoutKeys(node, new Set(['$ref']));
-    if (Object.keys(siblings).length > 0) collectAllOfMembers(siblings, root, nextSeen, out);
+    if (Object.keys(siblings).length > 0)
+      collectAllOfMembers(siblings, root, nextSeen, out);
     return;
   }
   if (isNonObjectNode(node)) throw nonObjectError('allOf');
@@ -266,7 +275,8 @@ function mergeSubschemaMap(
   entries: ReadonlyMap<string, Record<string, unknown>[]>,
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = {};
-  for (const [key, list] of entries) setOwnMember(merged, key, combineConjoinedSchemas(list));
+  for (const [key, list] of entries)
+    setOwnMember(merged, key, combineConjoinedSchemas(list));
   return merged;
 }
 
@@ -310,10 +320,16 @@ export function joinTopLevelAllOf(
     recordSubschemaEntries(member.patternProperties, patternMap);
     for (const name of stringList(member.required)) required.add(name);
     if (typeof member.minProperties === 'number') {
-      minProperties = Math.max(minProperties ?? member.minProperties, member.minProperties);
+      minProperties = Math.max(
+        minProperties ?? member.minProperties,
+        member.minProperties,
+      );
     }
     if (typeof member.maxProperties === 'number') {
-      maxProperties = Math.min(maxProperties ?? member.maxProperties, member.maxProperties);
+      maxProperties = Math.min(
+        maxProperties ?? member.maxProperties,
+        member.maxProperties,
+      );
     }
     if (member.propertyNames !== undefined) propertyNameValues.push(member.propertyNames);
     if (member.additionalProperties === false) additionalFalse = true;
@@ -364,7 +380,12 @@ function resolveUnionBranch(
 ): Record<string, unknown> {
   if (!isRecord(entry)) throw nonObjectError(keyword);
   if (typeof entry.$ref === 'string') {
-    const { target, nextSeen } = derefLocal(root, entry.$ref, seen, `Top-level ${keyword}`);
+    const { target, nextSeen } = derefLocal(
+      root,
+      entry.$ref,
+      seen,
+      `Top-level ${keyword}`,
+    );
     const siblings = withoutKeys(entry, new Set(['$ref']));
     if (Object.keys(siblings).length > 0) {
       return flattenAllOfThenUnion({ allOf: [target, siblings] }, root, nextSeen);

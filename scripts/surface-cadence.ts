@@ -42,12 +42,14 @@ function releases(changelog: string): { version: string; body: string }[] {
     if (!stepped.isDelimiter && fence === null) {
       const heading = /^## \[(\d+\.\d+\.\d+)\]/.exec(line);
       if (heading?.[1]) {
-        if (current) found.push({ version: current.version, body: current.lines.join('\n') });
+        if (current)
+          found.push({ version: current.version, body: current.lines.join('\n') });
         current = { version: heading[1], lines: [] };
         continue;
       }
       if (line.startsWith('## ')) {
-        if (current) found.push({ version: current.version, body: current.lines.join('\n') });
+        if (current)
+          found.push({ version: current.version, body: current.lines.join('\n') });
         current = undefined;
         continue;
       }
@@ -219,7 +221,9 @@ function releaseDates(changelog: string): Map<string, string> {
 }
 
 function daysBetween(earlier: string, later: string): number {
-  return (Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / 86_400_000;
+  return (
+    (Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / 86_400_000
+  );
 }
 
 export interface StableBreakingCadence {
@@ -265,7 +269,9 @@ export function stableBreakingCadence(input: {
       comparePreOneVersions(release.version, input.version) <= 0 &&
       touchesStable(release.body),
   );
-  const breaksStable = stableBreaking.some((release) => release.version === input.version);
+  const breaksStable = stableBreaking.some(
+    (release) => release.version === input.version,
+  );
   const within = (days: number) => {
     const minors = new Set<string>();
     if (!date) return minors;
@@ -306,8 +312,13 @@ export function assertBreakingReleaseMetadata(input: {
   const cadence = stableBreakingCadence(input);
   if (comparePreOneVersions(input.version, since) < 0) return cadence;
   const known = maturityTable(input.guide);
-  const release = releases(input.changelog).find((entry) => entry.version === input.version);
-  const entries = breakingEntries(extractBreakingSection(release?.body ?? '') ?? '', known);
+  const release = releases(input.changelog).find(
+    (entry) => entry.version === input.version,
+  );
+  const entries = breakingEntries(
+    extractBreakingSection(release?.body ?? '') ?? '',
+    known,
+  );
   const unnamed = entries.filter((entry) => entry.entrypoints.length === 0);
   if (unnamed.length > 0) {
     throw new Error(

@@ -12,15 +12,36 @@ export type MacosAppErrorCode =
   | 'STILL_RUNNING'
   | 'NOT_INSTALLED'
   /** The service was started and did not become ready. */
-  | 'NOT_READY';
+  | 'NOT_READY'
+  /** Apple checked the app and did not accept it. */
+  | 'NOTARIZATION_REFUSED'
+  /** Apple did not answer in time and goes on checking; sending the app again starts anew. */
+  | 'NOTARIZATION_PENDING';
 
-/** A refusal of `buildMacosApp`, `installMacosApp` or `createMacosService`. */
+/**
+ * A refusal of `buildMacosApp`, `notarizeMacosApp`, `installMacosApp` or `createMacosService`.
+ */
 export class MacosAppError extends Error {
   readonly code: MacosAppErrorCode;
+  /**
+   * With `FOREIGN_OWNER`, who stands there: the program of the other service, or its
+   * `installation` when only that differs; for an app, its bundle identifier. Absent when the app
+   * names none.
+   */
+  readonly owner: string | undefined;
+  /** What Apple calls the submission, with `NOTARIZATION_REFUSED` and `NOTARIZATION_PENDING`. */
+  readonly submissionId: string | undefined;
 
-  constructor(code: MacosAppErrorCode, message: string, options?: ErrorOptions) {
-    super(message, options);
+  constructor(
+    code: MacosAppErrorCode,
+    message: string,
+    options: ErrorOptions & { owner?: string; submissionId?: string } = {},
+  ) {
+    const { owner, submissionId, ...cause } = options;
+    super(message, cause);
     this.name = 'MacosAppError';
     this.code = code;
+    this.owner = owner;
+    this.submissionId = submissionId;
   }
 }

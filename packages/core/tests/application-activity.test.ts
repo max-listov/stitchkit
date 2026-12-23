@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { ActivitySnapshotSchema, createActivityProjection } from '../src/application/activity';
+import {
+  ActivitySnapshotSchema,
+  createActivityProjection,
+} from '../src/application/activity';
 import { createApplicationSnapshotSink } from '../src/application/latest-sink';
 
 describe('createApplicationSnapshotSink', () => {
@@ -92,7 +95,10 @@ describe('createApplicationSnapshotSink', () => {
 describe('createActivityProjection', () => {
   test('uses a new epoch for a replacement process projection', () => {
     const first = createActivityProjection({ id: 'restart-proof', stages: ['running'] });
-    const replacement = createActivityProjection({ id: 'restart-proof', stages: ['running'] });
+    const replacement = createActivityProjection({
+      id: 'restart-proof',
+      stages: ['running'],
+    });
 
     expect(first.getSnapshot().epoch).not.toBe(replacement.getSnapshot().epoch);
     expect(first.getSnapshot().revision).toBe(0);

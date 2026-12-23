@@ -1,6 +1,9 @@
 import { statSync } from 'node:fs';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
-import { assertEngineWrapCommand, type EngineProcessWrapCommand } from '../engine-process';
+import {
+  assertEngineWrapCommand,
+  type EngineProcessWrapCommand,
+} from '../engine-process';
 import type { PlanLimits } from '../hello';
 import { validateImageOptions } from '../image-input';
 import type { JsonRpcValue } from '../json-rpc-peer';
@@ -17,7 +20,11 @@ import { type CodexControlClient, createCodexControlClient } from './control-cli
 import type { CodexNotificationEvent, CodexServerRequestEvent } from './handlers';
 import { CodexLimitBook } from './limits';
 import { findCodexTurnByClientId } from './pagination';
-import type { CodexApprovalPolicy, CodexSandboxMode, CodexThreadContext } from './protocol';
+import type {
+  CodexApprovalPolicy,
+  CodexSandboxMode,
+  CodexThreadContext,
+} from './protocol';
 import { openCodexControlConnection, openCodexSession } from './session';
 import { validateCodexPolicyOverrides } from './session-controls';
 import type {
@@ -205,14 +212,18 @@ function buildCodexSessionConfig(input: {
     ...(!input.ephemeralProbe &&
       config.onNotification !== undefined && { onNotification: config.onNotification }),
     ...(!input.ephemeralProbe &&
-      config.onServerRequest !== undefined && { onServerRequest: config.onServerRequest }),
+      config.onServerRequest !== undefined && {
+        onServerRequest: config.onServerRequest,
+      }),
     ...(!input.ephemeralProbe &&
       config.serverRequestDelivery !== undefined && {
         serverRequestDelivery: config.serverRequestDelivery,
       }),
     ...(!input.ephemeralProbe &&
       config.onDisconnect !== undefined && { onDisconnect: config.onDisconnect }),
-    ...(config.onObserverError !== undefined && { onObserverError: config.onObserverError }),
+    ...(config.onObserverError !== undefined && {
+      onObserverError: config.onObserverError,
+    }),
     ambient: input.ambient,
     ...(config.wrapCommand !== undefined && { wrapCommand: config.wrapCommand }),
     limits: input.limits,
@@ -238,7 +249,9 @@ export function createCodexDriver(config: CodexDriverConfig = {}): CodexDriver {
   const ambient = config.ambient ?? process.env;
   const limits = new CodexLimitBook();
   let version = 'unknown';
-  const capabilities = codexDriverCapabilities({ images: config.resolveFile !== undefined });
+  const capabilities = codexDriverCapabilities({
+    images: config.resolveFile !== undefined,
+  });
 
   const session = (options?: {
     readonly maxFrameBytes?: number;
@@ -304,7 +317,8 @@ export function createCodexDriver(config: CodexDriverConfig = {}): CodexDriver {
       };
       const probeCwd = existingDirectory(probe.home) ?? process.cwd();
       const result = await cli(probe, ['--version'], probeCwd);
-      const out = result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : '';
+      const out =
+        result.exitCode === 0 ? new TextDecoder().decode(result.stdout).trim() : '';
       version = out.split(/\s+/).at(-1) || 'unknown';
       return {
         engine: 'codex',

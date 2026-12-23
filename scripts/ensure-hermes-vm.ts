@@ -29,7 +29,7 @@ export const HERMES_V1_TAG = `hermes-v${HERMES_V1_VERSION}`;
 export const HERMES_V1_COMMIT = 'fd22091391c38ea0111fdd45bd2693d2f50bfc6f';
 export const HERMES_V1_EXPECTED_HBC = 'HBC bytecode version: 99';
 export const HERMES_V1_EXPECTED_VM = 'Virtual Machine';
-export const HERMES_REPO_URL = 'https://github.com/facebook/hermes.git';
+const HERMES_REPO_URL = 'https://github.com/facebook/hermes.git';
 
 const EXPECTED_HBC_PATTERN = /\bHBC bytecode version:\s*99\b/;
 
@@ -141,7 +141,9 @@ function runCaptured(command: string, args: readonly string[], cwd: string): str
     encoding: 'utf8',
   });
   if (result.status !== 0) {
-    throw new Error(`${formatFailure(command, args, result)}\n${result.stderr ?? ''}`.trim());
+    throw new Error(
+      `${formatFailure(command, args, result)}\n${result.stderr ?? ''}`.trim(),
+    );
   }
   return (result.stdout ?? '').trim();
 }
@@ -154,18 +156,25 @@ function hasTool(name: string): boolean {
 function findBuiltBinary(buildDir: string): string {
   const candidates =
     process.platform === 'win32'
-      ? [join(buildDir, 'bin', 'hermes.exe'), join(buildDir, 'bin', 'Release', 'hermes.exe')]
+      ? [
+          join(buildDir, 'bin', 'hermes.exe'),
+          join(buildDir, 'bin', 'Release', 'hermes.exe'),
+        ]
       : [join(buildDir, 'bin', 'hermes')];
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
-    throw new Error(`[ensure-hermes-vm] built binary not found in ${candidates.join(', ')}`);
+    throw new Error(
+      `[ensure-hermes-vm] built binary not found in ${candidates.join(', ')}`,
+    );
   }
   return found;
 }
 
-export function buildHermesVmFromSource(destinationPath: string): string {
+function buildHermesVmFromSource(destinationPath: string): string {
   if (existsSync(destinationPath) && statSync(destinationPath).isDirectory()) {
-    throw new Error(`[ensure-hermes-vm] destination path is a directory: ${destinationPath}`);
+    throw new Error(
+      `[ensure-hermes-vm] destination path is a directory: ${destinationPath}`,
+    );
   }
   const workRoot = mkdtempSync(join(tmpdir(), 'stitchkit-hermes-build-'));
   const srcDir = join(workRoot, 'hermes');
@@ -197,7 +206,9 @@ export function buildHermesVmFromSource(destinationPath: string): string {
       '-DHERMES_ENABLE_TEST_SUITE=OFF',
       '-DHERMES_ENABLE_DEBUGGER=OFF',
     ];
-    console.log(`[ensure-hermes-vm] configuring cmake (${useNinja ? 'Ninja' : 'Makefiles'})`);
+    console.log(
+      `[ensure-hermes-vm] configuring cmake (${useNinja ? 'Ninja' : 'Makefiles'})`,
+    );
     runChecked('cmake', cmakeArgs, srcDir);
 
     const jobs = String(Math.max(1, availableParallelism()));
@@ -207,7 +218,9 @@ export function buildHermesVmFromSource(destinationPath: string): string {
     const builtBinary = findBuiltBinary(buildDir);
     const check = verifyHermesVmBinary(builtBinary);
     if (!check.ok) {
-      throw new Error(`[ensure-hermes-vm] built binary failed verification: ${check.reason}`);
+      throw new Error(
+        `[ensure-hermes-vm] built binary failed verification: ${check.reason}`,
+      );
     }
 
     mkdirSync(dirname(destinationPath), { recursive: true });

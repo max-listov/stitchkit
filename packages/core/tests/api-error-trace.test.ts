@@ -141,7 +141,11 @@ describe('ApiError response trace correlation', () => {
   });
 
   test('all response decoders normalize an unreachable host identically', async () => {
-    const responseTypes: Array<'json' | 'blob' | 'response'> = ['json', 'blob', 'response'];
+    const responseTypes: Array<'json' | 'blob' | 'response'> = [
+      'json',
+      'blob',
+      'response',
+    ];
 
     for (const responseType of responseTypes) {
       const http = createHttpClient({

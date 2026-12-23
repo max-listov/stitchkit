@@ -123,7 +123,11 @@ export async function subscribeSnapshot<S extends z.ZodType>(
   const base = new URL(client.origin);
   if (!['ws:', 'wss:'].includes(base.protocol) || base.href !== `${base.origin}/`)
     throw new TypeError('Expected a WebSocket origin without credentials, path or query');
-  const { path } = defineSnapshot(definition.path, definition.schema, definition.maxBytes);
+  const { path } = defineSnapshot(
+    definition.path,
+    definition.schema,
+    definition.maxBytes,
+  );
   const url = new URL(path, base);
   if (url.origin !== base.origin || url.search || url.hash)
     throw new TypeError('Invalid snapshot address');

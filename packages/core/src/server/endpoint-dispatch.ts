@@ -16,14 +16,22 @@ import {
 import { MalformedQueryError } from '../internal/request';
 import { isAsyncIterable } from '../internal/typed';
 import { getRequestContext } from '../observability/context';
-import { buildBaseContext, parsePathParamsInto, parseRequestPayloadInto } from './context';
+import {
+  buildBaseContext,
+  parsePathParamsInto,
+  parseRequestPayloadInto,
+} from './context';
 import { endpointResponse } from './endpoint-response';
 import type { HandlerState, RequestState } from './handler-state';
+import { suspendIdleTimeout } from './idle-timeout';
 import { createResponseMetadata } from './response-metadata';
 import type { RouteMatch } from './router';
 
 /** Forward `sourceSignal`'s abort into `target` once, returning a synchronous detach handle. */
-function forwardAbortSignal(sourceSignal: AbortSignal, target: AbortController): () => void {
+function forwardAbortSignal(
+  sourceSignal: AbortSignal,
+  target: AbortController,
+): () => void {
   if (sourceSignal.aborted) {
     target.abort(sourceSignal.reason);
     return () => undefined;
@@ -72,6 +80,7 @@ export async function dispatchEndpoint<TServer>(
   let deadlineController: AbortController | undefined;
   let releaseStreamReq: (() => void) | undefined;
   let releaseStreamOpenDeadline: (() => void) | undefined;
+  let restoreIdleTimeout: (() => void) | undefined;
   let streamOpened = false;
   let keepRawBodySignalLink = false;
   const disarmDeadlineTimer = (): void => {
@@ -101,7 +110,9 @@ export async function dispatchEndpoint<TServer>(
       const deadlineAt = performance.now() + budget.budgetMs;
       deadlineController = new AbortController();
       deadlineTimer = setTimeout(() => {
-        deadlineController?.abort(abortError('Request deadline exceeded', 'TimeoutError'));
+        deadlineController?.abort(
+          abortError('Request deadline exceeded', 'TimeoutError'),
+        );
       }, budget.budgetMs);
       deadlineTimer.unref?.();
       deadlineLink = linkAbortSignals(req.signal, deadlineController.signal);
@@ -143,12 +154,11 @@ export async function dispatchEndpoint<TServer>(
         request.cors,
       );
     } catch (payloadError) {
-      if (payloadError instanceof MalformedQueryError) {
-        badRequest(payloadError.message);
-      }
+      if (payloadError instanceof MalformedQueryError) badRequest(payloadError.message);
       throw payloadError;
     }
 
+    restoreIdleTimeout = suspendIdleTimeout(request.server, req, method);
     if (hooks?.beforeHandle) {
       await hooks.beforeHandle(ctx, method);
     }
@@ -166,7 +176,10 @@ export async function dispatchEndpoint<TServer>(
       // the handler hands back its `AsyncIterable`.
       releaseStreamReq = forwardAbortSignal(req.signal, streamAbort);
       if (deadlineController && !streamAbort.signal.aborted) {
-        releaseStreamOpenDeadline = forwardAbortSignal(deadlineController.signal, streamAbort);
+        releaseStreamOpenDeadline = forwardAbortSignal(
+          deadlineController.signal,
+          streamAbort,
+        );
       }
       streamAbort.signal.addEventListener(
         'abort',
@@ -232,6 +245,7 @@ export async function dispatchEndpoint<TServer>(
     await multipartLifecycle?.rollback();
     return request.respondError(err, ctx, method, groupHooks);
   } finally {
+    restoreIdleTimeout?.();
     releaseOpenDeadline();
     if (!streamOpened) {
       releaseStreamReq?.();

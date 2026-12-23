@@ -37,7 +37,8 @@ const ENTRYPOINTS = Object.fromEntries(
     if (typeof types !== 'string' || !types.startsWith('./dist/')) {
       throw new Error(`[check-public-types] ${key} has no ./dist declaration target`);
     }
-    const specifier = key === '.' ? packageJson.name : `${packageJson.name}/${key.slice(2)}`;
+    const specifier =
+      key === '.' ? packageJson.name : `${packageJson.name}/${key.slice(2)}`;
     return [specifier, types.slice('./dist/'.length)];
   }),
 );
@@ -66,7 +67,8 @@ const ACCEPTED = {
   StreamOperationKeys: 'inference helper — the streaming endpoint keys of a contract',
   WithStaticContext: 'inference helper — toolkit context shape',
   WithAuthContext: 'inference helper — toolkit context shape',
-  StreamingEndpoint: 'inference helper — defineMultipartStream derives it from the endpoint',
+  StreamingEndpoint:
+    'inference helper — defineMultipartStream derives it from the endpoint',
   ReceiverMap:
     'inference helper — defineMultipartStream derives receiver keys from the endpoint',
   StreamedFiles: 'inference helper — receiver result values are computed for the handler',
@@ -75,7 +77,8 @@ const ACCEPTED = {
   InferParams: 'inference helper — endpoint params are computed from its schema',
   InferInput: 'inference helper — endpoint input is computed from its schema',
   InferMcpInput: 'inference helper — MCP input is computed from endpoint policy',
-  ToolViewEndpoint: 'inference helper — the endpoint withToolView accepts is the tool variant',
+  ToolViewEndpoint:
+    'inference helper — the endpoint withToolView accepts is the tool variant',
   RegisteredHandlerContext:
     'inference helper — the loose parsed-object context an inline runtime-tool handler is contextually typed by',
   ToolErrorProjection:
@@ -93,7 +96,8 @@ const ACCEPTED = {
   ToolTransportEndpoint:
     'inference helper — withToolView computes the HTTP-only refusal from the endpoint',
   ToolViewProject: 'inference helper — project is typed from the endpoint schemas',
-  EndpointInputDefaults: 'inference helper — tool defaults are typed from the endpoint input',
+  EndpointInputDefaults:
+    'inference helper — tool defaults are typed from the endpoint input',
   EndpointFullOutputInput:
     'inference helper — a reshaping projection returns the full output input type',
   RequiredRequest: 'inference helper — raw endpoints compute required request access',
@@ -103,7 +107,8 @@ const ACCEPTED = {
   RequiredResponseMetadata:
     'inference helper — response metadata access is computed from the endpoint declaration',
   UnionKeys: 'inference helper — composed auth scopes are computed from hook scope maps',
-  HookScopeMaps: 'inference helper — composed auth scopes are computed from the hook tuple',
+  HookScopeMaps:
+    'inference helper — composed auth scopes are computed from the hook tuple',
   EndpointInputSchema:
     'inference helper — async-operation adapter input is computed from a selected endpoint',
   EndpointOutputSchema:
@@ -148,9 +153,12 @@ const ACCEPTED = {
   StreamingResponseEndpointDef: 'member of the exported EndpointDef union',
   EndpointStreamDescriptorBase:
     'composition member of the exported EndpointStreamDescriptor union',
-  ContractStreamEncoding: 'composition member of the exported EndpointStreamDescriptor union',
-  StreamEndCompletion: 'composition member of the exported EndpointStreamDescriptor union',
-  TerminalItemCompletion: 'composition member of the exported EndpointStreamDescriptor union',
+  ContractStreamEncoding:
+    'composition member of the exported EndpointStreamDescriptor union',
+  StreamEndCompletion:
+    'composition member of the exported EndpointStreamDescriptor union',
+  TerminalItemCompletion:
+    'composition member of the exported EndpointStreamDescriptor union',
   RawBodyEndpointDef: 'member of the exported EndpointDef union',
   ResponseMetaDataEndpointDef: 'member of the exported EndpointDef union',
   ResponseMetaEmptyEndpointDef: 'member of the exported EndpointDef union',
@@ -170,13 +178,15 @@ const ACCEPTED = {
   ScopeCore: 'screens builder internals — what a scope hands the screens declared in it',
   ActionEntry: 'screens builder internals — an action as the runtime calls it',
   InputEntry: 'screens builder internals — an input handler as the runtime calls it',
-  ScreenDefinition: 'screens runtime shape — a consumer holds the TelegramScreen around it',
+  ScreenDefinition:
+    'screens runtime shape — a consumer holds the TelegramScreen around it',
   ButtonTarget: 'screens runtime shape — buttons are built with link, back and act',
   MaybePromise: 'inference helper — a screen callback may answer now or later',
   AcceptsOwnOutput:
     'inference helper — refuses a params schema whose output its own input rejects',
   ViewMessageCommon: 'structural base — the fields every exported view message shares',
-  ElementBase: 'structural base — the kind and children every exported markup element shares',
+  ElementBase:
+    'structural base — the kind and children every exported markup element shares',
   MediaViewMessageOf: 'structural base — the exported photo/video/… view messages are it',
   ContentKey: 'structural base — the content fields a view message chooses one of',
   Without: 'structural base — forbids the content fields a view message did not choose',
@@ -311,7 +321,9 @@ if (unique.size > 0) {
   for (const f of [...unique.values()].sort((a, b) =>
     a.specifier.localeCompare(b.specifier),
   )) {
-    console.error(`  ${f.specifier}  →  ${f.name}   (via ${f.via}, declared in ${f.where})`);
+    console.error(
+      `  ${f.specifier}  →  ${f.name}   (via ${f.via}, declared in ${f.where})`,
+    );
   }
   console.error(
     '\n  Export it from the entrypoint it belongs to, or add it to ACCEPTED with the reason it stays internal.',

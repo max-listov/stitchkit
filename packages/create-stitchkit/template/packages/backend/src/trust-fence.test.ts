@@ -19,12 +19,13 @@ describe('a fenced API role behind the web role', () => {
     { onRefused: () => undefined },
   );
 
-  test.each(['https://app.example', 'https://www.app.example:8443', 'https://tools.example'])(
-    'admits a browser on %s, which the deployment claims',
-    (origin) => {
-      expect(fence?.check(proxied(origin), 'http')).toBeUndefined();
-    },
-  );
+  test.each([
+    'https://app.example',
+    'https://www.app.example:8443',
+    'https://tools.example',
+  ])('admits a browser on %s, which the deployment claims', (origin) => {
+    expect(fence?.check(proxied(origin), 'http')).toBeUndefined();
+  });
 
   test('refuses a page anywhere else', () => {
     expect(fence?.check(proxied('https://evil.example'), 'http')?.reason).toBe(

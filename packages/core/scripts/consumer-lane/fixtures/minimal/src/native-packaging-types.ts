@@ -22,8 +22,12 @@ if (result.state === 'ready') {
   const plugin: NativePackagingPlugin = result.plugin;
   const architecture: 'arm64' | 'x64' = result.architecture;
   for (const asset of assets) {
-    const verified: { bytes: Uint8Array; size: number; sha256: string; outputPath: string } =
-      asset;
+    const verified: {
+      bytes: Uint8Array;
+      size: number;
+      sha256: string;
+      outputPath: string;
+    } = asset;
     void verified;
     // @ts-expect-error — the source path is not exposed; consumers write the verified bytes.
     void asset.sourcePath;

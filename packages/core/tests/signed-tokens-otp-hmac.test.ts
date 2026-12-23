@@ -85,7 +85,10 @@ describe('createSignedTokenCodec and defineSignedCookie', () => {
       ttlSeconds: 60,
       now: () => clockMs,
     });
-    expect(otherPurpose.verify(token)).toEqual({ ok: false, reason: 'invalid_signature' });
+    expect(otherPurpose.verify(token)).toEqual({
+      ok: false,
+      reason: 'invalid_signature',
+    });
 
     // Rotation via previousSecrets accepts with rotated: true.
     const codecB = createSignedTokenCodec({
@@ -151,7 +154,10 @@ describe('createSignedTokenCodec and defineSignedCookie', () => {
     const swappedReq = new Request('https://app.test/', {
       headers: { cookie: `__Host-other_grant=${rawValue}` },
     });
-    expect(cookieTwo.verify(swappedReq)).toEqual({ ok: false, reason: 'invalid_signature' });
+    expect(cookieTwo.verify(swappedReq)).toEqual({
+      ok: false,
+      reason: 'invalid_signature',
+    });
 
     // Duplicate cookies are rejected by default.
     const dupReq = new Request('https://app.test/', {
@@ -198,7 +204,9 @@ describe('generateOneTimeCode and createOneTimeCodeCodec', () => {
       ),
     ).toBe(true);
     expect(codecA.verify('other@example.com', issued.code, issued.digest)).toBe(false);
-    expect(codecA.verify('user@example.com', `${issued.code}!`, issued.digest)).toBe(false);
+    expect(codecA.verify('user@example.com', `${issued.code}!`, issued.digest)).toBe(
+      false,
+    );
 
     const codecB = createOneTimeCodeCodec({
       purpose: 'email-otp',
@@ -212,7 +220,9 @@ describe('generateOneTimeCode and createOneTimeCodeCodec', () => {
     expect(codecB.verify('user@example.com', issued.code, issued.digest)).toBe(true);
 
     // Negative controls: length < 6, non-ASCII/control separator, numeric letter rejection, cross-purpose isolation.
-    expect(() => generateOneTimeCode({ format: 'numeric', length: 5 })).toThrow(RangeError);
+    expect(() => generateOneTimeCode({ format: 'numeric', length: 5 })).toThrow(
+      RangeError,
+    );
     expect(() =>
       generateOneTimeCode({
         format: 'alphanumeric',
@@ -222,7 +232,12 @@ describe('generateOneTimeCode and createOneTimeCodeCodec', () => {
       }),
     ).toThrow(TypeError);
     expect(() =>
-      generateOneTimeCode({ format: 'alphanumeric', length: 8, groupSize: 4, separator: '—' }),
+      generateOneTimeCode({
+        format: 'alphanumeric',
+        length: 8,
+        groupSize: 4,
+        separator: '—',
+      }),
     ).toThrow(TypeError);
     const numCodec = createOneTimeCodeCodec({
       purpose: 'sms-otp',
@@ -278,10 +293,12 @@ describe('createHmacRequestSigner and createReplayGuard', () => {
     expect(signerA.verify({ method: 'GET', path: '/status', headers: statusH2 }).ok).toBe(
       true,
     );
-    expect(signerA.verify({ method: 'GET', path: '/status', headers: statusH1 })).toEqual({
-      ok: false,
-      reason: 'replayed',
-    });
+    expect(signerA.verify({ method: 'GET', path: '/status', headers: statusH1 })).toEqual(
+      {
+        ok: false,
+        reason: 'replayed',
+      },
+    );
     guard.clear();
 
     const body = JSON.stringify({ event: 'ping' });
@@ -357,10 +374,16 @@ describe('createHmacRequestSigner and createReplayGuard', () => {
       { headers: {}, expected: 'missing_headers' },
       { headers: { ...headers, 'x-peer-ts': 'bad' }, expected: 'malformed_timestamp' },
       {
-        headers: { ...headers, 'x-peer-ts': String(Math.floor((clockMs - 301_000) / 1000)) },
+        headers: {
+          ...headers,
+          'x-peer-ts': String(Math.floor((clockMs - 301_000) / 1000)),
+        },
         expected: 'expired',
       },
-      { headers: { ...headers, 'x-peer-nonce': 'too-short' }, expected: 'malformed_nonce' },
+      {
+        headers: { ...headers, 'x-peer-nonce': 'too-short' },
+        expected: 'malformed_nonce',
+      },
       { headers: { ...headers, 'x-peer-sig': 'not-hex' }, expected: 'invalid_signature' },
       { headers: { ...headers, 'x-peer-kid': 'k99' }, expected: 'unknown_key' },
     ];
@@ -480,7 +503,12 @@ describe('createHmacRequestSigner and createReplayGuard', () => {
       timestampSec: Math.floor((clockMs + 301_000) / 1000),
     });
     expect(
-      signerB.verify({ method: 'POST', path: '/future', body: '', headers: futureHeaders }),
+      signerB.verify({
+        method: 'POST',
+        path: '/future',
+        body: '',
+        headers: futureHeaders,
+      }),
     ).toEqual({ ok: false, reason: 'expired' });
     expect(
       signerB.verify({
@@ -490,7 +518,9 @@ describe('createHmacRequestSigner and createReplayGuard', () => {
         headers: { ...pastHeaders, 'x-peer-ts': 'not-a-timestamp' },
       }),
     ).toEqual({ ok: false, reason: 'malformed_timestamp' });
-    expect(() => signerB.sign({ method: 'GET', path: '/x', nonce: 'bad' })).toThrow(TypeError);
+    expect(() => signerB.sign({ method: 'GET', path: '/x', nonce: 'bad' })).toThrow(
+      TypeError,
+    );
 
     const otherChannel = createHmacRequestSigner({
       channel: 'other-channel',
@@ -546,7 +576,9 @@ describe('createHmacRequestSigner and createReplayGuard', () => {
     });
     const ch1 = cappedSigner.sign({ method: 'GET', path: '/one' });
     const ch2 = cappedSigner.sign({ method: 'GET', path: '/two' });
-    expect(cappedSigner.verify({ method: 'GET', path: '/one', headers: ch1 }).ok).toBe(true);
+    expect(cappedSigner.verify({ method: 'GET', path: '/one', headers: ch1 }).ok).toBe(
+      true,
+    );
     expect(cappedSigner.verify({ method: 'GET', path: '/two', headers: ch2 })).toEqual({
       ok: false,
       reason: 'replay_capacity',

@@ -6,7 +6,10 @@ import type { Options, ResponsePromise } from 'ky';
 import { abortReason, untilAborted } from '../internal/abort-race';
 import { transportResult } from '../internal/typed';
 import { responseTraceId } from './request-id';
-import { responseContractMismatch, VOID_RESPONSE_DATA_MESSAGE } from './response-mismatch';
+import {
+  responseContractMismatch,
+  VOID_RESPONSE_DATA_MESSAGE,
+} from './response-mismatch';
 import type { ClientFetch } from './transport';
 
 export type ParamValue = string | number | boolean | undefined;
@@ -178,7 +181,9 @@ export function createRetryAwareFetch(
       return dispatchMaterializedBody(runtimeFetch, input, init, signal, unix);
     }
     const headers =
-      init?.headers !== undefined ? new Headers(init.headers) : new Headers(input.headers);
+      init?.headers !== undefined
+        ? new Headers(init.headers)
+        : new Headers(input.headers);
     return runtimeFetch(
       input.url,
       buildMaterializedInit(input, init, headers, signal, undefined, unix),

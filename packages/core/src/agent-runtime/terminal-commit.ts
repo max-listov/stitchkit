@@ -38,7 +38,9 @@ export class AgentRunUnsettledError extends Error {
   readonly ownerId: string;
   constructor(run: AgentRun, ownerId: string, cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause);
-    super(`Agent run ${run.id} is still ${run.state} with no executor: ${reason}`, { cause });
+    super(`Agent run ${run.id} is still ${run.state} with no executor: ${reason}`, {
+      cause,
+    });
     this.name = 'AgentRunUnsettledError';
     this.run = run;
     this.ownerId = ownerId;
@@ -46,7 +48,8 @@ export class AgentRunUnsettledError extends Error {
 }
 
 export function appliedSnapshot(result: AgentStoreMutationResult, operation: string) {
-  if (result.outcome === 'applied' || result.outcome === 'duplicate') return result.snapshot;
+  if (result.outcome === 'applied' || result.outcome === 'duplicate')
+    return result.snapshot;
   throw new AgentRuntimeConflictError(operation);
 }
 
@@ -140,7 +143,9 @@ function viewOfRun(view: AgentRunView, conversationId: string): TerminalView {
   };
 }
 
-function canonicalTerminal(view: TerminalView): AgentTerminalCommitResolution | undefined {
+function canonicalTerminal(
+  view: TerminalView,
+): AgentTerminalCommitResolution | undefined {
   const { run, assistant } = view;
   if (!run?.terminalReason) return undefined;
   if (
@@ -269,7 +274,9 @@ async function attemptTerminalCommit(
     ...(candidate.absorb?.length && { absorb: candidate.absorb }),
   });
   if (committed.outcome === 'applied') {
-    const terminal = canonicalTerminal(viewOfSnapshot(committed.snapshot, candidate.run.id));
+    const terminal = canonicalTerminal(
+      viewOfSnapshot(committed.snapshot, candidate.run.id),
+    );
     if (!terminal) throw new AgentRuntimeConflictError('terminal result projection');
     const absorbed = committed.snapshot.runs.filter(
       (run) => run.absorbedIntoRunId === candidate.run.id,

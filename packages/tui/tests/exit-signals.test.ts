@@ -25,7 +25,12 @@ async function start(mode: 'kit' | 'kit-owned' | 'bare') {
       `stty cols 80 rows 24; exec bun ${FIXTURE} ${mode} ${pidFile}`,
       '/dev/null',
     ],
-    { cwd: join(import.meta.dir, '..'), stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' },
+    {
+      cwd: join(import.meta.dir, '..'),
+      stdin: 'pipe',
+      stdout: 'ignore',
+      stderr: 'ignore',
+    },
   );
   const deadline = performance.now() + 15_000;
   while (!existsSync(pidFile) || readFileSync(pidFile, 'utf8') === '') {

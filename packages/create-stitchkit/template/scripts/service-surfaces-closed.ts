@@ -8,6 +8,9 @@ import { loadToolingEnv } from './tooling-env';
 import { assertServiceSurfacesClosed } from './web-surface-smoke';
 
 const toolingEnv = loadToolingEnv();
-await assertServiceSurfacesClosed(toolingEnv.SMOKE_WEB_ORIGIN, toolingEnv.SMOKE_API_ORIGIN);
+await assertServiceSurfacesClosed(
+  toolingEnv.SMOKE_WEB_ORIGIN,
+  toolingEnv.SMOKE_API_ORIGIN,
+);
 await assertNoFixtureInBuild(join(resolve(import.meta.dir, '..'), 'packages/frontend'));
 console.log('Service surfaces are closed, and the build carries no fixture');

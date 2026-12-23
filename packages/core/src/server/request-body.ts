@@ -27,6 +27,7 @@ export async function readRequestText(
   assertPositiveSafeInteger('maxJsonBodyBytes', maxBytes, Error);
 
   const result = await readBoundedText(req, { maxBytes, signal: req.signal });
-  if (result.kind === 'over-limit') badRequest(`JSON body exceeds the ${maxBytes}-byte limit`);
+  if (result.kind === 'over-limit')
+    badRequest(`JSON body exceeds the ${maxBytes}-byte limit`);
   return result.text;
 }

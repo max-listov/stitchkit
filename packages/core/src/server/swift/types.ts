@@ -78,7 +78,9 @@ export class SwiftTypes {
     const location = `types.${name}`;
     const inner = shape.kind === 'nullable' ? shape.inner : shape;
     if (!isDeclared(inner))
-      throw new TypeError(`${location}: only an object, an enum or a union has a Swift type`);
+      throw new TypeError(
+        `${location}: only an object, an enum or a union has a Swift type`,
+      );
     if (!/^\p{Lu}[\p{L}\p{N}]*$/u.test(name))
       throw new TypeError(`${location}: expected a Swift type name`);
     const key = shapeKey(inner);
@@ -167,7 +169,9 @@ export class SwiftTypes {
       }
     }
     this.nameExported(all);
-    this.nameShared(all.filter((type) => type.name === undefined && type.uses.length > 1));
+    this.nameShared(
+      all.filter((type) => type.name === undefined && type.uses.length > 1),
+    );
     for (const type of all) this.nameOf(type);
     for (const type of all) this.groupOf(type);
     const byName = (a: { name?: string }, b: { name?: string }) =>
@@ -246,7 +250,8 @@ export class SwiftTypes {
         pin === name && type ? [type] : [],
       );
       const [first, second] = used;
-      if (!first) throw new TypeError(`types.${name}: no selected operation uses this schema`);
+      if (!first)
+        throw new TypeError(`types.${name}: no selected operation uses this schema`);
       this.reserve(name, `types.${name}`);
       first.name = name;
       if (!second) continue;
@@ -278,7 +283,12 @@ export class SwiftTypes {
     for (const type of all) {
       if (type.name !== undefined) continue;
       const [name, ...others] = this.exported.get(type.key) ?? [];
-      if (name === undefined || others.length || this.taken.has(name) || this.captures(name))
+      if (
+        name === undefined ||
+        others.length ||
+        this.taken.has(name) ||
+        this.captures(name)
+      )
         continue;
       this.reserve(name, type.location);
       type.name = name;
@@ -304,13 +314,18 @@ export class SwiftTypes {
     const claims = new Map<string, { type: SwiftType; uses: number }>();
     for (const type of shared) {
       const words = new Map<string, number>();
-      for (const { word } of type.uses) if (word) words.set(word, (words.get(word) ?? 0) + 1);
+      for (const { word } of type.uses)
+        if (word) words.set(word, (words.get(word) ?? 0) + 1);
       const [first] = [...words].sort(([, a], [, b]) => b - a);
       if (!first) continue;
       const claim = claims.get(first[0]);
       const uses = type.uses.length;
       // An equal count is settled by the shapes, so the order of a contract changes no name.
-      if (!claim || claim.uses < uses || (claim.uses === uses && type.key < claim.type.key))
+      if (
+        !claim ||
+        claim.uses < uses ||
+        (claim.uses === uses && type.key < claim.type.key)
+      )
         claims.set(first[0], { type, uses: type.uses.length });
     }
     for (const [word, { type }] of claims) {
@@ -366,7 +381,8 @@ export class SwiftTypes {
  */
 function merged(given: DeclaredShape, other: DeclaredShape): DeclaredShape {
   const { description: own, ...bare } = given;
-  const known: DeclaredShape = own !== undefined && own === other.description ? given : bare;
+  const known: DeclaredShape =
+    own !== undefined && own === other.description ? given : bare;
   if (known.kind !== 'object' || other.kind !== 'object') return known;
   return {
     ...known,

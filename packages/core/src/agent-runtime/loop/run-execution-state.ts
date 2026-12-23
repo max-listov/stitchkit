@@ -5,7 +5,12 @@ import type { AgentToolSet } from '../../tools/agent-tools';
 import { type AgentRuntimeEvent, agentDurableEventId } from '../events';
 import type { ModelInvocationTrace } from '../invocation-schema';
 import type { AgentResolvedModel } from '../providers/models';
-import { addUsage, type createIdleDeadline, findRun, statedUsage } from '../runtime-internals';
+import {
+  addUsage,
+  type createIdleDeadline,
+  findRun,
+  statedUsage,
+} from '../runtime-internals';
 import {
   type AgentMessage,
   type AgentMessagePart,
@@ -242,7 +247,9 @@ export function updateReasoning(
 ): void {
   const { parts } = state;
   const targetIndex =
-    blockId !== undefined ? state.reasoningPartIndexes.get(blockId) : state.reasoningPartIndex;
+    blockId !== undefined
+      ? state.reasoningPartIndexes.get(blockId)
+      : state.reasoningPartIndex;
   if (targetIndex === undefined) {
     const nextIndex = parts.length;
     state.reasoningPartIndex = nextIndex;

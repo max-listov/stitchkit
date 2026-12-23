@@ -112,7 +112,11 @@ const LOGGER_METHODS = ['info', 'warn', 'error', 'debug'];
  * The app would boot having stopped logging. Refuse it loudly instead.
  */
 function isBareLogger(value: Record<string, unknown>): boolean {
-  if (value.logger !== undefined || value.skip !== undefined || value.enrich !== undefined) {
+  if (
+    value.logger !== undefined ||
+    value.skip !== undefined ||
+    value.enrich !== undefined
+  ) {
     return false;
   }
   return LOGGER_METHODS.every((method) => typeof value[method] === 'function');
@@ -122,7 +126,9 @@ function isBareLogger(value: Record<string, unknown>): boolean {
  * Normalise `logging` into either a config or `null` (off). `true` is shorthand
  * for `{}`: any object turns logging on, and `logger` decides which sink writes.
  */
-export function resolveLoggingConfig(logging: boolean | LoggingConfig): LoggingConfig | null {
+export function resolveLoggingConfig(
+  logging: boolean | LoggingConfig,
+): LoggingConfig | null {
   if (logging === false) return null;
   if (logging === true) return {};
   if (isRecord(logging) && isBareLogger(logging)) {

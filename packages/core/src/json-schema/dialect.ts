@@ -13,7 +13,9 @@ export function declaresDraft07(dialect: unknown): boolean {
   return typeof dialect === 'string' && dialect.includes(DRAFT_07_MARKER);
 }
 
-function rewriteDefinitionPointers(schema: Record<string, unknown>): Record<string, unknown> {
+function rewriteDefinitionPointers(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
   const rewritten = mapSubschemas(schema, { schema: rewriteDefinitionPointers });
   const pointer = rewritten.$ref;
   if (typeof pointer === 'string' && pointer.startsWith(`#/${DRAFT_07_KEYWORD}/`)) {

@@ -79,20 +79,33 @@ describe('runTelegramBroadcast', () => {
         signal: stop.signal,
       }),
     );
-    expect(first).toMatchObject({ outcome: 'stopped', total: 4, delivered: 2, pending: 2 });
+    expect(first).toMatchObject({
+      outcome: 'stopped',
+      total: 4,
+      delivered: 2,
+      pending: 2,
+    });
 
     // The audience grew since; a resumed broadcast keeps the one it started with.
     const second = await runTelegramBroadcast(
       config({ recipients: () => [1, 2, 3, 4, 5, 6] }),
     );
-    expect(second).toMatchObject({ outcome: 'finished', total: 4, delivered: 4, pending: 0 });
+    expect(second).toMatchObject({
+      outcome: 'finished',
+      total: 4,
+      delivered: 4,
+      pending: 0,
+    });
     expect(sent).toEqual([1, 2, 3, 4]);
     expect(await readdir(directory)).not.toContain('price-lock.lock');
   });
 
   test('a send in flight when the process died is uncertain and not repeated', async () => {
     const directory = await stateRoot();
-    await writeFile(join(directory, 'price-lock.recipients.json'), JSON.stringify([1, 2, 3]));
+    await writeFile(
+      join(directory, 'price-lock.recipients.json'),
+      JSON.stringify([1, 2, 3]),
+    );
     await writeFile(
       join(directory, 'price-lock.journal.ndjson'),
       '{"i":0,"s":"sending"}\n{"i":0,"o":"delivered"}\n{"i":1,"s":"sending"}\n{"i":2,"s":"sen',
@@ -152,7 +165,12 @@ describe('runTelegramBroadcast', () => {
         : undefined,
     );
     const halted = await runTelegramBroadcast(config());
-    expect(halted).toMatchObject({ outcome: 'halted', delivered: 1, failed: 0, pending: 3 });
+    expect(halted).toMatchObject({
+      outcome: 'halted',
+      delivered: 1,
+      failed: 0,
+      pending: 3,
+    });
     expect(halted.halt?.reason).toBe('message-invalid');
 
     broken = false;
@@ -213,7 +231,8 @@ describe('runTelegramBroadcast', () => {
     await runTelegramBroadcast(
       config({
         progressEveryMs: 0,
-        onProgress: (report) => void progress.push(`${report.outcome}:${report.delivered}`),
+        onProgress: (report) =>
+          void progress.push(`${report.outcome}:${report.delivered}`),
       }),
     );
     expect(progress).toEqual([

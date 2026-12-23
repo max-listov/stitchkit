@@ -147,13 +147,19 @@ describe('CLI targeting a local application over a unix socket', () => {
     });
 
     try {
-      const hitA = await runLocalCli(['--socket', socketA, 'local_whoami', '--json'], socketA);
+      const hitA = await runLocalCli(
+        ['--socket', socketA, 'local_whoami', '--json'],
+        socketA,
+      );
       expect(hitA.code).toBe(0);
       expect(hitA.err).toBe('');
       expect(hitA.closedAll).toBe(true);
       expect(JSON.parse(hitA.out)).toEqual({ app: 'alpha' });
 
-      const hitB = await runLocalCli(['local_whoami', '--socket', socketB, '--json'], socketA);
+      const hitB = await runLocalCli(
+        ['local_whoami', '--socket', socketB, '--json'],
+        socketA,
+      );
       expect(hitB.code).toBe(0);
       expect(hitB.err).toBe('');
       expect(hitB.closedAll).toBe(true);
@@ -175,7 +181,10 @@ describe('CLI targeting a local application over a unix socket', () => {
               return [
                 implementRemote(
                   LocalAppContract,
-                  createHttpClient({ baseUrl: 'http://local-app', fetch: transport.fetch }),
+                  createHttpClient({
+                    baseUrl: 'http://local-app',
+                    fetch: transport.fetch,
+                  }),
                 ),
               ];
             },

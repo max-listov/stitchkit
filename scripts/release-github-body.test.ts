@@ -212,7 +212,9 @@ describe('actual .github/workflows/release.yml GitHub Release step', () => {
   const WorkflowSchema = z.object({
     jobs: z.object({
       publish: z.object({
-        steps: z.array(z.object({ name: z.string().optional(), run: z.string().optional() })),
+        steps: z.array(
+          z.object({ name: z.string().optional(), run: z.string().optional() }),
+        ),
       }),
     }),
   });
@@ -231,7 +233,8 @@ describe('actual .github/workflows/release.yml GitHub Release step', () => {
     expect(installIdx).toBeLessThan(validateIdx);
 
     const step = steps.find(
-      (entry) => entry.name === 'Create the GitHub release from the validated changelog entry',
+      (entry) =>
+        entry.name === 'Create the GitHub release from the validated changelog entry',
     );
     if (!step?.run) throw new Error('Missing GitHub release creation step');
 

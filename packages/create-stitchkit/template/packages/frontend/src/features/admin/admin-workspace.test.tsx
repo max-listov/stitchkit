@@ -14,7 +14,11 @@ function rendered(sectionId: string, role: 'owner' | 'manager' | 'viewer'): stri
   const section = adminSections.find(({ id }) => id === sectionId);
   if (!section) throw new Error(`no section ${sectionId}`);
   return renderToStaticMarkup(
-    <AdminSectionView section={section} rows={adminFixture[section.id] ?? []} role={role} />,
+    <AdminSectionView
+      section={section}
+      rows={adminFixture[section.id] ?? []}
+      role={role}
+    />,
   );
 }
 

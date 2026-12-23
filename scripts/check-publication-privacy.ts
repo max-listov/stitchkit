@@ -114,7 +114,9 @@ const findings = (
         exemptions: STITCHKIT_EXEMPTIONS,
         source,
       })),
-      ...(names.kind === 'listed' ? await inspectTrackedNames(root, names.names, source) : []),
+      ...(names.kind === 'listed'
+        ? await inspectTrackedNames(root, names.names, source)
+        : []),
     ]),
   )
 ).flat();
@@ -129,7 +131,9 @@ if (findings.length > 0) {
   );
   for (const finding of findings) {
     const where =
-      finding.line === 0 ? `${finding.file} (its path)` : `${finding.file}:${finding.line}`;
+      finding.line === 0
+        ? `${finding.file} (its path)`
+        : `${finding.file}:${finding.line}`;
     process.stderr.write(`  ${where} ${finding.rule}\n`);
   }
   process.stderr.write(

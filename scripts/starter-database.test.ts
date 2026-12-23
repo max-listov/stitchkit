@@ -10,8 +10,7 @@ import {
 } from './starter-database';
 
 // The namespace this boot stamps into every name it creates.
-const here = LANE_NAMESPACE;
-const elsewhere = here === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
+const elsewhere = LANE_NAMESPACE === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa';
 const dead = 999_001;
 const alive = 999_002;
 const isAlive = (pid: number) => pid === alive;
@@ -71,25 +70,34 @@ describe('the namespace is what makes a pid readable', () => {
 
 describe('a lane name says who created it', () => {
   test('the pid is read out of the name of both objects a lane creates', () => {
-    expect(laneOwnerPid(`sk_lane_${here}_12345_target_deadbeef_db`)).toBe(12345);
-    expect(laneOwnerPid(`sk_lane_${here}_12345_target_deadbeef_role`)).toBe(12345);
+    expect(laneOwnerPid(`sk_lane_${LANE_NAMESPACE}_12345_target_deadbeef_db`)).toBe(
+      12345,
+    );
+    expect(laneOwnerPid(`sk_lane_${LANE_NAMESPACE}_12345_target_deadbeef_role`)).toBe(
+      12345,
+    );
   });
 
   test('a name from somewhere else has no owner and no stem', () => {
     // Everything downstream refuses to touch what it cannot read, so this is
     // the guard that keeps the sweep off a database nobody here created.
-    for (const name of ['postgres', `sk_lane_${here}_x_target_db`, 'app_production', '']) {
+    for (const name of [
+      'postgres',
+      `sk_lane_${LANE_NAMESPACE}_x_target_db`,
+      'app_production',
+      '',
+    ]) {
       expect(laneOwnerPid(name)).toBeUndefined();
       expect(laneRecordStem(name)).toBeUndefined();
     }
   });
 
   test('a role and its database share one stem', () => {
-    expect(laneRecordStem(`sk_lane_${here}_7_target_ab12_db`)).toBe(
-      `sk_lane_${here}_7_target_ab12`,
+    expect(laneRecordStem(`sk_lane_${LANE_NAMESPACE}_7_target_ab12_db`)).toBe(
+      `sk_lane_${LANE_NAMESPACE}_7_target_ab12`,
     );
-    expect(laneRecordStem(`sk_lane_${here}_7_target_ab12_role`)).toBe(
-      `sk_lane_${here}_7_target_ab12`,
+    expect(laneRecordStem(`sk_lane_${LANE_NAMESPACE}_7_target_ab12_role`)).toBe(
+      `sk_lane_${LANE_NAMESPACE}_7_target_ab12`,
     );
   });
 });
@@ -97,8 +105,11 @@ describe('a lane name says who created it', () => {
 describe('abandoned is decided on two facts, never on one', () => {
   test('a dead creator and no connections is the only case that is swept', () => {
     expect(
-      selectAbandonedLaneRecords([record(`sk_lane_${here}_${dead}_target_ab12_db`)], isAlive),
-    ).toEqual([`sk_lane_${here}_${dead}_target_ab12_db`]);
+      selectAbandonedLaneRecords(
+        [record(`sk_lane_${LANE_NAMESPACE}_${dead}_target_ab12_db`)],
+        isAlive,
+      ),
+    ).toEqual([`sk_lane_${LANE_NAMESPACE}_${dead}_target_ab12_db`]);
   });
 
   test('a live sibling run survives its neighbour housekeeping', () => {
@@ -106,7 +117,10 @@ describe('abandoned is decided on two facts, never on one', () => {
     // one PostgreSQL, and the second one starting must not delete the first
     // one's database out from under it.
     expect(
-      selectAbandonedLaneRecords([record(`sk_lane_${here}_${alive}_target_ab12_db`)], isAlive),
+      selectAbandonedLaneRecords(
+        [record(`sk_lane_${LANE_NAMESPACE}_${alive}_target_ab12_db`)],
+        isAlive,
+      ),
     ).toEqual([]);
   });
 
@@ -115,7 +129,7 @@ describe('abandoned is decided on two facts, never on one', () => {
     // not a database to drop from under a live connection.
     expect(
       selectAbandonedLaneRecords(
-        [record(`sk_lane_${here}_${dead}_target_ab12_db`, 2)],
+        [record(`sk_lane_${LANE_NAMESPACE}_${dead}_target_ab12_db`, 2)],
         isAlive,
       ),
     ).toEqual([]);
@@ -127,7 +141,7 @@ describe('abandoned is decided on two facts, never on one', () => {
     // live run. The liveness of the creator is what separates them.
     expect(
       selectAbandonedLaneRecords(
-        [record(`sk_lane_${here}_${alive}_target_ab12_db`, 0)],
+        [record(`sk_lane_${LANE_NAMESPACE}_${alive}_target_ab12_db`, 0)],
         isAlive,
       ),
     ).toEqual([]);
@@ -150,7 +164,7 @@ describe('abandoned is decided on two facts, never on one', () => {
   test('this process never sweeps its own records', () => {
     expect(
       selectAbandonedLaneRecords(
-        [record(`sk_lane_${here}_${process.pid}_target_ab12_db`)],
+        [record(`sk_lane_${LANE_NAMESPACE}_${process.pid}_target_ab12_db`)],
         () => false,
       ),
     ).toEqual([]);
@@ -169,17 +183,17 @@ describe('abandoned is decided on two facts, never on one', () => {
     expect(
       selectAbandonedLaneRecords(
         [
-          record(`sk_lane_${here}_${dead}_target_ab12_db`),
-          record(`sk_lane_${here}_${alive}_target_cd34_db`),
-          record(`sk_lane_${here}_${dead}_head_ef56_db`, 1),
-          record(`sk_lane_${here}_${dead}_agent_store_7890_db`),
+          record(`sk_lane_${LANE_NAMESPACE}_${dead}_target_ab12_db`),
+          record(`sk_lane_${LANE_NAMESPACE}_${alive}_target_cd34_db`),
+          record(`sk_lane_${LANE_NAMESPACE}_${dead}_head_ef56_db`, 1),
+          record(`sk_lane_${LANE_NAMESPACE}_${dead}_agent_store_7890_db`),
           record('postgres'),
         ],
         isAlive,
       ),
     ).toEqual([
-      `sk_lane_${here}_${dead}_target_ab12_db`,
-      `sk_lane_${here}_${dead}_agent_store_7890_db`,
+      `sk_lane_${LANE_NAMESPACE}_${dead}_target_ab12_db`,
+      `sk_lane_${LANE_NAMESPACE}_${dead}_agent_store_7890_db`,
     ]);
   });
 });

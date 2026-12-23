@@ -18,7 +18,8 @@ const noop = () => undefined;
 describe('route group error fallback', () => {
   for (const mode of ['absent', 'undefined', 'throw', 'reject']) {
     test(`${mode} group hook falls through to global with the original error`, async () => {
-      const seen: Array<{ ctx: RuntimeContext; error: unknown; endpoint?: MethodDef }> = [];
+      const seen: Array<{ ctx: RuntimeContext; error: unknown; endpoint?: MethodDef }> =
+        [];
       const diagnostics: Array<Record<string, unknown> | undefined> = [];
       const hooks: LifecycleHooks = { authorize: fail };
       if (mode !== 'absent')

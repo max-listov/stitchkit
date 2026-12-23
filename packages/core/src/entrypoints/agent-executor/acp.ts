@@ -65,4 +65,7 @@ export {
   acpOptionChoices,
   acpOptionValues,
 } from '../../agent-executor/acp/v1-protocol';
-export type { AcpOpenInput, AcpSteerTurnInput } from '../../agent-executor/acp/v1-session';
+export type {
+  AcpOpenInput,
+  AcpSteerTurnInput,
+} from '../../agent-executor/acp/v1-session';

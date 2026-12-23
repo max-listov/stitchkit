@@ -285,7 +285,10 @@ export async function resolveMacosBundleStagingRoot(
   if (options.bundleIdentifier === undefined) return sibling;
   validateStagingBundleIdentifier(options.bundleIdentifier);
 
-  const rawWatched = options.watchedDirs ?? [join(homedir(), 'Applications'), '/Applications'];
+  const rawWatched = options.watchedDirs ?? [
+    join(homedir(), 'Applications'),
+    '/Applications',
+  ];
   const canonicalWatched: string[] = [];
   for (const dir of rawWatched) {
     const cleanDir = assertCleanAbsoluteDirPath('watchedDirs[]', dir);
@@ -441,7 +444,12 @@ export async function removeDirIfEmpty(dirPath: string): Promise<void> {
     await rmdir(dirPath);
   } catch (cause) {
     const code = errnoOf(cause);
-    if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EEXIST' || code === 'ENOTDIR')
+    if (
+      code === 'ENOENT' ||
+      code === 'ENOTEMPTY' ||
+      code === 'EEXIST' ||
+      code === 'ENOTDIR'
+    )
       return;
     throw cause;
   }

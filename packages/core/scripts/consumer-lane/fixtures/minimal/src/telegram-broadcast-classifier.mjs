@@ -22,7 +22,11 @@ try {
         attempts.push(attempt);
         if (attempt === 1) throw new Error('FLOOD_WAIT_2');
       },
-      classify: () => ({ kind: 'retry-after', retryAfterMs: 2_000, reason: 'rate-limit' }),
+      classify: () => ({
+        kind: 'retry-after',
+        retryAfterMs: 2_000,
+        reason: 'rate-limit',
+      }),
       now: () => clock,
       sleep: async (ms) => {
         waits.push(ms);
@@ -86,7 +90,9 @@ try {
   controller.abort();
   assert.equal((await aborted).outcome, 'stopped');
   assert.equal(sends, 1);
-  await assert.rejects(runTelegramBroadcast(base('invalid', { maxRetryDelayMs: Infinity })));
+  await assert.rejects(
+    runTelegramBroadcast(base('invalid', { maxRetryDelayMs: Infinity })),
+  );
   console.log('packed injected broadcast classification: ok');
 } finally {
   await rm(root, { recursive: true, force: true });

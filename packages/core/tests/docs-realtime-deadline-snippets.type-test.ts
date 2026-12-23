@@ -106,7 +106,10 @@ const relayAgent = createDeviceRelayAgent({
 
 async function checkDeviceRelay() {
   const relayOrigin: 'http://device-relay.invalid' = DEVICE_RELAY_ORIGIN;
-  const relayFetch = relayHub.createRelayFetch({ accountId: 'user-1', deviceId: 'mac-1' });
+  const relayFetch = relayHub.createRelayFetch({
+    accountId: 'user-1',
+    deviceId: 'mac-1',
+  });
   const response: Response = await relayFetch(`${relayOrigin}/local/status`);
   const stream = await relayHub.openRelayStream({
     accountId: 'user-1',
@@ -169,7 +172,9 @@ const reportsContract = defineContract(
 );
 
 const http = createHttpClient({ baseUrl: '/api', propagateDeadline: true });
-const downstream = createClient(reportsContract, { baseUrl: 'https://downstream.example' });
+const downstream = createClient(reportsContract, {
+  baseUrl: 'https://downstream.example',
+});
 void http;
 
 const reportsService = implement(reportsContract, {

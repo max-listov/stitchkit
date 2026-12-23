@@ -55,7 +55,8 @@ export async function saveResultMedia(
   const blocks = inlineFileBlocks(data);
   const sources: MediaSource[] = [...(options.download?.(data) ?? []), ...blocks];
   if (sources.length === 0) {
-    if (!options.quiet) options.stderr('--output-dir: the result carries no files to save\n');
+    if (!options.quiet)
+      options.stderr('--output-dir: the result carries no files to save\n');
     return { ok: true, data };
   }
   const batch = await saveBatch(sources, options);

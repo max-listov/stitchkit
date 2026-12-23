@@ -23,7 +23,10 @@ import { createGunzip } from 'node:zlib';
 import { abortReason } from '../../internal/abort-race';
 import { writeAllBytes } from '../../internal/atomic-file';
 import { stagingOpenFlags } from '../../internal/atomic-file-owner';
-import { publishAtomicFile, publishAtomicFileSync } from '../../internal/atomic-publication';
+import {
+  publishAtomicFile,
+  publishAtomicFileSync,
+} from '../../internal/atomic-publication';
 import { stagingPath } from '../../internal/atomic-staging';
 import { openRegularFile } from '../../internal/bounded-file-read';
 import { closeAfter } from '../../internal/close-after';
@@ -107,7 +110,8 @@ async function streamHandleWithHash(
         new RangeError(`file exceeds ${options.maxBytes} bytes`)
       );
     }
-    const slice = bytesRead === buffer.byteLength ? buffer : buffer.subarray(0, bytesRead);
+    const slice =
+      bytesRead === buffer.byteLength ? buffer : buffer.subarray(0, bytesRead);
     hash.update(slice);
     if (options.outHandle) await writeAllBytes(options.outHandle, slice);
     total += bytesRead;
@@ -165,8 +169,12 @@ export async function decodeCliAssetFile(
   maxBytes: number,
   signal?: AbortSignal,
 ): Promise<StagedCliBinary> {
-  assertPositiveSafeInteger('CLI asset byte cap', maxBytes, RangeError, { absent: 'refused' });
-  assertPositiveSafeInteger('CLI asset size', asset.size, RangeError, { absent: 'refused' });
+  assertPositiveSafeInteger('CLI asset byte cap', maxBytes, RangeError, {
+    absent: 'refused',
+  });
+  assertPositiveSafeInteger('CLI asset size', asset.size, RangeError, {
+    absent: 'refused',
+  });
   if (asset.size > maxBytes) {
     throw new RangeError(`CLI asset declared size exceeds ${maxBytes} bytes`);
   }
@@ -256,7 +264,10 @@ export async function verifyStagedCandidate(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // O_RDONLY | O_NOFOLLOW + fchmod(0o755) + close: defeats umask and avoids Linux ETXTBSY.
-    const handle = await open(candidate, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    const handle = await open(
+      candidate,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+    );
     await closeAfter(handle, () => handle.chmod(0o755));
 
     const controller = new AbortController();
@@ -294,7 +305,10 @@ export async function keepReplacedBinary(
     if (errnoOf(error) === 'ENOENT') return undefined;
     throw error;
   }
-  const { stagedPath: stagedBackup, outHandle } = await openStagingPair(srcHandle, backupPath);
+  const { stagedPath: stagedBackup, outHandle } = await openStagingPair(
+    srcHandle,
+    backupPath,
+  );
   try {
     const sha256 = await closeAfter(srcHandle, () =>
       closeAfter(outHandle, async () => {
@@ -306,7 +320,10 @@ export async function keepReplacedBinary(
         return hash.digest('hex');
       }),
     );
-    await publishAtomicFile(stagedBackup, backupPath, { replace: true, durability: 'file' });
+    await publishAtomicFile(stagedBackup, backupPath, {
+      replace: true,
+      durability: 'file',
+    });
     return { path: backupPath, sha256 };
   } catch (error) {
     await unlink(stagedBackup).catch(() => undefined);
@@ -333,7 +350,9 @@ export function restoreBackupStreamingSync(
     srcFd = openSync(backupPath, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
     if (errnoOf(error) === 'ENOENT') {
-      throw new Error(`[stitchkit] rollback: no backup at ${backupPath}`, { cause: error });
+      throw new Error(`[stitchkit] rollback: no backup at ${backupPath}`, {
+        cause: error,
+      });
     }
     throw error;
   }
@@ -343,7 +362,9 @@ export function restoreBackupStreamingSync(
   try {
     const srcStat = fstatSync(srcFd);
     if (!srcStat.isFile()) {
-      throw new Error(`[stitchkit] rollback: backup at ${backupPath} is not a regular file`);
+      throw new Error(
+        `[stitchkit] rollback: backup at ${backupPath} is not a regular file`,
+      );
     }
     const candidateStaged = stagingPath(targetPath);
     dstFd = openSync(candidateStaged, stagingOpenFlags(), 0o600);
@@ -354,7 +375,8 @@ export function restoreBackupStreamingSync(
     for (;;) {
       const bytesRead = readSync(srcFd, buffer, 0, buffer.byteLength, null);
       if (bytesRead === 0) break;
-      const slice = bytesRead === buffer.byteLength ? buffer : buffer.subarray(0, bytesRead);
+      const slice =
+        bytesRead === buffer.byteLength ? buffer : buffer.subarray(0, bytesRead);
       hash.update(slice);
       writeAllSync(dstFd, slice);
       total += bytesRead;

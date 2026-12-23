@@ -1,4 +1,8 @@
-import type { AgentMessage, AgentMessagePart, AgentSnapshot } from 'stitchkit/agent-runtime';
+import type {
+  AgentMessage,
+  AgentMessagePart,
+  AgentSnapshot,
+} from 'stitchkit/agent-runtime';
 import type { TerminalTone } from './core/theme';
 
 export interface AgentTuiTranscriptEntry {
@@ -22,7 +26,9 @@ function isToolErrorEnvelope(value: unknown): boolean {
   );
 }
 
-function partText(part: AgentMessagePart): { text: string; failed?: boolean } | undefined {
+function partText(
+  part: AgentMessagePart,
+): { text: string; failed?: boolean } | undefined {
   if (part.type === 'text') return { text: part.text };
   if (part.type === 'reasoning') return { text: part.text };
   if (part.type === 'tool-call')
@@ -39,10 +45,13 @@ function partText(part: AgentMessagePart): { text: string; failed?: boolean } | 
   if (part.type === 'tool-approval-request') return { text: 'Approval required.' };
   if (part.type === 'tool-approval-response') {
     return {
-      text: part.approved ? 'Approved.' : `Denied${part.reason ? `: ${part.reason}` : '.'}`,
+      text: part.approved
+        ? 'Approved.'
+        : `Denied${part.reason ? `: ${part.reason}` : '.'}`,
     };
   }
-  if (part.type === 'tool-input-request') return { text: `Input required: ${part.prompt}` };
+  if (part.type === 'tool-input-request')
+    return { text: `Input required: ${part.prompt}` };
   if (part.type === 'tool-input-response') {
     const trimmed = part.answer.text?.trim();
     return {

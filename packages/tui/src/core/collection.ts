@@ -106,7 +106,9 @@ export function reduceTerminalCollection(
   }
   if (current.keys.length === 0) return current;
   const currentIndex =
-    current.selectedKey === null ? 0 : Math.max(0, current.keys.indexOf(current.selectedKey));
+    current.selectedKey === null
+      ? 0
+      : Math.max(0, current.keys.indexOf(current.selectedKey));
   const nextIndex =
     action.type === 'select'
       ? current.keys.indexOf(action.key)

@@ -117,12 +117,17 @@ describe('regular-file primitives', () => {
         symlinkToFifo,
       ]) {
         expectRegularFileError(() => readRegularFileSync(nonRegular), 'not-regular');
-        await expectRegularFileErrorAsync(() => readRegularFile(nonRegular), 'not-regular');
+        await expectRegularFileErrorAsync(
+          () => readRegularFile(nonRegular),
+          'not-regular',
+        );
       }
 
       // Dangling symlink propagates ENOENT rather than RegularFileError
       expect(() => readRegularFileSync(danglingSymlink)).toThrow(/ENOENT/);
-      await expect(readRegularFile(danglingSymlink)).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(readRegularFile(danglingSymlink)).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -133,7 +138,10 @@ describe('regular-file primitives', () => {
     writeFileSync(file, '0123456789');
 
     expectRegularFileError(() => readRegularFileSync(file, { limit: 9 }), 'too-large');
-    await expectRegularFileErrorAsync(() => readRegularFile(file, { limit: 9 }), 'too-large');
+    await expectRegularFileErrorAsync(
+      () => readRegularFile(file, { limit: 9 }),
+      'too-large',
+    );
 
     expect(readRegularFileSync(file, { limit: 10 }).byteLength).toBe(10);
     expect((await readRegularFile(file, { limit: 10 })).byteLength).toBe(10);
@@ -374,7 +382,9 @@ describe('regular-file primitives', () => {
   test('parseJsonBytes enforces strict UTF-8 and refuses __proto__', () => {
     const plain = new TextEncoder().encode('{"name":"demo","constructor":"kept"}');
     expect(parseJsonBytes(plain)).toEqual({ name: 'demo', constructor: 'kept' });
-    const polluted = new TextEncoder().encode('{"name":"demo","__proto__":{"polluted":true}}');
+    const polluted = new TextEncoder().encode(
+      '{"name":"demo","__proto__":{"polluted":true}}',
+    );
     expectRegularFileError(() => parseJsonBytes(polluted), 'syntax');
 
     // Invalid UTF-8 bytes inside a JSON string must throw, not decode as replacement char
@@ -555,7 +565,10 @@ describe('noFollow and descriptor accept', () => {
     // A JavaScript caller can forget the `return`; the type stops a TypeScript one.
     // @ts-expect-error the check answers undefined
     const silent: RegularFileAccept = () => undefined;
-    expectRegularFileError(() => readRegularFileSync(file, { accept: silent }), 'rejected');
+    expectRegularFileError(
+      () => readRegularFileSync(file, { accept: silent }),
+      'rejected',
+    );
     await expectRegularFileErrorAsync(
       () => readRegularFile(file, { accept: silent }),
       'rejected',
@@ -633,11 +646,15 @@ describe('a file that is not the expected value', () => {
     for (const [name, body, reason, causeType] of cases) {
       const file = join(root, `${name}.json`);
       writeFileSync(file, body);
-      const refused = expectRegularFileError(() => readJsonFileSync(file, Strict), reason);
+      const refused = expectRegularFileError(
+        () => readJsonFileSync(file, Strict),
+        reason,
+      );
       expect(refused.message).toContain(file);
       if (causeType !== undefined) expect(refused.cause).toBeInstanceOf(causeType);
       const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body;
-      if (reason !== 'schema') expectRegularFileError(() => parseJsonBytes(bytes), reason);
+      if (reason !== 'schema')
+        expectRegularFileError(() => parseJsonBytes(bytes), reason);
     }
   });
 
@@ -647,10 +664,14 @@ describe('a file that is not the expected value', () => {
     const throwing = z.strictObject({ a: z.string() }).transform(() => {
       throw new Error('transform failed');
     });
-    const thrown = expectRegularFileError(() => readJsonFileSync(file, throwing), 'schema');
+    const thrown = expectRegularFileError(
+      () => readJsonFileSync(file, throwing),
+      'schema',
+    );
     expect(thrown.cause).toBeInstanceOf(Error);
     const custom = expectRegularFileError(
-      () => readJsonFileSync(file, { safeParse: () => ({ success: false, error: 'nope' }) }),
+      () =>
+        readJsonFileSync(file, { safeParse: () => ({ success: false, error: 'nope' }) }),
       'schema',
     );
     expect(custom.cause).toBe('nope');

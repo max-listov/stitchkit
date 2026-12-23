@@ -18,7 +18,10 @@ async function failure(input: NativeCommandOptions): Promise<NativeCommandError>
   throw new Error('Expected a native command failure');
 }
 
-const command = (script: string) => ({ executable: process.execPath, args: ['-e', script] });
+const command = (script: string) => ({
+  executable: process.execPath,
+  args: ['-e', script],
+});
 
 test('native deadline and combined binary overflow classify independently of identical messages', async () => {
   const deadline = await failure({

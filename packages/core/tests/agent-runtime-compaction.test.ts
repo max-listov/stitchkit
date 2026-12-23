@@ -15,10 +15,14 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { createScriptedModelDriver } from '../src/entrypoints/agent-runtime/testing';
 import { defineAgentTool } from '../src/entrypoints/tools';
+import { shaped } from './support/narrow';
 
 const timestamp = '2026-08-22T00:00:00.000Z';
 
-async function appendCompletedTurn(store: AgentRuntimeStore, index: number): Promise<void> {
+async function appendCompletedTurn(
+  store: AgentRuntimeStore,
+  index: number,
+): Promise<void> {
   const input = AgentMessageSchema.parse({
     schemaVersion: 1,
     id: `input-${index}`,
@@ -546,7 +550,10 @@ describe('structured agent compaction', () => {
       readPreviousSummary: (message) => {
         const text = message.parts.find((p) => p.type === 'text');
         if (text?.type !== 'text') throw new Error('missing text part');
-        return JSON.parse(text.text) as { count: number; notes: string[] };
+        return shaped(
+          JSON.parse(text.text),
+          z.looseObject({ count: z.number(), notes: z.array(z.string()) }),
+        );
       },
       summarize: ({ previousSummary, eligibleMessages }) => {
         seenPrevious.push(previousSummary);

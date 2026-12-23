@@ -4,7 +4,11 @@
  * generation it started in afterwards, so a `stop` or a disconnect during a
  * cursor read or a page apply neither sends another page nor schedules a retry.
  */
-import { type BackoffPolicy, BackoffPolicySchema, backoffDelay } from '../internal/backoff';
+import {
+  type BackoffPolicy,
+  BackoffPolicySchema,
+  backoffDelay,
+} from '../internal/backoff';
 import { assertTimerMs } from '../internal/deadline';
 import { assertNonNegativeSafeInteger } from '../internal/positive-integer';
 import { SYNC_STALE_CURSOR, type SyncPageHeader } from './protocol';
@@ -15,7 +19,12 @@ import type {
   SyncSessionPorts,
   SyncSnapshotResume,
 } from './session';
-import { catchUpFrom, checkedResume, RebaseFailed, rebaseSnapshot } from './session-snapshot';
+import {
+  catchUpFrom,
+  checkedResume,
+  RebaseFailed,
+  rebaseSnapshot,
+} from './session-snapshot';
 import { chain, defaultNewId, guarded, setTimeoutSchedule } from './session-steps';
 
 /** Where a page starts: after a version, or at the token of a snapshot paged by token. */
@@ -95,7 +104,8 @@ export class SyncSessionMachine<PAGE extends SyncPageHeader> {
   }
 
   private snapshotId(): string {
-    if (this.snapshot === null) throw new Error('Sync snapshot id outside a full snapshot');
+    if (this.snapshot === null)
+      throw new Error('Sync snapshot id outside a full snapshot');
     return this.snapshot;
   }
 
@@ -193,10 +203,23 @@ export class SyncSessionMachine<PAGE extends SyncPageHeader> {
     });
     const { sessionId, requestId, mode } = this;
     this.ports.log.debug?.(
-      JSON.stringify({ event: 'sync.request', sessionId, requestId, cursor, token, mode }),
+      JSON.stringify({
+        event: 'sync.request',
+        sessionId,
+        requestId,
+        cursor,
+        token,
+        mode,
+      }),
     );
     try {
-      this.ports.send({ sessionId, requestId, after: cursor, token, full: mode === 'full' });
+      this.ports.send({
+        sessionId,
+        requestId,
+        after: cursor,
+        token,
+        full: mode === 'full',
+      });
     } catch (error) {
       this.recover('send_failed', error);
     }
@@ -317,8 +340,10 @@ export class SyncSessionMachine<PAGE extends SyncPageHeader> {
 
   /** A snapshot paged by token was applied and more follows: save where it stands, ask on. */
   private nextToken(token: string, stamp: number): Eventually<void> {
-    if (this.mode !== 'full') throw new Error('Sync pagination token outside a full snapshot');
-    if (token === this.pageToken) throw new Error('Sync pagination token did not advance');
+    if (this.mode !== 'full')
+      throw new Error('Sync pagination token outside a full snapshot');
+    if (token === this.pageToken)
+      throw new Error('Sync pagination token did not advance');
     const snapshot = this.snapshotId();
     return chain(
       this.ports.saveProgress?.({ snapshot, token, from: this.snapshotFrom }),
@@ -340,7 +365,8 @@ export class SyncSessionMachine<PAGE extends SyncPageHeader> {
   private finishPage(page: PAGE, stamp: number, expected: string): Eventually<void> {
     if (!this.alive(stamp)) return;
     if (page.hasMore) {
-      if (typeof page.nextToken === 'string') return this.nextToken(page.nextToken, stamp);
+      if (typeof page.nextToken === 'string')
+        return this.nextToken(page.nextToken, stamp);
       const next = page.nextCursor ?? null;
       if (next === null || (this.pageCursor !== null && next <= this.pageCursor)) {
         throw new Error('Sync pagination cursor did not advance');

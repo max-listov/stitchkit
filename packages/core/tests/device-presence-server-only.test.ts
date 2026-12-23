@@ -142,9 +142,13 @@ describe('device presence: the reserved server sender and serverOnly capabilitie
     const socketA = await harness.raw('alice-a');
 
     for (const deviceId of ['server', ' server ', '\tserver\n']) {
-      const ack = await socketA.emitWithAck(contract.events.announce, announce(deviceId), {
-        timeoutMs: 2_000,
-      });
+      const ack = await socketA.emitWithAck(
+        contract.events.announce,
+        announce(deviceId),
+        {
+          timeoutMs: 2_000,
+        },
+      );
       expect(ack).toEqual({
         schemaVersion: 1,
         outcome: 'error',
@@ -171,11 +175,17 @@ describe('device presence: the reserved server sender and serverOnly capabilitie
       timeoutMs: 2_000,
     });
     expect(ok).toMatchObject({ outcome: 'ok' });
-    const refused = await socketA.emitWithAck(contract.events.announce, announce(' server'), {
-      timeoutMs: 2_000,
-    });
+    const refused = await socketA.emitWithAck(
+      contract.events.announce,
+      announce(' server'),
+      {
+        timeoutMs: 2_000,
+      },
+    );
     expect(refused).toMatchObject({ outcome: 'error', code: 'FORBIDDEN' });
-    expect(harness.presence.listDevices('alice').map((d) => d.deviceId)).toEqual(['tab-a']);
+    expect(harness.presence.listDevices('alice').map((d) => d.deviceId)).toEqual([
+      'tab-a',
+    ]);
   }, 15_000);
 
   test('refuses a device command to a serverOnly capability with FORBIDDEN and never delivers it', async () => {

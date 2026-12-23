@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Bot } from 'grammy';
 import { createJsonLogger } from 'stitchkit/observability';
-import { createTelegramLocalFiles, createTelegramOperatorChannel } from 'stitchkit/telegram';
+import {
+  createTelegramLocalFiles,
+  createTelegramOperatorChannel,
+} from 'stitchkit/telegram';
 import { z } from 'zod';
 import { createBotApplication, isRejectedBotToken } from '../src/application';
 import { createLog } from '../src/log';
@@ -116,7 +119,9 @@ describe('the bot application', () => {
 
     telegram.push(5);
     await until(() => telegram.calls.some((call) => call.method === 'sendMessage'));
-    expect(telegram.calls.find((call) => call.method === 'sendMessage')?.body).toMatchObject({
+    expect(
+      telegram.calls.find((call) => call.method === 'sendMessage')?.body,
+    ).toMatchObject({
       chat_id: 7,
       text: 'Hello, Ada!',
     });

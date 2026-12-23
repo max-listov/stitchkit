@@ -9,7 +9,9 @@ import { DiagnosticJournalStartupRefusalPolicySchema } from '../../src/applicati
 import { DiagnosticJournalRecoveryError } from '../../src/application/diagnostic-journal-read-contract';
 
 const path = z.string().parse(process.argv[2]);
-const onStartupRefusal = DiagnosticJournalStartupRefusalPolicySchema.parse(process.argv[3]);
+const onStartupRefusal = DiagnosticJournalStartupRefusalPolicySchema.parse(
+  process.argv[3],
+);
 
 try {
   const journal = await createDiagnosticJournal({
@@ -29,5 +31,7 @@ try {
   console.log(JSON.stringify({ outcome: 'started', recovery }));
 } catch (error) {
   if (!(error instanceof DiagnosticJournalRecoveryError)) throw error;
-  console.log(JSON.stringify({ outcome: 'refused', reason: error.reason, file: error.file }));
+  console.log(
+    JSON.stringify({ outcome: 'refused', reason: error.reason, file: error.file }),
+  );
 }

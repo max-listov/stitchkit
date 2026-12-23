@@ -19,6 +19,7 @@ import {
   NativeLayoutSchema,
   nativeLoaderSource,
 } from '../src/files/native-packaging-layout';
+import { loadOnDemand } from './support/load-on-demand';
 
 const options = {
   platform: 'darwin',
@@ -39,7 +40,9 @@ describe('native packaging contract', () => {
   });
   test('a platform without native addons is a type error and a schema refusal', () => {
     // @ts-expect-error — `platform` is the closed set of platforms with addons.
-    expect(() => createNativePackaging({ ...options, platform: 'linux' })).toThrow(z.ZodError);
+    expect(() => createNativePackaging({ ...options, platform: 'linux' })).toThrow(
+      z.ZodError,
+    );
     const universal = {
       ...options,
       architecture: ['arm64', 'x64'],
@@ -146,7 +149,8 @@ describe('native packaging contract', () => {
         .success,
     ).toBe(false);
     expect(
-      NativeAssetManifestSchema.safeParse({ ...manifest, loader: '../loader.cjs' }).success,
+      NativeAssetManifestSchema.safeParse({ ...manifest, loader: '../loader.cjs' })
+        .success,
     ).toBe(false);
     expect(
       NativeAssetManifestSchema.safeParse({
@@ -258,7 +262,9 @@ describe('native packaging against a published manifest', () => {
         ),
       })
       .parse(
-        await import(pathToFileURL(join(root, 'dist/packaging.js')).href),
+        await loadOnDemand(
+          () => import(pathToFileURL(join(root, 'dist/packaging.js')).href),
+        ),
       ).createNativePackaging;
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -347,7 +353,11 @@ describe('native packaging against a published manifest', () => {
   test('a manifest of another format version throws before any asset is read', () => {
     replace(
       join(root, 'native-assets.json'),
-      JSON.stringify({ formatVersion: 1, loader: 'loader.cjs', assets: fixtureLayout.assets }),
+      JSON.stringify({
+        formatVersion: 1,
+        loader: 'loader.cjs',
+        assets: fixtureLayout.assets,
+      }),
     );
     expect(() => packaging(options)).toThrow('formatVersion must be 2');
   });
@@ -373,7 +383,9 @@ describe('native packaging against a published manifest', () => {
       const text = readFileSync(join(output, entryPath), 'utf8');
       const edge = /require\("([^"]+\.node)"\)/.exec(text)?.[1];
       if (!edge) throw new Error('Companion edge is absent');
-      expect(resolve(dirname(join(output, entryPath)), edge)).toBe(join(output, assetPath));
+      expect(resolve(dirname(join(output, entryPath)), edge)).toBe(
+        join(output, assetPath),
+      );
     }
     const universal = ready({
       ...options,
@@ -450,7 +462,11 @@ describe('native packaging against a published manifest', () => {
     });
     expect(embedded.architecture).toBe('arm64');
     expect(embedded.assets).toHaveLength(1);
-    expect(Object.keys(embedded.assets[0] ?? {}).sort()).toEqual(['bytes', 'sha256', 'size']);
+    expect(Object.keys(embedded.assets[0] ?? {}).sort()).toEqual([
+      'bytes',
+      'sha256',
+      'size',
+    ]);
     expect(embedded.assets[0]?.bytes).toEqual(fixtureBytes.arm64);
     expect(() =>
       packaging({
@@ -498,7 +514,10 @@ describe('native packaging against a published manifest', () => {
   const foreignInstallation = (directory: string, version: string) => {
     const other = join(root, directory);
     mkdirSync(other, { recursive: true });
-    writeFileSync(join(other, 'package.json'), JSON.stringify({ name: 'stitchkit', version }));
+    writeFileSync(
+      join(other, 'package.json'),
+      JSON.stringify({ name: 'stitchkit', version }),
+    );
     writeFileSync(
       join(other, fixtureLayout.loader),
       nativeLoaderSource({ arm64: './assets/arm.node' }, 'beside-loader'),
@@ -601,10 +620,12 @@ describe('native packaging against a published manifest', () => {
     expect(inspectNativeArtifact(await build('packaged', 'input.js', packaging))).toBe(
       'packaged',
     );
-    expect(inspectNativeArtifact(await build('packaged-min', 'input.js', packaging))).toBe(
-      'packaged',
+    expect(
+      inspectNativeArtifact(await build('packaged-min', 'input.js', packaging)),
+    ).toBe('packaged');
+    expect(inspectNativeArtifact(await build('unpackaged', 'input.js'))).toBe(
+      'unpackaged',
     );
-    expect(inspectNativeArtifact(await build('unpackaged', 'input.js'))).toBe('unpackaged');
     expect(inspectNativeArtifact(await build('unpackaged-min', 'input.js'))).toBe(
       'unpackaged',
     );
@@ -619,11 +640,18 @@ describe('native packaging against a published manifest', () => {
       ],
     });
     expect(compiled.success).toBe(true);
-    expect(inspectNativeArtifact(new Uint8Array(readFileSync(executable)))).toBe('packaged');
+    expect(inspectNativeArtifact(new Uint8Array(readFileSync(executable)))).toBe(
+      'packaged',
+    );
     // Negative control: the error code alone is not a loader.
-    expect(inspectNativeArtifact(await build('no-loader', 'no-loader.js'))).toBe('no-loader');
+    expect(inspectNativeArtifact(await build('no-loader', 'no-loader.js'))).toBe(
+      'no-loader',
+    );
     // Bun stores source with a non-ASCII character as UTF-16; the marker is found there too.
-    const utf16 = Buffer.from(`"é" ${nativeLoaderSource({}, 'beside-loader')}`, 'utf16le');
+    const utf16 = Buffer.from(
+      `"é" ${nativeLoaderSource({}, 'beside-loader')}`,
+      'utf16le',
+    );
     expect(inspectNativeArtifact(new Uint8Array(utf16))).toBe('unpackaged');
   });
 });

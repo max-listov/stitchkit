@@ -30,7 +30,9 @@ const server = createServer({
       method: 'GET',
       path: '/observation.js',
       handler: () =>
-        new Response(Bun.file(bundle), { headers: { 'content-type': 'text/javascript' } }),
+        new Response(Bun.file(bundle), {
+          headers: { 'content-type': 'text/javascript' },
+        }),
     },
   ],
 });

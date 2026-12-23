@@ -8,14 +8,20 @@
  * refused with `unsupported` when they are not UTF-8, on the host for a response
  * and in the window for a request. UTF-8 bytes under any text type pass intact.
  */
+
 import { describe, expect, test } from 'bun:test';
-import { type BridgeHostPort, createHandler, serveBridge } from '../src/entrypoints/handler';
+import {
+  type BridgeHostPort,
+  createHandler,
+  serveBridge,
+} from '../src/entrypoints/handler';
 import {
   BRIDGE_ORIGIN,
   type BridgeClientPort,
   BridgeFailureError,
   createBridgeFetch,
 } from '../src/entrypoints/http';
+import { instanceOf } from './support/narrow';
 
 const ORIGIN = 'https://window.app.local';
 const PRIVET_CP1251 = [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2];
@@ -92,7 +98,9 @@ describe('a typed text body over the bridge', () => {
           method: 'GET',
           path: '/bom',
           handler: () =>
-            new Response(new Uint8Array(BOM_CSV), { headers: { 'content-type': 'text/csv' } }),
+            new Response(new Uint8Array(BOM_CSV), {
+              headers: { 'content-type': 'text/csv' },
+            }),
         },
       ],
     });
@@ -134,16 +142,22 @@ describe('a typed text body over the bridge', () => {
         'application/x-ndjson',
         'TEXT/EVENT-STREAM',
       ]) {
-        const init = { method: 'POST', headers: { 'Content-Type': type }, body: '{"n":1}\n' };
+        const init = {
+          method: 'POST',
+          headers: { 'Content-Type': type },
+          body: '{"n":1}\n',
+        };
         const viaInit = await refusal(bridgeFetch(`${BRIDGE_ORIGIN}/in`, init));
         const viaRequest = await refusal(
           bridgeFetch(new Request(`${BRIDGE_ORIGIN}/in`, init)),
         );
         for (const refused of [viaInit, viaRequest]) {
           expect(refused, type).toBeInstanceOf(BridgeFailureError);
-          expect((refused as BridgeFailureError).code, type).toBe('unsupported');
+          expect(instanceOf(refused, BridgeFailureError).code, type).toBe('unsupported');
         }
-        expect((viaInit as Error).message, type).toBe((viaRequest as Error).message);
+        expect(instanceOf(viaInit, Error).message, type).toBe(
+          instanceOf(viaRequest, Error).message,
+        );
       }
       expect(reached).toBe(0);
       // A textual type still travels from init.
@@ -188,7 +202,7 @@ describe('a typed text body over the bridge', () => {
       for (const path of ['/cp1251', '/json-ff']) {
         const refused = await refusal(bridgeFetch(`${BRIDGE_ORIGIN}${path}`));
         expect(refused, path).toBeInstanceOf(BridgeFailureError);
-        expect((refused as BridgeFailureError).code, path).toBe('unsupported');
+        expect(instanceOf(refused, BridgeFailureError).code, path).toBe('unsupported');
       }
 
       // The same bytes reach the window as were sent: re-encoding the string gives them back.
@@ -209,7 +223,7 @@ describe('a typed text body over the bridge', () => {
         });
       const refusedRequest = await refusal(bridgeFetch(request(PRIVET_CP1251)));
       expect(refusedRequest).toBeInstanceOf(BridgeFailureError);
-      expect((refusedRequest as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(refusedRequest, BridgeFailureError).code).toBe('unsupported');
       expect(echoed).toBeUndefined();
       const sent = await bridgeFetch(request([...new TextEncoder().encode(TEXT)]));
       expect(await sent.text()).toBe(TEXT);

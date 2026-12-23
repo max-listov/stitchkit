@@ -1,4 +1,8 @@
-import type { ManagedServerHandle, ShutdownOptions, ShutdownResult } from '../server/shutdown';
+import type {
+  ManagedServerHandle,
+  ShutdownOptions,
+  ShutdownResult,
+} from '../server/shutdown';
 import {
   defineManagedResource,
   type ManagedResource,

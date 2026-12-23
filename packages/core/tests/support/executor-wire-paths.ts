@@ -64,7 +64,9 @@ export function addedWirePaths(previous: Set<string>, current: Set<string>): str
     (path) =>
       !added.some(
         (outer) =>
-          outer !== path && path.startsWith(outer) && /^[.[{=]/.test(path.slice(outer.length)),
+          outer !== path &&
+          path.startsWith(outer) &&
+          /^[.[{=]/.test(path.slice(outer.length)),
       ),
   );
 }

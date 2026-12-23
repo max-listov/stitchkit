@@ -132,7 +132,10 @@ describe('a request the engine sends between turns', () => {
       await oneTurn(
         root,
         (env) =>
-          driver.open({ profile: { profileId: 'p', engine: 'codex', home, env }, cwd: root }),
+          driver.open({
+            profile: { profileId: 'p', engine: 'codex', home, env },
+            cwd: root,
+          }),
         [
           emit({
             method: 'turn/completed',
@@ -213,7 +216,10 @@ describe('a request whose parameters do not parse', () => {
       await oneTurn(
         root,
         (env) =>
-          driver.open({ profile: { profileId: 'p', engine: 'codex', home, env }, cwd: root }),
+          driver.open({
+            profile: { profileId: 'p', engine: 'codex', home, env },
+            cwd: root,
+          }),
         [
           // No `itemId`: the approval cannot be read, so it cannot be offered.
           emit({

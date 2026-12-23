@@ -1,16 +1,21 @@
 'use client';
 
-import { IconActivity, IconArchive, IconFolders } from '@tabler/icons-react';
+import { IconActivity, IconArchive, IconCopy, IconFolders } from '@tabler/icons-react';
 import { createColumnHelper } from '@tanstack/react-table';
 import { useState } from 'react';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, toast } from '@/components/ui';
 import {
+  createActionsColumn,
+  createDateColumn,
+  createSelectColumn,
   DataTable,
   DualInlineStat,
   InlineStat,
   SortableHeader,
   TableError,
   TableFilters,
+  type TableQueryParams,
+  useTableState,
 } from '@/features/data-table';
 import type { dataTableFeatures } from '@/features/data-table/table-features';
 import { StorySection } from './catalogue-shell';
@@ -24,7 +29,12 @@ interface CatalogueProject {
 
 const rows: CatalogueProject[] = [
   { name: 'StitchKit', stage: 'Shipping', owner: 'Framework', updatedAt: '2026-08-08' },
-  { name: 'Agent workspace', stage: 'Building', owner: 'Product', updatedAt: '2026-08-07' },
+  {
+    name: 'Agent workspace',
+    stage: 'Building',
+    owner: 'Product',
+    updatedAt: '2026-08-07',
+  },
   { name: 'Device control', stage: 'Idea', owner: 'Research', updatedAt: '2026-08-02' },
   {
     name: 'Release observatory',
@@ -32,22 +42,40 @@ const rows: CatalogueProject[] = [
     owner: 'Platform',
     updatedAt: '2026-08-01',
   },
-  { name: 'Contract explorer', stage: 'Building', owner: 'Framework', updatedAt: '2026-07-31' },
+  {
+    name: 'Contract explorer',
+    stage: 'Building',
+    owner: 'Framework',
+    updatedAt: '2026-07-31',
+  },
   { name: 'Runtime bench', stage: 'Idea', owner: 'Research', updatedAt: '2026-07-30' },
 ];
 
 const columnHelper = createColumnHelper<typeof dataTableFeatures, CatalogueProject>();
-const columns = columnHelper.columns([
-  columnHelper.accessor('name', {
-    header: ({ column }) => <SortableHeader column={column}>Project</SortableHeader>,
-  }),
-  columnHelper.accessor('stage', {
-    header: 'Stage',
-    cell: ({ row }) => <Badge size='sm'>{row.original.stage}</Badge>,
-  }),
-  columnHelper.accessor('owner', { header: 'Owner' }),
-  columnHelper.accessor('updatedAt', { header: 'Updated' }),
-]);
+const columns = [
+  createSelectColumn<CatalogueProject>(),
+  ...columnHelper.columns([
+    columnHelper.accessor('name', {
+      header: ({ column }) => <SortableHeader column={column}>Project</SortableHeader>,
+    }),
+    columnHelper.accessor('stage', {
+      header: 'Stage',
+      cell: ({ row }) => <Badge size='sm'>{row.original.stage}</Badge>,
+    }),
+    columnHelper.accessor('owner', { header: 'Owner' }),
+  ]),
+  createDateColumn<CatalogueProject>('updatedAt', 'Updated'),
+  createActionsColumn<CatalogueProject>((project) => [
+    {
+      icon: IconCopy,
+      label: 'Copy name',
+      onClick: () => {
+        void navigator.clipboard.writeText(project.name);
+        toast.success('Copied');
+      },
+    },
+  ]),
+];
 
 const filters = [
   {
@@ -61,12 +89,26 @@ const filters = [
   },
 ];
 
+/** What a server does with the query of `useTableState`: search, sort and return one page. */
+function projectPage(query: TableQueryParams, stage: string | undefined) {
+  const key = query.sortBy === 'name' ? 'name' : 'updatedAt';
+  const direction = query.sortOrder === 'desc' ? -1 : 1;
+  const search = query.search?.toLowerCase();
+  const matching = rows
+    .filter((row) => !stage || row.stage === stage)
+    .filter((row) => !search || row.name.toLowerCase().includes(search))
+    .sort((a, b) => a[key].localeCompare(b[key]) * direction);
+  const start = (query.page - 1) * query.limit;
+  return { page: matching.slice(start, start + query.limit), total: matching.length };
+}
+
 const displayStates: Array<'ready' | 'loading' | 'empty'> = ['ready', 'loading', 'empty'];
 
 export function DataStory() {
   const [values, setValues] = useState<Record<string, string | undefined>>({});
   const [state, setState] = useState<'ready' | 'loading' | 'empty'>('ready');
-  const filteredRows = rows.filter((row) => !values.stage || row.stage === values.stage);
+  const { queryParams, tableProps } = useTableState({ defaultSort: 'updatedAt' });
+  const { page, total } = projectPage(queryParams, values.stage);
   return (
     <div>
       <StorySection title='Operational statistics'>
@@ -89,7 +131,9 @@ export function DataStory() {
             <TableFilters
               filters={filters}
               values={values}
-              onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
+              onChange={(key, value) =>
+                setValues((current) => ({ ...current, [key]: value }))
+              }
               onClear={() => setValues({})}
             />
             <div className='flex gap-1'>
@@ -108,7 +152,10 @@ export function DataStory() {
           <div className='h-[420px]'>
             <DataTable<CatalogueProject>
               columns={columns}
-              data={state === 'empty' ? [] : filteredRows}
+              {...tableProps}
+              data={state === 'empty' ? [] : page}
+              pageCount={Math.ceil(total / queryParams.limit)}
+              totalCount={total}
               isLoading={state === 'loading'}
               searchKey='name'
               searchPlaceholder='Search projects'
@@ -118,7 +165,10 @@ export function DataStory() {
       </StorySection>
       <StorySection title='Failure state'>
         <div className='h-28 rounded-xl border border-border'>
-          <TableError error={new Error('Example typed transport error')} entity='projects' />
+          <TableError
+            error={new Error('Example typed transport error')}
+            entity='projects'
+          />
         </div>
       </StorySection>
     </div>

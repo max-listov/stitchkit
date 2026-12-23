@@ -7,7 +7,10 @@ import type { AgentUsage } from '../schemas';
 import type { AgentModelCostDetails } from './models-driver';
 import type { AgentProviderFailureReason } from './provider-failure';
 import { nonEmptyString, recordField } from './provider-http';
-import type { OpenAiChatParsedError, OpenAiChatUsageResult } from './provider-openai-chat-sse';
+import type {
+  OpenAiChatParsedError,
+  OpenAiChatUsageResult,
+} from './provider-openai-chat-sse';
 import {
   buildProviderUsage,
   computedUsd,
@@ -80,7 +83,8 @@ export function normalizeOpenRouterUsageDetails(
     recordField(source, 'cost_details') ??
     (metaUsage ? recordField(metaUsage, 'cost_details') : undefined);
 
-  const isByok = readBooleanField(source, 'is_byok') ?? readBooleanField(metaUsage, 'is_byok');
+  const isByok =
+    readBooleanField(source, 'is_byok') ?? readBooleanField(metaUsage, 'is_byok');
   const promptCostUsd =
     nonNegativeNumber(rawCostDetails?.upstream_inference_prompt_cost) ??
     nonNegativeNumber(rawCostDetails?.prompt_cost);
@@ -88,7 +92,9 @@ export function normalizeOpenRouterUsageDetails(
     nonNegativeNumber(rawCostDetails?.upstream_inference_completions_cost) ??
     nonNegativeNumber(rawCostDetails?.completions_cost) ??
     nonNegativeNumber(rawCostDetails?.completion_cost);
-  const upstreamInferenceCost = nonNegativeNumber(rawCostDetails?.upstream_inference_cost);
+  const upstreamInferenceCost = nonNegativeNumber(
+    rawCostDetails?.upstream_inference_cost,
+  );
   const baseCost = readOpenRouterBaseCost(source, metadata);
 
   let cost: NonNullable<AgentUsage['cost']>;
@@ -142,7 +148,10 @@ export function normalizeOpenRouterUsage(
 }
 
 function readHttpStatusNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 400 && value < 600
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 400 &&
+    value < 600
     ? value
     : undefined;
 }
@@ -211,7 +220,9 @@ function extractNestedError(payload: unknown, depth: number): ExtractedError {
 
   const trimmedNested = cleanErrorText(nested.message);
   const nestedMessage =
-    trimmedNested && !GENERIC_ERROR_MESSAGES.has(trimmedNested) ? trimmedNested : undefined;
+    trimmedNested && !GENERIC_ERROR_MESSAGES.has(trimmedNested)
+      ? trimmedNested
+      : undefined;
   const meaningfulOuter =
     outerMessage && !GENERIC_ERROR_MESSAGES.has(outerMessage) ? outerMessage : undefined;
   const message =
@@ -253,7 +264,9 @@ function formatPrefixedOpenRouterMessage(
 ): string {
   const cleanProvider = providerName?.trim();
   const prefixed =
-    cleanProvider && cleanProvider.length > 0 && !baseMessage.startsWith(`[${cleanProvider}] `)
+    cleanProvider &&
+    cleanProvider.length > 0 &&
+    !baseMessage.startsWith(`[${cleanProvider}] `)
       ? `[${cleanProvider}] ${baseMessage}`
       : baseMessage;
   return redactProviderFailureText(prefixed, maxChars);
@@ -282,7 +295,11 @@ export function formatOpenRouterErrorMessage(
   if (!cleaned) return undefined;
   const redactedBase = redactProviderFailureText(cleaned, maxChars);
   if (redactedBase.length === 0) return undefined;
-  const formatted = formatPrefixedOpenRouterMessage(cleaned, extracted.providerName, maxChars);
+  const formatted = formatPrefixedOpenRouterMessage(
+    cleaned,
+    extracted.providerName,
+    maxChars,
+  );
   return formatted.length > 0 ? formatted : undefined;
 }
 
@@ -309,10 +326,12 @@ export function parseOpenRouterError(
   const message = formatPrefixedOpenRouterMessage(baseMessage, extracted.providerName);
 
   const errorMeta: Record<string, unknown> = {};
-  if (extracted.providerName !== undefined) errorMeta.provider_name = extracted.providerName;
+  if (extracted.providerName !== undefined)
+    errorMeta.provider_name = extracted.providerName;
   if (extracted.limitSource !== undefined) errorMeta.limit_source = extracted.limitSource;
   if (extracted.reason !== undefined) errorMeta.reason = extracted.reason;
-  if (extracted.upstreamCode !== undefined) errorMeta.upstream_code = extracted.upstreamCode;
+  if (extracted.upstreamCode !== undefined)
+    errorMeta.upstream_code = extracted.upstreamCode;
   if (extracted.upstreamStatus !== undefined)
     errorMeta.upstream_status = extracted.upstreamStatus;
 

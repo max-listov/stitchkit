@@ -16,7 +16,9 @@ import {
  * A tool result as an engine speaks it. `modelOutput` is the agent runtime's own record of what
  * a tool showed its model: no engine says it, and it does not cross the executor ↔ server wire.
  */
-const ExecutorToolResultPartSchema = AgentToolResultPartSchema.omit({ modelOutput: true });
+const ExecutorToolResultPartSchema = AgentToolResultPartSchema.omit({
+  modelOutput: true,
+});
 
 /**
  * A message part as it crosses the executor ↔ server wire: every block of
@@ -63,7 +65,8 @@ const base = {
 export const ExecutorTextDeltaSchema = AgentTextPartSchema.omit({ provider: true })
   .extend(base)
   .strict();
-export const ExecutorReasoningDeltaSchema = AgentReasoningPartSchema.extend(base).strict();
+export const ExecutorReasoningDeltaSchema =
+  AgentReasoningPartSchema.extend(base).strict();
 export const ExecutorToolCallDeltaSchema = AgentToolCallPartSchema.extend(base).strict();
 /** `toolName` is required, as in a message: a dialect that omits it (Claude's `tool_result`) is mapped by `callId`. */
 export const ExecutorToolResultDeltaSchema =
@@ -165,7 +168,11 @@ export const ExecutorStatusDeltaSchema = z.strictObject({
 });
 
 /** Progress status for one step in an executor plan update. */
-export const ExecutorPlanEntryStatusSchema = z.enum(['pending', 'in_progress', 'completed']);
+export const ExecutorPlanEntryStatusSchema = z.enum([
+  'pending',
+  'in_progress',
+  'completed',
+]);
 /** Priority label for one step in an executor plan update. */
 export const ExecutorPlanEntryPrioritySchema = z.enum(['low', 'medium', 'high']);
 

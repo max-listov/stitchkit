@@ -75,10 +75,13 @@ export function parseOptions(args: string[]): CliOptions | 'help' {
     );
   }
   const example =
-    exampleValue === undefined ? undefined : oneOf(ExampleSchema, '--example', exampleValue);
+    exampleValue === undefined
+      ? undefined
+      : oneOf(ExampleSchema, '--example', exampleValue);
 
   const templateFlagIndex = args.indexOf('--template');
-  const templateValue = templateFlagIndex === -1 ? undefined : args[templateFlagIndex + 1];
+  const templateValue =
+    templateFlagIndex === -1 ? undefined : args[templateFlagIndex + 1];
   if (templateFlagIndex !== -1 && templateValue === undefined) {
     throw new Error(
       `--template requires a value (one of: ${TemplateSchema.options.join(', ')})`,
@@ -93,14 +96,16 @@ export function parseOptions(args: string[]): CliOptions | 'help' {
   }
 
   const displayNameFlagIndex = args.indexOf('--display-name');
-  const displayName = displayNameFlagIndex === -1 ? undefined : args[displayNameFlagIndex + 1];
+  const displayName =
+    displayNameFlagIndex === -1 ? undefined : args[displayNameFlagIndex + 1];
   if (displayNameFlagIndex !== -1 && displayName === undefined) {
     throw new Error('--display-name requires a value');
   }
 
   const consumedExampleIndex = exampleFlagIndex === -1 ? -1 : exampleFlagIndex + 1;
   const consumedTemplateIndex = templateFlagIndex === -1 ? -1 : templateFlagIndex + 1;
-  const consumedDisplayNameIndex = displayNameFlagIndex === -1 ? -1 : displayNameFlagIndex + 1;
+  const consumedDisplayNameIndex =
+    displayNameFlagIndex === -1 ? -1 : displayNameFlagIndex + 1;
   const positionals = args.filter(
     (arg, index) =>
       !arg.startsWith('-') &&

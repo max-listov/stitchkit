@@ -54,7 +54,10 @@ function describeCondition(rule: Exclude<EnvRule, { kind: 'check' }>): string {
   return '';
 }
 
-function conditionHolds(rule: Exclude<EnvRule, { kind: 'check' }>, input: RuleInput): boolean {
+function conditionHolds(
+  rule: Exclude<EnvRule, { kind: 'check' }>,
+  input: RuleInput,
+): boolean {
   if (rule.kind === 'together') return true;
   if (input.refused.has(rule.condition)) return false;
   if (rule.kind === 'when-set') return rule.condition in input.raw;
@@ -70,7 +73,8 @@ export function checkRules(rules: readonly EnvRule[], input: RuleInput): EnvIssu
   const reported = new Set(input.refused);
   for (const rule of rules) {
     if (rule.kind === 'check') {
-      if (rule.names.some((name) => reported.has(name)) || rule.passes(input.raw)) continue;
+      if (rule.names.some((name) => reported.has(name)) || rule.passes(input.raw))
+        continue;
       const [first = ''] = rule.names;
       reported.add(first);
       issues.push({ reason: 'check', name: first, message: rule.message });

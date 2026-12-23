@@ -75,7 +75,11 @@ export function readCliCheckpoint(path: string): CliCheckpoint {
 
 /** Persist the checkpoint atomically. */
 export function writeCliCheckpoint(path: string, checkpoint: CliCheckpoint): void {
-  writeFileAtomicSync(path, `${stringifyJsonSafe({ entries: checkpoint.entries }, 2)}\n`, {
-    mode: 0o600,
-  });
+  writeFileAtomicSync(
+    path,
+    `${stringifyJsonSafe({ entries: checkpoint.entries }, 2)}\n`,
+    {
+      mode: 0o600,
+    },
+  );
 }

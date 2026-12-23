@@ -20,7 +20,12 @@ describe('GeoIP resolver failures', () => {
       revision: () => revision,
       open: (): GeoIpReader => ({ lookup: () => ({ country: { iso_code: 'TH' } }) }),
     };
-    const required = createGeoIpResolver({ paths: {}, loader, reload: false, required: true });
+    const required = createGeoIpResolver({
+      paths: {},
+      loader,
+      reload: false,
+      required: true,
+    });
     expect(required.required).toBe(true);
     const refusal = await required.start(resourceContext()).then(
       () => undefined,
@@ -35,7 +40,9 @@ describe('GeoIP resolver failures', () => {
     // The application does not come up without them.
     const application = createApplication({
       id: 'geo-required',
-      resources: [createGeoIpResolver({ paths: {}, loader, reload: false, required: true })],
+      resources: [
+        createGeoIpResolver({ paths: {}, loader, reload: false, required: true }),
+      ],
     });
     await expect(application.start()).rejects.toThrow('GeoIP databases are required');
 
@@ -48,7 +55,12 @@ describe('GeoIP resolver failures', () => {
 
     // Required and present, it starts.
     revision = 'one';
-    const present = createGeoIpResolver({ paths: {}, loader, reload: false, required: true });
+    const present = createGeoIpResolver({
+      paths: {},
+      loader,
+      reload: false,
+      required: true,
+    });
     await present.start(resourceContext());
     expect(present.snapshot().state).toBe('ready');
     await present.close?.(resourceContext());
@@ -140,7 +152,10 @@ describe('GeoIP resolver failures', () => {
   test('a file refused for its age is not reopened or reported again until it changes', async () => {
     let now = NOW;
     let revision = 'old';
-    const builtAt: Record<string, number> = { old: NOW - 30 * DAY_MS, ahead: NOW + DAY_MS };
+    const builtAt: Record<string, number> = {
+      old: NOW - 30 * DAY_MS,
+      ahead: NOW + DAY_MS,
+    };
     const opened: string[] = [];
     const errors: unknown[] = [];
     const resolver = createGeoIpResolver({
@@ -279,7 +294,12 @@ describe('GeoIP resolver failures', () => {
     revision = 'one';
     broken = false;
     const requiredHealth: string[] = [];
-    const required = createGeoIpResolver({ paths: {}, loader, reload: false, required: true });
+    const required = createGeoIpResolver({
+      paths: {},
+      loader,
+      reload: false,
+      required: true,
+    });
     await required.start(resourceContext(requiredHealth));
     revision = 'two';
     broken = true;

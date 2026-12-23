@@ -69,7 +69,10 @@ function probe<T>(
   cwd: string,
   ask: (connection: AcpConnection) => Promise<T>,
 ): Promise<T> {
-  return withEphemeralConnection((signal) => connectAcp(config, profile, cwd, signal), ask);
+  return withEphemeralConnection(
+    (signal) => connectAcp(config, profile, cwd, signal),
+    ask,
+  );
 }
 
 /**
@@ -124,33 +127,38 @@ export function createAcpDriver(config: AcpDriverConfig): AcpDriver {
         home: ambientHome(),
       };
       const cwd = process.cwd();
-      return probe(config, profile, cwd, async (connection): Promise<ExecutorEngineInfo> => {
-        const version = connection.initialized.agentInfo?.version?.trim() || 'unknown';
-        if (probeMode === 'initialize-only') {
+      return probe(
+        config,
+        profile,
+        cwd,
+        async (connection): Promise<ExecutorEngineInfo> => {
+          const version = connection.initialized.agentInfo?.version?.trim() || 'unknown';
+          if (probeMode === 'initialize-only') {
+            return {
+              engine: 'acp',
+              version,
+              reconcile: 'none',
+              models: { answer: 'not-asked' },
+              capabilities,
+            };
+          }
           return {
             engine: 'acp',
             version,
             reconcile: 'none',
-            models: { answer: 'not-asked' },
+            models: await probeAcpModels(config, connection, cwd).then(
+              (ids): ExecutorEngineInfo['models'] => ({ answer: 'listed', ids }),
+              (error: unknown): ExecutorEngineInfo['models'] => ({
+                answer: 'failed',
+                error:
+                  (error instanceof Error ? error.message : String(error)) ||
+                  'the model probe failed without a message',
+              }),
+            ),
             capabilities,
           };
-        }
-        return {
-          engine: 'acp',
-          version,
-          reconcile: 'none',
-          models: await probeAcpModels(config, connection, cwd).then(
-            (ids): ExecutorEngineInfo['models'] => ({ answer: 'listed', ids }),
-            (error: unknown): ExecutorEngineInfo['models'] => ({
-              answer: 'failed',
-              error:
-                (error instanceof Error ? error.message : String(error)) ||
-                'the model probe failed without a message',
-            }),
-          ),
-          capabilities,
-        };
-      });
+        },
+      );
     },
     /**
      * Whether the agent opens a session without signing in: `session/new`

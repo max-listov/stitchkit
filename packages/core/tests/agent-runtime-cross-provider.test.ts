@@ -278,7 +278,10 @@ describe('cross-provider conversation handoff (Anthropic -> OpenAI -> OpenRouter
     const anthropicDriver = anthropic.create('claude-sonnet-4-5');
     const runtime = createAgentRuntime({
       store,
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: {
         resolve: () => ({
           descriptor: {
@@ -311,7 +314,10 @@ describe('cross-provider conversation handoff (Anthropic -> OpenAI -> OpenRouter
     }).result;
     expect(finalResult.reason).toBe('success');
     const textPart = finalResult.message.parts.find((p) => p.type === 'text');
-    expect(textPart).toEqual({ type: 'text', text: 'Final Anthropic synthesis complete.' });
+    expect(textPart).toEqual({
+      type: 'text',
+      text: 'Final Anthropic synthesis complete.',
+    });
 
     // Inspect Anthropic turn 2 wire payload:
     // 1. Preserves its own Anthropic thinking + signature + redacted_thinking from step 1

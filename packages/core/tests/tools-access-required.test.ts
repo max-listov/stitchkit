@@ -70,7 +70,12 @@ const serverInfo = { name: 'access-test', version: '1.0.0' };
 const preparedSurface = prepareMcpSurface(itemService);
 const deferredSurface = createDeferredAgentToolSurface({
   services: [itemService],
-  search: { name: 'find_tools', maxQueryBytes: 1024, maxResults: 5, maxResultBytes: 4096 },
+  search: {
+    name: 'find_tools',
+    maxQueryBytes: 1024,
+    maxResults: 5,
+    maxResultBytes: 4096,
+  },
   activation: { maxSelectedTools: 5, maxActiveTools: 10, maxSchemaBytes: 32_768 },
 });
 
@@ -137,7 +142,11 @@ describe('tool access compile-time checks', () => {
       // @ts-expect-error — toolkit.createMcpHandler requires access
       toolkit.createMcpHandler({ serverInfo, services: [itemService], auth: () => ({}) });
       // @ts-expect-error — toolkit.createStdioMcpServer requires access
-      void toolkit.createStdioMcpServer({ serverInfo, services: [itemService], auth: {} });
+      void toolkit.createStdioMcpServer({
+        serverInfo,
+        services: [itemService],
+        auth: {},
+      });
       // @ts-expect-error — toolkit.createCli with services requires access
       void toolkit.createCli({ name: 'tk', version: '1.0.0', services: [itemService] });
       // @ts-expect-error — deferred.mount requires config with access
@@ -194,7 +203,9 @@ describe('tool access compile-time checks', () => {
 });
 
 describe('tool access runtime mount checks', () => {
-  const invalidConfigs: ReadonlyArray<readonly [string, Record<string, unknown>, string?]> = [
+  const invalidConfigs: ReadonlyArray<
+    readonly [string, Record<string, unknown>, string?]
+  > = [
     ['missing access', {}],
     ['empty access', { access: {} }],
     ['gate without beforeHandle', { access: { gate: {} } }],
@@ -221,7 +232,12 @@ describe('tool access runtime mount checks', () => {
       [
         'mountPreparedMcp',
         (extra) =>
-          callUntyped(mountPreparedMcp, new McpServer(serverInfo), preparedSurface, extra),
+          callUntyped(
+            mountPreparedMcp,
+            new McpServer(serverInfo),
+            preparedSurface,
+            extra,
+          ),
       ],
       [
         'buildMcpServer',
@@ -240,14 +256,18 @@ describe('tool access runtime mount checks', () => {
       ],
       [
         'createToolInvoker',
-        (extra) => callUntyped(createToolInvoker, itemService, { transport: 'MCP', ...extra }),
+        (extra) =>
+          callUntyped(createToolInvoker, itemService, { transport: 'MCP', ...extra }),
       ],
       [
         'mountMcp',
         (extra) =>
           callUntyped(toolkit.mountMcp, new McpServer(serverInfo), itemService, extra),
       ],
-      ['mountAgentTools', (extra) => callUntyped(toolkit.mountAgentTools, itemService, extra)],
+      [
+        'mountAgentTools',
+        (extra) => callUntyped(toolkit.mountAgentTools, itemService, extra),
+      ],
       [
         'createDeferredAgentToolSurface.mount',
         (extra) => callUntyped(deferredSurface.mount, runCtx, extra),
@@ -255,7 +275,12 @@ describe('tool access runtime mount checks', () => {
       [
         'createCliSession',
         (extra) => {
-          const cfg = { name: 'cli', version: '1.0.0', services: [itemService], ...extra };
+          const cfg = {
+            name: 'cli',
+            version: '1.0.0',
+            services: [itemService],
+            ...extra,
+          };
           return callUntyped(createCliSession, cfg, createCliIo({}));
         },
       ],
@@ -464,7 +489,9 @@ describe('tool access runtime behaviour', () => {
         access: {
           open,
           afterHandle: (_ctx, result) =>
-            typeof result === 'object' && result !== null ? { ...result, tag: open } : result,
+            typeof result === 'object' && result !== null
+              ? { ...result, tag: open }
+              : result,
         },
       });
       const res = await invoker.invoke('get_item', { id: '42' });
@@ -541,9 +568,9 @@ describe('tool access runtime behaviour', () => {
 
     // CLI entrypoints throw access-required TypeError on null/undefined and empty/factory services
     for (const bad of [undefined, null]) {
-      await expect(Promise.resolve().then(() => callUntyped(createCli, bad))).rejects.toThrow(
-        /createCli: access is required/,
-      );
+      await expect(
+        Promise.resolve().then(() => callUntyped(createCli, bad)),
+      ).rejects.toThrow(/createCli: access is required/);
       await expect(
         Promise.resolve().then(() => callUntyped(createCliInvoker, bad)),
       ).rejects.toThrow(/createCliInvoker: access is required/);
@@ -608,7 +635,11 @@ describe('tool access runtime behaviour', () => {
               inputRequired: () => {
                 inputRequiredCalls += 1;
                 return [
-                  { key: 'confirm', message: 'enter', schema: z.object({ ok: z.boolean() }) },
+                  {
+                    key: 'confirm',
+                    message: 'enter',
+                    schema: z.object({ ok: z.boolean() }),
+                  },
                 ];
               },
             },
@@ -646,9 +677,9 @@ describe('tool access runtime behaviour', () => {
       { inspect: true, gate: { beforeHandle: () => undefined } },
       { inspect: true, afterHandle: () => undefined },
     ]) {
-      expect(() => callUntyped(mountAgent, trackedService, { access: badAccess })).toThrow(
-        /mountAgent: access is required/,
-      );
+      expect(() =>
+        callUntyped(mountAgent, trackedService, { access: badAccess }),
+      ).toThrow(/mountAgent: access is required/);
     }
 
     // 1. mountAgent: keys/schemas readable, execution fails closed BEFORE durability, extend.resolve, hooks, and arg parsing
@@ -736,7 +767,10 @@ describe('tool access runtime behaviour', () => {
       ]);
       const listed = (await mcpClient.listTools()).tools.map((t) => t.name).sort();
       expect(listed).toEqual(['inspect_read', 'inspect_runtime_ping']);
-      const contractCall = await mcpClient.callTool({ name: 'inspect_read', arguments: {} });
+      const contractCall = await mcpClient.callTool({
+        name: 'inspect_read',
+        arguments: {},
+      });
       expect(contractCall.isError).toBe(true);
       expect(JSON.stringify(contractCall.content)).toMatch(/FORBIDDEN|inspect: true/);
       const runtimeCall = await mcpClient.callTool({
@@ -756,7 +790,8 @@ describe('tool access runtime behaviour', () => {
       extend,
       hooks,
     });
-    const [bareClientTransport, bareServerTransport] = InMemoryTransport.createLinkedPair();
+    const [bareClientTransport, bareServerTransport] =
+      InMemoryTransport.createLinkedPair();
     const bareClient = new Client({ name: 'inspect-bare-client', version: '1' });
     try {
       await Promise.all([
@@ -864,7 +899,11 @@ describe('tool access runtime behaviour', () => {
     const findTools = deferredMounted.find_tools;
     if (!findTools?.execute) throw new Error('missing find_tools.execute');
     await expect(
-      callUntyped(findTools.execute, { query: 'read' }, { toolCallId: 'c3', messages: [] }),
+      callUntyped(
+        findTools.execute,
+        { query: 'read' },
+        { toolCallId: 'c3', messages: [] },
+      ),
     ).rejects.toThrow(/FORBIDDEN/);
 
     expect(handlerCalls).toBe(0);

@@ -58,7 +58,9 @@ const CorsOriginDecisionSchema = z.union([
   z.object({ credentials: z.boolean() }).strict(),
 ]);
 
-function isOriginPolicy(config: CorsConfig | CorsOriginPolicy): config is CorsOriginPolicy {
+function isOriginPolicy(
+  config: CorsConfig | CorsOriginPolicy,
+): config is CorsOriginPolicy {
   return typeof config.origin === 'function';
 }
 
@@ -223,7 +225,9 @@ function resolveOrigin(
   if (Array.isArray(config.origin)) {
     if (!requestOrigin) return undefined;
     const lower = requestOrigin.toLowerCase();
-    return config.origin.some((o) => o.toLowerCase() === lower) ? requestOrigin : undefined;
+    return config.origin.some((o) => o.toLowerCase() === lower)
+      ? requestOrigin
+      : undefined;
   }
   return config.origin;
 }
@@ -301,7 +305,9 @@ export function corsPreflightResponse(config: CorsConfig, req: Request): Respons
 }
 
 /** The CORS headers for one request — none when the handler has no CORS config. */
-export function requestCorsHeaders(cors: RequestCors | undefined): Record<string, string> {
+export function requestCorsHeaders(
+  cors: RequestCors | undefined,
+): Record<string, string> {
   return cors ? { ...cors.headers } : {};
 }
 
@@ -323,7 +329,8 @@ export function applyCors(res: Response, cors: RequestCors | undefined): Respons
   const extra = requestCorsHeaders(cors);
   if (Object.keys(extra).length === 0) return res;
   try {
-    for (const [key, value] of Object.entries(extra)) setCorsHeader(res.headers, key, value);
+    for (const [key, value] of Object.entries(extra))
+      setCorsHeader(res.headers, key, value);
     return res;
   } catch {
     const headers = new Headers(res.headers);
@@ -352,6 +359,8 @@ function setCorsHeader(headers: Headers, key: string, value: string): void {
     headers.set('Vary', value);
     return;
   }
-  const present = existing.split(',').some((field) => field.trim().toLowerCase() === 'origin');
+  const present = existing
+    .split(',')
+    .some((field) => field.trim().toLowerCase() === 'origin');
   if (!present) headers.set('Vary', `${existing}, ${value}`);
 }

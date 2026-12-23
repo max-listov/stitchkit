@@ -31,7 +31,10 @@ export class ProductReleaseError extends Error {
   constructor(
     readonly code: Extract<
       ProductRefusalCode,
-      'release-unavailable' | 'release-unverified' | 'release-invalid' | 'unsupported-machine'
+      | 'release-unavailable'
+      | 'release-unverified'
+      | 'release-invalid'
+      | 'unsupported-machine'
     >,
     message: string,
     options?: ErrorOptions,
@@ -77,7 +80,10 @@ export async function download(
     });
   }
   if (!response.ok)
-    throw new ProductReleaseError('release-unavailable', `${url} answered ${response.status}`);
+    throw new ProductReleaseError(
+      'release-unavailable',
+      `${url} answered ${response.status}`,
+    );
   if (body === null)
     throw new ProductReleaseError(
       'release-invalid',
@@ -89,7 +95,9 @@ export async function download(
 function folderFile(folder: string, signal: AbortSignal): ReadFile {
   return async (name) => {
     try {
-      const { bytes } = await readBoundedFile(join(folder, name), MAX_TEXT_BYTES, { signal });
+      const { bytes } = await readBoundedFile(join(folder, name), MAX_TEXT_BYTES, {
+        signal,
+      });
       return bytes;
     } catch (error) {
       signal.throwIfAborted();
@@ -116,11 +124,14 @@ function verifiedKey(
   try {
     signatures = splitProductReleaseSignatures(signature);
   } catch (error) {
-    throw new ProductReleaseError('release-unverified', messageOf(error), { cause: error });
+    throw new ProductReleaseError('release-unverified', messageOf(error), {
+      cause: error,
+    });
   }
   for (const [keyId, publicKey] of Object.entries(product.publicKeys)) {
     const key = createPublicKey(publicKey);
-    if (signatures.some((one) => verify(null, sums, key, one))) return { keyId, publicKey };
+    if (signatures.some((one) => verify(null, sums, key, one)))
+      return { keyId, publicKey };
   }
   throw new ProductReleaseError(
     'release-unverified',
@@ -221,14 +232,18 @@ export async function newestVersion(options: ReadReleaseOptions): Promise<string
 
 /** Read and prove the release of exactly `version`, for the machine it goes to. */
 export async function readSealedRelease(
-  options: ReadReleaseOptions & { readonly version: string; readonly machine: MachineFacts },
+  options: ReadReleaseOptions & {
+    readonly version: string;
+    readonly machine: MachineFacts;
+  },
 ): Promise<SealedRelease> {
   const { product, source, machine, fetch, signal } = options;
   const version = ProductVersionSchema.parse(options.version);
   const read: ReadFile =
     source.kind === 'folder'
       ? folderFile(source.path, signal)
-      : (name) => download(fetch, releaseUrl(product, `download/v${version}/${name}`), signal);
+      : (name) =>
+          download(fetch, releaseUrl(product, `download/v${version}/${name}`), signal);
 
   const { installer, manifest, signature, sums } = PRODUCT_RELEASE_FILES;
   const [sumsBytes, signatureBytes] = await Promise.all([read(sums), read(signature)]);

@@ -44,7 +44,9 @@ describe('portable entrypoints carry no native addon in a bundle', () => {
           });
           expect(result.success).toBe(true);
           expect(result.outputs.map((file) => file.kind)).toEqual(['entry-point']);
-          expect(result.outputs.filter((file) => file.path.endsWith('.node'))).toEqual([]);
+          expect(result.outputs.filter((file) => file.path.endsWith('.node'))).toEqual(
+            [],
+          );
         } finally {
           rmSync(out, { recursive: true, force: true });
         }
@@ -58,7 +60,10 @@ describe('portable entrypoints carry no native addon in a bundle', () => {
       copyFileSync(join(core, 'darwin-native.cjs'), join(root, 'darwin-native.cjs'));
       mkdirSync(join(root, 'native'));
       for (const architecture of ['arm64', 'x64'])
-        writeFileSync(join(root, 'native', `darwin-${architecture}.node`), 'not an addon');
+        writeFileSync(
+          join(root, 'native', `darwin-${architecture}.node`),
+          'not an addon',
+        );
       writeFileSync(
         join(root, 'entry.mjs'),
         "import load from './darwin-native.cjs'; export default load;",
@@ -134,7 +139,11 @@ function occurrences(bytes: Uint8Array, text: string): number {
   const haystack = Buffer.from(bytes);
   let count = 0;
   for (const needle of [Buffer.from(text, 'latin1'), Buffer.from(text, 'utf16le')]) {
-    for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1))
+    for (
+      let at = haystack.indexOf(needle);
+      at !== -1;
+      at = haystack.indexOf(needle, at + 1)
+    )
       count++;
   }
   return count;

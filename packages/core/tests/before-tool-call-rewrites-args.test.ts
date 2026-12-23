@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { MethodDef } from '../src/server/types';
 import { executeToolMethod, type ToolArgumentExtension } from '../src/tools/execute';
 import type { AfterToolCallOptions } from '../src/tools/execute-hooks';
+import { shaped } from './support/narrow';
 
 /*
  * The pipeline was asymmetric, and the asymmetry had a cost.
@@ -26,7 +27,7 @@ function method(
     desc: 'Record one entry',
     inputSchema: z.object({ id: z.string() }),
     outputSchema: z.object({ seen: z.string() }),
-    handler: (ctx) => ({ seen: (ctx.input as { id: string }).id }),
+    handler: (ctx) => ({ seen: shaped(ctx.input, z.looseObject({ id: z.string() })).id }),
     ...overrides,
   };
 }
@@ -207,7 +208,11 @@ describe('beforeToolCall can replace the arguments it is shown', () => {
     let observed: AfterToolCallOptions | undefined;
     await executeToolMethod(
       method(),
-      { toolName: 'record_journal', rawArgs: { id: 'plain' }, context: { source: 'agent' } },
+      {
+        toolName: 'record_journal',
+        rawArgs: { id: 'plain' },
+        context: { source: 'agent' },
+      },
       {
         hooks: {
           afterToolCall: (options) => {

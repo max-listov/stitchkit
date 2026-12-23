@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runNativeCommand } from '../src/entrypoints/process';
+import { raceAbort } from '../src/internal/abort-race';
+import { waitForCommandClose } from '../src/process/group';
 import { reapAfterEachTest, trackPidFile, trackProcess } from './support/process-reaper';
 import { processAlive } from './support/process-state';
 import { eventLoopTurn, until } from './support/until';
@@ -80,7 +82,12 @@ test('command cwd args environment and bounded stdin are applied', async () => {
   expect(Array.from(result.stdout)).toEqual([0, 255]);
   expect(new TextDecoder().decode(result.stderr)).toBe(`${root}:set:arg`);
   expect(() =>
-    runNativeCommand({ ...input, stdin: new Uint8Array(3), maxStdinBytes: 2, timeoutMs: 100 }),
+    runNativeCommand({
+      ...input,
+      stdin: new Uint8Array(3),
+      maxStdinBytes: 2,
+      timeoutMs: 100,
+    }),
   ).toThrow();
 });
 
@@ -187,9 +194,9 @@ test('pre-spawn abort creates no command and deadlines bound a live command', as
     runNativeCommand({ ...command('setInterval(()=>{},1000)'), timeoutMs: 20 }),
   ).rejects.toMatchObject({ code: 'COMMAND_LIMIT' });
   expect(() => runNativeCommand(command(''))).toThrow('caller signal');
-  expect(() => runNativeCommand({ ...command(''), capture: true, timeoutMs: 100 })).toThrow(
-    'output budget',
-  );
+  expect(() =>
+    runNativeCommand({ ...command(''), capture: true, timeoutMs: 100 }),
+  ).toThrow('output budget');
 });
 
 test('an option the type never saw is refused by name, a removed one with its replacement', () => {
@@ -347,7 +354,6 @@ test('early stdin close is handled without an unhandled EPIPE', async () => {
 });
 
 test('command grace and cleanup options control their native budgets', async () => {
-  const { waitForCommandClose } = await import('../src/process/group');
   await expect(
     waitForCommandClose(new Promise<number>(() => undefined), 1),
   ).rejects.toMatchObject({ name: 'TimeoutError' });
@@ -405,7 +411,6 @@ test('native deadline refuses timer overflow instead of silently firing after on
 });
 
 test('an already aborted race observes a late producer rejection', async () => {
-  const { raceAbort } = await import('../src/internal/abort-race');
   const controller = new AbortController();
   const reason = new Error('already aborted');
   controller.abort(reason);

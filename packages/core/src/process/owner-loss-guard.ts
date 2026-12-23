@@ -125,14 +125,19 @@ function runOwnerLossGuard(
   control.once('end', ownerLost);
   control.once('close', ownerLost);
   control.once('error', ownerLost);
-  if ((signalTarget !== 'group' && signalTarget !== 'leader') || executable === undefined) {
+  if (
+    (signalTarget !== 'group' && signalTarget !== 'leader') ||
+    executable === undefined
+  ) {
     armed = false;
     refuseTarget(control, new Error('Owner-loss guard received an invalid invocation'));
     return;
   }
   let targetPid: number | undefined;
   let handshakeWritten = false;
-  let pendingTargetExit: { code: number | null; signal: string | number | null } | undefined;
+  let pendingTargetExit:
+    | { code: number | null; signal: string | number | null }
+    | undefined;
   const forwarders = new Map<NodeJS.Signals, () => void>();
   if (signalTarget === 'leader')
     for (const signal of FORWARDED_SIGNALS) {
@@ -188,8 +193,10 @@ function runOwnerLossGuard(
   if (cwdDescriptor !== undefined) {
     try {
       // This guard is a dedicated child; changing its cwd cannot affect the host.
-      if (process.platform === 'darwin') loadDarwinBinding().changeDirectory(cwdDescriptor);
-      else if (process.platform === 'linux') process.chdir(`/proc/self/fd/${cwdDescriptor}`);
+      if (process.platform === 'darwin')
+        loadDarwinBinding().changeDirectory(cwdDescriptor);
+      else if (process.platform === 'linux')
+        process.chdir(`/proc/self/fd/${cwdDescriptor}`);
       else throw new Error('Descriptor command directories require Linux or macOS');
       closeSync(cwdDescriptor);
     } catch (cause) {
@@ -198,9 +205,23 @@ function runOwnerLossGuard(
     }
   }
   if (!bun)
-    spawnNodeTarget(executable, args, targetEnv, targetStarted, targetExit, targetUnavailable);
+    spawnNodeTarget(
+      executable,
+      args,
+      targetEnv,
+      targetStarted,
+      targetExit,
+      targetUnavailable,
+    );
   else
-    spawnBunTarget(executable, args, targetEnv, targetStarted, targetExit, targetUnavailable);
+    spawnBunTarget(
+      executable,
+      args,
+      targetEnv,
+      targetStarted,
+      targetExit,
+      targetUnavailable,
+    );
 }
 
 let guardInvocation = false;

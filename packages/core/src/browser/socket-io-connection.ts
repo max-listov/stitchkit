@@ -67,7 +67,8 @@ export function ioOptions<TServerEvents extends SocketEventMap>(
     reconnection: true,
     reconnectionAttempts: config.reconnectionAttempts ?? Infinity,
     reconnectionDelay,
-    reconnectionDelayMax: config.reconnectionDelayMax ?? Math.max(5000, reconnectionDelay),
+    reconnectionDelayMax:
+      config.reconnectionDelayMax ?? Math.max(5000, reconnectionDelay),
     timeout: config.timeout ?? 20_000,
   };
 }
@@ -155,7 +156,8 @@ export function awaitAcknowledgement(input: {
 export function createStickyEvents(retain: readonly PropertyKey[] | undefined) {
   const names = retain ? retain.map(String) : [];
   const known = new Set(names);
-  const retained = names.length > 0 ? createRetainedTopics<Record<string, unknown>>() : null;
+  const retained =
+    names.length > 0 ? createRetainedTopics<Record<string, unknown>>() : null;
   return {
     /**
      * Record retained events' latest payload, independent of any user handler,
@@ -169,7 +171,8 @@ export function createStickyEvents(retain: readonly PropertyKey[] | undefined) {
       }
     },
     replay(name: string, handler: (...args: unknown[]) => void): void {
-      if (retained && known.has(name)) retained.replay(name, (payload) => handler(payload));
+      if (retained && known.has(name))
+        retained.replay(name, (payload) => handler(payload));
     },
   };
 }

@@ -50,11 +50,13 @@ export function orderRuns(
       return left.executionSequence - right.executionSequence;
     }
     const leftStarted = left.executionSequence !== undefined || left.state !== 'queued';
-    const rightStarted = right.executionSequence !== undefined || right.state !== 'queued';
+    const rightStarted =
+      right.executionSequence !== undefined || right.state !== 'queued';
     if (leftStarted !== rightStarted) return leftStarted ? -1 : 1;
     if (!leftStarted && !rightStarted) {
       const priority =
-        Number(right.queuePriority !== undefined) - Number(left.queuePriority !== undefined);
+        Number(right.queuePriority !== undefined) -
+        Number(left.queuePriority !== undefined);
       if (priority !== 0) return priority;
     }
     return fallback(left, right);
@@ -157,7 +159,9 @@ function validateSnapshot(
   }
   for (const message of messages) {
     if (message.conversationId !== head.conversationId || messageIds.has(message.id)) {
-      throw new TypeError('Stored agent history contains inconsistent message identities');
+      throw new TypeError(
+        'Stored agent history contains inconsistent message identities',
+      );
     }
     messageIds.add(message.id);
     if (assistantIds.has(message.id) && message.runId === undefined) {
@@ -196,7 +200,9 @@ export function mergeRunRecords(
       const record = AgentStoredRunSchema.parse(rawRecord);
       const previous = records.get(record.run.id);
       if (previous && previous.run.assistantMessageId !== record.run.assistantMessageId) {
-        throw new TypeError('Stored agent run identity changed across normalized records');
+        throw new TypeError(
+          'Stored agent run identity changed across normalized records',
+        );
       }
       records.set(record.run.id, record);
     }
@@ -205,5 +211,7 @@ export function mergeRunRecords(
 }
 
 export function referencedRunIds(messages: readonly AgentMessage[]): string[] {
-  return [...new Set(messages.flatMap((message) => (message.runId ? [message.runId] : [])))];
+  return [
+    ...new Set(messages.flatMap((message) => (message.runId ? [message.runId] : []))),
+  ];
 }

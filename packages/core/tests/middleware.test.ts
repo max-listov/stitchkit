@@ -57,7 +57,10 @@ describe('cors', () => {
   });
 
   test('corsHeaders — specific origin match', () => {
-    const headers = corsHeaders({ origin: ['http://a.com', 'http://b.com'] }, 'http://b.com');
+    const headers = corsHeaders(
+      { origin: ['http://a.com', 'http://b.com'] },
+      'http://b.com',
+    );
     expect(headers['Access-Control-Allow-Origin']).toBe('http://b.com');
   });
 
@@ -119,7 +122,10 @@ describe('auth', () => {
   const b64url = (s: string): string =>
     btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-  async function signJwt(payload: Record<string, unknown>, secret: string): Promise<string> {
+  async function signJwt(
+    payload: Record<string, unknown>,
+    secret: string,
+  ): Promise<string> {
     const encoder = new TextEncoder();
     const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const body = b64url(JSON.stringify(payload));
@@ -130,7 +136,11 @@ describe('auth', () => {
       false,
       ['sign'],
     );
-    const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(`${header}.${body}`));
+    const sig = await crypto.subtle.sign(
+      'HMAC',
+      key,
+      encoder.encode(`${header}.${body}`),
+    );
     const signature = b64url(String.fromCharCode(...new Uint8Array(sig)));
     return `${header}.${body}.${signature}`;
   }
@@ -170,7 +180,9 @@ describe('two cookies with one name', () => {
   const twoDifferent = new Request('http://x', {
     headers: { cookie: 'sid=stale; theme=dark; sid=valid' },
   });
-  const twoIdentical = new Request('http://x', { headers: { cookie: 'sid=same; sid=same' } });
+  const twoIdentical = new Request('http://x', {
+    headers: { cookie: 'sid=same; sid=same' },
+  });
   const one = new Request('http://x', { headers: { cookie: 'sid=only' } });
   const none = new Request('http://x');
 
@@ -189,7 +201,10 @@ describe('two cookies with one name', () => {
 
   test('getAll returns every candidate, decoded like get', () => {
     const encoded = new Request('http://x', { headers: { cookie: 'sid=a%20b; sid=c%' } });
-    expect(defineCookie({ name: 'sid' }).getAll(twoDifferent)).toEqual(['stale', 'valid']);
+    expect(defineCookie({ name: 'sid' }).getAll(twoDifferent)).toEqual([
+      'stale',
+      'valid',
+    ]);
     expect(defineCookie({ name: 'sid' }).getAll(encoded)).toEqual(['a b', 'c%']);
     expect(defineCookie({ name: 'sid' }).get(encoded)).toBe('c%');
     expect(defineCookie({ name: 'sid' }).getAll(none)).toEqual([]);
@@ -197,11 +212,15 @@ describe('two cookies with one name', () => {
 
   test('get answers with the last occurrence by default, as it always has', () => {
     expect(defineCookie({ name: 'sid' }).get(twoDifferent)).toBe('valid');
-    expect(defineCookie({ name: 'sid', duplicates: 'last' }).get(twoDifferent)).toBe('valid');
+    expect(defineCookie({ name: 'sid', duplicates: 'last' }).get(twoDifferent)).toBe(
+      'valid',
+    );
   });
 
   test("duplicates: 'first' names the other coin", () => {
-    expect(defineCookie({ name: 'sid', duplicates: 'first' }).get(twoDifferent)).toBe('stale');
+    expect(defineCookie({ name: 'sid', duplicates: 'first' }).get(twoDifferent)).toBe(
+      'stale',
+    );
   });
 
   test('reject yields undefined when two cookies with the same name carry different values', () => {
@@ -213,7 +232,9 @@ describe('two cookies with one name', () => {
   test('reject keeps a value two identical cookies agree on', () => {
     // A host cookie and a parent-domain cookie set by the same application are
     // one value twice, not a conflict — refusing them would lock the user out.
-    expect(defineCookie({ name: 'sid', duplicates: 'reject' }).get(twoIdentical)).toBe('same');
+    expect(defineCookie({ name: 'sid', duplicates: 'reject' }).get(twoIdentical)).toBe(
+      'same',
+    );
   });
 
   test('a single cookie reads the same under every policy', () => {

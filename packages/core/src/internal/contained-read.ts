@@ -11,7 +11,9 @@ export async function readContainedUtf8Handle(
   },
 ): Promise<{ text: string; bytes: number; mode: number }> {
   progress?.check();
-  const metadata = progress ? await progress.wait(() => handle.stat()) : await handle.stat();
+  const metadata = progress
+    ? await progress.wait(() => handle.stat())
+    : await handle.stat();
   progress?.check();
   if (!metadata.isFile()) throw new Error('Contained path is not a regular file');
   if (metadata.size > maxBytes) {
@@ -34,7 +36,8 @@ export async function readContainedUtf8Handle(
     if (bytesRead === 0) break;
     offset += bytesRead;
   }
-  if (offset !== metadata.size) throw new Error('Contained file changed while being read');
+  if (offset !== metadata.size)
+    throw new Error('Contained file changed while being read');
   return {
     text: new TextDecoder('utf-8', { fatal: true }).decode(buffer),
     bytes: offset,

@@ -20,7 +20,9 @@ export function reduceTerminal(
   // *other* run of an absorbing commit, below, and a caller passing it here
   // would be terminalizing a run whose answer lives somewhere else.
   if (input.reason === 'absorbed') {
-    throw new TypeError('A run is absorbed by another run, never terminalized as absorbed');
+    throw new TypeError(
+      'A run is absorbed by another run, never terminalized as absorbed',
+    );
   }
   if (
     run.revision !== input.expectedRevision ||

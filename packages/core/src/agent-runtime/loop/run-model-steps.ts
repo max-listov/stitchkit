@@ -124,7 +124,8 @@ function createRuntimeStepPort<CONTEXT, TOOLS extends AgentToolSet>(
     toolMode: { kind: 'durable', execution, toolApproval: turn.toolApproval, emit },
     startStep: () => emit({ type: 'start-step' }),
     prepareStep: async (input) =>
-      (await config.loop?.prepareStep?.({ ...input, ...turn.runtimeContext })) ?? undefined,
+      (await config.loop?.prepareStep?.({ ...input, ...turn.runtimeContext })) ??
+      undefined,
     takeInjectedMessages: () => takeInjectedMessages(execution, turn),
     stepModel: (driver) => {
       const stepModel =
@@ -181,7 +182,8 @@ function createRuntimeStepPort<CONTEXT, TOOLS extends AgentToolSet>(
         attemptId: callId,
         stepNumber,
       }),
-    streamCall: (step) => streamRuntimeCall({ execution, turn, ledger, call, step, emit }),
+    streamCall: (step) =>
+      streamRuntimeCall({ execution, turn, ledger, call, step, emit }),
     callInvokedTool: () => call.invokedTool,
     missingFinish: async (consumed, driver) => {
       if (executionSignal.aborted) {

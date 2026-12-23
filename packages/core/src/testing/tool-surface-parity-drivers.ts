@@ -103,13 +103,16 @@ function extractWireError(payload: unknown): {
       ? payload.details.message
       : undefined;
   if (typeof payload.error === 'string') {
-    const message = typeof payload.message === 'string' ? payload.message : detailsMessage;
+    const message =
+      typeof payload.message === 'string' ? payload.message : detailsMessage;
     return {
       code: payload.error,
       ...(message !== undefined && { message }),
       ...(message === undefined &&
         payload.message === undefined &&
-        hasStructuredDetailsWithoutMessage && { omittedMessageForStructuredDetails: true }),
+        hasStructuredDetailsWithoutMessage && {
+          omittedMessageForStructuredDetails: true,
+        }),
     };
   }
   if (isRecord(payload.error)) {
@@ -118,14 +121,17 @@ function extractWireError(payload: unknown): {
         ? payload.error.details.message
         : undefined;
     const message =
-      typeof payload.error.message === 'string' ? payload.error.message : nestedDetailsMsg;
+      typeof payload.error.message === 'string'
+        ? payload.error.message
+        : nestedDetailsMsg;
     return {
       ...(typeof payload.error.code === 'string' && { code: payload.error.code }),
       ...(message !== undefined && { message }),
     };
   }
   if (typeof payload.code === 'string') {
-    const message = typeof payload.message === 'string' ? payload.message : detailsMessage;
+    const message =
+      typeof payload.message === 'string' ? payload.message : detailsMessage;
     return {
       code: payload.code,
       ...(message !== undefined && { message }),
@@ -168,7 +174,9 @@ export async function callHttpParityTarget(
   params: Readonly<Record<string, unknown>>,
   rawArgs: Readonly<Record<string, unknown>>,
 ): Promise<NormalizedParityOutcome> {
-  const scopePrefix = methodDef.scope ? target.scopePrefixes?.[methodDef.scope] : undefined;
+  const scopePrefix = methodDef.scope
+    ? target.scopePrefixes?.[methodDef.scope]
+    : undefined;
   const template = joinRoutePath(
     target.pathPrefix,
     scopePrefix,
@@ -196,7 +204,9 @@ export async function callHttpParityTarget(
         for (const item of value) {
           url.searchParams.append(
             key,
-            typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item),
+            typeof item === 'object' && item !== null
+              ? JSON.stringify(item)
+              : String(item),
           );
         }
       } else if (typeof value === 'object' && value !== null) {
@@ -449,7 +459,11 @@ export async function callAgentParityTarget(
   toolName: string,
   toolArgs: Record<string, unknown>,
 ): Promise<NormalizedParityOutcome> {
-  const result: ToolResult = await target.invoker.invoke(toolName, toolArgs, target.options);
+  const result: ToolResult = await target.invoker.invoke(
+    toolName,
+    toolArgs,
+    target.options,
+  );
   if (result.ok) {
     return { transport: 'AGENT', ok: true, data: toWireJson(result.data) };
   }

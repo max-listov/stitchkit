@@ -324,7 +324,8 @@ function collectPendingTurns(
 
   for (const message of messages) {
     if (message.role === 'system') {
-      if (turns.length === 0 || systemMessages === 'top-level') leadingSystems.push(message);
+      if (turns.length === 0 || systemMessages === 'top-level')
+        leadingSystems.push(message);
       else waiting.push(message);
       continue;
     }
@@ -334,7 +335,8 @@ function collectPendingTurns(
       const last = turns.at(-1);
       if (last?.role === 'user') {
         last.toolResults.push(...encoded.blocks);
-        if (encoded.cacheControl !== undefined) last.toolCacheControl = encoded.cacheControl;
+        if (encoded.cacheControl !== undefined)
+          last.toolCacheControl = encoded.cacheControl;
       } else {
         turns.push({
           role: 'user',
@@ -407,9 +409,16 @@ function serializeTurns(
     if (turn.role === 'system') {
       for (const { block, cacheControl } of turn.blocks) {
         if (cacheControl !== undefined)
-          plannedBreakpoints.push({ slot: 'message', control: cacheControl, target: block });
+          plannedBreakpoints.push({
+            slot: 'message',
+            control: cacheControl,
+            target: block,
+          });
       }
-      wireMessages.push({ role: 'system', content: turn.blocks.map((entry) => entry.block) });
+      wireMessages.push({
+        role: 'system',
+        content: turn.blocks.map((entry) => entry.block),
+      });
       continue;
     }
 
@@ -426,7 +435,10 @@ function serializeTurns(
         });
       }
     }
-    wireMessages.push({ role: 'assistant', content: ordered.map((entry) => entry.block) });
+    wireMessages.push({
+      role: 'assistant',
+      content: ordered.map((entry) => entry.block),
+    });
   }
   return wireMessages;
 }
@@ -457,13 +469,14 @@ export function buildAnthropicRequest(
     systemMessages: policy.systemMessages ?? 'in-place',
   });
   const wireMessages = serializeTurns(turns, messageBreakpoints);
-  const systemBlocks = encodeSystemMessages([...request.instructions, ...leadingSystems]).map(
-    ({ block, cacheControl }) => {
-      if (cacheControl !== undefined)
-        systemBreakpoints.push({ slot: 'system', control: cacheControl, target: block });
-      return block;
-    },
-  );
+  const systemBlocks = encodeSystemMessages([
+    ...request.instructions,
+    ...leadingSystems,
+  ]).map(({ block, cacheControl }) => {
+    if (cacheControl !== undefined)
+      systemBreakpoints.push({ slot: 'system', control: cacheControl, target: block });
+    return block;
+  });
 
   const { fields, autoBetas } = buildAnthropicPolicyFields({
     request,

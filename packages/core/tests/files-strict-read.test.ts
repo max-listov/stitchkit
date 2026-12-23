@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createManagedFileBoundary } from '../src/entrypoints/files';
 import { readManagedDescriptor } from '../src/files/read';
+import { readHandle } from '../src/internal/bounded-file-read';
 
 let root: string;
 beforeEach(async () => {
@@ -77,17 +78,24 @@ test('real stream growth exceeds byte budget and closes descriptor', async () =>
   let closed = false;
   let reads = 0;
   await expect(
-    readManagedDescriptor(target, 'file', 4, {}, { bytes: 4, timeoutMs: 100 }, async () => ({
-      stat: fd.stat.bind(fd),
-      close: async () => {
-        closed = true;
-        await fd.close();
-      },
-      read: async (...args: Parameters<typeof fd.read>) => {
-        if (++reads === 1) await writeFile(target, 'abcdef');
-        return fd.read(...args);
-      },
-    })),
+    readManagedDescriptor(
+      target,
+      'file',
+      4,
+      {},
+      { bytes: 4, timeoutMs: 100 },
+      async () => ({
+        stat: fd.stat.bind(fd),
+        close: async () => {
+          closed = true;
+          await fd.close();
+        },
+        read: async (...args: Parameters<typeof fd.read>) => {
+          if (++reads === 1) await writeFile(target, 'abcdef');
+          return fd.read(...args);
+        },
+      }),
+    ),
   ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
   expect(closed).toBe(true);
 });
@@ -168,7 +176,6 @@ test('strict nofollow refuses dangling and cyclic symlinks instead of reporting 
 });
 
 test('one-byte short reads reuse bounded blocks instead of retaining one full allocation per byte', async () => {
-  const { readHandle } = await import('../src/internal/bounded-file-read');
   const allocations = new Set<Uint8Array>();
   let read = 0;
   const count = 100_000;
@@ -185,6 +192,8 @@ test('one-byte short reads reuse bounded blocks instead of retaining one full al
   );
   expect(bytes.length).toBe(count);
   expect(allocations.size).toBe(2);
-  expect([...allocations].reduce((sum, buffer) => sum + buffer.length, 0)).toBe(count + 1);
+  expect([...allocations].reduce((sum, buffer) => sum + buffer.length, 0)).toBe(
+    count + 1,
+  );
   expect(bytes.every((value, index) => value === index % 251)).toBe(true);
 });

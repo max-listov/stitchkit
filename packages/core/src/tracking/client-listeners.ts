@@ -69,7 +69,9 @@ export function wireTrackingListeners<TType extends string>(
   // Heartbeat: proof of presence and the next cut of visible time.
   unsubscribe.push(
     host.interval(() => {
-      deps.send([deps.draft(builtin.heartbeat, { ...deps.meter.heartbeat(host.visible()) })]);
+      deps.send([
+        deps.draft(builtin.heartbeat, { ...deps.meter.heartbeat(host.visible()) }),
+      ]);
     }, deps.heartbeatMs),
   );
 

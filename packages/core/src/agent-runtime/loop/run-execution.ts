@@ -87,7 +87,9 @@ export function createRunExecutor<CONTEXT, TOOLS extends AgentToolSet>(
       execution.idleDeadline.release();
       if (execution.invocation) {
         const reason = result?.reason ?? execution.state.terminalReason;
-        const cancelled = ['interrupted', 'cancelled', 'timeout', 'shutdown'].includes(reason);
+        const cancelled = ['interrupted', 'cancelled', 'timeout', 'shutdown'].includes(
+          reason,
+        );
         const status: 'succeeded' | 'cancelled' | 'failed' =
           result !== undefined && reason === 'success'
             ? 'succeeded'

@@ -1,7 +1,10 @@
 import type { AgentProviderEnvelope } from '../../agent-parts/parts';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentModelFinishReason } from '../providers/models-driver';
-import type { AgentStepToolCall, AgentStepToolResult } from '../providers/models-driver-step';
+import type {
+  AgentStepToolCall,
+  AgentStepToolResult,
+} from '../providers/models-driver-step';
 import { AgentMessagePartSchema } from '../schemas';
 import {
   mergeProviderEnvelopes,

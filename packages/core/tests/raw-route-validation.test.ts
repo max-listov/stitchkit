@@ -13,14 +13,24 @@ describe('raw route ambiguity validation', () => {
     expect(() =>
       createHandler({
         rawRoutes: [
-          { method: 'GET', path: '/empty', serviceName: ' ', handler: () => new Response() },
+          {
+            method: 'GET',
+            path: '/empty',
+            serviceName: ' ',
+            handler: () => new Response(),
+          },
         ],
       }),
     ).toThrow('has an empty serviceName');
     expect(() =>
       createHandler({
         rawRoutes: [
-          { method: 'GET', path: '/action', action: 'read', handler: () => new Response() },
+          {
+            method: 'GET',
+            path: '/action',
+            action: 'read',
+            handler: () => new Response(),
+          },
         ],
       }),
     ).toThrow('declares action without serviceName');
@@ -100,7 +110,8 @@ describe('raw route ambiguity validation', () => {
         {
           method: 'GET',
           path: '/files/*filePath',
-          handler: (_request, context) => new Response(`wildcard:${context.params.filePath}`),
+          handler: (_request, context) =>
+            new Response(`wildcard:${context.params.filePath}`),
         },
       ],
     });
@@ -108,8 +119,8 @@ describe('raw route ambiguity validation', () => {
     expect(
       await (await fetchHandler(new Request('http://test/files/public/logo.svg'))).text(),
     ).toBe('specific');
-    expect(await (await fetchHandler(new Request('http://test/files/other.txt'))).text()).toBe(
-      'wildcard:other.txt',
-    );
+    expect(
+      await (await fetchHandler(new Request('http://test/files/other.txt'))).text(),
+    ).toBe('wildcard:other.txt');
   });
 });

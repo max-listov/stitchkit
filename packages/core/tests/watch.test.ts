@@ -5,9 +5,14 @@
  * directions — a counter that can only ever reach one would make "two browsers,
  * one read" true of a hub that never reads at all.
  */
+
 import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
-import { createWatchHub, type WatchSubscriber, watchKey } from '../src/application/watch-hub';
+import {
+  createWatchHub,
+  type WatchSubscriber,
+  watchKey,
+} from '../src/application/watch-hub';
 import {
   valueFingerprint,
   valueFingerprintFromCanonical,
@@ -29,8 +34,9 @@ import {
   watchContract,
 } from '../src/live/watch-contract';
 import * as watchDelta from '../src/live/watch-delta';
-import { apply } from '../src/live/watch-delta';
+import { applyWatchDelta } from '../src/live/watch-delta';
 import { until } from './session-delivery-fixture';
+import { shaped } from './support/narrow';
 
 const notes = { service: 'notes', action: 'list' } as const;
 const folders = { service: 'notes', action: 'folders' } as const;
@@ -60,7 +66,7 @@ function recorder(): WatchSubscriber & {
     value: (frame) => {
       values.push(frame);
       if (frame.kind === 'full') held = frame.value;
-      else if (frame.kind === 'delta') held = apply(held, frame.delta);
+      else if (frame.kind === 'delta') held = applyWatchDelta(held, frame.delta);
       seen.push(held);
     },
     state: (frame) => {
@@ -188,10 +194,12 @@ describe('what causes a re-read', () => {
     let reads = 0;
     const bus = topics();
     const hub = createWatchHub({
-      read: async ({ args }) => ({ address: (args as { address: string }).address }),
+      read: async ({ args }) => ({
+        address: shaped(args, z.looseObject({ address: z.string() })).address,
+      }),
       watchable: () => true,
       invalidatedBy: (_operation, args) => [
-        `chat.transcript:${(args as { address: string }).address}`,
+        `chat.transcript:${shaped(args, z.looseObject({ address: z.string() })).address}`,
       ],
       subscribe: bus.subscribe,
     });
@@ -309,9 +317,12 @@ describe('a failed read says what failed, in words', () => {
     });
     // A driver's code and message are not the browser's to read.
     await until(
-      () => subscriber.states.filter((state) => state.phase === 'unavailable').length === 2,
+      () =>
+        subscriber.states.filter((state) => state.phase === 'unavailable').length === 2,
     );
-    const internal = subscriber.states.filter((state) => state.phase === 'unavailable')[1];
+    const internal = subscriber.states.filter(
+      (state) => state.phase === 'unavailable',
+    )[1];
     expect(internal).toEqual({
       key: watchKey(notes, {}),
       phase: 'unavailable',
@@ -510,7 +521,8 @@ describe('the hub options that change what it does', () => {
       // Only `at` is compared, and it never changes — so nothing is ever
       // republished even though the value does change.
       same: (previous, next) =>
-        (previous as { at: string }).at === (next as { at: string }).at,
+        shaped(previous, z.looseObject({ at: z.string() })).at ===
+        shaped(next, z.looseObject({ at: z.string() })).at,
     });
     hub.attach(subscriber).open(watchKey(notes, {}), {});
     await settle();
@@ -546,7 +558,9 @@ describe('the hub options that change what it does', () => {
   test('reuses canonical signature and skips canonical serialization on Object.is and custom same', async () => {
     const spy = spyOn(canonicalJson, 'serializeCanonicalJson');
     const bus = topics();
-    const shared = { nested: Array.from({ length: 20 }, (_, index) => ({ index, ok: true })) };
+    const shared = {
+      nested: Array.from({ length: 20 }, (_, index) => ({ index, ok: true })),
+    };
     const initial: Record<string, unknown> = { a: shared, b: 1 };
     let current: Record<string, unknown> = initial;
     const subscriber = recorder();
@@ -565,7 +579,8 @@ describe('the hub options that change what it does', () => {
       invalidatedBy: () => ['custom.changed'],
       subscribe: customBus.subscribe,
       same: (previous, next) =>
-        (previous as { rev: number }).rev === (next as { rev: number }).rev,
+        shaped(previous, z.looseObject({ rev: z.number() })).rev ===
+        shaped(next, z.looseObject({ rev: z.number() })).rev,
     });
     const forceBus = topics();
     const sameRef = { stable: true };
@@ -735,7 +750,7 @@ describe('the hub options that change what it does', () => {
   });
 
   test('handles undefined, string "undefined", and first-read serialization errors cleanly', async () => {
-    const nullProto = Object.create(null) as Record<string, unknown>;
+    const nullProto: Record<string, unknown> = Object.create(null);
     nullProto.a = 1;
     const edgeValues: unknown[] = [
       undefined,
@@ -782,7 +797,9 @@ describe('the hub options that change what it does', () => {
       hub.attach(subscriber).open(key, {});
       await settle();
       expect(subscriber.values).toHaveLength(1);
-      expect(subscriber.values[0]?.fingerprint).toBe(argumentsDigest({ value: undefined }));
+      expect(subscriber.values[0]?.fingerprint).toBe(
+        argumentsDigest({ value: undefined }),
+      );
 
       spy.mockClear();
       bus.announce('notes.changed');
@@ -804,8 +821,12 @@ describe('the hub options that change what it does', () => {
       bus.announce('notes.changed');
       await settle();
       expect(subscriber.values).toHaveLength(2);
-      expect(subscriber.values[1]?.fingerprint).toBe(argumentsDigest({ value: 'undefined' }));
-      expect(subscriber.values[1]?.fingerprint).not.toBe(subscriber.values[0]?.fingerprint);
+      expect(subscriber.values[1]?.fingerprint).toBe(
+        argumentsDigest({ value: 'undefined' }),
+      );
+      expect(subscriber.values[1]?.fingerprint).not.toBe(
+        subscriber.values[0]?.fingerprint,
+      );
 
       // A serialization failure on the first read must not mark `hasValue = true`.
       const brokenKey = watchKey(notes, { mode: 'broken' });
@@ -827,7 +848,7 @@ describe('the hub options that change what it does', () => {
   });
 
   test('shares one diff per held revision across multiple subscribers on publish', async () => {
-    const diffSpy = spyOn(watchDelta, 'diff');
+    const diffSpy = spyOn(watchDelta, 'watchDiff');
     const bus = topics();
     let stamp = '2026-12-04T00:00:00.000Z';
     const makeValue = () => ({
@@ -871,7 +892,12 @@ describe('the client shares one subscription', () => {
   const contract = defineContract(
     { prefix: 'notes' },
     {
-      list: { method: 'GET', path: '/', desc: 'List', output: z.object({ n: z.number() }) },
+      list: {
+        method: 'GET',
+        path: '/',
+        desc: 'List',
+        output: z.object({ n: z.number() }),
+      },
     },
   );
 
@@ -879,18 +905,20 @@ describe('the client shares one subscription', () => {
   function sentKey(sent: { event: string; payload: unknown }[]): WatchKey {
     const open = sent.find((frame) => frame.event === WATCH_OPEN);
     if (!open) throw new Error('the client never opened a watch');
-    return (open.payload as { key: WatchKey }).key;
+    return shaped(open.payload, z.looseObject({ key: z.custom<WatchKey>() })).key;
   }
 
   function fakeTransport(options: { connected?: boolean } = {}) {
     const handlers = new Map<string, (payload: never) => void>();
     const connectionListeners = new Set<(connected: boolean, reason?: string) => void>();
-    const sent: { event: string; payload: unknown; options?: { timeoutMs: number } }[] = [];
+    const sent: { event: string; payload: unknown; options?: { timeoutMs: number } }[] =
+      [];
     let connected = options.connected ?? true;
     return {
       sent,
       deliver(event: string, payload: unknown) {
-        handlers.get(event)?.(payload as never);
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        handlers.get(event)?.(payload);
       },
       /** What a socket does when a server restarts, and what it does after. */
       setConnected(next: boolean, reason?: string) {
@@ -982,7 +1010,10 @@ describe('the client shares one subscription', () => {
 
   test('a re-subscribe inside the hold window paints from memory, synchronously', async () => {
     const fake = fakeTransport();
-    const watch = createWatchClient(contract, { transport: fake.transport, holdMs: 1_000 });
+    const watch = createWatchClient(contract, {
+      transport: fake.transport,
+      holdMs: 1_000,
+    });
     const drop = watch.list({}).subscribe({ value: () => undefined });
     await settle();
     const key = sentKey(fake.sent);
@@ -1041,14 +1072,16 @@ describe('the client shares one subscription', () => {
           if (down) return { accepted: false, reason: 'upstream unavailable' };
           queueMicrotask(() => {
             const value = { recovered: true };
-            (handlers.get(WATCH_VALUE) as ((p: unknown) => void) | undefined)?.({
+            // @ts-expect-error not what the type asks for: the test hands over exactly this
+            handlers.get(WATCH_VALUE)?.({
               kind: 'full',
               key: payload.key,
               revision: 1,
               fingerprint: argumentsDigest({ value }),
               value,
             });
-            (handlers.get(WATCH_STATE) as ((p: unknown) => void) | undefined)?.({
+            // @ts-expect-error not what the type asks for: the test hands over exactly this
+            handlers.get(WATCH_STATE)?.({
               key: payload.key,
               phase: 'live',
             });
@@ -1101,7 +1134,9 @@ describe('the client shares one subscription', () => {
     const watch = createWatchClient(contract, { transport: fake.transport });
     const states: WatchStateFrame[] = [];
     const seen: unknown[] = [];
-    watch.list({}).subscribe({ value: (v) => seen.push(v), state: (s) => states.push(s) });
+    watch
+      .list({})
+      .subscribe({ value: (v) => seen.push(v), state: (s) => states.push(s) });
     await settle();
     expect(fake.sent.filter((frame) => frame.event === WATCH_OPEN)).toHaveLength(1);
 
@@ -1189,7 +1224,10 @@ describe('the client shares one subscription', () => {
     // The revision and the identity the server itself gave for this value — not
     // one recomputed here, so a disagreement between the two ends surfaces as a
     // difference that will not apply instead of being papered over.
-    const resumed = opens.at(1)?.payload as { have?: unknown } | undefined;
+    const resumed = shaped(
+      opens.at(1)?.payload,
+      z.looseObject({ have: z.unknown().optional() }).optional(),
+    );
     expect(resumed?.have).toEqual({ revision: 4, fingerprint: frame.fingerprint });
   });
 
@@ -1262,7 +1300,10 @@ describe('the client shares one subscription', () => {
     expect(fake.sent.filter((sent) => sent.event === WATCH_CLOSE)).toHaveLength(1);
     const opens = fake.sent.filter((sent) => sent.event === WATCH_OPEN);
     expect(opens).toHaveLength(2);
-    const reopened = opens.at(1)?.payload as { have?: unknown } | undefined;
+    const reopened = shaped(
+      opens.at(1)?.payload,
+      z.looseObject({ have: z.unknown().optional() }).optional(),
+    );
     expect(reopened).toBeDefined();
     expect(reopened?.have).toBeUndefined();
     // And nothing plausible-but-wrong reached the listener.

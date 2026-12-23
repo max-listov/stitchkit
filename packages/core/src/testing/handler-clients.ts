@@ -49,7 +49,9 @@ function resolveTestBaseUrl(
 ): string {
   const base = new URL(origin ?? 'http://stitchkit.test');
   if (base.pathname !== '/' || base.search || base.hash) {
-    throw new TypeError('Handler test client origin must contain only an absolute origin');
+    throw new TypeError(
+      'Handler test client origin must contain only an absolute origin',
+    );
   }
   const prefix = pathPrefix?.replace(/^\/+|\/+$/g, '');
   return prefix ? `${base.origin}/${prefix}` : base.origin;
@@ -78,7 +80,11 @@ export function createHandlerTestClient<
   TServer = unknown,
   const K extends string = never,
 >(config: HandlerTestClientConfig<T, TServer, K>): ScopedHttpClient<T, ScopedKeys<K>> {
-  return createClient(config.contract, createTestClientConfig(config), config.contractConfig);
+  return createClient(
+    config.contract,
+    createTestClientConfig(config),
+    config.contractConfig,
+  );
 }
 
 /** Batch form of `createHandlerTestClient`, derived from one literal contract registry. */

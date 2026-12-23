@@ -1,4 +1,8 @@
-import { defineTerminalKeymap, matchTerminalKey, type TerminalKeyBinding } from './key-hints';
+import {
+  defineTerminalKeymap,
+  matchTerminalKey,
+  type TerminalKeyBinding,
+} from './key-hints';
 import { type TerminalLabels, terminalLabelsEn } from './labels';
 import type { TerminalTableAction, TerminalTableState } from './table';
 import type { TerminalTabsAction } from './tabs';
@@ -62,10 +66,28 @@ export function terminalTableKeymap(
       hidden: true,
     },
     { id: 'sort-next', keys: ['>', '.'], display: '<>', label: labels.sort, priority: 2 },
-    { id: 'sort-previous', keys: ['<', ','], display: '<', label: labels.sort, hidden: true },
+    {
+      id: 'sort-previous',
+      keys: ['<', ','],
+      display: '<',
+      label: labels.sort,
+      hidden: true,
+    },
     { id: 'sort-invert', keys: ['I'], display: 'I', label: labels.invert, priority: 4 },
-    { id: 'page-up', keys: ['pageup'], display: 'PgUp/PgDn', label: labels.page, priority: 3 },
-    { id: 'page-down', keys: ['pagedown'], display: 'PgDn', label: labels.page, hidden: true },
+    {
+      id: 'page-up',
+      keys: ['pageup'],
+      display: 'PgUp/PgDn',
+      label: labels.page,
+      priority: 3,
+    },
+    {
+      id: 'page-down',
+      keys: ['pagedown'],
+      display: 'PgDn',
+      label: labels.page,
+      hidden: true,
+    },
     { id: 'home', keys: ['home'], display: 'Home', label: labels.top, hidden: true },
     { id: 'end', keys: ['end'], display: 'End', label: labels.bottom, hidden: true },
   ]);

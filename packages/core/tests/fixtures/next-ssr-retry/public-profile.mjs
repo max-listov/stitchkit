@@ -82,7 +82,8 @@ function threshold(samples, budget) {
   const sorted = samples.toSorted((a, b) => a - b);
   const report = {};
   for (const [label, limit] of Object.entries(budget)) {
-    const observed = sorted[Math.ceil((sorted.length * Number(label.slice(1))) / 100) - 1];
+    const observed =
+      sorted[Math.ceil((sorted.length * Number(label.slice(1))) / 100) - 1];
     assert.ok(observed <= limit, `TTFB ${label}: ${observed} > ${limit}`);
     report[label] = Number(observed.toFixed(2));
   }

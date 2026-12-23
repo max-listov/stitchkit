@@ -31,7 +31,9 @@ export interface OverlaySpec<ROW extends { updatedAt: string }> {
    * The value kept from the current row for a touched field. Default: the
    * current row's value. Return `undefined` to keep nothing for that field.
    */
-  keep?: { [K in keyof ROW]?: (current: ROW, pending: Partial<ROW>) => ROW[K] | undefined };
+  keep?: {
+    [K in keyof ROW]?: (current: ROW, pending: Partial<ROW>) => ROW[K] | undefined;
+  };
 }
 
 /** The fields that win over a remote row, and the `updatedAt` it carries. */
@@ -58,7 +60,8 @@ export function deriveOverlay<ROW extends { updatedAt: string }>(
     if (!parsed) continue;
     // A key present with `undefined` is no value: it must not erase the remote one.
     for (const key in parsed.values) {
-      if (!Object.hasOwn(parsed.values, key) || parsed.values[key] === undefined) continue;
+      if (!Object.hasOwn(parsed.values, key) || parsed.values[key] === undefined)
+        continue;
       values[key] = parsed.values[key];
       touched.add(key);
     }

@@ -66,7 +66,9 @@ function manifestObject(source: string): Record<string, unknown> {
 }
 
 function withoutVersion(manifest: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== 'version'));
+  return Object.fromEntries(
+    Object.entries(manifest).filter(([key]) => key !== 'version'),
+  );
 }
 
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
@@ -148,7 +150,8 @@ export async function assertPackagesChanged(
     const previous = previousReleaseTag(tags, entry.target, entry.version);
     if (previous === undefined) continue;
     if (await manifestChanged(entry.target, previous, root, read)) continue;
-    if ((await changedPackedFiles(root, entry.target, previous, ref)).length > 0) continue;
+    if ((await changedPackedFiles(root, entry.target, previous, ref)).length > 0)
+      continue;
     throw new Error(
       `${info.packageName}@${entry.version} would publish the same files as ${previous}: nothing in its packed closure changed except the version and the changelog. A published npm version is permanent — release it with the next change consumers receive, or measure the release pipeline without publishing (docs/architecture/release-process.md#measuring-the-pipeline).`,
     );

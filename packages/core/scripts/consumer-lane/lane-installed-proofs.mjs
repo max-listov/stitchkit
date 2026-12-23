@@ -33,7 +33,9 @@ export function laneProofFixtures(fixtures, pkgRoot) {
     readFileSync(join(pkgRoot, 'package.json'), 'utf8'),
   );
   return (proof) =>
-    fixtures.filter((name) => peerFloor.runsInstalledProof(name, proof, peerDependenciesMeta));
+    fixtures.filter((name) =>
+      peerFloor.runsInstalledProof(name, proof, peerDependenciesMeta),
+    );
 }
 
 /** Whether a lane fixture runs at least one installed proof. */

@@ -16,7 +16,10 @@ const OwnerLossGuardMessageSchema = z.discriminatedUnion('kind', [
 
 interface GuardedChild {
   readonly pid?: number;
-  on(event: 'exit', listener: (code: number | null, signal: string | null) => void): unknown;
+  on(
+    event: 'exit',
+    listener: (code: number | null, signal: string | null) => void,
+  ): unknown;
 }
 
 interface GuardRegistration {
@@ -72,14 +75,18 @@ export function attachOwnerLossControl(child: GuardedChild, control: Duplex): vo
     if (complete) return;
     bytes += chunk.byteLength;
     if (bytes > MAX_GUARD_MESSAGE_BYTES) {
-      finish({ error: unavailable('Owner-loss guard response exceeded its finite bound') });
+      finish({
+        error: unavailable('Owner-loss guard response exceeded its finite bound'),
+      });
       return;
     }
     text += decoder.decode(chunk, { stream: true });
     const newline = text.indexOf('\n');
     if (newline < 0) return;
     try {
-      const message = OwnerLossGuardMessageSchema.parse(JSON.parse(text.slice(0, newline)));
+      const message = OwnerLossGuardMessageSchema.parse(
+        JSON.parse(text.slice(0, newline)),
+      );
       if (message.kind === 'started') finish({ pid: message.pid });
       else {
         const cause = new Error(message.message);
@@ -88,7 +95,9 @@ export function attachOwnerLossControl(child: GuardedChild, control: Duplex): vo
         finish({ error: unavailable(message.message, cause) });
       }
     } catch (cause) {
-      finish({ error: unavailable('Owner-loss guard returned an invalid response', cause) });
+      finish({
+        error: unavailable('Owner-loss guard returned an invalid response', cause),
+      });
     }
   };
 
@@ -108,7 +117,9 @@ export function transferOwnerLossControl(source: object, target: object): void {
 }
 
 /** Ordinary children are already started; guarded children first prove that their target exists. */
-export async function awaitCommandStart(child: GuardedChild): Promise<number | undefined> {
+export async function awaitCommandStart(
+  child: GuardedChild,
+): Promise<number | undefined> {
   const registration = guards.get(child);
   if (registration !== undefined) await registration.started;
   return child.pid;

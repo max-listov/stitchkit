@@ -20,7 +20,9 @@ function grammyMethods(): string[] {
   const rawBody = source.slice(start, source.indexOf('\n};', start));
   // Strip JSDoc blocks so prose lines like `Example:` inside comments never masquerade as aliases.
   const body = rawBody.replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...new Set([...body.matchAll(/^ {4}(\w+)[(:]/gm)].map((match) => match[1] ?? ''))];
+  return [
+    ...new Set([...body.matchAll(/^ {4}(\w+)[(:]/gm)].map((match) => match[1] ?? '')),
+  ];
 }
 
 test('every method and alias grammY knows is a send or free, never both', () => {

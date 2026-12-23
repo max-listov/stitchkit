@@ -8,7 +8,8 @@ import {
 
 const encoder = new TextEncoder();
 export function utf8Bytes(value: unknown): number {
-  return encoder.encode(typeof value === 'string' ? value : JSON.stringify(value)).byteLength;
+  return encoder.encode(typeof value === 'string' ? value : JSON.stringify(value))
+    .byteLength;
 }
 export function positive(name: string, value: number): void {
   if (!Number.isInteger(value) || value <= 0)
@@ -100,7 +101,8 @@ function extractValidReceiptNames(
       continue;
     }
     const known = uniqueKnown(parsed.data.selected, surface);
-    if (known.rejected > 0 || known.names.length !== parsed.data.selected.length) continue;
+    if (known.rejected > 0 || known.names.length !== parsed.data.selected.length)
+      continue;
     batch.push(...known.names);
     validReceipts += 1;
   }

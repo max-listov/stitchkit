@@ -26,6 +26,7 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { createBunSqliteAgentRuntimeStore } from '../src/entrypoints/agent-runtime/sqlite/bun';
+import { shaped } from './support/narrow';
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -95,7 +96,8 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
       expect(completed.receiptError.sha256).toMatch(/^[a-f0-9]{64}$/);
     }
     expect(generateModel.doStreamCalls).toHaveLength(1);
-    const records = (await ledger.read({ conversationId: 'conv-gen', limit: 100 }, {})).items;
+    const records = (await ledger.read({ conversationId: 'conv-gen', limit: 100 }, {}))
+      .items;
     const req = records.find((r) => r.record.type === 'provider/request')?.record;
     expect(req).toMatchObject({
       type: 'provider/request',
@@ -127,7 +129,10 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
     });
     const runtime = createAgentRuntime({
       store: streamStore,
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       models: { resolve: () => streamModels.resolve('model') },
       tools: () => ({}),
       prompt: () => ({
@@ -287,13 +292,19 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
             "UPDATE stitchkit_agent_runtime_events SET occurred_at = '2026-06-01T05:00:00+08:00' WHERE conversation_id = 'conv-offset'",
           )
           .run();
-        const rows = rawDb
-          .prepare(
-            "SELECT payload FROM stitchkit_agent_runtime_events WHERE conversation_id = 'conv-old' AND kind = 'provider/payload'",
-          )
-          .all() as Array<{ payload: string }>;
+        const rows = shaped(
+          rawDb
+            .prepare(
+              "SELECT payload FROM stitchkit_agent_runtime_events WHERE conversation_id = 'conv-old' AND kind = 'provider/payload'",
+            )
+            .all(),
+          z.array(z.looseObject({ payload: z.string() })),
+        );
         for (const r of rows) {
-          const parsed = JSON.parse(r.payload) as { artifactId: string; ciphertext: string };
+          const parsed = shaped(
+            JSON.parse(r.payload),
+            z.looseObject({ artifactId: z.string(), ciphertext: z.string() }),
+          );
           oldArtifactIds.push(parsed.artifactId);
           oldCiphertexts.push(parsed.ciphertext);
         }
@@ -329,7 +340,9 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
       const otherRecords = (
         await ledger.read({ conversationId: 'conv-old-other', limit: 100 }, 'allowed')
       ).items;
-      const otherReq = otherRecords.find((r) => r.record.type === 'provider/request')?.record;
+      const otherReq = otherRecords.find(
+        (r) => r.record.type === 'provider/request',
+      )?.record;
       if (otherReq?.type !== 'provider/request' || !otherReq.sent.artifactId)
         throw new Error('missing other old request');
       expect(
@@ -397,7 +410,9 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
       const freshRecords = (
         await ledger.read({ conversationId: 'conv-fresh', limit: 100 }, 'allowed')
       ).items;
-      const freshReq = freshRecords.find((r) => r.record.type === 'provider/request')?.record;
+      const freshReq = freshRecords.find(
+        (r) => r.record.type === 'provider/request',
+      )?.record;
       if (freshReq?.type !== 'provider/request' || !freshReq.sent.artifactId)
         throw new Error('missing fresh request');
       const freshRead = await ledger.readPayload(
@@ -479,7 +494,8 @@ describe('invocation maxPayloadBytes omission and payload expiry purge', () => {
     expect(secondPage.hasMore).toBe(false);
 
     // mem-b must still be available because conversationId scoped purge to mem-a.
-    const bRecords = (await ledger.read({ conversationId: 'mem-b', limit: 100 }, {})).items;
+    const bRecords = (await ledger.read({ conversationId: 'mem-b', limit: 100 }, {}))
+      .items;
     const bReq = bRecords.find((r) => r.record.type === 'provider/request')?.record;
     if (bReq?.type !== 'provider/request' || !bReq.sent.artifactId)
       throw new Error('missing mem-b request');

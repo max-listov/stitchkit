@@ -91,7 +91,11 @@ function toError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
 }
 
-function emitWireEvent(client: PresenceBoundClient, event: string, payload: unknown): boolean {
+function emitWireEvent(
+  client: PresenceBoundClient,
+  event: string,
+  payload: unknown,
+): boolean {
   return transportResult<boolean>(Reflect.apply(client.emit, client, [event, payload]));
 }
 
@@ -289,7 +293,12 @@ export async function publishClientState<
     );
   } catch (cause) {
     if (cause instanceof RealtimeRequestTimeoutError) {
-      return { schemaVersion: 1, outcome: 'error', code: 'TIMEOUT', message: cause.message };
+      return {
+        schemaVersion: 1,
+        outcome: 'error',
+        code: 'TIMEOUT',
+        message: cause.message,
+      };
     }
     return {
       schemaVersion: 1,
@@ -329,7 +338,9 @@ export async function sendClientCommand<
     };
   }
 
-  const wireTimeoutMs = clampTimerMs(effectiveTimeoutMs + CLIENT_COMMAND_TIMEOUT_GRACE_MS);
+  const wireTimeoutMs = clampTimerMs(
+    effectiveTimeoutMs + CLIENT_COMMAND_TIMEOUT_GRACE_MS,
+  );
   try {
     return await requestWireEvent<
       DevicePresenceCommandResult<DevicePresenceCapabilityResult<TCaps, K>>

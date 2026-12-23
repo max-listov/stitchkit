@@ -13,7 +13,7 @@
 import { availableParallelism } from 'node:os';
 import { reexecInNodeQueueIfAvailable } from './node-queue';
 
-export const CORE_SHARDS = 4;
+const CORE_SHARDS = 4;
 
 export interface Suite {
   readonly name: string;
@@ -55,7 +55,10 @@ export function suites(shards = CORE_SHARDS): readonly Suite[] {
     })),
     { name: 'stitchkit-tui', command: ['bun', '--filter', 'stitchkit-tui', 'test'] },
     { name: 'stitchkit-macos', command: ['bun', '--filter', 'stitchkit-macos', 'test'] },
-    { name: 'create-stitchkit', command: ['bun', '--filter', 'create-stitchkit', 'test'] },
+    {
+      name: 'create-stitchkit',
+      command: ['bun', '--filter', 'create-stitchkit', 'test'],
+    },
     // Explicit files: `bun test scripts/` is a substring filter and also matches the starter
     // template's own `scripts/` tests, which run in their template lane. Through the same leak
     // gate as the package suites, whose `test` scripts call it themselves.
@@ -100,7 +103,9 @@ export async function runSuites(
     for (let suite = queue.shift(); suite !== undefined; suite = queue.shift())
       results.push(await run(suite));
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(width, all.length)) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(width, all.length)) }, worker),
+  );
   return results;
 }
 
@@ -132,7 +137,9 @@ if (import.meta.main) {
   const failed = results.filter((result) => result.code !== 0);
   process.stderr.write(
     `[test] ${results.length - failed.length}/${results.length} suites passed${
-      failed.length > 0 ? `; failed: ${failed.map((result) => result.name).join(', ')}` : ''
+      failed.length > 0
+        ? `; failed: ${failed.map((result) => result.name).join(', ')}`
+        : ''
     }\n`,
   );
   process.exit(failed.length > 0 ? 1 : 0);

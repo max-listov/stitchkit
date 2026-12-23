@@ -177,7 +177,9 @@ describe('the spend gateway', () => {
     const first = gatewayWith(broken, () =>
       sse(['data: {"id":"a"}\n\n', 'data: {"id":"a"}\n\n'], { breakAfter: 1 }),
     );
-    const response = await runWithSpendAttribution(live, () => first.call(`${ORIGIN}/v1`));
+    const response = await runWithSpendAttribution(live, () =>
+      first.call(`${ORIGIN}/v1`),
+    );
     await expect(response.text()).rejects.toThrow('connection reset');
     // A 200 stream that already yielded a providerRequestId may still be billed and reconciled.
     expect(await broken.settled('attempt-1')).toMatchObject({
@@ -218,7 +220,11 @@ describe('the spend gateway', () => {
     ).rejects.toThrow('fetch failed');
     expect(await down.settled('attempt-1')).toMatchObject({
       outcome: 'failed',
-      facts: { costStatus: 'unknown', failureCode: 'transport', failureMessage: 'TypeError' },
+      facts: {
+        costStatus: 'unknown',
+        failureCode: 'transport',
+        failureMessage: 'TypeError',
+      },
     });
     expect((await down.settled('attempt-1')).facts.costUsd).toBeUndefined();
 
@@ -237,7 +243,9 @@ describe('the spend gateway', () => {
 
     const refused = memorySpendLedger();
     const erroring = gatewayWith(refused, () => json({ error: 'overloaded' }, 529));
-    const response = await runWithSpendAttribution(live, () => erroring.call(`${ORIGIN}/v1`));
+    const response = await runWithSpendAttribution(live, () =>
+      erroring.call(`${ORIGIN}/v1`),
+    );
     await response.text();
     expect(await refused.settled('attempt-1')).toMatchObject({
       outcome: 'failed',
@@ -251,9 +259,12 @@ describe('the spend gateway', () => {
       context: () => ({ runId: 'run-7', step: 2, purpose: 'background' }),
     });
     await runWithSpendAttribution(live, () =>
-      runWithSpendAttribution({ purpose: 'title', labels: { agentId: 'a-1' } }, async () => {
-        await (await call(`${ORIGIN}/v1`)).text();
-      }),
+      runWithSpendAttribution(
+        { purpose: 'title', labels: { agentId: 'a-1' } },
+        async () => {
+          await (await call(`${ORIGIN}/v1`)).text();
+        },
+      ),
     );
     expect(ledger.attempts.get('attempt-1')?.attribution).toEqual({
       purpose: 'title',
@@ -417,7 +428,9 @@ describe('a spooled spend ledger', () => {
         facts: { costUsd: 0.01 },
       });
       // A second replay of the same file is a no-op: nothing is left undelivered.
-      expect(await createSpooledSpendStore({ store: ledger.store, path }).recover()).toEqual({
+      expect(
+        await createSpooledSpendStore({ store: ledger.store, path }).recover(),
+      ).toEqual({
         replayed: 0,
         failed: 0,
       });
@@ -444,7 +457,8 @@ describe('a spooled spend ledger', () => {
 });
 
 describe('mergeSpendReceipt', () => {
-  const at = (second: number) => `2026-11-24T00:00:${String(second).padStart(2, '0')}.000Z`;
+  const at = (second: number) =>
+    `2026-11-24T00:00:${String(second).padStart(2, '0')}.000Z`;
   const receipt = (patch: Partial<SpendReceipt>): SpendReceipt => ({
     attemptId: 'a',
     rank: 1,
@@ -491,7 +505,9 @@ describe('mergeSpendReceipt', () => {
     const merged = mergeSpendReceipt(closed, later);
     expect(merged.outcome).toBe('failed');
     expect(merged.facts.costUsd).toBeUndefined();
-    expect(() => mergeSpendReceipt(closed, { ...later, attemptId: 'b' })).toThrow(TypeError);
+    expect(() => mergeSpendReceipt(closed, { ...later, attemptId: 'b' })).toThrow(
+      TypeError,
+    );
   });
 
   test('non-factual rank-3 reconciler failures never pollute a factual cost and clear when a factual price arrives', () => {
@@ -558,9 +574,15 @@ describe('mergeSpendReceipt', () => {
 
     // Associativity across rank-2 reported, rank-3 unknown, and later rank-3 reported.
     expect(
-      mergeSpendReceipt(mergeSpendReceipt(reportedRank2, unknownLater), reportedRank3Later),
+      mergeSpendReceipt(
+        mergeSpendReceipt(reportedRank2, unknownLater),
+        reportedRank3Later,
+      ),
     ).toEqual(
-      mergeSpendReceipt(reportedRank2, mergeSpendReceipt(unknownLater, reportedRank3Later)),
+      mergeSpendReceipt(
+        reportedRank2,
+        mergeSpendReceipt(unknownLater, reportedRank3Later),
+      ),
     );
 
     // Real transport failure codes from ranks 1–2 and refused free receipts stay intact.
@@ -632,9 +654,10 @@ describe('mergeSpendReceipt', () => {
           const pending = receipt({ rank, at: pendingAt, outcome: 'pending', facts });
           const forward = mergeSpendReceipt(pending, orphan);
           const reverse = mergeSpendReceipt(orphan, pending);
-          expect(forward, `rank=${rank} at=${pendingAt} cost=${facts.costStatus}`).toEqual(
-            reverse,
-          );
+          expect(
+            forward,
+            `rank=${rank} at=${pendingAt} cost=${facts.costStatus}`,
+          ).toEqual(reverse);
           expect(forward.outcome).toBe('orphaned');
           expect(forward.rank).toBe(rank);
           if (facts.costStatus === 'reported' || facts.costStatus === 'free') {
@@ -838,7 +861,11 @@ describe('mergeSpendReceipt', () => {
       rank: 3,
       at: at(15),
       outcome: 'succeeded',
-      facts: { costStatus: 'unknown', failureCode: 'price-never-reported', inputTokens: 1 },
+      facts: {
+        costStatus: 'unknown',
+        failureCode: 'price-never-reported',
+        inputTokens: 1,
+      },
     });
 
     // Real failure codes from transport survive when superseding an orphaned receipt.
@@ -882,14 +909,18 @@ describe('gateway and spool options', () => {
   test('an event longer than maxEventLength is passed through but not parsed', async () => {
     const ledger = memorySpendLedger();
     const big = JSON.stringify({ id: 'gen-big', padding: 'x'.repeat(200) });
-    const { call } = gatewayWith(ledger, () => json(JSON.parse(big)), { maxEventLength: 100 });
+    const { call } = gatewayWith(ledger, () => json(JSON.parse(big)), {
+      maxEventLength: 100,
+    });
     const text = await (
       await runWithSpendAttribution(live, () => call(`${ORIGIN}/v1`))
     ).text();
     expect(text).toBe(big);
     expect((await ledger.settled('attempt-1')).facts.providerRequestId).toBeUndefined();
     const roomy = memorySpendLedger();
-    const second = gatewayWith(roomy, () => json(JSON.parse(big)), { maxEventLength: 1000 });
+    const second = gatewayWith(roomy, () => json(JSON.parse(big)), {
+      maxEventLength: 1000,
+    });
     await (await runWithSpendAttribution(live, () => second.call(`${ORIGIN}/v1`))).text();
     expect((await roomy.settled('attempt-1')).facts.providerRequestId).toBe('gen-big');
   });
@@ -916,11 +947,15 @@ describe('gateway and spool options', () => {
     const second = gatewayWith(refusing, () => json({}), {
       onLedgerError: (failure) => failures.push(failure),
     });
-    const response = await runWithSpendAttribution(live, () => second.call(`${ORIGIN}/v1`));
+    const response = await runWithSpendAttribution(live, () =>
+      second.call(`${ORIGIN}/v1`),
+    );
     expect(response.status).toBe(200);
     await response.text();
     await Bun.sleep(10);
-    expect(failures).toEqual([{ attemptId: 'attempt-1', error: new Error('ledger full') }]);
+    expect(failures).toEqual([
+      { attemptId: 'attempt-1', error: new Error('ledger full') },
+    ]);
     refusing.store.settle = original;
   });
 
@@ -1136,7 +1171,9 @@ describe('findings of the implementation review', () => {
       };
       const path = join(directory, 'spend.ndjson');
       const spooled = createSpooledSpendStore({ store, path });
-      const { call } = gatewayWith({ ...ledger, store: spooled }, () => json({ id: 'g' }));
+      const { call } = gatewayWith({ ...ledger, store: spooled }, () =>
+        json({ id: 'g' }),
+      );
       await (await runWithSpendAttribution(live, () => call(`${ORIGIN}/v1`))).text();
       await Bun.sleep(20);
       // The database took no receipt ahead of the attempt it could not take.

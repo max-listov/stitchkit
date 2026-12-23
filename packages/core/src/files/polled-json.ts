@@ -54,7 +54,11 @@ export interface PolledJsonEntry {
 
 /** One change of a polled set: a path's new reading, or a path that left the set. */
 export type PolledJsonChange<T> =
-  | { readonly kind: 'changed'; readonly path: string; readonly reading: JsonFileReading<T> }
+  | {
+      readonly kind: 'changed';
+      readonly path: string;
+      readonly reading: JsonFileReading<T>;
+    }
   | { readonly kind: 'removed'; readonly path: string };
 
 interface ReadOptions {
@@ -234,7 +238,9 @@ export class PolledJsonFiles<T> {
         throw new TypeError(`PolledJsonFiles: ${path} is listed twice in one refresh`);
       }
       if (wanted.size >= MAX_POLLED_JSON_PATHS) {
-        throw new RangeError(`PolledJsonFiles tracks at most ${MAX_POLLED_JSON_PATHS} paths`);
+        throw new RangeError(
+          `PolledJsonFiles tracks at most ${MAX_POLLED_JSON_PATHS} paths`,
+        );
       }
       wanted.set(path, this.optionsFor(options));
     }
@@ -318,7 +324,10 @@ export class PolledJsonFiles<T> {
     if (shortcut !== undefined) return shortcut;
     let outcome: ReadOutcome;
     try {
-      const { bytes, after } = await readRegularFileWithMeta(path, { ...options, signal });
+      const { bytes, after } = await readRegularFileWithMeta(path, {
+        ...options,
+        signal,
+      });
       // Stamp the exact post-read descriptor stat (just like `observeSync`) so a
       // retry after a concurrent symlink swap never caches new bytes under a stale
       // pre-read identity.
@@ -365,7 +374,8 @@ export class PolledJsonFiles<T> {
       return undefined;
     }
     if (onlyChanged) return { kind: 'cached', result: null };
-    if (existing.reading !== undefined) return { kind: 'cached', result: existing.reading };
+    if (existing.reading !== undefined)
+      return { kind: 'cached', result: existing.reading };
     return undefined;
   }
 

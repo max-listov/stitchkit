@@ -31,7 +31,10 @@ import {
   resolveOpenRouterWirePolicy,
 } from './openrouter-options';
 import { sendOpenRouterRequest } from './openrouter-request';
-import { normalizeOpenRouterUsageDetails, parseOpenRouterError } from './openrouter-response';
+import {
+  normalizeOpenRouterUsageDetails,
+  parseOpenRouterError,
+} from './openrouter-response';
 import { openRouterSessionKey } from './openrouter-route';
 import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
 import { openRouterAllowsInlineCacheControl } from './provider-cache';
@@ -77,7 +80,9 @@ async function catalogJson(
   return response.data;
 }
 
-function benchmarkOutcome(read: Promise<unknown>): Promise<OpenRouterBenchmarkFetchOutcome> {
+function benchmarkOutcome(
+  read: Promise<unknown>,
+): Promise<OpenRouterBenchmarkFetchOutcome> {
   return read.then(
     (value): OpenRouterBenchmarkFetchOutcome => ({ outcome: 'ok', value }),
     (error: unknown): OpenRouterBenchmarkFetchOutcome => ({ outcome: 'error', error }),
@@ -106,10 +111,16 @@ export function openRouterModelCatalog(options: OpenRouterModelCatalogOptions = 
           Promise.all([
             read(
               '/models',
-              { supported_parameters: 'tools', output_modalities: 'text', sort: 'top-weekly' },
+              {
+                supported_parameters: 'tools',
+                output_modalities: 'text',
+                sort: 'top-weekly',
+              },
               signal,
             ),
-            benchmarkOutcome(read('/benchmarks', { source: 'artificial-analysis' }, signal)),
+            benchmarkOutcome(
+              read('/benchmarks', { source: 'artificial-analysis' }, signal),
+            ),
             benchmarkOutcome(
               read('/benchmarks', { source: 'design-arena', arena: 'agents' }, signal),
             ),
@@ -166,7 +177,9 @@ export function openRouterModelCatalog(options: OpenRouterModelCatalogOptions = 
                 price: {
                   currency: 'USD',
                   ...(promptPrice !== undefined && { inputPerToken: promptPrice }),
-                  ...(completionPrice !== undefined && { outputPerToken: completionPrice }),
+                  ...(completionPrice !== undefined && {
+                    outputPerToken: completionPrice,
+                  }),
                 },
               }),
               popularity: {
@@ -292,7 +305,11 @@ export function openRouterProvider(
   settings: OpenRouterProviderSettings,
   access: OpenRouterProviderAccess = {},
 ): AgentModelDriverFactory {
-  assertNoExtraBodyClash('openRouterProvider', settings.extraBody, OPENROUTER_POLICY_KEYS);
+  assertNoExtraBodyClash(
+    'openRouterProvider',
+    settings.extraBody,
+    OPENROUTER_POLICY_KEYS,
+  );
   const defaultPolicy =
     access.defaultPolicy !== undefined
       ? resolveOpenRouterWirePolicy(access.defaultPolicy)

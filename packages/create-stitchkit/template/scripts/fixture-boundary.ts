@@ -15,7 +15,9 @@ export async function assertNoFixtureInBuild(webRoot: string): Promise<void> {
   const root = join(webRoot, '.next');
   if (!existsSync(root)) throw new Error(`${root} holds no built files to inspect`);
   let inspected = 0;
-  for await (const path of new Glob('{server,static}/**/*.{js,map,json,html,rsc}').scan(root)) {
+  for await (const path of new Glob('{server,static}/**/*.{js,map,json,html,rsc}').scan(
+    root,
+  )) {
     inspected += 1;
     if ((await Bun.file(join(root, path)).text()).includes(FIXTURE_MARKER)) {
       throw new Error(`.next/${path} carries the admin fixture`);

@@ -26,7 +26,12 @@ import { defineContract } from '../src/contract/define';
 const contract = defineContract(
   { prefix: 'demo' },
   {
-    nothing: { method: 'GET', path: '/nothing', desc: 'no schema at all', output: z.string() },
+    nothing: {
+      method: 'GET',
+      path: '/nothing',
+      desc: 'no schema at all',
+      output: z.string(),
+    },
     emptyParams: {
       method: 'GET',
       path: '/empty-params',
@@ -74,23 +79,25 @@ describe('only an endpoint with no schema at all is argument-free', () => {
   test('no schema: both call shapes take no arguments', async () => {
     const { api } = client();
     expect(await api.nothing()).toBe('ok');
-    expect(await api.nothing.withOptions({ signal: AbortSignal.timeout(1000) })).toBe('ok');
+    expect(await api.nothing.withOptions({ signal: AbortSignal.timeout(1000) })).toBe(
+      'ok',
+    );
   });
 
   test('an empty params schema takes the arguments form, and an empty object satisfies it', async () => {
     const { api } = client();
     expect(await api.emptyParams({})).toBe('ok');
-    expect(await api.emptyParams.withOptions({}, { signal: AbortSignal.timeout(1000) })).toBe(
-      'ok',
-    );
+    expect(
+      await api.emptyParams.withOptions({}, { signal: AbortSignal.timeout(1000) }),
+    ).toBe('ok');
   });
 
   test('an empty body schema behaves the same way', async () => {
     const { api } = client();
     expect(await api.emptyInput({})).toBe('ok');
-    expect(await api.emptyInput.withOptions({}, { signal: AbortSignal.timeout(1000) })).toBe(
-      'ok',
-    );
+    expect(
+      await api.emptyInput.withOptions({}, { signal: AbortSignal.timeout(1000) }),
+    ).toBe('ok');
   });
 });
 
@@ -119,21 +126,20 @@ describe('the options argument keeps its guarantees', () => {
 
   test('an extra argument is refused on both call shapes', () => {
     const { api } = client();
-    const argumentFree = api.nothing.withOptions as (...args: unknown[]) => Promise<unknown>;
-    expect(() => argumentFree({ signal: AbortSignal.timeout(1000) }, {})).toThrow(
-      /withOptions/,
-    );
-    const withArguments = api.withParams.withOptions as (
-      ...args: unknown[]
-    ) => Promise<unknown>;
-    expect(() => withArguments({ q: 'x' }, { signal: AbortSignal.timeout(1000) }, {})).toThrow(
+    const signal = AbortSignal.timeout(1000);
+    // @ts-expect-error the type refuses the extra argument as well
+    expect(() => api.nothing.withOptions({ signal }, {})).toThrow(/withOptions/);
+    // @ts-expect-error the type refuses the extra argument as well
+    expect(() => api.withParams.withOptions({ q: 'x' }, { signal }, {})).toThrow(
       /withOptions/,
     );
   });
 
   test('options that are not an object are refused', () => {
     const { api } = client();
-    const untyped = api.emptyParams.withOptions as (...args: unknown[]) => Promise<unknown>;
-    expect(() => untyped({}, 'nope')).toThrow('Client request options must be an object');
+    // @ts-expect-error the type refuses it as well
+    expect(() => api.emptyParams.withOptions({}, 'nope')).toThrow(
+      'Client request options must be an object',
+    );
   });
 });

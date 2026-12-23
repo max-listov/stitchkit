@@ -201,7 +201,10 @@ async function verifyPreparedMultiComponentBundle(params: {
       timeoutMs,
       runner,
     });
-    const compForbidden = findForbiddenEntitlements(observedEntitlements, plan.forbiddenKeys);
+    const compForbidden = findForbiddenEntitlements(
+      observedEntitlements,
+      plan.forbiddenKeys,
+    );
     if (compForbidden.length > 0) {
       throw new MacosCodesignError(
         'VERIFICATION_FAILED',
@@ -278,7 +281,9 @@ export async function signMultiComponentAppBundle(
     if (needsEntitlementStaging) {
       stagingDir = await mkdtemp(join(tmpdir(), 'stitchkit-codesign-'));
       let counter = 0;
-      const stageBytes = async (bytes: Uint8Array | null): Promise<string | undefined> => {
+      const stageBytes = async (
+        bytes: Uint8Array | null,
+      ): Promise<string | undefined> => {
         if (bytes === null || stagingDir === undefined) return undefined;
         const existing = stagedPaths.get(bytes);
         if (existing !== undefined) return existing;

@@ -81,7 +81,9 @@ test('receipt admission and transport audit failures never invoke or retry the p
       },
     },
   });
-  await expect(refused.ledger.complete(input, {})).rejects.toThrow('admission unavailable');
+  await expect(refused.ledger.complete(input, {})).rejects.toThrow(
+    'admission unavailable',
+  );
   expect(refused.model.doStreamCalls).toHaveLength(0);
   const audit = setup(undefined, {
     onAttempt: () => {
@@ -92,9 +94,14 @@ test('receipt admission and transport audit failures never invoke or retry the p
     (await audit.ledger.complete({ ...input, models: ['model', 'model'] }, {})).outcome,
   ).toBe('failed');
   expect(audit.model.doStreamCalls).toHaveLength(0);
-  const records = (await audit.ledger.read({ conversationId: 'conv', limit: 100 }, {})).items;
-  expect(records.filter(({ record }) => record.type === 'provider/request')).toHaveLength(1);
-  expect(records.filter(({ record }) => record.type === 'provider/response')).toHaveLength(1);
+  const records = (await audit.ledger.read({ conversationId: 'conv', limit: 100 }, {}))
+    .items;
+  expect(records.filter(({ record }) => record.type === 'provider/request')).toHaveLength(
+    1,
+  );
+  expect(
+    records.filter(({ record }) => record.type === 'provider/response'),
+  ).toHaveLength(1);
 });
 
 test('timeout and pre-abort end truthfully and do not try a fallback', async () => {
@@ -110,19 +117,25 @@ test('timeout and pre-abort end truthfully and do not try a fallback', async () 
       }),
   });
   const { ledger } = setup(model);
-  expect((await ledger.complete({ ...input, models: ['model', 'model'] }, {})).outcome).toBe(
-    'cancelled',
-  );
+  expect(
+    (await ledger.complete({ ...input, models: ['model', 'model'] }, {})).outcome,
+  ).toBe('cancelled');
   expect(model.doStreamCalls).toHaveLength(1);
   const records = (await ledger.read({ conversationId: 'conv', limit: 100 }, {})).items;
   expect(
     records.some(
-      ({ record }) => record.type === 'provider/response' && record.status === 'cancelled',
+      ({ record }) =>
+        record.type === 'provider/response' && record.status === 'cancelled',
     ),
   ).toBe(true);
   expect(
-    (await ledger.complete({ ...input, idempotencyKey: 'aborted' }, {}, AbortSignal.abort()))
-      .outcome,
+    (
+      await ledger.complete(
+        { ...input, idempotencyKey: 'aborted' },
+        {},
+        AbortSignal.abort(),
+      )
+    ).outcome,
   ).toBe('cancelled');
   expect(model.doStreamCalls).toHaveLength(1);
 });
@@ -215,7 +228,9 @@ test('agent failure keeps the billed finish and records exactly one response per
     expect(result.reason).toBe('provider_failure');
     const responses = (
       await ledger.read({ conversationId: 'conv', limit: 100 }, {})
-    ).items.flatMap(({ record }) => (record.type === 'provider/response' ? [record] : []));
+    ).items.flatMap(({ record }) =>
+      record.type === 'provider/response' ? [record] : [],
+    );
     expect(responses).toHaveLength(1);
     expect(responses[0]).toMatchObject({
       status: 'failed',
@@ -292,10 +307,14 @@ test('auditedParts binds ALS in [Symbol.asyncIterator]() and throw(), records ca
     return {
       records,
       writer: {
-        identity: { conversationId: 'conv-audit', invocationId: 'inv-1', operationId: 'op-1' },
+        identity: {
+          conversationId: 'conv-audit',
+          invocationId: 'inv-1',
+          operationId: 'op-1',
+        },
         process: { instanceId: 'inst', pid: process.pid, hostname: 'localhost' },
         payloads,
-        receiptErrors: [] as unknown[],
+        receiptErrors: [],
         async append(record: { type: string; status?: string }) {
           records.push(record);
         },
@@ -337,9 +356,9 @@ test('auditedParts binds ALS in [Symbol.asyncIterator]() and throw(), records ca
   expect(caughtInit).toBe(syncBoom);
   expect(hasProviderOrigin(caughtInit)).toBe(true);
   expect(initAttemptId).toBeDefined();
-  expect(w1.records.some((r) => r.type === 'provider/response' && r.status === 'failed')).toBe(
-    true,
-  );
+  expect(
+    w1.records.some((r) => r.type === 'provider/response' && r.status === 'failed'),
+  ).toBe(true);
 
   // 2. Clean next.done after abortSignal.aborted records 'cancelled' (NOT 'failed').
   const controller = new AbortController();
@@ -399,15 +418,19 @@ test('auditedParts binds ALS in [Symbol.asyncIterator]() and throw(), records ca
     },
   };
   const w3 = makeWriter();
-  const wrapped3 = wrapInvocationDriver(w3.writer, { descriptor, driver: throwDriver }, 0);
+  const wrapped3 = wrapInvocationDriver(
+    w3.writer,
+    { descriptor, driver: throwDriver },
+    0,
+  );
   const s3 = await wrapped3.stream(sampleRequest, new AbortController().signal);
   const iter3 = s3.parts[Symbol.asyncIterator]();
   const injectedErr = new Error('consumer injected throw');
   await expect(iter3.throw?.(injectedErr)).rejects.toBe(injectedErr);
   expect(throwAttemptId).toBeDefined();
-  expect(w3.records.some((r) => r.type === 'provider/response' && r.status === 'failed')).toBe(
-    true,
-  );
+  expect(
+    w3.records.some((r) => r.type === 'provider/response' && r.status === 'failed'),
+  ).toBe(true);
 });
 
 test('commitRunTerminal failure still closes invocation/started with invocation/finished', async () => {
@@ -479,7 +502,10 @@ test('commitRunTerminal failure still closes invocation/started with invocation/
   await runtime.close();
 
   const records = (
-    await ledger.read({ conversationId: 'conv-commit-fail', limit: 20 }, { authorization: {} })
+    await ledger.read(
+      { conversationId: 'conv-commit-fail', limit: 20 },
+      { authorization: {} },
+    )
   ).items;
   expect(records.some(({ record }) => record.type === 'invocation/started')).toBe(true);
   expect(

@@ -180,13 +180,17 @@ const memoryAdmissions: MemoryDriver['admissions'] = {
     const receipt = transaction.admissions
       .get(input.conversationId)
       ?.get(input.idempotencyKey);
-    return receipt ? AgentAdmissionReceiptSchema.parse(structuredClone(receipt)) : undefined;
+    return receipt
+      ? AgentAdmissionReceiptSchema.parse(structuredClone(receipt))
+      : undefined;
   },
   async loadByInputMessageId(transaction, input) {
     const receipt = [
       ...(transaction.admissions.get(input.conversationId)?.values() ?? []),
     ].find((candidate) => candidate.input.id === input.inputMessageId);
-    return receipt ? AgentAdmissionReceiptSchema.parse(structuredClone(receipt)) : undefined;
+    return receipt
+      ? AgentAdmissionReceiptSchema.parse(structuredClone(receipt))
+      : undefined;
   },
   async create(transaction, rawReceipt) {
     const receipt = AgentAdmissionReceiptSchema.parse(structuredClone(rawReceipt));
@@ -260,16 +264,22 @@ const memoryHistory: MemoryDriver['history'] = {
             : mutation.summary.conversationId;
     const current = transaction.histories.get(conversationId) ?? [];
     if (mutation.type === 'insert') {
-      const existingIndex = current.findIndex((message) => message.id === mutation.message.id);
+      const existingIndex = current.findIndex(
+        (message) => message.id === mutation.message.id,
+      );
       if (existingIndex !== -1) {
-        transaction.histories.set(conversationId, replaceMessage(current, mutation.message));
+        transaction.histories.set(
+          conversationId,
+          replaceMessage(current, mutation.message),
+        );
         return;
       }
       const anchorIndex =
         mutation.beforeMessageId === undefined
           ? current.length
           : current.findIndex((message) => message.id === mutation.beforeMessageId);
-      if (anchorIndex === -1) throw new Error('Insert anchor is not in the active history');
+      if (anchorIndex === -1)
+        throw new Error('Insert anchor is not in the active history');
       transaction.histories.set(conversationId, [
         ...current.slice(0, anchorIndex),
         mutation.message,
@@ -282,14 +292,19 @@ const memoryHistory: MemoryDriver['history'] = {
       return;
     }
     if (mutation.type === 'upsert-assistant') {
-      transaction.histories.set(conversationId, replaceMessage(current, mutation.message));
+      transaction.histories.set(
+        conversationId,
+        replaceMessage(current, mutation.message),
+      );
       return;
     }
     if (mutation.type === 'seed') {
       // A seed identity already present in history is replaced in place,
       // never prepended twice: a driver-level retry that slipped past the
       // shared check must stay idempotent instead of corrupting history.
-      const existingIndex = current.findIndex((message) => message.id === mutation.message.id);
+      const existingIndex = current.findIndex(
+        (message) => message.id === mutation.message.id,
+      );
       if (existingIndex === -1) {
         transaction.histories.set(conversationId, [mutation.message, ...current]);
       } else {
@@ -305,7 +320,8 @@ const memoryHistory: MemoryDriver['history'] = {
       .filter((index) => index !== undefined);
     const first = positions[0];
     if (first === undefined) throw new Error('Compaction history range disappeared');
-    const compacted = transaction.compactedMessageIds.get(conversationId) ?? new Set<string>();
+    const compacted =
+      transaction.compactedMessageIds.get(conversationId) ?? new Set<string>();
     for (const id of mutation.replacedMessageIds) compacted.add(id);
     transaction.compactedMessageIds.set(conversationId, compacted);
     transaction.histories.set(conversationId, [
@@ -361,7 +377,9 @@ function scanMemoryRecoverable(
 }
 
 /** In-memory reference adapter backed by the same reducer and driver contract as durable stores. */
-export function createMemoryAgentRuntimeStore(): ReturnType<typeof createAgentRuntimeStore> {
+export function createMemoryAgentRuntimeStore(): ReturnType<
+  typeof createAgentRuntimeStore
+> {
   let purged = new Set<string>();
   let heads = new Map<string, AgentRuntimeHead>();
   let runs = new Map<string, Map<string, AgentStoredRun>>();
@@ -399,7 +417,9 @@ export function createMemoryAgentRuntimeStore(): ReturnType<typeof createAgentRu
         events: new Map(
           [...events].map(([conversationId, stored]) => [
             conversationId,
-            stored.map((event) => AgentStoreEventEnvelopeSchema.parse(structuredClone(event))),
+            stored.map((event) =>
+              AgentStoreEventEnvelopeSchema.parse(structuredClone(event)),
+            ),
           ]),
         ),
       };

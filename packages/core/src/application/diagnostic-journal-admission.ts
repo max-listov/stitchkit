@@ -84,7 +84,10 @@ export function createFrameSerializer(
     },
     measureFrameBytes(sequenceText, eventBytes) {
       return (
-        framePrefixBytes + sequenceText.length + FRAME_MIDDLE_AND_SUFFIX_BYTES + eventBytes
+        framePrefixBytes +
+        sequenceText.length +
+        FRAME_MIDDLE_AND_SUFFIX_BYTES +
+        eventBytes
       );
     },
     encodeFrame(sequenceText, eventJson) {

@@ -220,7 +220,9 @@ describe('OpenRouter agent model catalog', () => {
 
   test('isolates successful benchmark responses whose schema drifted', async () => {
     const fetcher = async (url: URL): Promise<Response> =>
-      url.pathname.endsWith('/models') ? response(models()) : response({ data: 'changed' });
+      url.pathname.endsWith('/models')
+        ? response(models())
+        : response({ data: 'changed' });
     const catalog = await openRouterModelCatalog({
       apiKey: 'secret',
       fetch: fetcher,
@@ -345,12 +347,12 @@ describe('OpenRouter agent model catalog', () => {
           timeoutMs: MAX_TIMER_MS + 1,
         }),
       ).toThrow(RangeError);
-      expect(() => withOpenRouterTimeout(JSON.parse('null'), undefined, requests)).toThrow(
-        TypeError,
-      );
-      expect(() => withOpenRouterTimeout(JSON.parse('"50"'), undefined, requests)).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        withOpenRouterTimeout(JSON.parse('null'), undefined, requests),
+      ).toThrow(TypeError);
+      expect(() =>
+        withOpenRouterTimeout(JSON.parse('"50"'), undefined, requests),
+      ).toThrow(TypeError);
       expect(() =>
         Reflect.apply(withOpenRouterTimeout, undefined, [undefined, undefined, requests]),
       ).toThrow(TypeError);
@@ -650,7 +652,9 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
         ...models(),
         links: { next: 'https://openrouter.ai/api/v1/models?cursor=page-2' },
       });
-    await expect(loadOpenRouterCatalogSnapshot({ fetch: truncatedFetcher })).rejects.toThrow(
+    await expect(
+      loadOpenRouterCatalogSnapshot({ fetch: truncatedFetcher }),
+    ).rejects.toThrow(
       'Incomplete OpenRouter catalog response (paginated next link present)',
     );
 
@@ -673,9 +677,9 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
           },
         ],
       });
-    await expect(loadOpenRouterCatalogSnapshot({ fetch: duplicateFetcher })).rejects.toThrow(
-      'Duplicate OpenRouter model id: vendor/dup',
-    );
+    await expect(
+      loadOpenRouterCatalogSnapshot({ fetch: duplicateFetcher }),
+    ).rejects.toThrow('Duplicate OpenRouter model id: vendor/dup');
   });
 
   test('supports unauthenticated catalog reads and async dynamic apiKey while refusing empty keys', async () => {
@@ -865,7 +869,9 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
   });
 
   test('summarizeOpenRouterEndpoints aggregates distinct providers and omits unknown metrics', () => {
-    expect(OpenRouterEndpointSummarySchema.parse(summarizeOpenRouterEndpoints([]))).toEqual({
+    expect(
+      OpenRouterEndpointSummarySchema.parse(summarizeOpenRouterEndpoints([])),
+    ).toEqual({
       providers: 0,
     });
 
@@ -901,14 +907,14 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
         throughputP50: 112.5,
       },
     ];
-    expect(OpenRouterEndpointSummarySchema.parse(summarizeOpenRouterEndpoints(mixed))).toEqual(
-      {
-        providers: 2,
-        latencyP50Ms: 320,
-        throughputP50: 112.5,
-        uptime1d: 99.9,
-      },
-    );
+    expect(
+      OpenRouterEndpointSummarySchema.parse(summarizeOpenRouterEndpoints(mixed)),
+    ).toEqual({
+      providers: 2,
+      latencyP50Ms: 320,
+      throughputP50: 112.5,
+      uptime1d: 99.9,
+    });
 
     // Explicit measured 0 is preserved, not omitted.
     expect(
@@ -994,14 +1000,15 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
       'anthropic/claude-sonnet',
       'openai/gpt-free',
     ]);
-    expect(listOpenRouterModels(snapshot, { reasoning: false }).map((m) => m.id)).toEqual([
-      'openai-community/zero-with-fee',
-      'vendor/unpriced',
-    ]);
+    expect(listOpenRouterModels(snapshot, { reasoning: false }).map((m) => m.id)).toEqual(
+      ['openai-community/zero-with-fee', 'vendor/unpriced'],
+    );
 
     // inputModalities & outputModalities
     expect(
-      listOpenRouterModels(snapshot, { inputModalities: ['text', 'image'] }).map((m) => m.id),
+      listOpenRouterModels(snapshot, { inputModalities: ['text', 'image'] }).map(
+        (m) => m.id,
+      ),
     ).toEqual(['anthropic/claude-sonnet']);
     expect(
       listOpenRouterModels(snapshot, { outputModalities: ['image'] }).map((m) => m.id),
@@ -1034,9 +1041,9 @@ describe('OpenRouter pricing ceiling, endpoint summary and catalog queries', () 
     expect(listOpenRouterModels(snapshot, { freeOnly: false })).toHaveLength(4);
 
     // author is an exact case-insensitive prefix before `/`
-    expect(listOpenRouterModels(snapshot, { author: 'OpenAI' }).map((m) => m.id)).toEqual([
-      'openai/gpt-free',
-    ]);
+    expect(listOpenRouterModels(snapshot, { author: 'OpenAI' }).map((m) => m.id)).toEqual(
+      ['openai/gpt-free'],
+    );
   });
 });
 
@@ -1080,12 +1087,20 @@ describe('OpenRouter catalog cache', () => {
 
     for (const badConcurrency of [0, -1, 1.5, 17]) {
       expect(() =>
-        createOpenRouterCatalogCache({ fetch: fetcher, store, concurrency: badConcurrency }),
+        createOpenRouterCatalogCache({
+          fetch: fetcher,
+          store,
+          concurrency: badConcurrency,
+        }),
       ).toThrow(RangeError);
     }
     for (const badBytes of [0, -10, 1.5, Number.NaN]) {
       expect(() =>
-        createOpenRouterCatalogCache({ fetch: fetcher, store, maxResponseBytes: badBytes }),
+        createOpenRouterCatalogCache({
+          fetch: fetcher,
+          store,
+          maxResponseBytes: badBytes,
+        }),
       ).toThrow(RangeError);
     }
     expect(fetches).toBe(0);
@@ -1394,7 +1409,10 @@ describe('OpenRouter catalog cache', () => {
     const recovered = await resilient.read();
     expect(recovered.status).toBe('current');
     expect(recovered.models[0]?.endpoints?.[0]?.provider).toBe('CachedUp');
-    expect(seenUrls).toEqual(['/api/v1/models', '/api/v1/models/vendor/model-a/endpoints']);
+    expect(seenUrls).toEqual([
+      '/api/v1/models',
+      '/api/v1/models/vendor/model-a/endpoints',
+    ]);
     expect(seenAuth).toEqual(['Bearer cache-key', 'Bearer cache-key']);
     // Both the corrupted store read and the failing store write were reported to onError.
     expect(recordedErrors).toHaveLength(2);
@@ -1404,7 +1422,9 @@ describe('OpenRouter catalog cache', () => {
     const authHeaders: Array<string | null> = [];
     const fetcher = async (url: URL, init?: RequestInit): Promise<Response> => {
       authHeaders.push(new Headers(init?.headers).get('authorization'));
-      return url.pathname.endsWith('/models') ? response(models()) : response({ data: [] });
+      return url.pathname.endsWith('/models')
+        ? response(models())
+        : response({ data: [] });
     };
 
     // Omitted apiKey sends no Authorization header.
@@ -1598,7 +1618,10 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     });
 
     // Explicit request: "-1" and request: null leave requestUsd undefined (never 0).
-    const unknownReq = findOpenRouterModel(roundTripped, 'vendor/explicit-unknown-request');
+    const unknownReq = findOpenRouterModel(
+      roundTripped,
+      'vendor/explicit-unknown-request',
+    );
     expect(unknownReq?.requestUsd).toBeUndefined();
     expect(unknownReq ? resolveOpenRouterModelCeiling(unknownReq) : undefined).toEqual({
       promptUsdPerMillion: 1,
@@ -1618,7 +1641,10 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       completionUsdPerMillion: 15,
       requestUsd: 0,
     });
-    const unknownCw1h = findOpenRouterModel(roundTripped, 'vendor/unknown-cache-write-1h');
+    const unknownCw1h = findOpenRouterModel(
+      roundTripped,
+      'vendor/unknown-cache-write-1h',
+    );
     expect(unknownCw1h ? resolveOpenRouterModelCeiling(unknownCw1h) : undefined).toEqual({
       promptUsdPerMillion: 3,
       completionUsdPerMillion: 15,
@@ -1628,9 +1654,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     // Missing pricing object does not synthesize requestUsd: 0.
     const missingPricing = findOpenRouterModel(roundTripped, 'vendor/missing-pricing');
     expect(missingPricing?.requestUsd).toBeUndefined();
-    expect(missingPricing ? resolveOpenRouterModelCeiling(missingPricing) : undefined).toEqual(
-      {},
-    );
+    expect(
+      missingPricing ? resolveOpenRouterModelCeiling(missingPricing) : undefined,
+    ).toEqual({});
   });
 
   test('handles partial overrides, explicit unknown override keys, UTC overrides, sibling preservation, and strict isFreeModel checks', async () => {
@@ -1723,8 +1749,17 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
               prompt: '0.000002',
               completion: '0.000010',
               overrides: [
-                { min_prompt_tokens: 128_000, prompt: '0.000004', completion: '0.000018' },
-                { utc_start: 100, utc_end: 500, prompt: '0.000005', completion: '0.000014' },
+                {
+                  min_prompt_tokens: 128_000,
+                  prompt: '0.000004',
+                  completion: '0.000018',
+                },
+                {
+                  utc_start: 100,
+                  utc_end: 500,
+                  prompt: '0.000005',
+                  completion: '0.000014',
+                },
               ],
             },
             supported_parameters: ['tools'],
@@ -1738,7 +1773,11 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
               prompt: '0.000002',
               completion: '0.000010',
               overrides: [
-                { min_prompt_tokens: 128_000, prompt: '0.000004', completion: '0.000018' },
+                {
+                  min_prompt_tokens: 128_000,
+                  prompt: '0.000004',
+                  completion: '0.000018',
+                },
                 { condition: 'custom-region', prompt: '0.000050' },
               ],
             },
@@ -1799,14 +1838,22 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       requestUsd: 0,
     });
 
-    const unknownComp = findOpenRouterModel(snapshot, 'vendor/override-unknown-completion');
+    const unknownComp = findOpenRouterModel(
+      snapshot,
+      'vendor/override-unknown-completion',
+    );
     expect(unknownComp ? resolveOpenRouterModelCeiling(unknownComp) : undefined).toEqual({
       promptUsdPerMillion: 6,
       requestUsd: 0,
     });
 
-    const unknownCwReq = findOpenRouterModel(snapshot, 'vendor/override-unknown-cw-and-req');
-    expect(unknownCwReq ? resolveOpenRouterModelCeiling(unknownCwReq) : undefined).toEqual({
+    const unknownCwReq = findOpenRouterModel(
+      snapshot,
+      'vendor/override-unknown-cw-and-req',
+    );
+    expect(
+      unknownCwReq ? resolveOpenRouterModelCeiling(unknownCwReq) : undefined,
+    ).toEqual({
       promptUsdPerMillion: 6,
       completionUsdPerMillion: 15,
     });
@@ -1834,7 +1881,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     expect(mixedOpaque?.hasConditionalPricing).toBe(true);
     expect(mixedOpaque?.pricingTiers).toHaveLength(1);
     expect(mixedOpaque?.hasUnverifiedPricingOverrides).toBe(true);
-    expect(mixedOpaque ? resolveOpenRouterModelCeiling(mixedOpaque) : undefined).toEqual({});
+    expect(mixedOpaque ? resolveOpenRouterModelCeiling(mixedOpaque) : undefined).toEqual(
+      {},
+    );
 
     // Free checks across UTC overrides and unknown request fees.
     expect(listOpenRouterModels(snapshot, { freeOnly: true }).map((m) => m.id)).toEqual([
@@ -1910,16 +1959,18 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
         },
       ],
     };
-    expect(listOpenRouterModels(handSnapshot, { freeOnly: true }).map((m) => m.id)).toEqual([
-      'free/ok-with-zero-tier',
-    ]);
+    expect(
+      listOpenRouterModels(handSnapshot, { freeOnly: true }).map((m) => m.id),
+    ).toEqual(['free/ok-with-zero-tier']);
   });
 
   test('parses nullish /models rows, tilde router ids, positive exponent decimals, created <= 0, include_reasoning, and filter bounds', async () => {
     const fetcher = async (url: URL): Promise<Response> => {
       if (url.pathname.endsWith('/benchmarks')) return response({ data: [] });
       if (url.pathname.endsWith('/endpoints')) {
-        return response({ data: { endpoints: [{ provider_name: 'RouterUp', status: 0 }] } });
+        return response({
+          data: { endpoints: [{ provider_name: 'RouterUp', status: 0 }] },
+        });
       }
       return response({
         data: [
@@ -1976,24 +2027,26 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       fetch: fetcher,
       now: () => new Date(observedAt),
     }).load();
-    expect(modelCatalog.models.map((m) => m.id)).toEqual(['~anthropic/claude-sonnet-latest']);
+    expect(modelCatalog.models.map((m) => m.id)).toEqual([
+      '~anthropic/claude-sonnet-latest',
+    ]);
     expect(modelCatalog.models[0]?.descriptor.contextWindow).toBe(200_000);
 
     // effectiveContextLength uses topProviderContextLength fallback and excludes unknown context.
     expect(
       listOpenRouterModels(snapshot, { minContextLength: 200_000 }).map((m) => m.id),
     ).toEqual(['~anthropic/claude-sonnet-latest']);
-    expect(listOpenRouterModels(snapshot, { minContextLength: 0 }).map((m) => m.id)).toEqual([
-      '~anthropic/claude-sonnet-latest',
-    ]);
+    expect(
+      listOpenRouterModels(snapshot, { minContextLength: 0 }).map((m) => m.id),
+    ).toEqual(['~anthropic/claude-sonnet-latest']);
 
     // reasoning: true matches include_reasoning as well as reasoning.
     expect(listOpenRouterModels(snapshot, { reasoning: true }).map((m) => m.id)).toEqual([
       'vendor/sparse-no-context',
     ]);
-    expect(listOpenRouterModels(snapshot, { reasoning: false }).map((m) => m.id)).toEqual([
-      '~anthropic/claude-sonnet-latest',
-    ]);
+    expect(listOpenRouterModels(snapshot, { reasoning: false }).map((m) => m.id)).toEqual(
+      ['~anthropic/claude-sonnet-latest'],
+    );
 
     // openRouterEndpointsPath accepts ~author/slug and refuses malformed/traversal variants.
     expect(openRouterEndpointsPath('~anthropic/claude-sonnet-latest')).toBe(
@@ -2152,7 +2205,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     expect(decide('vendor/no-context')).toEqual({ state: 'admitted' });
 
     // Price checks enforce separated worst-case ceilings (prompt tiers vs cache-write rates vs unknown conditional rules).
-    expect(decide('vendor/tiered-over-budget', { maxPromptUsdPerMillion: 5 })).toMatchObject({
+    expect(
+      decide('vendor/tiered-over-budget', { maxPromptUsdPerMillion: 5 }),
+    ).toMatchObject({
       state: 'rejected',
       reason: 'over-price',
       detail: 'the prompt price 6 USD per million exceeds 5',
@@ -2160,7 +2215,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     expect(decide('vendor/cache1h-over-budget', { maxPromptUsdPerMillion: 5 })).toEqual({
       state: 'admitted',
     });
-    expect(decide('vendor/cache1h-over-budget', { maxCacheWriteUsdPerMillion: 5 })).toEqual({
+    expect(
+      decide('vendor/cache1h-over-budget', { maxCacheWriteUsdPerMillion: 5 }),
+    ).toEqual({
       state: 'rejected',
       reason: 'over-price',
       detail: 'the cache-write-1h price 6 USD per million exceeds 5',
@@ -2334,17 +2391,23 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       'vendor/no-cache-write-fee',
       'vendor/unknown-cache-write',
     ]);
-    expect(decide('vendor/expensive-cache-write-1h', { maxPromptUsdPerMillion: 6 })).toEqual({
+    expect(
+      decide('vendor/expensive-cache-write-1h', { maxPromptUsdPerMillion: 6 }),
+    ).toEqual({
       state: 'admitted',
     });
-    expect(decide('vendor/tiered-prompt-over-limit', { maxPromptUsdPerMillion: 6 })).toEqual({
+    expect(
+      decide('vendor/tiered-prompt-over-limit', { maxPromptUsdPerMillion: 6 }),
+    ).toEqual({
       state: 'rejected',
       reason: 'over-price',
       detail: 'the prompt price 7 USD per million exceeds 6',
     });
 
     // Separate maxCacheWriteUsdPerMillion rejects 5m, 1h, and tiered cache-write ceilings with exact field names.
-    const cacheWriteWithin6 = assertListAndAdmissionParity({ maxCacheWriteUsdPerMillion: 6 });
+    const cacheWriteWithin6 = assertListAndAdmissionParity({
+      maxCacheWriteUsdPerMillion: 6,
+    });
     expect(cacheWriteWithin6).toEqual([
       'vendor/tiered-prompt-over-limit',
       'vendor/tiered-completion-over-limit',
@@ -2371,18 +2434,20 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       reason: 'over-price',
       detail: 'the cache-write-1h price 12 USD per million exceeds 10',
     });
-    expect(decide('vendor/unknown-cache-write', { maxCacheWriteUsdPerMillion: 6 })).toEqual({
+    expect(
+      decide('vendor/unknown-cache-write', { maxCacheWriteUsdPerMillion: 6 }),
+    ).toEqual({
       state: 'unverified',
       reason: 'price-unknown',
       detail: 'the cache-write price ceiling is not stated',
     });
-    expect(decide('vendor/unverified-conditional', { maxCacheWriteUsdPerMillion: 6 })).toEqual(
-      {
-        state: 'unverified',
-        reason: 'price-unknown',
-        detail: 'the cache-write price ceiling is not stated',
-      },
-    );
+    expect(
+      decide('vendor/unverified-conditional', { maxCacheWriteUsdPerMillion: 6 }),
+    ).toEqual({
+      state: 'unverified',
+      reason: 'price-unknown',
+      detail: 'the cache-write price ceiling is not stated',
+    });
     expect(decide('vendor/unpriced', { maxCacheWriteUsdPerMillion: 6 })).toEqual({
       state: 'unverified',
       reason: 'price-unknown',
@@ -2449,7 +2514,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
     const requestedUrls: URL[] = [];
     const fetcher = async (url: URL): Promise<Response> => {
       requestedUrls.push(url);
-      return url.pathname.endsWith('/models') ? response(models()) : response({ data: [] });
+      return url.pathname.endsWith('/models')
+        ? response(models())
+        : response({ data: [] });
     };
 
     const catalog = await openRouterModelCatalog({
@@ -2493,9 +2560,9 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
           store: spyStore,
         }),
       ).toThrow(TypeError);
-      expect(() => openRouterModelCatalog({ apiKey: badKey, fetch: noopFetcher })).toThrow(
-        TypeError,
-      );
+      expect(() =>
+        openRouterModelCatalog({ apiKey: badKey, fetch: noopFetcher }),
+      ).toThrow(TypeError);
     }
     for (const badEndpoints of [['bad/../id'], ['nope'], ['a/b?q=1']]) {
       expect(() =>
@@ -2513,13 +2580,15 @@ describe('OpenRouter pricing ceilings, overrides, nullish rows, admission sync a
       fetch: noopFetcher,
       store: spyStore,
     });
-    await expect(filterCache.listModels({ minContextLength: -1 })).rejects.toThrow(RangeError);
+    await expect(filterCache.listModels({ minContextLength: -1 })).rejects.toThrow(
+      RangeError,
+    );
     await expect(
       filterCache.listModels({ maxPromptUsdPerMillion: Number.NaN }),
     ).rejects.toThrow(RangeError);
-    await expect(filterCache.listModels({ maxCacheWriteUsdPerMillion: -1 })).rejects.toThrow(
-      RangeError,
-    );
+    await expect(
+      filterCache.listModels({ maxCacheWriteUsdPerMillion: -1 }),
+    ).rejects.toThrow(RangeError);
     expect(fetchCount).toBe(0);
     expect(storeReads).toBe(0);
 

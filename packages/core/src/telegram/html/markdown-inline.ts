@@ -38,7 +38,8 @@ const MARKER_MAP: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const textNode = (text: string): TelegramHtmlNode => ({ kind: 'text', text });
-const isSpace = (c?: string): boolean => c === ' ' || c === '\t' || c === '\n' || c === '\r';
+const isSpace = (c?: string): boolean =>
+  c === ' ' || c === '\t' || c === '\n' || c === '\r';
 
 function tagsFor(m: string): readonly TelegramHtmlStyle[] {
   if (m.length === 3) return ['b', 'i'];
@@ -322,7 +323,9 @@ export function parseInline(
     const underline = ch === '<' ? index.underlineClose.get(i) : undefined;
     if (underline !== undefined) {
       const next: readonly TelegramHtmlTag[] = anc.includes('u') ? anc : [...anc, 'u'];
-      emit(wrapStyle('u', parseInline(text.slice(i + 3, underline), next, depth + 1), anc));
+      emit(
+        wrapStyle('u', parseInline(text.slice(i + 3, underline), next, depth + 1), anc),
+      );
       i = underline + 4;
       continue;
     }
@@ -357,7 +360,10 @@ export function parseInline(
         continue;
       }
       const tags = tagsFor(marker);
-      const next = [...anc, ...tags.filter((t) => !anc.includes(t) && mayOpenInside(t, anc))];
+      const next = [
+        ...anc,
+        ...tags.filter((t) => !anc.includes(t) && mayOpenInside(t, anc)),
+      ];
       const inner = parseInline(text.slice(openEnd, close), next, depth + 1);
       emit(tags.reduceRight((acc, tag) => wrapStyle(tag, acc, anc), inner));
       i = close + marker.length;

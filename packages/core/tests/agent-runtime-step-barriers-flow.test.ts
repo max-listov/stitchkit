@@ -30,10 +30,16 @@ describe('step barriers beyond a plain step', () => {
   test('after-tools: a denied approval answered before the first step does not hide the reply', async () => {
     const danger = defineAgentTool({ input: noInput, execute: async () => 'did it' });
     const h = harness(
-      [round([call('d', 'danger'), finish('tool-calls')]), answer('OK, I will not do that')],
+      [
+        round([call('d', 'danger'), finish('tool-calls')]),
+        answer('OK, I will not do that'),
+      ],
       { danger },
       { stepText: 'after-tools' },
-      { toolApproval: { danger: 'user-approval' }, toolApprovalSecret: 'step-barrier-secret' },
+      {
+        toolApproval: { danger: 'user-approval' },
+        toolApprovalSecret: 'step-barrier-secret',
+      },
     );
     await h.say('k');
     const ids = approvalIds(await h.store.loadSnapshot('c'));
@@ -70,7 +76,8 @@ describe('step barriers beyond a plain step', () => {
     expect(ran).toEqual(['object']);
     expect(
       partsOf(after).some(
-        (part) => part.type === 'tool-result' && part.callId === 'g' && part.output === 'done',
+        (part) =>
+          part.type === 'tool-result' && part.callId === 'g' && part.output === 'done',
       ),
     ).toBe(true);
   });
@@ -199,7 +206,10 @@ describe('step barriers beyond a plain step', () => {
       ],
       { danger },
       { maxToolCallsPerStep: 1 },
-      { toolApproval: { danger: 'user-approval' }, toolApprovalSecret: 'step-barrier-secret' },
+      {
+        toolApproval: { danger: 'user-approval' },
+        toolApprovalSecret: 'step-barrier-secret',
+      },
     );
     await h.say('k');
     const first = await h.store.loadSnapshot('c');
@@ -298,7 +308,11 @@ describe('step barriers beyond a plain step', () => {
         ? [event.message.parts.map((part) => part.type).join('+')]
         : [],
     );
-    expect(firstStep).toEqual(['tool-call', 'tool-call+tool-result', 'tool-call+tool-result']);
+    expect(firstStep).toEqual([
+      'tool-call',
+      'tool-call+tool-result',
+      'tool-call+tool-result',
+    ]);
   });
 
   test('toolDependencies + user-approval on a write does not deadlock a dependent read in the same step', async () => {

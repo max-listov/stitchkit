@@ -8,7 +8,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { parseReplayTranscript } from '../src/agent-executor/testing/replay-transcript';
-import { invocationHash, invocationJson } from '../src/agent-runtime/loop/invocation-payload';
+import {
+  invocationHash,
+  invocationJson,
+} from '../src/agent-runtime/loop/invocation-payload';
 import type { BranchIdentities } from '../src/agent-runtime/stores/branch-identities';
 import { branchOpaqueJson } from '../src/agent-runtime/stores/branch-messages';
 import type { AgentModelRequest } from '../src/entrypoints/agent-runtime';
@@ -17,22 +20,25 @@ import {
   defineOpenApiConnection,
   mountConnections,
 } from '../src/entrypoints/tools/connections';
-import { apply, diff } from '../src/live/watch-delta';
+import { applyWatchDelta, watchDiff } from '../src/live/watch-delta';
 import { verifyTelegramInitData } from '../src/telegram/init-data';
 import type { RuntimeToolDefinition } from '../src/tools/runtime-tool';
 
-const withProto = (rest: Record<string, unknown>, proto: unknown): Record<string, unknown> =>
+const withProto = (
+  rest: Record<string, unknown>,
+  proto: unknown,
+): Record<string, unknown> =>
   JSON.parse(JSON.stringify({ ...rest, PROTO: proto }).replace('"PROTO"', '"__proto__"'));
 
 describe('a watched value', () => {
   test('a difference keeps a field named __proto__', () => {
     const next = withProto({ a: 1 }, { x: 1 });
-    const delta = diff({ a: 1 }, next);
+    const delta = watchDiff({ a: 1 }, next);
     expect(JSON.stringify(delta)).toBe(
       '{"t":"obj","set":{"__proto__":{"t":"set","v":{"x":1}}}}',
     );
-    const applied = apply({ a: 1 }, delta ?? { t: 'set', v: null });
-    expect(Object.keys(applied as object)).toEqual(['a', '__proto__']);
+    const applied = applyWatchDelta({ a: 1 }, delta ?? { t: 'set', v: null });
+    expect(Object.keys(Object(applied))).toEqual(['a', '__proto__']);
     expect(Object.getPrototypeOf(applied)).toBe(Object.prototype);
   });
 });
@@ -61,7 +67,7 @@ describe('branched application JSON', () => {
     const ids: BranchIdentities = Object.create(null);
     // Stored application JSON, read back with `JSON.parse`: the key is an own member there.
     const out = branchOpaqueJson(ids, JSON.parse('{"y":2,"__proto__":{"x":1}}'));
-    expect(Object.keys(out as object)).toEqual(['y', '__proto__']);
+    expect(Object.keys(Object(out))).toEqual(['y', '__proto__']);
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
   });
 });
@@ -77,7 +83,9 @@ describe('signed Telegram initData', () => {
       false,
       ['sign'],
     );
-    return new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(data)));
+    return new Uint8Array(
+      await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(data)),
+    );
   };
 
   test('an unsigned __proto__ pair fails the signature like any other unsigned pair', async () => {
@@ -92,10 +100,15 @@ describe('signed Telegram initData', () => {
     const secret = await hmac(encoder.encode('WebAppData'), token);
     const hash = Buffer.from(await hmac(secret, check)).toString('hex');
     const initData = new URLSearchParams([...pairs, ['hash', hash]]).toString();
-    expect((await verifyTelegramInitData({ botToken: token, initData })).valid).toBe(true);
+    expect((await verifyTelegramInitData({ botToken: token, initData })).valid).toBe(
+      true,
+    );
     for (const extra of ['extra=unsigned', '__proto__=unsigned']) {
       expect(
-        await verifyTelegramInitData({ botToken: token, initData: `${initData}&${extra}` }),
+        await verifyTelegramInitData({
+          botToken: token,
+          initData: `${initData}&${extra}`,
+        }),
       ).toEqual({ valid: false, reason: 'signature-mismatch' });
     }
   });
@@ -164,13 +177,15 @@ describe('an OpenAPI operation', () => {
         },
       },
     };
-    const [tool] = await mountConnections([defineOpenApiConnection({ name: 'api', spec })]);
+    const [tool] = await mountConnections([
+      defineOpenApiConnection({ name: 'api', spec }),
+    ]);
     if (!tool) throw new Error('no tool');
     return { tool, urls };
   }
 
   const call = (tool: RuntimeToolDefinition, input: Record<string, unknown>) =>
-    (tool.handler as unknown as (context: Record<string, unknown>) => Promise<unknown>)({
+    tool.handler({
       input,
       params: undefined,
       source: 'agent',

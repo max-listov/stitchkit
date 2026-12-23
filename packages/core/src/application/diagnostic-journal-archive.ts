@@ -65,7 +65,8 @@ async function* unpackedBlocks(
   const stored = async function* () {
     try {
       // Copied: the stream keeps what it is given, and the block buffer is reused.
-      for await (const { bytes } of storedBlocks(handle, size, file)) yield Buffer.from(bytes);
+      for await (const { bytes } of storedBlocks(handle, size, file))
+        yield Buffer.from(bytes);
     } catch (error) {
       readFailure = { error };
       throw error;
@@ -127,9 +128,14 @@ export async function writeArchive(
         output.writeFile(chunk).then(() => done(), done);
       },
     });
-    await pipeline(Readable.from(stored(), { objectMode: false }), createGzip(), written, {
-      signal,
-    });
+    await pipeline(
+      Readable.from(stored(), { objectMode: false }),
+      createGzip(),
+      written,
+      {
+        signal,
+      },
+    );
     await output.sync();
     return (await output.stat()).size;
   } finally {

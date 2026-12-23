@@ -55,7 +55,11 @@ const AUTH_CODE_TTL_MS = 60_000;
 
 function safeClientName(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
-  const safe = Array.from(value).filter(isPlainDisplayCharacter).join('').trim().slice(0, 200);
+  const safe = Array.from(value)
+    .filter(isPlainDisplayCharacter)
+    .join('')
+    .trim()
+    .slice(0, 200);
   return safe || undefined;
 }
 
@@ -64,7 +68,11 @@ function parseScopes(value: string | undefined): string[] {
   return [...new Set(value.split(/\s+/u).filter(Boolean))];
 }
 
-function json(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+function json(
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json', ...PUBLIC_CORS, ...extraHeaders },
@@ -182,7 +190,8 @@ export function registerRoute(ctx: OAuthEndpointContext): RawRoute {
     handler: async (req) => {
       if (req.method === 'OPTIONS')
         return new Response(null, { status: 204, headers: PUBLIC_CORS });
-      if (req.method !== 'POST') return oauthError('invalid_request', 'POST required', 405);
+      if (req.method !== 'POST')
+        return oauthError('invalid_request', 'POST required', 405);
 
       const text = await readBodyText(req, config);
       if (text === undefined) return tooLarge();
@@ -283,7 +292,10 @@ export function authorizeRoute(ctx: OAuthEndpointContext): RawRoute {
       if (!client) return oauthError('invalid_client', 'Unknown client_id', 401);
       // Exact redirect_uri match — never redirect to an unregistered URI.
       if (!client.redirectUris.includes(redirectUri)) {
-        return oauthError('invalid_request', 'redirect_uri does not match a registered URI');
+        return oauthError(
+          'invalid_request',
+          'redirect_uri does not match a registered URI',
+        );
       }
       // From here errors go back to the client via the redirect (OAuth 2.1 §4.1.2.1).
       if (responseType !== 'code') {
@@ -355,7 +367,9 @@ export function authorizeRoute(ctx: OAuthEndpointContext): RawRoute {
         !Array.isArray(result.approvedScopes) ||
         !result.approvedScopes.every((scope) => typeof scope === 'string')
       ) {
-        throw new Error('authorizeUser must return approvedScopes as an array of strings');
+        throw new Error(
+          'authorizeUser must return approvedScopes as an array of strings',
+        );
       }
 
       const approvedScopes = [...new Set(result.approvedScopes)];
@@ -366,9 +380,12 @@ export function authorizeRoute(ctx: OAuthEndpointContext): RawRoute {
             (config.scopesSupported !== undefined && !supportedScopes.has(approvedScope)),
         )
       ) {
-        throw new Error('authorizeUser approvedScopes must be a subset of requested scopes');
+        throw new Error(
+          'authorizeUser approvedScopes must be a subset of requested scopes',
+        );
       }
-      const approvedScope = approvedScopes.length > 0 ? approvedScopes.join(' ') : undefined;
+      const approvedScope =
+        approvedScopes.length > 0 ? approvedScopes.join(' ') : undefined;
 
       const code = randomUUID();
       await config.codes.save(code, {
@@ -396,7 +413,8 @@ export function tokenRoute(ctx: OAuthEndpointContext): RawRoute {
     handler: async (req) => {
       if (req.method === 'OPTIONS')
         return new Response(null, { status: 204, headers: PUBLIC_CORS });
-      if (req.method !== 'POST') return oauthError('invalid_request', 'POST required', 405);
+      if (req.method !== 'POST')
+        return oauthError('invalid_request', 'POST required', 405);
 
       const form = await readForm(req, config);
       if (!form) return tooLarge();
@@ -414,7 +432,8 @@ export function tokenRoute(ctx: OAuthEndpointContext): RawRoute {
           );
         }
         const data = await config.codes.take(code);
-        if (!data) return oauthError('invalid_grant', 'Unknown or used authorization code');
+        if (!data)
+          return oauthError('invalid_grant', 'Unknown or used authorization code');
         if (data.expiresAt < Date.now())
           return oauthError('invalid_grant', 'Authorization code expired');
         if (data.clientId !== clientId)
@@ -452,7 +471,10 @@ export function tokenRoute(ctx: OAuthEndpointContext): RawRoute {
 
       if (grantType === 'refresh_token') {
         if (!config.refreshTokens) {
-          return oauthError('unsupported_grant_type', 'refresh_token grant is not enabled');
+          return oauthError(
+            'unsupported_grant_type',
+            'refresh_token grant is not enabled',
+          );
         }
         const token = form.get('refresh_token');
         const clientId = form.get('client_id');

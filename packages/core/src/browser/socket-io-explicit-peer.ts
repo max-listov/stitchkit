@@ -38,7 +38,9 @@ export function createSocketIOClient<
   TServerEvents extends SocketEventMap,
   TClientEvents extends SocketEventMap,
 >(
-  config: SocketIOClientConfig<TServerEvents> & { peers: Required<SocketIOClientPeerLoaders> },
+  config: SocketIOClientConfig<TServerEvents> & {
+    peers: Required<SocketIOClientPeerLoaders>;
+  },
 ): SocketIOClient<TServerEvents, TClientEvents> {
   return createSocketIOClientWithPeer(config, missingPeer);
 }

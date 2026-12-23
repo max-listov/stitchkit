@@ -57,7 +57,9 @@ export async function mountOpenApiConnection(
   const baseHost = assertConnectionUrl(baseUrl, connection.name);
   const allowedHosts = connectionAllowedHosts(
     loaded.url && !connection.baseUrl ? loaded.url : baseHost,
-    loaded.url ? [...(connection.allowHosts ?? []), loaded.url.host] : connection.allowHosts,
+    loaded.url
+      ? [...(connection.allowHosts ?? []), loaded.url.host]
+      : connection.allowHosts,
   );
   assertAllowedHost(baseHost, allowedHosts, connection.name);
 
@@ -113,7 +115,9 @@ export async function mountOpenApiConnection(
                   headers[parameter.name.toLowerCase()] = String(value);
                 } else if (parameter.in === 'cookie') {
                   const cookie = `${parameter.name}=${encodeURIComponent(String(value))}`;
-                  headers.cookie = headers.cookie ? `${headers.cookie}; ${cookie}` : cookie;
+                  headers.cookie = headers.cookie
+                    ? `${headers.cookie}; ${cookie}`
+                    : cookie;
                 }
               }
               const body = requestBody(entry.operation);
@@ -160,7 +164,12 @@ export async function mountOpenApiConnection(
                       scoped,
                     );
                   }
-                  return readResponse(response, maxResponseBytes, connection.name, scoped);
+                  return readResponse(
+                    response,
+                    maxResponseBytes,
+                    connection.name,
+                    scoped,
+                  );
                 },
               );
             },
@@ -233,11 +242,14 @@ function resolveBaseUrl(
   const servers = document.servers;
   if (Array.isArray(servers)) {
     for (const server of servers) {
-      if (isRecord(server) && typeof server.url === 'string' && server.url) return server.url;
+      if (isRecord(server) && typeof server.url === 'string' && server.url)
+        return server.url;
     }
   }
   if (specUrl) return specUrl.toString();
-  throw new Error(`OpenAPI connection "${connection.name}" declares no baseUrl or server`);
+  throw new Error(
+    `OpenAPI connection "${connection.name}" declares no baseUrl or server`,
+  );
 }
 
 function collectOperations(document: Record<string, unknown>): OpenApiOperation[] {
@@ -271,7 +283,11 @@ function operationKey(entry: OpenApiOperation): string {
   return `${entry.method}_${entry.path}`;
 }
 
-function uniqueToolName(connectionName: string, rawName: string, used: Set<string>): string {
+function uniqueToolName(
+  connectionName: string,
+  rawName: string,
+  used: Set<string>,
+): string {
   const base = `${sanitizeToolName(connectionName)}__${sanitizeToolName(rawName)}`;
   if (!used.has(base)) {
     used.add(base);
@@ -377,7 +393,8 @@ function resolveAuth(
       continue;
     }
     if (type === 'http') {
-      const httpScheme = typeof scheme.scheme === 'string' ? scheme.scheme.toLowerCase() : '';
+      const httpScheme =
+        typeof scheme.scheme === 'string' ? scheme.scheme.toLowerCase() : '';
       if (httpScheme === 'basic')
         return { placement: 'header', name: 'authorization', scheme: 'basic' };
       if (httpScheme === 'bearer')
@@ -418,7 +435,8 @@ function operationServerUrl(entry: OpenApiOperation): string | undefined {
   for (const source of [entry.operation.servers, entry.pathItem.servers]) {
     if (!Array.isArray(source)) continue;
     for (const server of source) {
-      if (isRecord(server) && typeof server.url === 'string' && server.url) return server.url;
+      if (isRecord(server) && typeof server.url === 'string' && server.url)
+        return server.url;
     }
   }
   return undefined;

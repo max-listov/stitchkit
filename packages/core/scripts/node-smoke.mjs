@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: an installed entrypoint is loaded inside the check that judges how it loads.
 /**
  * Node-runtime smoke test — run under `node` (NOT bun), against the built `dist/`.
  *
@@ -68,7 +69,9 @@ for (const name of entrypoints) {
   console.log(`import ${name}: OK`);
 }
 
-const { createHttpClient, defineContract, defineRealtimeContract } = await import('stitchkit');
+const { createHttpClient, defineContract, defineRealtimeContract } = await import(
+  'stitchkit'
+);
 const {
   bindRealtimeServer,
   createHandler,
@@ -166,7 +169,9 @@ const staticRoot = await mkdtemp(join(tmpdir(), 'stitchkit-node-static-'));
 try {
   const media = new Uint8Array(200_000).map((_, i) => i % 251);
   await writeFile(join(staticRoot, 'clip.webm'), media);
-  const route = staticRoute('/static', staticRoot, { cacheControl: 'public, max-age=60' });
+  const route = staticRoute('/static', staticRoot, {
+    cacheControl: 'public, max-age=60',
+  });
   const ask = (headers) =>
     route.handler(new Request('http://node/static/clip.webm', { headers }), {
       params: { filePath: 'clip.webm' },
@@ -273,7 +278,8 @@ const disconnectServer = await serveNode({
           const abort = () => {
             resolveDisconnectAborted();
             reject(
-              req.signal.reason ?? new DOMException('The connection was closed', 'AbortError'),
+              req.signal.reason ??
+                new DOMException('The connection was closed', 'AbortError'),
             );
           };
           if (req.signal.aborted) abort();
@@ -331,7 +337,10 @@ assert.equal(disconnectEvents.length, 1);
 assert.equal(disconnectEvents[0].outcome, 'cancelled');
 assert.equal(disconnectEvents[0].statusCode, 499);
 assert.equal(disconnectEvents[0].errorCode, undefined);
-assert.equal((await disconnectServer.shutdown({ gracePeriodMs: 1_000 })).outcome, 'clean');
+assert.equal(
+  (await disconnectServer.shutdown({ gracePeriodMs: 1_000 })).outcome,
+  'clean',
+);
 await disconnectObservability.close();
 console.log('serveNode physical client disconnect cancellation: OK');
 
@@ -427,7 +436,11 @@ await new Promise((resolve, reject) => {
 });
 const reservedAddress = reservation.address();
 assert.notEqual(reservedAddress, null, 'port reservation should expose an address');
-assert.equal(typeof reservedAddress, 'object', 'port reservation should expose a TCP address');
+assert.equal(
+  typeof reservedAddress,
+  'object',
+  'port reservation should expose a TCP address',
+);
 const retryPort = reservedAddress.port;
 await new Promise((resolve, reject) =>
   reservation.close((error) => (error ? reject(error) : resolve())),
@@ -672,7 +685,10 @@ const forcedClient = ioClient(forcedRealtime.url, {
   reconnection: false,
 });
 await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('forced socket connect timed out')), 5_000);
+  const timer = setTimeout(
+    () => reject(new Error('forced socket connect timed out')),
+    5_000,
+  );
   forcedClient.once('connect', () => {
     clearTimeout(timer);
     resolve();
@@ -680,7 +696,9 @@ await new Promise((resolve, reject) => {
   forcedClient.once('connect_error', reject);
 });
 assert.equal(forcedRealtime.status.pendingWebSockets, 1);
-const forcedDisconnect = new Promise((resolve) => forcedClient.once('disconnect', resolve));
+const forcedDisconnect = new Promise((resolve) =>
+  forcedClient.once('disconnect', resolve),
+);
 const forceController = new AbortController();
 forceController.abort();
 const forcedRealtimeResult = await forcedRealtime.shutdown({
@@ -777,11 +795,13 @@ signalChild.stderr.on('data', (chunk) => {
   signalError += chunk.toString();
 });
 const signalTimer = setTimeout(() => signalChild.kill('SIGKILL'), 5_000);
-const signalExit = await new Promise((resolve) => signalChild.once('exit', resolve)).finally(
-  () => clearTimeout(signalTimer),
-);
+const signalExit = await new Promise((resolve) =>
+  signalChild.once('exit', resolve),
+).finally(() => clearTimeout(signalTimer));
 assert.equal(signalExit, 0, signalError);
-const signalResultLine = signalOutput.split('\n').find((line) => line.startsWith('RESULT '));
+const signalResultLine = signalOutput
+  .split('\n')
+  .find((line) => line.startsWith('RESULT '));
 assert(signalResultLine, `Node SIGTERM fixture returned no result:\n${signalOutput}`);
 const signalResult = JSON.parse(signalResultLine.slice('RESULT '.length));
 assert.equal(signalResult.outcome, 'clean');

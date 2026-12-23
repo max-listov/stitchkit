@@ -4,6 +4,7 @@ import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-spelling-model-'));
 const handle = await open(root, 'r');
@@ -22,9 +23,11 @@ mock.module(
   }),
 );
 try {
-  const { misspelledContainedSegment } = await import('../../src/internal/contained-files');
-  const { ContainedScanBudget, ScanStopped } = await import(
-    '../../src/agent-runtime/coding/contained-scan-budget'
+  const { misspelledContainedSegment } = await loadOnDemand(
+    () => import('../../src/internal/contained-files'),
+  );
+  const { ContainedScanBudget, ScanStopped } = await loadOnDemand(
+    () => import('../../src/agent-runtime/coding/contained-scan-budget'),
   );
   const budget = new ContainedScanBudget({ maxEntries: 1 });
   let result: string | undefined;

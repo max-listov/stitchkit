@@ -21,7 +21,9 @@ const contract = defineContract(
 
 const seen = [];
 const handler = createHandler({
-  services: [implement(contract, { place: (ctx) => ({ node: caller.from(ctx) ?? null }) })],
+  services: [
+    implement(contract, { place: (ctx) => ({ node: caller.from(ctx) ?? null }) }),
+  ],
   hooks: {
     authorize: (ctx) => {
       seen.push(caller.from(ctx));
@@ -54,6 +56,13 @@ forged.headers.set('caller', 'node-7');
 for (const request of [source.clone(), forged, post({ item: 'tea' })]) {
   assert.deepEqual(await (await handler(request)).json(), { node: null });
 }
-assert.deepEqual(seen, ['node-7', 'node-7', 'error:node-7', undefined, undefined, undefined]);
+assert.deepEqual(seen, [
+  'node-7',
+  'node-7',
+  'error:node-7',
+  undefined,
+  undefined,
+  undefined,
+]);
 
 console.log('packed request ingress: ok');

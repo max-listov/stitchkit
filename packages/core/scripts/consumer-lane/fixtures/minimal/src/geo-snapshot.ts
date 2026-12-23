@@ -17,6 +17,9 @@ if (
   throw new Error('Packed GeoIP snapshot lost fields or locales');
 }
 if (Object.hasOwn(geo, 'countryCode')) {
-  throw new Error('Packed GeoIP snapshot took the registered country for the located one');
+  throw new Error(
+    'Packed GeoIP snapshot took the registered country for the located one',
+  );
 }
-if (Object.hasOwn(geo, 'city')) throw new Error('Packed GeoIP snapshot invented a city label');
+if (Object.hasOwn(geo, 'city'))
+  throw new Error('Packed GeoIP snapshot invented a city label');

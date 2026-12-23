@@ -83,7 +83,10 @@ describe('AgentRuntimeStore reference adapter', () => {
 
     expect(coalesced.outcome).toBe('applied');
     const snapshot = await store.loadSnapshot('conversation-1');
-    expect(snapshot.messages.map((message) => message.id)).toEqual(['input-1', 'input-2']);
+    expect(snapshot.messages.map((message) => message.id)).toEqual([
+      'input-1',
+      'input-2',
+    ]);
     expect(snapshot.runs).toHaveLength(1);
     expect(snapshot.runs[0]?.inputMessageIds).toEqual(['input-1', 'input-2']);
     expect(snapshot.runs[0]?.revision).toBe(1);
@@ -111,7 +114,10 @@ describe('AgentRuntimeStore reference adapter', () => {
     });
 
     const snapshot = await store.loadSnapshot('conversation-1');
-    expect(snapshot.messages.map((message) => message.id)).toEqual(['input-1', 'input-2']);
+    expect(snapshot.messages.map((message) => message.id)).toEqual([
+      'input-1',
+      'input-2',
+    ]);
     expect(snapshot.runs.map((run) => run.id)).toEqual(['run-z', 'run-a']);
   });
 

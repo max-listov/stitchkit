@@ -130,8 +130,10 @@ void createCliInvoker({
 
 // Construction stays strict: a callback may not require a field the schema omits.
 const wideInput = z.object({ text: z.string(), required: z.string() });
-const tooNarrow: RuntimeToolDefinitionWithOutput<typeof wideInput, typeof output>['handler'] =
-  ({ input: parsed }) => ({ size: parsed.required.length });
+const tooNarrow: RuntimeToolDefinitionWithOutput<
+  typeof wideInput,
+  typeof output
+>['handler'] = ({ input: parsed }) => ({ size: parsed.required.length });
 const refused: RuntimeToolDefinitionWithOutput<typeof input, typeof output> = {
   ...measured,
   // @ts-expect-error A pretyped handler needing an undeclared field is refused at construction.
@@ -156,11 +158,12 @@ const asMcpPresented: RuntimeToolDefinitionWithOutput<
 > = presented;
 void asRegistered;
 void asMcpPresented;
-const neutralWithPresenter: RuntimeToolDefinitionWithOutput<typeof input, typeof output> = {
-  ...measured,
-  // @ts-expect-error The neutral declaration carries no presenters unless an adapter names them.
-  present: { mcp: () => ({ content: [] }) },
-};
+const neutralWithPresenter: RuntimeToolDefinitionWithOutput<typeof input, typeof output> =
+  {
+    ...measured,
+    // @ts-expect-error The neutral declaration carries no presenters unless an adapter names them.
+    present: { mcp: () => ({ content: [] }) },
+  };
 void neutralWithPresenter;
 
 // A registered handler is not callable without the context the runner builds.

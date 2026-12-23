@@ -178,7 +178,9 @@ async function bootoutAndSettle(
  * Unload a macOS launchd job via `launchctl bootout <domain>/<label>` and poll
  * `launchctl print` until the service is confirmed absent from the domain.
  */
-export async function bootoutLaunchdJob(options: BootoutLaunchdJobOptions): Promise<void> {
+export async function bootoutLaunchdJob(
+  options: BootoutLaunchdJobOptions,
+): Promise<void> {
   assertValidLaunchdLabel(options.label);
   assertValidLaunchdDomainOptions(options.uid, options.domain);
   const settleTimeoutMs = options.settleTimeoutMs ?? DEFAULT_BOOTOUT_SETTLE_TIMEOUT_MS;
@@ -242,13 +244,17 @@ async function waitForStableLaunchdJob(
         `Launchd job ${label} did not start with a live PID within ${startupTimeoutMs}ms`,
       );
     }
-    await adapter.sleep(Math.min(pollIntervalMs, Math.max(1, startDeadline - adapter.now())));
+    await adapter.sleep(
+      Math.min(pollIntervalMs, Math.max(1, startDeadline - adapter.now())),
+    );
   }
 
   const stableSince = adapter.now();
   const stableDeadline = stableSince + stabilityMs;
   while (adapter.now() < stableDeadline) {
-    await adapter.sleep(Math.min(pollIntervalMs, Math.max(1, stableDeadline - adapter.now())));
+    await adapter.sleep(
+      Math.min(pollIntervalMs, Math.max(1, stableDeadline - adapter.now())),
+    );
     const inspected = await inspectLaunchdJob({ label, domain, adapter });
     if (
       !inspected.loaded ||
@@ -330,7 +336,8 @@ export async function reloadLaunchdJob(
   // `plistPath` under `/tmp`): the same place in another spelling is ours.
   if (
     before.loaded &&
-    (before.path === null || !(await sameHostPath(adapter, before.path, options.plistPath)))
+    (before.path === null ||
+      !(await sameHostPath(adapter, before.path, options.plistPath)))
   ) {
     throw new LaunchdJobError(
       'FOREIGN_FRAGMENT',

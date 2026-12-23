@@ -151,7 +151,11 @@ describe('tools/connections 304 Not Modified vs HTTP redirect handling', () => {
       const stubFetch: typeof fetch = Object.assign(
         async (input: string | URL | Request) => {
           const href =
-            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            typeof input === 'string'
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url;
           if (href.endsWith('/opaque')) {
             // Synthetic opaqueredirect with status 200 proves the `response.type === 'opaqueredirect'` branch itself.
             const opaque = new Response(null, { status: 200 });
@@ -205,7 +209,10 @@ describe('tools/connections 304 Not Modified vs HTTP redirect handling', () => {
   test('304 Not Modified propagates as ConnectionRequestError (status 304) across OpenAPI, MCP Streamable HTTP, and SSE instead of a false redirect refusal', async () => {
     let sseFallbackHits = 0;
     const server304 = startServer((req) => {
-      if (req.method === 'GET' && req.headers.get('accept')?.includes('text/event-stream')) {
+      if (
+        req.method === 'GET' &&
+        req.headers.get('accept')?.includes('text/event-stream')
+      ) {
         sseFallbackHits += 1;
       }
       return new Response(null, { status: 304, headers: { etag: '"unchanged"' } });
@@ -223,7 +230,11 @@ describe('tools/connections 304 Not Modified vs HTTP redirect handling', () => {
 
     // 2. OpenAPI operation call hitting 304 throws AgentToolError caused by ConnectionRequestError(304).
     const defs = await mountConnections([
-      defineOpenApiConnection({ name: 'api304', baseUrl: server304.href, spec: SIMPLE_SPEC }),
+      defineOpenApiConnection({
+        name: 'api304',
+        baseUrl: server304.href,
+        spec: SIMPLE_SPEC,
+      }),
     ]);
     const callErr = await callFirstTool(defs).catch((error: unknown) => error);
     expect(callErr).toBeInstanceOf(AgentToolError);
@@ -311,7 +322,11 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
       ],
       [
         new URL(
-          withUserinfo('https', USER_PASS, `api.example.com/direct?token=${SECRET_TOKEN}`),
+          withUserinfo(
+            'https',
+            USER_PASS,
+            `api.example.com/direct?token=${SECRET_TOKEN}`,
+          ),
         ),
         'https://api.example.com/direct',
       ],
@@ -373,12 +388,32 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
         'embedded credentials',
         'https://api.example.com/v1',
       ],
-      ['https://:@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
-      ['https://@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
-      ['https:/@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
+      [
+        'https://:@api.example.com/v1',
+        'embedded credentials',
+        'https://api.example.com/v1',
+      ],
+      [
+        'https://@api.example.com/v1',
+        'embedded credentials',
+        'https://api.example.com/v1',
+      ],
+      [
+        'https:/@api.example.com/v1',
+        'embedded credentials',
+        'https://api.example.com/v1',
+      ],
       ['https:@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
-      ['ht\ttps://:@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
-      ['https://\t:@api.example.com/v1', 'embedded credentials', 'https://api.example.com/v1'],
+      [
+        'ht\ttps://:@api.example.com/v1',
+        'embedded credentials',
+        'https://api.example.com/v1',
+      ],
+      [
+        'https://\t:@api.example.com/v1',
+        'embedded credentials',
+        'https://api.example.com/v1',
+      ],
       [
         '\x00https://:@api.example.com/v1\x00',
         'embedded credentials',
@@ -485,7 +520,11 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
         'http://good.example.com/events',
         'https://good.example.com/post',
       ],
-      ['/messages', 'https://:@good.example.com/events', 'https://good.example.com/messages'],
+      [
+        '/messages',
+        'https://:@good.example.com/events',
+        'https://good.example.com/messages',
+      ],
     ];
     for (const [rel, base, expectedUrl] of refusedWithBase) {
       let caught: unknown;
@@ -506,7 +545,9 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
     }
 
     // Negative controls: legitimate `@` in pathname, query, hash, or same-scheme relative paths MUST succeed.
-    expect(assertConnectionUrl('https://example.com/@user', 'ok').pathname).toBe('/@user');
+    expect(assertConnectionUrl('https://example.com/@user', 'ok').pathname).toBe(
+      '/@user',
+    );
     expect(assertConnectionUrl('https://example.com/path?email=a@b', 'ok').search).toBe(
       '?email=a@b',
     );
@@ -515,26 +556,40 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
       '/@evil.com',
     );
     expect(
-      assertConnectionUrl('/@user/messages', 'ok', 'https://good.example.com/dir/sse').href,
-    ).toBe('https://good.example.com/@user/messages');
-    expect(
-      assertConnectionUrl('@user/messages', 'ok', 'https://good.example.com/dir/sse').href,
-    ).toBe('https://good.example.com/dir/@user/messages');
-    expect(
-      assertConnectionUrl('https:/@user/messages', 'ok', 'https://good.example.com/dir/sse')
+      assertConnectionUrl('/@user/messages', 'ok', 'https://good.example.com/dir/sse')
         .href,
     ).toBe('https://good.example.com/@user/messages');
     expect(
-      assertConnectionUrl('https:/\n@user/messages', 'ok', 'https://good.example.com/dir/sse')
-        .href,
-    ).toBe('https://good.example.com/@user/messages');
-    expect(
-      assertConnectionUrl('https:@user/messages', 'ok', 'https://good.example.com/dir/sse')
+      assertConnectionUrl('@user/messages', 'ok', 'https://good.example.com/dir/sse')
         .href,
     ).toBe('https://good.example.com/dir/@user/messages');
     expect(
-      assertConnectionUrl('https:\\@user/messages', 'ok', 'https://good.example.com/dir/sse')
-        .href,
+      assertConnectionUrl(
+        'https:/@user/messages',
+        'ok',
+        'https://good.example.com/dir/sse',
+      ).href,
+    ).toBe('https://good.example.com/@user/messages');
+    expect(
+      assertConnectionUrl(
+        'https:/\n@user/messages',
+        'ok',
+        'https://good.example.com/dir/sse',
+      ).href,
+    ).toBe('https://good.example.com/@user/messages');
+    expect(
+      assertConnectionUrl(
+        'https:@user/messages',
+        'ok',
+        'https://good.example.com/dir/sse',
+      ).href,
+    ).toBe('https://good.example.com/dir/@user/messages');
+    expect(
+      assertConnectionUrl(
+        'https:\\@user/messages',
+        'ok',
+        'https://good.example.com/dir/sse',
+      ).href,
     ).toBe('https://good.example.com/@user/messages');
 
     // assertAllowedHost also sanitizes credentials & query parameters in ConnectionUrlError.url.
@@ -610,7 +665,11 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
       defineMcpClientConnection({ name: 'mcp-cred', transport: { url: credUrl } }),
     ).toThrow(ConnectionUrlError);
     expect(() =>
-      defineOpenApiConnection({ name: 'oa-base-cred', baseUrl: credUrl, spec: SIMPLE_SPEC }),
+      defineOpenApiConnection({
+        name: 'oa-base-cred',
+        baseUrl: credUrl,
+        spec: SIMPLE_SPEC,
+      }),
     ).toThrow(ConnectionUrlError);
     expect(() =>
       defineOpenApiConnection({

@@ -41,7 +41,10 @@ for (const read of [cliUsage, sdkUsage]) {
 }
 
 const home = join(process.cwd(), '.claude');
-const ambient = { HOME: process.cwd(), CLAUDE_CONFIG_DIR: join(process.cwd(), 'unselected') };
+const ambient = {
+  HOME: process.cwd(),
+  CLAUDE_CONFIG_DIR: join(process.cwd(), 'unselected'),
+};
 const fake = createFakeClaudeSdkQuery();
 const seen = [];
 const sdk = createClaudeSdkDriver({
@@ -61,6 +64,9 @@ for (const mode of [{ claudeConfigDir: 'default' }, {}]) {
       ? { HOME: ambient.HOME }
       : { HOME: ambient.HOME, CLAUDE_CONFIG_DIR: home };
   assert.deepEqual(seen.shift(), expected);
-  assert.deepEqual(engineEnvironment({ ...profile, engine: 'claude-cli' }, ambient), expected);
+  assert.deepEqual(
+    engineEnvironment({ ...profile, engine: 'claude-cli' }, ambient),
+    expected,
+  );
 }
 console.log('packed executor profile and usage: ok');

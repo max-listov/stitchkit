@@ -37,7 +37,9 @@ const BuildReportSchema = z.object({
   resolutions: z.array(z.string()),
 });
 
-function sanitizedEnv(extra: Readonly<Record<string, string>> = {}): Record<string, string> {
+function sanitizedEnv(
+  extra: Readonly<Record<string, string>> = {},
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (key !== 'BUN_BE_BUN' && value !== undefined) env[key] = value;

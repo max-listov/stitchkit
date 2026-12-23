@@ -1,7 +1,17 @@
 import { expect, test } from 'bun:test';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { z } from 'zod';
 import { copyCoreSourceFixture } from './core-source-fixture';
 import { readGreenGates } from './gate-memo';
 import { NODE_QUEUE_ACTIVE_ENV, NODE_QUEUE_DISABLE_ENV } from './node-queue';
@@ -37,9 +47,9 @@ async function fixture(scenario: Scenario) {
     join(root, 'package.json'),
     JSON.stringify({
       scripts: Object.fromEntries(
-        [...new Set([...VERIFY_STEPS, ...PROFILES.candidate.steps, 'starter-head-lane'])].map(
-          (step) => [step, `bun fixture.ts ${step}`],
-        ),
+        [
+          ...new Set([...VERIFY_STEPS, ...PROFILES.candidate.steps, 'starter-head-lane']),
+        ].map((step) => [step, `bun fixture.ts ${step}`]),
       ),
     }),
   );
@@ -133,9 +143,9 @@ test('release and full runs certify the fast subset and always run their heavy s
       expect(first.slice(0, FAST_STEPS.length)).toEqual([...FAST_STEPS]);
       expect(first.slice(FAST_STEPS.length).sort()).toEqual([...heavy].sort());
       expect(await f.history(PROFILES.fast.gate)).toHaveLength(1);
-      expect(await f.history(flag ? 'verify:release:tui' : PROFILES.full.gate)).toHaveLength(
-        0,
-      );
+      expect(
+        await f.history(flag ? 'verify:release:tui' : PROFILES.full.gate),
+      ).toHaveLength(0);
       const second = await f.run(args);
       expect(second.output).toContain('--if-changed reuses only the fast subset');
       expect(second.output).not.toContain('skipping');
@@ -335,9 +345,11 @@ exit 2
     expect(planFail.code).toBe(42);
     // Green memo count stays 1 (from earlier --fast), not incremented on failed plan.
     expect(await f.history(PROFILES.fast.gate)).toHaveLength(1);
-    const plan = JSON.parse(await readFile(planPath, 'utf8')) as {
-      steps: Array<{ name: string; argv: string[] }>;
-    };
+    const plan = z
+      .object({
+        steps: z.array(z.object({ name: z.string(), argv: z.array(z.string()) })),
+      })
+      .parse(JSON.parse(await readFile(planPath, 'utf8')));
     const heavyStep = plan.steps.find((step) => step.name === 'heavy-lanes');
     expect(heavyStep?.argv.slice(2, 5)).toEqual(['--internal-heavy', 'auto', '--built']);
 

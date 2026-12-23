@@ -11,7 +11,8 @@ export function realtimeContractViolation(options: {
   fault: RealtimeRejectedEvent['fault'];
   cause?: unknown;
 }): RealtimeRejectedEvent {
-  const issues = options.cause instanceof z.ZodError ? zodIssues(options.cause) : undefined;
+  const issues =
+    options.cause instanceof z.ZodError ? zodIssues(options.cause) : undefined;
   const reason = options.reason.replaceAll('-', ' ');
   const error = new AppError('REALTIME_CONTRACT_VIOLATION', {
     message: `Realtime event "${options.event}" (${options.direction}, ${options.phase}): ${reason}`,

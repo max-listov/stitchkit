@@ -27,9 +27,15 @@ interface ExtendCompiledBucket {
   readonly variants: Map<string, ToolPresentationSchema | undefined>;
 }
 
-const tupleCache = new WeakMap<object, WeakMap<object, WeakMap<object, SchemaTupleBucket>>>();
+const tupleCache = new WeakMap<
+  object,
+  WeakMap<object, WeakMap<object, SchemaTupleBucket>>
+>();
 
-const extendCompiledCache = new WeakMap<Record<string, z.ZodType>, ExtendCompiledBucket>();
+const extendCompiledCache = new WeakMap<
+  Record<string, z.ZodType>,
+  ExtendCompiledBucket
+>();
 
 function snapshotExtend(extendSchema: Record<string, z.ZodType>): ExtendSnapshot {
   return Object.entries(extendSchema);
@@ -45,7 +51,8 @@ function matchesExtendSnapshot(
   for (let i = 0; i < current.length; i++) {
     const prev = snapshot[i];
     const next = current[i];
-    if (!prev || !next || prev[0] !== next[0] || !Object.is(prev[1], next[1])) return false;
+    if (!prev || !next || prev[0] !== next[0] || !Object.is(prev[1], next[1]))
+      return false;
   }
   return true;
 }
@@ -129,9 +136,18 @@ function fullVariantKey(
 export function getCachedPresentation(
   key: PresentationCacheKey,
 ): CachedPresentation | undefined {
-  const bucket = getOrCreateTupleBucket(key.inputSchema, key.paramsSchema, key.extendSchema);
+  const bucket = getOrCreateTupleBucket(
+    key.inputSchema,
+    key.paramsSchema,
+    key.extendSchema,
+  );
   return bucket.full.get(
-    fullVariantKey(key.unrepresentable, key.flatten, key.recursionDepth, key.nestingDepth),
+    fullVariantKey(
+      key.unrepresentable,
+      key.flatten,
+      key.recursionDepth,
+      key.nestingDepth,
+    ),
   );
 }
 
@@ -139,10 +155,19 @@ export function setCachedPresentation(
   key: PresentationCacheKey,
   entry: CachedPresentation,
 ): void {
-  const bucket = getOrCreateTupleBucket(key.inputSchema, key.paramsSchema, key.extendSchema);
+  const bucket = getOrCreateTupleBucket(
+    key.inputSchema,
+    key.paramsSchema,
+    key.extendSchema,
+  );
   setBounded(
     bucket.full,
-    fullVariantKey(key.unrepresentable, key.flatten, key.recursionDepth, key.nestingDepth),
+    fullVariantKey(
+      key.unrepresentable,
+      key.flatten,
+      key.recursionDepth,
+      key.nestingDepth,
+    ),
     entry,
   );
   if (key.unrepresentable === 'throw') {
@@ -157,7 +182,11 @@ export function setCachedPresentation(
 export function getCachedPreDefaultsPresentation(
   key: Omit<PresentationCacheKey, 'nestingDepth'>,
 ): ToolPresentationSchema | undefined {
-  const bucket = getOrCreateTupleBucket(key.inputSchema, key.paramsSchema, key.extendSchema);
+  const bucket = getOrCreateTupleBucket(
+    key.inputSchema,
+    key.paramsSchema,
+    key.extendSchema,
+  );
   return bucket.preDefaults.get(
     preDefaultsVariantKey(key.unrepresentable, key.flatten, key.recursionDepth),
   );
@@ -167,7 +196,11 @@ export function setCachedPreDefaultsPresentation(
   key: Omit<PresentationCacheKey, 'nestingDepth'>,
   schema: ToolPresentationSchema,
 ): void {
-  const bucket = getOrCreateTupleBucket(key.inputSchema, key.paramsSchema, key.extendSchema);
+  const bucket = getOrCreateTupleBucket(
+    key.inputSchema,
+    key.paramsSchema,
+    key.extendSchema,
+  );
   setBounded(
     bucket.preDefaults,
     preDefaultsVariantKey(key.unrepresentable, key.flatten, key.recursionDepth),
@@ -200,7 +233,11 @@ export function getOrBuildExtendPresentation(
   const built = build();
   setBounded(bucket.variants, key, built);
   if (unrepresentable === 'throw') {
-    setBounded(bucket.variants, preDefaultsVariantKey('any', flatten, recursionDepth), built);
+    setBounded(
+      bucket.variants,
+      preDefaultsVariantKey('any', flatten, recursionDepth),
+      built,
+    );
   }
   return built;
 }

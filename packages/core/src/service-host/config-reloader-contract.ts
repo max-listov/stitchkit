@@ -20,7 +20,12 @@ export type ConfigReloaderPhase =
   | 'rollback'
   | 'shutdown';
 /** Current operational state of a config reloader controller. */
-export type ConfigReloaderState = 'running' | 'reloading' | 'closing' | 'closed' | 'degraded';
+export type ConfigReloaderState =
+  | 'running'
+  | 'reloading'
+  | 'closing'
+  | 'closed'
+  | 'degraded';
 
 /** Structured error event reported when a config reloader phase fails. */
 export interface ConfigReloaderError {
@@ -75,5 +80,7 @@ export interface ConfigReloaderStatus {
 export interface ConfigReloader {
   status(): ConfigReloaderStatus;
   triggerReload(): Promise<void>;
-  shutdown(options?: ConfigReloaderShutdownOptions): Promise<ConfigReloaderShutdownResult>;
+  shutdown(
+    options?: ConfigReloaderShutdownOptions,
+  ): Promise<ConfigReloaderShutdownResult>;
 }

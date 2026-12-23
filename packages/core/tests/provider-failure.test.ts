@@ -50,7 +50,10 @@ describe('a provider failure is classified, never phrased', () => {
       ['Insufficient credits to complete this request', 'insufficient-credits'],
       ['Rate limit exceeded, please slow down', 'rate-limited'],
       ['No endpoints found for the requested model', 'model-unavailable'],
-      ['nonexistent-vendor/does-not-exist-0000 is not a valid model ID', 'model-unavailable'],
+      [
+        'nonexistent-vendor/does-not-exist-0000 is not a valid model ID',
+        'model-unavailable',
+      ],
       ['This request exceeds the maximum context length', 'context-overflow'],
       ['The operation timed out', 'timeout'],
       ['The operation was aborted', 'cancelled'],
@@ -169,7 +172,9 @@ describe('a provider failure is classified, never phrased', () => {
         evidence: 'message',
       });
     }
-    expect(classifyProviderFailure(new Error('file /tmp/missing does not exist'))).toEqual({
+    expect(
+      classifyProviderFailure(new Error('file /tmp/missing does not exist')),
+    ).toEqual({
       reason: 'unknown',
       retryable: false,
       evidence: 'none',
@@ -199,7 +204,9 @@ describe('a provider failure is classified, never phrased', () => {
 
     // Typed AgentProviderStreamCutError reports structured 'code' evidence, not 'none'.
     expect(
-      classifyProviderFailure(new AgentProviderStreamCutError('EOF', { provider: 'openai' })),
+      classifyProviderFailure(
+        new AgentProviderStreamCutError('EOF', { provider: 'openai' }),
+      ),
     ).toEqual({
       reason: 'stream-cut',
       retryable: true,

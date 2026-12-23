@@ -31,7 +31,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
-import { Button } from '.';
+import { Button } from './button';
 
 // ==========================================================================
 // Types
@@ -143,7 +143,12 @@ const ModalLayout = ({
         </DialogPrimitive.Title>
         {showCloseButton && (
           <DialogPrimitive.Close asChild>
-            <Button variant='ghost' size='icon' className='ml-auto' aria-label='Close dialog'>
+            <Button
+              variant='ghost'
+              size='icon'
+              className='ml-auto'
+              aria-label='Close dialog'
+            >
               <IconX size={20} stroke={1.5} />
             </Button>
           </DialogPrimitive.Close>

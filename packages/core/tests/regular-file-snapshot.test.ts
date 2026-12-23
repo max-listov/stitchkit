@@ -5,6 +5,7 @@
  * - persistent swap refusal (`changed`), stable single-attempt path, `noFollow`, user `changed`
  *   not retried, deterministic `namedStat` failures, and abort hygiene.
  */
+
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
   mkdirSync,
@@ -34,6 +35,7 @@ import {
   readRegularFileFromOpen,
   readRegularFileWithMetaSync,
 } from '../src/files/regular-file';
+import { instanceOf } from './support/narrow';
 
 const ValueSchema = z.strictObject({ version: z.string() });
 
@@ -144,7 +146,11 @@ describe('current-path confirmation after regular-file read', () => {
     const changes = await set.refreshAsync([{ path: link }]);
     expect(refreshChecks).toBe(2);
     expect(changes).toMatchObject([
-      { kind: 'changed', path: link, reading: { state: 'read', value: { version: 'new' } } },
+      {
+        kind: 'changed',
+        path: link,
+        reading: { state: 'read', value: { version: 'new' } },
+      },
     ]);
   });
 
@@ -197,7 +203,11 @@ describe('current-path confirmation after regular-file read', () => {
     const changes = await polledSet.refreshAsync([{ path: target }]);
     expect(setChecks).toBe(2);
     expect(changes).toMatchObject([
-      { kind: 'changed', path: target, reading: { state: 'read', value: { version: 'b' } } },
+      {
+        kind: 'changed',
+        path: target,
+        reading: { state: 'read', value: { version: 'b' } },
+      },
     ]);
   });
 
@@ -224,7 +234,7 @@ describe('current-path confirmation after regular-file read', () => {
       throw new Error('expected RegularFileError(changed)');
     } catch (error) {
       expect(error).toBeInstanceOf(RegularFileError);
-      expect((error as RegularFileError).reason).toBe('changed');
+      expect(instanceOf(error, RegularFileError).reason).toBe('changed');
     }
     expect(syncAttempt).toBe(2);
 
@@ -241,7 +251,7 @@ describe('current-path confirmation after regular-file read', () => {
       throw new Error('expected RegularFileError(changed)');
     } catch (error) {
       expect(error).toBeInstanceOf(RegularFileError);
-      expect((error as RegularFileError).reason).toBe('changed');
+      expect(instanceOf(error, RegularFileError).reason).toBe('changed');
     }
     expect(asyncAttempt).toBe(2);
   });
@@ -297,7 +307,7 @@ describe('current-path confirmation after regular-file read', () => {
       throw new Error('expected symbolic-link');
     } catch (error) {
       expect(error).toBeInstanceOf(RegularFileError);
-      expect((error as RegularFileError).reason).toBe('symbolic-link');
+      expect(instanceOf(error, RegularFileError).reason).toBe('symbolic-link');
     }
     expect(nfCalls).toBe(1);
 
@@ -313,7 +323,7 @@ describe('current-path confirmation after regular-file read', () => {
       throw new Error('expected changed');
     } catch (error) {
       expect(error).toBeInstanceOf(RegularFileError);
-      expect((error as RegularFileError).message).toBe('caller refused');
+      expect(instanceOf(error, RegularFileError).message).toBe('caller refused');
     }
     expect(thrownCalls).toBe(1);
   });
@@ -441,14 +451,22 @@ describe('current-path confirmation after regular-file read', () => {
     const first = await set.refreshAsync([{ path: link }]);
     expect(acceptCalls).toBe(2);
     expect(first).toMatchObject([
-      { kind: 'changed', path: link, reading: { state: 'read', value: { version: 'new' } } },
+      {
+        kind: 'changed',
+        path: link,
+        reading: { state: 'read', value: { version: 'new' } },
+      },
     ]);
 
     // Now revert the symlink back to the aged oldFile: refreshAsync must detect the revert, not cache-hit oldFile's pre-read stamp.
     swapSymlink(link, oldFile, tmp);
     const second = await set.refreshAsync([{ path: link }]);
     expect(second).toMatchObject([
-      { kind: 'changed', path: link, reading: { state: 'read', value: { version: 'old' } } },
+      {
+        kind: 'changed',
+        path: link,
+        reading: { state: 'read', value: { version: 'old' } },
+      },
     ]);
   });
 });

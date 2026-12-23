@@ -163,7 +163,9 @@ async function runIsolatedWarningProbe(
     child.exited,
   ]);
   if (exitCode !== 0) {
-    throw new Error(`warning probe exited ${exitCode}\nstdout: ${stdout}\nstderr: ${stderr}`);
+    throw new Error(
+      `warning probe exited ${exitCode}\nstdout: ${stdout}\nstderr: ${stderr}`,
+    );
   }
   const line = stdout.trim().split('\n').at(-1) ?? '';
   return JSON.parse(line);
@@ -296,7 +298,9 @@ describe.skipIf(!connectionString)(
           new PrismaPg({ connectionString }),
         ).connect();
         const tx = await adapter.startTransaction();
-        await tx.executeRaw(sqlQuery(`CREATE TEMP TABLE ${table}_tx (label text NOT NULL)`));
+        await tx.executeRaw(
+          sqlQuery(`CREATE TEMP TABLE ${table}_tx (label text NOT NULL)`),
+        );
         await tx.executeRaw(sqlQuery(`INSERT INTO ${table}_tx VALUES ('outer')`));
 
         const [, spCreated] = await Promise.all([
@@ -379,7 +383,9 @@ describe.skipIf(!connectionString)(
           adapter.queryRaw(sqlQuery('SELECT pg_backend_pid() FROM pg_sleep(0.1)')),
           adapter.queryRaw(sqlQuery('SELECT pg_backend_pid() FROM pg_sleep(0.1)')),
         ]);
-        const poolPids = new Set(poolResults.map((result) => Number(result.rows[0]?.[0])));
+        const poolPids = new Set(
+          poolResults.map((result) => Number(result.rows[0]?.[0])),
+        );
         expect(poolPids.size).toBeGreaterThanOrEqual(2);
 
         // Two concurrent interactive transactions hold two distinct connections simultaneously.
@@ -488,9 +494,13 @@ describe.skipIf(!connectionString)(
         );
         expect(poolCfg.max).toBe(2);
         expect(poolCfg.idleTimeoutMillis).toBe(15_000);
-        safeAdapter = await withSerializedPrismaTransactions(new PrismaPg(poolCfg)).connect();
+        safeAdapter = await withSerializedPrismaTransactions(
+          new PrismaPg(poolCfg),
+        ).connect();
         const safeRow = await safeAdapter.queryRaw(
-          sqlQuery(`SELECT current_setting('statement_timeout'), current_setting('TimeZone')`),
+          sqlQuery(
+            `SELECT current_setting('statement_timeout'), current_setting('TimeZone')`,
+          ),
         );
         expect(safeRow.rows[0]).toEqual(['4321ms', 'UTC']);
 

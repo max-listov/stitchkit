@@ -73,7 +73,10 @@ export function hasAgentTerminalOutput(input: AgentTerminalAcceptanceInput): boo
   return false;
 }
 
-export interface AgentProtocolConfig<CONTEXT extends ZodType, INPUT_METADATA extends ZodType> {
+export interface AgentProtocolConfig<
+  CONTEXT extends ZodType,
+  INPUT_METADATA extends ZodType,
+> {
   context: CONTEXT;
   inputMetadata: INPUT_METADATA;
   /**
@@ -100,7 +103,10 @@ export interface AgentProtocol<CONTEXT extends ZodType, INPUT_METADATA extends Z
   ): AgentTerminalAcceptanceDecision | Promise<AgentTerminalAcceptanceDecision>;
 }
 
-export function defineAgentProtocol<CONTEXT extends ZodType, INPUT_METADATA extends ZodType>(
+export function defineAgentProtocol<
+  CONTEXT extends ZodType,
+  INPUT_METADATA extends ZodType,
+>(
   config: AgentProtocolConfig<CONTEXT, INPUT_METADATA>,
 ): AgentProtocol<CONTEXT, INPUT_METADATA> {
   const acceptance = config.terminalAcceptance;
@@ -114,7 +120,8 @@ export function defineAgentProtocol<CONTEXT extends ZodType, INPUT_METADATA exte
     parsePart: (input) => AgentMessageSchema.shape.parts.element.parse(input),
     ...(acceptance !== undefined &&
       acceptance !== 'allow-empty' && {
-        acceptTerminal: acceptance === 'require-output' ? hasAgentTerminalOutput : acceptance,
+        acceptTerminal:
+          acceptance === 'require-output' ? hasAgentTerminalOutput : acceptance,
       }),
   };
 }

@@ -36,7 +36,14 @@ import {
   writeFileAtomic,
   writeFileAtomicSync,
 } from '../src/entrypoints/files';
-import { publishAtomicFile, publishAtomicFileSync } from '../src/internal/atomic-publication';
+import {
+  writeAtomicFileData,
+  writeAtomicFileDataSync,
+} from '../src/internal/atomic-file';
+import {
+  publishAtomicFile,
+  publishAtomicFileSync,
+} from '../src/internal/atomic-publication';
 
 let root: string;
 beforeEach(async () => {
@@ -50,17 +57,24 @@ for (const [label, write] of [
   ['async', writeFileAtomic],
   [
     'sync',
-    async (...args: Parameters<typeof writeFileAtomicSync>) => writeFileAtomicSync(...args),
+    async (...args: Parameters<typeof writeFileAtomicSync>) =>
+      writeFileAtomicSync(...args),
   ],
 ] as const) {
   test(`atomic create refuses files and symlinks and directory durability succeeds (${label})`, async () => {
     const target = join(root, 'target');
-    await write(target, 'first', { replace: false, durability: 'directory', mode: 0o640 });
+    await write(target, 'first', {
+      replace: false,
+      durability: 'directory',
+      mode: 0o640,
+    });
     await expect(write(target, 'second', { replace: false })).rejects.toThrow();
     expect(await readFile(target, 'utf8')).toBe('first');
     expect((await stat(target)).nlink).toBe(1);
     await symlink(target, join(root, 'link'));
-    await expect(write(join(root, 'link'), 'second', { replace: false })).rejects.toThrow();
+    await expect(
+      write(join(root, 'link'), 'second', { replace: false }),
+    ).rejects.toThrow();
     expect((await readdir(root)).sort()).toEqual(['link', 'target']);
   });
 }
@@ -168,7 +182,6 @@ test('managed durable create shares publication and strict single-link read', as
 });
 
 test('atomic file fsync precedes publication and a failed precommit sync preserves old target', async () => {
-  const { writeAtomicFileData } = await import('../src/internal/atomic-file');
   const target = join(root, 'target');
   await writeFile(target, 'old');
   for (const fail of [true, false]) {
@@ -298,7 +311,6 @@ test('sync directory durability option syncs after publish and default leaves di
 });
 
 test('sync atomic file fsync precedes publication and a failed precommit sync preserves old target', async () => {
-  const { writeAtomicFileDataSync } = await import('../src/internal/atomic-file');
   const target = join(root, 'target-precommit');
   writeFileSync(target, 'old');
   for (const fail of [true, false]) {
@@ -358,7 +370,9 @@ test('sync atomic file fsync precedes publication and a failed precommit sync pr
       expect(events).toEqual(['file-sync', 'publish', 'directory-sync']);
       expect(readFileSyncNode(target, 'utf8')).toBe('new');
     }
-    expect(readdirSync(root).filter((name) => name.startsWith('.stitchkit-'))).toEqual([]);
+    expect(readdirSync(root).filter((name) => name.startsWith('.stitchkit-'))).toEqual(
+      [],
+    );
   }
 });
 
@@ -377,15 +391,16 @@ for (const [label, write] of [
   ['async', writeFileAtomic],
   [
     'sync',
-    async (...args: Parameters<typeof writeFileAtomicSync>) => writeFileAtomicSync(...args),
+    async (...args: Parameters<typeof writeFileAtomicSync>) =>
+      writeFileAtomicSync(...args),
   ],
 ] as const) {
   test(`idempotent option rejects replace !== false with TypeError (${label})`, async () => {
     const target = join(root, `invalid-opt-${label}`);
     await expect(write(target, 'data', { idempotent: true })).rejects.toThrow(TypeError);
-    await expect(write(target, 'data', { replace: true, idempotent: true })).rejects.toThrow(
-      TypeError,
-    );
+    await expect(
+      write(target, 'data', { replace: true, idempotent: true }),
+    ).rejects.toThrow(TypeError);
     expect(await readdir(root)).toEqual([]);
   });
 
@@ -434,7 +449,9 @@ for (const [label, write] of [
       write(target, '', { replace: false, idempotent: true, mode: 0o640 }),
     ).rejects.toMatchObject({ code: 'EEXIST' });
 
-    expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual([]);
+    expect(
+      (await readdir(root)).filter((name) => name.startsWith('.stitchkit-')),
+    ).toEqual([]);
   });
 
   test(`idempotent replace: false refuses different bytes, mismatched mode, symlink, FIFO, and directory (${label})`, async () => {
@@ -472,7 +489,11 @@ for (const [label, write] of [
     const linkTarget = join(root, `symlink-${label}`);
     await symlink(target, linkTarget);
     await expect(
-      write(linkTarget, 'same-length-A', { replace: false, idempotent: true, mode: 0o600 }),
+      write(linkTarget, 'same-length-A', {
+        replace: false,
+        idempotent: true,
+        mode: 0o600,
+      }),
     ).rejects.toMatchObject({ code: 'EEXIST' });
 
     // Directory must be refused
@@ -490,12 +511,13 @@ for (const [label, write] of [
       write(fifoTarget, '', { replace: false, idempotent: true, mode: 0o600 }),
     ).rejects.toMatchObject({ code: 'EEXIST' });
 
-    expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual([]);
+    expect(
+      (await readdir(root)).filter((name) => name.startsWith('.stitchkit-')),
+    ).toEqual([]);
   });
 }
 
 test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT race and syncs directory on hit (async)', async () => {
-  const { writeAtomicFileData } = await import('../src/internal/atomic-file');
   const target = join(root, 'race-async');
   await writeFile(target, 'transient');
 
@@ -520,7 +542,9 @@ test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT rac
   );
   expect(publishAttempts).toBe(2);
   expect(await readFile(target, 'utf8')).toBe('fresh-value');
-  expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual([]);
+  expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual(
+    [],
+  );
 
   // Directory durability calls syncDir on idempotent hit
   const syncedDirs: string[] = [];
@@ -560,11 +584,12 @@ test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT rac
     ),
   ).rejects.toMatchObject({ code: 'EEXIST' });
   expect(doubleAttempts).toBe(2);
-  expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual([]);
+  expect((await readdir(root)).filter((name) => name.startsWith('.stitchkit-'))).toEqual(
+    [],
+  );
 });
 
 test('idempotent replace: false performs 1 bounded retry on EEXIST -> ENOENT race and syncs directory on hit (sync)', async () => {
-  const { writeAtomicFileDataSync } = await import('../src/internal/atomic-file');
   const target = join(root, 'race-sync');
   writeFileSync(target, 'transient');
 

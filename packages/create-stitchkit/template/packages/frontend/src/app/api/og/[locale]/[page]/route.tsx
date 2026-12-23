@@ -37,7 +37,9 @@ export async function GET(
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 26, maxWidth: 940 }}>
         <div style={{ color: '#a3a7b2', fontSize: 28 }}>{metadata.eyebrow}</div>
-        <div style={{ fontSize: 74, fontWeight: 500, letterSpacing: -3, lineHeight: 1.05 }}>
+        <div
+          style={{ fontSize: 74, fontWeight: 500, letterSpacing: -3, lineHeight: 1.05 }}
+        >
           {metadata.title}
         </div>
         <div style={{ color: '#c7cad1', fontSize: 31, lineHeight: 1.35 }}>

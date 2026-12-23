@@ -158,6 +158,7 @@ export function readBridgeBodyText(
   options: BoundedTextOptions,
 ): Promise<BoundedUtf8Result> {
   const strict =
-    kind === 'untyped' || (source.body !== undefined && typeof TextDecoder === 'function');
+    kind === 'untyped' ||
+    (source.body !== undefined && typeof TextDecoder === 'function');
   return strict ? readBoundedUtf8(source, options) : readBoundedText(source, options);
 }

@@ -13,6 +13,7 @@
  * The ban on nesting one stream inside another was a consequence of the child
  * process, not a rule anybody wanted.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,6 +29,7 @@ import {
   readStdinLines,
   runCliStream,
 } from '../src/tools/cli/stream';
+import { shaped } from './support/narrow';
 
 const contract = defineContract(
   { prefix: 'items' },
@@ -37,7 +39,10 @@ const contract = defineContract(
       path: '/',
       desc: 'Create an item',
       expose: ['CLI'],
-      input: z.object({ title: z.string().min(2), tags: z.array(z.string()).default([]) }),
+      input: z.object({
+        title: z.string().min(2),
+        tags: z.array(z.string()).default([]),
+      }),
       output: z.object({ id: z.string(), title: z.string(), tags: z.array(z.string()) }),
     },
     fail: {
@@ -55,7 +60,11 @@ let created = 0;
 const service = createImplement()(contract, {
   create: (context) => {
     created += 1;
-    return { id: `item-${created}`, title: context.input.title, tags: context.input.tags };
+    return {
+      id: `item-${created}`,
+      title: context.input.title,
+      tags: context.input.tags,
+    };
   },
   fail: () => {
     throw new AppError('CONFLICT', { message: 'nope', status: 409 });
@@ -111,7 +120,7 @@ function answers(out: string): Array<Record<string, unknown>> {
   return out
     .split('\n')
     .filter((line) => line.trim() !== '')
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
+    .map((line) => shaped(JSON.parse(line), z.record(z.string(), z.unknown())));
 }
 
 // After each test, not on `process.on('exit')`: the runner does not fire that
@@ -144,7 +153,9 @@ describe('a parsed call runs in this process', () => {
       title: 'nested',
       tags: ['x', 'y', 'z'],
     });
-    expect((outcome.data as { tags: string[] }).tags).toEqual(['x', 'y', 'z']);
+    expect(
+      shaped(outcome.data, z.looseObject({ tags: z.array(z.string()) })).tags,
+    ).toEqual(['x', 'y', 'z']);
   });
 
   test('a refusal carries the same code and exit code the printed path gives', async () => {
@@ -177,10 +188,10 @@ describe('a parsed call runs in this process', () => {
   test('nothing is written and nothing exits', async () => {
     const writes: string[] = [];
     const original = process.stdout.write.bind(process.stdout);
-    process.stdout.write = ((chunk: string) => {
+    process.stdout.write = (chunk: string) => {
       writes.push(String(chunk));
       return true;
-    }) as typeof process.stdout.write;
+    };
     try {
       const surface = await invoker();
       await surface.invoke('create_item', { title: 'quiet' });
@@ -254,7 +265,11 @@ describe('one operation per line', () => {
 describe('a batch resumes instead of repeating', () => {
   test('a second run replays instead of running the operation again', async () => {
     const checkpoint = join(scratch(), 'batch.json');
-    const lines = JSON.stringify({ id: 'a', command: 'create_item', args: { title: 'once' } });
+    const lines = JSON.stringify({
+      id: 'a',
+      command: 'create_item',
+      args: { title: 'once' },
+    });
     const before = created;
 
     const first = await runCli(['batch', '--checkpoint', checkpoint], lines);
@@ -290,10 +305,12 @@ describe('a batch resumes instead of repeating', () => {
     ].join('\n');
     await runCli(['batch', '--checkpoint', checkpoint], lines);
     const recorded: unknown = JSON.parse(readFileSync(checkpoint, 'utf8'));
-    expect(Object.keys((recorded as { entries: Record<string, unknown> }).entries)).toEqual([
-      'a',
-      'b',
-    ]);
+    expect(
+      Object.keys(
+        shaped(recorded, z.looseObject({ entries: z.record(z.string(), z.unknown()) }))
+          .entries,
+      ),
+    ).toEqual(['a', 'b']);
   });
 
   test('a failed line is retried on the next run, not replayed as a failure forever', async () => {
@@ -323,7 +340,9 @@ describe('a batch resumes instead of repeating', () => {
     const checkpoint = join(scratch(), 'batch.json');
     const ids = ['toString', 'constructor', '__proto__'];
     const lines = ids
-      .map((id) => JSON.stringify({ id, command: 'create_item', args: { title: `t-${id}` } }))
+      .map((id) =>
+        JSON.stringify({ id, command: 'create_item', args: { title: `t-${id}` } }),
+      )
       .join('\n');
     const before = created;
 
@@ -338,9 +357,12 @@ describe('a batch resumes instead of repeating', () => {
     );
     expect(created).toBe(before + ids.length);
     const recorded: unknown = JSON.parse(readFileSync(checkpoint, 'utf8'));
-    expect(Object.keys((recorded as { entries: Record<string, unknown> }).entries)).toEqual(
-      ids,
-    );
+    expect(
+      Object.keys(
+        // Not read as a record: that would drop the key `__proto__`, the one looked for here.
+        shaped(recorded, z.looseObject({ entries: z.custom<object>() })).entries,
+      ),
+    ).toEqual(ids);
   });
 
   test('an unreadable checkpoint starts a new one rather than refusing to run', async () => {
@@ -358,7 +380,11 @@ describe('a batch resumes instead of repeating', () => {
     // would repeat its effect. Replaying the damaged record answered with no
     // `ok` and no `exitCode` — a line a consumer reads as neither done nor failed.
     const checkpoint = join(scratch(), 'batch.json');
-    const line = JSON.stringify({ id: 'a', command: 'create_item', args: { title: 'once' } });
+    const line = JSON.stringify({
+      id: 'a',
+      command: 'create_item',
+      args: { title: 'once' },
+    });
     await runCli(['batch', '--checkpoint', checkpoint], line);
     const recorded: unknown = JSON.parse(readFileSync(checkpoint, 'utf8'));
     const entries = z
@@ -366,7 +392,9 @@ describe('a batch resumes instead of repeating', () => {
       .parse(recorded).entries;
     writeFileSync(
       checkpoint,
-      JSON.stringify({ entries: { a: { digest: entries.a?.digest, answer: { data: 'x' } } } }),
+      JSON.stringify({
+        entries: { a: { digest: entries.a?.digest, answer: { data: 'x' } } },
+      }),
     );
     const before = created;
 

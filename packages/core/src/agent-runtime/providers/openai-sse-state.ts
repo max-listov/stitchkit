@@ -64,7 +64,8 @@ export function lookupItem(
 ): ActiveItem | undefined {
   const byId = itemId !== undefined ? state.itemsById.get(itemId) : undefined;
   if (byId !== undefined) return byId;
-  const key = outputIndex !== undefined ? state.keyByOutputIndex.get(outputIndex) : undefined;
+  const key =
+    outputIndex !== undefined ? state.keyByOutputIndex.get(outputIndex) : undefined;
   return key !== undefined ? state.itemsById.get(key) : undefined;
 }
 
@@ -155,7 +156,8 @@ export function* closeTextSegment(
 }
 
 export function* closeTextItem(entry: ActiveTextItem): Generator<AgentModelStreamPart> {
-  for (const segmentId of [...entry.openSegments]) yield* closeTextSegment(entry, segmentId);
+  for (const segmentId of [...entry.openSegments])
+    yield* closeTextSegment(entry, segmentId);
 }
 
 export function* closeReasoningItem(

@@ -61,7 +61,9 @@ const NativeCommandStopPolicySchema = z.strictObject({
  * the caller's group (`group: 'caller'`) takes `'leader'` only, and KILL reaches its leader alone.
  */
 export type NativeCommandStopPolicy = z.input<typeof NativeCommandStopPolicySchema>;
-export type ParsedNativeCommandStopPolicy = z.output<typeof NativeCommandStopPolicySchema>;
+export type ParsedNativeCommandStopPolicy = z.output<
+  typeof NativeCommandStopPolicySchema
+>;
 
 /** Options a release removed, each with what replaced it; a refusal names the replacement. */
 const REMOVED_NATIVE_COMMAND_OPTIONS: Readonly<Record<string, string>> = {
@@ -134,9 +136,9 @@ export const NativeCommandOptionsSchema = z
         .optional(),
       // Observed leader exit precedes inherited-pipe drain. Failure also settles once.
       onLeaderSettled: z
-        .custom<(event: NativeCommandSettlement, signal: AbortSignal) => void | Promise<void>>(
-          (v) => typeof v === 'function',
-        )
+        .custom<
+          (event: NativeCommandSettlement, signal: AbortSignal) => void | Promise<void>
+        >((v) => typeof v === 'function')
         .optional(),
       // Called once, right after the leader exists, with its pid; a throw stops the command with it.
       onLeaderStarted: z
@@ -230,7 +232,8 @@ export const NativeCommandOptionsSchema = z
   })
   .transform((input) => ({
     ...input,
-    stop: input.stop ?? (input.group === 'caller' ? DEFAULT_LEADER_STOP : DEFAULT_GROUP_STOP),
+    stop:
+      input.stop ?? (input.group === 'caller' ? DEFAULT_LEADER_STOP : DEFAULT_GROUP_STOP),
     descendants: input.descendants ?? 'terminate-after-leader',
   }));
 /**
@@ -256,7 +259,11 @@ const NativeCommandResultSchema = z.object({
  */
 export type NativeCommandResult = z.infer<typeof NativeCommandResultSchema>;
 
-const NativeCommandLimitReasonSchema = z.enum(['deadline', 'output-budget', 'stdin-budget']);
+const NativeCommandLimitReasonSchema = z.enum([
+  'deadline',
+  'output-budget',
+  'stdin-budget',
+]);
 
 /**
  * Thrown by `runNativeCommand`; `code` is `COMMAND_LIMIT` (see `reason`),

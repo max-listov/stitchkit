@@ -21,7 +21,9 @@ import { SOURCES } from '../entrypoints.mjs';
 // Appended after them, `-- --target browser` silently overrode `--target node`
 // and the build produced something no gate describes.
 const passthrough = process.argv.slice(2);
-const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const manifest = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+);
 // Private package imports retain their stable package-root location through
 // this split build; a consumer bundler follows them and embeds native assets.
 const packageImports = Object.keys(manifest.imports ?? {});

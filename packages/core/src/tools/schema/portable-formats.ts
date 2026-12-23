@@ -69,7 +69,12 @@ export function findNonPortableFormats(
       }
     }
 
-    for (const mapKey of ['$defs', 'definitions', 'patternProperties', 'dependentSchemas']) {
+    for (const mapKey of [
+      '$defs',
+      'definitions',
+      'patternProperties',
+      'dependentSchemas',
+    ]) {
       const entries = current.value[mapKey];
       if (!isRecord(entries)) continue;
       for (const [key, value] of Object.entries(entries)) {
@@ -95,7 +100,10 @@ export function findNonPortableFormats(
       }
       if (Array.isArray(child)) {
         child.forEach((value, index) => {
-          pending.push({ value, path: keywordPath(current.path, `${segment}[${index}]`) });
+          pending.push({
+            value,
+            path: keywordPath(current.path, `${segment}[${index}]`),
+          });
         });
       }
     }

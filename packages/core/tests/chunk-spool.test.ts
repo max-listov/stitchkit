@@ -38,7 +38,11 @@ function makeSpool(staleAfterMs?: number) {
 
 const key = { owner: 'u1', uploadId: 'up-1' };
 const opening = { ...key, totalBytes: 10, chunkCount: 3, meta: { name: 'a.bin' } };
-const part = (index: number, text: string) => ({ ...key, index, bytes: new Blob([text]) });
+const part = (index: number, text: string) => ({
+  ...key,
+  index,
+  bytes: new Blob([text]),
+});
 
 async function refusal(promise: Promise<unknown>): Promise<[string, number]> {
   const error = await promise.then(
@@ -91,18 +95,16 @@ describe('open', () => {
       'UPLOAD_INVALID',
       400,
     ]);
-    expect(await refusal(spool.open({ ...opening, totalBytes: 65, chunkCount: 17 }))).toEqual([
-      'UPLOAD_TOO_LARGE',
-      413,
-    ]);
+    expect(
+      await refusal(spool.open({ ...opening, totalBytes: 65, chunkCount: 17 })),
+    ).toEqual(['UPLOAD_TOO_LARGE', 413]);
     expect(await refusal(spool.open({ ...opening, uploadId: '../x' }))).toEqual([
       'UPLOAD_INVALID',
       400,
     ]);
-    expect(await refusal(spool.open({ ...opening, totalBytes: 0, chunkCount: 0 }))).toEqual([
-      'UPLOAD_INVALID',
-      400,
-    ]);
+    expect(
+      await refusal(spool.open({ ...opening, totalBytes: 0, chunkCount: 0 })),
+    ).toEqual(['UPLOAD_INVALID', 400]);
   });
 
   test('the same upload id from another owner is another upload', async () => {
@@ -166,11 +168,15 @@ describe('put', () => {
     );
     const winners = results.filter((result) => result.state === 'stored');
     expect(winners).toHaveLength(1);
-    expect(results.filter((result) => result.state === 'UPLOAD_CONFLICT')).toHaveLength(7);
+    expect(results.filter((result) => result.state === 'UPLOAD_CONFLICT')).toHaveLength(
+      7,
+    );
     await spool.put(part(1, 'efgh'));
     await spool.put(part(2, 'ij'));
     const assembled = await spool.assemble(key);
-    expect(await new Response(assembled.stream()).text()).toBe(`${winners[0]?.text}efghij`);
+    expect(await new Response(assembled.stream()).text()).toBe(
+      `${winners[0]?.text}efghij`,
+    );
     // No loser's bytes and no staging file stay behind.
     const [uploadDir] = readdirSync(directory);
     const files = readdirSync(join(directory, uploadDir ?? ''));
@@ -188,11 +194,9 @@ describe('assemble, discard and sweep', () => {
     await spool.put(part(0, 'abcd'));
     await spool.put(part(2, 'ij'));
     const error = await spool.assemble(key).catch((reason: unknown) => reason);
-    expect(error instanceof AppError && [error.code, error.status, error.details]).toEqual([
-      'UPLOAD_INCOMPLETE',
-      409,
-      { index: 1, chunkCount: 3 },
-    ]);
+    expect(
+      error instanceof AppError && [error.code, error.status, error.details],
+    ).toEqual(['UPLOAD_INCOMPLETE', 409, { index: 1, chunkCount: 3 }]);
   });
 
   test('assembly hands back the parsed meta and the parts in order', async () => {
@@ -266,7 +270,9 @@ describe('assemble, discard and sweep', () => {
   test('sweep rejects when stat fails with a non-ENOENT error (EACCES)', async () => {
     spools += 1;
     const directory = join(root, String(spools));
-    const permissionDenied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    const permissionDenied = Object.assign(new Error('permission denied'), {
+      code: 'EACCES',
+    });
 
     const spool = createChunkSpoolWith(
       {
@@ -348,7 +354,9 @@ describe('config validation and private file mode', () => {
       Number.POSITIVE_INFINITY,
       Number.MAX_SAFE_INTEGER + 1,
     ]) {
-      expect(() => createChunkSpool({ ...base, maxFileBytes: badMax })).toThrow(TypeError);
+      expect(() => createChunkSpool({ ...base, maxFileBytes: badMax })).toThrow(
+        TypeError,
+      );
     }
 
     for (const badStale of [
@@ -359,7 +367,9 @@ describe('config validation and private file mode', () => {
       Number.NEGATIVE_INFINITY,
       Number.MAX_SAFE_INTEGER + 1,
     ]) {
-      expect(() => createChunkSpool({ ...base, staleAfterMs: badStale })).toThrow(TypeError);
+      expect(() => createChunkSpool({ ...base, staleAfterMs: badStale })).toThrow(
+        TypeError,
+      );
     }
 
     expect(() => createChunkSpool({ ...base, staleAfterMs: 0 })).not.toThrow();

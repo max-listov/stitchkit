@@ -85,8 +85,12 @@ async function sourceBytes<T>(
     throw new AgentConversationPurgedError();
   if (
     !(await driver.head.load(tx, input.source.conversationId)) &&
-    (await driver.events.list(tx, { conversationId: input.source.conversationId, limit: 1 }))
-      .items.length === 0
+    (
+      await driver.events.list(tx, {
+        conversationId: input.source.conversationId,
+        limit: 1,
+      })
+    ).items.length === 0
   )
     throw new TypeError('Branch source conversation was not found');
   return exportConversationIn(driver, tx, input.source.conversationId);
@@ -178,7 +182,9 @@ function planOf(
     undeclaredKeys: [
       ...new Set(
         refusals.flatMap((refusal) =>
-          refusal.code === 'application-key-undeclared' && refusal.key ? [refusal.key] : [],
+          refusal.code === 'application-key-undeclared' && refusal.key
+            ? [refusal.key]
+            : [],
         ),
       ),
     ].sort(),
@@ -285,7 +291,8 @@ export async function branchConversation<T>(
 
     for (const event of events) {
       const appended = await driver.events.append(tx, event);
-      if (appended.seq !== event.seq) throw new TypeError('Branch event sequence changed');
+      if (appended.seq !== event.seq)
+        throw new TypeError('Branch event sequence changed');
     }
     for (const tail of source.tailDeletedSpills) {
       await driver.events.append(

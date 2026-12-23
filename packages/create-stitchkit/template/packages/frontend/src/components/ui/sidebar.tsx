@@ -10,7 +10,6 @@ import {
   type ComponentType,
   createContext,
   type ReactNode,
-  useContext,
   useEffect,
   useState,
 } from 'react';
@@ -80,14 +79,6 @@ interface SidebarContextValue {
 }
 
 const SidebarContext = createContext<SidebarContextValue | null>(null);
-
-export function useSidebarContext() {
-  const context = useContext(SidebarContext);
-  if (!context) {
-    throw new Error('Sidebar components must be used within Sidebar');
-  }
-  return context;
-}
 
 // =============================================================================
 // Navigation Content (shared between mobile & desktop)
@@ -213,7 +204,9 @@ function MobileSidebar({
 
         {/* Footer */}
         {footer && (
-          <div className='p-3'>{typeof footer === 'function' ? footer(false) : footer}</div>
+          <div className='p-3'>
+            {typeof footer === 'function' ? footer(false) : footer}
+          </div>
         )}
       </DrawerContent>
     </Drawer>
@@ -295,7 +288,9 @@ function DesktopSidebar({
 
         {/* Footer */}
         {footer && (
-          <div className='p-2'>{typeof footer === 'function' ? footer(collapsed) : footer}</div>
+          <div className='p-2'>
+            {typeof footer === 'function' ? footer(collapsed) : footer}
+          </div>
         )}
       </aside>
     </SidebarContext.Provider>
@@ -312,32 +307,5 @@ export function Sidebar(props: SidebarProps) {
       <MobileSidebar {...props} />
       <DesktopSidebar {...props} />
     </>
-  );
-}
-
-// =============================================================================
-// Sidebar Footer Link (helper component)
-// =============================================================================
-
-export function SidebarFooterLink({
-  href,
-  icon: Icon,
-  children,
-  onClick,
-}: {
-  href: string;
-  icon: ComponentType<{ size?: number }>;
-  children: ReactNode;
-  onClick?: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className='flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground'
-    >
-      <Icon size={18} />
-      <span>{children}</span>
-    </Link>
   );
 }

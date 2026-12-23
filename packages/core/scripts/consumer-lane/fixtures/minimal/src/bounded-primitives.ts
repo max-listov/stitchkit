@@ -109,6 +109,9 @@ const mutableKeys = new Proxy(
     ownKeys: () => (++keyReads === 1 ? ['a'] : ['a', 'oversized']),
   },
 );
-check(canonicalJson(mutableKeys, { maxBytes: 7 }) === '{"a":1}', 'caller keys were reread');
+check(
+  canonicalJson(mutableKeys, { maxBytes: 7 }) === '{"a":1}',
+  'caller keys were reread',
+);
 check(keyReads === 1, 'canonical JSON enumerated caller keys more than once');
 console.log('bounded canonical JSON: ok');

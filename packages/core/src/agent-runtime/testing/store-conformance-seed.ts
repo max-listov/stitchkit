@@ -14,14 +14,20 @@ export async function seedScenario(
   const input = {
     conversationId,
     seedKey: 'brief',
-    inputs: [userMessage(conversationId, 'seed-a'), userMessage(conversationId, 'seed-b')],
+    inputs: [
+      userMessage(conversationId, 'seed-a'),
+      userMessage(conversationId, 'seed-b'),
+    ],
   };
   const first = await store.seedConversationInput(input);
   requireOutcome(first, 'applied');
   const before = await store.loadSnapshot(conversationId);
   if (before.messages.map((message) => message.id).join(',') !== 'seed-a,seed-b')
     throw new Error('Seed conformance: complete ordered seed missing');
-  await Promise.all([store.seedConversationInput(input), store.seedConversationInput(input)]);
+  await Promise.all([
+    store.seedConversationInput(input),
+    store.seedConversationInput(input),
+  ]);
   const repeated = await store.loadSnapshot(conversationId);
   if (repeated.version !== before.version || repeated.messages.length !== 2)
     throw new Error('Seed conformance: replay changed history');
@@ -54,7 +60,9 @@ export async function seedScenario(
   const afterRekeyed = await store.loadSnapshot(conversationId);
   if (
     afterRekeyed.version !== compactedVersion ||
-    afterRekeyed.messages.some((message) => message.id === 'seed-a' || message.id === 'seed-b')
+    afterRekeyed.messages.some(
+      (message) => message.id === 'seed-a' || message.id === 'seed-b',
+    )
   )
     throw new Error(
       'Seed conformance: compacted instructions resurrected under a new seedKey',
@@ -84,10 +92,14 @@ async function settledExchangeScenario(
     ],
   });
   const order = async () =>
-    (await store.loadSnapshot(conversationId)).messages.map((message) => message.id).join(',');
+    (await store.loadSnapshot(conversationId)).messages
+      .map((message) => message.id)
+      .join(',');
   requireOutcome(await store.seedConversationInput(exchange('tail')), 'applied');
   if ((await order()) !== 'seed-summary,tail-user,tail-assistant')
-    throw new Error('Settled exchange conformance: an idle conversation did not append it');
+    throw new Error(
+      'Settled exchange conformance: an idle conversation did not append it',
+    );
   requireOutcome(
     await store.acceptInputAndAssignRun({
       idempotencyKey: 'settled-exchange-run',

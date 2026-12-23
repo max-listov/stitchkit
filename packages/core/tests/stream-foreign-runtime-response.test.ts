@@ -94,6 +94,7 @@ class ForeignFetchResponse {
 
 /** A fetch whose responses are another runtime's class; `body` overrides what the response carries. */
 function foreignFetch(body?: (real: Response) => unknown): ClientFetch {
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
   return async (input, init) => {
     const real = await handler(new Request(input, init));
     const answer = body
@@ -111,7 +112,7 @@ function foreignFetch(body?: (real: Response) => unknown): ClientFetch {
       : new ForeignFetchResponse(real.status, real.headers, real.body);
     // The boundary under test: a fetch typed `Response` that answers with another class, as
     // `expo/fetch` does at runtime.
-    return answer as unknown as Response;
+    return answer;
   };
 }
 

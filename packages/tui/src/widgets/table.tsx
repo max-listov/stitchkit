@@ -155,7 +155,10 @@ export function TerminalTable({
             {columns.map(({ column, width }, index) => {
               const align = column.align ?? (column.kind === 'number' ? 'right' : 'left');
               const prefix = index === 0 ? terminalTableTreePrefix(view) : '';
-              const text = formatTerminalTableCell(column, view.row.cells[column.id] ?? null);
+              const text = formatTerminalTableCell(
+                column,
+                view.row.cells[column.id] ?? null,
+              );
               const cell =
                 index === 0
                   ? fitTerminalText(prefix + text, width, align)

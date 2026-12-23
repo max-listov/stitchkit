@@ -9,7 +9,10 @@ export {
   type WorkCommandInput,
   workCommand,
 } from '../../service-host/work/command';
-export { WorkLaunchError, type WorkLaunchErrorReason } from '../../service-host/work/errors';
+export {
+  WorkLaunchError,
+  type WorkLaunchErrorReason,
+} from '../../service-host/work/errors';
 export {
   launchWork,
   type WorkLaunch,

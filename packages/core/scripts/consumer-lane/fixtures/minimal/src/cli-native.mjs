@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import {
@@ -63,7 +64,14 @@ for (const argv of [
 assert.equal(measureCalls, 2);
 // A bare `--dry-run` separated from `false` by the command is refused with the migration's
 // spelling, and the spelling the migration gives still previews without calling the handler.
-const separated = await runCli(['--dry-run', 'measure', 'false', '--repeat', '2', '--json']);
+const separated = await runCli([
+  '--dry-run',
+  'measure',
+  'false',
+  '--repeat',
+  '2',
+  '--json',
+]);
 assert.equal(separated.code, 2);
 assert.equal(separated.stdout, '');
 assert.match(separated.stderr, /--dry-run=true/);
@@ -193,7 +201,11 @@ const jsonNull = await runNullable([
 ]);
 assert.equal(jsonNull.code, 0);
 assert.equal(jsonNull.err, '');
-assert.deepEqual(JSON.parse(jsonNull.out), { productId: null, count: null, text: 'null' });
+assert.deepEqual(JSON.parse(jsonNull.out), {
+  productId: null,
+  count: null,
+  text: 'null',
+});
 assert.deepEqual(JSON.parse((await runNullable(['--productId=null', '--json'])).out), {
   productId: 'null',
 });

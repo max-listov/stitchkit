@@ -17,7 +17,8 @@ export function createCommandLifetime(input: {
   cleanupTimeoutMs: number;
 }) {
   const acceptSettlement = (error: unknown) => {
-    if (error instanceof NativeCommandError && error.code === 'COMMAND_CLEANUP') throw error;
+    if (error instanceof NativeCommandError && error.code === 'COMMAND_CLEANUP')
+      throw error;
   };
   return {
     result: input.result,

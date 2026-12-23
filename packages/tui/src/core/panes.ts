@@ -52,7 +52,10 @@ export function createTerminalPaneState(input: {
     })
     .strict()
     .parse(input);
-  if (values.mode === 'split' && values.totalSize < values.minPrimary + values.minSecondary) {
+  if (
+    values.mode === 'split' &&
+    values.totalSize < values.minPrimary + values.minSecondary
+  ) {
     throw new Error('Split terminal panes do not fit within the total size');
   }
   return TerminalPaneStateSchema.parse({
@@ -79,7 +82,8 @@ export function reduceTerminalPaneState(
     }
     return { ...current, mode: action.mode };
   }
-  const totalSize = action.type === 'terminal-resize' ? action.totalSize : current.totalSize;
+  const totalSize =
+    action.type === 'terminal-resize' ? action.totalSize : current.totalSize;
   const mode =
     current.mode === 'split' && totalSize < current.minPrimary + current.minSecondary
       ? 'single'
@@ -98,7 +102,9 @@ export function reduceTerminalPaneState(
   });
 }
 
-export function visibleTerminalPanes(state: TerminalPaneState): readonly TerminalPaneId[] {
+export function visibleTerminalPanes(
+  state: TerminalPaneState,
+): readonly TerminalPaneId[] {
   const parsed = TerminalPaneStateSchema.parse(state);
   return parsed.mode === 'split' ? ['primary', 'secondary'] : [parsed.focus];
 }

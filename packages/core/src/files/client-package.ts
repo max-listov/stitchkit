@@ -16,9 +16,25 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  normalize,
+  relative,
+  resolve,
+} from 'node:path';
 import { isBunVirtualEntry, packageSelfEntry } from '../process/package-entry';
 import {
   type ClientBuildGraph,
@@ -27,7 +43,10 @@ import {
   refuseForbiddenModules,
   runClientTool,
 } from './client-build';
-import { emitClientDeclarations, normalizeClientDeclarations } from './client-declarations';
+import {
+  emitClientDeclarations,
+  normalizeClientDeclarations,
+} from './client-declarations';
 import { planBrowserEntries } from './client-package-browser';
 import { bundleClientPackage, REPLACEMENT_LOADERS } from './client-package-bundle';
 import {
@@ -339,7 +358,10 @@ export async function buildClientPackage(
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-client-package-'));
   await rm(planned.tarball, { force: true });
   try {
-    const browserEntries = planBrowserEntries(options.proof?.browserEntries, planned.entries);
+    const browserEntries = planBrowserEntries(
+      options.proof?.browserEntries,
+      planned.entries,
+    );
     const externals = new Map<string, ExternalPackage>();
     for (const name of planned.external) {
       externals.set(name, await resolveExternalPackage(planned.root, name));

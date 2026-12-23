@@ -50,7 +50,8 @@ function startsRegex(tokens: readonly CoverageToken[]): boolean {
   if (last === undefined) return true;
   // `i++ / 2`, `i-- / 2`: a postfix operator ends an operand.
   const before = tokens.at(-2);
-  if ((last.text === '+' || last.text === '-') && before?.text === last.text) return false;
+  if ((last.text === '+' || last.text === '-') && before?.text === last.text)
+    return false;
   return last.kind !== 'string' && REGEX_AFTER.has(last.text);
 }
 

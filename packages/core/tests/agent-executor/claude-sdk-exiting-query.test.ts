@@ -25,7 +25,10 @@ function textTurn(turnId: string) {
 test('a turn started while the idle query exits runs on a fresh query, and the next turn is accepted', () =>
   inScratch('claude-sdk-exiting-query', async (root) => {
     const runs: FakeClaudeSdkRunController[] = [];
-    const answer = (message: { uuid?: string | undefined }, run: FakeClaudeSdkRunController) =>
+    const answer = (
+      message: { uuid?: string | undefined },
+      run: FakeClaudeSdkRunController,
+    ) =>
       run.emit({
         type: 'result',
         subtype: 'success',

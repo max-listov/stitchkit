@@ -55,7 +55,10 @@ try {
   } finally {
     assert.equal((await restarted.close()).outcome, 'closed');
   }
-  assert.deepEqual(await readFile(`${path}.1`), Buffer.concat([original, Buffer.alloc(839)]));
+  assert.deepEqual(
+    await readFile(`${path}.1`),
+    Buffer.concat([original, Buffer.alloc(839)]),
+  );
   const frames = [];
   const anomalies = [];
   for await (const row of readDiagnosticJournal({

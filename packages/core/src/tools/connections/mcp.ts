@@ -126,7 +126,10 @@ export async function mountMcpConnection(
   );
 }
 
-function readDiscoveredTools(listed: unknown, connectionName: string): DiscoveredMcpEntry[] {
+function readDiscoveredTools(
+  listed: unknown,
+  connectionName: string,
+): DiscoveredMcpEntry[] {
   if (!isRecord(listed) || !Array.isArray(listed.tools)) {
     throw new Error(`MCP connection "${connectionName}" returned no tools list`);
   }

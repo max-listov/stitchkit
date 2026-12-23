@@ -20,7 +20,9 @@ function menu(chatType: 'private' | 'group' = 'private') {
     .load(() => ({}))
     .action('select', z.object({ name: z.string() }), () => undefined)
     .view(({ act }) => ({
-      rich: { blocks: [{ type: 'photo', photo: { type: 'photo', media: 'catalog-photo' } }] },
+      rich: {
+        blocks: [{ type: 'photo', photo: { type: 'photo', media: 'catalog-photo' } }],
+      },
       keyboard: [[act.select('Select', { name: slug })]],
     }));
   const home = tg.screen('/').view(() => ({
@@ -41,7 +43,11 @@ function menu(chatType: 'private' | 'group' = 'private') {
   const bot = new Bot<Context>('0:test');
   bot.use(screens);
   bot.command('start', (ctx) => screens.open(ctx, home));
-  return { chat: createScreenTestChat(bot, { chatType, userId: 42_001 }), storage, atError };
+  return {
+    chat: createScreenTestChat(bot, { chatType, userId: 42_001 }),
+    storage,
+    atError,
+  };
 }
 
 describe('telegram screens: a refused rich screen', () => {
@@ -51,7 +57,8 @@ describe('telegram screens: a refused rich screen', () => {
     const before = await storage.read('screens:1000');
     const message = chat.messages.at(-1);
     const button = message?.markup?.inline_keyboard[0]?.[0];
-    if (!message || !button || !('callback_data' in button)) throw new Error('No menu button');
+    if (!message || !button || !('callback_data' in button))
+      throw new Error('No menu button');
     expect(Object.keys(before?.view?.tokens ?? {})).toHaveLength(1);
     chat.clearCalls();
     chat.failNext('sendRichMessage', refused, 400);
@@ -72,7 +79,9 @@ describe('telegram screens: a refused rich screen', () => {
     expect(chat.messages.some((m) => m.kind === 'rich')).toBe(false);
     chat.clearCalls();
     await chat.pressData(message.id, button.callback_data);
-    expect(chat.messages.filter((m) => m.from === 'bot').map((m) => m.kind)).toEqual(['rich']);
+    expect(chat.messages.filter((m) => m.from === 'bot').map((m) => m.kind)).toEqual([
+      'rich',
+    ]);
     expect(chat.calls.map((call) => call.method)).toEqual([
       'answerCallbackQuery',
       'deleteMessage',
@@ -89,7 +98,9 @@ describe('telegram screens: a refused rich screen', () => {
     await chat.press('Photo sessions');
     const ack = chat.calls.filter((call) => call.method === 'answerCallbackQuery');
     expect(ack).toHaveLength(1);
-    expect(chat.calls.find((call) => call.method === 'sendMessage')?.payload).toMatchObject({
+    expect(
+      chat.calls.find((call) => call.method === 'sendMessage')?.payload,
+    ).toMatchObject({
       text: 'Try &lt;again&gt; &amp; retry',
       ephemeral_message_parameters: {
         receiver_user_id: 42_001,
@@ -147,7 +158,9 @@ describe('telegram screens: a refused rich screen', () => {
       .screen('/')
       .view(() => Array.from({ length: 100 }, (_, i) => ({ text: String(i) })));
     const photos = Array.from({ length: 99 }, (_, i) => ({ photo: `cover-${i}` }));
-    const next = tg.screen('/next').view(() => [...photos, { rich: { markdown: 'Card' } }]);
+    const next = tg
+      .screen('/next')
+      .view(() => [...photos, { rich: { markdown: 'Card' } }]);
     const bot = new Bot('0:test');
     bot.catch((error) => {
       throw error.error;
@@ -254,7 +267,9 @@ describe('telegram screens: a refused rich screen', () => {
       Array.from({ length: n }, (_, i) => [
         link('Open', target, { slug: set.repeat(85) + i }),
       ]);
-    const home = tg.screen('/').view(() => ({ text: 'Menu', keyboard: buttons('a', 100) }));
+    const home = tg
+      .screen('/')
+      .view(() => ({ text: 'Menu', keyboard: buttons('a', 100) }));
     const next = tg
       .screen('/next')
       .view(() => [
@@ -282,8 +297,8 @@ describe('telegram screens: a refused rich screen', () => {
     expect((await storage.read('screens:1000'))?.view?.tokens).toEqual(tokens);
     await chat.send('/third');
     expect(chat.messages.at(-1)?.text).toBe('Third');
-    expect(Object.keys((await storage.read('screens:1000'))?.view?.tokens ?? {})).toHaveLength(
-      1,
-    );
+    expect(
+      Object.keys((await storage.read('screens:1000'))?.view?.tokens ?? {}),
+    ).toHaveLength(1);
   });
 });

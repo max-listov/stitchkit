@@ -74,12 +74,15 @@ function pathExistsOnSchema(schema: z.core.$ZodType, path: readonly string[]): b
   if (path.length === 0) return true;
   const base = unwrapZodWrappers(schema);
   if (base instanceof z.ZodUnknown || base instanceof z.ZodAny) return true;
-  if (base instanceof z.ZodRecord) return pathExistsOnSchema(base.valueType, path.slice(1));
+  if (base instanceof z.ZodRecord)
+    return pathExistsOnSchema(base.valueType, path.slice(1));
   if (base instanceof z.ZodUnion) {
     return base.def.options.some((branch) => pathExistsOnSchema(branch, path));
   }
   if (base instanceof z.ZodIntersection) {
-    return pathExistsOnSchema(base.def.left, path) || pathExistsOnSchema(base.def.right, path);
+    return (
+      pathExistsOnSchema(base.def.left, path) || pathExistsOnSchema(base.def.right, path)
+    );
   }
   if (base instanceof z.ZodObject) {
     const [head, ...rest] = path;

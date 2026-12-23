@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "max-listov/stitchkit",
+    "project": "stitchkit",
+    "productName": "StitchKit",
+    "policy": "public-source"
+  },
+  "rules": {
+    "scan": {
+      "roots": [
+        "packages/core/src",
+        "packages/tui/src",
+        "packages/macos/src",
+        "packages/create-stitchkit/src",
+        "scripts"
+      ]
+    },
+    "biomeProfile": "strict",
+    "deferred": {
+      "no-inline-contract-schema.grit": "a rule for applications built on StitchKit; the tests of defineContract write the schema they test next to it",
+      "stitchkit-consumer-contract.grit": "a rule for applications built on StitchKit; this repository is the framework, and its tests call defineContract itself"
+    },
+    "boundaries": {
+      "uiPrimitives": ["packages/tui"],
+      "mcpAdapter": [
+        "packages/core/src/tools",
+        "packages/core/src/entrypoints/tools",
+        "packages/core/tests",
+        "packages/core/scripts"
+      ],
+      "mcpClientAdapter": [
+        "packages/core/src/tools",
+        "packages/core/tests",
+        "packages/core/scripts",
+        "packages/create-stitchkit"
+      ],
+      "mcpAppsAdapter": [
+        "packages/core/src/tools",
+        "packages/core/tests",
+        "packages/core/scripts"
+      ],
+      "apiPathPrefix": null
+    }
+  }
+}

@@ -79,7 +79,8 @@ export function createLocalClientStore<TPolicy>(
   /** A client that may still be changed. */
   function live(clientId: string): LocalClient<TPolicy> {
     const client = clients.get(clientId);
-    if (client.revokedAt !== null) throw refusal('CLIENT_REVOKED', 'This client is revoked');
+    if (client.revokedAt !== null)
+      throw refusal('CLIENT_REVOKED', 'This client is revoked');
     return client;
   }
 
@@ -96,7 +97,13 @@ export function createLocalClientStore<TPolicy>(
       return null;
     }
     const id = randomUUID();
-    requests.insert({ id, clientId: client.id, policy, at, expiresAt: at + requestTtlMs });
+    requests.insert({
+      id,
+      clientId: client.id,
+      policy,
+      at,
+      expiresAt: at + requestTtlMs,
+    });
     return requests.get(id);
   }
 
@@ -129,7 +136,8 @@ export function createLocalClientStore<TPolicy>(
   return {
     connect(input) {
       const name = LocalClientNameSchema.parse(input.name);
-      const asked = input.policy === undefined ? undefined : policySchema.parse(input.policy);
+      const asked =
+        input.policy === undefined ? undefined : policySchema.parse(input.policy);
       const key = keys.generate();
       const id = randomUUID();
       return change(() => {
@@ -154,8 +162,11 @@ export function createLocalClientStore<TPolicy>(
 
     authenticate(from) {
       const key = typeof from === 'string' ? from : bearerOf(from);
-      const client = keys.isWellFormed(key) ? clients.byKeyHash(keys.hash(key)) : undefined;
-      if (!client) throw refusal('CLIENT_KEY_UNKNOWN', 'This key belongs to no client here');
+      const client = keys.isWellFormed(key)
+        ? clients.byKeyHash(keys.hash(key))
+        : undefined;
+      if (!client)
+        throw refusal('CLIENT_KEY_UNKNOWN', 'This key belongs to no client here');
       if (client.revokedAt !== null)
         throw refusal('CLIENT_KEY_REVOKED', 'The owner revoked this client');
       const at = now();

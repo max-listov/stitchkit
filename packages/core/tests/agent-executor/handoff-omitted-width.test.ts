@@ -29,9 +29,9 @@ test('handoff measures each candidate ID once for a positive limit and skips all
       expect(buildContextHandoff(input)).toEqual(result);
       expect(result.omittedItemIds.length).toBeLessThanOrEqual(maxOmittedIds);
       expect(Buffer.byteLength(result.inlineText)).toBeLessThanOrEqual(1800);
-      expect(Buffer.byteLength(JSON.stringify(result.structuredItems))).toBeLessThanOrEqual(
-        1800,
-      );
+      expect(
+        Buffer.byteLength(JSON.stringify(result.structuredItems)),
+      ).toBeLessThanOrEqual(1800);
     }
   }
 });

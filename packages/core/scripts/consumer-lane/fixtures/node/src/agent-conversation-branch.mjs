@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { createMemoryAgentRuntimeStore } from 'stitchkit/agent-runtime';
 import { runAgentStoreConformance } from 'stitchkit/agent-runtime/testing';
@@ -23,7 +24,12 @@ for (const adapter of ['memory', 'sqlite']) {
     );
     await runAgentStoreConformance({
       createStore: () => store,
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { impossible: 'single-writer' },
     });
   } finally {

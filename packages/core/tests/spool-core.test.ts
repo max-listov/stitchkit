@@ -54,7 +54,9 @@ test('a torn last line left by a crash does not swallow the next record', async 
 test('a line that cannot be decoded is reported and kept through compaction, never erased', async () => {
   writeFileSync(path, `${JSON.stringify({ k: 'future', e: { id: 1, shape: 'v2' } })}\n`);
   const errors: unknown[] = [];
-  await core(() => undefined, { onSpoolError: ({ error }) => errors.push(error) }).recover();
+  await core(() => undefined, {
+    onSpoolError: ({ error }) => errors.push(error),
+  }).recover();
   expect(errors).toHaveLength(1);
   expect(readFileSync(path, 'utf8')).toContain('"future"');
 });

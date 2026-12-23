@@ -25,7 +25,9 @@ export interface BoundedFileSnapshotSyncHooks {
 }
 
 export function sameDeviceOrInode(a: number | bigint, b: number | bigint): boolean {
-  return typeof a === 'bigint' || typeof b === 'bigint' ? BigInt(a) === BigInt(b) : a === b;
+  return typeof a === 'bigint' || typeof b === 'bigint'
+    ? BigInt(a) === BigInt(b)
+    : a === b;
 }
 
 export function sameSize(statSize: number | bigint, byteLength: number): boolean {
@@ -39,7 +41,9 @@ export function isPathSwapErrno(
   rejectSymlinks: boolean | undefined,
 ): boolean {
   return (
-    code === 'ENOENT' || code === 'ENOTDIR' || (rejectSymlinks === true && code === 'ELOOP')
+    code === 'ENOENT' ||
+    code === 'ENOTDIR' ||
+    (rejectSymlinks === true && code === 'ELOOP')
   );
 }
 
@@ -65,13 +69,17 @@ export function defaultNamedStatSync(
   path: string,
   rejectSymlinks: boolean | undefined,
 ): FilePathStat {
-  return rejectSymlinks ? lstatSync(path, { bigint: true }) : statSync(path, { bigint: true });
+  return rejectSymlinks
+    ? lstatSync(path, { bigint: true })
+    : statSync(path, { bigint: true });
 }
 
 export function isNanosecondStats(
   info: FileReadStat | NanosecondFileStats,
 ): info is NanosecondFileStats {
-  return typeof info.ino === 'bigint' && 'mtimeNs' in info && typeof info.mtimeNs === 'bigint';
+  return (
+    typeof info.ino === 'bigint' && 'mtimeNs' in info && typeof info.mtimeNs === 'bigint'
+  );
 }
 
 export const observationOf = (info: FileObservation): FileObservation => ({

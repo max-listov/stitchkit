@@ -65,7 +65,9 @@ function nodeChild(input: {
       'pipe',
       'pipe',
       'pipe',
-      ...(input.ownerLoss.cwdDescriptor === undefined ? [] : [input.ownerLoss.cwdDescriptor]),
+      ...(input.ownerLoss.cwdDescriptor === undefined
+        ? []
+        : [input.ownerLoss.cwdDescriptor]),
     ],
   });
   const control = child.stdio[3];

@@ -26,9 +26,18 @@ function fixture() {
   const projects = new Map<string, Project>([
     [
       OWN,
-      { id: OWN, name: 'Alpha <beta>', owner: 1_000, greeting: 'Hello there', rule: 'first' },
+      {
+        id: OWN,
+        name: 'Alpha <beta>',
+        owner: 1_000,
+        greeting: 'Hello there',
+        rule: 'first',
+      },
     ],
-    [FOREIGN, { id: FOREIGN, name: 'Foreign', owner: 7, greeting: 'Theirs', rule: 'first' }],
+    [
+      FOREIGN,
+      { id: FOREIGN, name: 'Foreign', owner: 7, greeting: 'Theirs', rule: 'first' },
+    ],
   ]);
   const tg = telegramScreens<Context>();
 
@@ -96,7 +105,10 @@ function fixture() {
       c.data.greeting = c.text;
       return c.notice(html`<blockquote>✅ Saved</blockquote>`).back();
     })
-    .view(() => ({ text: html`📝 Send the new greeting ↓`, keyboard: [[back('« Back')]] }));
+    .view(() => ({
+      text: html`📝 Send the new greeting ↓`,
+      keyboard: [[back('« Back')]],
+    }));
 
   const storage = new MemorySessionStorage<ScreenChatState>();
   const events: ScreenEvent[] = [];
@@ -292,7 +304,9 @@ describe('telegram screens: trust', () => {
     const { bot, screens } = makeBot();
     const chat = createScreenTestChat(bot);
     await chat.send('/start');
-    const foreign = screens.button(link('Open', declared.details, { projectId: FOREIGN }));
+    const foreign = screens.button(
+      link('Open', declared.details, { projectId: FOREIGN }),
+    );
     await bot.api.sendMessage(1_000, 'notification', {
       reply_markup: { inline_keyboard: [[foreign]] },
     });

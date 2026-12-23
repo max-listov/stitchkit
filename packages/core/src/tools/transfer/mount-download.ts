@@ -77,7 +77,10 @@ export function mountDownload(server: McpServer, config: DownloadToolConfig): vo
           return textResult(`Download failed [${error.code}]: ${error.message}`, true);
         }
         const normalized = normalizeFileToolError(error);
-        return textResult(`Download failed [${normalized.code}]: ${normalized.message}`, true);
+        return textResult(
+          `Download failed [${normalized.code}]: ${normalized.message}`,
+          true,
+        );
       }
     },
   );

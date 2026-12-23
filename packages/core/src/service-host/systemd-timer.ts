@@ -203,7 +203,11 @@ async function activateTimerAfterReload(
 ): Promise<{ timerActive: boolean; timerEnabled: boolean }> {
   if (enable && !loaded.timerEnabled) {
     mark.onEnable();
-    await runSystemctlChecked(adapter, options.scope, ['enable', '--', options.timerUnitName]);
+    await runSystemctlChecked(adapter, options.scope, [
+      'enable',
+      '--',
+      options.timerUnitName,
+    ]);
   }
   if (start) {
     if (pre.timerActive) {
@@ -282,10 +286,15 @@ export async function installSystemdTimerPair(
 
   const serviceStanding = await adapter.inspectPath(options.serviceUnitPath);
   const timerStanding = await adapter.inspectPath(options.timerUnitPath);
-  assertOwnedRegularPath(options.serviceUnitName, options.serviceUnitPath, serviceStanding);
+  assertOwnedRegularPath(
+    options.serviceUnitName,
+    options.serviceUnitPath,
+    serviceStanding,
+  );
   assertOwnedRegularPath(options.timerUnitName, options.timerUnitPath, timerStanding);
 
-  const serviceModeMatches = serviceStanding.kind === 'file' && serviceStanding.mode === mode;
+  const serviceModeMatches =
+    serviceStanding.kind === 'file' && serviceStanding.mode === mode;
   const timerModeMatches = timerStanding.kind === 'file' && timerStanding.mode === mode;
   const serviceBytesMatch = pre.service.actualDigest === serviceDigest;
   const timerBytesMatch = pre.timer.actualDigest === timerDigest;
@@ -314,7 +323,9 @@ export async function installSystemdTimerPair(
   const previousTimerBytes = await adapter.readFile(options.timerUnitPath);
   const linkNames = enablementNamesOf(options.timerUnitName, options.timerUnitPath, [
     options.timerContent,
-    ...(previousTimerBytes === null ? [] : [new TextDecoder().decode(previousTimerBytes)]),
+    ...(previousTimerBytes === null
+      ? []
+      : [new TextDecoder().decode(previousTimerBytes)]),
   ]);
   const linkDirs = enable
     ? await resolveUnitSearchDirs(
@@ -335,11 +346,15 @@ export async function installSystemdTimerPair(
   try {
     if (!serviceBytesMatch || !serviceModeMatches) {
       wroteService = true;
-      await adapter.writeFileAtomic(options.serviceUnitPath, options.serviceContent, { mode });
+      await adapter.writeFileAtomic(options.serviceUnitPath, options.serviceContent, {
+        mode,
+      });
     }
     if (!timerBytesMatch || !timerModeMatches) {
       wroteTimer = true;
-      await adapter.writeFileAtomic(options.timerUnitPath, options.timerContent, { mode });
+      await adapter.writeFileAtomic(options.timerUnitPath, options.timerContent, {
+        mode,
+      });
     }
     if (
       wroteService ||
@@ -410,7 +425,8 @@ export async function installSystemdTimerPair(
         timerUnitName: options.timerUnitName,
         timerUnitPath: options.timerUnitPath,
         previousServiceBytes,
-        previousServiceMode: serviceStanding.kind === 'file' ? serviceStanding.mode : mode,
+        previousServiceMode:
+          serviceStanding.kind === 'file' ? serviceStanding.mode : mode,
         previousTimerBytes,
         previousTimerMode: timerStanding.kind === 'file' ? timerStanding.mode : mode,
         timerWasActive: pre.timerActive,

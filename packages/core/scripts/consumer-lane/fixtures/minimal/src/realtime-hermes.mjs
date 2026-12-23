@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the compiler of this realm is loaded only when the program runs in Node.
 /**
  * `stitchkit/realtime` with `bindRealtimeClient` on the engine of a phone app:
  * 1. Walks the installed module graph from the subpath file by file, as Metro
@@ -23,7 +24,8 @@ import { bindSharedSocket, expectedBinding } from './realtime-hermes-client.mjs'
 
 const require = createRequire(import.meta.url);
 const root = mkdtempSync(join(tmpdir(), 'stitchkit-realtime-hermes-'));
-const run = (command, args) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
+const run = (command, args) =>
+  spawnSync(command, args, { encoding: 'utf8', timeout: 30_000 });
 const babel = await import('@babel/core');
 const babelPlugins = [
   require.resolve('@babel/plugin-transform-async-generator-functions'),
@@ -115,7 +117,9 @@ try {
   );
 
   // 2. The real compiler and the real VM.
-  const vmEntry = fileURLToPath(new URL('./realtime-hermes-vm-entry.mjs', import.meta.url));
+  const vmEntry = fileURLToPath(
+    new URL('./realtime-hermes-vm-entry.mjs', import.meta.url),
+  );
   const code = await hermesSource(vmEntry, 'realtime');
   assert.doesNotMatch(code, /SOCKET_IO_CLIENT|webpackIgnore/);
   const source = join(root, 'realtime-all.js');

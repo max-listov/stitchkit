@@ -2,6 +2,7 @@
  * OpenAPI connections: one tool per operation, security-scheme placement and
  * the request host fence, exercised against a real `Bun.serve`.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   ConnectionRequestError,
@@ -19,6 +20,7 @@ import {
   resolveOpenApiDocument,
 } from '../src/tools/connections/openapi-document';
 import type { RuntimeToolDefinition } from '../src/tools/runtime-tool';
+import { instanceOf } from './support/narrow';
 
 test('local references resolve and unsupported transport semantics fail closed', () => {
   const document = {
@@ -26,10 +28,12 @@ test('local references resolve and unsupported transport semantics fail closed',
     body: { $ref: '#/components/schemas/Value' },
   };
   expect(resolveOpenApiDocument(document).body).toEqual({ type: 'string' });
-  expect(() => resolveOpenApiDocument({ a: { $ref: '#/a' } })).toThrow('recursive references');
-  expect(() => resolveOpenApiDocument({ a: { $ref: 'https://example.test/schema' } })).toThrow(
-    'external references',
+  expect(() => resolveOpenApiDocument({ a: { $ref: '#/a' } })).toThrow(
+    'recursive references',
   );
+  expect(() =>
+    resolveOpenApiDocument({ a: { $ref: 'https://example.test/schema' } }),
+  ).toThrow('external references');
   expect(() => resolveOpenApiDocument({ a: { $ref: '#/missing' } })).toThrow(
     'does not resolve',
   );
@@ -65,10 +69,11 @@ async function callTool(
   });
   const entry = tools[name];
   if (!entry?.execute) throw new Error(`tool ${name} was not mounted`);
-  const execute = entry.execute as unknown as (
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const execute: (
     input: Record<string, unknown>,
     options: { toolCallId: string; messages: unknown[] },
-  ) => Promise<unknown>;
+  ) => Promise<unknown> = entry.execute;
   return execute(input, { toolCallId: 'test', messages: [] });
 }
 
@@ -76,9 +81,9 @@ function callRaw(
   definition: RuntimeToolDefinition,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const handler = definition.handler as unknown as (
-    context: Record<string, unknown>,
-  ) => Promise<unknown>;
+  // @ts-expect-error not what the type asks for: the test hands over exactly this
+  const handler: (context: Record<string, unknown>) => Promise<unknown> =
+    definition.handler;
   return handler({ input, params: undefined, source: 'agent' });
 }
 
@@ -92,9 +97,12 @@ function startApiServer() {
       const body =
         request.method === 'GET' || request.method === 'HEAD' ? '' : await request.text();
       requests.push({ method: request.method, url, headers: request.headers, body });
-      return new Response(JSON.stringify({ ok: true, path: url.pathname, url: request.url }), {
-        headers: { 'content-type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ ok: true, path: url.pathname, url: request.url }),
+        {
+          headers: { 'content-type': 'application/json' },
+        },
+      );
     },
   });
   const handle = {
@@ -164,7 +172,11 @@ function buildSpec(base: string, other?: string) {
       ...(other
         ? {
             '/remote': {
-              get: { operationId: 'remoteCall', servers: [{ url: other }], responses: {} },
+              get: {
+                operationId: 'remoteCall',
+                servers: [{ url: other }],
+                responses: {},
+              },
             },
           }
         : {}),
@@ -255,7 +267,9 @@ describe('OpenAPI connections', () => {
     const other = startApiServer();
     const spec = buildSpec(main.base, other.base);
 
-    const refused = await mountConnections([defineOpenApiConnection({ name: 'pets', spec })]);
+    const refused = await mountConnections([
+      defineOpenApiConnection({ name: 'pets', spec }),
+    ]);
     const remote = refused.find((tool) => tool.name === 'pets__remoteCall');
     if (!remote) throw new Error('remoteCall was not mounted');
     await expect(callRaw(remote, {})).rejects.toBeInstanceOf(ConnectionUrlError);
@@ -310,7 +324,7 @@ describe('OpenAPI connections', () => {
     if (!operationTool) throw new Error('x was not mounted');
     const failure = await callRaw(operationTool, {}).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ConnectionRequestError);
-    expect((failure as ConnectionRequestError).status).toBe(403);
+    expect(instanceOf(failure, ConnectionRequestError).status).toBe(403);
     expect(issued).toBe(1);
   });
 

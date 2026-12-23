@@ -78,7 +78,8 @@ export function advanceToolChronology(
     } else if (part.type === 'tool-input-response') {
       const callId = inputs.get(part.inputId);
       const call = callId === undefined ? undefined : calls.get(callId);
-      if (callId === undefined || !call || call.phase !== 'input-requested') return undefined;
+      if (callId === undefined || !call || call.phase !== 'input-requested')
+        return undefined;
       calls.set(callId, {
         ...call,
         phase: part.answer.cancelled === true ? 'input-cancelled' : 'input-responded',

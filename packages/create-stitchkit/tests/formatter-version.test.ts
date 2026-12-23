@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { PRESET_FORMAT } from '../src/format';
 
 /**
  * The generator formats a project with its own Biome, and the project then
@@ -38,6 +39,22 @@ for (const template of templates) {
     const config = JSON.parse(readFileSync(join(directory, 'biome.json'), 'utf8'));
     expect(manifest.devDependencies['@biomejs/biome']).toBe(formatterVersion);
     expect(lockedBiome(join(directory, 'bun.lock'))).toBe(formatterVersion);
-    expect(config.$schema).toBe(`https://biomejs.dev/schemas/${formatterVersion}/schema.json`);
+    expect(config.$schema).toBe(
+      `https://biomejs.dev/schemas/${formatterVersion}/schema.json`,
+    );
   });
 }
+
+test('the generator formats as the preset every template extends', () => {
+  const preset = JSON.parse(
+    readFileSync(
+      join(repository, 'node_modules/stitchdevkit/quality/configs/biome.json'),
+      'utf8',
+    ),
+  );
+  expect(preset).toMatchObject(PRESET_FORMAT);
+  expect(Object.keys(preset.formatter)).toEqual(Object.keys(PRESET_FORMAT.formatter));
+  expect(Object.keys(preset.javascript.formatter)).toEqual(
+    Object.keys(PRESET_FORMAT.javascript.formatter),
+  );
+});

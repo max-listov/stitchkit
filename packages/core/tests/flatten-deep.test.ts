@@ -6,7 +6,11 @@ import { buildToolManifest } from '../src/tools/manifest';
 import { collectTools } from '../src/tools/mount';
 import { flattenToolJsonSchema } from '../src/tools/schema/flatten';
 import { buildToolPresentationSchema } from '../src/tools/schema/presentation';
-import { annotatedInput, manyDescription, oneDescription } from './fixtures/union-annotations';
+import {
+  annotatedInput,
+  manyDescription,
+  oneDescription,
+} from './fixtures/union-annotations';
 
 function hasUnionKeyword(node: unknown): boolean {
   if (Array.isArray(node)) return node.some(hasUnionKeyword);
@@ -134,7 +138,9 @@ describe('presentation flattening walks the JSON Schema graph', () => {
     expect(mcp.presentationSchema.anyOf).toBeUndefined();
     expect(mcp.presentationSchema).toMatchObject({
       properties: {
-        value: { anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'string' }] },
+        value: {
+          anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'string' }],
+        },
       },
     });
   });

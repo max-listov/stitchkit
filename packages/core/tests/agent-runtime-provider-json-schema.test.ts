@@ -90,7 +90,9 @@ function asRecord(value: unknown, label: string): Record<string, unknown> {
 
 function firstArrayRecord(value: unknown, label: string): Record<string, unknown> {
   if (!Array.isArray(value) || value.length === 0) {
-    throw new Error(`Expected ${label} to be a non-empty array, got ${JSON.stringify(value)}`);
+    throw new Error(
+      `Expected ${label} to be a non-empty array, got ${JSON.stringify(value)}`,
+    );
   }
   return asRecord(value[0], `${label}[0]`);
 }
@@ -145,7 +147,10 @@ function assertOpenAiWireSchema(schema: Record<string, unknown>): void {
   expect(props.type).toEqual({ type: 'string' });
   expect(props.description).toEqual({ type: 'string', minLength: 2 });
   expect(props.$schema).toEqual({ type: ['string', 'null'] });
-  expect(props.propertyNames).toEqual({ type: ['array', 'null'], items: { type: 'string' } });
+  expect(props.propertyNames).toEqual({
+    type: ['array', 'null'],
+    items: { type: 'string' },
+  });
   expect(props.$ref).toEqual({ type: ['string', 'null'] });
   expect(props.oneOf).toEqual({ type: ['string', 'null'] });
   expect(props.default).toEqual({
@@ -226,7 +231,9 @@ describe('provider HTTP wire schemas preserve JSON Schema keyword-named properti
       ],
       usage: { input_tokens: 1, output_tokens: 1 },
     });
-    const driver = openAiProvider({ apiKey: 'sk-test', fetch: fetcher }).create('gpt-4.1');
+    const driver = openAiProvider({ apiKey: 'sk-test', fetch: fetcher }).create(
+      'gpt-4.1',
+    );
 
     const res = await driver.stream(
       makeBaseRequest({
@@ -252,7 +259,10 @@ describe('provider HTTP wire schemas preserve JSON Schema keyword-named properti
 
     expect(bodies).toHaveLength(1);
     const body = asRecord(bodies[0], 'OpenAI request body');
-    const textFormat = asRecord(asRecord(body.text, 'body.text').format, 'body.text.format');
+    const textFormat = asRecord(
+      asRecord(body.text, 'body.text').format,
+      'body.text.format',
+    );
     assertOpenAiWireSchema(asRecord(textFormat.schema, 'text.format.schema'));
 
     const tool = firstArrayRecord(body.tools, 'body.tools');
@@ -302,8 +312,13 @@ describe('provider HTTP wire schemas preserve JSON Schema keyword-named properti
     expect(bodies).toHaveLength(1);
     const body = asRecord(bodies[0], 'OpenRouter request body');
     const responseFormat = asRecord(body.response_format, 'body.response_format');
-    const jsonSchema = asRecord(responseFormat.json_schema, 'response_format.json_schema');
-    assertOpenAiWireSchema(asRecord(jsonSchema.schema, 'response_format.json_schema.schema'));
+    const jsonSchema = asRecord(
+      responseFormat.json_schema,
+      'response_format.json_schema',
+    );
+    assertOpenAiWireSchema(
+      asRecord(jsonSchema.schema, 'response_format.json_schema.schema'),
+    );
 
     const tool = firstArrayRecord(body.tools, 'body.tools');
     const fn = asRecord(tool.function, 'body.tools[0].function');
@@ -571,7 +586,10 @@ describe('structural allowlist traversal edge cases and negative controls', () =
     const oaProps = asRecord(oa.properties, 'oa.properties');
     expect(Object.keys(oaProps)).toEqual([...KEYWORD_PROPERTY_NAMES]);
     expect(oaProps.$schema).toEqual({ type: ['string', 'null'] });
-    expect(oaProps.examples).toEqual({ type: ['array', 'null'], items: { type: 'string' } });
+    expect(oaProps.examples).toEqual({
+      type: ['array', 'null'],
+      items: { type: 'string' },
+    });
     expect(oaProps.propertyNames).toEqual({
       type: ['array', 'null'],
       items: { type: 'string' },

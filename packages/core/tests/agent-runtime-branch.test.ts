@@ -31,7 +31,11 @@ for (const adapter of ['memory', 'sqlite'])
         const result = await branch(store, {
           requestKey: 'middle',
           destinationConversationId: 'middle',
-          source: { kind: 'conversation', conversationId: 'source', throughRunId: 'first' },
+          source: {
+            kind: 'conversation',
+            conversationId: 'source',
+            throughRunId: 'first',
+          },
         });
         expect(result.outcome).toBe('created');
         expect(result.receipt).toMatchObject({
@@ -154,7 +158,10 @@ for (const adapter of ['memory', 'sqlite'])
               index === 0 ? { ...event, conversationId: 'foreign' } : event,
             ),
           },
-          { ...archive, projections: [...archive.projections, { name: 'opaque', value: {} }] },
+          {
+            ...archive,
+            projections: [...archive.projections, { name: 'opaque', value: {} }],
+          },
           {
             ...archive,
             events: archive.events.map((event, index) =>
@@ -173,8 +180,12 @@ for (const adapter of ['memory', 'sqlite'])
           ).rejects.toThrow();
           expect((await store.loadSnapshot(destinationConversationId)).version).toBe(0);
           expect(
-            (await store.readEvents({ conversationId: destinationConversationId, limit: 10 }))
-              .items,
+            (
+              await store.readEvents({
+                conversationId: destinationConversationId,
+                limit: 10,
+              })
+            ).items,
           ).toEqual([]);
         }
       } finally {

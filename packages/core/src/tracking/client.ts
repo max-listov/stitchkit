@@ -165,7 +165,9 @@ function unloadBeacon<TEvent extends TrackingEventEnvelope<string>>(
   unloadUrl: string | undefined,
 ) {
   return (request: TrackEventsRequest<TEvent>): boolean =>
-    unloadUrl === undefined ? false : sendUnloadBeacon(unloadUrl, JSON.stringify(request));
+    unloadUrl === undefined
+      ? false
+      : sendUnloadBeacon(unloadUrl, JSON.stringify(request));
 }
 
 /** The client's periods and limits, defaulted, once its build id is known to be there. */
@@ -179,7 +181,9 @@ function trackingTimings(config: {
   // The type requires a string; a JavaScript caller that passes nothing would
   // otherwise send every batch to be refused by the server schema.
   if (typeof config.buildId !== 'string' || config.buildId.length === 0) {
-    throw new Error('[stitchkit] tracking client requires a buildId — a git SHA or "dev"');
+    throw new Error(
+      '[stitchkit] tracking client requires a buildId — a git SHA or "dev"',
+    );
   }
   assertTimerMs('Tracking heartbeatMs', config.heartbeatMs);
   return {
@@ -198,12 +202,14 @@ export function createTrackingClient<
 >(config: TrackingClientConfig<TMetadata, TEvent>): TrackingClient<TMetadata> {
   type TType = keyof TMetadata & string;
   const { host, builtin, outbox } = config;
-  const { heartbeatMs, renewAfterHiddenMs, pendingLimit, batchSize } = trackingTimings(config);
+  const { heartbeatMs, renewAfterHiddenMs, pendingLimit, batchSize } =
+    trackingTimings(config);
   assertClickIdParams(config.clickIdParams ?? []);
   const fail = config.onFailure ?? (() => undefined);
   // Without `decorate` the event *is* the envelope — `TEvent` defaulted to it.
   // The one place the default's identity is asserted rather than proven.
   const decorate =
+    // biome-ignore lint/plugin/no-type-assertions: without `decorate` the event is the envelope, see above.
     config.decorate ?? ((event: TrackingEventEnvelope<TType>) => event as TEvent);
   const unload = config.unload ?? unloadBeacon<TEvent>(config.unloadUrl);
 
@@ -306,7 +312,9 @@ export function createTrackingClient<
     }
     unload({ buildId: config.buildId, events: [event] });
     if (outbox && visit.outboxAvailable)
-      void outbox.enqueue(event).catch((error) => fail('unload event persistence', error));
+      void outbox
+        .enqueue(event)
+        .catch((error) => fail('unload event persistence', error));
   };
 
   const draft = (type: TType, metadata?: Record<string, unknown>): Draft<TType> => {
@@ -331,7 +339,9 @@ export function createTrackingClient<
     currentPage = pathname;
     meter.checkpoint();
     scroll.reset();
-    send([pageViewDraft(host, builtin.pageView, pathname, previous, config.clickIdParams)]);
+    send([
+      pageViewDraft(host, builtin.pageView, pathname, previous, config.clickIdParams),
+    ]);
   };
 
   const start = (): (() => void) => {
@@ -374,6 +384,7 @@ export function createTrackingClient<
     // The one bridge from the loose implementation (`type: string`, metadata
     // `unknown`) to the surface typed by the application's metadata map — the
     // same shape of cast `browser/client.ts` carries for a scoped client.
+    // biome-ignore lint/plugin/no-type-assertions: the application's metadata map types a loose implementation, see above.
     track: track as TrackFn<TMetadata>,
     onNavigate,
     start,

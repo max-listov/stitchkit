@@ -2,7 +2,12 @@
  * The shared contained-file capability and its platform descriptor adapters.
  * Darwin native calls return numeric descriptors; Linux also exposes descriptor paths.
  */
-import { close as closeDescriptor, fstat, read as readDescriptor, type Stats } from 'node:fs';
+import {
+  close as closeDescriptor,
+  fstat,
+  read as readDescriptor,
+  type Stats,
+} from 'node:fs';
 
 export interface ContainedFileHandle {
   readonly fd: number;
@@ -18,7 +23,9 @@ export interface ContainedFileHandle {
 
 export function descriptorPath(handle: ContainedFileHandle): string {
   if (process.platform === 'linux') return `/proc/self/fd/${handle.fd}`;
-  throw new Error('Descriptor paths are available only in the Linux contained-files backend');
+  throw new Error(
+    'Descriptor paths are available only in the Linux contained-files backend',
+  );
 }
 
 const FILE_TYPE_MASK = 0o170000;

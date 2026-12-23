@@ -1,6 +1,10 @@
 import { raceAbort } from '../../internal/abort-race';
 import { concatChunks, readBoundedChunks } from '../../internal/bounded-body';
-import { assertTimerMs, withIdleDeadline, withSignalDeadline } from '../../internal/deadline';
+import {
+  assertTimerMs,
+  withIdleDeadline,
+  withSignalDeadline,
+} from '../../internal/deadline';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { ConnectionResponseTooLargeError, ConnectionTimeoutError } from './errors';
 import type { ConnectionReadContext } from './operation-limits';
@@ -28,7 +32,10 @@ export function connectionIdleTimeoutMs(value: number | undefined): number | und
 }
 
 /** Count bytes read for an operation; every chunk is progress for its idle deadline. */
-export function recordConnectionRead(context: ConnectionReadContext, bytes: number): void {
+export function recordConnectionRead(
+  context: ConnectionReadContext,
+  bytes: number,
+): void {
   context.observedReadBytes += bytes;
   context.touch?.();
 }

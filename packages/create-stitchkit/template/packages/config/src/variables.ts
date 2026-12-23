@@ -23,7 +23,9 @@ export function serviceSurfacesAreOpen(env: {
   NODE_ENV?: string | undefined;
   SERVICE_SURFACES?: 'open' | 'closed' | undefined;
 }): boolean {
-  return env.SERVICE_SURFACES ? env.SERVICE_SURFACES === 'open' : env.NODE_ENV !== 'production';
+  return env.SERVICE_SURFACES
+    ? env.SERVICE_SURFACES === 'open'
+    : env.NODE_ENV !== 'production';
 }
 
 const baseVariables = {

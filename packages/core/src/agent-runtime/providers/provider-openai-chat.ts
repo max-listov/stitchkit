@@ -121,10 +121,16 @@ function encodePartList(
       part.type === 'text'
         ? { type: 'text', text: part.text }
         : part.type === 'file'
-          ? encodeChatFilePart(part.data, part.mediaType, part.filename, ctx.hooks.providerKey)
+          ? encodeChatFilePart(
+              part.data,
+              part.mediaType,
+              part.filename,
+              ctx.hooks.providerKey,
+            )
           : { type: 'text', text: deterministicJson(part) };
     const isText = wire.type === 'text';
-    const isNonEmptyText = isText && typeof wire.text === 'string' && wire.text.length > 0;
+    const isNonEmptyText =
+      isText && typeof wire.text === 'string' && wire.text.length > 0;
     if (isText && !isNonEmptyText) continue;
     const entry: EncodedPart = {
       wire,
@@ -178,12 +184,19 @@ function encodeAssistantMessage(
     ctx.planText('message', msgCc, wire, msg.content);
     return wire;
   }
-  const blocks: Array<{ wire: Record<string, unknown>; text: string; hasCache: boolean }> = [];
+  const blocks: Array<{
+    wire: Record<string, unknown>;
+    text: string;
+    hasCache: boolean;
+  }> = [];
   let reasoning = '';
   const toolCalls: Record<string, unknown>[] = [];
   const allOptions: (AgentModelProviderOptions | undefined)[] = [msg.providerOptions];
   const msgWire: Record<string, unknown> = { role: 'assistant', content: null };
-  const markBlock = (block: (typeof blocks)[number], cc: AgentCacheControl | undefined) => {
+  const markBlock = (
+    block: (typeof blocks)[number],
+    cc: AgentCacheControl | undefined,
+  ) => {
     if (cc === undefined || block.hasCache) return;
     block.hasCache = true;
     ctx.plan('message', cc, (wireCc) => {
@@ -205,7 +218,9 @@ function encodeAssistantMessage(
     } else if (part.type === 'reasoning') {
       reasoning += part.text;
     } else if (part.type === 'tool-call' && part.providerExecuted !== true) {
-      const id = hooks.mapToolCallId ? hooks.mapToolCallId(part.toolCallId) : part.toolCallId;
+      const id = hooks.mapToolCallId
+        ? hooks.mapToolCallId(part.toolCallId)
+        : part.toolCallId;
       const extra = hooks.supportsToolExtraContent
         ? extractChatToolExtraContent(part.providerOptions, hooks.providerKey)
         : undefined;
@@ -225,9 +240,14 @@ function encodeAssistantMessage(
   const details = hooks.supportsReasoningDetails
     ? collectChatReasoningDetails(allOptions, hooks.providerKey)
     : [];
-  if (blocks.length === 0 && toolCalls.length === 0 && details.length === 0) return undefined;
+  if (blocks.length === 0 && toolCalls.length === 0 && details.length === 0)
+    return undefined;
   msgWire.content =
-    blocks.length > 0 ? blocks.map((b) => b.text).join('') : toolCalls.length > 0 ? null : '';
+    blocks.length > 0
+      ? blocks.map((b) => b.text).join('')
+      : toolCalls.length > 0
+        ? null
+        : '';
   if (toolCalls.length > 0) msgWire.tool_calls = toolCalls;
   if (details.length > 0) {
     msgWire.reasoning_details = details;
@@ -258,7 +278,8 @@ function encodeToolMessage(
     if (out.type === 'text' || out.type === 'error-text') content = out.value;
     else if (out.type === 'json' || out.type === 'error-json')
       content = deterministicJson(out.value);
-    else if (out.type === 'execution-denied') content = out.reason ?? 'Tool execution denied';
+    else if (out.type === 'execution-denied')
+      content = out.reason ?? 'Tool execution denied';
     else {
       parts = encodePartList(out.value, isLast, ctx);
       content = parts.length === 0 ? '(no tool output)' : parts.map((p) => p.wire);
@@ -270,8 +291,10 @@ function encodeToolMessage(
       content,
     };
     if (isLast && effectiveCc !== undefined) {
-      if (typeof content === 'string') ctx.planText('message', effectiveCc, wire, content);
-      else if (parts && parts.length > 0) attachFallbackPartCache(parts, effectiveCc, ctx);
+      if (typeof content === 'string')
+        ctx.planText('message', effectiveCc, wire, content);
+      else if (parts && parts.length > 0)
+        attachFallbackPartCache(parts, effectiveCc, ctx);
     }
     return wire;
   });
@@ -318,7 +341,8 @@ function encodeTools(
       ? normalizeOpenAiJsonSchema(spec.inputSchema, strict === true)
       : spec.inputSchema;
     const fn: Record<string, unknown> = { name: spec.name, parameters: params };
-    if (spec.description !== undefined) fn.description = sanitizeSurrogates(spec.description);
+    if (spec.description !== undefined)
+      fn.description = sanitizeSurrogates(spec.description);
     if (strict !== undefined) fn.strict = strict;
     const toolWire: Record<string, unknown> = { type: 'function', function: fn };
     ctx.plan('tools', ctx.ccOf(spec), (w) => {

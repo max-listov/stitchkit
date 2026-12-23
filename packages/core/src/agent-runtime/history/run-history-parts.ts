@@ -99,7 +99,9 @@ async function projectToolResultOutput(
       outcome: part.outcome,
     });
     if (resolved !== undefined) {
-      return AgentToolModelOutputSchema.parse(projectModelOutput(part.toolName, resolved));
+      return AgentToolModelOutputSchema.parse(
+        projectModelOutput(part.toolName, resolved),
+      );
     }
   }
   // What the live step showed the model, where the run recorded it: sent again as it was.

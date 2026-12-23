@@ -102,7 +102,8 @@ describe('one executable input parser per tool call', () => {
       { access: { open: 'local-operator' } },
     );
     const mounted = tools.run_agent;
-    if (!mounted || typeof mounted.execute !== 'function') throw new Error('expected tool');
+    if (!mounted || typeof mounted.execute !== 'function')
+      throw new Error('expected tool');
     await Reflect.apply(mounted.execute, undefined, [
       {},
       { toolCallId: 'call', messages: [], abortSignal: undefined },
@@ -150,7 +151,8 @@ describe('one executable input parser per tool call', () => {
       access: { open: 'local-operator' },
       flattenUnionInput: true,
     }).run_agent_flat;
-    if (!mounted || typeof mounted.execute !== 'function') throw new Error('expected tool');
+    if (!mounted || typeof mounted.execute !== 'function')
+      throw new Error('expected tool');
     await Reflect.apply(mounted.execute, undefined, [
       { id: 'abc', operation: { kind: 'write', payload: { value: 'x' } } },
       { toolCallId: 'call', messages: [], abortSignal: undefined },

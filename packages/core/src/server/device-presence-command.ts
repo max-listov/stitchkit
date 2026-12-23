@@ -143,7 +143,11 @@ export function dispatchPresenceCommand<TCaps extends DevicePresenceCapabilityMa
     capability,
     command: request.command,
   });
-  emitServerEvent(targetSocket.connection, state.contract.events.commandDeliver, delivery);
+  emitServerEvent(
+    targetSocket.connection,
+    state.contract.events.commandDeliver,
+    delivery,
+  );
 }
 
 /** Send one typed command from the server to an online device of `input.accountId` and wait for its result. */
@@ -163,7 +167,9 @@ export async function sendServerCommand<
     throw new TypeError('DevicePresenceServerCommandInput.accountId cannot be empty');
   }
   if (!input.targetDeviceId.trim()) {
-    throw new TypeError('DevicePresenceServerCommandInput.targetDeviceId cannot be empty');
+    throw new TypeError(
+      'DevicePresenceServerCommandInput.targetDeviceId cannot be empty',
+    );
   }
   if (input.from !== undefined && !input.from.trim()) {
     throw new TypeError('DevicePresenceServerCommandInput.from cannot be empty');

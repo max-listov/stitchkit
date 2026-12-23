@@ -283,7 +283,9 @@ const TrueSchema = z.literal(true);
  * omitted only when it is `undefined`, so `''` reaches Telegram.
  */
 function payloadOf(params: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined),
+  );
 }
 
 /** Hand one request to the client's transformer chain, unless it is cancelled already. */

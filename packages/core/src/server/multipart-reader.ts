@@ -91,7 +91,10 @@ export function parseBoundary(req: Request): string {
   return boundary;
 }
 
-function parseDisposition(value: string | undefined): { name: string; filename?: string } {
+function parseDisposition(value: string | undefined): {
+  name: string;
+  filename?: string;
+} {
   if (!value) badRequest('Invalid multipart disposition');
   const separator = value.indexOf(';');
   const kind = separator < 0 ? value : value.slice(0, separator);
@@ -102,7 +105,9 @@ function parseDisposition(value: string | undefined): { name: string; filename?:
   let rest = separator < 0 ? '' : value.slice(separator);
   while (rest.length > 0) {
     const match =
-      /^;[ \t]*([^=; \t]+)[ \t]*=[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^; \t]+))[ \t]*/.exec(rest);
+      /^;[ \t]*([^=; \t]+)[ \t]*=[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^; \t]+))[ \t]*/.exec(
+        rest,
+      );
     if (!match?.[1]) badRequest('Invalid multipart disposition parameter');
     const key = match[1].toLowerCase();
     if (!TOKEN.test(key) || parameters.has(key)) {
@@ -122,9 +127,10 @@ function parseDisposition(value: string | undefined): { name: string; filename?:
   let filename = parameters.get('filename');
   const extended = parameters.get('filename*');
   if (extended !== undefined) {
-    const match = /^utf-8'[A-Za-z0-9-]*'((?:[!#$&+.^_`|~0-9A-Za-z-]|%[0-9A-Fa-f]{2})*)$/i.exec(
-      extended,
-    );
+    const match =
+      /^utf-8'[A-Za-z0-9-]*'((?:[!#$&+.^_`|~0-9A-Za-z-]|%[0-9A-Fa-f]{2})*)$/i.exec(
+        extended,
+      );
     if (!match) badRequest('Invalid multipart extended filename');
     try {
       filename = decodeURIComponent(match[1] ?? '');
@@ -290,7 +296,8 @@ export class MultipartStreamReader {
         this.#consume(index + marker.length);
         return value;
       }
-      if (this.#buffer.length > maxBytes) badRequest('Multipart part headers are too large');
+      if (this.#buffer.length > maxBytes)
+        badRequest('Multipart part headers are too large');
       if (this.#sourceDone) badRequest('Incomplete multipart headers');
       await this.#readMore();
     }

@@ -22,7 +22,9 @@ describe('assertNoFixtureInBuild', () => {
 
   test('a build that carries the fixture is named', async () => {
     const root = await buildWith('const m = "stitchkit-admin-fixture"');
-    await expect(assertNoFixtureInBuild(root)).rejects.toThrow('.next/server/app/page.js');
+    await expect(assertNoFixtureInBuild(root)).rejects.toThrow(
+      '.next/server/app/page.js',
+    );
     await rm(root, { recursive: true });
   });
 

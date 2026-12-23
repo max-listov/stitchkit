@@ -36,7 +36,8 @@ describe('createScopedClients', () => {
       async fetch(req) {
         seen.push({
           path: new URL(req.url).pathname,
-          body: req.method === 'POST' ? await req.json().catch(() => undefined) : undefined,
+          body:
+            req.method === 'POST' ? await req.json().catch(() => undefined) : undefined,
         });
         return Response.json({ ok: true });
       },

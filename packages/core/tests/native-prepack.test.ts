@@ -102,9 +102,15 @@ function createPublishedTarball(options: {
 
   const assets: Record<string, { path: string; size: number; sha256: string }> = {};
   if (options.arm64) {
-    assets.arm64 = { path: 'native/darwin-arm64.node', ...nativeAssetDigest(options.arm64) };
+    assets.arm64 = {
+      path: 'native/darwin-arm64.node',
+      ...nativeAssetDigest(options.arm64),
+    };
     const written = options.tamperArm64File
-      ? new Uint8Array([...options.arm64.slice(0, -1), (options.arm64.at(-1) ?? 0) ^ 0xff])
+      ? new Uint8Array([
+          ...options.arm64.slice(0, -1),
+          (options.arm64.at(-1) ?? 0) ^ 0xff,
+        ])
       : options.arm64;
     writeFileSync(join(pkg, 'native/darwin-arm64.node'), written);
   }
@@ -119,7 +125,10 @@ function createPublishedTarball(options: {
   );
 
   const tarballPath = join(stage, 'stitchkit-0.143.1.tgz');
-  const tarResult = runCommand(['tar', '-czf', tarballPath, '-C', stage, 'package'], stage);
+  const tarResult = runCommand(
+    ['tar', '-czf', tarballPath, '-C', stage, 'package'],
+    stage,
+  );
   if (tarResult.exitCode !== 0) {
     throw new Error(`tar creation failed: ${tarResult.output}`);
   }
@@ -199,7 +208,10 @@ describe('prepack native assets guard and published addon hydration', () => {
 
   test('fetchPublishedNativeAssets hydrates verified addons when native-src matches tag and prepack catches later edits', async () => {
     const { repoRoot, packageRoot } = createFixtureRepo();
-    const { tarballPath } = createPublishedTarball({ arm64: ARM64_BYTES, x64: X64_BYTES });
+    const { tarballPath } = createPublishedTarball({
+      arm64: ARM64_BYTES,
+      x64: X64_BYTES,
+    });
 
     const fetched = await fetchPublishedNativeAssets({
       repoRoot,
@@ -261,7 +273,11 @@ describe('prepack native assets guard and published addon hydration', () => {
       tamperArm64File: true,
     });
     await expect(
-      fetchPublishedNativeAssets({ repoRoot, packageRoot, fromTarball: tampered.tarballPath }),
+      fetchPublishedNativeAssets({
+        repoRoot,
+        packageRoot,
+        fromTarball: tampered.tarballPath,
+      }),
     ).rejects.toThrow(/digest mismatch/);
 
     // Incomplete tarball (missing x64) is refused.
@@ -284,7 +300,8 @@ describe('prepack native assets guard and published addon hydration', () => {
               JSON.stringify({
                 version: '0.143.1',
                 dist: {
-                  tarball: 'https://registry.example.test/stitchkit/-/stitchkit-0.143.1.tgz',
+                  tarball:
+                    'https://registry.example.test/stitchkit/-/stitchkit-0.143.1.tgz',
                   integrity: integrityValue,
                 },
               }),
@@ -324,7 +341,9 @@ describe('prepack native assets guard and published addon hydration', () => {
   test('packages/core/package.json prepack enforces both --require-all and --verify-manifest and does not ship .source-stamp.json', () => {
     const pkg = z
       .object({ files: z.array(z.string()), scripts: z.record(z.string(), z.string()) })
-      .parse(JSON.parse(readFileSync(resolve(import.meta.dir, '../package.json'), 'utf8')));
+      .parse(
+        JSON.parse(readFileSync(resolve(import.meta.dir, '../package.json'), 'utf8')),
+      );
     expect(pkg.scripts.prepack).toContain('generate-native-assets.ts --require-all');
     expect(pkg.scripts.prepack).toContain('generate-native-assets.ts --verify-manifest');
     expect(pkg.scripts['fetch:native-contained-files']).toBe(

@@ -81,8 +81,10 @@ class RelayXhr {
   response: unknown = null;
   aborted = false;
   private responseHeaders = '';
-  readonly upload: { onprogress?: (event: ProgressEventLike) => void; onload?: () => void } =
-    {};
+  readonly upload: {
+    onprogress?: (event: ProgressEventLike) => void;
+    onload?: () => void;
+  } = {};
   onload?: () => void;
   onerror?: () => void;
   onabort?: () => void;
@@ -148,9 +150,14 @@ afterAll(() => {
   server.stop(true);
 });
 
-const FILE = new File([new Uint8Array(120_000).fill(3)], 'take.webm', { type: 'audio/webm' });
+const FILE = new File([new Uint8Array(120_000).fill(3)], 'take.webm', {
+  type: 'audio/webm',
+});
 
-function recorder(): { events: UploadProgress[]; listen: (progress: UploadProgress) => void } {
+function recorder(): {
+  events: UploadProgress[];
+  listen: (progress: UploadProgress) => void;
+} {
   const events: UploadProgress[] = [];
   return { events, listen: (progress) => events.push(progress) };
 }
@@ -175,7 +182,9 @@ describe.each(transports)('the XMLHttpRequest route of the %s', (name, makeClien
       { onUploadProgress: listen },
     );
     const [xhr] = RelayXhr.opened;
-    expect(xhr?.headers.get('content-type')).toStartWith('multipart/form-data; boundary=');
+    expect(xhr?.headers.get('content-type')).toStartWith(
+      'multipart/form-data; boundary=',
+    );
     expect(xhr?.sent).toBeInstanceOf(FormData);
     expect(xhr?.responseType).toBe('arraybuffer');
     expect(events.map((event) => event.sentBytes)).toEqual([
@@ -271,7 +280,9 @@ test("credentials 'omit' is refused: XHR cannot drop same-origin cookies", async
     .busy.withOptions({ text: 'a' }, { onUploadProgress: () => undefined })
     .catch((error: unknown) => error);
   expect(ApiError.is(failure) && failure.code).toBe('UNKNOWN_ERROR');
-  expect(ApiError.is(failure) && failure.message).toContain('cannot omit same-origin cookies');
+  expect(ApiError.is(failure) && failure.message).toContain(
+    'cannot omit same-origin cookies',
+  );
 });
 
 test('an injected fetch is used even where XMLHttpRequest exists', async () => {

@@ -63,7 +63,9 @@ describe('clearStaleStore', () => {
     root = await mkdtemp(join(tmpdir(), 'starter-store-'));
     await writeFile(join(root, 'bun.lock'), LOCK);
     for (const entry of storeEntries) {
-      await mkdir(join(root, 'node_modules/.bun', entry, 'node_modules'), { recursive: true });
+      await mkdir(join(root, 'node_modules/.bun', entry, 'node_modules'), {
+        recursive: true,
+      });
     }
     await mkdir(join(root, 'packages/backend/node_modules'), { recursive: true });
   }

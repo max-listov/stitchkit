@@ -31,9 +31,9 @@ test('hrefPolicy retains internal and outbound query and fragment only when full
     if (!input) throw new Error('Missing input');
     const target = link(input);
     expect(resolveTrackedClick(target, { origin })?.click?.href).toBe(path);
-    expect(resolveTrackedClick(target, { origin, hrefPolicy: 'path-only' })?.click?.href).toBe(
-      path,
-    );
+    expect(
+      resolveTrackedClick(target, { origin, hrefPolicy: 'path-only' })?.click?.href,
+    ).toBe(path);
     const result = resolveTrackedClick(target, { origin, hrefPolicy: 'full' });
     expect(result?.click).toEqual({
       element: 'product',
@@ -54,13 +54,15 @@ test('click origin attributes and action predicate retain their meanings with fu
     })?.click?.element,
   ).toBe('custom');
   const target = link('/item?q=x#p', { 'data-track-action': 'buy' });
-  expect(resolveTrackedClick(target, { origin, hrefPolicy: 'full' })?.interaction).toEqual({
+  expect(
+    resolveTrackedClick(target, { origin, hrefPolicy: 'full' })?.interaction,
+  ).toEqual({
     action: 'buy',
     context: undefined,
   });
   expect(
-    resolveTrackedClick(target, { origin, hrefPolicy: 'full', isAction: () => false })?.click
-      ?.href,
+    resolveTrackedClick(target, { origin, hrefPolicy: 'full', isAction: () => false })
+      ?.click?.href,
   ).toBe('/item?q=x#p');
   expect(resolveTrackedClick(null, { origin, hrefPolicy: 'full' })).toBeNull();
   const invalid = resolveTrackedClick(link('http://['), { origin, hrefPolicy: 'full' });

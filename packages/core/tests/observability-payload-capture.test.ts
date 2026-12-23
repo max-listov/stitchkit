@@ -78,7 +78,11 @@ function probedPost(
     },
     { highWaterMark: 0 },
   );
-  const request = new CloneProbeRequest(`http://localhost${path}`, { method, headers, body });
+  const request = new CloneProbeRequest(`http://localhost${path}`, {
+    method,
+    headers,
+    body,
+  });
   return { request, pulled: () => pulled };
 }
 
@@ -88,7 +92,11 @@ function audited(
 ) {
   const events: RequestEvent[] = [];
   const observability = createObservability({
-    request: { write: (event) => void events.push(event), includePayload: true, ...request },
+    request: {
+      write: (event) => void events.push(event),
+      includePayload: true,
+      ...request,
+    },
   });
   const handler = createHandler({ ...config, observability: observability.request });
   return { events, handler, flush: () => observability.flush() };
@@ -114,14 +122,21 @@ async function expectRefusedUntouched(
 
 describe('a refused request is recorded without touching its body', () => {
   test('401 from hooks.authorize', async () => {
-    const setup = audited({ services: [service], hooks: { authorize: () => unauthorized() } });
+    const setup = audited({
+      services: [service],
+      hooks: { authorize: () => unauthorized() },
+    });
     await expectRefusedUntouched(setup, probedPost(`/items/${ID}`), 401);
   });
 
   test("403 from a group's authorize", async () => {
     const setup = audited({
       groups: [
-        { pathPrefix: 'v1', services: [service], hooks: { authorize: () => forbidden() } },
+        {
+          pathPrefix: 'v1',
+          services: [service],
+          hooks: { authorize: () => forbidden() },
+        },
       ],
     });
     await expectRefusedUntouched(setup, probedPost(`/v1/items/${ID}`), 403);
@@ -175,7 +190,9 @@ describe('a non-JSON body is never read for the payload', () => {
     const setup = audited({
       rawRoutes: [{ method: 'POST', path: '/assets', handler: () => new Response(null) }],
     });
-    const probe = probedPost('/assets', { 'content-type': 'multipart/form-data; boundary=b' });
+    const probe = probedPost('/assets', {
+      'content-type': 'multipart/form-data; boundary=b',
+    });
     const response = await setup.handler(probe.request);
     expect(await setup.flush()).toBe(true);
     expect(response.status).toBe(200);
@@ -252,7 +269,9 @@ describe('an admitted JSON request still records its payload', () => {
       ],
       hooks: { onRequest: () => undefined },
     });
-    const probe = probedPost('/patch', { 'content-type': 'application/merge-patch+json' });
+    const probe = probedPost('/patch', {
+      'content-type': 'application/merge-patch+json',
+    });
     const response = await setup.handler(probe.request);
     expect(await response.json()).toEqual({ name: 'secret', token: 't' });
     expect(await setup.flush()).toBe(true);

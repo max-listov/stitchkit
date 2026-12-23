@@ -36,8 +36,12 @@ export type AcpRequestDetail =
     };
 
 /** Cancellation answer appropriate for a held ACP request's JSON-RPC method. */
-export function acpCancelledAnswer(detail: Pick<AcpRequestDetail, 'method'>): JsonRpcValue {
-  return detail.method === 'elicitation/create' ? ACP_ELICITATION_CANCELLED : ACP_CANCELLED;
+export function acpCancelledAnswer(
+  detail: Pick<AcpRequestDetail, 'method'>,
+): JsonRpcValue {
+  return detail.method === 'elicitation/create'
+    ? ACP_ELICITATION_CANCELLED
+    : ACP_CANCELLED;
 }
 
 /** An ACP client request held outside an active `startTurn()` (post-settle or request-scoped). */
@@ -167,7 +171,9 @@ export function buildAcpPermissionAnswer(
       );
     }
     if (reply.scope === 'session') {
-      const always = detail.options.find((candidate) => candidate.kind === 'allow_always');
+      const always = detail.options.find(
+        (candidate) => candidate.kind === 'allow_always',
+      );
       if (always === undefined) {
         throw new TypeError(
           'The ACP permission request offered no allow_always option for session-scoped approval',
@@ -227,7 +233,12 @@ export function answerAcpSessionRequest(input: {
 }): void {
   input.liveness.ensureAlive();
   if (input.turn?.pending.has(input.interactionId)) {
-    answerActiveAcpTurnRequest(input.turn, input.liveness, input.interactionId, input.reply);
+    answerActiveAcpTurnRequest(
+      input.turn,
+      input.liveness,
+      input.interactionId,
+      input.reply,
+    );
     return;
   }
   const external = input.externalPending.get(input.interactionId);
@@ -235,7 +246,9 @@ export function answerAcpSessionRequest(input: {
     external === undefined ||
     (input.expectedEntry !== undefined && external !== input.expectedEntry)
   ) {
-    throw new TypeError(`Unknown interaction ${input.interactionId} for this ACP session`);
+    throw new TypeError(
+      `Unknown interaction ${input.interactionId} for this ACP session`,
+    );
   }
   const answer = buildAcpRequestAnswer(external.detail, input.reply);
   input.externalPending.delete(input.interactionId);

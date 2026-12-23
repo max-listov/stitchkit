@@ -75,7 +75,8 @@ export const STITCHKIT_EXEMPTIONS: readonly PublicationPrivacyExemption[] = [
   {
     file: 'packages/core/tests/project-declaration.test.ts',
     rule: 'credential embedded in a URL',
-    because: 'The hygiene filter is tested by feeding it exactly the shapes it must refuse.',
+    because:
+      'The hygiene filter is tested by feeding it exactly the shapes it must refuse.',
   },
   {
     file: 'packages/core/tests/secure-fetch.test.ts',

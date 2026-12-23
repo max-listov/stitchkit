@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import type { ModelMessage } from 'ai';
 import { simulateReadableStream, streamText } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import { z } from 'zod';
 import {
   AgentMessageSchema,
   projectAgentHistoryDetailed,
 } from '../src/entrypoints/agent-runtime';
+import { shaped } from './support/narrow';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -38,7 +41,7 @@ async function offerToProvider(input: {
           { type: 'text-end', id: 't' },
           { type: 'finish', finishReason: { unified: 'stop', raw: undefined }, usage },
         ],
-      } as never),
+      }),
     }),
   });
   const result = streamText({
@@ -49,7 +52,7 @@ async function offerToProvider(input: {
         content,
       })),
     }),
-    messages: input.messages as never,
+    messages: shaped(input.messages, z.array(z.custom<ModelMessage>())),
     maxRetries: 0,
   });
   let failure: unknown;

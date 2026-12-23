@@ -190,7 +190,9 @@ export async function submitHarnessInputResponse<CONTEXT, TOOLS extends AgentToo
     throw new Error('Input request is missing, stale or already answered');
   }
   const request = matching[0];
-  const parsedAnswer = AgentInputAnswerSchema.parse(omitUndefinedProperties(input.answer));
+  const parsedAnswer = AgentInputAnswerSchema.parse(
+    omitUndefinedProperties(input.answer),
+  );
   // Authorize BEFORE prompt-question validation (I12: authorize before work).
   await authorizeInputResponder(config, input, request, parsedAnswer);
   const parsedPrompt = AgentToolInputPromptSchema.parse(
@@ -219,11 +221,14 @@ export async function submitHarnessInputResponse<CONTEXT, TOOLS extends AgentToo
   });
   const expectedCanonical = comparableApprovalJson(parsedAnswer);
   const checkedAdmission = ticket.admission.then(async (admission) => {
-    const response = admission.input.parts.find((part) => part.type === 'tool-input-response');
+    const response = admission.input.parts.find(
+      (part) => part.type === 'tool-input-response',
+    );
     if (
       !response ||
       response.inputId !== input.inputId ||
-      comparableApprovalJson(omitUndefinedProperties(response.answer)) !== expectedCanonical
+      comparableApprovalJson(omitUndefinedProperties(response.answer)) !==
+        expectedCanonical
     ) {
       throw new Error('Input response conflicts with the durable response');
     }

@@ -97,7 +97,7 @@ const SystemOneChoiceAnswerSchema = z
 const SystemOneScoreAnswerSchema = z
   .object({
     type: z.literal('score'),
-    score: z.number().finite(),
+    score: z.number(),
     confidence: Probability.optional(),
     legend: z.record(z.string(), GuidanceSchema).optional(),
     probabilities: z.record(z.string(), Probability).optional(),
@@ -110,10 +110,10 @@ const SystemOneBoxAnswerSchema = z
     type: z.literal('box'),
     box: z
       .object({
-        top: z.number().finite(),
-        bottom: z.number().finite(),
-        left: z.number().finite(),
-        right: z.number().finite(),
+        top: z.number(),
+        bottom: z.number(),
+        left: z.number(),
+        right: z.number(),
       })
       .loose(),
     confidence: Probability.optional(),
@@ -142,11 +142,17 @@ export const OpenRouterSystemOneResponseSchema = z
   .loose();
 
 /** Parsed OpenRouter `POST /systemone` wire response inferred from `OpenRouterSystemOneResponseSchema`. */
-export type OpenRouterSystemOneResponse = z.infer<typeof OpenRouterSystemOneResponseSchema>;
+export type OpenRouterSystemOneResponse = z.infer<
+  typeof OpenRouterSystemOneResponseSchema
+>;
 
 /** `state` as OpenRouter's System One API defines it: a string, a JSON object, or a JSON array. */
 const SystemOneStateSchema = z.union(
-  [z.string(), z.record(z.string(), z.unknown()).readonly(), z.array(z.unknown()).readonly()],
+  [
+    z.string(),
+    z.record(z.string(), z.unknown()).readonly(),
+    z.array(z.unknown()).readonly(),
+  ],
   { error: 'state must be a string, a JSON object, or a JSON array' },
 );
 
@@ -203,8 +209,16 @@ export async function openRouterSystemOne(
   input: OpenRouterSystemOneInput,
 ): Promise<OpenRouterSystemOneResult> {
   assertOpenRouterDirectAuth(input);
-  const request = parseOpenRouterRequest('openRouterSystemOne', SystemOneRequestSchema, input);
-  const model = assertNonEmptyOpenRouterField('openRouterSystemOne', 'model', request.model);
+  const request = parseOpenRouterRequest(
+    'openRouterSystemOne',
+    SystemOneRequestSchema,
+    input,
+  );
+  const model = assertNonEmptyOpenRouterField(
+    'openRouterSystemOne',
+    'model',
+    request.model,
+  );
   assertNoExtraBodyClash('openRouterSystemOne', request.extraBody, SYSTEMONE_OWNED_KEYS);
   const provider =
     request.provider !== undefined

@@ -11,7 +11,9 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { branch, branchTurn } from './support/agent-branch-fixture';
 
-const options = { example: { signature: 'provider-signature', cache: { type: 'ephemeral' } } };
+const options = {
+  example: { signature: 'provider-signature', cache: { type: 'ephemeral' } },
+};
 const hash = (value: unknown) =>
   createHash('sha256').update(canonicalAgentJson(value)).digest('hex');
 
@@ -141,9 +143,10 @@ for (const defect of [
               messageShas: [],
               bodySha256: '0'.repeat(64),
             }
-          : z
-              .json()
-              .parse({ message, sha256: defect === 'hash' ? '0'.repeat(64) : hash(message) }),
+          : z.json().parse({
+              message,
+              sha256: defect === 'hash' ? '0'.repeat(64) : hash(message),
+            }),
     });
     await expect(
       branch(store, {

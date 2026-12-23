@@ -1,5 +1,7 @@
 // Child `close` is never emitted: cleanup must still settle from the leader and pipe closure it observes itself.
+
 import { EventEmitter } from 'node:events';
+import { loadOnDemand } from '../support/load-on-demand';
 
 // The command's child (a Node child process or the Bun adapter) is the emitter that has a
 // `kill`; its pipes keep emitting `close`.
@@ -16,7 +18,9 @@ EventEmitter.prototype.emit = function (
   }
   return emit.call(this, event, ...args);
 };
-const { runNativeCommand } = await import('../../src/entrypoints/process');
+const { runNativeCommand } = await loadOnDemand(
+  () => import('../../src/entrypoints/process'),
+);
 try {
   await runNativeCommand({
     executable: process.execPath,

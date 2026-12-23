@@ -13,7 +13,12 @@ import { connectionReadContext } from '../src/tools/connections/operation-limits
 import { readSseFrames } from '../src/tools/connections/sse-frames';
 import { mcpFixture } from './connections-fixture';
 
-function streamed(text: string, chunkSize: number, headers?: HeadersInit, complete = true) {
+function streamed(
+  text: string,
+  chunkSize: number,
+  headers?: HeadersInit,
+  complete = true,
+) {
   const bytes = new TextEncoder().encode(text);
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({
@@ -283,7 +288,11 @@ test.each(streamModes)(
         .request('tools/call', {}, undefined)
         .catch((error: unknown) => error);
       expect(error).toBeInstanceOf(ConnectionResponseTooLargeError);
-      expect(error).toMatchObject({ maxBytes: 200, operation: 'tools/call', phase: 'call' });
+      expect(error).toMatchObject({
+        maxBytes: 200,
+        operation: 'tools/call',
+        phase: 'call',
+      });
       if (!(error instanceof ConnectionResponseTooLargeError))
         throw new Error('Missing size error');
       expect(error.observedReadBytes).toBeGreaterThan(200);

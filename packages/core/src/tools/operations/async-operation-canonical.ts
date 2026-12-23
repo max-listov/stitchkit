@@ -261,7 +261,8 @@ export function defineAsyncOperationContract<
     applicationStartOutput && applicationIdFromStart
       ? (output: z.output<TStartOutput>): unknown =>
           adapterResult('start', 'id', config.id, applicationIdFromStart(output))
-      : (output: z.output<TId>): unknown => adapterResult('start', 'id', config.id, output);
+      : (output: z.output<TId>): unknown =>
+          adapterResult('start', 'id', config.id, output);
   return {
     contract,
     capabilities,

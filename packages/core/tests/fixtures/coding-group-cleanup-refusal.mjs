@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: the test names the module this process loads.
 // The kernel refuses the group SIGKILL: the tool reports a safe error and the internal cause stays retained.
 import assert from 'node:assert/strict';
 

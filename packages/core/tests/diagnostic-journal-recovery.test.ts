@@ -38,7 +38,11 @@ test('active NUL tail preserves bytes and recovery remains visible across restar
       await journal.flush();
       expect(await readFile(`${path}.1`)).toEqual(damaged);
       const rows = await Array.fromAsync(
-        readDiagnosticJournal({ paths: [`${path}.1`, path], eventSchema, maxLineBytes: 4096 }),
+        readDiagnosticJournal({
+          paths: [`${path}.1`, path],
+          eventSchema,
+          maxLineBytes: 4096,
+        }),
       );
       expect(
         rows.filter((row) => row.type === 'frame').map((row) => row.frame.event.message),

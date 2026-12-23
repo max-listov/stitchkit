@@ -78,7 +78,9 @@ function json(document: unknown) {
   return JSON.parse(JSON.stringify(document));
 }
 
-async function validate(document: unknown): Promise<{ valid: boolean; errors?: unknown }> {
+async function validate(
+  document: unknown,
+): Promise<{ valid: boolean; errors?: unknown }> {
   return new Validator().validate(json(document));
 }
 
@@ -88,9 +90,13 @@ describe('generateOpenApiDocument — security', () => {
       publicDocument({ schemes: { apiKey: bearer }, scopes: { account: ['apiKey'] } }),
     );
     expect(document.components.securitySchemes).toEqual({ apiKey: bearer });
-    expect(document.paths['/api/transcriptions/{id}'].get.security).toEqual([{ apiKey: [] }]);
+    expect(document.paths['/api/transcriptions/{id}'].get.security).toEqual([
+      { apiKey: [] },
+    ]);
     expect(document.paths['/api/transcriptions/health'].get.security).toBeUndefined();
-    expect(document.paths['/api/transcriptions/health'].get.responses['401']).toBeUndefined();
+    expect(
+      document.paths['/api/transcriptions/health'].get.responses['401'],
+    ).toBeUndefined();
     expect(await validate(document)).toEqual({ valid: true });
   });
 
@@ -122,7 +128,11 @@ describe('generateOpenApiDocument — security', () => {
     const document = json(
       publicDocument({ schemes: { apiKey: bearer }, scopes: { account: ['apiKey'] } }),
     );
-    document.components.securitySchemes.apiKey = { type: 'apiKey', in: 'body', name: 'key' };
+    document.components.securitySchemes.apiKey = {
+      type: 'apiKey',
+      in: 'body',
+      name: 'key',
+    };
     expect((await validate(document)).valid).toBe(false);
   });
 
@@ -198,7 +208,10 @@ describe('generateOpenApiDocument — security', () => {
       }),
     ).toThrow('security.scopes lists "public", which is open by definition');
     expect(() =>
-      publicDocument({ schemes: { 'api key': bearer }, scopes: { account: ['api key'] } }),
+      publicDocument({
+        schemes: { 'api key': bearer },
+        scopes: { account: ['api key'] },
+      }),
     ).toThrow('[stitchkit] openapi: security.schemes');
   });
 
@@ -227,7 +240,10 @@ describe('the described credential is the one the runtime reads', () => {
     publicDocument({ schemes: { apiKey: bearer }, scopes: { account: ['apiKey'] } }),
   );
 
-  function request(path: string, headers: Record<string, string> = {}): Promise<Response> {
+  function request(
+    path: string,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
     return handler(new Request(`http://local${path}`, { headers }));
   }
 

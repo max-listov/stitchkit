@@ -37,7 +37,12 @@ const EXPECTED_TRACE: Record<ManagedResourceConformanceScenarioId, readonly stri
     'close:enter',
     'close:resolve',
   ],
-  'partial-start-rollback': ['start:enter', 'start:reject', 'close:enter', 'close:resolve'],
+  'partial-start-rollback': [
+    'start:enter',
+    'start:reject',
+    'close:enter',
+    'close:resolve',
+  ],
   'readiness-rejection': [
     'start:enter',
     'start:resolve',
@@ -73,7 +78,12 @@ const EXPECTED_TRACE: Record<ManagedResourceConformanceScenarioId, readonly stri
     'close:enter',
     'close:resolve',
   ],
-  'shutdown-during-startup': ['start:enter', 'start:resolve', 'close:enter', 'close:resolve'],
+  'shutdown-during-startup': [
+    'start:enter',
+    'start:resolve',
+    'close:enter',
+    'close:resolve',
+  ],
   'force-after-stalled-close': [
     'stop-admission:enter',
     'drain:enter',
@@ -144,7 +154,9 @@ async function startSuccessfully(runtime: ScenarioRuntime): Promise<void> {
   runtime.gates.resolve('start');
   runtime.gates.resolve('readiness');
   const activation = await Promise.race([
-    runtime.trace.waitFor('activate').then((): PromiseOutcome => ({ status: 'resolved' })),
+    runtime.trace
+      .waitFor('activate')
+      .then((): PromiseOutcome => ({ status: 'resolved' })),
     startOutcome,
   ]);
   if (activation.status === 'rejected') throw activation.error;
@@ -312,7 +324,10 @@ async function forceAfterStalledClose(runtime: ScenarioRuntime): Promise<void> {
     runtime.trace.count('force', 'enter') === 1,
     'unfinished close did not invoke force',
   );
-  requireCondition(result.outcome === 'forced', 'forced shutdown reported a clean outcome');
+  requireCondition(
+    result.outcome === 'forced',
+    'forced shutdown reported a clean outcome',
+  );
   requireCondition(result.reason === 'signal', 'forced shutdown lost its signal reason');
   runtime.gates.resolve('close');
 }
@@ -337,14 +352,16 @@ export async function executeManagedResourceConformanceScenario(
   if (scenario.id === 'clean-shutdown') await cleanShutdown(runtime);
   else if (scenario.id === 'partial-start-rollback') await partialStartRollback(runtime);
   else if (scenario.id === 'readiness-rejection') await readinessRejection(runtime);
-  else if (scenario.id === 'completion-before-ready') await completionBeforeReady(runtime);
+  else if (scenario.id === 'completion-before-ready')
+    await completionBeforeReady(runtime);
   else if (
     scenario.id === 'required-late-completion' ||
     scenario.id === 'optional-late-completion'
   ) {
     await lateCompletion(runtime);
   } else if (scenario.id === 'activation-rejection') await activationRejection(runtime);
-  else if (scenario.id === 'shutdown-during-startup') await shutdownDuringStartup(runtime);
+  else if (scenario.id === 'shutdown-during-startup')
+    await shutdownDuringStartup(runtime);
   else await forceAfterStalledClose(runtime);
   requireTrace(runtime);
 }

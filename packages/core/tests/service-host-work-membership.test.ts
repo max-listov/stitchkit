@@ -11,7 +11,10 @@ import { createFakeWorkHost, FAKE_INSTANCE } from './support/fake-work-host';
 const UNIT = 'agent-host-session-7.scope';
 const scope = { kind: 'transient-scope', manager: 'system', unit: UNIT } as const;
 const ROOT = 500;
-const root = { kind: 'process-root', root: { pid: ROOT, instance: FAKE_INSTANCE } } as const;
+const root = {
+  kind: 'process-root',
+  root: { pid: ROOT, instance: FAKE_INSTANCE },
+} as const;
 const OTHER_INSTANCE = { ...FAKE_INSTANCE, startId: '999' };
 
 describe('service-host/work membership in a transient scope', () => {
@@ -49,7 +52,10 @@ describe('service-host/work membership in a transient scope', () => {
 
   test('an ended, unreaped process is gone, not outside the scope it was removed with', async () => {
     const { host, state } = createFakeWorkHost();
-    state.processes.set(40, { cgroup: `0::/work.slice/${UNIT} (deleted)\n`, ended: true });
+    state.processes.set(40, {
+      cgroup: `0::/work.slice/${UNIT} (deleted)\n`,
+      ended: true,
+    });
     expect(await checkWorkMembershipWith(host, { pid: 40, boundary: scope })).toEqual({
       state: 'gone',
     });
@@ -78,15 +84,23 @@ describe('service-host/work membership in a transient scope', () => {
     denied.host.readText = async () => {
       throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
     };
-    const refused = await checkWorkMembershipWith(denied.host, { pid: 33, boundary: scope });
+    const refused = await checkWorkMembershipWith(denied.host, {
+      pid: 33,
+      boundary: scope,
+    });
     expect(refused.state === 'unavailable' && refused.reason).toBe('proc-unreadable');
 
     const mac = createFakeWorkHost({ platform: 'darwin' });
-    const unsupported = await checkWorkMembershipWith(mac.host, { pid: 34, boundary: scope });
+    const unsupported = await checkWorkMembershipWith(mac.host, {
+      pid: 34,
+      boundary: scope,
+    });
     expect(unsupported.state === 'unavailable' && unsupported.reason).toBe(
       'platform-unsupported',
     );
-    await expect(checkWorkMembershipWith(host, { pid: 0, boundary: scope })).rejects.toThrow();
+    await expect(
+      checkWorkMembershipWith(host, { pid: 0, boundary: scope }),
+    ).rejects.toThrow();
   });
 });
 
@@ -147,7 +161,8 @@ describe('service-host/work membership under a process root', () => {
     const dead = tree();
     dead.state.processes.delete(ROOT);
     dead.state.processes.set(503, { lineage: { ppid: 1, pgid: 503 } });
-    const check = (pid: number) => checkWorkMembershipWith(dead.host, { pid, boundary: root });
+    const check = (pid: number) =>
+      checkWorkMembershipWith(dead.host, { pid, boundary: root });
     expect(await check(ROOT)).toEqual({ state: 'gone' });
     expect(await check(501)).toEqual({ state: 'member', via: 'process-group' });
     expect((await check(503)).state).toBe('outside');
@@ -168,7 +183,10 @@ describe('service-host/work membership under a process root', () => {
     broken.host.lineage = async () => {
       throw new Error('ps failed');
     };
-    const failed = await checkWorkMembershipWith(broken.host, { pid: 501, boundary: root });
+    const failed = await checkWorkMembershipWith(broken.host, {
+      pid: 501,
+      boundary: root,
+    });
     expect(failed.state === 'unavailable' && failed.reason).toBe('process-table-failed');
 
     const other = tree();
@@ -220,7 +238,10 @@ describe('service-host/work inherited work', () => {
     for (const run of [
       () => inheritedWorkWith(hidden.host, 42),
       () =>
-        inheritedWorkWith(createFakeWorkHost({ env: { [WORK_ORIGIN_ENV]: '{' } }).host, 42),
+        inheritedWorkWith(
+          createFakeWorkHost({ env: { [WORK_ORIGIN_ENV]: '{' } }).host,
+          42,
+        ),
     ]) {
       try {
         await run();

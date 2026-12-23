@@ -20,7 +20,13 @@ import { TerminalTable } from '../widgets/table';
 const columns: TerminalTableColumn[] = [
   { id: 'name', title: 'NAME', kind: 'text', width: { flex: 1 } },
   { id: 'pid', title: 'PID', kind: 'number', width: 7, filterable: true },
-  { id: 'cpu', title: 'CPU%', kind: 'number', width: 6, format: (v) => Number(v).toFixed(1) },
+  {
+    id: 'cpu',
+    title: 'CPU%',
+    kind: 'number',
+    width: 6,
+    format: (v) => Number(v).toFixed(1),
+  },
   {
     id: 'mem',
     title: 'MEM',

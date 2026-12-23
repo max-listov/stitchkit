@@ -1,9 +1,12 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { requestedStateDirectory } from './env';
 import { identity } from './identity';
 
 /** Everything the service and its programs keep on disk, under one private directory. */
-export function statePaths(directory = process.env.STATE_DIR || defaultStateDirectory()) {
+export function statePaths(
+  directory = requestedStateDirectory() ?? defaultStateDirectory(),
+) {
   return {
     directory,
     database: join(directory, 'service.sqlite'),

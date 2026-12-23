@@ -4,8 +4,14 @@ import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { readSecret, readSecretFile, type SecretInputStream } from '../src/entrypoints/cli';
+import { z } from 'zod';
+import {
+  readSecret,
+  readSecretFile,
+  type SecretInputStream,
+} from '../src/entrypoints/cli';
 import { AppError } from '../src/entrypoints/contract';
+import { shaped } from './support/narrow';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -29,21 +35,19 @@ function createFakeTty(initialRaw = false): SecretInputStream & {
   emitChunk(chunk: Uint8Array | string): void;
   destroy(): void;
 } {
-  const stream = new PassThrough() as PassThrough &
-    SecretInputStream & {
-      rawHistory: boolean[];
-      emitChunk(chunk: Uint8Array | string): void;
-    };
-  stream.isTTY = true;
-  stream.isRaw = initialRaw;
-  stream.rawHistory = [];
-  stream.setRawMode = (mode: boolean) => {
-    stream.isRaw = mode;
-    stream.rawHistory.push(mode);
-  };
-  stream.emitChunk = (chunk: Uint8Array | string) => {
-    stream.write(chunk);
-  };
+  const rawHistory: boolean[] = [];
+  const stream = Object.assign(new PassThrough(), {
+    isTTY: true,
+    isRaw: initialRaw,
+    rawHistory,
+    setRawMode(mode: boolean) {
+      stream.isRaw = mode;
+      rawHistory.push(mode);
+    },
+    emitChunk(chunk: Uint8Array | string) {
+      stream.write(chunk);
+    },
+  });
   return stream;
 }
 
@@ -132,46 +136,55 @@ print(json.dumps({
     const okStdout = await new Response(okProc.stdout).text();
     const okExit = await okProc.exited;
     expect(okExit).toBe(0);
-    const okMeta = JSON.parse(okStdout.trim()) as {
-      exit: number;
-      pty: string;
-      echo_restored: boolean;
-      icanon_restored: boolean;
-    };
+    const okMeta = shaped(
+      JSON.parse(okStdout.trim()),
+      z.looseObject({
+        exit: z.number(),
+        pty: z.string(),
+        echo_restored: z.boolean(),
+        icanon_restored: z.boolean(),
+      }),
+    );
     expect(okMeta.exit).toBe(0);
     expect(okMeta.pty).toContain('Token: ');
     expect(okMeta.pty).not.toContain('my-secret-42');
     expect(okMeta.pty).not.toContain('secr');
     expect(okMeta.echo_restored).toBe(true);
     expect(okMeta.icanon_restored).toBe(true);
-    const okStored = JSON.parse(await Bun.file(resultFile).text()) as {
-      ok: boolean;
-      value: string;
-    };
+    const okStored = shaped(
+      JSON.parse(await Bun.file(resultFile).text()),
+      z.looseObject({ ok: z.boolean(), value: z.string() }),
+    );
     expect(okStored).toEqual({ ok: true, value: 'my-secret-42' });
 
     // Case 2: Ctrl-C cancels with REQUEST_ABORTED and restores ECHO + ICANON
     const abortFile = join(dir, 'abort.json');
-    const abortProc = Bun.spawn(['python3', '-c', pyScript, 'abort', cliEntry, abortFile], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    });
+    const abortProc = Bun.spawn(
+      ['python3', '-c', pyScript, 'abort', cliEntry, abortFile],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    );
     trackProcess(abortProc.pid);
     const abortStdout = await new Response(abortProc.stdout).text();
     const abortExit = await abortProc.exited;
     expect(abortExit).toBe(0);
-    const abortMeta = JSON.parse(abortStdout.trim()) as {
-      pty: string;
-      echo_restored: boolean;
-      icanon_restored: boolean;
-    };
+    const abortMeta = shaped(
+      JSON.parse(abortStdout.trim()),
+      z.looseObject({
+        pty: z.string(),
+        echo_restored: z.boolean(),
+        icanon_restored: z.boolean(),
+      }),
+    );
     expect(abortMeta.pty).not.toContain('partial');
     expect(abortMeta.echo_restored).toBe(true);
     expect(abortMeta.icanon_restored).toBe(true);
-    const abortStored = JSON.parse(await Bun.file(abortFile).text()) as {
-      ok: boolean;
-      code: string;
-    };
+    const abortStored = shaped(
+      JSON.parse(await Bun.file(abortFile).text()),
+      z.looseObject({ ok: z.boolean(), code: z.string() }),
+    );
     expect(abortStored).toEqual({ ok: false, code: 'REQUEST_ABORTED' });
   });
 
@@ -211,7 +224,7 @@ print(json.dumps({
     expect(ttyBig.isRaw).toBe(false);
 
     // Fail closed if TTY lacks setRawMode
-    const brokenTty = new PassThrough() as SecretInputStream;
+    const brokenTty: SecretInputStream = new PassThrough();
     brokenTty.isTTY = true;
     await expect(
       readSecret({ input: brokenTty, output: () => undefined }),

@@ -11,7 +11,11 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import type { HttpClient } from '../src/browser/http';
-import { AppError, defineContract, type RuntimeContext } from '../src/entrypoints/contract';
+import {
+  AppError,
+  defineContract,
+  type RuntimeContext,
+} from '../src/entrypoints/contract';
 import { implementRemote } from '../src/tools/remote';
 
 const BRAND = Symbol.for('stitchkit.ApiError');

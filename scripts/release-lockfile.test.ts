@@ -73,7 +73,10 @@ describe('the lockfile names the versions the manifests carry', () => {
       ]),
     );
     expect(() =>
-      assertLockfileWorkspaceVersions(readFileSync(`${root}/bun.lock`, 'utf8'), manifests),
+      assertLockfileWorkspaceVersions(
+        readFileSync(`${root}/bun.lock`, 'utf8'),
+        manifests,
+      ),
     ).not.toThrow();
   });
 });

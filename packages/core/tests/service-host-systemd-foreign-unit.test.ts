@@ -153,7 +153,9 @@ describe('service-host systemd: rollback answers rolledBack only when every step
     });
   }
 
-  function verbsAfterFirstRestart(commands: Array<{ args: readonly string[] }>): string[] {
+  function verbsAfterFirstRestart(
+    commands: Array<{ args: readonly string[] }>,
+  ): string[] {
     const first = commands.findIndex((command) => command.args.includes('restart'));
     return commands
       .slice(first + 1)

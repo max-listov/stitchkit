@@ -10,7 +10,8 @@ const depthLimit = 16;
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'lock-guard-depth-'));
   const owner = await withExclusiveLock(join(root, 'owner'), (held) => held.owner);
-  if (!owner.process) throw new Error('Native process identity is required by this control');
+  if (!owner.process)
+    throw new Error('Native process identity is required by this control');
   return {
     root,
     owner,
@@ -47,10 +48,13 @@ test('guard recovery admits the finite depth boundary and refuses its next desce
           await attempt.held.release();
         }
         expect('held' in attempt).toBe(false);
-        if ('held' in attempt) throw new Error('Unbounded recovery admitted the next guard');
+        if ('held' in attempt)
+          throw new Error('Unbounded recovery admitted the next guard');
         expect(attempt.error).toMatchObject({ code: 'EEXIST', dest: path });
         expect(attempt.diagnosis?.cause).toBeInstanceOf(Error);
-        expect(String(attempt.diagnosis?.cause)).toContain('reclaim guard recovery depth');
+        expect(String(attempt.diagnosis?.cause)).toContain(
+          'reclaim guard recovery depth',
+        );
         expect(
           await Promise.all(
             files.map(async (file) => ({

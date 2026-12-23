@@ -43,7 +43,10 @@ export {
   type ReplayExecutorDriver,
   type ReplayExecutorDriverConfig,
 } from '../../agent-executor/testing/replay-driver';
-export { createReplayGate, type ReplayGate } from '../../agent-executor/testing/replay-gate';
+export {
+  createReplayGate,
+  type ReplayGate,
+} from '../../agent-executor/testing/replay-gate';
 export {
   REPLAY_SCENARIOS,
   replayDialectScenarios,

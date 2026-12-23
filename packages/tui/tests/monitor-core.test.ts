@@ -67,7 +67,11 @@ describe('terminal table', () => {
   });
 
   test('sorts text by a numeric-aware collation', () => {
-    const rows = [row('1', 'worker-10', 1), row('2', 'worker-9', 1), row('3', 'Alpha', 1)];
+    const rows = [
+      row('1', 'worker-10', 1),
+      row('2', 'worker-9', 1),
+      row('3', 'Alpha', 1),
+    ];
     const state = createTerminalTable({
       columns,
       rows,
@@ -255,9 +259,9 @@ describe('terminal meter', () => {
     const grid = layoutTerminalMeterGrid({ count: 16, width: 80, minMeterWidth: 18 });
     expect(grid).toMatchObject({ columns: 4, rows: 4, meterWidth: 19 });
     expect(grid.cells[0]).toEqual([0, 4, 8, 12]);
-    expect(layoutTerminalMeterGrid({ count: 3, width: 10, minMeterWidth: 18 }).columns).toBe(
-      1,
-    );
+    expect(
+      layoutTerminalMeterGrid({ count: 3, width: 10, minMeterWidth: 18 }).columns,
+    ).toBe(1);
   });
 });
 
@@ -362,7 +366,9 @@ describe('terminal tabs and palette', () => {
       tabs: [{ id: 'disk', label: 'Disk' }],
     });
     expect(tabs.selectedId).toBe('disk');
-    expect(() => reduceTerminalTabs(tabs, { type: 'badge', id: 'disk', badge: -1 })).toThrow();
+    expect(() =>
+      reduceTerminalTabs(tabs, { type: 'badge', id: 'disk', badge: -1 }),
+    ).toThrow();
   });
 
   test('resolves a palette per terminal background with overrides', () => {

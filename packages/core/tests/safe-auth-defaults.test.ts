@@ -81,7 +81,9 @@ describe('verifyJwt requires exp by default', () => {
 
   test('expiration: optional accepts it, and still enforces a present exp', async () => {
     const token = await signJwt({ sub: 'user-1' }, secret);
-    expect((await verifyJwt(token, secret, { expiration: 'optional' })).sub).toBe('user-1');
+    expect((await verifyJwt(token, secret, { expiration: 'optional' })).sub).toBe(
+      'user-1',
+    );
     const expired = await signJwt({ sub: 'user-1' }, secret, { expiresInSec: -3600 });
     await expect(verifyJwt(expired, secret, { expiration: 'optional' })).rejects.toThrow(
       'Token expired',
@@ -104,12 +106,12 @@ describe('verifyJwt requires exp by default', () => {
       issuer: 'https://issuer.test',
       audience: 'https://api.test',
     });
-    await expect(verifyJwt(token, secret, { issuer: 'https://other.test' })).rejects.toThrow(
-      'Token issuer mismatch',
-    );
-    await expect(verifyJwt(token, secret, { audience: 'https://other.test' })).rejects.toThrow(
-      'Token audience mismatch',
-    );
+    await expect(
+      verifyJwt(token, secret, { issuer: 'https://other.test' }),
+    ).rejects.toThrow('Token issuer mismatch');
+    await expect(
+      verifyJwt(token, secret, { audience: 'https://other.test' }),
+    ).rejects.toThrow('Token audience mismatch');
     const verified = await verifyJwt(token, secret, {
       issuer: 'https://issuer.test',
       audience: 'https://api.test',

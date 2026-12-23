@@ -65,7 +65,8 @@ export function lookup(capture: string, table: LookupTable): string | undefined 
 }
 
 export const lowerCase = (capture: string): string => capture.toLowerCase();
-export const withoutLeadingSpace = (capture: string): string => capture.replace(/^\s+/, '');
+export const withoutLeadingSpace = (capture: string): string =>
+  capture.replace(/^\s+/, '');
 
 /** Rule builders bound to one result's fields, so a table names only fields it has. */
 export function ruleKit<F extends string>() {

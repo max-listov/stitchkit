@@ -15,7 +15,8 @@ function clientResource(create) {
     async start({ signal }) {
       const client = create();
       let destruction;
-      const destroy = () => (destruction ??= Promise.resolve().then(() => client.destroy()));
+      const destroy = () =>
+        (destruction ??= Promise.resolve().then(() => client.destroy()));
       generation = { client, destroy };
       let ready = false;
       let startFailure;

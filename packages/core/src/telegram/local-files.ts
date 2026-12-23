@@ -82,7 +82,9 @@ const absent = (error: unknown): boolean => ABSENT.has(errnoOf(error) ?? '');
 
 function inside(directory: string, candidate: string): boolean {
   const path = relative(directory, candidate);
-  return path !== '' && !path.startsWith(`..${sep}`) && path !== '..' && !isAbsolute(path);
+  return (
+    path !== '' && !path.startsWith(`..${sep}`) && path !== '..' && !isAbsolute(path)
+  );
 }
 
 export function createTelegramLocalFiles(
@@ -104,7 +106,9 @@ export function createTelegramLocalFiles(
   /** The contained real path, before anything is read. */
   const locate = async (filePath: string): Promise<string> => {
     const directory = await realBotDirectory();
-    const lexical = isAbsolute(filePath) ? resolve(filePath) : resolve(botDirectory, filePath);
+    const lexical = isAbsolute(filePath)
+      ? resolve(filePath)
+      : resolve(botDirectory, filePath);
     // Judged twice: lexically, so `../` is refused before touching the disk,
     // and on the real path, so a link is judged by where it leads.
     if (!inside(botDirectory, lexical) && !inside(directory, lexical)) {
@@ -117,7 +121,8 @@ export function createTelegramLocalFiles(
       if (absent(error)) throw new TelegramLocalFileError('missing');
       throw error;
     }
-    if (!inside(directory, real)) throw new TelegramLocalFileError('outside-bot-directory');
+    if (!inside(directory, real))
+      throw new TelegramLocalFileError('outside-bot-directory');
     return real;
   };
 

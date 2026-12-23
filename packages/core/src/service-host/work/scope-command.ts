@@ -122,7 +122,10 @@ export function parseSystemdVersion(stdout: string): number | null {
  * interactive authentication), which would leave work running that its launcher cannot end;
  * such a caller places its work on its own `user` manager.
  */
-export function assertManagerAuthorized(host: WorkHost, manager: 'system' | 'user'): void {
+export function assertManagerAuthorized(
+  host: WorkHost,
+  manager: 'system' | 'user',
+): void {
   if (manager === 'system' && host.uid !== 0)
     throw new WorkLaunchError(
       'manager-unauthorized',
@@ -144,9 +147,13 @@ export async function assertSystemdRunVersion(host: WorkHost): Promise<number> {
   try {
     result = await host.runCommand(SYSTEMD_RUN_PATH, ['--version']);
   } catch (cause) {
-    throw new WorkLaunchError('systemd-unavailable', `${SYSTEMD_RUN_PATH} could not run`, {
-      cause,
-    });
+    throw new WorkLaunchError(
+      'systemd-unavailable',
+      `${SYSTEMD_RUN_PATH} could not run`,
+      {
+        cause,
+      },
+    );
   }
   const version = result.exitCode === 0 ? parseSystemdVersion(result.stdout) : null;
   if (version === null)
@@ -169,7 +176,8 @@ export async function assertSystemdRunVersion(host: WorkHost): Promise<number> {
 function limitProperties(limits: WorkScopeLimits | undefined): string[] {
   if (limits === undefined) return [];
   const properties: string[] = [];
-  if (limits.memoryMaxMb !== undefined) properties.push(`MemoryMax=${limits.memoryMaxMb}M`);
+  if (limits.memoryMaxMb !== undefined)
+    properties.push(`MemoryMax=${limits.memoryMaxMb}M`);
   if (limits.memorySwapMaxMb !== undefined)
     properties.push(`MemorySwapMax=${limits.memorySwapMaxMb}M`);
   if (limits.cpuQuotaPercent !== undefined)

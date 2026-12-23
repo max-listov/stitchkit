@@ -75,7 +75,10 @@ describe('agent runtime terminalization', () => {
   test('preflights model capability before durable input admission', async () => {
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         preflight: () => {
@@ -170,7 +173,8 @@ describe('agent runtime terminalization', () => {
     // you are holding: the provider never reported this run finished, so the
     // figure beside it is not a confirmed total. It is also not a zero — the
     // call may never have been made, and we cannot prove it either way.
-    const metrics = terminalEvent?.type === 'terminal' ? terminalEvent.metrics : undefined;
+    const metrics =
+      terminalEvent?.type === 'terminal' ? terminalEvent.metrics : undefined;
     expect(metrics?.partial).toBe(true);
     expect(metrics?.usage?.cost).toEqual({ provenance: 'unavailable' });
   });
@@ -299,7 +303,10 @@ describe('agent runtime terminalization', () => {
       }),
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -386,7 +393,10 @@ describe('agent runtime terminalization', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -428,7 +438,9 @@ describe('agent runtime terminalization', () => {
     // The operator channel does not. This executor ran and spent whatever it
     // spent, and losing a compare-and-swap does not refund it — a spend record
     // that omits every run terminated by someone else is not a spend record.
-    const operatorTerminals = operatorEvents.filter((event) => event.type === 'run-terminal');
+    const operatorTerminals = operatorEvents.filter(
+      (event) => event.type === 'run-terminal',
+    );
     expect(operatorTerminals).toHaveLength(1);
     expect(operatorTerminals[0]?.usage).toBeDefined();
     await observability.close();
@@ -451,7 +463,9 @@ describe('agent runtime terminalization', () => {
           reason: 'interrupted',
         });
         if (winner.outcome !== 'applied') return winner;
-        const run = winner.snapshot.runs.find((candidate) => candidate.id === input.runId);
+        const run = winner.snapshot.runs.find(
+          (candidate) => candidate.id === input.runId,
+        );
         const canonicalInput = winner.snapshot.messages.find(
           (message) => message.role === 'user',
         );
@@ -477,7 +491,10 @@ describe('agent runtime terminalization', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -522,7 +539,9 @@ describe('agent runtime terminalization', () => {
       async commitRunTerminal(input) {
         const winner = await durable.commitRunTerminal(input);
         if (winner.outcome !== 'applied') return winner;
-        const run = winner.snapshot.runs.find((candidate) => candidate.id === input.runId);
+        const run = winner.snapshot.runs.find(
+          (candidate) => candidate.id === input.runId,
+        );
         const canonicalInput = winner.snapshot.messages.find(
           (message) => message.role === 'user',
         );
@@ -549,7 +568,10 @@ describe('agent runtime terminalization', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -592,7 +614,10 @@ describe('agent runtime terminalization', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -630,9 +655,9 @@ describe('agent runtime terminalization', () => {
   });
 
   test('rejects terminal reconciliation after the fencing token changes', async () => {
-    await expect(submitAfterTerminalConflictWithOwnershipDrift('fencing')).rejects.toThrow(
-      'terminal commit',
-    );
+    await expect(
+      submitAfterTerminalConflictWithOwnershipDrift('fencing'),
+    ).rejects.toThrow('terminal commit');
   });
 
   test('accepts caller record ids and exposes the assigned admission identity', async () => {
@@ -809,7 +834,10 @@ describe('agent runtime terminalization', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({

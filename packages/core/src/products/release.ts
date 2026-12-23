@@ -40,7 +40,10 @@ export const PRODUCT_INSTALLER_EXIT = {
 export const ProductIdSchema = z
   .string()
   .max(64)
-  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, 'a product id is lowercase words joined by "-"');
+  .regex(
+    /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
+    'a product id is lowercase words joined by "-"',
+  );
 
 /** An exact SemVer 2.0.0 version, without a `v` and without a range. */
 export const ProductVersionSchema = z
@@ -117,7 +120,8 @@ export const ProductReleaseManifestSchema = z
       if (names.includes(own)) refuse('assets', `${own} does not list itself`);
     const required = requires.map((entry) => entry.tool);
     const requiredTwice = repeated(required);
-    if (requiredTwice !== undefined) refuse('requires', `${requiredTwice} is required twice`);
+    if (requiredTwice !== undefined)
+      refuse('requires', `${requiredTwice} is required twice`);
     if (required.includes(tool)) refuse('requires', `${tool} requires itself`);
   });
 /** A release as its signed `manifest.json` describes it. */
@@ -135,7 +139,12 @@ export const ProductInstallReportSchema = z
   .check((ctx) => {
     const { action, fromVersion, toVersion } = ctx.value;
     const refuse = (message: string) =>
-      ctx.issues.push({ code: 'custom', input: ctx.value, path: ['fromVersion'], message });
+      ctx.issues.push({
+        code: 'custom',
+        input: ctx.value,
+        path: ['fromVersion'],
+        message,
+      });
     if (action === 'installed' && fromVersion !== null)
       refuse('"installed" had no version before');
     if (action === 'updated' && (fromVersion === null || fromVersion === toVersion))

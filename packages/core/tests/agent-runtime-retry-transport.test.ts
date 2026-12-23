@@ -15,6 +15,8 @@ import {
   createAgentControlView,
   reduceAgentControlEvent,
 } from '../src/entrypoints/agent-runtime/browser';
+import type { ModelStreamPart } from './support/model-stream-part';
+import { shaped } from './support/narrow';
 
 const usage = (total: number) => ({
   inputTokens: { total, noCache: total, cacheRead: undefined, cacheWrite: undefined },
@@ -27,7 +29,7 @@ describe('a retry on the transport', () => {
     const model = new MockLanguageModelV4({
       doStream: async () => {
         calls += 1;
-        const chunks: Record<string, unknown>[] =
+        const chunks: ModelStreamPart[] =
           calls === 1
             ? [
                 {
@@ -64,13 +66,16 @@ describe('a retry on the transport', () => {
                   providerMetadata: { openrouter: { provider: 'SecondProvider' } },
                 },
               ];
-        return { stream: simulateReadableStream({ chunks } as never) };
+        return { stream: simulateReadableStream({ chunks }) };
       },
     });
     const events: AgentRuntimeEvent[] = [];
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -84,9 +89,16 @@ describe('a retry on the transport', () => {
           // assertion, and the upstream name is the adapter's to read.
           driver: fromAiSdkModel(model, {
             resolveResponseProvider: ({ providerMetadata }) => {
-              const metadata = providerMetadata as
-                | { openrouter?: { provider?: unknown } }
-                | undefined;
+              const metadata = shaped(
+                providerMetadata,
+                z
+                  .looseObject({
+                    openrouter: z
+                      .looseObject({ provider: z.unknown().optional() })
+                      .optional(),
+                  })
+                  .optional(),
+              );
               const name = metadata?.openrouter?.provider;
               return typeof name === 'string' ? name : undefined;
             },
@@ -181,7 +193,10 @@ describe('the retry count', () => {
   test('createAgentRuntime refuses a maxAttempts that is not a positive safe integer', () => {
     const runtime = (maxAttempts: number) =>
       createAgentRuntime({
-        protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+        protocol: defineAgentProtocol({
+          context: z.object({}),
+          inputMetadata: z.object({}),
+        }),
         store: createMemoryAgentRuntimeStore(),
         models: {
           resolve: () => {
@@ -220,7 +235,8 @@ describe('the retry count', () => {
           store,
           conversationId: 'c',
           attempt: 1_000_000,
-          failure: { retryable: true, reason: 'rate_limited' } as never,
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          failure: { retryable: true, reason: 'rate_limited' },
           policy: { maxAttempts, delayMs: () => 0 },
         }),
       ).rejects.toThrow('maxAttempts must be a positive safe integer');

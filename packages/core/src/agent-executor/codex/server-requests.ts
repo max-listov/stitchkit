@@ -112,7 +112,9 @@ export const CodexMcpElicitationParamsSchema = z.discriminatedUnion('mode', [
 ]);
 
 /** Elicitation request mode discriminated by Codex `mcpServer/elicitation/request`. */
-export type CodexMcpElicitationMode = z.infer<typeof CodexMcpElicitationParamsSchema>['mode'];
+export type CodexMcpElicitationMode = z.infer<
+  typeof CodexMcpElicitationParamsSchema
+>['mode'];
 
 /** Answer payload for `mcpServer/elicitation/request`, matching `McpServerElicitationRequestResponse`. */
 export const CodexMcpElicitationAnswerSchema = z.strictObject({

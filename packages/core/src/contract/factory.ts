@@ -37,7 +37,9 @@ const ContractFactoryConfigSchema = z.strictObject({
   toolExposure: ContractFactoryToolExposureSchema,
 });
 
-export type ContractFactoryToolExposure = z.infer<typeof ContractFactoryToolExposureSchema>;
+export type ContractFactoryToolExposure = z.infer<
+  typeof ContractFactoryToolExposureSchema
+>;
 export type ContractFactoryConfig = z.infer<typeof ContractFactoryConfigSchema>;
 
 type HttpExposure<Exposure extends readonly Transport[]> = Exposure extends readonly [
@@ -73,14 +75,18 @@ type WithEndpointExposure<Endpoint, Exposure> = Exposure extends readonly Transp
   ? Omit<Endpoint, 'expose'> & { expose: Exposure }
   : never;
 
-type MaterializedEndpoint<Endpoint, Defaults extends readonly Transport[]> = Endpoint extends {
+type MaterializedEndpoint<
+  Endpoint,
+  Defaults extends readonly Transport[],
+> = Endpoint extends {
   expose: readonly Transport[];
 }
   ? Endpoint
   : 'expose' extends keyof Endpoint
     ? WithEndpointExposure<
         Endpoint,
-        Exclude<Endpoint['expose'], undefined> | DefaultEndpointExposure<Endpoint, Defaults>
+        | Exclude<Endpoint['expose'], undefined>
+        | DefaultEndpointExposure<Endpoint, Defaults>
       >
     : WithEndpointExposure<Endpoint, DefaultEndpointExposure<Endpoint, Defaults>>;
 
@@ -190,18 +196,26 @@ export function createContractFactory<TScope extends string>(...args: []) {
       };
     },
   ): {
-    defineContract: ConfiguredScopedDefineContract<TScope, Config['toolExposure']['default']>;
+    defineContract: ConfiguredScopedDefineContract<
+      TScope,
+      Config['toolExposure']['default']
+    >;
     defineEndpoints: ScopedDefineEndpoints<TScope>;
   } {
     const defaults = ContractFactoryConfigSchema.parse(config).toolExposure.default;
-    const httpDefaults = Object.freeze(defaults.filter((transport) => transport === 'HTTP'));
+    const httpDefaults = Object.freeze(
+      defaults.filter((transport) => transport === 'HTTP'),
+    );
     const configured: ConfiguredScopedDefineContract<
       TScope,
       Config['toolExposure']['default']
     > = (meta, endpoints) => {
       const materialized = mapObjectTypeBoundary<
         typeof endpoints,
-        ConfiguredToolExposureEndpoints<typeof endpoints, Config['toolExposure']['default']>
+        ConfiguredToolExposureEndpoints<
+          typeof endpoints,
+          Config['toolExposure']['default']
+        >
       >(endpoints, (_key, endpoint) =>
         endpoint.expose !== undefined
           ? endpoint

@@ -1,7 +1,10 @@
 import type { ZodObject, ZodType, z } from 'zod';
 import type { AgentToolModelOutput } from '../agent-parts/model';
 import type { HttpMethod } from '../contract/define';
-import { type OperationEffect, OperationEffectSchema } from '../contract/operation-effect';
+import {
+  type OperationEffect,
+  OperationEffectSchema,
+} from '../contract/operation-effect';
 import { assertOperationReadConsistency } from '../contract/operation-read';
 import type { EndpointMcpPolicy } from '../contract/tool-options';
 import { isRecord } from '../internal/typed';
@@ -34,7 +37,8 @@ export type {
 } from './runtime-tool-declaration';
 export type { RuntimeMcpPresentation } from './runtime-tool-mcp';
 
-export interface RuntimeToolPresenters<TOutput> extends RuntimeMcpToolPresenters<TOutput> {
+export interface RuntimeToolPresenters<TOutput>
+  extends RuntimeMcpToolPresenters<TOutput> {
   agent?(output: TOutput): AgentToolModelOutput | PromiseLike<AgentToolModelOutput>;
 }
 
@@ -141,7 +145,9 @@ export function defineRuntimeTool<
 >(
   definition: RuntimeToolDefinitionWithoutOutput<TInput, TMcp>,
 ): RuntimeToolDefinitionWithoutOutput<TInput, TMcp>;
-export function defineRuntimeTool(definition: RuntimeToolDefinition): RuntimeToolDefinition {
+export function defineRuntimeTool(
+  definition: RuntimeToolDefinition,
+): RuntimeToolDefinition {
   assertNoLegacyTransports(definition, `Runtime tool "${definition.name}"`);
   assertRuntimeToolEffect(definition.name, definition.identity.effect);
   assertOperationReadConsistency(
@@ -151,7 +157,9 @@ export function defineRuntimeTool(definition: RuntimeToolDefinition): RuntimeToo
     'annotations',
   );
   if (definition.expose?.length === 0) {
-    throw new Error(`Runtime tool "${definition.name}" must expose at least one transport`);
+    throw new Error(
+      `Runtime tool "${definition.name}" must expose at least one transport`,
+    );
   }
   return definition;
 }
@@ -313,7 +321,9 @@ export function executableAgentRuntimeTools(
     }
     const presenter = isRecord(tool.present) ? tool.present.agent : undefined;
     if (presenter !== undefined && typeof presenter !== 'function') {
-      throw new TypeError(`Runtime tool "${tool.name}" Agent presenter must be a function`);
+      throw new TypeError(
+        `Runtime tool "${tool.name}" Agent presenter must be a function`,
+      );
     }
     if (presenter !== undefined && tool.output === undefined) {
       throw new TypeError(
@@ -321,5 +331,6 @@ export function executableAgentRuntimeTools(
       );
     }
   }
+  // biome-ignore lint/plugin/no-type-assertions: the checks above are what make it true.
   return tools as readonly RuntimeToolDefinition[];
 }

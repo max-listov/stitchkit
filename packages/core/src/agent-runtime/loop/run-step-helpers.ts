@@ -8,7 +8,10 @@ import type {
   AgentStepChunkIntervals,
   AgentStepTimings,
 } from '../providers/models-driver';
-import type { AgentPrepareStepResult, AgentStepResult } from '../providers/models-driver-step';
+import type {
+  AgentPrepareStepResult,
+  AgentStepResult,
+} from '../providers/models-driver-step';
 import type { AgentUsage } from '../schemas';
 import type { ConsumedStepStream } from './provider-stream-segments';
 import { buildStepContent, buildStepResponseMessages } from './run-model-messages';
@@ -32,7 +35,8 @@ export function buildActiveToolSpecs<TOOLS extends AgentToolSet>(
     const seen = new Set<string>();
     activeNames = [];
     for (const name of requestedActive) {
-      if (seen.has(name) || !Object.hasOwn(tools, name) || tools[name] === undefined) continue;
+      if (seen.has(name) || !Object.hasOwn(tools, name) || tools[name] === undefined)
+        continue;
       seen.add(name);
       activeNames.push(name);
     }
@@ -49,7 +53,9 @@ export function buildActiveToolSpecs<TOOLS extends AgentToolSet>(
       inputSchema: tool.inputSchema,
       ...(tool.strict !== undefined && { strict: tool.strict }),
       ...(tool.cacheControl !== undefined && { cacheControl: tool.cacheControl }),
-      ...(tool.providerOptions !== undefined && { providerOptions: tool.providerOptions }),
+      ...(tool.providerOptions !== undefined && {
+        providerOptions: tool.providerOptions,
+      }),
     });
   }
   return { activeNames, specs };
@@ -213,7 +219,10 @@ export function assembleStepResult(input: {
     stepTextOverrides !== undefined
       ? applyStepTextOverrides(consumed, stepTextOverrides)
       : consumed;
-  const stepResponseMessages = buildStepResponseMessages(effectiveConsumed, toolExecution);
+  const stepResponseMessages = buildStepResponseMessages(
+    effectiveConsumed,
+    toolExecution,
+  );
   const resolvedResponseId =
     effectiveConsumed.responseId.length > 0 ? effectiveConsumed.responseId : callId;
   const stepResult: AgentStepResult = {

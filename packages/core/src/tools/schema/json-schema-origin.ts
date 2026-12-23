@@ -129,7 +129,10 @@ export function markRemoteSchemaVerdict(schema: z.core.$ZodType): void {
  * every refusal belongs to the remote, whose answer carries the original schema's wording.
  * A schema that is not a restored foreign one keeps its own verdict whole.
  */
-export function localVerdict(schema: z.core.$ZodType, error: z.ZodError): z.ZodError | null {
+export function localVerdict(
+  schema: z.core.$ZodType,
+  error: z.ZodError,
+): z.ZodError | null {
   if (Reflect.get(schema, REMOTE_SCHEMA_VERDICT) !== true) return error;
   const local = localIssues(error.issues);
   if (local.length === 0) return null;
@@ -140,7 +143,9 @@ function sameIssues(
   left: readonly z.core.$ZodIssue[],
   right: readonly z.core.$ZodIssue[],
 ): boolean {
-  return left.length === right.length && left.every((issue, index) => issue === right[index]);
+  return (
+    left.length === right.length && left.every((issue, index) => issue === right[index])
+  );
 }
 
 function localIssues(issues: readonly z.core.$ZodIssue[]): z.core.$ZodIssue[] {

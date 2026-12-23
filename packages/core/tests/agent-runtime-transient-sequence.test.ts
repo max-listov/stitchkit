@@ -45,12 +45,15 @@ describe('transient event sequence', () => {
               },
             },
           ],
-        } as never),
+        }),
       }),
     });
     const events: AgentRuntimeEvent[] = [];
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -80,7 +83,9 @@ describe('transient event sequence', () => {
       context: {},
       parts: [{ type: 'text', text: 'go' }],
     }).result;
-    const sequences = events.flatMap((event) => ('sequence' in event ? [event.sequence] : []));
+    const sequences = events.flatMap((event) =>
+      'sequence' in event ? [event.sequence] : [],
+    );
     expect(sequences).toEqual(sequences.map((_, index) => index + 1));
     let view = createAgentControlView();
     for (const event of events) {

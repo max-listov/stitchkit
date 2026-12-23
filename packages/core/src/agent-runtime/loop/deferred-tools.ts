@@ -13,7 +13,10 @@ import type {
   AgentToolCallRepairFunction,
   AgentToolCallRepairInput,
 } from '../providers/models-driver-step';
-import { createDeferredSearchTool, placeholderDeferredSearch } from './deferred-tool-search';
+import {
+  createDeferredSearchTool,
+  placeholderDeferredSearch,
+} from './deferred-tool-search';
 import {
   cumulativeSelection,
   hasValidSelectionReceipt,
@@ -252,7 +255,10 @@ export function createDeferredAgentToolSurface<CONTEXT>(
             'Deferred Agent pins contain unknown or duplicate tools',
           );
         }
-        const baseKnown = uniqueKnown([...surface.alwaysOn, ...pins.names], surface).names;
+        const baseKnown = uniqueKnown(
+          [...surface.alwaysOn, ...pins.names],
+          surface,
+        ).names;
         const baseNames = [config.search.name, ...baseKnown];
         const baseBytes = assertActiveBudget(config, baseNames, surface);
         const selection = cumulativeSelection(
@@ -320,7 +326,8 @@ export function createDeferredAgentToolSurface<CONTEXT>(
     },
     repairToolCall(applicationRepairToolCall) {
       if (!applicationRepairToolCall) return baseRepair;
-      return async (input) => (await applicationRepairToolCall(input)) ?? baseRepair(input);
+      return async (input) =>
+        (await applicationRepairToolCall(input)) ?? baseRepair(input);
     },
   };
 }

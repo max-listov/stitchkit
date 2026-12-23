@@ -158,7 +158,9 @@ describe('immutable MCP surface preparation', () => {
     expect(await preparedClient.listTools()).toEqual(await directClient.listTools());
     expect(
       await preparedClient.callTool({ name: 'entity_get', arguments: { id: '42' } }),
-    ).toEqual(await directClient.callTool({ name: 'entity_get', arguments: { id: '42' } }));
+    ).toEqual(
+      await directClient.callTool({ name: 'entity_get', arguments: { id: '42' } }),
+    );
     expect({ beforeCalls, afterCalls, hookCalls }).toEqual({
       beforeCalls: 2,
       afterCalls: 2,
@@ -279,10 +281,9 @@ describe('finite prepared surface registry', () => {
         'admin',
       ),
     );
-    expect((await directClient.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
-      'admin_action',
-      'admin_get',
-    ]);
+    expect(
+      (await directClient.listTools()).tools.map((tool) => tool.name).sort(),
+    ).toEqual(['admin_action', 'admin_get']);
     await directClient.close();
 
     const stateless = createMcpHandler({
@@ -319,7 +320,9 @@ describe('finite prepared surface registry', () => {
     const handler = createMcpHandler({
       access: { open: 'local-operator' },
       serverInfo: { name: 'test', version: '1' },
-      auth: (request) => ({ userId: request.headers.get('authorization') ?? 'anonymous' }),
+      auth: (request) => ({
+        userId: request.headers.get('authorization') ?? 'anonymous',
+      }),
       context: (auth) => auth,
       surfaces: { shared: { services: [], runtimeTools: [whoami] } },
       selectSurface: () => 'shared',

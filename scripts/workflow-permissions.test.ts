@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { CI_AGGREGATE_JOB_NAMES } from './ci-retry';
 
 const root = join(import.meta.dir, '..');
@@ -34,9 +35,9 @@ describe('workflow trust boundary', () => {
     // The release conveyor waits for a workflow as long as its heaviest chain of job limits;
     // a job without one would make that GitHub's six-hour default.
     for (const source of [ci, release, retry, load]) {
-      const { jobs } = Bun.YAML.parse(source) as {
-        jobs: Record<string, Record<string, unknown>>;
-      };
+      const { jobs } = z
+        .object({ jobs: z.record(z.string(), z.record(z.string(), z.unknown())) })
+        .parse(Bun.YAML.parse(source));
       const unbounded = Object.entries(jobs)
         .filter(([, job]) => typeof job['timeout-minutes'] !== 'number')
         .map(([name]) => name);
@@ -149,7 +150,9 @@ describe('target-aware CI graph', () => {
 
   test('one named evidence predicate distinguishes deliberate skips from missing proof', () => {
     expect(section('result')).toContain('bun scripts/ci-evidence.ts result');
-    expect(section('artifacts', 'result')).toContain('bun scripts/ci-evidence.ts assembly');
+    expect(section('artifacts', 'result')).toContain(
+      'bun scripts/ci-evidence.ts assembly',
+    );
     expect(section('result')).toContain('toJSON(needs)');
     expect(section('result')).toContain('if: always()');
     expect(section('artifacts', 'result')).not.toContain('actions/cache@');

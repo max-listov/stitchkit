@@ -14,7 +14,9 @@ import { processAlive } from './support/process-state';
 // The pseudo-terminal tests use util-linux `script -qec`; BSD `script` takes another syntax.
 const UTIL_LINUX_SCRIPT = process.platform === 'linux' && Bun.which('script') !== null;
 
-const PROBE = fileURLToPath(new URL('./fixtures/native-inherit-probe.ts', import.meta.url));
+const PROBE = fileURLToPath(
+  new URL('./fixtures/native-inherit-probe.ts', import.meta.url),
+);
 
 const roots: string[] = [];
 reapAfterEachTest();
@@ -52,10 +54,13 @@ describe("stdio: 'inherit'", () => {
     const root = await mkdtemp(join(tmpdir(), 'stitchkit-inherit-'));
     roots.push(root);
     const sink = join(root, 'stdout');
-    const run = Bun.spawn([process.execPath, PROBE, 'inherit', 'own', 'echo passthrough'], {
-      stdout: Bun.file(sink),
-      stderr: 'pipe',
-    });
+    const run = Bun.spawn(
+      [process.execPath, PROBE, 'inherit', 'own', 'echo passthrough'],
+      {
+        stdout: Bun.file(sink),
+        stderr: 'pipe',
+      },
+    );
     expect(await run.exited).toBe(0);
     expect(await readFile(sink, 'utf8')).toBe('passthrough\n');
     const result = await runNativeCommand({
@@ -112,10 +117,12 @@ describe("group: 'caller'", () => {
         });
         let shown = '';
         const reading = (async () => {
-          for await (const chunk of terminal.stdout) shown += new TextDecoder().decode(chunk);
+          for await (const chunk of terminal.stdout)
+            shown += new TextDecoder().decode(chunk);
         })();
         const deadline = performance.now() + 10_000;
-        while (!shown.includes('ready') && performance.now() < deadline) await Bun.sleep(20);
+        while (!shown.includes('ready') && performance.now() < deadline)
+          await Bun.sleep(20);
         terminal.stdin.write('\x03');
         terminal.stdin.flush();
         await Promise.race([terminal.exited, Bun.sleep(6000)]);

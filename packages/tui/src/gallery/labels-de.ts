@@ -9,7 +9,8 @@ export const galleryLabelsDe: TerminalLabels = Object.freeze<TerminalLabels>({
     choice: (choices: readonly string[]) => `Bitte wählen: ${choices.join(', ')}`,
     json: (reason: string) => `Ungültiges JSON: ${reason}`,
   },
-  rows: (shown, total) => (shown === total ? `Zeilen: ${total}` : `${shown} von ${total}`),
+  rows: (shown, total) =>
+    shown === total ? `Zeilen: ${total}` : `${shown} von ${total}`,
   filter: 'Filter',
   nothingFound: 'Nichts gefunden',
   moreAbove: (count) => `↑ ${count} weitere`,

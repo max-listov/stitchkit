@@ -17,7 +17,7 @@ test('a separate process resumes the runtime without repeating a recorded effect
   const root = await mkdtemp(join(tmpdir(), 'stitchkit-durable-restart-'));
   try {
     const run = async (phase: string) => {
-      const process = Bun.spawn(
+      const child = Bun.spawn(
         [
           Bun.which('bun') ?? 'bun',
           join(import.meta.dir, 'fixtures/durability-restart.ts'),
@@ -28,8 +28,8 @@ test('a separate process resumes the runtime without repeating a recorded effect
         { stdout: 'pipe', stderr: 'pipe' },
       );
       const [code, stderr] = await Promise.all([
-        process.exited,
-        new Response(process.stderr).text(),
+        child.exited,
+        new Response(child.stderr).text(),
       ]);
       if (code !== 0 && code !== 77) throw new Error(stderr);
       return code;
@@ -120,7 +120,9 @@ test('runtime supplies durability through SDK context to the mounted handler', a
     }).result;
     expect({ handlers, effects }).toEqual({ handlers: 1, effects: 1 });
     const events = await store.readEvents({ conversationId: 'durable', limit: 100 });
-    expect(events.items.filter((event) => event.kind === 'durability/step')).toHaveLength(1);
+    expect(events.items.filter((event) => event.kind === 'durability/step')).toHaveLength(
+      1,
+    );
   } finally {
     await runtime.close();
   }

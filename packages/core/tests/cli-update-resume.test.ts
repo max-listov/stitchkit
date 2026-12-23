@@ -348,7 +348,9 @@ describe('a slow link is not a dead one', () => {
     served.chunkEveryMs = 100;
     const dir = scratch();
     prepareState(dir);
-    await expect(update(served, dir, { timeoutMs: 1_000 })).rejects.toThrow(/within 1000ms/);
+    await expect(update(served, dir, { timeoutMs: 1_000 })).rejects.toThrow(
+      /within 1000ms/,
+    );
   }, 20_000);
 
   test('a declared total deadline keeps its meaning: no idle deadline unless declared too', async () => {
@@ -369,7 +371,9 @@ describe('a slow link is not a dead one', () => {
     await expect(update(served, dir, { idleTimeoutMs: 300 })).rejects.toThrow(
       /received nothing for 300ms/,
     );
-    expect(statSync(join(dir, 'state', 'update.part')).size).toBeGreaterThanOrEqual(40 * 1024);
+    expect(statSync(join(dir, 'state', 'update.part')).size).toBeGreaterThanOrEqual(
+      40 * 1024,
+    );
   }, 20_000);
 });
 

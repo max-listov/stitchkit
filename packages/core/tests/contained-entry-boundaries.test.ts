@@ -11,7 +11,9 @@ import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 reapAfterEachTest();
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 test.skipIf(process.platform !== 'linux' && process.platform !== 'darwin')(
@@ -19,7 +21,9 @@ test.skipIf(process.platform !== 'linux' && process.platform !== 'darwin')(
   async () => {
     const result = await runNativeCommand({
       executable: process.execPath,
-      args: [fileURLToPath(new URL('./support/contained-entry-probe.ts', import.meta.url))],
+      args: [
+        fileURLToPath(new URL('./support/contained-entry-probe.ts', import.meta.url)),
+      ],
       envPolicy: 'ambient',
       capture: true,
       timeoutMs: 5_000,

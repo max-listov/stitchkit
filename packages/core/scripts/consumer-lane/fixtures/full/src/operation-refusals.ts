@@ -46,6 +46,8 @@ if (refusal !== undefined) {
 
 if (minimumOf() !== 2)
   throw new Error('the packed refusal() did not read the declared refusal');
-if (client.sleep.refusal(new ApiError('PROFILE_UNAVAILABLE', { status: 503 })) !== undefined) {
+if (
+  client.sleep.refusal(new ApiError('PROFILE_UNAVAILABLE', { status: 503 })) !== undefined
+) {
   throw new Error('the packed refusal() read a code the operation did not declare');
 }

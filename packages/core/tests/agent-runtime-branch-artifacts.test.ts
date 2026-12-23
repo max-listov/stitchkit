@@ -74,13 +74,20 @@ test('spills rekey once, use fresh policy and stay private to the destination in
       expect(files).toHaveLength(2);
       expect(files[0]?.reference).toBe(files[1]?.reference);
       expect(files[0]?.reference).not.toBe(reference);
-      const archive = decodeAgentConversationArchive(await store.exportConversation('copy'));
+      const archive = decodeAgentConversationArchive(
+        await store.exportConversation('copy'),
+      );
       expect(archive.spills).toHaveLength(1);
       const spill = z
         .object({ reference: z.string(), authorization: z.json(), base64: z.string() })
         .parse(archive.spills[0]);
-      expect(spill.authorization).toEqual({ operation: 'read', path: 'destination-only' });
-      expect(Buffer.from(spill.base64, 'base64').toString()).toBe('full artifact payload');
+      expect(spill.authorization).toEqual({
+        operation: 'read',
+        path: 'destination-only',
+      });
+      expect(Buffer.from(spill.base64, 'base64').toString()).toBe(
+        'full artifact payload',
+      );
       const runtime = branchRuntime(store);
       try {
         await runtime.submit({
@@ -128,7 +135,9 @@ test('spills rekey once, use fresh policy and stay private to the destination in
 test('refuses corrupt and missing artifacts, foreign run references and unresolved opaque reference fields atomically', async () => {
   const store = createMemoryAgentRuntimeStore();
   await branchTurn(store, 'source', 'first');
-  const original = decodeAgentConversationArchive(await store.exportConversation('source'));
+  const original = decodeAgentConversationArchive(
+    await store.exportConversation('source'),
+  );
   const data = Buffer.from('artifact');
   const spill = {
     reference: 'ref',
@@ -168,7 +177,9 @@ test('refuses corrupt and missing artifacts, foreign run references and unresolv
         artifactAuthorization: { operation: 'read', path: 'dest' },
       }),
     ).rejects.toThrow();
-    expect((await store.readEvents({ conversationId: id, limit: 10 })).items).toHaveLength(0);
+    expect(
+      (await store.readEvents({ conversationId: id, limit: 10 })).items,
+    ).toHaveLength(0);
   }
   await branchTurn(store, 'opaque', 'opaque', [
     {

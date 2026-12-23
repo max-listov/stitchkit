@@ -29,7 +29,9 @@ export const CliBuildAssetSchema = CliBuildTargetSchema.extend({
   url: z.url(),
   compression: z.enum(['gzip', 'none']).default('none'),
   size: z.int().positive(),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/, 'sha256 must be 64 lowercase hex characters'),
+  sha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/, 'sha256 must be 64 lowercase hex characters'),
 });
 
 export type CliBuildAsset = z.infer<typeof CliBuildAssetSchema>;

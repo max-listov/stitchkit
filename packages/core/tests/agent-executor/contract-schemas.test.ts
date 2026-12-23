@@ -2,6 +2,7 @@
  * The executor contract's schemas refuse what they do not declare: a hello
  * carries capabilities and statuses, never a path, an environment or a token.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,10 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 reapAfterEachTest();
 
 const FAKE_ACP = resolve(import.meta.dir, '../fixtures/fake-acp-agent.ts');
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
 const FAKE_CLAUDE = resolve(import.meta.dir, '../fixtures/fake-claude-engine.ts');
 
 const hello: ExecutorHello = {
@@ -59,7 +63,11 @@ const hello: ExecutorHello = {
       planLimits: {
         answer: 'known',
         windows: [
-          { name: 'five_hour', usedPercent: 12.5, resetsAt: '2026-11-24T05:00:00.000+08:00' },
+          {
+            name: 'five_hour',
+            usedPercent: 12.5,
+            resetsAt: '2026-11-24T05:00:00.000+08:00',
+          },
         ],
         observedAt: '2026-11-24T01:00:00.000+08:00',
       },
@@ -74,13 +82,18 @@ describe('the executor contract schemas', () => {
   });
 
   test('an undeclared key anywhere in a hello is refused, a token or a path above all', () => {
-    expect(ExecutorHelloSchema.safeParse({ ...hello, token: 'secret' }).success).toBe(false);
+    expect(ExecutorHelloSchema.safeParse({ ...hello, token: 'secret' }).success).toBe(
+      false,
+    );
     const leaking = {
       ...hello,
       profiles: [{ ...hello.profiles[0], configDir: '/Users/someone/.claude' }],
     };
     expect(ExecutorHelloSchema.safeParse(leaking).success).toBe(false);
-    const engine = { ...hello, engines: [{ ...hello.engines[0], env: { HOME: '/root' } }] };
+    const engine = {
+      ...hello,
+      engines: [{ ...hello.engines[0], env: { HOME: '/root' } }],
+    };
     expect(ExecutorHelloSchema.safeParse(engine).success).toBe(false);
   });
 
@@ -123,7 +136,10 @@ describe('the executor contract schemas', () => {
           ],
         },
       ],
-      ['version', { ...hello, engines: [{ ...hello.engines[0], version: 'v'.repeat(257) }] }],
+      [
+        'version',
+        { ...hello, engines: [{ ...hello.engines[0], version: 'v'.repeat(257) }] },
+      ],
       [
         'credential names',
         { ...hello, profiles: [{ ...hello.profiles[0], ownCredentials: many(65, 'X') }] },
@@ -160,7 +176,9 @@ describe('the executor contract schemas', () => {
       deltas: [],
     };
     expect(TurnReportSchema.safeParse(report).success).toBe(true);
-    expect(TurnReportSchema.safeParse({ ...report, phase: 'cancelled' }).success).toBe(false);
+    expect(TurnReportSchema.safeParse({ ...report, phase: 'cancelled' }).success).toBe(
+      false,
+    );
   });
 
   test('a deny carries its message, and optional approve scope / deny interrupt parse and refuse invalid values', () => {
@@ -277,7 +295,9 @@ describe('the executor contract schemas', () => {
 
   test('driver capabilities, threadDisposition and startupPhase validate strictly and stay additive', () => {
     const cli = createClaudeCliDriver();
-    const cliWithFiles = createClaudeCliDriver({ resolveFile: async () => new Uint8Array() });
+    const cliWithFiles = createClaudeCliDriver({
+      resolveFile: async () => new Uint8Array(),
+    });
     const sdk = createClaudeSdkDriver({
       query: () => {
         throw new Error('unused');
@@ -320,8 +340,10 @@ describe('the executor contract schemas', () => {
 
     // Negative controls: extra keys, wrong types, unknown threadDisposition, invalid startupPhase.
     expect(
-      ExecutorDriverCapabilitiesSchema.safeParse({ ...cli.capabilities, gitCheckpoints: true })
-        .success,
+      ExecutorDriverCapabilitiesSchema.safeParse({
+        ...cli.capabilities,
+        gitCheckpoints: true,
+      }).success,
     ).toBe(false);
     expect(
       ExecutorDriverCapabilitiesSchema.safeParse({
@@ -563,7 +585,8 @@ describe('the executor contract schemas', () => {
     await expect(
       runWithMutatedDriver((base) => ({
         ...base,
-        capabilities: { ...base.capabilities, planLimits: 'bogus' as 'none' },
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        capabilities: { ...base.capabilities, planLimits: 'bogus' },
       })),
     ).rejects.toThrow();
 
@@ -572,7 +595,7 @@ describe('the executor contract schemas', () => {
       runWithMutatedDriver(
         (base) => {
           const withoutFind = { ...base };
-          delete (withoutFind as { findInput?: unknown }).findInput;
+          Reflect.deleteProperty(withoutFind, 'findInput');
           return withoutFind;
         },
         'codex',

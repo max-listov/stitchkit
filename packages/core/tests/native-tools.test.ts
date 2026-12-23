@@ -188,7 +188,10 @@ describe('mountUpload', () => {
         upload: async (source) => ({ url: source.ref.path }),
       }),
     );
-    const result = await client.callTool({ name: 'upload', arguments: { path: 'pic.png' } });
+    const result = await client.callTool({
+      name: 'upload',
+      arguments: { path: 'pic.png' },
+    });
     expect(isErr(result)).toBe(false);
     expect(firstText(result)).toContain('pic.png');
     await client.close();
@@ -309,7 +312,9 @@ describe('mountDownload', () => {
     const dir = await mkdtemp(join(tmpdir(), 'sk-dl-'));
     const files = await createManagedFileBoundary({ root: dir });
     const spy = spyOn(pinnedHttp, 'requestPinned').mockResolvedValue(
-      new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'content-type': 'image/png' },
+      }),
     );
     try {
       const client = await connectWith((s) =>
@@ -346,7 +351,9 @@ describe('mountDownload', () => {
     const relativeDir = relative(process.cwd(), dir);
     const files = await createManagedFileBoundary({ root: relativeDir });
     const spy = spyOn(pinnedHttp, 'requestPinned').mockResolvedValue(
-      new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }),
+      new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'content-type': 'image/png' },
+      }),
     );
     try {
       const client = await connectWith((s) =>

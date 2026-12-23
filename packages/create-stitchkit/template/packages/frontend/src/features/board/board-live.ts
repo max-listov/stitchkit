@@ -3,6 +3,7 @@
 import { type Board, BoardSchema, boardContract, liveContract } from '@app/shared';
 import { createClient, createRealtimeClient } from 'stitchkit';
 import { createWatchClient, type WatchStateFrame, watchTransport } from 'stitchkit/live';
+import { loadOnDemand } from '@/lib/utils/load-on-demand';
 
 /**
  * One socket and one watch client for the life of the tab.
@@ -30,7 +31,8 @@ function connect(realtimeOrigin?: string) {
     // The literal loader is what puts the socket client into this bundle.
     // StitchKit's own import of the peer is left alone by bundlers on purpose,
     // so without this line the browser build has no `socket.io-client` in it.
-    peers: { client: () => import('socket.io-client') },
+    // load-on-demand: the socket client is a chunk of its own, fetched when a board opens.
+    peers: { client: () => loadOnDemand(() => import('socket.io-client')) },
   });
   realtime.connect();
   return {

@@ -454,7 +454,11 @@ describe('service-host supervised process verification', () => {
       'u_seq LISTEN 0      128    * 60006                                    * 0     <->',
     ].join('\n');
     expect(parseUnixSocketListeners(output)).toEqual([
-      { inode: '31169303', name: '/run/app/.sk-79226b', node: { ino: 1542550n, dev: 2049n } },
+      {
+        inode: '31169303',
+        name: '/run/app/.sk-79226b',
+        node: { ino: 1542550n, dev: 2049n },
+      },
       {
         inode: '20002',
         name: '/run/dir with space/x.sock',
@@ -496,7 +500,11 @@ describe('service-host supervised process verification', () => {
         },
       }),
     });
-    expect(exeReused).toEqual({ status: 'runtime-conflict', reason: 'pid-reused', pid: 4242 });
+    expect(exeReused).toEqual({
+      status: 'runtime-conflict',
+      reason: 'pid-reused',
+      pid: 4242,
+    });
 
     const argvGone = await verifySupervisedProcess({
       pid: 4242,
@@ -621,7 +629,9 @@ describe('service-host supervised process verification', () => {
       adapter: createFakeIdentityAdapter({
         async readProcNetUnix() {
           procCallsTakeover += 1;
-          return procCallsTakeover === 1 ? unixWithInode('20002') : unixWithInode('88888');
+          return procCallsTakeover === 1
+            ? unixWithInode('20002')
+            : unixWithInode('88888');
         },
         async readProcessSocketInodes() {
           return new Set(['20002']);
@@ -752,7 +762,10 @@ describe('service-host socket ownership when the socket listing cannot be read',
       const result = await verifySupervisedProcess({
         pid: process.pid,
         socketPath: path,
-        adapter: createProcfsIdentityAdapter({ procRoot: '/proc', ssCandidates: missing }),
+        adapter: createProcfsIdentityAdapter({
+          procRoot: '/proc',
+          ssCandidates: missing,
+        }),
       });
       expect(result).toMatchObject({
         status: 'runtime-unavailable',

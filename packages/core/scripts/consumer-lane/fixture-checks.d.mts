@@ -38,7 +38,10 @@ export declare function runAsync(
 
 export declare function formatTscFailure(err: TscFailureError, cwd: string): string;
 
-export declare function tscAsync(cwd: string, extraArgs: readonly string[]): Promise<string>;
+export declare function tscAsync(
+  cwd: string,
+  extraArgs: readonly string[],
+): Promise<string>;
 
 export declare function parseConsumerLaneArgs(argv: readonly string[]): ConsumerLaneArgs;
 
@@ -49,7 +52,11 @@ export interface FixtureChecksContext {
   readonly containedFilesOnly?: boolean;
   readonly asyncStep: <T>(label: string, fn: () => Promise<T>) => Promise<T>;
   readonly runTsc?: (cwd: string, extraArgs: readonly string[]) => Promise<string>;
-  readonly runCommand?: (cmd: string, args: readonly string[], cwd: string) => Promise<string>;
+  readonly runCommand?: (
+    cmd: string,
+    args: readonly string[],
+    cwd: string,
+  ) => Promise<string>;
 }
 
 export declare function verifyContainedFilesFixture(

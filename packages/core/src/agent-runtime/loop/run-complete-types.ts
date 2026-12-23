@@ -102,7 +102,10 @@ export class AgentRetryExhaustedError extends Error {
   readonly usage: AgentUsage;
 
   constructor(message: string, details: AgentRetryExhaustedErrorDetails) {
-    super(message, details.lastError !== undefined ? { cause: details.lastError } : undefined);
+    super(
+      message,
+      details.lastError !== undefined ? { cause: details.lastError } : undefined,
+    );
     this.name = 'AgentRetryExhaustedError';
     this.attempts = details.attempts;
     this.lastError = details.lastError;

@@ -57,7 +57,8 @@ export function createTelegramOperatorDedupe<TTopic extends string = never>(
   const repeatedLine =
     options.repeatedLine ?? ((count: number) => `(+${count} more like this)`);
   const overBudgetLine =
-    options.overBudgetLine ?? ((count: number) => `(+${count} more messages over the limit)`);
+    options.overBudgetLine ??
+    ((count: number) => `(+${count} more messages over the limit)`);
   const recent = new Map<string, { sentAt: number; held: number }>();
   let windowStart = Number.NEGATIVE_INFINITY;
   let sentInWindow = 0;

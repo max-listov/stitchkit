@@ -142,10 +142,13 @@ function collectExpiredSpills(
         origin.bytes !== bytes ||
         (origin.sha256 !== undefined && sha256 !== undefined && origin.sha256 !== sha256)
       ) {
-        throw integrityRefusal('Branch archive spill/deleted disagrees with spill/created', {
-          seq: event.seq,
-          eventKind: event.kind,
-        });
+        throw integrityRefusal(
+          'Branch archive spill/deleted disagrees with spill/created',
+          {
+            seq: event.seq,
+            eventKind: event.kind,
+          },
+        );
       }
       deleted.set(reference, {
         seq: event.seq,
@@ -284,7 +287,9 @@ export function prepareBranchSource(
   if (replay.snapshot.runs.some((run) => isActiveRunState(run.state)))
     throw new TypeError('Branch boundary is not settled');
   if (replay.unresolvedDrafts.size > 0)
-    throw new TypeError('Branch boundary has no full terminal content for a hashed draft');
+    throw new TypeError(
+      'Branch boundary has no full terminal content for a hashed draft',
+    );
   const selectedIds = new BranchIdentities(
     'branch-validation',
     'branch-validation',

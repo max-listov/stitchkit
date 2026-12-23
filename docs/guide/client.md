@@ -106,7 +106,9 @@ directory-write check intact. Pass `rejectWorldAccessible: true` to also refuse
 socket files with world permission bits set (`(mode & 0o007) !== 0`) on the
 socket inode (preserving `0o755` parent directories where allowed). Defaults are
 16 MiB request/response bodies, 64 KiB headers, 30 s to response headers, eight
-connections and five redirects.
+connections and five redirects. The limit on headers is the transport's own: when an operation
+declares a longer `timeout`, give the transport a `headersTimeoutMs` at least as long, or the
+call ends at 30 s.
 
 `maxHeaderBytes` is enforced before exposing a response. Bun's owned parser
 counts the complete response head in wire bytes, including the status line and

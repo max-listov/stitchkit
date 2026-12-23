@@ -1,7 +1,10 @@
 import { AgentMessageSchema } from '../schemas';
 import { AgentConversationBranchRefusedError } from '../stores/branch-refusal';
 import type { AgentRuntimeStore } from '../stores/store';
-import { canonicalAgentJson, decodeAgentConversationArchive } from '../stores/store-events';
+import {
+  canonicalAgentJson,
+  decodeAgentConversationArchive,
+} from '../stores/store-events';
 import { queuedRun, requireOutcome, userMessage } from './store-conformance-support';
 
 /** Branch capabilities declared by the conformance caller. */
@@ -66,13 +69,18 @@ export async function branchConformance(
     destinationConversationId: destination,
     source: { kind: 'conversation', conversationId: source, throughRunId: run.id },
     applicationFiles: [
-      { reference: attachment, destinationReference: `attachments/${destination}/image.png` },
+      {
+        reference: attachment,
+        destinationReference: `attachments/${destination}/image.png`,
+      },
     ],
   } satisfies Parameters<NonNullable<AgentRuntimeStore['branchConversation']>>[0];
-  const undeclared = await store.branchConversation({ ...request, applicationFiles: [] }).then(
-    () => undefined,
-    (error: unknown) => error,
-  );
+  const undeclared = await store
+    .branchConversation({ ...request, applicationFiles: [] })
+    .then(
+      () => undefined,
+      (error: unknown) => error,
+    );
   if (undeclared === undefined)
     throw new Error(
       'Branch conformance: an undeclared application file reference was not refused',
@@ -88,13 +96,18 @@ export async function branchConformance(
         'Branch conformance: a store that plans branches refuses with AgentConversationBranchRefusedError',
       );
     // A plan reads the same source the same way: one list, and nothing written.
-    const planned = await store.planConversationBranch({ ...request, applicationFiles: [] });
+    const planned = await store.planConversationBranch({
+      ...request,
+      applicationFiles: [],
+    });
     if (
       planned.ready ||
       canonicalAgentJson(planned.refusals) !== canonicalAgentJson(undeclared.refusals) ||
       !planned.applicationFiles.includes(attachment)
     )
-      throw new Error('Branch conformance: a plan disagrees with the refusal it predicts');
+      throw new Error(
+        'Branch conformance: a plan disagrees with the refusal it predicts',
+      );
     if (!(await store.planConversationBranch(request)).ready)
       throw new Error('Branch conformance: a plan refused a fully declared branch');
   }
@@ -122,7 +135,9 @@ export async function branchConformance(
     copiedFile?.type !== 'file' ||
     copiedFile.reference !== `attachments/${destination}/image.png`
   )
-    throw new Error('Branch conformance: a declared application file kept the source address');
+    throw new Error(
+      'Branch conformance: a declared application file kept the source address',
+    );
   if (Buffer.compare(before, await store.exportConversation(source)) !== 0)
     throw new Error('Branch conformance: source changed');
   const archived = await store.exportConversation(destination);

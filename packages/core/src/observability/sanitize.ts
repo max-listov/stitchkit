@@ -3,7 +3,11 @@
  * cap size. An audit row must be safe to store and bounded in size.
  */
 import { isUnsafeKey } from '../internal/safe-json';
-import { isSecretKeyName, maskSecretShapes, SECRET_MASK } from '../internal/secret-shapes';
+import {
+  isSecretKeyName,
+  maskSecretShapes,
+  SECRET_MASK,
+} from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
 
 /** A JSON-serialisable value — what a sanitised payload always reduces to. */
@@ -103,7 +107,10 @@ function secretMasker(
       try {
         // Rebuilt as global and never sticky: a `y` flag would mask only a
         // match at position 0 and leave every later secret in place.
-        const global = new RegExp(pattern.source, `${pattern.flags.replace(/[gy]/g, '')}g`);
+        const global = new RegExp(
+          pattern.source,
+          `${pattern.flags.replace(/[gy]/g, '')}g`,
+        );
         output = output.replace(global, SECRET_MASK);
       } catch {
         // A consumer regexp must not turn diagnostics into application failure.
@@ -145,7 +152,8 @@ function errorKeys(input: Error): string[] {
  */
 function isErrorFact(value: unknown): boolean {
   if (value === null || typeof value !== 'object') return typeof value !== 'function';
-  if (Array.isArray(value) || value instanceof Error || value instanceof Date) return true;
+  if (Array.isArray(value) || value instanceof Error || value instanceof Date)
+    return true;
   const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -223,7 +231,11 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
 
   const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES;
   let visited = 0;
-  const walk = (input: unknown, depth: number, path: readonly string[] = []): JsonValue => {
+  const walk = (
+    input: unknown,
+    depth: number,
+    path: readonly string[] = [],
+  ): JsonValue => {
     if (depth > maxDepth) return '[max depth]';
     visited += 1;
     if (visited > maxNodes) return '[node budget]';
@@ -336,7 +348,9 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
       const count = Math.min(input.length, maxCollectionLength);
       for (let index = 0; index < count; index += 1) {
         try {
-          result.push(walk(Reflect.get(input, index), depth + 1, [...path, String(index)]));
+          result.push(
+            walk(Reflect.get(input, index), depth + 1, [...path, String(index)]),
+          );
         } catch {
           result.push('[unreadable]');
         }
@@ -384,7 +398,10 @@ export function redact(value: unknown, options: SanitizeOptions = {}): JsonValue
  * Cap a `JsonValue` by serialised size — anything over `maxBytes` collapses to
  * a `{ _truncated, _originalBytes, preview }` marker.
  */
-export function truncatePreview(value: JsonValue, maxBytes = DEFAULT_MAX_BYTES): JsonValue {
+export function truncatePreview(
+  value: JsonValue,
+  maxBytes = DEFAULT_MAX_BYTES,
+): JsonValue {
   const json = JSON.stringify(value);
   const bytes = new TextEncoder().encode(json);
   if (bytes.byteLength <= maxBytes) return value;

@@ -118,7 +118,10 @@ export function getClientInfo(
 
 /** Raised when a URL query string carries a malformed percent-escape. */
 export class MalformedQueryError extends URIError {
-  constructor(message = 'Malformed percent-encoding in query string', options?: ErrorOptions) {
+  constructor(
+    message = 'Malformed percent-encoding in query string',
+    options?: ErrorOptions,
+  ) {
     super(message, options);
     this.name = 'MalformedQueryError';
   }

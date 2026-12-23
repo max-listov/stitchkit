@@ -135,7 +135,8 @@ export function usdPerMillion(perToken: string | null | undefined): number | und
 /** USD as written (a decimal string) → a number, or `undefined` when not a real price. */
 export function usd(value: string | null | undefined): number | undefined {
   // OpenRouter writes "-1" for a price it does not know; that is no price, never zero.
-  if (value === undefined || value === null || !DECIMAL.test(value.trim())) return undefined;
+  if (value === undefined || value === null || !DECIMAL.test(value.trim()))
+    return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
@@ -199,7 +200,9 @@ export const OpenRouterEndpointsResponseSchema = z.object({
 
 /** Return `value` when it is a finite non-negative number, else `undefined` (never `0`). */
 export function nonNegativeFinite(value: number | null | undefined): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 /** Return `value` when it is a finite percentage in `[0, 100]`, else `undefined`. */
@@ -228,7 +231,9 @@ export function nonEmptyStrings(values: readonly string[] | null | undefined): s
 }
 
 /** Convert a positive Unix timestamp in seconds to an ISO-8601 UTC datetime string. */
-export function parseUnixSecondsIso(created: number | null | undefined): string | undefined {
+export function parseUnixSecondsIso(
+  created: number | null | undefined,
+): string | undefined {
   if (typeof created !== 'number' || !Number.isFinite(created) || created <= 0)
     return undefined;
   const date = new Date(created * 1000);
@@ -306,7 +311,9 @@ function mergeRateCeilings(
   current: OpenRouterWirePriceRates | undefined,
   next: OpenRouterWirePriceRates,
 ): OpenRouterWirePriceRates {
-  const merged: { -readonly [K in keyof OpenRouterWirePriceRates]?: number } = { ...current };
+  const merged: { -readonly [K in keyof OpenRouterWirePriceRates]?: number } = {
+    ...current,
+  };
   for (const [, key] of WIRE_PRICE_SPECS) {
     const candidate = next[key];
     if (candidate === undefined) continue;
@@ -395,7 +402,9 @@ export function parseOpenRouterWirePricing(
     ...(base !== undefined && { base: base.rates }),
     hasConditionalPricing: rawOverrides.length > 0,
     ...(tiers.length > 0 && { pricingTiers: tiers }),
-    ...(conditionalCeiling !== undefined && { conditionalPricingCeiling: conditionalCeiling }),
+    ...(conditionalCeiling !== undefined && {
+      conditionalPricingCeiling: conditionalCeiling,
+    }),
     unknownPricingFields: [...unknownSet],
     hasUnverifiedPricingOverrides: hasUnverified,
   };

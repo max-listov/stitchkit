@@ -20,18 +20,24 @@ export const ProjectEnvShapeSchema = z.enum([
   'enum',
 ]);
 
-const MembersSchema = z.array(refuseMachineNames('An enum member')(z.string().min(1))).min(1);
+const MembersSchema = z
+  .array(refuseMachineNames('An enum member')(z.string().min(1)))
+  .min(1);
 
 /**
  * `members` is required for `enum` and forbidden otherwise: a reader without a
  * TypeScript runtime learns nothing from "one of an unnamed set", which is the
  * only thing the list exists to tell it.
  */
-function membersMatchShape(value: { shape: string; members?: readonly string[] }): boolean {
+function membersMatchShape(value: {
+  shape: string;
+  members?: readonly string[];
+}): boolean {
   return (value.shape === 'enum') === (value.members !== undefined);
 }
 
-const MEMBERS_MATCH_SHAPE = 'An enum variable lists its members; every other shape has none';
+const MEMBERS_MATCH_SHAPE =
+  'An enum variable lists its members; every other shape has none';
 
 /**
  * A variable a deployment must supply.

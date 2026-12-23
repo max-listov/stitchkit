@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: a peer loader is what the public API takes.
 import type {
   BoundRealtimeClient,
   InferRealtimeEventMap,
@@ -17,11 +18,13 @@ const contract = defineRealtimeContract({
   serverToClient: { greeting: { args: z.tuple([z.object({ message: z.string() })]) } },
   clientToServer: {},
 });
-const client: RealtimeClient<typeof contract.serverToClient, typeof contract.clientToServer> =
-  createRealtimeClient(contract, {
-    url: 'http://127.0.0.1',
-    peers: { client: () => import('socket.io-client') },
-  });
+const client: RealtimeClient<
+  typeof contract.serverToClient,
+  typeof contract.clientToServer
+> = createRealtimeClient(contract, {
+  url: 'http://127.0.0.1',
+  peers: { client: () => import('socket.io-client') },
+});
 client.on('greeting', (value) => {
   const message: string = value.message;
   // @ts-expect-error the contract payload is a string

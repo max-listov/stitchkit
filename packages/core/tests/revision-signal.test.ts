@@ -154,7 +154,12 @@ describe('revision signal', () => {
     const second = signal.wait(0, { timeoutMs: 10 });
 
     const closed = signal.close();
-    expect(closed).toMatchObject({ state: 'closed', revision: 0, pending: 0, closedWaits: 2 });
+    expect(closed).toMatchObject({
+      state: 'closed',
+      revision: 0,
+      pending: 0,
+      closedWaits: 2,
+    });
     expect(signal.close()).toEqual(closed);
     expect(await first).toEqual({ outcome: 'closed', revision: 0 });
     expect(await second).toEqual({ outcome: 'closed', revision: 0 });
@@ -163,7 +168,11 @@ describe('revision signal', () => {
 
     controller.abort();
     clock.advanceBy(10);
-    expect(signal.getSnapshot()).toMatchObject({ closedWaits: 2, aborted: 0, timedOut: 0 });
+    expect(signal.getSnapshot()).toMatchObject({
+      closedWaits: 2,
+      aborted: 0,
+      timedOut: 0,
+    });
     expect(await signal.wait(0)).toEqual({ outcome: 'closed', revision: 0 });
     expect(signal.advance()).toEqual({ outcome: 'closed', revision: 0 });
     expect(signal.getSnapshot()).toMatchObject({
@@ -193,10 +202,14 @@ describe('revision signal', () => {
       },
     });
 
-    await expect(signal.wait(0, { signal: controller.signal, timeoutMs: 1 })).rejects.toThrow(
-      'clock unavailable',
-    );
+    await expect(
+      signal.wait(0, { signal: controller.signal, timeoutMs: 1 }),
+    ).rejects.toThrow('clock unavailable');
     expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
-    expect(signal.getSnapshot()).toMatchObject({ pending: 0, waits: 1, clockFailures: 1 });
+    expect(signal.getSnapshot()).toMatchObject({
+      pending: 0,
+      waits: 1,
+      clockFailures: 1,
+    });
   });
 });

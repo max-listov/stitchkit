@@ -89,7 +89,12 @@ function handleLine(line: string): void {
         send({
           id: `early-${threadId}`,
           method: 'item/commandExecution/requestApproval',
-          params: { threadId, turnId: 'tui-turn', itemId: 'tui-cmd', command: 'echo tui' },
+          params: {
+            threadId,
+            turnId: 'tui-turn',
+            itemId: 'tui-cmd',
+            command: 'echo tui',
+          },
         });
       send({
         id: msg.id,
@@ -255,7 +260,11 @@ function handleLine(line: string): void {
           params: {
             rateLimits: {
               limitId: 'codex',
-              primary: { usedPercent: 42, windowDurationMins: 300, resetsAt: 1_900_000_000 },
+              primary: {
+                usedPercent: 42,
+                windowDurationMins: 300,
+                resetsAt: 1_900_000_000,
+              },
             },
           },
         });
@@ -303,7 +312,10 @@ function handleLine(line: string): void {
       return;
     case 'turn/steer':
       appendFileSync(steeredLog, `${JSON.stringify(msg.params ?? {})}\n`);
-      send({ id: msg.id, result: { turnId: String(msg.params?.expectedTurnId ?? 'turn-1') } });
+      send({
+        id: msg.id,
+        result: { turnId: String(msg.params?.expectedTurnId ?? 'turn-1') },
+      });
       return;
     case 'turn/interrupt': {
       appendFileSync(interruptedLog, `${JSON.stringify(msg.params ?? {})}\n`);

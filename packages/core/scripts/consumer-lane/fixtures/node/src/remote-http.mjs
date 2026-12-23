@@ -19,7 +19,9 @@ import { createMcpHandler } from 'stitchkit/tools/mcp';
 import { contract } from './remote-http-contract.mjs';
 
 const require = createRequire(import.meta.url);
-assert.throws(() => require.resolve('@types/bun/package.json'), { code: 'MODULE_NOT_FOUND' });
+assert.throws(() => require.resolve('@types/bun/package.json'), {
+  code: 'MODULE_NOT_FOUND',
+});
 const install = fileURLToPath(import.meta.resolve('stitchkit/remote'));
 assert.ok(install.includes('/node_modules/stitchkit/'));
 const packageDir = install.slice(0, install.indexOf('/dist/'));
@@ -146,7 +148,11 @@ const originService = implement(contract, {
   input: operation,
   empty: operation,
 });
-const origin = await serveNode({ hostname: '127.0.0.1', port: 0, services: [originService] });
+const origin = await serveNode({
+  hostname: '127.0.0.1',
+  port: 0,
+  services: [originService],
+});
 const http = createHttpClient({ baseUrl: origin.url, retry: { limit: 0 } });
 const remote = implementRemote(contract, http);
 
@@ -278,11 +284,21 @@ async function inProcessProof() {
 async function compiledProof() {
   const binary = join(scratch, 'remote-cli');
   const entry = join(dirname(fileURLToPath(import.meta.url)), 'remote-http-cli.mjs');
-  const build = await subprocess('bun', ['build', '--compile', entry, '--outfile', binary])
-    .result;
+  const build = await subprocess('bun', [
+    'build',
+    '--compile',
+    entry,
+    '--outfile',
+    binary,
+  ]).result;
   assert.equal(build.code, 0, build.stderr);
-  const positive = await subprocess(binary, [origin.url, 'input', '--text', 'value', '--json'])
-    .result;
+  const positive = await subprocess(binary, [
+    origin.url,
+    'input',
+    '--text',
+    'value',
+    '--json',
+  ]).result;
   assert.equal(positive.code, 0, positive.stderr);
   assert.deepEqual(JSON.parse(positive.stdout), { ok: true });
   for (const compact of [false, true]) {

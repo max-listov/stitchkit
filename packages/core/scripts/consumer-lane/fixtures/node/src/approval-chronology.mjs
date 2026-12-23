@@ -1,8 +1,12 @@
+// biome-ignore-all lint/plugin/no-unapproved-dynamic-import: which entrypoint an installed program loads depends on the runtime it was started in.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { defineAgentProtocol, projectAgentHistoryDetailed } from 'stitchkit/agent-runtime';
+import {
+  defineAgentProtocol,
+  projectAgentHistoryDetailed,
+} from 'stitchkit/agent-runtime';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
 import { createHeadlessAgentHarness } from 'stitchkit/agent-runtime/harness';
 import { createScriptedModelDriver } from 'stitchkit/agent-runtime/testing';
@@ -12,7 +16,8 @@ import { z } from 'zod';
 // SQLite drivers are runtime-specific leaves; neither host imports the other driver.
 const openSqlite = process.versions.bun
   ? (await import('stitchkit/agent-runtime/sqlite/bun')).createBunSqliteAgentRuntimeStore
-  : (await import('stitchkit/agent-runtime/sqlite/node')).createNodeSqliteAgentRuntimeStore;
+  : (await import('stitchkit/agent-runtime/sqlite/node'))
+      .createNodeSqliteAgentRuntimeStore;
 const usage = {
   inputTokens: { value: 1, provenance: 'provider-reported' },
   outputTokens: { value: 1, provenance: 'provider-reported' },

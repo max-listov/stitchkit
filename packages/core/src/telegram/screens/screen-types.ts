@@ -31,7 +31,9 @@ export type ScreenActions = Readonly<Record<string, unknown>>;
 export type MaybePromise<TValue> = TValue | Promise<TValue>;
 
 /** What a handler may answer with; nothing — a body with no `return` — is `stay()`. */
-export type ScreenHandlerResult = MaybePromise<ScreenOutcome | undefined> | MaybePromise<void>;
+export type ScreenHandlerResult =
+  | MaybePromise<ScreenOutcome | undefined>
+  | MaybePromise<void>;
 
 export interface ScreenLoadContext<C extends Context, P extends ScreenParams, D>
   extends ScreenOutcomeBuilders {
@@ -171,7 +173,12 @@ export class TelegramScreen<
 }
 
 /** Any declared screen, whatever its context, params, data and actions. */
-export type AnyTelegramScreen = TelegramScreen<Context, ScreenParams, unknown, ScreenActions>;
+export type AnyTelegramScreen = TelegramScreen<
+  Context,
+  ScreenParams,
+  unknown,
+  ScreenActions
+>;
 
 /**
  * The params argument of a link or a `go`: required exactly when the path has

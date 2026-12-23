@@ -164,7 +164,10 @@ async function persistSpawn(
       },
     );
     inserted = true;
-    await transitionChild(state, record, 'running', { from: ['spawned'], absent: 'skip' });
+    await transitionChild(state, record, 'running', {
+      from: ['spawned'],
+      absent: 'skip',
+    });
   } catch (cause) {
     // The child runs and its record failed: stop it again, within the stop
     // bound, and record it `lost` when its row exists. A cleanup that fails
@@ -336,6 +339,8 @@ async function spawnAdmitted(
     (child) => child.childConversationId === childConversationId,
   );
   if (!stopped)
-    throw new TypeError(`Child ${childConversationId} was stopped and its record is gone`);
+    throw new TypeError(
+      `Child ${childConversationId} was stopped and its record is gone`,
+    );
   return stopped;
 }

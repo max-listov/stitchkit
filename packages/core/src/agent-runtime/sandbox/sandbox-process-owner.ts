@@ -16,7 +16,10 @@ import { SandboxError } from './sandbox-contract';
  * may still run would defeat the limit; the sandbox session is recreated to recover.
  */
 export function sandboxProcessOwner(assertActive: () => void, maximum: number) {
-  const children = new Map<OwnedChild, { closed: Promise<void>; closeEvent: Promise<void> }>();
+  const children = new Map<
+    OwnedChild,
+    { closed: Promise<void>; closeEvent: Promise<void> }
+  >();
   const admit = () => {
     assertActive();
     if (children.size >= maximum)
@@ -31,7 +34,8 @@ export function sandboxProcessOwner(assertActive: () => void, maximum: number) {
     });
     const settleDirect = () => {
       // The group must be stopped and its pipes closed before the raw launcher releases its handles.
-      if (!nativeCommandOwner(child)) void terminate(child, closeEvent).catch(() => undefined);
+      if (!nativeCommandOwner(child))
+        void terminate(child, closeEvent).catch(() => undefined);
     };
     child.once('exit', settleDirect);
     child.once('error', settleDirect);

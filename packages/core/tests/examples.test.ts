@@ -39,7 +39,9 @@ export function orphanedExamples(
   });
 }
 
-const examples = [...files(EXAMPLES, /\.ts$/)].map((file) => relative(EXAMPLES, file)).sort();
+const examples = [...files(EXAMPLES, /\.ts$/)]
+  .map((file) => relative(EXAMPLES, file))
+  .sort();
 const guides = [...files(GUIDES, /\.md$/)]
   .map((file) => readFileSync(file, 'utf8'))
   .join('\n');

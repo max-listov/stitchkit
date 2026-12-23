@@ -28,7 +28,12 @@ import {
   ProductUpdateLimitSchema,
   ProductVersionSchema,
 } from './release';
-import type { ProductInstallEvent, ProductOutcome, ProductPlan, ProductState } from './result';
+import type {
+  ProductInstallEvent,
+  ProductOutcome,
+  ProductPlan,
+  ProductState,
+} from './result';
 import { newestVersion, ProductReleaseError } from './sealed-release';
 import { runSteps, type StepOptions } from './step';
 
@@ -116,7 +121,9 @@ function publicKeyType(pem: string): string | undefined {
 }
 
 /** Create the installer of one machine. */
-export function createProductInstaller(options: ProductInstallerOptions): ProductInstaller {
+export function createProductInstaller(
+  options: ProductInstallerOptions,
+): ProductInstaller {
   assertTimerMs('[stitchkit] products: readTimeoutMs', options.readTimeoutMs);
   assertTimerMs('[stitchkit] products: installTimeoutMs', options.installTimeoutMs);
   const { machine } = options;
@@ -128,7 +135,9 @@ export function createProductInstaller(options: ProductInstallerOptions): Produc
   const known = (ids: Iterable<string>): void => {
     for (const id of ids)
       if (id !== BUN_PRODUCT_ID && !products.has(id))
-        throw new Error(`[stitchkit] products: ${id} is not one of this installer's products`);
+        throw new Error(
+          `[stitchkit] products: ${id} is not one of this installer's products`,
+        );
   };
   const read: StepOptions['read'] = (ids, signal) =>
     readMachine({

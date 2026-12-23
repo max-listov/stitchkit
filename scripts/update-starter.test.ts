@@ -82,11 +82,13 @@ describe('a dissolved catalog reference is put back where it dissolved', () => {
     expect(restored.every((entry) => entry.was === '^0.60.1')).toBe(true);
     await expect(assertCatalogIsTheOnlyStitchkitRange(root)).resolves.toBeUndefined();
 
-    const manifest: unknown = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-    const catalog = Reflect.get(manifest as object, 'catalog');
+    const manifest: unknown = JSON.parse(
+      await readFile(join(root, 'package.json'), 'utf8'),
+    );
+    const catalog = Reflect.get(Object(manifest), 'catalog');
     // The catalog block itself is the one place allowed to hold the number, and
     // restoring references must not touch it.
-    expect(Reflect.get(catalog as object, 'stitchkit')).toBe('^0.60.1');
+    expect(Reflect.get(Object(catalog), 'stitchkit')).toBe('^0.60.1');
   });
 
   test('every restorable section, including the one the first pass missed', async () => {
@@ -118,9 +120,11 @@ describe('a dissolved catalog reference is put back where it dissolved', () => {
 
     await expect(restoreCatalogReferences(root)).rejects.toThrow();
     // The root manifest is untouched: nothing was written before the failure.
-    const manifest: unknown = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-    const dev = Reflect.get(manifest as object, 'devDependencies');
-    expect(Reflect.get(dev as object, 'stitchkit')).toBe('^0.60.1');
+    const manifest: unknown = JSON.parse(
+      await readFile(join(root, 'package.json'), 'utf8'),
+    );
+    const dev = Reflect.get(Object(manifest), 'devDependencies');
+    expect(Reflect.get(Object(dev), 'stitchkit')).toBe('^0.60.1');
   });
 
   test('an already-correct tree is left alone', async () => {
@@ -145,6 +149,8 @@ describe('a dissolved catalog reference is put back where it dissolved', () => {
       },
     });
     expect(await restoreCatalogReferences(root)).toEqual([]);
-    await expect(assertCatalogIsTheOnlyStitchkitRange(root)).rejects.toThrow(/"0\.58\.0"/);
+    await expect(assertCatalogIsTheOnlyStitchkitRange(root)).rejects.toThrow(
+      /"0\.58\.0"/,
+    );
   });
 });

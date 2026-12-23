@@ -20,7 +20,10 @@ type V4Message = V4Prompt[number];
 type V4UserPart = Extract<V4Message, { role: 'user' }>['content'][number];
 type V4AssistantContent = Extract<V4Message, { role: 'assistant' }>['content'];
 type V4ToolContent = Extract<V4Message, { role: 'tool' }>['content'];
-type V4ToolResultOutput = Extract<V4ToolContent[number], { type: 'tool-result' }>['output'];
+type V4ToolResultOutput = Extract<
+  V4ToolContent[number],
+  { type: 'tool-result' }
+>['output'];
 type V4FileData = Extract<V4UserPart, { type: 'file' }>['data'];
 type V4ProviderOptions = NonNullable<V4CallOptions['providerOptions']>;
 type V4JsonObject = V4ProviderOptions[string];
@@ -216,7 +219,8 @@ function convertAssistantParts(
         });
         break;
       case 'custom':
-        if (isCustomKind(part.kind)) out.push({ type: 'custom', kind: part.kind, ...opt });
+        if (isCustomKind(part.kind))
+          out.push({ type: 'custom', kind: part.kind, ...opt });
         break;
       case 'tool-approval-request':
       case 'tool-input-request':
@@ -293,7 +297,9 @@ function toV4Prompt(request: AgentModelRequest): V4Prompt {
 }
 
 /** Convert canonical `AgentModelMessage[]` to AI SDK `ModelMessage[]` for adapted tool callbacks. */
-export function toAiSdkModelMessages(messages: readonly AgentModelMessage[]): ModelMessage[] {
+export function toAiSdkModelMessages(
+  messages: readonly AgentModelMessage[],
+): ModelMessage[] {
   const out: ModelMessage[] = [];
   for (const message of messages) {
     const providerOptions = toV4ProviderOptions(message.providerOptions);
@@ -352,7 +358,9 @@ export function toV4CallOptions(
   const providerOptions = toV4ProviderOptions(request.providerOptions);
   const filteredHeaders = request.headers
     ? Object.fromEntries(
-        Object.entries(request.headers).filter(([k]) => k.toLowerCase() !== 'content-type'),
+        Object.entries(request.headers).filter(
+          ([k]) => k.toLowerCase() !== 'content-type',
+        ),
       )
     : undefined;
   const { settings } = request;

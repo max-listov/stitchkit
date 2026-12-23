@@ -5,7 +5,11 @@ import {
   projectExecutorDeltas,
 } from '../../src/entrypoints/agent-executor';
 
-const at = (itemId: string) => ({ turnId: 't', itemId, raw: { source: 'test', type: 'x' } });
+const at = (itemId: string) => ({
+  turnId: 't',
+  itemId,
+  raw: { source: 'test', type: 'x' },
+});
 
 test('every block kind folds into its part, in the order items appeared', () => {
   const deltas: ExecutorDelta[] = [
@@ -13,7 +17,13 @@ test('every block kind folds into its part, in the order items appeared', () => 
     { type: 'text', text: 'Hello', ...at('a') },
     { type: 'reasoning', text: 'more', ...at('r') },
     { type: 'text', text: ', world', ...at('a') },
-    { type: 'tool-call', callId: 'c1', toolName: 'read', input: { path: 'x' }, ...at('call') },
+    {
+      type: 'tool-call',
+      callId: 'c1',
+      toolName: 'read',
+      input: { path: 'x' },
+      ...at('call'),
+    },
     {
       type: 'request',
       kind: 'approval',
@@ -33,7 +43,12 @@ test('every block kind folds into its part, in the order items appeared', () => 
     },
     { type: 'status', phase: 'initializing', ...at('status') },
     { type: 'usage', inputTokens: 10, outputTokens: 2, ...at('usage') },
-    { type: 'turn-end', outcome: 'completed', threadDisposition: 'reusable', ...at('end') },
+    {
+      type: 'turn-end',
+      outcome: 'completed',
+      threadDisposition: 'reusable',
+      ...at('end'),
+    },
   ];
   expect(projectExecutorDeltas(deltas)).toEqual([
     { type: 'reasoning', text: 'thinking more' },

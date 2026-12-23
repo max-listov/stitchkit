@@ -22,6 +22,7 @@ import { createServer } from '../src/server/bun';
 import { bindRealtimeServer } from '../src/server/realtime';
 import { createSocketIOServer } from '../src/server/socket-io';
 import { eventually } from './support/agent-composition';
+import { shaped } from './support/narrow';
 
 async function startSocketRelayHarness(options?: {
   leaseTtlMs?: number;
@@ -43,7 +44,8 @@ async function startSocketRelayHarness(options?: {
     handshake: {
       schema: z.object({ token: z.string() }),
       verify: ({ token }) => {
-        if (token === 'alice-mac-token') return { accountId: 'alice', deviceId: 'mac-alice' };
+        if (token === 'alice-mac-token')
+          return { accountId: 'alice', deviceId: 'mac-alice' };
         if (token === 'bob-mac-token') return { accountId: 'bob', deviceId: 'mac-bob' };
         return null;
       },
@@ -61,8 +63,12 @@ async function startSocketRelayHarness(options?: {
     ...(options?.leaseSweepIntervalMs && {
       leaseSweepIntervalMs: options.leaseSweepIntervalMs,
     }),
-    ...(options?.defaultRpcTimeoutMs && { defaultRpcTimeoutMs: options.defaultRpcTimeoutMs }),
-    ...(options?.maxRequestBodyBytes && { maxRequestBodyBytes: options.maxRequestBodyBytes }),
+    ...(options?.defaultRpcTimeoutMs && {
+      defaultRpcTimeoutMs: options.defaultRpcTimeoutMs,
+    }),
+    ...(options?.maxRequestBodyBytes && {
+      maxRequestBodyBytes: options.maxRequestBodyBytes,
+    }),
     ...(options?.maxResponseBodyBytes && {
       maxResponseBodyBytes: options.maxResponseBodyBytes,
     }),
@@ -72,14 +78,20 @@ async function startSocketRelayHarness(options?: {
     ...(options?.maxConcurrentStreamsPerDevice && {
       maxConcurrentStreamsPerDevice: options.maxConcurrentStreamsPerDevice,
     }),
-    ...(options?.maxStreamFrameBytes && { maxStreamFrameBytes: options.maxStreamFrameBytes }),
+    ...(options?.maxStreamFrameBytes && {
+      maxStreamFrameBytes: options.maxStreamFrameBytes,
+    }),
     ...(options?.maxBufferedStreamFrames && {
       maxBufferedStreamFrames: options.maxBufferedStreamFrames,
     }),
     ...(options?.now && { now: options.now }),
-    ...(options?.onDeviceStateChange && { onDeviceStateChange: options.onDeviceStateChange }),
+    ...(options?.onDeviceStateChange && {
+      onDeviceStateChange: options.onDeviceStateChange,
+    }),
   });
-  const unbind = hub.bindRealtime(bindRealtimeServer(deviceRelayRealtimeContract, socket));
+  const unbind = hub.bindRealtime(
+    bindRealtimeServer(deviceRelayRealtimeContract, socket),
+  );
   const server = createServer({ port: 0, socket });
   return {
     hub,
@@ -119,8 +131,15 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
         if (url.pathname === '/control/echo') {
           const body = await req.json();
           return new Response(
-            JSON.stringify({ ok: true, echo: body, header: req.headers.get('x-client-id') }),
-            { status: 200, headers: { 'content-type': 'application/json', 'x-relay': 'yes' } },
+            JSON.stringify({
+              ok: true,
+              echo: body,
+              header: req.headers.get('x-client-id'),
+            }),
+            {
+              status: 200,
+              headers: { 'content-type': 'application/json', 'x-relay': 'yes' },
+            },
           );
         }
         if (url.pathname === '/control/slow') {
@@ -318,7 +337,8 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       // 3. Reconnect, then advance clock past lease TTL without heartbeat -> immediate lease-expired offline.
       transport.connect();
       await eventually(
-        () => transitions.at(-1)?.status === 'online' && agent.getState().status === 'online',
+        () =>
+          transitions.at(-1)?.status === 'online' && agent.getState().status === 'online',
         5_000,
       );
       clock += 500;
@@ -449,7 +469,10 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       badTransport.connect();
       await eventually(() => agent.getState().status === 'online', 5_000);
       await eventually(() => badAgent.getState().status === 'refused', 5_000);
-      expect(agentErrors[0]).toMatchObject({ code: 'IDENTITY_MISMATCH', retryable: false });
+      expect(agentErrors[0]).toMatchObject({
+        code: 'IDENTITY_MISMATCH',
+        retryable: false,
+      });
       expect(isRetryableDeviceRelayError(agentErrors[0])).toBe(false);
       expect(isDeviceRelayRetryableCode('DEVICE_OFFLINE')).toBe(true);
       expect(isDeviceRelayRetryableCode('OPERATION_NOT_ALLOWED')).toBe(false);
@@ -505,7 +528,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       expect(producedFrames).toBeLessThanOrEqual(2);
       const all: number[] = [];
       for await (const frame of stream) {
-        all.push((frame.payload as { i: number }).i);
+        all.push(shaped(frame.payload, z.looseObject({ i: z.number() })).i);
       }
       expect(all).toEqual([1, 2, 3, 4, 5, 6]);
     } finally {
@@ -674,7 +697,10 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
         }),
       ).rejects.toMatchObject({ code: 'STREAM_CAPACITY', retryable: true });
       const first = await s1[Symbol.asyncIterator]().next();
-      expect(first.value).toEqual({ cursor: '1', payload: { params: { filter: 'active' } } });
+      expect(first.value).toEqual({
+        cursor: '1',
+        payload: { params: { filter: 'active' } },
+      });
       expect(seenParams[0]).toEqual({ filter: 'active' });
       s1.close();
       expect(warnings).toEqual([]);
@@ -742,7 +768,9 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       await harness.hub.sweepExpiredLeases();
       expect(transitions).toEqual(['online', 'offline']);
       expect((await broker.lookupDevice('mac-alice'))?.status).toBe('offline');
-      expect((await broker.lookupDevice('mac-alice'))?.offlineReason).toBe('lease-expired');
+      expect((await broker.lookupDevice('mac-alice'))?.offlineReason).toBe(
+        'lease-expired',
+      );
     } finally {
       agent.close();
       transport.disconnect();
@@ -758,7 +786,10 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
     expect(DeviceRelayErrorCodeSchema.safeParse('NOT_A_REAL_CODE').success).toBe(false);
     expect(isDeviceRelayRetryableCode('UNSUPPORTED')).toBe(false);
 
-    const defaultUnsupported = new DeviceRelayError('UNSUPPORTED', 'Stream is not supported');
+    const defaultUnsupported = new DeviceRelayError(
+      'UNSUPPORTED',
+      'Stream is not supported',
+    );
     expect(defaultUnsupported).toMatchObject({
       code: 'UNSUPPORTED',
       message: 'Stream is not supported',
@@ -834,9 +865,13 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       allowRpc: [{ pathPrefix: '/control/' }],
       allowStreamTopics: ['watch-unsupported', 'watch-midstream-unsupported'],
       fetch: async () => {
-        throw new DeviceRelayError('UNSUPPORTED', 'RPC operation unsupported on this device', {
-          retryable: false,
-        });
+        throw new DeviceRelayError(
+          'UNSUPPORTED',
+          'RPC operation unsupported on this device',
+          {
+            retryable: false,
+          },
+        );
       },
       openStream: async ({ topic }) => {
         if (topic === 'watch-unsupported') {

@@ -59,7 +59,7 @@ function releaseSettled(
 /** The registry stores validated JSON; each caller owns a separate decoded value. */
 function detachedResult<T>(pending: Promise<unknown>): Promise<T> {
   // The durable key, rather than the type-erased registry, defines T.
-  return pending.then((value) => JSON.parse(JSON.stringify(value)) as T);
+  return pending.then((value) => JSON.parse(JSON.stringify(value)));
 }
 
 /**
@@ -131,6 +131,7 @@ export function createLocalStepDurability(
     if (recorded !== undefined) {
       // The ledger type-erases results by key; the step's own generic is the
       // only type available for a value already proven present for this key.
+      // biome-ignore lint/plugin/no-type-assertions: the step's own generic is the only type there is, see above.
       return recorded as T;
     }
     if (runOptions?.signal?.aborted || options.signal?.aborted)
@@ -143,7 +144,7 @@ export function createLocalStepDurability(
       payload: { runId, stepName: name, encoded },
     });
     // The lossless codec proves the JSON value; T belongs to this named step's boundary.
-    return JSON.parse(encoded) as T;
+    return JSON.parse(encoded);
   };
 
   const step = <T extends z.infer<ReturnType<typeof z.json>>>(
@@ -216,6 +217,7 @@ export function createLocalStepDurability(
     if (existing) {
       // Same boundary as `step`: the registry is keyed by the durable key, so
       // the promise settles this exact park.
+      // biome-ignore lint/plugin/no-type-assertions: the key names this exact park, see above.
       return existing as Promise<void>;
     }
     const pending = executeSleep(park, name, seconds, runOptions);

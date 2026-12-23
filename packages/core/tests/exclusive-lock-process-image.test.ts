@@ -31,7 +31,8 @@ const entrypoint = new URL('../src/entrypoints/files.ts', import.meta.url).href;
 test('a lock an earlier image of this process left is taken at once', async () => {
   const dir = await directory();
   const owner = await withExclusiveLock(join(dir, 'probe.lock'), (held) => held.owner);
-  if (!owner.process) throw new Error('Native process identity is required by this control');
+  if (!owner.process)
+    throw new Error('Native process identity is required by this control');
   const path = join(dir, 'state.lock');
   // Exactly what the earlier image wrote: this PID, this boot, this start tick.
   await writeFile(path, `${JSON.stringify(owner)}\n`);
@@ -44,9 +45,9 @@ test('a lock another caller in this process holds is waited for, never taken', a
   const path = join(await directory(), 'state.lock');
   await withExclusiveLock(path, async (held) => {
     const before = await readFile(path, 'utf8');
-    await expect(withExclusiveLock(path, () => 'second', { timeoutMs: 50 })).rejects.toThrow(
-      'liveness alive, identity matched',
-    );
+    await expect(
+      withExclusiveLock(path, () => 'second', { timeoutMs: 50 }),
+    ).rejects.toThrow('liveness alive, identity matched');
     expect(await readFile(path, 'utf8')).toBe(before);
     await held.assertHeld();
   });
@@ -73,15 +74,15 @@ test('a lock a worker thread of this process holds is never taken from it', asyn
     });
   try {
     expect(await next()).toBe('held');
-    await expect(withExclusiveLock(path, () => 'main', { timeoutMs: 50 })).rejects.toThrow(
-      'liveness alive, identity matched',
-    );
+    await expect(
+      withExclusiveLock(path, () => 'main', { timeoutMs: 50 }),
+    ).rejects.toThrow('liveness alive, identity matched');
     const released = next();
     worker.postMessage('release');
     expect(await released).toBe('released');
-    expect(await withExclusiveLock(path, (held) => held.reclaimed, { timeoutMs: 0 })).toBe(
-      false,
-    );
+    expect(
+      await withExclusiveLock(path, (held) => held.reclaimed, { timeoutMs: 0 }),
+    ).toBe(false);
   } finally {
     worker.terminate();
   }

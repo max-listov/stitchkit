@@ -44,7 +44,9 @@ export const openAiCompatibleUsage: SpendFactsReader = {
     const provider = readField(NonEmptyString, value.provider);
     const usage = isRecord(value.usage) ? value.usage : undefined;
     const promptDetails =
-      usage && isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : undefined;
+      usage && isRecord(usage.prompt_tokens_details)
+        ? usage.prompt_tokens_details
+        : undefined;
     const completionDetails =
       usage && isRecord(usage.completion_tokens_details)
         ? usage.completion_tokens_details

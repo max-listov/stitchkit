@@ -108,7 +108,11 @@ function scriptBlocks(text: string): string {
 /** The 1-based line of an offset, by binary search over the offsets where lines start. */
 function lineLocator(text: string): (offset: number) => number {
   const starts = [0];
-  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1))
+  for (
+    let index = text.indexOf('\n');
+    index !== -1;
+    index = text.indexOf('\n', index + 1)
+  )
     starts.push(index + 1);
   return (offset) => {
     let low = 0;
@@ -134,7 +138,9 @@ function clauseNames(clause: string): { name: string; at: number }[] {
       at += part.length + 1;
     }
   }
-  const star = /\*/.exec(clause.replace(/\{[^}]*\}/, (block) => ' '.repeat(block.length)));
+  const star = /\*/.exec(
+    clause.replace(/\{[^}]*\}/, (block) => ' '.repeat(block.length)),
+  );
   if (star) names.push({ name: '*', at: star.index ?? 0 });
   const head = /^\s*(?:type\s+)?([A-Za-z_$][\w$]*)\s*(?:,|$)/.exec(clause);
   // A default import names the module's default export; stitchkit has none, so it is the namespace.
@@ -156,7 +162,9 @@ const DYNAMIC = /\b(?:import|require)\s*\(\s*(['"])/g;
 const quoteAt = (match: RegExpMatchArray) => (match.index ?? 0) + match[0].length - 1;
 
 /** Every name the given sources import from a `stitchkit` entrypoint. */
-export function scanStitchkitImports(sources: readonly ProjectSource[]): StitchkitImport[] {
+export function scanStitchkitImports(
+  sources: readonly ProjectSource[],
+): StitchkitImport[] {
   const found: StitchkitImport[] = [];
   for (const { path, text: raw } of sources) {
     // A byte order mark is not part of the first statement.
@@ -173,7 +181,8 @@ export function scanStitchkitImports(sources: readonly ProjectSource[]): Stitchk
       if (entrypoint === undefined) continue;
       const clause = match[3] ?? '';
       // The clause ends where the `from` keyword starts.
-      const clauseStart = (match.index ?? 0) + match[0].lastIndexOf('from') - clause.length;
+      const clauseStart =
+        (match.index ?? 0) + match[0].lastIndexOf('from') - clause.length;
       for (const { name, at } of clauseNames(clause))
         found.push({ path, line: lineAt(clauseStart + at), entrypoint, name });
     }
@@ -189,10 +198,15 @@ export function scanStitchkitImports(sources: readonly ProjectSource[]): Stitchk
   );
 }
 
-const filesImporting = (imports: readonly StitchkitImport[], entrypoints: readonly string[]) =>
+const filesImporting = (
+  imports: readonly StitchkitImport[],
+  entrypoints: readonly string[],
+) =>
   [
     ...new Set(
-      imports.filter((use) => entrypoints.includes(use.entrypoint)).map((use) => use.path),
+      imports
+        .filter((use) => entrypoints.includes(use.entrypoint))
+        .map((use) => use.path),
     ),
   ].sort();
 
@@ -221,7 +235,10 @@ export function upgradeVerdicts<TItem extends UpgradeItem>(
     if (item.affects === undefined)
       return {
         item,
-        verdict: { kind: 'not-declared', files: filesImporting(imports, item.entrypoints) },
+        verdict: {
+          kind: 'not-declared',
+          files: filesImporting(imports, item.entrypoints),
+        },
       };
     const uses = item.affects.flatMap((target) => usesOf(target, imports));
     if (uses.length > 0) return { item, verdict: { kind: 'affects', uses } };
@@ -242,7 +259,9 @@ const VERDICT_TEXT = {
   'not-declared': 'not declared — check by hand',
 } satisfies Record<UpgradeVerdict['kind'], string>;
 
-function renderVerdictLines(verdicts: readonly UpgradeItemVerdict<UpgradeItem>[]): string[] {
+function renderVerdictLines(
+  verdicts: readonly UpgradeItemVerdict<UpgradeItem>[],
+): string[] {
   const lines: string[] = [];
   for (const { item, verdict } of verdicts) {
     const where =
@@ -299,7 +318,10 @@ export function upgradeFixesJson(verdicts: readonly UpgradeItemVerdict<UpgradeIt
   return verdicts.map((entry) => verdictJson(entry));
 }
 
-function verdictJson({ item, verdict }: UpgradeItemVerdict<UpgradeItem>, whoMustAct?: string) {
+function verdictJson(
+  { item, verdict }: UpgradeItemVerdict<UpgradeItem>,
+  whoMustAct?: string,
+) {
   return {
     version: item.version,
     entrypoints: item.entrypoints,

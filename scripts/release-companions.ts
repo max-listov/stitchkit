@@ -16,7 +16,10 @@ const PUBLISHED_DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies'] as cons
 type PublishedDependencyField = (typeof PUBLISHED_DEPENDENCY_FIELDS)[number];
 
 /** A file as a published tag holds it, or `undefined` when the tag does not exist. */
-export type PublishedTreeReader = (tag: string, path: string) => Promise<string | undefined>;
+export type PublishedTreeReader = (
+  tag: string,
+  path: string,
+) => Promise<string | undefined>;
 
 /**
  * Reads from the repository's own release tags. Refuses when the repository holds no local tags
@@ -26,7 +29,8 @@ export type PublishedTreeReader = (tag: string, path: string) => Promise<string 
 export function readFromReleaseTags(root: string): PublishedTreeReader {
   return async (tag, path) => {
     const parsed = targetForTag(tag);
-    const known = parsed === undefined ? undefined : await releaseTags(root, parsed.target);
+    const known =
+      parsed === undefined ? undefined : await releaseTags(root, parsed.target);
     if (known === undefined) {
       if ((await git(root, ['tag', '--list', tag])).trim() !== tag) return undefined;
     } else if (!known.includes(tag)) return undefined;
@@ -37,7 +41,9 @@ export function readFromReleaseTags(root: string): PublishedTreeReader {
 function versionOf(manifest: string): string {
   const parsed: unknown = JSON.parse(manifest);
   const version =
-    typeof parsed === 'object' && parsed !== null ? Reflect.get(parsed, 'version') : undefined;
+    typeof parsed === 'object' && parsed !== null
+      ? Reflect.get(parsed, 'version')
+      : undefined;
   if (typeof version !== 'string') throw new Error('package manifest has no version');
   return version;
 }
@@ -161,7 +167,9 @@ async function companionRequirement(
 ): Promise<RequiredCompanion | undefined> {
   const packageName = RELEASE_TARGETS[released.target].packageName;
   const companionInfo = RELEASE_TARGETS[companion];
-  const companionVersion = versionOf(await read(`${companionInfo.directory}/package.json`));
+  const companionVersion = versionOf(
+    await read(`${companionInfo.directory}/package.json`),
+  );
   const tag = releaseTagForTarget(companion, companionVersion);
   const publishedManifest = await readPublished(
     tag,
@@ -182,6 +190,9 @@ async function companionRequirement(
     version: companionVersion,
     refusal: `This train publishes ${packageName} ${released.version}, but the published ${companionInfo.packageName}@${companionVersion} accepts only "${range}" of it: a project installing ${companionInfo.packageName} would get a second, older ${packageName}. Release ${companionInfo.packageName} in the same train, so its range is packed from the current workspace.`,
     requiredBy: { target: released.target, version: released.version },
-    packed: { field: workspace.field, range: packedRange(workspace.spec, released.version) },
+    packed: {
+      field: workspace.field,
+      range: packedRange(workspace.spec, released.version),
+    },
   };
 }

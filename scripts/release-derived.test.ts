@@ -25,7 +25,9 @@ test('slug migrations become subsections of the one released heading', () => {
       '# Guide\n\n## Unreleased migration: first\n\nA.\n\n## Unreleased migration: second\n\nB.\n',
       '0.103.4',
     ),
-  ).toBe('# Guide\n\n## Released migration: 0.103.4\n\n### first\n\nA.\n\n### second\n\nB.\n');
+  ).toBe(
+    '# Guide\n\n## Released migration: 0.103.4\n\n### first\n\nA.\n\n### second\n\nB.\n',
+  );
   expect(() =>
     promoteMigrationHeading(
       '## Upcoming migration: 0.103.4\n## Unreleased migration: other\n',

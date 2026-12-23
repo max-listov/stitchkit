@@ -134,7 +134,9 @@ describe('async operation protocol', () => {
       },
       result: {
         output: z.object({ value: z.string() }),
-        handler: (current: z.output<typeof StateSchema>) => ({ value: current.value ?? '' }),
+        handler: (current: z.output<typeof StateSchema>) => ({
+          value: current.value ?? '',
+        }),
       },
       artifacts: {
         output: ManagedFileRefSchema.array(),
@@ -151,7 +153,9 @@ describe('async operation protocol', () => {
       'export_result',
       'export_artifacts',
     ]);
-    expect(await operation.status.handler(context('job-1'))).toEqual({ phase: 'succeeded' });
+    expect(await operation.status.handler(context('job-1'))).toEqual({
+      phase: 'succeeded',
+    });
     inspectCalls = 0;
     expect(await operation.result.handler(context('job-1'))).toEqual({ value: 'ready' });
     expect(inspectCalls).toBe(1);
@@ -159,7 +163,9 @@ describe('async operation protocol', () => {
       { path: 'exports/job-1.csv', size: 12, mediaType: 'text/csv' },
     ]);
     expect(
-      AsyncOperationCancelResultSchema.parse(await operation.cancel.handler(context('job-1'))),
+      AsyncOperationCancelResultSchema.parse(
+        await operation.cancel.handler(context('job-1')),
+      ),
     ).toEqual({ outcome: 'accepted' });
     expect(authorizations).toEqual(['status', 'result', 'artifacts', 'cancel']);
   });
@@ -187,7 +193,9 @@ describe('async operation protocol', () => {
     expect(hasResult).toBe(false);
     expect(operation.runtimeTools).toHaveLength(3);
     expect('cancel' in operation).toBe(false);
-    expect(operation.runtimeTools.find((tool) => tool.name === 'job_cancel')).toBeUndefined();
+    expect(
+      operation.runtimeTools.find((tool) => tool.name === 'job_cancel'),
+    ).toBeUndefined();
   });
 
   test('result is gated by the already-inspected snapshot and does no second lookup', async () => {
@@ -582,7 +590,12 @@ describe('async operation protocol', () => {
           binding: 'adapted',
           contract,
           id: IdSchema,
-          capabilities: { start: 'start', status: 'status', wait: 'wait', cancel: 'cancel' },
+          capabilities: {
+            start: 'start',
+            status: 'status',
+            wait: 'wait',
+            cancel: 'cancel',
+          },
           adapters: {
             idFromStart: (output: { id: string }) => output,
             inputFor: {
@@ -786,7 +799,9 @@ describe('async operation protocol', () => {
         return { phase: 'done' };
       },
       cancel: (state) =>
-        state.phase === 'done' ? { outcome: 'already_terminal' } : { outcome: 'accepted' },
+        state.phase === 'done'
+          ? { outcome: 'already_terminal' }
+          : { outcome: 'accepted' },
     });
 
     expect(await operation.cancel.handler(context('one'))).toEqual({
@@ -845,7 +860,9 @@ describe('async operation protocol', () => {
       inspect: (): TestState => states.shift() ?? { phase: 'working' },
     });
 
-    expect(await operation.status.handler(context('one'))).toEqual({ phase: 'succeeded' });
+    expect(await operation.status.handler(context('one'))).toEqual({
+      phase: 'succeeded',
+    });
     expect(await operation.status.handler(context('one'))).toEqual({ phase: 'running' });
   });
 
@@ -868,7 +885,11 @@ describe('async operation protocol', () => {
   });
 
   test('wait accepts pending running succeeded snapshots from one application state source', async () => {
-    const states: TestState[] = [{ phase: 'queued' }, { phase: 'working' }, { phase: 'done' }];
+    const states: TestState[] = [
+      { phase: 'queued' },
+      { phase: 'working' },
+      { phase: 'done' },
+    ];
     const operation = operationFixture({
       inspect: (): TestState => states.shift() ?? { phase: 'done' },
     });
@@ -973,7 +994,7 @@ describe('async operation contract exposure', () => {
 
   test('every capability is a tool by default', () => {
     const { contract } = defineAsyncOperationContract(config);
-    const service = implement(contract, throwing as never);
+    const service = implement(contract, throwing);
 
     expect(listToolNames({ services: [service] }).map(({ name }) => name)).toEqual([
       'cancel_job',
@@ -988,7 +1009,7 @@ describe('async operation contract exposure', () => {
       ...config,
       expose: { start: ['HTTP'], cancel: ['HTTP'] },
     });
-    const service = implement(contract, throwing as never);
+    const service = implement(contract, throwing);
 
     // Named through the mounted surface, not read off the endpoint object: the
     // shape agreeing is not the same fact as the tool being gone.

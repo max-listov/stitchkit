@@ -74,7 +74,8 @@ function fixture() {
             : result.found
               ? `FOUND ${result.address}\n`
               : 'NOT FOUND\n',
-        exitCode: (result) => (result.found ? 0 : result.machine === 'unreachable' ? 2 : 1),
+        exitCode: (result) =>
+          result.found ? 0 : result.machine === 'unreachable' ? 2 : 1,
       }),
     },
   };
@@ -229,7 +230,9 @@ describe('a managed command prints and exit-codes its own result', () => {
       output: z.object({ ok: z.boolean() }),
       handler: () => ({ ok: true }),
     });
-    const policy = defineCliResult(z.object({ ok: z.boolean() }), { present: () => 'x\n' });
+    const policy = defineCliResult(z.object({ ok: z.boolean() }), {
+      present: () => 'x\n',
+    });
     await expect(
       run(['lookup', 'main'], {
         services: [service],
@@ -305,7 +308,8 @@ describe('--schema prints the schemas a command is validated against', () => {
       },
     });
     const doctor = JSON.parse(
-      (await run(['doctor', '--schema'], { services: [service], commands: [native] })).out,
+      (await run(['doctor', '--schema'], { services: [service], commands: [native] }))
+        .out,
     );
     expect(doctor.output.properties.ok).toEqual({ type: 'boolean' });
     expect(doctor.input.properties.deep).toBeDefined();
@@ -418,7 +422,9 @@ await createCli({ name: 'feed', version: '1.0.0', services: [service], access: {
         new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 15_000)),
       ]);
       expect(exited).toBe(0);
-      expect(await new Response(shell.stdout).text()).toBe('{"n":1}\n{"n":2}\nproducer=0\n');
+      expect(await new Response(shell.stdout).text()).toBe(
+        '{"n":1}\n{"n":2}\nproducer=0\n',
+      );
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

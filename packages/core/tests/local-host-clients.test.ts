@@ -10,6 +10,7 @@ import {
   DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER,
   respondJson,
 } from '../src/entrypoints/server';
+import { shaped } from './support/narrow';
 
 const HOST_SECRET = '0123456789abcdef-local-host-clients-secret';
 const ORIGIN = 'tauri://localhost';
@@ -123,9 +124,9 @@ describe('createLocalHostClients', () => {
       },
     });
     expect(preflight.status).toBe(204);
-    expect(preflight.headers.get('access-control-allow-headers')?.toLowerCase()).toContain(
-      DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER,
-    );
+    expect(
+      preflight.headers.get('access-control-allow-headers')?.toLowerCase(),
+    ).toContain(DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER);
 
     const clientA = createRealtimeClient(hostContract, {
       url: baseUrl,
@@ -176,28 +177,42 @@ describe('createLocalHostClients', () => {
       expect(resB).toEqual({ from: idB, windowId: 'win-b', msg: 'hi-b' });
 
       // End-to-end HTTP callerFromRequest using clientA.id + negative control for unknown id.
-      const whoA = (await (
-        await fetch(`${baseUrl}/whoami`, {
-          headers: {
-            Authorization: `Bearer ${HOST_SECRET}`,
-            Origin: ORIGIN,
-            [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: idA,
-          },
-        })
-      ).json()) as {
-        caller: { client: string; label: { windowId: string; kind: string } } | null;
-      };
-      expect(whoA.caller).toEqual({ client: idA, label: { windowId: 'win-a', kind: 'main' } });
+      const whoA = shaped(
+        await (
+          await fetch(`${baseUrl}/whoami`, {
+            headers: {
+              Authorization: `Bearer ${HOST_SECRET}`,
+              Origin: ORIGIN,
+              [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: idA,
+            },
+          })
+        ).json(),
+        z.looseObject({
+          caller: z
+            .looseObject({
+              client: z.string(),
+              label: z.looseObject({ windowId: z.string(), kind: z.string() }),
+            })
+            .nullable(),
+        }),
+      );
+      expect(whoA.caller).toEqual({
+        client: idA,
+        label: { windowId: 'win-a', kind: 'main' },
+      });
 
-      const whoForged = (await (
-        await fetch(`${baseUrl}/whoami`, {
-          headers: {
-            Authorization: `Bearer ${HOST_SECRET}`,
-            Origin: ORIGIN,
-            [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: 'non-existent-client-id',
-          },
-        })
-      ).json()) as { caller: unknown };
+      const whoForged = shaped(
+        await (
+          await fetch(`${baseUrl}/whoami`, {
+            headers: {
+              Authorization: `Bearer ${HOST_SECRET}`,
+              Origin: ORIGIN,
+              [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: 'non-existent-client-id',
+            },
+          })
+        ).json(),
+        z.looseObject({ caller: z.unknown() }),
+      );
       expect(whoForged.caller).toBeNull();
 
       // Defense-in-depth: callerFromRequest returns undefined if request fails guard.check().
@@ -261,11 +276,14 @@ describe('createLocalHostClients', () => {
 
   test('validates header name & maxClients, fails closed when handshake is bypassed, and detach() does not fire gone hooks', async () => {
     expect(() =>
-      createLocalHostClients({ labelSchema: LabelSchema, clientIdHeader: 'bad header\r\n' }),
+      createLocalHostClients({
+        labelSchema: LabelSchema,
+        clientIdHeader: 'bad header\r\n',
+      }),
     ).toThrow(TypeError);
-    expect(() => createLocalHostClients({ labelSchema: LabelSchema, maxClients: 0 })).toThrow(
-      TypeError,
-    );
+    expect(() =>
+      createLocalHostClients({ labelSchema: LabelSchema, maxClients: 0 }),
+    ).toThrow(TypeError);
 
     const gone: string[] = [];
     const setup = createLocalHostClients({
@@ -414,36 +432,51 @@ describe('createLocalHostClients', () => {
       await waitFor(() => (hostClients.clients().length === 1 ? true : undefined));
 
       // Before off(): event handler fires for the client connected after on().
-      const reply = await client.request('echo', { msg: 'before-off' }, { timeoutMs: 2_000 });
+      const reply = await client.request(
+        'echo',
+        { msg: 'before-off' },
+        { timeoutMs: 2_000 },
+      );
       expect(reply).toEqual({ from: id, windowId: 'late-win', msg: 'before-off' });
       expect(receivedMsgs).toEqual(['before-off']);
 
       // HTTP callerFromRequest reads customHeader and ignores the default header name.
-      const withCustom = (await (
-        await fetch(`${baseUrl}/whoami`, {
-          headers: {
-            Authorization: `Bearer ${HOST_SECRET}`,
-            Origin: ORIGIN,
-            [customHeader]: id,
-          },
-        })
-      ).json()) as {
-        caller: { client: string; label: { windowId: string; kind: string } } | null;
-      };
+      const withCustom = shaped(
+        await (
+          await fetch(`${baseUrl}/whoami`, {
+            headers: {
+              Authorization: `Bearer ${HOST_SECRET}`,
+              Origin: ORIGIN,
+              [customHeader]: id,
+            },
+          })
+        ).json(),
+        z.looseObject({
+          caller: z
+            .looseObject({
+              client: z.string(),
+              label: z.looseObject({ windowId: z.string(), kind: z.string() }),
+            })
+            .nullable(),
+        }),
+      );
       expect(withCustom.caller).toEqual({
         client: id,
         label: { windowId: 'late-win', kind: 'main' },
       });
 
-      const withDefault = (await (
-        await fetch(`${baseUrl}/whoami`, {
-          headers: {
-            Authorization: `Bearer ${HOST_SECRET}`,
-            Origin: ORIGIN,
-            [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: id,
-          },
-        })
-      ).json()) as { caller: unknown };
+      const withDefault = shaped(
+        await (
+          await fetch(`${baseUrl}/whoami`, {
+            headers: {
+              Authorization: `Bearer ${HOST_SECRET}`,
+              Origin: ORIGIN,
+              [DEFAULT_LOCAL_HOST_CLIENT_ID_HEADER]: id,
+            },
+          })
+        ).json(),
+        z.looseObject({ caller: z.unknown() }),
+      );
       expect(withDefault.caller).toBeNull();
 
       // After off(): listener is removed from already-connected late sockets too.

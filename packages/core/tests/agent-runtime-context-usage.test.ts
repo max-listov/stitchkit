@@ -140,7 +140,11 @@ describe('a step is told how full the context is', () => {
     const runtime = runtimeReporting([40_000, 50_000, 70_000], seen);
     await submit(runtime).result;
 
-    expect(seen.map((entry) => entry?.usedTokens.value)).toEqual([undefined, 40_000, 50_000]);
+    expect(seen.map((entry) => entry?.usedTokens.value)).toEqual([
+      undefined,
+      40_000,
+      50_000,
+    ]);
     expect(seen.at(-1)?.usedTokens.provenance).toBe('provider-reported');
     expect(seen.every((entry) => entry?.contextWindow === 100_000)).toBe(true);
   });

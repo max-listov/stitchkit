@@ -64,7 +64,9 @@ for await (const line of rl) {
   } else if (msg.method === 'thread/start') {
     threadCounter += 1;
     const threadId =
-      mode === 'shared-thread-abort' ? `thread-shared-${threadCounter}` : 'thread-stdio-1';
+      mode === 'shared-thread-abort'
+        ? `thread-shared-${threadCounter}`
+        : 'thread-stdio-1';
     const cwd = typeof msg.params?.cwd === 'string' ? msg.params.cwd : root;
     const now = Math.floor(Date.now() / 1000);
     write({
@@ -125,7 +127,10 @@ for await (const line of rl) {
     const threadId =
       typeof msg.params?.threadId === 'string' ? msg.params.threadId : 'thread-1';
     const turnId = `native-${threadId}-1`;
-    write({ id: msg.id, result: { turn: { id: turnId, status: 'inProgress', items: [] } } });
+    write({
+      id: msg.id,
+      result: { turn: { id: turnId, status: 'inProgress', items: [] } },
+    });
     if (mode === 'shared-thread-abort' && threadId === 'thread-shared-1') {
       write({
         id: 'shared-act-1',

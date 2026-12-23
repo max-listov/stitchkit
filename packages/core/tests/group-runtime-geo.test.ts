@@ -148,7 +148,10 @@ describe('GeoIP resolver generations', () => {
     try {
       const expectedRevision = await loader.revision({ city: cityPath, asn: asnPath });
       if (expectedRevision === null) throw new Error('expected GeoIP fixture revision');
-      const reader = await loader.open({ city: cityPath, asn: asnPath }, expectedRevision);
+      const reader = await loader.open(
+        { city: cityPath, asn: asnPath },
+        expectedRevision,
+      );
       expect(mapGeoIpRecord(await reader.lookup('1.1.1.1'))).toEqual({
         countryCode: 'TH',
         autonomousSystemNumber: 13_335,

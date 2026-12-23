@@ -27,8 +27,14 @@ import { reapAfterEachTest, trackPidFile } from '../support/process-reaper';
 
 reapAfterEachTest();
 
-const FAKE_SHARED_CODEX = resolve(import.meta.dir, '../fixtures/fake-codex-shared-server.ts');
-const STDIO_ABORT_PEER = resolve(import.meta.dir, '../fixtures/codex-stdio-abort-peer.ts');
+const FAKE_SHARED_CODEX = resolve(
+  import.meta.dir,
+  '../fixtures/fake-codex-shared-server.ts',
+);
+const STDIO_ABORT_PEER = resolve(
+  import.meta.dir,
+  '../fixtures/codex-stdio-abort-peer.ts',
+);
 
 type ReplyRecord =
   | { outcome: 'resolved'; value: unknown }
@@ -45,7 +51,12 @@ function threadStartReply(id: string, cwd: string) {
   };
 }
 
-function approvalParams(threadId: string, turnId: string, itemId: string, command: string) {
+function approvalParams(
+  threadId: string,
+  turnId: string,
+  itemId: string,
+  command: string,
+) {
   return { threadId, turnId, itemId, command };
 }
 
@@ -138,7 +149,12 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
                 .sendRequest(
                   `req-${mode}`,
                   'item/commandExecution/requestApproval',
-                  approvalParams(`thread-${mode}`, `turn-${mode}`, 'early-cmd', 'echo early'),
+                  approvalParams(
+                    `thread-${mode}`,
+                    `turn-${mode}`,
+                    'early-cmd',
+                    'echo early',
+                  ),
                 )
                 .then(
                   (value) => serverReplies.push({ outcome: 'resolved', value }),
@@ -187,12 +203,17 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
           const startError = await startErrorPromise;
           expect(startError).toBeInstanceOf(Error);
           if (mode === 'abort') {
-            expect(startError instanceof Error ? startError.message : '').toMatch(/aborted/i);
+            expect(startError instanceof Error ? startError.message : '').toMatch(
+              /aborted/i,
+            );
           }
           // The server's request settles when the server sees the connection end: with an answer
           // the driver wrote before that, or with the end itself. close() waits for the driver's
           // reader, so nothing it received is still on its way to an observer.
-          await waitUntil(() => serverReplies.length === 1, 'the server request to settle');
+          await waitUntil(
+            () => serverReplies.length === 1,
+            'the server request to settle',
+          );
           await session.close();
           expect(events.filter((entry) => entry !== 'disconnect')).toEqual([
             'note:item/agentMessage/delta',
@@ -278,10 +299,13 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         });
 
         // 1. Live RPC error flushes deferred external events; active/external respond() rejects after close().
-        const session = await driver.open({ profile: profileFor(root, 'live'), cwd: root });
-        await expect(session.startTurn(startInput('t-fail', 'fail-twice'))).rejects.toThrow(
-          /turn busy/,
-        );
+        const session = await driver.open({
+          profile: profileFor(root, 'live'),
+          cwd: root,
+        });
+        await expect(
+          session.startTurn(startInput('t-fail', 'fail-twice')),
+        ).rejects.toThrow(/turn busy/);
         expect(liveNotes.map((n) => [n.method, n.duringActiveTurn])).toEqual([
           ['item/agentMessage/delta', false],
           ['item/agentMessage/delta', false],
@@ -307,8 +331,12 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
           'session requests',
         );
         await session.close();
-        await expect(seenActive[0]?.respond({ kind: 'approve' })).rejects.toThrow(/closed/i);
-        await expect(seenExternal[0]?.respond({ kind: 'approve' })).rejects.toThrow(/closed/i);
+        await expect(seenActive[0]?.respond({ kind: 'approve' })).rejects.toThrow(
+          /closed/i,
+        );
+        await expect(seenExternal[0]?.respond({ kind: 'approve' })).rejects.toThrow(
+          /closed/i,
+        );
         await expect(turn.respond('req-active-1', { kind: 'approve' })).rejects.toThrow(
           /closed/i,
         );
@@ -424,11 +452,14 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
               ? await server.openThread({ cwd: root, signal: threadAc.signal })
               : threadB;
           const errPromise = captureError(
-            target.startTurn(startInput(`${teardown}-held`, 'HOLD_START_EARLY LATE_SUCCESS')),
+            target.startTurn(
+              startInput(`${teardown}-held`, 'HOLD_START_EARLY LATE_SUCCESS'),
+            ),
           );
           const held = join(home, `hold-started-${target.nativeThreadId}.txt`);
           await waitUntil(() => existsSync(held), `hold-started ${teardown}`);
-          if (teardown === 'thread-abort') threadAc.abort(new Error('thread-signal-aborted'));
+          if (teardown === 'thread-abort')
+            threadAc.abort(new Error('thread-signal-aborted'));
           else await server.close();
           expect(await errPromise).toBeInstanceOf(Error);
           const early = Number(readFileSync(held, 'utf8'));
@@ -527,7 +558,9 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         socketPath: sockPath,
         handlers: {
           'thread/start': () => threadStartReply('thread-disc', root),
-          'turn/start': () => ({ turn: { id: 'turn-disc', status: 'inProgress', items: [] } }),
+          'turn/start': () => ({
+            turn: { id: 'turn-disc', status: 'inProgress', items: [] },
+          }),
         },
       });
       try {
@@ -778,7 +811,10 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
             throw new JsonRpcError(-32005, 'live-wire-error');
           },
         }).open({ profile: profileFor(liveRoot, 'stdio-live'), cwd: liveRoot });
-        await waitUntil(() => existsSync(join(liveRoot, 'responses.jsonl')), 'live response');
+        await waitUntil(
+          () => existsSync(join(liveRoot, 'responses.jsonl')),
+          'live response',
+        );
         const liveLines = readFileSync(join(liveRoot, 'responses.jsonl'), 'utf8')
           .trim()
           .split('\n')
@@ -903,7 +939,10 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
           cwd: sharedRoot,
           signal: serverAc.signal,
         });
-        const threadA = await server.openThread({ cwd: sharedRoot, signal: threadAc.signal });
+        const threadA = await server.openThread({
+          cwd: sharedRoot,
+          signal: threadAc.signal,
+        });
         const threadB = await server.openThread({ cwd: sharedRoot });
         const arrivedExt = await extReqArrived.promise;
 
@@ -926,13 +965,15 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         // Pre-open sync listener AND post-abort respond() all preserve exact `threadReason` (not generic closed).
         expect(await syncThreadRespondErr).toBe(threadReason);
         expect(await turnAFailure).toBe(threadReason);
-        expect(await captureError(arrivedExt.respond({ kind: 'approve' }))).toBe(threadReason);
-        expect(await captureError(turnA.respond('shared-act-1', { kind: 'approve' }))).toBe(
+        expect(await captureError(arrivedExt.respond({ kind: 'approve' }))).toBe(
           threadReason,
         );
-        expect(await captureError(threadA.respond('shared-ext-1', { kind: 'approve' }))).toBe(
-          threadReason,
-        );
+        expect(
+          await captureError(turnA.respond('shared-act-1', { kind: 'approve' })),
+        ).toBe(threadReason);
+        expect(
+          await captureError(threadA.respond('shared-ext-1', { kind: 'approve' })),
+        ).toBe(threadReason);
         // Release async observer while server stdio pipe is STILL LIVE -> its JsonRpcError is not written:
         // the abort already answered shared-ext-1 as stopped.
         releaseExtObserver.resolve();
@@ -943,7 +984,9 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         const turnB = await threadB.startTurn(startInput('t-shared-b', 'still-alive'));
         const deltasB = [];
         for await (const delta of turnB.deltas) deltasB.push(delta);
-        expect(projectExecutorDeltas(deltasB)).toEqual([{ type: 'text', text: 'sibling-ok' }]);
+        expect(projectExecutorDeltas(deltasB)).toEqual([
+          { type: 'text', text: 'sibling-ok' },
+        ]);
         // Calling interrupt() on a settled turnB must be a no-op (zero turn/interrupt sent).
         await turnB.interrupt();
 
@@ -964,9 +1007,9 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         expect(await captureError(threadB.respond('any', { kind: 'approve' }))).toBe(
           serverReason,
         );
-        expect(await captureError(threadB.startTurn(startInput('t-after-srv', 'no')))).toBe(
-          serverReason,
-        );
+        expect(
+          await captureError(threadB.startTurn(startInput('t-after-srv', 'no'))),
+        ).toBe(serverReason);
         await server.close();
 
         // 2. connectControl({ signal }): pre-open sync listener + post-abort preserve exact `controlReason`.
@@ -1006,9 +1049,9 @@ describe('Codex pre-turn-start teardown and dead-connection respond guards', () 
         expect(await captureError(readyCtlEvent.respond({ kind: 'approve' }))).toBe(
           controlReason,
         );
-        expect(await captureError(control.respond('ctl-abort-1', { kind: 'approve' }))).toBe(
-          controlReason,
-        );
+        expect(
+          await captureError(control.respond('ctl-abort-1', { kind: 'approve' })),
+        ).toBe(controlReason);
         await control.close();
 
         expect(unhandled).toEqual([]);

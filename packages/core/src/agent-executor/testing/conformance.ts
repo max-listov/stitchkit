@@ -54,7 +54,10 @@ export interface AgentEngineConformanceConfig {
 }
 
 /** Whether `check` comes true within `timeoutMs`: an engine records an answer after it arrives. */
-async function eventually(check: () => Promise<boolean>, timeoutMs = 5_000): Promise<boolean> {
+async function eventually(
+  check: () => Promise<boolean>,
+  timeoutMs = 5_000,
+): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await check()) return true;
@@ -74,7 +77,10 @@ type ConformanceTurn = (
 function conformanceTurn(config: AgentEngineConformanceConfig): ConformanceTurn {
   return async (name, scenario, check) => {
     const harness = await config.open(scenario);
-    const session = await harness.driver.open({ profile: harness.profile, cwd: harness.cwd });
+    const session = await harness.driver.open({
+      profile: harness.profile,
+      cwd: harness.cwd,
+    });
     try {
       await check(session, harness);
     } catch (error) {
@@ -169,7 +175,10 @@ function checkDeclaredCapabilities(driver: AgentEngineDriver): void {
       'ACP driver must declare runtimePolicyEnforcement: client-boundary',
     );
   }
-  if ('approvalEnforcement' in driver && driver.approvalEnforcement !== 'agent-initiated') {
+  if (
+    'approvalEnforcement' in driver &&
+    driver.approvalEnforcement !== 'agent-initiated'
+  ) {
     conformanceFailure(
       'capabilities',
       'ACP driver approvalEnforcement must remain agent-initiated',
@@ -183,7 +192,9 @@ const checkText: ConformanceCheck = async (turn, scenarios) => {
     const clientId = randomUUID();
     const deltas = await collectTurn(await startTextTurn(session, clientId));
     const parts = projectExecutorDeltas(deltas);
-    if (JSON.stringify(parts) !== JSON.stringify([{ type: 'text', text: 'hello back' }])) {
+    if (
+      JSON.stringify(parts) !== JSON.stringify([{ type: 'text', text: 'hello back' }])
+    ) {
       conformanceFailure('text', `folded into ${JSON.stringify(parts)}`);
     }
     if (deltas.at(-1)?.type !== 'turn-end')
@@ -215,13 +226,20 @@ const checkApproval: ConformanceCheck = async (turn, scenarios) => {
         conformanceFailure('approval', 'an answer to an unknown request was accepted');
       }
       if (
-        !(await rejects(running.respond(delta.interactionId, { kind: 'deny', message: '' })))
+        !(await rejects(
+          running.respond(delta.interactionId, { kind: 'deny', message: '' }),
+        ))
       ) {
         conformanceFailure('approval', 'a deny without a message was accepted');
       }
       await running.respond(delta.interactionId, { kind: 'approve' });
     });
-    for (const type of ['tool-call', 'request', 'request-resolved', 'tool-result'] as const) {
+    for (const type of [
+      'tool-call',
+      'request',
+      'request-resolved',
+      'tool-result',
+    ] as const) {
       if (!deltas.some((delta) => delta.type === type))
         conformanceFailure('approval', `no ${type} delta`);
     }
@@ -279,46 +297,50 @@ const checkUnknownRecord: ConformanceCheck = async (turn, scenarios) => {
  * recorded; the next attempt reconciles instead of sending again.
  */
 const checkDispatchAtMostOnce: ConformanceCheck = async (turn, scenarios) => {
-  await turn('dispatch at most once', scenarios.text('once'), async (session, harness) => {
-    const store = memoryLedger();
-    const turnId = randomUUID();
-    const dying: AgentEngineSession = {
-      nativeThreadId: session.nativeThreadId,
-      close: () => session.close(),
-      async startTurn(input) {
-        const running = await session.startTurn(input);
-        await collectTurn(running);
-        throw new Error('the executor died after sending');
-      },
-    };
-    const attempt = (target: AgentEngineSession) =>
-      dispatchTurn({
-        durability: createLocalStepDurability({
-          store,
-          conversationId: 'thread',
-          runId: turnId,
-        }),
-        driver: harness.driver,
-        session: target,
-        profile: harness.profile,
-        cwd: harness.cwd,
-        turnId,
-        input: [{ type: 'text', text: 'hello' }],
-      });
-    if (!(await rejects(attempt(dying))))
-      conformanceFailure('dispatch at most once', 'the cut dispatch did not fail');
-    const second = await attempt(session);
-    const expected =
-      harness.driver.reconcile === 'client-id' ? 'delivered' : 'unknown_after_restart';
-    if (second.phase !== expected)
-      conformanceFailure(
-        'dispatch at most once',
-        `settled as ${second.phase}, expected ${expected}`,
-      );
-    const inputs = await harness.inputs(session.nativeThreadId);
-    if (inputs !== 1)
-      conformanceFailure('dispatch at most once', `the engine took ${inputs} inputs`);
-  });
+  await turn(
+    'dispatch at most once',
+    scenarios.text('once'),
+    async (session, harness) => {
+      const store = memoryLedger();
+      const turnId = randomUUID();
+      const dying: AgentEngineSession = {
+        nativeThreadId: session.nativeThreadId,
+        close: () => session.close(),
+        async startTurn(input) {
+          const running = await session.startTurn(input);
+          await collectTurn(running);
+          throw new Error('the executor died after sending');
+        },
+      };
+      const attempt = (target: AgentEngineSession) =>
+        dispatchTurn({
+          durability: createLocalStepDurability({
+            store,
+            conversationId: 'thread',
+            runId: turnId,
+          }),
+          driver: harness.driver,
+          session: target,
+          profile: harness.profile,
+          cwd: harness.cwd,
+          turnId,
+          input: [{ type: 'text', text: 'hello' }],
+        });
+      if (!(await rejects(attempt(dying))))
+        conformanceFailure('dispatch at most once', 'the cut dispatch did not fail');
+      const second = await attempt(session);
+      const expected =
+        harness.driver.reconcile === 'client-id' ? 'delivered' : 'unknown_after_restart';
+      if (second.phase !== expected)
+        conformanceFailure(
+          'dispatch at most once',
+          `settled as ${second.phase}, expected ${expected}`,
+        );
+      const inputs = await harness.inputs(session.nativeThreadId);
+      if (inputs !== 1)
+        conformanceFailure('dispatch at most once', `the engine took ${inputs} inputs`);
+    },
+  );
 };
 
 /**
@@ -338,7 +360,8 @@ const checkHeldRequests: ConformanceCheck = async (turn, scenarios) => {
         conformanceFailure('request held at the end', 'no request was emitted');
       const resolved = deltas.findIndex(
         (delta) =>
-          delta.type === 'request-resolved' && delta.interactionId === asked.interactionId,
+          delta.type === 'request-resolved' &&
+          delta.interactionId === asked.interactionId,
       );
       const end = deltas.findIndex((delta) => delta.type === 'turn-end');
       if (resolved === -1 || end === -1 || resolved > end)
@@ -417,7 +440,10 @@ const checkInterrupts: ConformanceCheck = async (turn, scenarios) => {
         }
       });
       if (asked === undefined)
-        conformanceFailure('interrupt during approval', 'no approval request was emitted');
+        conformanceFailure(
+          'interrupt during approval',
+          'no approval request was emitted',
+        );
       if (
         !deltas.some(
           (delta) => delta.type === 'request-resolved' && delta.interactionId === asked,
@@ -438,26 +464,30 @@ const checkInterrupts: ConformanceCheck = async (turn, scenarios) => {
   );
 
   // Nobody is left to answer a request that follows the interrupt: the driver refuses it itself.
-  await turn('request after interrupt', scenarios.requestAfterInterrupt(), async (session) => {
-    const running = await startTextTurn(session);
-    let interrupted = false;
-    const deltas = await collectTurn(running, async (delta) => {
-      if (!interrupted && delta.type === 'text') {
-        interrupted = true;
-        await running.interrupt();
-      } else if (interrupted && delta.type === 'request') {
+  await turn(
+    'request after interrupt',
+    scenarios.requestAfterInterrupt(),
+    async (session) => {
+      const running = await startTextTurn(session);
+      let interrupted = false;
+      const deltas = await collectTurn(running, async (delta) => {
+        if (!interrupted && delta.type === 'text') {
+          interrupted = true;
+          await running.interrupt();
+        } else if (interrupted && delta.type === 'request') {
+          conformanceFailure(
+            'request after interrupt',
+            'a request sent after the interrupt was offered to a consumer who already stopped the turn',
+          );
+        }
+      });
+      const end = deltas.find((delta) => delta.type === 'turn-end');
+      if (end?.type !== 'turn-end' || end.outcome !== 'interrupted') {
         conformanceFailure(
           'request after interrupt',
-          'a request sent after the interrupt was offered to a consumer who already stopped the turn',
+          `the turn ended ${end?.type === 'turn-end' ? end.outcome : 'without an end'}`,
         );
       }
-    });
-    const end = deltas.find((delta) => delta.type === 'turn-end');
-    if (end?.type !== 'turn-end' || end.outcome !== 'interrupted') {
-      conformanceFailure(
-        'request after interrupt',
-        `the turn ended ${end?.type === 'turn-end' ? end.outcome : 'without an end'}`,
-      );
-    }
-  });
+    },
+  );
 };

@@ -224,7 +224,10 @@ export class ConnectionTimeoutError extends Error implements ToolErrorProjection
 }
 
 /** A raw response body or legacy response frame exceeded its byte ceiling. */
-export class ConnectionResponseTooLargeError extends Error implements ToolErrorProjection {
+export class ConnectionResponseTooLargeError
+  extends Error
+  implements ToolErrorProjection
+{
   readonly connectionName: string;
   readonly maxBytes: number;
   readonly operation: ConnectionOperation;

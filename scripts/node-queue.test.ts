@@ -45,7 +45,10 @@ function writeExecutable(directory: string, name: string, source: string): strin
 }
 
 /** Clean environment with isolated PATH and without inherited node-queue markers. */
-function isolatedEnv(extraPathDirs: readonly string[], extra: Record<string, string> = {}) {
+function isolatedEnv(
+  extraPathDirs: readonly string[],
+  extra: Record<string, string> = {},
+) {
   const env: Record<string, string | undefined> = { ...process.env };
   delete env[NODE_QUEUE_ACTIVE_ENV];
   delete env[NODE_QUEUE_DISABLE_ENV];
@@ -387,7 +390,10 @@ describe('node-queue real-process behavior', () => {
     installFakeCompatibleDevkit(scratch, logPath);
     const env = isolatedEnv([scratch]);
 
-    const badVerifyFlag = await runProcess([process.execPath, VERIFY_SCRIPT, '--bogus'], env);
+    const badVerifyFlag = await runProcess(
+      [process.execPath, VERIFY_SCRIPT, '--bogus'],
+      env,
+    );
     expect(badVerifyFlag.exitCode).not.toBe(0);
     expect(badVerifyFlag.stderr).toContain('Usage: verify.ts');
 

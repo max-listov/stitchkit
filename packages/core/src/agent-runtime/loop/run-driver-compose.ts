@@ -20,7 +20,9 @@ function buildFinishedOutcome(
     usage: part.usage,
     ...(part.rawFinishReason !== undefined && { rawFinishReason: part.rawFinishReason }),
     ...(part.costDetails !== undefined && { costDetails: part.costDetails }),
-    ...(part.responseProvider !== undefined && { responseProvider: part.responseProvider }),
+    ...(part.responseProvider !== undefined && {
+      responseProvider: part.responseProvider,
+    }),
     ...(part.response !== undefined && { response: part.response }),
     ...(sawErrorPart && lastErrorPart !== undefined && { error: lastErrorPart }),
   };
@@ -101,7 +103,9 @@ async function runDecoratedStream<TState>(
         iterator = inner.parts[Symbol.asyncIterator]();
       } catch (error) {
         void closeOnce(
-          effectiveSignal.aborted ? { status: 'cancelled' } : { status: 'errored', error },
+          effectiveSignal.aborted
+            ? { status: 'cancelled' }
+            : { status: 'errored', error },
         ).catch(() => undefined);
         throw error;
       }

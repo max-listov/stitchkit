@@ -139,7 +139,9 @@ export interface ManagedResource {
 }
 
 /** The id of a dependency declared either way. */
-export function managedResourceDependencyId(dependency: ManagedResourceDependency): string {
+export function managedResourceDependencyId(
+  dependency: ManagedResourceDependency,
+): string {
   return typeof dependency === 'string' ? dependency : dependency.id;
 }
 

@@ -138,13 +138,18 @@ describe('a child host that never answers a stop', () => {
         Bun.sleep(2_000).then(() => 'hung' as const),
       ]);
       expect(outcome).toBe('ended');
-      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual(['lost']);
+      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual([
+        'lost',
+      ]);
       const last = (
         await owner.store.readEvents({ conversationId: 'parent', limit: 20 })
       ).items
         .filter((event) => event.kind === 'child/state')
         .at(-1);
-      expect(last?.payload).toMatchObject({ state: 'lost', policyName: 'parent-interrupt' });
+      expect(last?.payload).toMatchObject({
+        state: 'lost',
+        policyName: 'parent-interrupt',
+      });
       // The child is lost: waiting for it does not wait for a host that never answers.
       expect(
         await Promise.race([
@@ -180,7 +185,9 @@ describe('a child host that never answers a stop', () => {
         budget: { tokens: 10 },
       });
       await manager.interruptChild('parent', 'child');
-      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual(['lost']);
+      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual([
+        'lost',
+      ]);
     } finally {
       await owner.close();
     }
@@ -231,10 +238,14 @@ describe('a child host that never answers a stop', () => {
       ]);
       expect(outcome).toBeInstanceOf(AggregateError);
       const failures =
-        outcome instanceof AggregateError ? outcome.errors.map((error) => String(error)) : [];
+        outcome instanceof AggregateError
+          ? outcome.errors.map((error) => String(error))
+          : [];
       expect(failures[0]).toContain('disk full');
       expect(failures[1]).toContain('did not answer the stop');
-      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual(['lost']);
+      expect((await manager.listChildren('parent')).map((row) => row.state)).toEqual([
+        'lost',
+      ]);
     } finally {
       timer.mockRestore();
       await owner.close();
@@ -286,7 +297,11 @@ describe('a child host that never answers a stop', () => {
 
 describe('a parent stopped while a child is being spawned', () => {
   /** A manager whose host spawns children that run until stopped, counting the stops. */
-  function spawning(host: AgentCompanionHost, store: AgentRuntimeStore, gate?: Promise<void>) {
+  function spawning(
+    host: AgentCompanionHost,
+    store: AgentRuntimeStore,
+    gate?: Promise<void>,
+  ) {
     const stops: string[] = [];
     const manager = createAgentChildManager({
       remainingBudget: () => ({}),
@@ -337,8 +352,12 @@ describe('a parent stopped while a child is being spawned', () => {
       await manager.stopChildren('p');
       expect((await spawned).state).toBe('stopped');
       expect(stops).toEqual(['c:parent-stopped']);
-      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
-      const states = (await owner.store.readEvents({ conversationId: 'p', limit: 50 })).items
+      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+        'stopped',
+      ]);
+      const states = (
+        await owner.store.readEvents({ conversationId: 'p', limit: 50 })
+      ).items
         .filter((event) => event.kind === 'child/state')
         .map((event) => Reflect.get(Object(event.payload), 'state'));
       expect(states).toEqual(['running', 'stopped']);
@@ -364,7 +383,9 @@ describe('a parent stopped while a child is being spawned', () => {
       await stopping;
       expect(stops).toEqual(['c:parent-stopped']);
       expect((await spawned).state).toBe('stopped');
-      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
+      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+        'stopped',
+      ]);
     } finally {
       await owner.close();
     }
@@ -405,7 +426,9 @@ describe('a child its budget stops', () => {
       });
       await report(manager);
       expect(stops).toEqual(['child-budget']);
-      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
+      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+        'stopped',
+      ]);
       // The stopped child no longer holds the parent's one place.
       await manager.spawnChild({
         parentConversationId: 'p',
@@ -413,7 +436,9 @@ describe('a child its budget stops', () => {
         childInput: {},
         budget: { tokens: 10 },
       });
-      const stopped = (await owner.store.readEvents({ conversationId: 'c1', limit: 50 })).items
+      const stopped = (
+        await owner.store.readEvents({ conversationId: 'c1', limit: 50 })
+      ).items
         .filter((event) => event.kind === 'child/state')
         .map((event) => Reflect.get(Object(event.payload), 'state'));
       expect(stopped.at(-1)).toBe('stopped');
@@ -515,7 +540,10 @@ describe('round 6: every window of a spawn and every wait on a stopped child', (
           maxActiveChildren: 8,
           store: owner.store,
           host: owner.host,
-          spawn: () => ({ result: new Promise(() => undefined), stopPolicy: () => undefined }),
+          spawn: () => ({
+            result: new Promise(() => undefined),
+            stopPolicy: () => undefined,
+          }),
         });
         await manager.spawnChild({
           parentConversationId: 'p',
@@ -528,7 +556,9 @@ describe('round 6: every window of a spawn and every wait on a stopped child', (
         expect(
           await Promise.race([waited, Bun.sleep(1_000).then(() => 'still waiting')]),
         ).toBe('ended');
-        expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
+        expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+          'stopped',
+        ]);
       } finally {
         await owner.close();
       }
@@ -670,7 +700,9 @@ describe('round 7: one stop per child', () => {
         await manager.stopChildren('p');
         await spawned;
         expect(host.policies).toEqual(['parent-stopped']);
-        expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
+        expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+          'stopped',
+        ]);
       } finally {
         await owner.close();
       }
@@ -695,7 +727,9 @@ describe('round 7: one stop per child', () => {
       });
       await Promise.all([manager.interruptChild('p', 'c'), manager.stopChildren('p')]);
       expect(host.policies).toHaveLength(1);
-      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual(['stopped']);
+      expect((await manager.listChildren('p')).map((row) => row.state)).toEqual([
+        'stopped',
+      ]);
     } finally {
       await owner.close();
     }

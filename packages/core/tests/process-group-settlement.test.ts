@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
 import { runNativeCommand } from '../src/entrypoints/process';
-import { hasLiveGroupMember, waitForProcessGroupExit } from '../src/process/group-settlement';
+import {
+  hasLiveGroupMember,
+  waitForProcessGroupExit,
+} from '../src/process/group-settlement';
 import { reapAfterEachTest, trackGroupLeader } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -30,7 +33,9 @@ test('force, killOn and early leader exit do not lend the skipped grace to clean
     onLeaderStarted: trackGroupLeader,
   });
   expect(result.exitCode).toBe(0);
-  expect(new TextDecoder().decode(result.stdout)).toContain('bounded group settlement: ok');
+  expect(new TextDecoder().decode(result.stdout)).toContain(
+    'bounded group settlement: ok',
+  );
 });
 
 test('fresh kernel absence overrides stale ps while permission and observation failures stay errors', async () => {

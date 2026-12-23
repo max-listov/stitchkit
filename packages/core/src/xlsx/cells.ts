@@ -78,7 +78,8 @@ function moneyCell(
 }
 
 function dateCell(value: unknown, where: string): XlsxCell {
-  const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const match =
+    typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
   if (!match) return refuse(where, 'a date as YYYY-MM-DD');
   const [, year, month, day] = match;
   const time = Date.UTC(Number(year), Number(month) - 1, Number(day));

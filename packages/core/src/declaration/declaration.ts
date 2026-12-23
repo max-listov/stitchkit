@@ -240,7 +240,10 @@ export const ProjectBuildInputSchema = z
      */
     digest: z
       .string()
-      .regex(/^sha256:[0-9a-f]{64}$/, 'Use a lowercase sha256 digest, as "sha256:<64 hex>"'),
+      .regex(
+        /^sha256:[0-9a-f]{64}$/,
+        'Use a lowercase sha256 digest, as "sha256:<64 hex>"',
+      ),
   })
   .strict();
 

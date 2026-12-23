@@ -9,7 +9,11 @@ import {
 } from '../session-primitives';
 import type { ExecutorStartupPhase } from '../vocabulary';
 import type { ClaudeSdkFlagSettings } from './controls';
-import type { ClaudeSdkDriverConfig, ClaudeSdkQueryExitContext, ClaudeSdkRun } from './driver';
+import type {
+  ClaudeSdkDriverConfig,
+  ClaudeSdkQueryExitContext,
+  ClaudeSdkRun,
+} from './driver';
 import {
   closeQuerySafely,
   pushablePrompt,
@@ -257,14 +261,16 @@ export function createSdkQueryManager(state: {
         )
         .then((handle) => {
           if (state.isClosed()) {
-            if (state.getInFlightClose() === handle.close) state.setInFlightClose(undefined);
+            if (state.getInFlightClose() === handle.close)
+              state.setInFlightClose(undefined);
             state.recordPid(undefined);
             handle.close();
             state.ensureAlive();
             throw new Error('The Claude SDK session is closed');
           }
           state.setRunning(handle);
-          if (state.getInFlightClose() === handle.close) state.setInFlightClose(undefined);
+          if (state.getInFlightClose() === handle.close)
+            state.setInFlightClose(undefined);
           return handle;
         })
         .finally(() => {

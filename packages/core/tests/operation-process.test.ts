@@ -114,7 +114,8 @@ describe('an operation executed in a process of its own', () => {
       expect(alive(pid)).toBe(true);
       controller.abort();
       await expect(call).rejects.toThrow();
-      for (let attempt = 0; attempt < 100 && alive(pid); attempt += 1) await Bun.sleep(50);
+      for (let attempt = 0; attempt < 100 && alive(pid); attempt += 1)
+        await Bun.sleep(50);
       expect(alive(pid)).toBe(false);
       for (let attempt = 0; attempt < 100 && processes.active > 0; attempt += 1) {
         await Bun.sleep(20);
@@ -154,7 +155,9 @@ describe('an operation executed in a process of its own', () => {
       expect(busy.retryable).toBe(true);
       // Refused, not queued: the first call is still the only one, and it completes.
       expect(await first).toEqual({ matches: ['found:needle:0'] });
-      expect(await client.search({ query: 'third' })).toEqual({ matches: ['found:third:0'] });
+      expect(await client.search({ query: 'third' })).toEqual({
+        matches: ['found:third:0'],
+      });
     } finally {
       stop();
     }
@@ -194,7 +197,10 @@ describe('an operation executed in a process of its own', () => {
       const stream = await client.follow({ count: 3, mode: 'refuse' });
       expect(await stream.next()).toEqual({ done: false, value: { n: 1 } });
       const streamed = await stream.next().catch((caught: unknown) => caught);
-      expect(streamed).toMatchObject({ code: 'RECORD_LOCKED', details: { record: 'r-1' } });
+      expect(streamed).toMatchObject({
+        code: 'RECORD_LOCKED',
+        details: { record: 'r-1' },
+      });
     } finally {
       stop();
     }
@@ -240,7 +246,8 @@ describe('an operation executed in a process of its own', () => {
       const stream = processes.stream(heavyContract, 'follow');
       const aborted = AbortSignal.abort();
       const read = async (): Promise<unknown> => {
-        for await (const item of stream({ input: { count: 1 }, signal: aborted })) return item;
+        for await (const item of stream({ input: { count: 1 }, signal: aborted }))
+          return item;
         return undefined;
       };
       await expect(read()).rejects.toThrow();
@@ -264,7 +271,9 @@ describe('an operation executed in a process of its own', () => {
         for await (const item of stream({ input: { count: 3, mode: 'big' } }))
           items.push(item);
       };
-      await expect(read()).rejects.toMatchObject({ code: 'OPERATION_RESPONSE_TOO_LARGE' });
+      await expect(read()).rejects.toMatchObject({
+        code: 'OPERATION_RESPONSE_TOO_LARGE',
+      });
       expect(items).toEqual([{ n: 1 }]);
       expect(processes.active).toBe(0);
     } finally {
@@ -285,7 +294,8 @@ describe('an operation executed in a process of its own', () => {
       await expect(read()).rejects.toMatchObject({ code: 'STREAM_LIFETIME_EXCEEDED' });
       expect(items.length).toBeGreaterThan(0);
       const pid = Number(await readFile(pidFile, 'utf8'));
-      for (let attempt = 0; attempt < 100 && alive(pid); attempt += 1) await Bun.sleep(50);
+      for (let attempt = 0; attempt < 100 && alive(pid); attempt += 1)
+        await Bun.sleep(50);
       expect(alive(pid)).toBe(false);
       for (let attempt = 0; attempt < 100 && processes.active > 0; attempt += 1) {
         await Bun.sleep(20);
@@ -321,7 +331,11 @@ describe('an operation executed in a process of its own', () => {
     const call = (value: unknown) => async (): Promise<string> => JSON.stringify(value);
     expect(
       await runOperationProcess([service], {
-        readCall: call({ operation: 'heavy.search', kind: 'unary', input: { query: 'q' } }),
+        readCall: call({
+          operation: 'heavy.search',
+          kind: 'unary',
+          input: { query: 'q' },
+        }),
         write,
         signal: new AbortController().signal,
       }),

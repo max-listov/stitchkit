@@ -19,7 +19,9 @@ export function summarizePerformanceMetric(
   values: readonly (number | null)[],
   options: { readonly minSamples?: number } = {},
 ): PerformanceMetricSummary {
-  const present = values.filter((value) => value !== null).sort((left, right) => left - right);
+  const present = values
+    .filter((value) => value !== null)
+    .sort((left, right) => left - right);
   const trusted = present.length >= (options.minSamples ?? DEFAULT_MIN_SAMPLES);
   return {
     samples: present.length,

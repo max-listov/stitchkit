@@ -8,7 +8,10 @@ import {
   isZombieProcess,
   readDarwinPlatformUuid,
 } from '../src/internal/process-identity';
-import { ExclusiveLockError, withExclusiveLock } from '../src/internal/with-exclusive-lock';
+import {
+  ExclusiveLockError,
+  withExclusiveLock,
+} from '../src/internal/with-exclusive-lock';
 
 /*
  * A command whose end is never reported: the child ran, and nothing tells the caller. The wait on
@@ -48,7 +51,10 @@ describe('a machine identity command whose end is never reported', () => {
     const command = unanswered();
     identitySource.forget();
     identitySource.detect = (signal) =>
-      readDarwinPlatformUuid('ioreg', signal, { launch: command.launch, timeoutMs: 60_000 });
+      readDarwinPlatformUuid('ioreg', signal, {
+        launch: command.launch,
+        timeoutMs: 60_000,
+      });
     await withLockPath(async (path) => {
       const controller = new AbortController();
       const reason = new Error('the caller left');

@@ -16,13 +16,18 @@ describe('guide paths', () => {
   });
 
   test('a path the guide creates is declared, not broken', () => {
-    const source = 'Create `packages/shared/src/realtime.ts` (created in this step) and…\n';
+    const source =
+      'Create `packages/shared/src/realtime.ts` (created in this step) and…\n';
     expect(inspectGuide('docs/G.md', source, present)).toEqual([]);
   });
 
   test('an existing path is quiet, and prose without a path is quiet', () => {
     expect(
-      inspectGuide('docs/G.md', 'Export it from `packages/shared/src/index.ts`.\n', present),
+      inspectGuide(
+        'docs/G.md',
+        'Export it from `packages/shared/src/index.ts`.\n',
+        present,
+      ),
     ).toEqual([]);
     expect(inspectGuide('docs/G.md', 'Pages compose features.\n', present)).toEqual([]);
   });
@@ -31,7 +36,11 @@ describe('guide paths', () => {
     // The denominator matters: a guide the scanner cannot read would also return [].
     const findings = await inspectGuides(`${import.meta.dir}/..`);
     expect(findings).toEqual([]);
-    const anyPath = inspectGuide('docs/G.md', 'See `packages/absent/x.ts`.\n', () => false);
+    const anyPath = inspectGuide(
+      'docs/G.md',
+      'See `packages/absent/x.ts`.\n',
+      () => false,
+    );
     expect(anyPath).toHaveLength(1);
   });
 });

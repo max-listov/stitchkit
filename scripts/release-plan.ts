@@ -12,7 +12,11 @@ import {
 import { buildGithubReleaseBody, githubReleaseTitle } from './release-github-body';
 import { assertTreeLockfileMatchesManifests } from './release-lockfile';
 import { parseTrainArguments, prepareTrain } from './release-prepare';
-import { ciAlreadyAnsweredFor, classifyPrePush, prePushMetadataGate } from './release-prepush';
+import {
+  ciAlreadyAnsweredFor,
+  classifyPrePush,
+  prePushMetadataGate,
+} from './release-prepush';
 import { existsInCommit } from './release-public-changelog';
 import {
   assertTrainHonoursStarterFollowUp,
@@ -144,7 +148,9 @@ export async function checkWorkingTree(
         guide: await readFile(join(root, MATURITY_TABLE_PATH), 'utf8'),
         version: entry.version,
       });
-      process.stderr.write(`[release] ${entry.version}: ${stableCadenceSentence(cadence)}\n`);
+      process.stderr.write(
+        `[release] ${entry.version}: ${stableCadenceSentence(cadence)}\n`,
+      );
     }
     await validateReleaseTag(root, tag, {
       checkStarterLockfile: options.checkStarterLockfile,
@@ -257,14 +263,18 @@ async function prePush(root: string): Promise<void> {
     const landing = releaseCommits
       .filter((commit) => plan.defaultBranchHeads.includes(commit.sha))
       .map((commit) => commit.sha);
-    const answered = await ciAlreadyAnsweredFor(landing, (sha) => askReleaseCi(root, sha));
+    const answered = await ciAlreadyAnsweredFor(landing, (sha) =>
+      askReleaseCi(root, sha),
+    );
     if (answered.green) {
       process.stderr.write(
         `[gate] release commit already gated by CI: ${answered.because}. Fast-forwarding master publishes a tree CI has answered for on this exact SHA.\n`,
       );
       return;
     }
-    process.stderr.write(`[gate] running the release gate locally: ${answered.because}\n`);
+    process.stderr.write(
+      `[gate] running the release gate locally: ${answered.because}\n`,
+    );
     await run(['bun', 'scripts/verify.ts', '--release', '--if-changed']);
   }
 }
@@ -328,7 +338,11 @@ async function main(): Promise<void> {
     const releases = parseTrainArguments(Bun.argv.slice(3));
     if (releases.length === 0)
       throw new Error('Usage: release-plan.ts prepare <target>@X.Y.Z…');
-    const paths = await prepareTrain(root, releases, new Date().toISOString().slice(0, 10));
+    const paths = await prepareTrain(
+      root,
+      releases,
+      new Date().toISOString().slice(0, 10),
+    );
     // The paths this run wrote, for the caller that commits exactly them.
     process.stdout.write(`${JSON.stringify({ paths })}\n`);
     return;
@@ -346,7 +360,12 @@ async function main(): Promise<void> {
       output,
       validateTag: (tag) => validateReleaseTag(root, tag),
       validateSubject: (head, tag) =>
-        assertReleaseSubjectForTag({ root, tag, head, history: firstParentHistory(root) }),
+        assertReleaseSubjectForTag({
+          root,
+          tag,
+          head,
+          history: firstParentHistory(root),
+        }),
       askCi: (sha) => askReleaseCi(root, sha),
     };
     if (command === 'assert-origin') {
@@ -359,8 +378,14 @@ async function main(): Promise<void> {
   }
   if (command === 'assert-subject') {
     const [, head, tag] = Bun.argv.slice(2);
-    if (!head || !tag) throw new Error('Usage: release-plan.ts assert-subject <sha> <tag>');
-    await assertReleaseSubjectForTag({ root, tag, head, history: firstParentHistory(root) });
+    if (!head || !tag)
+      throw new Error('Usage: release-plan.ts assert-subject <sha> <tag>');
+    await assertReleaseSubjectForTag({
+      root,
+      tag,
+      head,
+      history: firstParentHistory(root),
+    });
     return;
   }
   if (command === 'assert-head') {
@@ -369,14 +394,17 @@ async function main(): Promise<void> {
     return;
   }
   if (command === 'select-ci-run') {
-    if (!argument) throw new Error('Usage: release-plan.ts select-ci-run <sha> < runs.json');
+    if (!argument)
+      throw new Error('Usage: release-plan.ts select-ci-run <sha> < runs.json');
     const runs = CiRunListSchema.parse(JSON.parse(await Bun.stdin.text()));
     process.stdout.write(String(selectSuccessfulCiRun(runs, argument)));
     return;
   }
   if (command === 'publish-action') {
     const [, artifactShasum, publishedShasum] = Bun.argv.slice(2);
-    process.stdout.write(decidePublishAction(artifactShasum ?? '', publishedShasum ?? null));
+    process.stdout.write(
+      decidePublishAction(artifactShasum ?? '', publishedShasum ?? null),
+    );
     return;
   }
   if (command === 'starter-head') {

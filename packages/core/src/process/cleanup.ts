@@ -38,9 +38,10 @@ export async function cleanupNativeCommand(input: {
     const failed: NativeCommandSettlement = { kind: 'error', cause: input.error };
     if (!input.transport) return failed;
     await signalled.catch(() => undefined);
-    const leader = await waitForCommandClose(input.transport.leader, input.timeoutMs).catch(
-      () => undefined,
-    );
+    const leader = await waitForCommandClose(
+      input.transport.leader,
+      input.timeoutMs,
+    ).catch(() => undefined);
     return leader?.kind === 'exit'
       ? {
           kind: 'stopped',

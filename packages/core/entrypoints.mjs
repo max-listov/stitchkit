@@ -22,7 +22,11 @@ export const ENTRYPOINTS = [
   { subpath: './device-relay', source: 'src/entrypoints/device-relay.ts', browser: true },
   { subpath: './live', source: 'src/entrypoints/live.ts', browser: true },
   { subpath: './react', source: 'src/entrypoints/react.ts', browser: true },
-  { subpath: './react/keyboard', source: 'src/entrypoints/react/keyboard.ts', browser: true },
+  {
+    subpath: './react/keyboard',
+    source: 'src/entrypoints/react/keyboard.ts',
+    browser: true,
+  },
   {
     subpath: './react/keyboard/testing',
     source: 'src/entrypoints/react/keyboard/testing.ts',
@@ -31,9 +35,21 @@ export const ENTRYPOINTS = [
   { subpath: './tools', source: 'src/entrypoints/tools.ts', browser: false },
   { subpath: './tools/mcp', source: 'src/entrypoints/tools/mcp.ts', browser: false },
   { subpath: './tools/agent', source: 'src/entrypoints/tools/agent.ts', browser: false },
-  { subpath: './tools/toolkit', source: 'src/entrypoints/tools/toolkit.ts', browser: false },
-  { subpath: './tools/contract', source: 'src/entrypoints/tools/contract.ts', browser: true },
-  { subpath: './tools/invoker', source: 'src/entrypoints/tools/invoker.ts', browser: false },
+  {
+    subpath: './tools/toolkit',
+    source: 'src/entrypoints/tools/toolkit.ts',
+    browser: false,
+  },
+  {
+    subpath: './tools/contract',
+    source: 'src/entrypoints/tools/contract.ts',
+    browser: true,
+  },
+  {
+    subpath: './tools/invoker',
+    source: 'src/entrypoints/tools/invoker.ts',
+    browser: false,
+  },
   {
     subpath: './tools/connections',
     source: 'src/entrypoints/tools/connections.ts',
@@ -46,8 +62,16 @@ export const ENTRYPOINTS = [
   { subpath: './primitives', source: 'src/entrypoints/primitives.ts', browser: true },
   { subpath: './handler', source: 'src/entrypoints/handler.ts', browser: true },
   { subpath: './server', source: 'src/entrypoints/server.ts', browser: false },
-  { subpath: './observability', source: 'src/entrypoints/observability.ts', browser: false },
-  { subpath: './agent-runtime', source: 'src/entrypoints/agent-runtime.ts', browser: false },
+  {
+    subpath: './observability',
+    source: 'src/entrypoints/observability.ts',
+    browser: false,
+  },
+  {
+    subpath: './agent-runtime',
+    source: 'src/entrypoints/agent-runtime.ts',
+    browser: false,
+  },
   {
     subpath: './agent-runtime/sandbox',
     source: 'src/entrypoints/agent-runtime/sandbox.ts',
@@ -199,8 +223,16 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/products/install.ts',
     browser: false,
   },
-  { subpath: './local-service', source: 'src/entrypoints/local-service.ts', browser: false },
-  { subpath: './service-host', source: 'src/entrypoints/service-host.ts', browser: false },
+  {
+    subpath: './local-service',
+    source: 'src/entrypoints/local-service.ts',
+    browser: false,
+  },
+  {
+    subpath: './service-host',
+    source: 'src/entrypoints/service-host.ts',
+    browser: false,
+  },
   {
     subpath: './service-host/macos',
     source: 'src/entrypoints/service-host/macos.ts',
@@ -217,8 +249,16 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/telegram/grammy.ts',
     browser: false,
   },
-  { subpath: './telegram/html', source: 'src/entrypoints/telegram/html.ts', browser: true },
-  { subpath: './telegram/voice', source: 'src/entrypoints/telegram/voice.ts', browser: true },
+  {
+    subpath: './telegram/html',
+    source: 'src/entrypoints/telegram/html.ts',
+    browser: true,
+  },
+  {
+    subpath: './telegram/voice',
+    source: 'src/entrypoints/telegram/voice.ts',
+    browser: true,
+  },
   {
     subpath: './telegram/screens',
     source: 'src/entrypoints/telegram/screens.ts',
@@ -252,7 +292,11 @@ export const ENTRYPOINTS = [
   { subpath: './oauth', source: 'src/entrypoints/oauth.ts', browser: true },
   { subpath: './voice', source: 'src/entrypoints/voice.ts', browser: true },
   { subpath: './sync', source: 'src/entrypoints/sync.ts', browser: true },
-  { subpath: './sync/postgres', source: 'src/entrypoints/sync/postgres.ts', browser: false },
+  {
+    subpath: './sync/postgres',
+    source: 'src/entrypoints/sync/postgres.ts',
+    browser: false,
+  },
   { subpath: './postgres', source: 'src/entrypoints/postgres.ts', browser: false },
   { subpath: './env', source: 'src/entrypoints/env.ts', browser: true },
   { subpath: './env/file', source: 'src/entrypoints/env/file.ts', browser: false },
@@ -268,7 +312,9 @@ export const ENTRYPOINTS = [
  * they are still built, and `bin` must still agree with this list, which is what
  * the manifest gate checks.
  */
-export const BINARIES = [{ name: 'stitchkit', source: 'src/entrypoints/bin/upgrade-cli.ts' }];
+export const BINARIES = [
+  { name: 'stitchkit', source: 'src/entrypoints/bin/upgrade-cli.ts' },
+];
 
 /** Source files, in declaration order — what `bun build` is handed. */
 export const SOURCES = [

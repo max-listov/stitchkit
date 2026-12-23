@@ -60,7 +60,10 @@ const resource = defineManagedResource({
     outboxWakeup.close({ mode: 'discard' });
   },
 });
-const app = createApplication({ id: 'packed-durable-composition', resources: [resource] });
+const app = createApplication({
+  id: 'packed-durable-composition',
+  resources: [resource],
+});
 const fence = createAgentToolFenceLifecycle({
   runId: 'run-1',
   assertCurrent: () => undefined,

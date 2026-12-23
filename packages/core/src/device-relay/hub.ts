@@ -90,7 +90,10 @@ export interface DeviceRelayHubConfig<TIdentity = unknown> {
   /** Verify the connecting socket's handshake identity and bind it to `(accountId, deviceId)`. */
   authenticateDevice(
     input: DeviceRelayDeviceAuthInput<TIdentity>,
-  ): DeviceRelayAuthenticatedDevice | null | Promise<DeviceRelayAuthenticatedDevice | null>;
+  ):
+    | DeviceRelayAuthenticatedDevice
+    | null
+    | Promise<DeviceRelayAuthenticatedDevice | null>;
   /** Optional custom access policy; defaults to strict owner-only (`callerAccountId === deviceAccountId`). */
   authorizeAccess?(input: DeviceRelayAccessRequest): boolean | Promise<boolean>;
   /** Routing broker for multi-replica deployments; defaults to an in-memory broker. */
@@ -167,7 +170,8 @@ function defaultAuthorizeAccess(input: DeviceRelayAccessRequest): boolean {
 function validateHubLimits<TIdentity>(config: DeviceRelayHubConfig<TIdentity>) {
   const leaseTtlMs = config.leaseTtlMs ?? DEFAULT_DEVICE_RELAY_LEASE_TTL_MS;
   const leaseSweepIntervalMs =
-    config.leaseSweepIntervalMs ?? Math.min(5_000, Math.max(25, Math.floor(leaseTtlMs / 3)));
+    config.leaseSweepIntervalMs ??
+    Math.min(5_000, Math.max(25, Math.floor(leaseTtlMs / 3)));
   const defaultRpcTimeoutMs =
     config.defaultRpcTimeoutMs ?? DEFAULT_DEVICE_RELAY_RPC_TIMEOUT_MS;
   const defaultMaxRequestBytes =
@@ -314,10 +318,14 @@ export function createDeviceRelayHub<TIdentity = unknown>(
           },
         );
       }
-      throw new DeviceRelayError('DEVICE_OFFLINE', `Device "${access.deviceId}" is offline`, {
-        delivery: 'not-sent',
-        deviceId: access.deviceId,
-      });
+      throw new DeviceRelayError(
+        'DEVICE_OFFLINE',
+        `Device "${access.deviceId}" is offline`,
+        {
+          delivery: 'not-sent',
+          deviceId: access.deviceId,
+        },
+      );
     }
     const allowed = await authorize({ ...access, deviceAccountId: record.accountId });
     if (!allowed) {
@@ -330,10 +338,14 @@ export function createDeviceRelayHub<TIdentity = unknown>(
       );
     }
     if (record.status !== 'online' || now() >= record.leaseExpiresAt) {
-      throw new DeviceRelayError('DEVICE_OFFLINE', `Device "${access.deviceId}" is offline`, {
-        delivery: 'not-sent',
-        deviceId: access.deviceId,
-      });
+      throw new DeviceRelayError(
+        'DEVICE_OFFLINE',
+        `Device "${access.deviceId}" is offline`,
+        {
+          delivery: 'not-sent',
+          deviceId: access.deviceId,
+        },
+      );
     }
     return record;
   };

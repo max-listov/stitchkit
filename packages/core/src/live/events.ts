@@ -108,7 +108,10 @@ export interface EventsDeclaration<
   readonly prefix: TPrefix;
   /** Keyed by wire topic — see {@link EventsConfig.prefix}. */
   readonly topics: {
-    readonly [TName in keyof TTopics & string as WireTopic<TPrefix, TName>]: TTopics[TName];
+    readonly [TName in keyof TTopics & string as WireTopic<
+      TPrefix,
+      TName
+    >]: TTopics[TName];
   };
 }
 
@@ -224,6 +227,7 @@ export function defineEvents<
 
   // Boundary: `declared` is rebuilt key by key at run time (prefixed, validated); the
   // declaration type restores what the loop above made true of it.
+  // biome-ignore lint/plugin/no-type-assertions: the loop above rebuilt exactly these keys.
   return { prefix, topics: declared } as EventsDeclaration<
     TConfig extends { prefix: infer TPrefix extends string } ? TPrefix : undefined,
     TTopics

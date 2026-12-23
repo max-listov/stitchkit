@@ -126,7 +126,10 @@ export function createExternalChannelHarness(config: {
 }): ExternalChannelHarness {
   const outputPolicy = config.outputPolicy ?? 'terminal-only';
   const admission = createBoundedAdmission({
-    policy: { global: { maxConcurrent: 8 }, perKey: { maxConcurrent: 1, maxKeys: 10_000 } },
+    policy: {
+      global: { maxConcurrent: 8 },
+      perKey: { maxConcurrent: 1, maxKeys: 10_000 },
+    },
   });
   const wakeups = createBoundedChannel<string>({
     policy: 'latest',
@@ -263,7 +266,11 @@ export function createExternalChannelHarness(config: {
         signal: abort.signal,
       });
       if (outcome.outcome === 'acknowledged') {
-        await config.store.acknowledge(record.deliveryId, record.revision, outcome.receiptId);
+        await config.store.acknowledge(
+          record.deliveryId,
+          record.revision,
+          outcome.receiptId,
+        );
       }
     }
   };

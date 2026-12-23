@@ -25,7 +25,9 @@ export async function eventOnceScenario(
     key: 'once-a',
   });
   if (missing !== undefined) {
-    throw new Error('Event-once conformance: empty conversation matched an unwritten key');
+    throw new Error(
+      'Event-once conformance: empty conversation matched an unwritten key',
+    );
   }
 
   const first = await store.appendEventOnce(
@@ -48,7 +50,9 @@ export async function eventOnceScenario(
     key: 'once-a',
   });
   if (found?.seq !== first.event.seq || found.eventId !== first.event.eventId) {
-    throw new Error('Event-once conformance: findEventOnce did not return the admitted event');
+    throw new Error(
+      'Event-once conformance: findEventOnce did not return the admitted event',
+    );
   }
 
   // Hit: repeating the same key must return the original envelope without appending a second row.

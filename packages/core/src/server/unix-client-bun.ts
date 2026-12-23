@@ -1,5 +1,8 @@
 import { abortReason } from '../internal/abort-race';
-import { UnixClientTransportError, unixTransportError } from '../internal/unix-client-error';
+import {
+  UnixClientTransportError,
+  unixTransportError,
+} from '../internal/unix-client-error';
 import {
   type BunPooledConnection,
   type BunPoolSlot,
@@ -88,7 +91,10 @@ function closedError(socketPath: string, dispatched: boolean): UnixClientTranspo
   );
 }
 
-function headersTimeoutError(socketPath: string, timeoutMs: number): UnixClientTransportError {
+function headersTimeoutError(
+  socketPath: string,
+  timeoutMs: number,
+): UnixClientTransportError {
   return unixTransportError(
     socketPath,
     'UNIX_HEADERS_TIMEOUT',
@@ -178,11 +184,15 @@ class BunUnixExchange implements BunSocketOwner {
     }
     this.timer = setTimeout(
       () =>
-        this.fail(headersTimeoutError(this.options.socketPath, this.options.headersTimeoutMs)),
+        this.fail(
+          headersTimeoutError(this.options.socketPath, this.options.headersTimeoutMs),
+        ),
       this.options.headersTimeoutMs,
     );
     this.timer.unref();
-    this.options.request.signal.addEventListener('abort', this.onRequestAbort, { once: true });
+    this.options.request.signal.addEventListener('abort', this.onRequestAbort, {
+      once: true,
+    });
     try {
       this.activeConn = this.slot.checkout(this);
     } catch (error) {
@@ -214,7 +224,9 @@ class BunUnixExchange implements BunSocketOwner {
     if (error) this.fail(this.transportFailure(error));
     else if (!this.responseResolved) {
       this.fail(
-        this.transportFailure(new Error(`Unix connection ${how} before response headers`)),
+        this.transportFailure(
+          new Error(`Unix connection ${how} before response headers`),
+        ),
       );
     } else this.pump();
   }
@@ -361,7 +373,11 @@ class BunUnixExchange implements BunSocketOwner {
         this.fail(limitError('body', 'body', this.options.maxResponseBytes));
         return;
       }
-      this.decoder = new BodyDecoder(head.chunked, contentLength, this.options.maxHeaderBytes);
+      this.decoder = new BodyDecoder(
+        head.chunked,
+        contentLength,
+        this.options.maxHeaderBytes,
+      );
       this.responseBodyless = isBodylessResponse(this.options.request.method, status);
       if (this.timer !== undefined) {
         clearTimeout(this.timer);
@@ -413,7 +429,9 @@ class BunUnixExchange implements BunSocketOwner {
         }
         return;
       }
-      this.fail(this.transportFailure(new Error('Unix request socket closed while writing')));
+      this.fail(
+        this.transportFailure(new Error('Unix request socket closed while writing')),
+      );
     }
   }
 }

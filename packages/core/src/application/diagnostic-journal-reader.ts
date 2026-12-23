@@ -82,7 +82,9 @@ export function decodeLine<SCHEMA extends z.ZodType>(
     return [anomaly(frameInvalid ? 'invalid-frame' : 'invalid-event')];
   }
   // A complete JSON frame without LF is useful evidence, with an explicit tail warning.
-  return location.terminated ? [parsed.data] : [anomaly('unterminated-line', 0), parsed.data];
+  return location.terminated
+    ? [parsed.data]
+    : [anomaly('unterminated-line', 0), parsed.data];
 }
 
 /** The finding for an archive whose bytes end before its end; what came before was read. */
@@ -115,7 +117,9 @@ export async function* readDiagnosticJournal<SCHEMA extends z.ZodType>(
     throw new TypeError('Diagnostic journal reader needs at least one path');
   for (const path of config.paths) {
     if (!isAbsolute(path) || resolve(path) !== path) {
-      throw new TypeError('Diagnostic journal reader paths must be normalized and absolute');
+      throw new TypeError(
+        'Diagnostic journal reader paths must be normalized and absolute',
+      );
     }
   }
   const schema = createDiagnosticJournalReadResultSchema(config.eventSchema);

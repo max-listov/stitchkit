@@ -1,5 +1,3 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
-import path from 'node:path';
 import { CYRILLIC, CYRILLIC_RULE, inspectPublicDocument } from './public-docs-hygiene';
 import {
   isPublicationTextPath,
@@ -8,7 +6,6 @@ import {
   publicationScopeOf,
   trackedPublicationBlobs,
   trackedPublicationFiles,
-  trackedPublicationText,
 } from './publication-privacy-sources';
 
 export {
@@ -18,7 +15,6 @@ export {
   publicationScopeOf,
   trackedPublicationBlobs,
   trackedPublicationFiles,
-  trackedPublicationText,
 };
 
 export interface PublicationPrivacyFinding {
@@ -74,7 +70,7 @@ export interface PublicationPrivacyConventions {
   packageName: string;
 }
 
-export const DEFAULT_PUBLICATION_CONVENTIONS: PublicationPrivacyConventions = {
+const DEFAULT_PUBLICATION_CONVENTIONS: PublicationPrivacyConventions = {
   linuxHomeNames: ['example-user', 'fixture-user', 'runner', 'build'],
   macHomeNames: ['example-user', 'fixture-user'],
   credentialPairs: ['example-user:example-password'],
@@ -158,19 +154,6 @@ export function inspectPublicationText(
   return findings;
 }
 
-async function filesBelow(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => null);
-  if (!entries) throw new Error(`Publication surface is missing or unreadable: ${root}`);
-  const files: string[] = [];
-  for (const entry of entries) {
-    const target = path.join(root, entry.name);
-    if (entry.isDirectory()) files.push(...(await filesBelow(target)));
-    else if (entry.isFile()) files.push(target);
-    else throw new Error(`Publication surface contains an unsupported entry: ${target}`);
-  }
-  return files;
-}
-
 /**
  * Removes the findings an exemption excuses, and refuses an exemption that
  * excused nothing.
@@ -196,49 +179,13 @@ export function applyPublicationExemptions(
   if (stale.length > 0) {
     throw new Error(
       `Publication exemption matched nothing: ${stale
-        .map((exemption) => `${exemption.file} (${exemption.rule}) — ${exemption.because}`)
+        .map(
+          (exemption) => `${exemption.file} (${exemption.rule}) — ${exemption.because}`,
+        )
         .join('; ')}`,
     );
   }
   return kept;
-}
-
-export async function inspectPublicationPaths(input: {
-  root: string;
-  paths: readonly string[];
-  exempt?: ReadonlySet<string>;
-  scope?: PublicationScope;
-  conventions?: PublicationPrivacyConventions;
-  exemptions?: readonly PublicationPrivacyExemption[];
-}): Promise<PublicationPrivacyFinding[]> {
-  const selected = (
-    await Promise.all(
-      input.paths.map(async (relative) => {
-        const target = path.join(input.root, relative);
-        const metadata = await stat(target).catch(() => null);
-        if (!metadata) {
-          throw new Error(`Publication surface is missing: ${relative}`);
-        }
-        return metadata.isDirectory() ? await filesBelow(target) : [target];
-      }),
-    )
-  ).flat();
-  const findings: PublicationPrivacyFinding[] = [];
-  for (const file of selected.sort()) {
-    const relative = path.relative(input.root, file);
-    if (input.exempt?.has(relative)) continue;
-    if (!isPublicationTextPath(relative)) {
-      throw new Error(`Publication surface has no declared scanner for: ${relative}`);
-    }
-    const contents = await readFile(file, 'utf8');
-    findings.push(
-      ...inspectPublicationText(relative, contents, {
-        ...(input.scope ? { scope: input.scope } : {}),
-        ...(input.conventions ? { shapes: privateShapes(input.conventions) } : {}),
-      }),
-    );
-  }
-  return applyPublicationExemptions(findings, input.exemptions ?? []);
 }
 
 /**

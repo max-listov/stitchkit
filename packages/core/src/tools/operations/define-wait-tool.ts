@@ -2,7 +2,10 @@ import type { ZodObject, ZodType, z } from 'zod';
 import { AppError } from '../../contract/errors';
 import { assertTimerSeconds } from '../../internal/deadline';
 import { assertNoLegacyTransports } from '../internal/expose';
-import { type ManagedNativeToolConfig, managedNativeIdentity } from '../native-definition';
+import {
+  type ManagedNativeToolConfig,
+  managedNativeIdentity,
+} from '../native-definition';
 import {
   defineRuntimeTool,
   type RuntimeMcpPresentation,

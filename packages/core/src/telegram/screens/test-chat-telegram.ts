@@ -60,7 +60,13 @@ export interface FakeTelegram {
   nextMessageId(): number;
 }
 
-const MEDIA: readonly TestMessageKind[] = ['photo', 'video', 'animation', 'document', 'audio'];
+const MEDIA: readonly TestMessageKind[] = [
+  'photo',
+  'video',
+  'animation',
+  'document',
+  'audio',
+];
 
 const SENT_KINDS: Readonly<Record<string, TestMessageKind>> = {
   sendPhoto: 'photo',
@@ -114,7 +120,10 @@ function payloadRefusal(
   }
   const text = stringAt(payload, field);
   if (text === undefined || payload.parse_mode !== 'HTML') return undefined;
-  return htmlRefusal(text, field === 'caption' ? TELEGRAM_CAPTION_LIMIT : TELEGRAM_TEXT_LIMIT);
+  return htmlRefusal(
+    text,
+    field === 'caption' ? TELEGRAM_CAPTION_LIMIT : TELEGRAM_TEXT_LIMIT,
+  );
 }
 
 const NOT_MODIFIED =
@@ -209,7 +218,9 @@ export function createFakeTelegram({
       fileIds.set(value, id);
       return id;
     }
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, receivedRich(v)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, receivedRich(v)]),
+    );
   };
 
   const refuse = (description: string, errorCode = 400): FakeTelegramRefusal => ({
@@ -280,12 +291,16 @@ export function createFakeTelegram({
         : payload,
     );
     if ('refused' in content) return refuse(content.refused);
-    if (!content.changed && sameMarkup(message.markup, markup)) return refuse(NOT_MODIFIED);
+    if (!content.changed && sameMarkup(message.markup, markup))
+      return refuse(NOT_MODIFIED);
     message.markup = markup;
     return { ok: true, result: asTelegram(message) };
   };
 
-  const answer = (method: string, payload: Readonly<Record<string, unknown>>): unknown => {
+  const answer = (
+    method: string,
+    payload: Readonly<Record<string, unknown>>,
+  ): unknown => {
     switch (method) {
       case 'sendMessage':
         return send('text', payload);

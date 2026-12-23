@@ -47,7 +47,8 @@ export function rekeyBranchEvents(
         return event;
       }),
     );
-    for (const event of hydrated) atEvent(ids, event, () => collectBranchEvent(ids, event));
+    for (const event of hydrated)
+      atEvent(ids, event, () => collectBranchEvent(ids, event));
     for (const event of hydrated) {
       const assistant = retainedMessages.get(event.eventId);
       if (assistant) atEvent(ids, event, () => branchMessage(ids, source, assistant));
@@ -61,11 +62,18 @@ export function rekeyBranchEvents(
   }
 }
 
-function atEvent<T>(ids: BranchIdentities, event: AgentStoreEventEnvelope, work: () => T): T {
+function atEvent<T>(
+  ids: BranchIdentities,
+  event: AgentStoreEventEnvelope,
+  work: () => T,
+): T {
   return ids.within({ seq: event.seq, eventKind: event.kind }, work);
 }
 
-export function collectBranchEvent(ids: BranchIdentities, event: AgentStoreEventEnvelope) {
+export function collectBranchEvent(
+  ids: BranchIdentities,
+  event: AgentStoreEventEnvelope,
+) {
   ids.define('event', event.eventId);
   if (event.schemaVersion !== 1)
     throw new TypeError('Branch requires a supported event version');
@@ -79,7 +87,10 @@ export function collectBranchEvent(ids: BranchIdentities, event: AgentStoreEvent
     for (const receipt of baseline.admissions) ids.define('key', receipt.idempotencyKey);
   }
   if (event.kind === 'runtime/branched')
-    ids.define('key', AgentConversationBranchReceiptSchema.parse(event.payload).requestKey);
+    ids.define(
+      'key',
+      AgentConversationBranchReceiptSchema.parse(event.payload).requestKey,
+    );
   if (event.kind === 'runtime/branch-observation') {
     const observation = BranchObservationSchema.parse(event.payload);
     collectObservationDefinitions(ids, observation.sourceKind, observation.payload);
@@ -116,11 +127,11 @@ export function rekeyBranchEvent(
                 bytes: z.int(),
                 parts: z.int(),
               })
-              .passthrough(),
+              .loose(),
           })
-          .passthrough(),
+          .loose(),
       })
-      .passthrough()
+      .loose()
       .safeParse(event.payload);
     if (operation.type === 'checkpoint' && raw.success && rekeyed.type === 'checkpoint') {
       const draft = raw.data.input.assistant;
@@ -194,7 +205,10 @@ export function rekeyBranchEvent(
     ((event.kind === 'provider/request' || event.kind === 'provider/response') &&
       !isModelInvocationRecord(event.payload))
   )
-    return { ...envelope, payload: branchJson(provider.rekey(event.kind, event.payload)) };
+    return {
+      ...envelope,
+      payload: branchJson(provider.rekey(event.kind, event.payload)),
+    };
   const observation =
     event.kind === 'runtime/branch-observation'
       ? BranchObservationSchema.parse(event.payload)

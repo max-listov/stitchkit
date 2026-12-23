@@ -48,7 +48,9 @@ export const TransportObservationSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('timeout'), ...ObservationFields }),
 ]);
 
-export type RealtimeRejectionObservation = z.infer<typeof RealtimeRejectionObservationSchema>;
+export type RealtimeRejectionObservation = z.infer<
+  typeof RealtimeRejectionObservationSchema
+>;
 export type RealtimeDisconnectObservation = z.infer<
   typeof RealtimeDisconnectObservationSchema
 >;
@@ -96,7 +98,9 @@ function assertSameSet(
 function openApiOperations(document: Pick<OpenApiDocument, 'paths'>): string[] {
   return Object.entries(document.paths).flatMap(([path, item]) =>
     Object.keys(item)
-      .filter((method) => ['get', 'post', 'put', 'patch', 'delete', 'head'].includes(method))
+      .filter((method) =>
+        ['get', 'post', 'put', 'patch', 'delete', 'head'].includes(method),
+      )
       .map((method) => `${method.toUpperCase()}:${path}`),
   );
 }
@@ -269,7 +273,9 @@ export async function runSurfaceProbes<TFixture>({
         );
         const expected = probe.expected[transport];
         if (!expected) {
-          throw new Error(`Surface probe "${probe.name}" has no ${transport} expectation`);
+          throw new Error(
+            `Surface probe "${probe.name}" has no ${transport} expectation`,
+          );
         }
         if (serializeCanonicalJson(actual) !== serializeCanonicalJson(expected)) {
           throw new Error(

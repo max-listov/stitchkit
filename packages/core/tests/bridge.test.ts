@@ -6,6 +6,7 @@
  * oversized `AbortSignal.reason`, repeated `Set-Cookie`, `204 No Content`,
  * UTF-8 fidelity under `whatwg-fetch@3.6.20`, and the Expo DOM `invoke` adapter.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -28,7 +29,13 @@ import {
   createHttpClient,
 } from '../src/entrypoints/http';
 import { parseBody } from '../src/server/raw';
-import { bundleBrowserIife, CORE_SRC, createRnRealm, ZOD_ENTRY } from './rn-realm/rn-realm';
+import {
+  bundleBrowserIife,
+  CORE_SRC,
+  createRnRealm,
+  ZOD_ENTRY,
+} from './rn-realm/rn-realm';
+import { instanceOf, shaped } from './support/narrow';
 
 const ALLOWED_ORIGIN = 'https://window.app.local';
 
@@ -75,7 +82,8 @@ function createStringChannelPair(origin = ALLOWED_ORIGIN): {
   return {
     clientPort: {
       postMessage(frame) {
-        if (typeof frame !== 'string') throw new TypeError('clientPort requires string frame');
+        if (typeof frame !== 'string')
+          throw new TypeError('clientPort requires string frame');
         channel.port1.postMessage(frame);
       },
       subscribe(listener) {
@@ -85,7 +93,8 @@ function createStringChannelPair(origin = ALLOWED_ORIGIN): {
     },
     hostPort: {
       postMessage(frame) {
-        if (typeof frame !== 'string') throw new TypeError('hostPort requires string frame');
+        if (typeof frame !== 'string')
+          throw new TypeError('hostPort requires string frame');
         channel.port2.postMessage(frame);
       },
       subscribe(listener) {
@@ -225,7 +234,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
     const pair = createStringChannelPair();
     const replies: Array<Record<string, unknown>> = [];
     const unsub = pair.clientPort.subscribe((raw) => {
-      replies.push(JSON.parse(raw) as Record<string, unknown>);
+      replies.push(shaped(JSON.parse(raw), z.record(z.string(), z.unknown())));
     });
     const host = serveBridge(pair.hostPort, handler, {
       origins: [ALLOWED_ORIGIN],
@@ -344,10 +353,10 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
     const originalParse = JSON.parse;
     let parseCount = 0;
     try {
-      JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
+      JSON.parse = (...args: Parameters<typeof JSON.parse>) => {
         parseCount += 1;
         return originalParse(...args);
-      }) as typeof JSON.parse;
+      };
 
       const oversizedAscii = JSON.stringify({
         v: 1,
@@ -382,7 +391,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         tooBigReply = e;
       }
       expect(tooBigReply).toBeInstanceOf(BridgeFailureError);
-      expect((tooBigReply as BridgeFailureError).code).toBe('frame-too-large');
+      expect(instanceOf(tooBigReply, BridgeFailureError).code).toBe('frame-too-large');
     } finally {
       bridgeFetch.close();
       host.close();
@@ -527,9 +536,9 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
       const abortCtrl = new AbortController();
       const abortMarker = new Error('already-aborted');
       abortCtrl.abort(abortMarker);
-      const abortedErr = await bridgeFetch(abortedReq, { signal: abortCtrl.signal }).catch(
-        (error: unknown) => error,
-      );
+      const abortedErr = await bridgeFetch(abortedReq, {
+        signal: abortCtrl.signal,
+      }).catch((error: unknown) => error);
       expect(abortedErr).toBe(abortMarker);
       expect(abortedPulled).toBe(0);
       expect(abortedStream.locked).toBe(false);
@@ -554,7 +563,9 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         body: reqSignalStream,
         signal: reqSignalCtrl.signal,
       });
-      const reqSignalErr = await bridgeFetch(preAbortedReq).catch((error: unknown) => error);
+      const reqSignalErr = await bridgeFetch(preAbortedReq).catch(
+        (error: unknown) => error,
+      );
       expect(reqSignalErr).toBe(reqSignalMarker);
       expect(reqSignalPulled).toBe(0);
       expect(reqSignalStream.locked).toBe(false);
@@ -568,7 +579,8 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
     const handlerStarted = deferred();
     const handlerAborted = deferred();
     let sawSignalAborted = false;
-    const completedEvents: Array<{ statusCode: number | undefined; outcome?: string }> = [];
+    const completedEvents: Array<{ statusCode: number | undefined; outcome?: string }> =
+      [];
 
     const contract = defineContract(
       { prefix: 'slow' },
@@ -640,7 +652,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         caught = error;
       }
       expect(caught).toBeInstanceOf(Error);
-      expect((caught as Error).name).toBe('AbortError');
+      expect(instanceOf(caught, Error).name).toBe('AbortError');
 
       await handlerAborted.promise;
       await new Promise((r) => setTimeout(r, 15));
@@ -931,7 +943,9 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
       await expect(typedClient.binary()).rejects.toThrow();
       expect(binaryCalls).toBe(1);
 
-      await expect(httpClient.get('/det/bin', { responseType: 'response' })).rejects.toThrow();
+      await expect(
+        httpClient.get('/det/bin', { responseType: 'response' }),
+      ).rejects.toThrow();
       expect(binaryCalls).toBe(2);
 
       await expect(typedClient.huge()).rejects.toThrow();
@@ -1075,8 +1089,8 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         wrongErr = e;
       }
       expect(wrongErr).toBeInstanceOf(BridgeFailureError);
-      expect((wrongErr as BridgeFailureError).code).toBe('refused');
-      expect((wrongErr as BridgeFailureError).message).not.toContain('secret');
+      expect(instanceOf(wrongErr, BridgeFailureError).code).toBe('refused');
+      expect(instanceOf(wrongErr, BridgeFailureError).message).not.toContain('secret');
       expect(handlerCalls).toBe(0);
       expect(host.stats.rejectedSecret).toBe(1);
       expect(hostWarnings.some((w) => w.includes('secret mismatch'))).toBe(true);
@@ -1379,7 +1393,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         binaryReqErr = e;
       }
       expect(binaryReqErr).toBeInstanceOf(BridgeFailureError);
-      expect((binaryReqErr as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(binaryReqErr, BridgeFailureError).code).toBe('unsupported');
 
       // Binary body inside `input instanceof Request`
       let binaryRequestObjErr: unknown;
@@ -1395,7 +1409,9 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         binaryRequestObjErr = e;
       }
       expect(binaryRequestObjErr).toBeInstanceOf(BridgeFailureError);
-      expect((binaryRequestObjErr as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(binaryRequestObjErr, BridgeFailureError).code).toBe(
+        'unsupported',
+      );
 
       // Non-textual response
       let binaryResErr: unknown;
@@ -1405,7 +1421,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
         binaryResErr = e;
       }
       expect(binaryResErr).toBeInstanceOf(BridgeFailureError);
-      expect((binaryResErr as BridgeFailureError).code).toBe('unsupported');
+      expect(instanceOf(binaryResErr, BridgeFailureError).code).toBe('unsupported');
     } finally {
       bridgeFetch.close();
       host.close();
@@ -1415,11 +1431,12 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
     // Aborted `parseBody` on a whatwg-fetch-like request (`body: undefined`) returns null.
     const abortCtrl = new AbortController();
     abortCtrl.abort();
-    const fakeReq = {
+    const fakeReq: Request = {
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       body: undefined,
       signal: abortCtrl.signal,
       text: async () => '{"ok":true}',
-    } as unknown as Request;
+    };
     expect(await parseBody(fakeReq, z.object({ ok: z.boolean() }))).toBeNull();
 
     // Expo DOM `invoke(frame) => Promise<frame>` adapter over serveBridge:
@@ -1427,7 +1444,7 @@ describe('postMessage bridge — serveBridge + createBridgeFetch', () => {
       return new Promise<string>((resolve) => {
         const single = createStringChannelPair();
         const unsub = single.clientPort.subscribe((reply) => {
-          const parsed = JSON.parse(reply) as { kind: string };
+          const parsed = shaped(JSON.parse(reply), z.looseObject({ kind: z.string() }));
           if (parsed.kind === 'hello') return;
           unsub();
           h.close();

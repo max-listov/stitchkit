@@ -115,13 +115,23 @@ function socketAuthorization<IDENTITY, CONTEXT>(
             try {
               answer = await raceAbort(
                 Promise.resolve().then(() =>
-                  config.authorize({ identity: grants.identity, request, source, signal }),
+                  config.authorize({
+                    identity: grants.identity,
+                    request,
+                    source,
+                    signal,
+                  }),
                 ),
                 signal,
               );
               // An untyped hook that falls through must never grant a stream.
-              if (answer !== null && (typeof answer !== 'object' || !('context' in answer)))
-                throw new TypeError('Agent authorization must return { context } or null');
+              if (
+                answer !== null &&
+                (typeof answer !== 'object' || !('context' in answer))
+              )
+                throw new TypeError(
+                  'Agent authorization must return { context } or null',
+                );
             } catch (error) {
               report(error);
               return { result: consume(null) };
@@ -185,7 +195,10 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
         conversationId,
       });
     };
-    const authorizeBatch = (conversationId: string, batch: EventDelivery[]): Promise<void> => {
+    const authorizeBatch = (
+      conversationId: string,
+      batch: EventDelivery[],
+    ): Promise<void> => {
       const cancelled = () => closed || deciding.get(conversationId)?.batch !== batch;
       const done = authorize<void>(
         {
@@ -252,7 +265,10 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
       },
     });
     const offRequest = events.on('agent:control', (request, ack) => {
-      const fail = (code: AgentControlErrorCode, message: string): AgentControlResponse => ({
+      const fail = (
+        code: AgentControlErrorCode,
+        message: string,
+      ): AgentControlResponse => ({
         schemaVersion: 1,
         requestId: request.requestId,
         outcome: 'error',
@@ -275,7 +291,8 @@ export function bindAgentHarnessRealtime<CONTEXT, IDENTITY>(
       pending.add(entry);
       const cancelled = () => closed || entry.cancelled;
       void authorize(request, 'request', cancelled, (allowed) => {
-        if (entry.cancelled) return fail('REQUEST_CANCELLED', 'Agent request was detached');
+        if (entry.cancelled)
+          return fail('REQUEST_CANCELLED', 'Agent request was detached');
         if (closed) return fail('CONNECTION_CLOSED', 'Connection is closed');
         if (allowed === 'unstable')
           return fail(

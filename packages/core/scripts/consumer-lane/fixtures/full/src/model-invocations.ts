@@ -26,7 +26,11 @@ const driver = createScriptedModelDriver({
       return {
         parts: (async function* () {
           yield { type: 'text-start' as const, id: 'completion' };
-          yield { type: 'text-delta' as const, id: 'completion', delta: 'receipt delivered' };
+          yield {
+            type: 'text-delta' as const,
+            id: 'completion',
+            delta: 'receipt delivered',
+          };
           yield { type: 'text-end' as const, id: 'completion' };
           yield {
             type: 'finish' as const,
@@ -43,7 +47,12 @@ const driver = createScriptedModelDriver({
 });
 const models = defineModelRegistry({
   models: {
-    primary: { provider: 'test', modelId: 'requested', contextWindow: 4096, capabilities: [] },
+    primary: {
+      provider: 'test',
+      modelId: 'requested',
+      contextWindow: 4096,
+      capabilities: [],
+    },
   },
   providers: { test: { create: () => driver } },
 });
@@ -68,11 +77,19 @@ const result = await ledger.complete(input, 'authenticated');
 if (result.outcome !== 'succeeded' || result.text !== 'receipt delivered' || !attemptId) {
   throw new Error('Published completion or transport context failed');
 }
-if ((await ledger.complete(input, 'authenticated')).outcome !== 'duplicate' || calls !== 1) {
+if (
+  (await ledger.complete(input, 'authenticated')).outcome !== 'duplicate' ||
+  calls !== 1
+) {
   throw new Error('Published completion executed twice');
 }
-const page = await ledger.read({ conversationId: 'consumer', limit: 100 }, 'authenticated');
-const response = page.items.find(({ record }) => record.type === 'provider/response')?.record;
+const page = await ledger.read(
+  { conversationId: 'consumer', limit: 100 },
+  'authenticated',
+);
+const response = page.items.find(
+  ({ record }) => record.type === 'provider/response',
+)?.record;
 if (
   response?.type !== 'provider/response' ||
   response.attemptId !== attemptId ||

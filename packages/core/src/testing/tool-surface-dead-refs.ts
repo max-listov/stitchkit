@@ -316,7 +316,9 @@ export async function runDeadReferencesCheck(options: {
   }
 
   const basePattern = config.tokenPattern ?? DEFAULT_TOKEN_PATTERN;
-  const flags = basePattern.flags.includes('g') ? basePattern.flags : `${basePattern.flags}g`;
+  const flags = basePattern.flags.includes('g')
+    ? basePattern.flags
+    : `${basePattern.flags}g`;
 
   for (const label of [...texts.keys()].sort(compareCodeUnits)) {
     const raw = texts.get(label) ?? '';

@@ -4,7 +4,11 @@ import {
   projectToolSurface,
   type ToolSurfaceProjection,
 } from './internal/surface-projector';
-import { type CollectToolsConfig, contractToolMountable, type MountableTool } from './mount';
+import {
+  type CollectToolsConfig,
+  contractToolMountable,
+  type MountableTool,
+} from './mount';
 import { runtimeToolMountable } from './runtime-tool';
 import type { RuntimeToolDefinition } from './runtime-tool-declaration';
 

@@ -64,99 +64,102 @@ test('the Bubblewrap availability probe asks for the same user-namespace lock th
   }
 });
 
-describe.skipIf(!bwrapSupported)('a sandboxed process cannot create a user namespace', () => {
-  test('session backend: unshare -U is refused while an ordinary command runs', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'sk-userns-backend-'));
-    try {
-      const backend = await createBubblewrapSandboxBackend({
-        stateDirectory: root,
-        onBrokerError: console.error,
-      });
-      const template = await backend.prewarm({ template: 'userns' });
-      const handle = await backend.create({
-        template: template.templateKey,
-        network: 'deny-all',
-      });
+describe.skipIf(!bwrapSupported)(
+  'a sandboxed process cannot create a user namespace',
+  () => {
+    test('session backend: unshare -U is refused while an ordinary command runs', async () => {
+      const root = await mkdtemp(join(tmpdir(), 'sk-userns-backend-'));
       try {
-        const ordinary = await handle.session.run({ executable: '/usr/bin/true' });
-        expect(ordinary.exitCode).toBe(0);
-        const nested = await handle.session.run({
-          executable: UNSHARE,
-          args: ['-U', '/usr/bin/true'],
+        const backend = await createBubblewrapSandboxBackend({
+          stateDirectory: root,
+          onBrokerError: console.error,
         });
+        const template = await backend.prewarm({ template: 'userns' });
+        const handle = await backend.create({
+          template: template.templateKey,
+          network: 'deny-all',
+        });
+        try {
+          const ordinary = await handle.session.run({ executable: '/usr/bin/true' });
+          expect(ordinary.exitCode).toBe(0);
+          const nested = await handle.session.run({
+            executable: UNSHARE,
+            args: ['-U', '/usr/bin/true'],
+          });
+          expect(nested.exitCode).not.toBe(0);
+          expect(nested.stderr).toMatch(NESTED_REFUSED);
+        } finally {
+          await handle.delete();
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    test('process sandbox as the test user: unshare -U is refused while an ordinary command runs', async () => {
+      const workspace = await mkdtemp(join(tmpdir(), 'sk-userns-process-'));
+      try {
+        const sandbox = createProcessSandbox({ profile: 'workspace-strict', workspace });
+        const run = async (executable: string, args: string[]) => {
+          const wrapped = await sandbox.wrapCommand({
+            executable,
+            args,
+            cwd: workspace,
+            env: {},
+          });
+          return runNativeCommand({
+            executable: wrapped.executable,
+            args: [...wrapped.args],
+            cwd: wrapped.cwd,
+            env: { ...wrapped.env },
+            envPolicy: 'declared-only',
+            capture: true,
+            maxOutputBytes: 64 * 1024,
+            timeoutMs: 15_000,
+            onLeaderStarted: trackGroupLeader,
+          });
+        };
+        expect((await run('/usr/bin/true', [])).exitCode).toBe(0);
+        const nested = await run(UNSHARE, ['-U', '/usr/bin/true']);
         expect(nested.exitCode).not.toBe(0);
+        expect(new TextDecoder().decode(nested.stderr)).toMatch(NESTED_REFUSED);
+      } finally {
+        await rm(workspace, { recursive: true, force: true });
+      }
+    });
+
+    test('process sandbox as an unprivileged user: unshare -U is refused while an ordinary command runs', async () => {
+      const workspace = await mkdtemp(join(tmpdir(), 'sk-userns-nobody-'));
+      try {
+        // The unprivileged user binds the workspace itself, so it must be able to reach it.
+        await chmod(workspace, 0o777);
+        const sandbox = createProcessSandbox({ profile: 'workspace-strict', workspace });
+        const run = async (executable: string, args: string[]) => {
+          const wrapped = await sandbox.wrapCommand({
+            executable,
+            args,
+            cwd: workspace,
+            env: {},
+          });
+          return spawnSync(wrapped.executable, wrapped.args, {
+            cwd: wrapped.cwd,
+            env: {},
+            encoding: 'utf8',
+            timeout: 15_000,
+            ...unprivilegedSpawnIds(),
+          });
+        };
+        const ordinary = await run('/usr/bin/id', ['-u']);
+        expect(ordinary.status).toBe(0);
+        expect(ordinary.stdout.trim()).toBe(
+          String(unprivilegedSpawnIds().uid ?? process.getuid?.()),
+        );
+        const nested = await run(UNSHARE, ['-U', '/usr/bin/true']);
+        expect(nested.status).not.toBe(0);
         expect(nested.stderr).toMatch(NESTED_REFUSED);
       } finally {
-        await handle.delete();
+        await rm(workspace, { recursive: true, force: true });
       }
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
-
-  test('process sandbox as the test user: unshare -U is refused while an ordinary command runs', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'sk-userns-process-'));
-    try {
-      const sandbox = createProcessSandbox({ profile: 'workspace-strict', workspace });
-      const run = async (executable: string, args: string[]) => {
-        const wrapped = await sandbox.wrapCommand({
-          executable,
-          args,
-          cwd: workspace,
-          env: {},
-        });
-        return runNativeCommand({
-          executable: wrapped.executable,
-          args: [...wrapped.args],
-          cwd: wrapped.cwd,
-          env: { ...wrapped.env },
-          envPolicy: 'declared-only',
-          capture: true,
-          maxOutputBytes: 64 * 1024,
-          timeoutMs: 15_000,
-          onLeaderStarted: trackGroupLeader,
-        });
-      };
-      expect((await run('/usr/bin/true', [])).exitCode).toBe(0);
-      const nested = await run(UNSHARE, ['-U', '/usr/bin/true']);
-      expect(nested.exitCode).not.toBe(0);
-      expect(new TextDecoder().decode(nested.stderr)).toMatch(NESTED_REFUSED);
-    } finally {
-      await rm(workspace, { recursive: true, force: true });
-    }
-  });
-
-  test('process sandbox as an unprivileged user: unshare -U is refused while an ordinary command runs', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'sk-userns-nobody-'));
-    try {
-      // The unprivileged user binds the workspace itself, so it must be able to reach it.
-      await chmod(workspace, 0o777);
-      const sandbox = createProcessSandbox({ profile: 'workspace-strict', workspace });
-      const run = async (executable: string, args: string[]) => {
-        const wrapped = await sandbox.wrapCommand({
-          executable,
-          args,
-          cwd: workspace,
-          env: {},
-        });
-        return spawnSync(wrapped.executable, wrapped.args, {
-          cwd: wrapped.cwd,
-          env: {},
-          encoding: 'utf8',
-          timeout: 15_000,
-          ...unprivilegedSpawnIds(),
-        });
-      };
-      const ordinary = await run('/usr/bin/id', ['-u']);
-      expect(ordinary.status).toBe(0);
-      expect(ordinary.stdout.trim()).toBe(
-        String(unprivilegedSpawnIds().uid ?? process.getuid?.()),
-      );
-      const nested = await run(UNSHARE, ['-U', '/usr/bin/true']);
-      expect(nested.status).not.toBe(0);
-      expect(nested.stderr).toMatch(NESTED_REFUSED);
-    } finally {
-      await rm(workspace, { recursive: true, force: true });
-    }
-  });
-});
+    });
+  },
+);

@@ -1,4 +1,7 @@
-import type { AgentModelMessage, AgentModelToolContentPart } from '../../agent-parts/model';
+import type {
+  AgentModelMessage,
+  AgentModelToolContentPart,
+} from '../../agent-parts/model';
 import { isRecord } from '../../internal/typed';
 import { AgentToolError, isAgentToolError } from '../../tools/agent-tool-error';
 import type { AgentTool, AgentToolSet } from '../../tools/agent-tools';
@@ -94,11 +97,12 @@ export async function executeApprovalContinuations<
 }): Promise<ApprovalContinuationsOutcome> {
   const { execution, tools, toolApproval, messages, signal, emit } = input;
   const { config } = execution.dependencies;
-  const { continuations, assistantIndices } = await collectApprovalContinuationsWithIndices({
-    messages,
-    tools,
-    secret: config.loop?.toolApprovalSecret,
-  });
+  const { continuations, assistantIndices } =
+    await collectApprovalContinuationsWithIndices({
+      messages,
+      tools,
+      secret: config.loop?.toolApprovalSecret,
+    });
   if (continuations.length === 0) {
     return { ran: false, pausedForInteraction: false, assistantIndices };
   }
@@ -192,7 +196,10 @@ export async function executeApprovalContinuations<
   return { ran: true, pausedForInteraction, assistantIndices };
 }
 
-export async function authorizeAndScheduleCall<CONTEXT, TOOLS extends AgentToolSet>(input: {
+export async function authorizeAndScheduleCall<
+  CONTEXT,
+  TOOLS extends AgentToolSet,
+>(input: {
   execution: RunExecution<CONTEXT, TOOLS>;
   raw: RawProviderToolCall;
   toolName: string;
@@ -295,7 +302,12 @@ export async function authorizeAndScheduleCall<CONTEXT, TOOLS extends AgentToolS
       abortSignal: signal,
     });
     if (inputPrompt !== undefined) {
-      recordEntities(execution, collector.awaitingApprovalEntities, toolName, parsedInput);
+      recordEntities(
+        execution,
+        collector.awaitingApprovalEntities,
+        toolName,
+        parsedInput,
+      );
       slot.settle(false);
       await recordUserInputRequest({ ...shared, prompt: inputPrompt });
       return;

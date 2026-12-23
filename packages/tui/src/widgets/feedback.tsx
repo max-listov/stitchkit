@@ -23,7 +23,10 @@ import { TerminalKeyPriority, useTerminalKeyboard } from './keyboard';
 import { useTerminalPalette } from './theme';
 
 /** Re-render every `intervalMs` while mounted; returns the clock of the last tick. */
-export function useTerminalClock(intervalMs: number, clock: () => number = Date.now): number {
+export function useTerminalClock(
+  intervalMs: number,
+  clock: () => number = Date.now,
+): number {
   const [now, setNow] = useState(clock);
   useEffect(() => {
     const timer = setInterval(() => setNow(clock()), intervalMs);

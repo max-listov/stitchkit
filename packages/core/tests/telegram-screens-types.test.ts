@@ -103,7 +103,9 @@ export function richUploads(file: InputFile): RichUploadViewMessage[] {
     {
       richUpload: {
         contentKey: 'preview-v1',
-        build: () => ({ blocks: [{ type: 'photo', photo: { type: 'photo', media: file } }] }),
+        build: () => ({
+          blocks: [{ type: 'photo', photo: { type: 'photo', media: file } }],
+        }),
       },
     },
     // @ts-expect-error — the version is required to decide whether the file must be uploaded

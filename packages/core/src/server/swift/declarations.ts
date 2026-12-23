@@ -15,7 +15,8 @@ function isFixed(field: SwiftField) {
   if (!field.required) return false;
   if (field.shape.kind === 'null') return true;
   return (
-    field.shape.kind === 'literal' && (field.shape.type !== 'Bool' || field.shape.tag === true)
+    field.shape.kind === 'literal' &&
+    (field.shape.type !== 'Bool' || field.shape.tag === true)
   );
 }
 
@@ -110,7 +111,8 @@ function structure(
   const parameters = members
     .filter((member) => !member.fixed)
     .map(
-      ({ prop, declared, field }) => `${prop}: ${declared}${field.required ? '' : ' = nil'}`,
+      ({ prop, declared, field }) =>
+        `${prop}: ${declared}${field.required ? '' : ' = nil'}`,
     );
   lines.push(
     ...signature('    public init', parameters, ' {'),
@@ -188,7 +190,10 @@ export function signature(head: string, parameters: readonly string[], tail: str
 
 function enumeration(name: string, values: readonly string[]) {
   const names = swiftNames(values, CASE_TAKEN);
-  const cases = values.map((value) => ({ value, name: quoted(names.get(value) ?? value) }));
+  const cases = values.map((value) => ({
+    value,
+    name: quoted(names.get(value) ?? value),
+  }));
   return [
     `public enum ${name}: StitchOpenEnum {`,
     ...cases.map((entry) => `    case ${entry.name}`),
@@ -199,14 +204,18 @@ function enumeration(name: string, values: readonly string[]) {
     '',
     '    public init(rawValue: String) {',
     '        switch rawValue {',
-    ...cases.map((entry) => `        case ${swiftString(entry.value)}: self = .${entry.name}`),
+    ...cases.map(
+      (entry) => `        case ${swiftString(entry.value)}: self = .${entry.name}`,
+    ),
     '        default: self = .unrecognized(rawValue)',
     '        }',
     '    }',
     '',
     '    public var rawValue: String {',
     '        switch self {',
-    ...cases.map((entry) => `        case .${entry.name}: return ${swiftString(entry.value)}`),
+    ...cases.map(
+      (entry) => `        case .${entry.name}: return ${swiftString(entry.value)}`,
+    ),
     '        case .unrecognized(let value): return value',
     '        }',
     '    }',
@@ -302,7 +311,11 @@ function body(
   }
 }
 
-export function declaration(types: SwiftTypes, type: SwiftType, hashable: boolean): string {
+export function declaration(
+  types: SwiftTypes,
+  type: SwiftType,
+  hashable: boolean,
+): string {
   const { name = '', shape } = type;
   return [
     ...docComment(shape.description),

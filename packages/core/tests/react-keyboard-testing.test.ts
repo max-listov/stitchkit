@@ -134,7 +134,11 @@ describe('the keyboard test bed: the capture phase', () => {
     const bed = createKeyboardTestBed();
     const heard: string[] = [];
     bed.stack.add({ kind: 'global', onKey: listener(heard, 'global', true) });
-    bed.stack.add({ kind: 'local', phase: 'capture', onKey: listener(heard, 'menu', false) });
+    bed.stack.add({
+      kind: 'local',
+      phase: 'capture',
+      onKey: listener(heard, 'menu', false),
+    });
     const event = bed.press('x');
     expect(heard).toEqual(['menu:x', 'global:x']);
     expect(event.propagationStopped).toBe(false);
@@ -143,7 +147,11 @@ describe('the keyboard test bed: the capture phase', () => {
   test('a capture layer keeps the field rules: a key pressed in a field is skipped unless it asks', () => {
     const bed = createKeyboardTestBed();
     const heard: string[] = [];
-    bed.stack.add({ kind: 'local', phase: 'capture', onKey: listener(heard, 'skips', false) });
+    bed.stack.add({
+      kind: 'local',
+      phase: 'capture',
+      onKey: listener(heard, 'skips', false),
+    });
     bed.stack.add({
       kind: 'local',
       phase: 'capture',
@@ -157,7 +165,11 @@ describe('the keyboard test bed: the capture phase', () => {
   test('a live overlay is a barrier for a capture layer below it too', () => {
     const bed = createKeyboardTestBed();
     const heard: string[] = [];
-    bed.stack.add({ kind: 'local', phase: 'capture', onKey: listener(heard, 'menu', true) });
+    bed.stack.add({
+      kind: 'local',
+      phase: 'capture',
+      onKey: listener(heard, 'menu', true),
+    });
     bed.stack.add({ kind: 'overlay', onKey: listener(heard, 'dialog', false) });
     bed.press('ArrowDown');
     expect(heard).toEqual(['dialog:ArrowDown']);

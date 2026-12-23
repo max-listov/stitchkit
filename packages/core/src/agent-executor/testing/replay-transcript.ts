@@ -189,7 +189,9 @@ const UTF8_ENCODER = new TextEncoder();
 
 function substituteWorkspace(value: unknown, workspace: string): unknown {
   if (typeof value === 'string') {
-    return value.includes('<workspace>') ? value.replaceAll('<workspace>', workspace) : value;
+    return value.includes('<workspace>')
+      ? value.replaceAll('<workspace>', workspace)
+      : value;
   }
   if (Array.isArray(value)) {
     return value.map((item) => substituteWorkspace(item, workspace));
@@ -261,5 +263,7 @@ export function parseReplayTranscript(
 
 /** Serialize an array of replay steps into canonical NDJSON text. */
 export function formatReplayTranscript(steps: readonly ExecutorReplayStep[]): string {
-  return steps.map((step) => JSON.stringify(ExecutorReplayStepSchema.parse(step))).join('\n');
+  return steps
+    .map((step) => JSON.stringify(ExecutorReplayStepSchema.parse(step)))
+    .join('\n');
 }

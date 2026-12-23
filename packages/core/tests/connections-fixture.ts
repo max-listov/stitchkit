@@ -87,14 +87,18 @@ export function mcpFixture(
       const result =
         reply.result ??
         (message.method === 'tools/list'
-          ? { tools: options.tools ?? [{ name: 'echo', inputSchema: { type: 'object' } }] }
+          ? {
+              tools: options.tools ?? [{ name: 'echo', inputSchema: { type: 'object' } }],
+            }
           : message.method === 'initialize'
             ? { protocolVersion: '2024-11-05' }
             : { content: [], structuredContent: { ok: true } });
       const payload = JSON.stringify({ jsonrpc: '2.0', id: message.id, result });
       if (mode === 'legacy') {
         if (message.id !== undefined)
-          senders.get(url.pathname)?.(reply.frames ?? `event: message\ndata: ${payload}\n\n`);
+          senders.get(url.pathname)?.(
+            reply.frames ?? `event: message\ndata: ${payload}\n\n`,
+          );
         return new Response(reply.raw ?? null, {
           status: message.id === undefined && reply.raw ? 200 : 202,
         });
@@ -106,7 +110,8 @@ export function mcpFixture(
           (mode === 'finite-sse' ? `event: message\ndata: ${payload}\n\n` : payload),
         {
           headers: {
-            'content-type': mode === 'finite-sse' ? 'text/event-stream' : 'application/json',
+            'content-type':
+              mode === 'finite-sse' ? 'text/event-stream' : 'application/json',
           },
         },
       );

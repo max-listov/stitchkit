@@ -49,7 +49,9 @@ export function parseTraceparent(header: string | null | undefined): TraceContex
   if (version === 'ff') return null;
   const suffix = match[5];
   if (
-    version === '00' ? suffix !== '' : suffix !== '' && !/^(?:-[0-9a-f]{2,})+$/i.test(suffix)
+    version === '00'
+      ? suffix !== ''
+      : suffix !== '' && !/^(?:-[0-9a-f]{2,})+$/i.test(suffix)
   ) {
     return null;
   }

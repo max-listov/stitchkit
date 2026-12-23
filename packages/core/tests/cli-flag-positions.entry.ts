@@ -241,7 +241,15 @@ export async function runFixtureProfile(
     });
   }
 
-  return { code, stdout, stderr, handlerCalls, resolveAuthCalls, factoryCalls, lastInput };
+  return {
+    code,
+    stdout,
+    stderr,
+    handlerCalls,
+    resolveAuthCalls,
+    factoryCalls,
+    lastInput,
+  };
 }
 
 if (import.meta.main) {

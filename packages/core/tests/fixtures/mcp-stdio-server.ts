@@ -93,5 +93,7 @@ await createStdioMcpServer({
   serverInfo: { name: 'stitchkit-stdio-test', version: '1' },
   auth: {},
   services: [service],
-  multiRound: { state: { key: '0123456789abcdef0123456789abcdef', principal: () => 'stdio' } },
+  multiRound: {
+    state: { key: '0123456789abcdef0123456789abcdef', principal: () => 'stdio' },
+  },
 });

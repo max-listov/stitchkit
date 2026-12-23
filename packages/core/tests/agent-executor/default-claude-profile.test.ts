@@ -24,7 +24,9 @@ test('default Claude sign-in reaches SDK queries and the CLI while the same expl
     const ambient = {
       ...ambientIn(root),
       CLAUDE_CONFIG_DIR: join(root, 'other-account'),
-      ...Object.fromEntries(CREDENTIAL_VARIABLES.map((name) => [name, 'ambient-sentinel'])),
+      ...Object.fromEntries(
+        CREDENTIAL_VARIABLES.map((name) => [name, 'ambient-sentinel']),
+      ),
     };
     const fake = createFakeClaudeSdkQuery();
     const sdkEnvs: Array<Readonly<Record<string, string | undefined>>> = [];
@@ -32,7 +34,8 @@ test('default Claude sign-in reaches SDK queries and the CLI while the same expl
       sdkVersion: 'test',
       ambient,
       query(args) {
-        if (!args.options?.env) throw new Error('SDK query lost its declared environment');
+        if (!args.options?.env)
+          throw new Error('SDK query lost its declared environment');
         sdkEnvs.push(args.options.env);
         return fake.query(args);
       },
@@ -86,7 +89,9 @@ test('default Claude sign-in reaches SDK queries and the CLI while the same expl
       for (const env of sdkEnvs.splice(0)) {
         expect(Object.hasOwn(env, 'CLAUDE_CONFIG_DIR')).toBe(expectedDir !== undefined);
         expect(env.CLAUDE_CONFIG_DIR).toBe(expectedDir);
-        expect(CREDENTIAL_VARIABLES.filter((name) => Object.hasOwn(env, name))).toEqual([]);
+        expect(CREDENTIAL_VARIABLES.filter((name) => Object.hasOwn(env, name))).toEqual(
+          [],
+        );
       }
       expect((await cli.status({ ...profile, engine: 'claude-cli' })).login.state).toBe(
         'signed-in',
@@ -155,9 +160,14 @@ test('the native Claude profile rejects competing directories and keeps Codex an
     ).toEqual({ HOME: '/other' });
   }
   for (const engine of ['codex', 'acp'] as const) {
-    expect(ExecutorProfileConfigSchema.safeParse({ ...config, engine }).success).toBe(false);
+    expect(ExecutorProfileConfigSchema.safeParse({ ...config, engine }).success).toBe(
+      false,
+    );
     expect(
-      engineEnvironment({ profileId: 'ordinary', engine, home: '/profiles/account' }, ambient),
+      engineEnvironment(
+        { profileId: 'ordinary', engine, home: '/profiles/account' },
+        ambient,
+      ),
     ).toEqual(
       engine === 'codex'
         ? { HOME: ambient.HOME, CODEX_HOME: '/profiles/account' }

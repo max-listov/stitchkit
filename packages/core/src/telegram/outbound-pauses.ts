@@ -30,7 +30,9 @@ export function createOutboundPauses(
     if (Number.isNaN(milliseconds) || milliseconds < 0) {
       throw new RangeError('pause must be a non-negative number of milliseconds');
     }
-    return now() + (Number.isFinite(milliseconds) ? milliseconds : Number.MAX_SAFE_INTEGER);
+    return (
+      now() + (Number.isFinite(milliseconds) ? milliseconds : Number.MAX_SAFE_INTEGER)
+    );
   };
 
   const pauseToken = (milliseconds: number): void => {
@@ -49,7 +51,8 @@ export function createOutboundPauses(
     resumesAt: (chat) =>
       Math.max(
         pausedUntil,
-        (chat === undefined ? undefined : chatPauses.get(chat)) ?? Number.NEGATIVE_INFINITY,
+        (chat === undefined ? undefined : chatPauses.get(chat)) ??
+          Number.NEGATIVE_INFINITY,
       ),
     pauseToken,
     pauseChat(chat, milliseconds) {

@@ -63,11 +63,15 @@ describe('a fix to a public entrypoint names what it touches', () => {
       assertFixedAffects(item('`stitchkit/process` *'), '0.110.7', ENTRYPOINTS),
     ).toThrow(/removes no entrypoint/);
     expect(() =>
-      assertFixedAffects(item('`stitchkit/ghost` runNativeCommand'), '0.110.7', ENTRYPOINTS),
+      assertFixedAffects(
+        item('`stitchkit/ghost` runNativeCommand'),
+        '0.110.7',
+        ENTRYPOINTS,
+      ),
     ).toThrow(/`stitchkit\/ghost`.*does not export/);
-    expect(() => assertFixedAffects(item('runNativeCommand'), '0.110.7', ENTRYPOINTS)).toThrow(
-      /malformed/,
-    );
+    expect(() =>
+      assertFixedAffects(item('runNativeCommand'), '0.110.7', ENTRYPOINTS),
+    ).toThrow(/malformed/);
   });
 
   test('the rule starts after 0.110.6', () => {
@@ -88,7 +92,9 @@ describe('the release gate applies the rule to a core release', () => {
       }),
       'CHANGELOG.md': `## [9.9.0] - x\n\nFix process group shutdown handling safely.\n\n${changelogBody}\n`,
       'docs/guide/upgrading.md': '# Upgrading\n',
-      [PUBLIC_SURFACE_PATH]: JSON.stringify({ 'stitchkit/process': ['runNativeCommand'] }),
+      [PUBLIC_SURFACE_PATH]: JSON.stringify({
+        'stitchkit/process': ['runNativeCommand'],
+      }),
       [PUBLIC_SURFACE_PRODUCERS_PATH]: JSON.stringify({}),
       'bun.lock': WORKSPACES.map(
         (dir) =>
@@ -110,9 +116,9 @@ describe('the release gate applies the rule to a core release', () => {
     });
 
   test('an unlabelled fix to an entrypoint refuses the tag; the labelled one passes', async () => {
-    await expect(judge('### Fixed\n\n- `stitchkit/process`: a group stops.')).rejects.toThrow(
-      /fixed item .* has no "\*\*Affects:\*\*" line/,
-    );
+    await expect(
+      judge('### Fixed\n\n- `stitchkit/process`: a group stops.'),
+    ).rejects.toThrow(/fixed item .* has no "\*\*Affects:\*\*" line/);
     await expect(
       judge(
         '### Fixed\n\n- `stitchkit/process`: a group stops.\n  **Affects:** `stitchkit/process` runNativeCommand',

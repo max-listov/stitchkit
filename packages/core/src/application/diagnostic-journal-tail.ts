@@ -1,12 +1,20 @@
 import { z } from 'zod';
 import { closeAfter } from '../internal/close-after';
-import { DamagedArchiveError, isArchive, journalBlocks } from './diagnostic-journal-archive';
+import {
+  DamagedArchiveError,
+  isArchive,
+  journalBlocks,
+} from './diagnostic-journal-archive';
 import { openJournalFile } from './diagnostic-journal-open';
 import {
   createDiagnosticJournalReadResultSchema,
   type DiagnosticJournalReadResult,
 } from './diagnostic-journal-read-contract';
-import { damagedArchive, decodeLine, type LineLocation } from './diagnostic-journal-reader';
+import {
+  damagedArchive,
+  decodeLine,
+  type LineLocation,
+} from './diagnostic-journal-reader';
 
 const SCAN_CHUNK_BYTES = 1024 * 1024;
 const jsonSchema = z.json();
@@ -35,7 +43,9 @@ async function* readArchiveTail(
     for await (const { bytes } of journalBlocks(file)) {
       // The last line feed that has a byte after it starts the final line known so far.
       const ends = bytes[bytes.length - 1] === 10;
-      const before = ends ? bytes.lastIndexOf(10, bytes.length - 2) : bytes.lastIndexOf(10);
+      const before = ends
+        ? bytes.lastIndexOf(10, bytes.length - 2)
+        : bytes.lastIndexOf(10);
       const inside = bytes.length > 1 && before !== -1;
       if (terminated || inside) parts = [];
       if (inside) start = read + before + 1;
@@ -59,7 +69,8 @@ async function* readArchiveTail(
   if (read === 0) return;
   const last = location();
   const length = last.bytes - (terminated ? 1 : 0);
-  const body = length > maxLineBytes ? undefined : Buffer.concat(parts).subarray(0, length);
+  const body =
+    length > maxLineBytes ? undefined : Buffer.concat(parts).subarray(0, length);
   yield* decodeLine<typeof jsonSchema>(resultSchema, last, body);
 }
 
@@ -116,13 +127,19 @@ export async function* readDiagnosticJournalTails(
       if (length > maxLineBytes) return { location, body: undefined };
       const body = Buffer.alloc(length);
       for (let filled = 0; filled < length; ) {
-        const { bytesRead } = await handle.read(body, filled, length - filled, start + filled);
+        const { bytesRead } = await handle.read(
+          body,
+          filled,
+          length - filled,
+          start + filled,
+        );
         if (bytesRead === 0)
           throw new Error(`Diagnostic journal file was truncated during read: ${file}`);
         filled += bytesRead;
       }
       return { location, body };
     });
-    if (last) yield* decodeLine<typeof jsonSchema>(resultSchema, last.location, last.body);
+    if (last)
+      yield* decodeLine<typeof jsonSchema>(resultSchema, last.location, last.body);
   }
 }

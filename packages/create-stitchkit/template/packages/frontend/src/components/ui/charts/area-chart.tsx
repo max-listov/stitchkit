@@ -65,7 +65,10 @@ export function AreaChart({
   return (
     <div className='w-full **:outline-none'>
       <ResponsiveContainer width='100%' height={height}>
-        <RechartsAreaChart data={data} margin={{ top: 10, right: 0, left: 0, bottom: 20 }}>
+        <RechartsAreaChart
+          data={data}
+          margin={{ top: 10, right: 0, left: 0, bottom: 20 }}
+        >
           <defs>
             {areas.map((area) => (
               <linearGradient
@@ -119,7 +122,9 @@ export function AreaChart({
                 key: area.key,
                 label: area.label,
                 value: (() => {
-                  const value = payload.find((point) => point.dataKey === area.key)?.value;
+                  const value = payload.find(
+                    (point) => point.dataKey === area.key,
+                  )?.value;
                   return typeof value === 'number' ? value : 0;
                 })(),
                 color: area.color,

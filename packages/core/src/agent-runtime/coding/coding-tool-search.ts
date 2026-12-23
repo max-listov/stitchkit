@@ -12,7 +12,10 @@ import {
 } from './coding-search-contract';
 import { compileSearchRegex } from './coding-search-matcher';
 import { boundSearchDiagnostics } from './coding-search-output';
-import type { AgentCodingToolConfig, AgentCodingToolLimits } from './coding-tool-contract';
+import type {
+  AgentCodingToolConfig,
+  AgentCodingToolLimits,
+} from './coding-tool-contract';
 import { DEFAULT_EXCLUDED_DIRECTORIES } from './coding-tool-listing';
 import {
   authorizeCodingPath,
@@ -35,7 +38,9 @@ function collectMatches(
   output: SearchOutput,
   availableBytes: number,
 ) {
-  const matcher = input.regex ? compileSearchRegex(input.query, () => budget.check()) : null;
+  const matcher = input.regex
+    ? compileSearchRegex(input.query, () => budget.check())
+    : null;
   let usedBytes = 0;
   const hit = (text: string): boolean => {
     budget.check();
@@ -139,7 +144,9 @@ async function searchFiles(
     output,
     limits.maxSearchOutputBytes - minimumBytes - 512,
   );
-  const excluded = new Set(config.search?.excludeDirectories ?? DEFAULT_EXCLUDED_DIRECTORIES);
+  const excluded = new Set(
+    config.search?.excludeDirectories ?? DEFAULT_EXCLUDED_DIRECTORIES,
+  );
   let rejectedByInclude = 0;
   let prunedByInclude = 0;
   if (caller?.aborted) budget.reasons.add('cancelled');

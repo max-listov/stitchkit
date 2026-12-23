@@ -82,7 +82,12 @@ export const BRAND_DEVICE_RULES: readonly Rule<DeviceField>[] = [
     fixed('vendor', 'Honor'),
     fixed('type', 'tablet'),
   ),
-  rule([/honor([-\w ]+)[;)]/i], 'model', fixed('vendor', 'Honor'), fixed('type', 'mobile')),
+  rule(
+    [/honor([-\w ]+)[;)]/i],
+    'model',
+    fixed('vendor', 'Honor'),
+    fixed('type', 'mobile'),
+  ),
   rule(
     [
       /\b((?:ag[rs][2356]?k?|bah[234]?|bg[2o]|bt[kv]|cmr|cpn|db[ry]2?|jdn2|got|kob2?k?|mon|pce|scm|sht?|[tw]gr|vrd)-[ad]?[lw][0125][09]b?|605hw|bg2-u03|(?:gem|fdr|m2|ple|t1)-[7a]0[1-4][lu]|t1-a2[13][lw]|mediapad[\w. ]*(?= bui|\)))\b(?!.+d\/s)/i,
@@ -124,7 +129,10 @@ export const BRAND_DEVICE_RULES: readonly Rule<DeviceField>[] = [
     fixed('type', 'mobile'),
   ),
   rule(
-    [/; (\w+) bui.+ oppo/i, /\b(cph[12]\d{3}|p(?:af|c[al]|d\w|e[ar])[mt]\d0|x9007|a101op)\b/i],
+    [
+      /; (\w+) bui.+ oppo/i,
+      /\b(cph[12]\d{3}|p(?:af|c[al]|d\w|e[ar])[mt]\d0|x9007|a101op)\b/i,
+    ],
     'model',
     fixed('vendor', 'OPPO'),
     fixed('type', 'mobile'),
@@ -132,7 +140,10 @@ export const BRAND_DEVICE_RULES: readonly Rule<DeviceField>[] = [
   rule(
     [/\b(opd2(\d{3}a?))(?: bui|\))/i],
     'model',
-    lookedUp('vendor', { entries: [['OnePlus', ['304', '403', '203']]], otherwise: 'OPPO' }),
+    lookedUp('vendor', {
+      entries: [['OnePlus', ['304', '403', '203']]],
+      otherwise: 'OPPO',
+    }),
     fixed('type', 'tablet'),
   ),
   rule(
@@ -308,7 +319,10 @@ export const BRAND_DEVICE_RULES: readonly Rule<DeviceField>[] = [
     [/(itel) ((\w+))/i],
     derived('vendor', lowerCase),
     'model',
-    lookedUp('type', { entries: [['tablet', ['p10001l', 'w7001']]], otherwise: 'mobile' }),
+    lookedUp('type', {
+      entries: [['tablet', ['p10001l', 'w7001']]],
+      otherwise: 'mobile',
+    }),
   ),
   rule(
     [/droid.+; ([ab][1-7]-?[0178a]\d\d?)/i],

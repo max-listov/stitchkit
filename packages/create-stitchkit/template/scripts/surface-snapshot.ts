@@ -25,7 +25,9 @@ const OpenApiSnapshotSchema = z.object({
   paths: z.record(z.string(), z.record(z.string(), z.unknown())),
 });
 
-export function buildAppSurfaceManifest(services: readonly ServiceDef[]): SurfaceManifest {
+export function buildAppSurfaceManifest(
+  services: readonly ServiceDef[],
+): SurfaceManifest {
   return buildSurfaceManifest({
     groups: [{ pathPrefix: '/api', services: [...services] }],
     toolSurfaces: {
@@ -121,7 +123,9 @@ export async function assertLiveSurface(
     assertSurfaceDiscovery(manifest, {
       openApi,
       MCP: await discoverMcpTools(apiOrigin),
-      AGENT: Object.keys(mountAgentTools(services, { access: { open: 'local-operator' } })),
+      AGENT: Object.keys(
+        mountAgentTools(services, { access: { open: 'local-operator' } }),
+      ),
       CLI: await discoverCliCommands(root),
     });
   } finally {
@@ -135,7 +139,9 @@ if (import.meta.main) {
     const manifest = buildAppSurfaceManifest(services);
     const target = join(process.cwd(), SURFACE_SNAPSHOT_PATH);
     await writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`);
-    console.log(`Wrote ${manifest.operations.length} operation(s) to ${SURFACE_SNAPSHOT_PATH}`);
+    console.log(
+      `Wrote ${manifest.operations.length} operation(s) to ${SURFACE_SNAPSHOT_PATH}`,
+    );
   } finally {
     await Promise.allSettled([hub.close(), board.close(), socket.close()]);
   }

@@ -75,7 +75,9 @@ test('template path and includeIp protect format, logger and enrich output from 
         traceId: () => 'trace-42',
         hooks: {
           onRequest: (req) =>
-            req.url.includes('SECRET_early') ? new Response(null, { status: 401 }) : undefined,
+            req.url.includes('SECRET_early')
+              ? new Response(null, { status: 401 })
+              : undefined,
         },
         rawRoutes: [
           { method: 'GET', path: '/raw/:id', handler: () => new Response('ok') },
@@ -83,7 +85,10 @@ test('template path and includeIp protect format, logger and enrich output from 
             method: 'GET',
             path: '/raw-fail/*rest',
             handler: () => {
-              throw new AppError('INTERNAL_SERVER_ERROR', { message: 'failed', status: 500 });
+              throw new AppError('INTERNAL_SERVER_ERROR', {
+                message: 'failed',
+                status: 500,
+              });
             },
           },
         ],
@@ -157,10 +162,11 @@ test('failed OPTIONS write exactly one private completion across all request sin
     };
     try {
       const levels: string[] = [];
-      const record = (level: string) => (msg: string, fields?: Record<string, unknown>) => {
-        levels.push(level);
-        lines.push({ msg, ...fields });
-      };
+      const record =
+        (level: string) => (msg: string, fields?: Record<string, unknown>) => {
+          levels.push(level);
+          lines.push({ msg, ...fields });
+        };
       const logger = {
         debug: record('debug'),
         info: record('info'),
@@ -185,7 +191,9 @@ test('failed OPTIONS write exactly one private completion across all request sin
         ],
         hooks: {
           onRequest: (req) =>
-            req.url.includes('SECRET_early') ? new Response(null, { status: 503 }) : undefined,
+            req.url.includes('SECRET_early')
+              ? new Response(null, { status: 503 })
+              : undefined,
         },
       });
       for (const [path, status, level, route] of [

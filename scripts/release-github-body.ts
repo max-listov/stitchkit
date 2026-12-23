@@ -17,10 +17,14 @@ import {
   publicChangelogPolicyFor,
   usesPublicChangelogStandard,
 } from './release-public-changelog';
-import { type ReleasePlan, releasePlanForTag, releaseTagForTarget } from './release-train';
+import {
+  type ReleasePlan,
+  releasePlanForTag,
+  releaseTagForTarget,
+} from './release-train';
 
-export const DEFAULT_GITHUB_REPOSITORY = 'max-listov/stitchkit';
-export const DEFAULT_GITHUB_ORIGIN = 'https://github.com';
+const DEFAULT_GITHUB_REPOSITORY = 'max-listov/stitchkit';
+const DEFAULT_GITHUB_ORIGIN = 'https://github.com';
 
 /**
  * Clean GitHub Release title without duplicating the package prefix:
@@ -110,7 +114,9 @@ export async function buildGithubReleaseBody(
   const changelogBlobUrl = `${githubOrigin}/${repository}/blob/${input.tag}/${plan.changelog}`;
   const fallbackNotice = `Full release notes exceed the GitHub Release body limit (${maxBodyBytes} bytes). Read the complete notes in [\`${plan.changelog}\`](${changelogBlobUrl}).`;
   const withCompare =
-    fullChangelog === null ? `${fallbackNotice}\n` : `${fallbackNotice}\n\n${fullChangelog}\n`;
+    fullChangelog === null
+      ? `${fallbackNotice}\n`
+      : `${fallbackNotice}\n\n${fullChangelog}\n`;
   if (Buffer.byteLength(withCompare, 'utf8') <= maxBodyBytes) return withCompare;
   return `${fallbackNotice}\n`;
 }

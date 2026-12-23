@@ -24,7 +24,9 @@ test('explicit JSON null differs from a literal null string and omission', () =>
   expect(parsed).toEqual({ productId: null, count: null, text: 'null' });
   expect(Object.hasOwn(parsed, 'note')).toBe(false);
   expect(Input.safeParse(parsed).success).toBe(true);
-  expect(parseCliArgs(['--productId=null'], Input).toolArgs).toEqual({ productId: 'null' });
+  expect(parseCliArgs(['--productId=null'], Input).toolArgs).toEqual({
+    productId: 'null',
+  });
   expect(parseCliArgs(['--productId:="null"'], Input).toolArgs).toEqual({
     productId: 'null',
   });
@@ -33,7 +35,12 @@ test('explicit JSON null differs from a literal null string and omission', () =>
 test('JSON values keep their type for dotted leaves, booleans and whole arrays', () => {
   const schema = Input.extend({ enabled: z.boolean().nullable() });
   const parsed = parseCliArgs(
-    ['--productId:=null', '--data.value:=null', '--values:=["null","007"]', '--enabled:=null'],
+    [
+      '--productId:=null',
+      '--data.value:=null',
+      '--values:=["null","007"]',
+      '--enabled:=null',
+    ],
     schema,
   ).toolArgs;
   expect(parsed).toEqual({
@@ -70,7 +77,9 @@ test('malformed JSON, repeats, mixed whole values and unsafe paths fail before d
 
 test('declared colon names keep their existing inline spelling', () => {
   const schema = z.object({ 'key:': z.string() });
-  expect(parseCliArgs(['--key:=literal'], schema).toolArgs).toEqual({ 'key:': 'literal' });
+  expect(parseCliArgs(['--key:=literal'], schema).toolArgs).toEqual({
+    'key:': 'literal',
+  });
 });
 
 test('application globals use the same explicit JSON grammar', () => {
@@ -85,7 +94,9 @@ test('application globals use the same explicit JSON grammar', () => {
   const dup = extractCliGlobalOptions(['--tenant:=null', '--tenant=x'], schema);
   expect(dup.argv).toEqual([]);
   expect(dup.error?.message).toContain('passed 2 times');
-  expect(extractCliGlobalOptions(['--json:=null'], schema).argv).toEqual(['--json:=null']);
+  expect(extractCliGlobalOptions(['--json:=null'], schema).argv).toEqual([
+    '--json:=null',
+  ]);
 });
 
 async function run(argv: string[]) {

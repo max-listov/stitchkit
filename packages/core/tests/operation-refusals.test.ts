@@ -8,7 +8,12 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import { createHttpClient } from '../src/browser/http';
-import { AppError, defineContract, defineErrors, notFound } from '../src/entrypoints/contract';
+import {
+  AppError,
+  defineContract,
+  defineErrors,
+  notFound,
+} from '../src/entrypoints/contract';
 import { createHandlerTestClient } from '../src/entrypoints/testing';
 import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
@@ -23,7 +28,9 @@ const { errors } = defineErrors({
   PROFILE_UNAVAILABLE: { status: 503 },
 });
 
-const Mode = z.object({ mode: z.enum(['idle', 'min', 'undeclared', 'framework', 'plain']) });
+const Mode = z.object({
+  mode: z.enum(['idle', 'min', 'undeclared', 'framework', 'plain']),
+});
 
 function sessions(refuses: boolean) {
   return defineContract(
@@ -139,7 +146,11 @@ describe('a declared refusal', () => {
     if (!method) throw new Error('missing sleep');
     const thrown = await rejection(
       Promise.resolve(
-        method.handler({ params: undefined, input: { mode: 'undeclared' }, source: 'http' }),
+        method.handler({
+          params: undefined,
+          input: { mode: 'undeclared' },
+          source: 'http',
+        }),
       ),
     );
     expect(thrown).toBeInstanceOf(AppError);
@@ -162,7 +173,9 @@ describe('a declared refusal', () => {
     expect(api.wake.refusal(wake)).toBeUndefined();
     expect(api.wake.refusal(new Error('not an ApiError'))).toBeUndefined();
     expect(
-      api.sleep.refusal(new ApiError('MIN_AWAKE', { status: 409, details: { wrong: true } })),
+      api.sleep.refusal(
+        new ApiError('MIN_AWAKE', { status: 409, details: { wrong: true } }),
+      ),
     ).toBeUndefined();
   });
 
@@ -200,7 +213,11 @@ describe('a declared refusal', () => {
     if (!method) throw new Error('missing proxied sleep');
     const thrown = await rejection(
       Promise.resolve(
-        method.handler({ params: undefined, input: { mode: 'undeclared' }, source: 'http' }),
+        method.handler({
+          params: undefined,
+          input: { mode: 'undeclared' },
+          source: 'http',
+        }),
       ),
     );
     expect(thrown).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', status: 500 });
@@ -252,11 +269,13 @@ describe('the declaration', () => {
         },
       );
     expect(typed).toThrow(/refuses\[0\]/);
-    expect(() => defineContract({ prefix: 'bad' }, endpoint(['NOT_IDLE']) as never)).toThrow(
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => defineContract({ prefix: 'bad' }, endpoint(['NOT_IDLE']))).toThrow(
       /refuses\[0\]/,
     );
     expect(() =>
-      defineContract({ prefix: 'bad' }, endpoint([errors.NOT_IDLE, errors.NOT_IDLE]) as never),
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      defineContract({ prefix: 'bad' }, endpoint([errors.NOT_IDLE, errors.NOT_IDLE])),
     ).toThrow(/twice/);
   });
 

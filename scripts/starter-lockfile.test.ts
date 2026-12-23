@@ -25,13 +25,15 @@ describe('a starter release is two halves', () => {
   });
 
   test('a lockfile with no stitchkit entry is refused by name', () => {
-    expect(() => lockedStitchkitVersion('{"packages":{}}')).toThrow(/no resolved `stitchkit`/);
+    expect(() => lockedStitchkitVersion('{"packages":{}}')).toThrow(
+      /no resolved `stitchkit`/,
+    );
   });
 
   test('the newest satisfying version ignores prereleases', () => {
-    expect(newestSatisfying('^0.60.0', ['0.60.0', '0.60.1', '0.60.2-rc.1', '0.61.0'])).toBe(
-      '0.60.1',
-    );
+    expect(
+      newestSatisfying('^0.60.0', ['0.60.0', '0.60.1', '0.60.2-rc.1', '0.61.0']),
+    ).toBe('0.60.1');
   });
 
   test('a range that deliberately targets an older minor is satisfied at that minor', () => {

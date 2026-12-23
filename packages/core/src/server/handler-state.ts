@@ -124,7 +124,11 @@ export function createHandlerState<TServer>(
 ): HandlerState<TServer> {
   const { cors, hooks, logging = false, observability } = config;
   if (cors) assertCorsConfig(cors);
-  assertPositiveSafeInteger('HandlerConfig.maxJsonBodyBytes', config.maxJsonBodyBytes, Error);
+  assertPositiveSafeInteger(
+    'HandlerConfig.maxJsonBodyBytes',
+    config.maxJsonBodyBytes,
+    Error,
+  );
 
   // `true` is shorthand for `{}`: any object turns logging on, and `logger`
   // decides which sink writes it. Throws on a pre-0.28 bare `StitchLogger`.

@@ -158,7 +158,9 @@ describe('a stream command ends on its own deadline, not on its source', () => {
     const result = await run(['local_feed'], { services: [service] });
     expect(result).toMatchObject({ out: '{"n":7}\n', code: 0 });
     const handler = createHandler({ logging: false, services: [service] });
-    const response = await handler(new Request('http://x/feeds/local', { method: 'POST' }));
+    const response = await handler(
+      new Request('http://x/feeds/local', { method: 'POST' }),
+    );
     expect(response.status).toBe(404);
   });
 });

@@ -142,7 +142,10 @@ function botProcess(
   telegram: ReturnType<typeof fakeTelegram>,
   handle?: (id: number) => Promise<void>,
 ) {
-  const bot = new Bot<Context>('1:fixture', { botInfo, client: { apiRoot: telegram.origin } });
+  const bot = new Bot<Context>('1:fixture', {
+    botInfo,
+    client: { apiRoot: telegram.origin },
+  });
   const handled: number[] = [];
   bot.on('message', async (ctx) => {
     await handle?.(ctx.update.update_id);
@@ -203,7 +206,10 @@ describe('grammyBotResources', () => {
         void failures.push(`${resourceId}:${phase}`),
     });
     await app.start();
-    await until(() => telegram.polls.some((poll) => poll.longPoll), 'the first long poll');
+    await until(
+      () => telegram.polls.some((poll) => poll.longPoll),
+      'the first long poll',
+    );
     telegram.refuse(401, 'Unauthorized');
     await until(() => stopped !== undefined, 'onEnded');
     expect((await stopped)?.outcome).toBe('clean');
@@ -249,9 +255,9 @@ describe('grammyBotResources', () => {
     expect(order).toEqual(['queues', 'http', 'configure', 'polling']);
     expect(telegram.methods).toContain('setMyCommands');
     const snapshot = app.getSnapshot();
-    expect(snapshot.resources.find((r) => r.id === 'telegram-polling')?.dependsOn).toEqual([
-      'telegram-configuration',
-    ]);
+    expect(
+      snapshot.resources.find((r) => r.id === 'telegram-polling')?.dependsOn,
+    ).toEqual(['telegram-configuration']);
     expect(
       snapshot.resources.find((r) => r.id === 'telegram-configuration')?.dependsOn,
     ).toEqual(['http']);
@@ -263,7 +269,10 @@ describe('grammyBotResources', () => {
     servers.push(telegram);
     const first = botProcess(telegram);
     await first.app.start();
-    await until(() => telegram.polls.some((poll) => poll.longPoll), 'the first long poll');
+    await until(
+      () => telegram.polls.some((poll) => poll.longPoll),
+      'the first long poll',
+    );
 
     first.degrade();
     telegram.push(10);
@@ -313,7 +322,10 @@ describe('grammyBotResources', () => {
       if (id === 30) await gate.promise;
     });
     await bot.app.start();
-    await until(() => telegram.polls.some((poll) => poll.longPoll), 'the first long poll');
+    await until(
+      () => telegram.polls.some((poll) => poll.longPoll),
+      'the first long poll',
+    );
     telegram.push(30, 31);
     await until(() => started.includes(30), 'update 30 in its handler');
 
@@ -334,7 +346,10 @@ describe('grammyBotResources', () => {
     servers.push(telegram);
     const bot = botProcess(telegram);
     await bot.app.start();
-    await until(() => telegram.polls.some((poll) => poll.longPoll), 'the first long poll');
+    await until(
+      () => telegram.polls.some((poll) => poll.longPoll),
+      'the first long poll',
+    );
     telegram.refuse(409, 'Conflict: terminated by other getUpdates request');
     await until(() => bot.ended.length > 0, 'the end of polling');
     expect(bot.ended).toHaveLength(1);

@@ -15,7 +15,8 @@ import type { ClientFetch } from '../src/browser/transport';
 
 describe('createRetryAwareFetch edge cases', () => {
   test('honors init overrides, strips inherited duplex, and handles empty/null bodies and chunks', async () => {
-    const seen: Array<{ input: string | URL | Request; init: RequestInit | undefined }> = [];
+    const seen: Array<{ input: string | URL | Request; init: RequestInit | undefined }> =
+      [];
     const spy: ClientFetch = async (input, init) => {
       seen.push({ input, init });
       return new Response('ok');
@@ -23,7 +24,10 @@ describe('createRetryAwareFetch edge cases', () => {
 
     // 1. init.headers / init.signal win; inherited duplex stripped when init.body is omitted.
     const retry = createRetryAwareFetch(spy);
-    const req1 = new Request('http://example.invalid/a', { method: 'POST', body: 'original' });
+    const req1 = new Request('http://example.invalid/a', {
+      method: 'POST',
+      body: 'original',
+    });
     await retry(req1);
     const customAbort = new AbortController();
     const initWithDuplex: RequestInit & { duplex: 'half' } = {
@@ -58,7 +62,9 @@ describe('createRetryAwareFetch edge cases', () => {
     expect(seen[2]?.init?.method).toBe('PUT');
     expect(seen[2]?.init?.credentials).toBe('include');
     expect(seen[2]?.init?.body).toBe('override-body');
-    expect(seen[2]?.init !== undefined && Reflect.get(seen[2].init, 'duplex')).toBe('half');
+    expect(seen[2]?.init !== undefined && Reflect.get(seen[2].init, 'duplex')).toBe(
+      'half',
+    );
 
     // 3. Explicit init.signal: null exercises the no-signal arrayBuffer fallback.
     const nullSignalReq = new Request('http://example.invalid/nosig', {
@@ -74,7 +80,10 @@ describe('createRetryAwareFetch edge cases', () => {
     }
 
     // 4. Empty string body materializes ArrayBuffer(0); GET null body stays synchronous without body.
-    const emptyReq = new Request('http://example.invalid/empty', { method: 'POST', body: '' });
+    const emptyReq = new Request('http://example.invalid/empty', {
+      method: 'POST',
+      body: '',
+    });
     await retry(emptyReq);
     const body3 = seen[4]?.init?.body;
     expect(body3).toBeInstanceOf(ArrayBuffer);
@@ -126,7 +135,8 @@ describe('createRetryAwareFetch edge cases', () => {
   });
 
   test('skips reading pre-aborted bodies and cancels stalled streams on mid-read abort', async () => {
-    const seen: Array<{ input: string | URL | Request; init: RequestInit | undefined }> = [];
+    const seen: Array<{ input: string | URL | Request; init: RequestInit | undefined }> =
+      [];
     const retry = createRetryAwareFetch(async (input, init) => {
       seen.push({ input, init });
       return new Response('ok');

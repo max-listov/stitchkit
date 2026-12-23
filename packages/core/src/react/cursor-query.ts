@@ -35,7 +35,10 @@ export type CursorQueryConfig<
   TVars,
   TPage extends { nextCursor: string | null },
   TError,
-> = Omit<CreateInfiniteQueryOptions<TPage, TVars, TError, string | null>, ControlledKeys> & {
+> = Omit<
+  CreateInfiniteQueryOptions<TPage, TVars, TError, string | null>,
+  ControlledKeys
+> & {
   /** Contract method, e.g. `apiClient.media.list`. */
   endpoint: (args: TVars & CursorParam) => Promise<TPage>;
 };

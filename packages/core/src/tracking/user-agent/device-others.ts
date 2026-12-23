@@ -127,7 +127,11 @@ export const OTHER_DEVICE_RULES: readonly Rule<DeviceField>[] = [
     derived('model', withoutLeadingSpace),
     fixed('type', 'smarttv'),
   ),
-  rule([/droid.+; ([\w- ]+) (?:android tv|smart[- ]?tv)/i], 'model', fixed('type', 'smarttv')),
+  rule(
+    [/droid.+; ([\w- ]+) (?:android tv|smart[- ]?tv)/i],
+    'model',
+    fixed('type', 'smarttv'),
+  ),
   rule([/\b(android tv|smart[- ]?tv|opera tv|tv; rv:)\b/i], fixed('type', 'smarttv')),
   rule(
     [

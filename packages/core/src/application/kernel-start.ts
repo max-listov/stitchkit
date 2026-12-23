@@ -232,7 +232,8 @@ function notReadyAfterStartup(state: KernelState): Error {
   const blocking = [...state.records.values()]
     .filter(
       (record) =>
-        record.entry.required && (record.state !== 'ready' || record.health !== 'healthy'),
+        record.entry.required &&
+        (record.state !== 'ready' || record.health !== 'healthy'),
     )
     .map((record) => `${record.entry.id} (${record.state}/${record.health})`);
   // Cannot be empty today — `isReady()` being false means the same
@@ -241,7 +242,8 @@ function notReadyAfterStartup(state: KernelState): Error {
   // formatting assumption, not a fact.
   if (blocking.length === 0) blocking.push('(none identified)');
   const chosen = [...state.records.values()].some(
-    (record) => record.entry.required && record.health !== 'healthy' && !record.everHealthy,
+    (record) =>
+      record.entry.required && record.health !== 'healthy' && !record.everHealthy,
   );
   return new Error(
     `[stitchkit] the application is not ready after startup — required ${blocking.length === 1 ? 'resource' : 'resources'} ${blocking.join(', ')}. A required resource must be healthy for the application to be ready; ${
@@ -369,7 +371,9 @@ export function start(state: KernelState): Promise<ApplicationSnapshot> {
   if (state.startPromise) return state.startPromise;
   if (state.lifecycle !== 'created') {
     return Promise.reject(
-      new Error(`[stitchkit] application cannot start from lifecycle "${state.lifecycle}"`),
+      new Error(
+        `[stitchkit] application cannot start from lifecycle "${state.lifecycle}"`,
+      ),
     );
   }
   const started = runStart(state);

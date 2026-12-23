@@ -163,7 +163,9 @@ const STRICT_BEARER_HEADER = /^Bearer +\S+$/i;
 /** Validate opt-in strict write-origin, non-browser bearer, and non-browser socket options. */
 export function parseStrictOriginPolicy(config: TrustFenceConfig): {
   readonly strictWriteOrigin: boolean;
-  readonly allowNonBrowserBearer: boolean | ((request: Request, lane: TrustLane) => boolean);
+  readonly allowNonBrowserBearer:
+    | boolean
+    | ((request: Request, lane: TrustLane) => boolean);
   readonly allowNonBrowserSockets:
     | ((request: Request, lane: TrustLane) => boolean)
     | undefined;
@@ -172,7 +174,9 @@ export function parseStrictOriginPolicy(config: TrustFenceConfig): {
     config.strictWriteOrigin !== undefined &&
     typeof config.strictWriteOrigin !== 'boolean'
   ) {
-    throw new TypeError('[stitchkit] trust fence: `strictWriteOrigin` must be a boolean.');
+    throw new TypeError(
+      '[stitchkit] trust fence: `strictWriteOrigin` must be a boolean.',
+    );
   }
   if (
     config.allowNonBrowserBearer !== undefined &&

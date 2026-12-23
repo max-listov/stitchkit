@@ -106,7 +106,9 @@ export class BranchProvider {
         : undefined;
       const message = {
         ...value.message,
-        ...(rekeyedMessageOptions !== undefined && { providerOptions: rekeyedMessageOptions }),
+        ...(rekeyedMessageOptions !== undefined && {
+          providerOptions: rekeyedMessageOptions,
+        }),
         content:
           typeof value.message.content === 'string'
             ? value.message.content
@@ -205,7 +207,10 @@ export class BranchProvider {
     return base;
   }
 
-  private rekeyToolResultOutput(toolName: string, output: ToolResultOutput): ToolResultOutput {
+  private rekeyToolResultOutput(
+    toolName: string,
+    output: ToolResultOutput,
+  ): ToolResultOutput {
     const providerOptions =
       'providerOptions' in output && output.providerOptions !== undefined
         ? rekeyProviderOptions(this.ids, output.providerOptions)

@@ -36,10 +36,14 @@ export function exceedsDeclaredResponseBytes(
 ): boolean {
   if (maxResponseBytes === undefined) return false;
   const declared = headers.get('content-length');
-  return declared !== null && /^\d+$/.test(declared) && Number(declared) > maxResponseBytes;
+  return (
+    declared !== null && /^\d+$/.test(declared) && Number(declared) > maxResponseBytes
+  );
 }
 
-export function cloneRequestBodyBuffer(body: Uint8Array | undefined): ArrayBuffer | undefined {
+export function cloneRequestBodyBuffer(
+  body: Uint8Array | undefined,
+): ArrayBuffer | undefined {
   if (body === undefined) return undefined;
   const copy = new ArrayBuffer(body.byteLength);
   new Uint8Array(copy).set(body);

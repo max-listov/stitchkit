@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse } from 'node:path';
 import { runBunInstall } from './install.mjs';
@@ -90,7 +97,11 @@ function runIn(directory, command, args) {
   try {
     return {
       failed: false,
-      output: execFileSync(command, args, { cwd: directory, encoding: 'utf8', stdio: 'pipe' }),
+      output: execFileSync(command, args, {
+        cwd: directory,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      }),
     };
   } catch (error) {
     const stdout = typeof error?.stdout === 'string' ? error.stdout : '';
@@ -129,7 +140,12 @@ export function runSelfContainedSocketProof({ workdir, tarball, pkgRoot }) {
   writeFileSync(
     join(source, 'package.json'),
     `${JSON.stringify(
-      { name: 'stitchkit-self-contained-socket', private: true, type: 'module', dependencies },
+      {
+        name: 'stitchkit-self-contained-socket',
+        private: true,
+        type: 'module',
+        dependencies,
+      },
       null,
       2,
     )}\n`,
@@ -143,7 +159,12 @@ export function runSelfContainedSocketProof({ workdir, tarball, pkgRoot }) {
   // moment it tried.
   const runtimes = [
     { label: 'node', target: 'node', command: 'node', args: (file) => [file] },
-    { label: 'bun', target: 'bun', command: 'bun', args: (file) => ['--no-install', file] },
+    {
+      label: 'bun',
+      target: 'bun',
+      command: 'bun',
+      args: (file) => ['--no-install', file],
+    },
   ];
 
   const directory = isolatedDirectory();

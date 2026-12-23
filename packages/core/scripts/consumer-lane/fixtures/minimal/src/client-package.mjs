@@ -52,7 +52,10 @@ try {
   const options = {
     name: '@example/sessions-client',
     version: '1.0.0',
-    entries: { '.': join(source, 'index.ts'), './monitoring': join(source, 'monitoring.ts') },
+    entries: {
+      '.': join(source, 'index.ts'),
+      './monitoring': join(source, 'monitoring.ts'),
+    },
     tsconfig: join(fixture, 'tsconfig.json'),
     peerDependencies: { stitchkit: `^${framework}`, zod: '^4.0.0' },
     outDir: join(work, 'out'),
@@ -67,7 +70,8 @@ try {
     },
   };
 
-  const isTempTsconfig = (name) => name.endsWith('.tsconfig.json') && name !== 'tsconfig.json';
+  const isTempTsconfig = (name) =>
+    name.endsWith('.tsconfig.json') && name !== 'tsconfig.json';
   const tempTsconfigsAppeared = new Set();
   const fixtureWatcher = watch(fixture, (_event, filename) => {
     if (filename && isTempTsconfig(String(filename))) {
@@ -91,7 +95,10 @@ try {
     execution: 'node:vm',
   });
   assert.deepEqual(built.proof.resolutions, ['bundler', 'NodeNext']);
-  assert.deepEqual(built.proof.exportedFiles, ['./package.json', './stream-profile.json']);
+  assert.deepEqual(built.proof.exportedFiles, [
+    './package.json',
+    './stream-profile.json',
+  ]);
   assert.deepEqual(built.exports['./package.json'], ['default']);
   assert.equal(built.proof.externals.stitchkit, framework);
   // Nothing of the framework or of zod is in the package: three modules of the client itself.
@@ -148,16 +155,26 @@ try {
   const projected = await buildClientPackage({
     name: '@example/projected',
     version: '1.0.0',
-    entries: { '.': join(source, 'sdk.ts'), './inferred': join(source, 'sdk-inferred.ts') },
+    entries: {
+      '.': join(source, 'sdk.ts'),
+      './inferred': join(source, 'sdk-inferred.ts'),
+    },
     tsconfig: options.tsconfig,
     peerDependencies: options.peerDependencies,
     outDir: options.outDir,
-    proof: { typecheck: [sdkProof, join(source, 'sdk-prepare.ts')], types: ['@types/node'] },
+    proof: {
+      typecheck: [sdkProof, join(source, 'sdk-prepare.ts')],
+      types: ['@types/node'],
+    },
   });
   const size = (name) =>
     projected.files.find((file) => file.path.endsWith(`/${name}.d.ts`))?.bytes;
   assert.ok(size('sdk') > 0 && size('sdk') < size('sdk-inferred'));
-  console.log('SDK declaration bytes, named and inferred', size('sdk'), size('sdk-inferred'));
+  console.log(
+    'SDK declaration bytes, named and inferred',
+    size('sdk'),
+    size('sdk-inferred'),
+  );
 
   // Only the installed browser bundle follows zod past the peer boundary.
   await assert.rejects(

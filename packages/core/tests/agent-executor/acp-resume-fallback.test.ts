@@ -13,7 +13,10 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { classifyAcpRpcRefusal } from '../../src/agent-executor/acp/v1-map';
-import { JSON_RPC_LOCAL_TIMEOUT, JsonRpcError } from '../../src/agent-executor/json-rpc-peer';
+import {
+  JSON_RPC_LOCAL_TIMEOUT,
+  JsonRpcError,
+} from '../../src/agent-executor/json-rpc-peer';
 import {
   type AcpUpdateEvent,
   createAcpDriver,
@@ -491,7 +494,10 @@ describe('ACP session/resume fallback to session/load', () => {
         ['absent', { sessionCapabilities: { resume: {}, close: {} } }],
         [
           'explicit-false',
-          { loadSession: true, sessionCapabilities: { resume: {}, load: false, close: {} } },
+          {
+            loadSession: true,
+            sessionCapabilities: { resume: {}, load: false, close: {} },
+          },
         ],
       ] as const) {
         const script = await writeFallbackAcpAgent(root, `no-load-${label}`, {
@@ -513,7 +519,10 @@ describe('ACP session/resume fallback to session/load', () => {
           expect(failure.message).toBe(RESUME_ERROR_MESSAGE);
         }
         const methods = await readMethods(profile.home);
-        expect(methods.map((entry) => entry.method)).toEqual(['initialize', 'session/resume']);
+        expect(methods.map((entry) => entry.method)).toEqual([
+          'initialize',
+          'session/resume',
+        ]);
       }
     }));
 
@@ -541,7 +550,10 @@ describe('ACP session/resume fallback to session/load', () => {
         expect(failure.message).toContain('session/resume');
       }
       const methods = await readMethods(profile.home);
-      expect(methods.map((entry) => entry.method)).toEqual(['initialize', 'session/resume']);
+      expect(methods.map((entry) => entry.method)).toEqual([
+        'initialize',
+        'session/resume',
+      ]);
     }));
 
   test('when both session/resume and fallback session/load fail, throws JsonRpcError naming both and preserving cause and refusal classification', () =>

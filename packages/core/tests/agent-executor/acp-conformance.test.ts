@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acpFakeScenarios } from '../../src/agent-executor/acp/scenarios';
-import { type AcpDriverConfig, createAcpDriver } from '../../src/agent-executor/acp/v1-driver';
+import {
+  type AcpDriverConfig,
+  createAcpDriver,
+} from '../../src/agent-executor/acp/v1-driver';
 import { runAgentEngineConformance } from '../../src/agent-executor/testing/conformance';
 import type { FakeEngineStep } from '../../src/agent-executor/testing/fake-engine';
 import type { ExecutorDelta } from '../../src/agent-executor/vocabulary';
@@ -102,7 +105,9 @@ test('two profiles with two homes run their agents under two HOMEs, never the ex
         cwd: fake.root,
       });
       await session.close();
-      const [seen] = (await readFile(join(home, 'home.jsonl'), 'utf8')).trim().split('\n');
+      const [seen] = (await readFile(join(home, 'home.jsonl'), 'utf8'))
+        .trim()
+        .split('\n');
       homes.push(JSON.parse(seen ?? '{}'));
     }
     expect(homes).toEqual([
@@ -125,7 +130,10 @@ test('info tells an agent that offers no models from a probe that failed', async
       ambient: { PATH: process.env.PATH, HOME: home },
     }).info();
   try {
-    expect((await info('--offer-no-models')).models).toEqual({ answer: 'listed', ids: [] });
+    expect((await info('--offer-no-models')).models).toEqual({
+      answer: 'listed',
+      ids: [],
+    });
     expect((await info('--refuse-session-new')).models).toEqual({
       answer: 'failed',
       error: 'probe refused',
@@ -190,9 +198,9 @@ test('handshake accepts protocolVersion 2 with v1 shape and refuses ACP v2 carry
   // Negative control: protocolVersion < 1 is refused.
   const zero = await harness([], { agent: { FAKE_ACP_PROTOCOL: '0' } });
   try {
-    await expect(zero.driver.open({ profile: zero.profile, cwd: zero.root })).rejects.toThrow(
-      'requires protocol >= 1',
-    );
+    await expect(
+      zero.driver.open({ profile: zero.profile, cwd: zero.root }),
+    ).rejects.toThrow('requires protocol >= 1');
   } finally {
     await zero.cleanup();
   }
@@ -250,9 +258,9 @@ test('model, thought level and mode are set by category, in order, and a value n
       ['thought', 'low'],
       ['mode', 'plan'],
     ]);
-    expect(session.configOptions.find((option) => option.id === 'mode')?.currentValue).toBe(
-      'plan',
-    );
+    expect(
+      session.configOptions.find((option) => option.id === 'mode')?.currentValue,
+    ).toBe('plan');
     await expect(session.setConfigOption('thought_level', 'high')).rejects.toThrow(
       'has no value high (offered: low)',
     );
@@ -300,9 +308,9 @@ test('the session keeps the agent options, title and commands it reports, and in
     ]);
     expect(deltas.filter((delta) => delta.type === 'error')).toEqual([]);
     await session.setConfigOption('model', 'small');
-    expect(session.configOptions.find((option) => option.id === 'thought')?.options).toEqual([
-      { value: 'low', name: 'Low' },
-    ]);
+    expect(
+      session.configOptions.find((option) => option.id === 'thought')?.options,
+    ).toEqual([{ value: 'low', name: 'Low' }]);
     await session.close();
   } finally {
     await fake.cleanup();
@@ -322,7 +330,11 @@ test('an image goes as an image block when the agent takes images, and is refuse
   try {
     const session = await fake.driver.open({ profile: fake.profile, cwd: fake.root });
     await drain(
-      await session.startTurn({ turnId: 't', clientId: crypto.randomUUID(), input: image }),
+      await session.startTurn({
+        turnId: 't',
+        clientId: crypto.randomUUID(),
+        input: image,
+      }),
     );
     expect(await fake.lines('prompts.jsonl')).toEqual([
       [
@@ -390,9 +402,9 @@ test('a loaded session replays its history, and none of it reaches the next turn
         input: text('hi'),
       }),
     );
-    expect(deltas.flatMap((delta) => (delta.type === 'text' ? [delta.text] : []))).toEqual([
-      'new answer',
-    ]);
+    expect(
+      deltas.flatMap((delta) => (delta.type === 'text' ? [delta.text] : [])),
+    ).toEqual(['new answer']);
     await session.close();
   } finally {
     await fake.cleanup();

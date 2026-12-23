@@ -5,7 +5,10 @@ import { isJsonData } from '../src/internal/json-data';
 test('unlimited durable JSON validates without string encoding, serialization or snapshot copies', () => {
   const payload = {
     text: 'a'.repeat(1024 * 1024),
-    rows: Array.from({ length: 1000 }, (_, index) => ({ index, value: `value-${index}` })),
+    rows: Array.from({ length: 1000 }, (_, index) => ({
+      index,
+      value: `value-${index}`,
+    })),
   };
   // Zod lazily initializes its parse method; measure the data traversal itself.
   DurableJsonSchema.parse(null);
@@ -79,7 +82,8 @@ test('durable predicate accepts lossless JSON and rejects every lossy structure 
     { [Symbol('value')]: 1 },
     revoked.proxy,
   ];
-  for (const value of invalid) expect(DurableJsonSchema.safeParse(value).success).toBe(false);
+  for (const value of invalid)
+    expect(DurableJsonSchema.safeParse(value).success).toBe(false);
   for (const value of [
     null,
     false,

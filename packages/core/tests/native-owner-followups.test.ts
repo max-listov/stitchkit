@@ -52,7 +52,10 @@ test('exact lock mode survives restrictive umask and null refuses ownerless lock
     if (owner.process) {
       await writeFile(
         join(root, 'lock'),
-        JSON.stringify({ ...owner, process: { ...owner.process, bootId: 'previous-boot' } }),
+        JSON.stringify({
+          ...owner,
+          process: { ...owner.process, bootId: 'previous-boot' },
+        }),
       );
       await expect(
         withExclusiveLock(
@@ -91,12 +94,18 @@ test.skipIf(process.platform === 'darwin')(
       identity: 'matched',
     });
     expect(
-      await probeProcessOwner(process.pid, { ...observation.instance, bootId: 'other-boot' }),
+      await probeProcessOwner(process.pid, {
+        ...observation.instance,
+        bootId: 'other-boot',
+      }),
     ).toEqual({ liveness: 'gone', identity: 'different-boot' });
     expect(
       await probeProcessOwner(process.pid, { ...observation.instance, startId: '0' }),
     ).toEqual({ liveness: 'gone', identity: 'reused-pid' });
-    const failure = await observeProcessInstanceAt(process.pid, '/nonexistent-stitchkit-proc');
+    const failure = await observeProcessInstanceAt(
+      process.pid,
+      '/nonexistent-stitchkit-proc',
+    );
     expect(failure.state).toBe('unavailable');
     if (failure.state === 'unavailable')
       expect(failure.cause).toMatchObject({ code: 'ENOENT' });
@@ -106,7 +115,11 @@ test.skipIf(process.platform === 'darwin')(
       liveness: async () => 'alive',
       observe: async () => ({ state: 'unavailable', cause: denied }),
     });
-    expect(result).toEqual({ liveness: 'not-probed', identity: 'unavailable', cause: denied });
+    expect(result).toEqual({
+      liveness: 'not-probed',
+      identity: 'unavailable',
+      cause: denied,
+    });
     await expect(observeProcessInstance(-1)).rejects.toBeInstanceOf(Error);
   },
 );
@@ -169,7 +182,8 @@ test('leader settlement runs once for nonzero, unavailable, sink failure and abo
     let calls = 0;
     const controller = new AbortController();
     const command = runNativeCommand({
-      executable: scenario === 'missing' ? '/nonexistent-stitchkit-command' : process.execPath,
+      executable:
+        scenario === 'missing' ? '/nonexistent-stitchkit-command' : process.execPath,
       args: [
         '-e',
         scenario === 'nonzero'
@@ -213,10 +227,13 @@ test('leader settlement runs once for nonzero, unavailable, sink failure and abo
 });
 
 test('cleanup observes native leader and pipe closure when aggregate child close is unavailable', async () => {
-  const child = Bun.spawn([process.execPath, fixture('native-close-event-suppressed.ts')], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  const child = Bun.spawn(
+    [process.execPath, fixture('native-close-event-suppressed.ts')],
+    {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  );
   const [exit, stdout, stderr] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),

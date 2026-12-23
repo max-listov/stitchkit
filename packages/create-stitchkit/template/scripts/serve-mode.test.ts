@@ -18,7 +18,10 @@ async function refusal(argv: string[]): Promise<{ code: number; stderr: string }
     stdout: 'ignore',
     stderr: 'pipe',
   });
-  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  const [stderr, code] = await Promise.all([
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
   return { code, stderr };
 }
 

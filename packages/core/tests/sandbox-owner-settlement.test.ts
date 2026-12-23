@@ -8,7 +8,11 @@ import { sandboxProcessOwner } from '../src/agent-runtime/sandbox/sandbox-proces
 import { startNativeCommand } from '../src/process/command-owner';
 import { waitForCommandClose } from '../src/process/group';
 import { nativeCommandOwner } from '../src/process/launch';
-import { reapAfterEachTest, trackGroupLeader, trackPidFile } from './support/process-reaper';
+import {
+  reapAfterEachTest,
+  trackGroupLeader,
+  trackPidFile,
+} from './support/process-reaper';
 import { processAlive } from './support/process-state';
 import { eventLoopTurn, observe, until } from './support/until';
 
@@ -232,7 +236,8 @@ function killTestGroup(pid: number) {
   try {
     process.kill(-pid, 'SIGKILL');
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH'))
+      throw error;
   }
 }
 
@@ -247,7 +252,9 @@ test.skipIf(process.platform !== 'linux')(
     const child = admission.spawn({
       executable: process.execPath,
       args: [
-        fileURLToPath(new URL('./fixtures/sandbox-leader-until-release.mjs', import.meta.url)),
+        fileURLToPath(
+          new URL('./fixtures/sandbox-leader-until-release.mjs', import.meta.url),
+        ),
         marker,
         release,
       ],
@@ -262,7 +269,8 @@ test.skipIf(process.platform !== 'linux')(
     let member: number | undefined;
     try {
       const leaderPid = child.pid;
-      if (leaderPid === undefined) throw new Error('Expected a running sandbox test leader');
+      if (leaderPid === undefined)
+        throw new Error('Expected a running sandbox test leader');
       member = (
         await waitForObservation(async () => {
           const bytes = await readFile(marker, 'utf8').catch((error) => {
@@ -286,7 +294,10 @@ test.skipIf(process.platform !== 'linux')(
       const pid = member;
       // Settles only on a zombie or an absent pid, both terminal; a second read could meet the
       // reaping itself and fail with ESRCH.
-      await waitForObservation(async () => ((await executing(pid)) ? undefined : true), 1000);
+      await waitForObservation(
+        async () => ((await executing(pid)) ? undefined : true),
+        1000,
+      );
     } finally {
       if (
         child.pid !== undefined &&

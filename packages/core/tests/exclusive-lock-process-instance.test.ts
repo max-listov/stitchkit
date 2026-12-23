@@ -48,7 +48,9 @@ test('previous boot with a reused live PID is reclaimed without consulting wall 
 
 async function currentOwner() {
   const path = await fixture();
-  return withExclusiveLock(path, (lock) => lock.owner, { machineIdentity: 'fixture-machine' });
+  return withExclusiveLock(path, (lock) => lock.owner, {
+    machineIdentity: 'fixture-machine',
+  });
 }
 
 // `same` is this very process with matching kernel identity and no descriptor open on the lock:
@@ -80,7 +82,9 @@ test('same-boot PID reuse and an earlier image of this process are reclaimed; fo
               : {
                   ...owner.process,
                   ...(variation === 'reused' && { startId: `${owner.process.startId}0` }),
-                  ...(variation === 'namespace' && { namespace: 'another-pid-namespace' }),
+                  ...(variation === 'namespace' && {
+                    namespace: 'another-pid-namespace',
+                  }),
                 },
     };
     await writeFile(path, JSON.stringify(record));

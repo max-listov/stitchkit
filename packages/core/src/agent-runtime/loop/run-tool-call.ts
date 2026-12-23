@@ -98,7 +98,11 @@ export type SingleToolExecutionOutcome =
       readonly modelOutput?: AgentRecordedToolModelOutput;
       readonly wireOutput: AgentToolModelOutput;
     }
-  | { readonly ok: false; readonly error: unknown; readonly wireOutput: AgentToolModelOutput };
+  | {
+      readonly ok: false;
+      readonly error: unknown;
+      readonly wireOutput: AgentToolModelOutput;
+    };
 
 export interface SingleToolExecutionHooks {
   readonly createCallContext: (input: {
@@ -162,7 +166,12 @@ function resolveSingleToolHooks<CONTEXT, TOOLS extends AgentToolSet>(
         messages,
         abortSignal: signal,
         ...(durability !== undefined && { durability }),
-        reportProgress: createToolProgressReporter(execution, toolName, toolCallId, signal),
+        reportProgress: createToolProgressReporter(
+          execution,
+          toolName,
+          toolCallId,
+          signal,
+        ),
         ...(userInput !== undefined && { userInput }),
       };
     },
@@ -255,7 +264,11 @@ export async function runSingleToolExecution<
     const wireOutput = tool.toModelOutput
       ? projectModelOutput(
           toolName,
-          await tool.toModelOutput({ toolCallId, input: parsedInput, output: finalValue }),
+          await tool.toModelOutput({
+            toolCallId,
+            input: parsedInput,
+            output: finalValue,
+          }),
         )
       : defaultToolWireOutput(recorded);
     signal.throwIfAborted();

@@ -206,7 +206,8 @@ function registerTicket<CONTEXT, TOOLS extends AgentToolSet>(
     admission: submission.outerAdmission.promise,
     result: submission.outerResult.promise,
   };
-  const currentConversationTickets = conversationTickets ?? new Map<string, RuntimeTicket>();
+  const currentConversationTickets =
+    conversationTickets ?? new Map<string, RuntimeTicket>();
   currentConversationTickets.set(input.idempotencyKey, publicTicket);
   if (!conversationTickets) {
     state.tickets.set(input.conversationId, currentConversationTickets);
@@ -310,11 +311,15 @@ function projectAdmission<CONTEXT>(
       ? acceptance.run
       : findRun(acceptedSnapshot.runs, assignedRunId);
   const actualInputMessageId =
-    acceptance.outcome === 'duplicate' ? acceptance.inputMessageId : submission.userMessage.id;
+    acceptance.outcome === 'duplicate'
+      ? acceptance.inputMessageId
+      : submission.userMessage.id;
   const acceptedInput =
     acceptance.outcome === 'duplicate'
       ? acceptance.input
-      : acceptedSnapshot.messages.find((candidate) => candidate.id === actualInputMessageId);
+      : acceptedSnapshot.messages.find(
+          (candidate) => candidate.id === actualInputMessageId,
+        );
   if (!acceptedInput) {
     throw new AgentRuntimeConflictError('admission input projection');
   }

@@ -29,7 +29,10 @@ describe('source hygiene', () => {
     const glob = new Glob('**/*.ts');
     const offenders: string[] = [];
     let scanned = 0;
-    for (const file of glob.scanSync({ cwd: `${import.meta.dir}/../src`, absolute: true })) {
+    for (const file of glob.scanSync({
+      cwd: `${import.meta.dir}/../src`,
+      absolute: true,
+    })) {
       scanned += 1;
       if (hasRawControlByte(readFileSync(file))) offenders.push(file);
     }

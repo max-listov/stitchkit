@@ -9,7 +9,11 @@ import { serializeCanonicalJson } from '../internal/canonical-json';
 import type { SafeFetch } from '../internal/safe-fetch';
 import { compareCliVersions } from '../internal/version-order';
 import { type BunRelease, newestBunVersion, readBunRelease } from './bun-release';
-import { BUN_PRODUCT_ID, type ProductDescription, type ProductSource } from './description';
+import {
+  BUN_PRODUCT_ID,
+  type ProductDescription,
+  type ProductSource,
+} from './description';
 import type { ProductMachine } from './machine';
 import type { MachineReading } from './machine-reading';
 import { oneLine } from './reason';
@@ -163,7 +167,7 @@ class PlanGraph {
     if (known) return known;
     const { presence, version: installed, status, reason } = this.reading.product(id);
     const limit = lowerLimit(status?.update, this.request.limits?.[id]);
-    const decided = { version: null as string | null };
+    const decided: { version: string | null } = { version: null };
     const node = async (): Promise<Node> => {
       const base = { id, installed, limit, refusal: null };
       const idle = { ...base, payload: null, needs: [], after: [] };
@@ -187,19 +191,30 @@ class PlanGraph {
       if (!entry) {
         const { fetch } = this.context;
         const { facts: machine } = this.reading;
-        const release = await readBunRelease({ version, machine, fetch, signal: this.signal });
+        const release = await readBunRelease({
+          version,
+          machine,
+          fetch,
+          signal: this.signal,
+        });
         return { ...idle, version, payload: { kind: 'bun', release } };
       }
       const release = await this.#release(entry, version);
       const required = await this.#requirements(release, [...trail, id]);
-      return { ...base, version, payload: { kind: 'product', entry, release }, ...required };
+      return {
+        ...base,
+        version,
+        payload: { kind: 'product', entry, release },
+        ...required,
+      };
     };
     let result: Node;
     try {
       result = await node();
     } catch (error) {
       this.signal.throwIfAborted();
-      if (!(error instanceof PlanRefusal || error instanceof ProductReleaseError)) throw error;
+      if (!(error instanceof PlanRefusal || error instanceof ProductReleaseError))
+        throw error;
       const refusal = { code: error.code, reason: error.message };
       result = {
         id,
@@ -245,11 +260,14 @@ class PlanGraph {
         after.push(id);
         continue;
       }
-      if (trail.includes(id)) throw refuse(`${[...trail, id].join(' → ')} require each other`);
+      if (trail.includes(id))
+        throw refuse(`${[...trail, id].join(' → ')} require each other`);
       // Bun goes to what is required of it. Too much of it is a refusal of this product alone.
       const given = this.request.limits?.[id];
       if (this.#bunFollows(id) && given && order(version, given.maxVersion) > 0)
-        throw refuse(`${given.maxVersion} is the newest it may have, because ${given.reason}`);
+        throw refuse(
+          `${given.maxVersion} is the newest it may have, because ${given.reason}`,
+        );
       const node = await this.node(id, trail, version);
       if (node.refusal) throw refuse(node.refusal.reason);
       if (node.version === null || order(node.version, version) < 0) {
@@ -376,7 +394,13 @@ function assemble(
 }
 
 function plannedProduct(node: Node): PlannedProduct {
-  const { id: product, installed: fromVersion, version: toVersion, refusal, limit } = node;
+  const {
+    id: product,
+    installed: fromVersion,
+    version: toVersion,
+    refusal,
+    limit,
+  } = node;
   const change = fromVersion === null ? 'install' : 'update';
   const action = refusal ? 'refused' : node.payload ? change : 'noop';
   return { product, action, fromVersion, toVersion, refusal, limit };

@@ -178,7 +178,8 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
           // hook too, not only a synchronous throw, so one listener never
           // breaks the bus yet its failure is still observable.
           const result = sub.fn(data);
-          if (result instanceof Promise) result.catch((err: unknown) => report(err, event));
+          if (result instanceof Promise)
+            result.catch((err: unknown) => report(err, event));
         } catch (err) {
           report(err, event);
         }
@@ -203,7 +204,10 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
       }
     },
 
-    async decide<K extends keyof M & string>(event: K, data: M[K]): Promise<PolicyDecision> {
+    async decide<K extends keyof M & string>(
+      event: K,
+      data: M[K],
+    ): Promise<PolicyDecision> {
       const topic = declarationFor(event, 'decide');
       const timeoutMs = topic?.listenerTimeoutMs ?? 0;
       // `declarationFor` has already refused a non-`decision` topic, and
@@ -218,7 +222,10 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
         try {
           const outcome = await withDeadline(sub.fn(data), timeoutMs);
           if (!outcome.settled) {
-            vote = { outcome: 'deny', reason: `listener did not vote within ${timeoutMs}ms` };
+            vote = {
+              outcome: 'deny',
+              reason: `listener did not vote within ${timeoutMs}ms`,
+            };
           } else if (isDecision(outcome.value)) {
             vote = outcome.value;
           } else {
@@ -231,7 +238,8 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
         } catch (err) {
           vote = {
             outcome: 'deny',
-            reason: err instanceof Error ? `listener threw: ${err.message}` : 'listener threw',
+            reason:
+              err instanceof Error ? `listener threw: ${err.message}` : 'listener threw',
           };
         }
         if (vote.outcome === 'deny') {
@@ -253,11 +261,13 @@ export function createEventBus<M extends Record<string, unknown> = DefaultEventM
     // Boundary: one subscription table holds every topic's handlers, so it stores them
     // as handlers of `unknown`; `emit` hands each only the payload typed `M[K]` for its key.
     on<K extends keyof M & string>(event: K, handler: EventHandler<M[K]>) {
+      // biome-ignore lint/plugin/no-type-assertions: one table holds the handlers of every topic, see above.
       return add(event, handler as EventHandler, false);
     },
 
     // Boundary: the same table as `on`.
     once<K extends keyof M & string>(event: K, handler: EventHandler<M[K]>) {
+      // biome-ignore lint/plugin/no-type-assertions: one table holds the handlers of every topic, see above.
       return add(event, handler as EventHandler, true);
     },
 

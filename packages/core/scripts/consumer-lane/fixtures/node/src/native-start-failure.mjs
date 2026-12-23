@@ -60,7 +60,9 @@ export async function verifyNativeStartFailure() {
   const onLeaderSettled = () => {
     calls++;
   };
-  assert.throws(() => runNativeCommand({ executable: '', timeoutMs: 1, onLeaderSettled }));
+  assert.throws(() =>
+    runNativeCommand({ executable: '', timeoutMs: 1, onLeaderSettled }),
+  );
   const controller = new AbortController();
   const cause = new Error('pre-abort');
   controller.abort(cause);

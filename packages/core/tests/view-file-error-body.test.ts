@@ -30,7 +30,9 @@ test('an error status cancels the body it came with', async () => {
   });
   try {
     await expect(
-      resolveMedia(`http://127.0.0.1:${server.port}/broken.png`, { allowPrivateHosts: true }),
+      resolveMedia(`http://127.0.0.1:${server.port}/broken.png`, {
+        allowPrivateHosts: true,
+      }),
     ).rejects.toMatchObject({ code: 'VIEW_HTTP_ERROR' });
     const deadline = performance.now() + 1_000;
     while (!cancelled && performance.now() < deadline) {

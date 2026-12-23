@@ -28,7 +28,11 @@ import {
 } from '../src/entrypoints/agent-runtime/browser';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
-import { type AgentToolSet, defineAgentTool, mountAgentTools } from '../src/entrypoints/tools';
+import {
+  type AgentToolSet,
+  defineAgentTool,
+  mountAgentTools,
+} from '../src/entrypoints/tools';
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
@@ -89,7 +93,11 @@ function generationService(
     wait: async (ctx) => {
       keep?.(ctx.reportProgress);
       for (const [index, message] of stages.entries()) {
-        await ctx.reportProgress?.({ message, progress: index + 1, total: stages.length });
+        await ctx.reportProgress?.({
+          message,
+          progress: index + 1,
+          total: stages.length,
+        });
       }
       return { status: 'finished' };
     },
@@ -161,7 +169,9 @@ describe('tool progress under the agent runtime', () => {
   test('each report is a transient event of the call, and the model reads only the result', async () => {
     const stages = ['waiting: queued', 'waiting: rendering', 'finished: done'];
     const { events, model } = await run(
-      mountAgentTools([generationService(stages)], { access: { open: 'local-operator' } }),
+      mountAgentTools([generationService(stages)], {
+        access: { open: 'local-operator' },
+      }),
     );
 
     expect(progressEvents(events)).toEqual(
@@ -184,7 +194,9 @@ describe('tool progress under the agent runtime', () => {
   test('the control view shows the last report while the call runs and drops it when it settles', async () => {
     const stages = ['waiting: queued', 'waiting: rendering'];
     const { events } = await run(
-      mountAgentTools([generationService(stages)], { access: { open: 'local-operator' } }),
+      mountAgentTools([generationService(stages)], {
+        access: { open: 'local-operator' },
+      }),
     );
     const lastProgress = events.findLastIndex((event) => event.type === 'tool-progress');
     const running = viewAfter(events.slice(0, lastProgress + 1)).conversations.progress;
@@ -238,7 +250,11 @@ describe('tool progress under the agent runtime', () => {
     // field — so a runtime object put where the SDK validates it fails the
     // call, and the call has to run exactly as it did before.
     const contextSchema = jsonSchema<{ tenant: string }>(
-      { type: 'object', properties: { tenant: { type: 'string' } }, required: ['tenant'] },
+      {
+        type: 'object',
+        properties: { tenant: { type: 'string' } },
+        required: ['tenant'],
+      },
       {
         validate: (value) =>
           value === undefined
@@ -337,10 +353,9 @@ describe('tool status is durable', () => {
     const statuses = events.flatMap((event, index) =>
       event.type === 'tool-status' ? [{ event, index }] : [],
     );
-    expect(statuses.map(({ event }) => event.type === 'tool-status' && event.status)).toEqual([
-      'started',
-      'completed',
-    ]);
+    expect(
+      statuses.map(({ event }) => event.type === 'tool-status' && event.status),
+    ).toEqual(['started', 'completed']);
     for (const { event, index } of statuses) {
       if (event.type !== 'tool-status') continue;
       const before = events[index - 1];

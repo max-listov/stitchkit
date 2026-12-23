@@ -62,11 +62,17 @@ test('an update that returns the state it was given writes nothing', async () =>
   expect(counts.writes).toBe(1);
   for (let attempt = 0; attempt < 5; attempt += 1)
     expect(
-      await store.update((current) => ({ state: current ?? { counter: 0 }, result: 'same' })),
+      await store.update((current) => ({
+        state: current ?? { counter: 0 },
+        result: 'same',
+      })),
     ).toBe('same');
   expect(counts.writes).toBe(1);
   // Content decides, not identity: an equal copy writes nothing, a change in place is written.
-  await store.update((current) => ({ state: { ...current, counter: 1 }, result: undefined }));
+  await store.update((current) => ({
+    state: { ...current, counter: 1 },
+    result: undefined,
+  }));
   expect(counts.writes).toBe(1);
   await store.update((current) => {
     const state = current ?? { counter: 0 };
@@ -84,7 +90,10 @@ test('a no-op update fences the lock once and a committing update twice', async 
   await store.update(() => ({ state: { counter: 1 }, result: undefined }));
   expect(counts.fences).toBe(2);
   counts.fences = 0;
-  await store.update((current) => ({ state: current ?? { counter: 0 }, result: undefined }));
+  await store.update((current) => ({
+    state: current ?? { counter: 0 },
+    result: undefined,
+  }));
   expect(counts.fences).toBe(1);
 });
 

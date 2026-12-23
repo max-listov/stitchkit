@@ -77,7 +77,8 @@ function kill(target) {
   try {
     process.kill(target, 'SIGKILL');
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH'))
+      throw error;
   }
 }
 
@@ -134,7 +135,10 @@ try {
   assert.equal(alive(unguardedTarget), true);
   assert.equal(alive(unguardedMember), true);
   kill(-unguardedLeader);
-  await waitFor(() => !alive(unguardedTarget) && !alive(unguardedMember), 'negative cleanup');
+  await waitFor(
+    () => !alive(unguardedTarget) && !alive(unguardedMember),
+    'negative cleanup',
+  );
 
   const neighbor = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {
     detached: true,
@@ -151,7 +155,10 @@ try {
       () => numberFile(directory, 'leader.pid'),
       `${phase} guard leader`,
     );
-    const target = await waitFor(() => numberFile(directory, 'target.pid'), `${phase} target`);
+    const target = await waitFor(
+      () => numberFile(directory, 'target.pid'),
+      `${phase} target`,
+    );
     const member = await waitFor(
       () => numberFile(directory, 'member.pid'),
       `${phase} descendant`,
@@ -162,7 +169,8 @@ try {
     pids.add(member);
     if (phase !== 'before-listen') {
       await waitFor(
-        () => existsSync(join(directory, phase === 'hanging-rpc' ? 'rpc' : 'initialized')),
+        () =>
+          existsSync(join(directory, phase === 'hanging-rpc' ? 'rpc' : 'initialized')),
         `${phase} marker`,
       );
     }

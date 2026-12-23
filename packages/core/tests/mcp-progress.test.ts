@@ -13,6 +13,7 @@
  * operation has observable stages, and guessing them for a consumer would be
  * inventing a second transport beside the one that exists.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract, type RuntimeContext } from '../src/entrypoints/contract';
@@ -20,6 +21,7 @@ import { createImplement } from '../src/server/implement';
 import { mountAgent } from '../src/tools/agent';
 import { createMcpHandler } from '../src/tools/mcp/handler';
 import { createMcpProgressReporter } from '../src/tools/mcp/progress';
+import { shaped } from './support/narrow';
 
 const MODERN = '2026-07-28';
 
@@ -93,7 +95,10 @@ function progressFrames(body: string): Array<Record<string, unknown>> {
       'method' in parsed &&
       parsed.method === 'notifications/progress'
     ) {
-      frames.push((parsed as unknown as { params: Record<string, unknown> }).params);
+      frames.push(
+        shaped(parsed, z.looseObject({ params: z.record(z.string(), z.unknown()) }))
+          .params,
+      );
     }
   }
   return frames;
@@ -147,7 +152,8 @@ describe('a tool reports progress to the host that asked for it', () => {
 
   test('a host that asked for nothing gets exactly what it got before', async () => {
     const handler = handlerFor(
-      (context) => context.reportProgress?.({ message: 'rendering' }) ?? Promise.resolve(),
+      (context) =>
+        context.reportProgress?.({ message: 'rendering' }) ?? Promise.resolve(),
     );
     const response = await handler.fetch(call());
     // Not merely "no progress frames": the response is still plain JSON. A
@@ -155,7 +161,10 @@ describe('a tool reports progress to the host that asked for it', () => {
     expect(response.headers.get('content-type')).toBe('application/json');
     const body: unknown = JSON.parse(await response.text());
     expect(
-      (body as { result: { structuredContent: unknown } }).result.structuredContent,
+      shaped(
+        body,
+        z.looseObject({ result: z.looseObject({ structuredContent: z.unknown() }) }),
+      ).result.structuredContent,
     ).toEqual({ done: true });
   });
 
@@ -171,7 +180,10 @@ describe('a tool reports progress to the host that asked for it', () => {
     const body: unknown = JSON.parse(await (await handler.fetch(call())).text());
     expect(threw).toBeUndefined();
     expect(
-      (body as { result: { structuredContent: unknown } }).result.structuredContent,
+      shaped(
+        body,
+        z.looseObject({ result: z.looseObject({ structuredContent: z.unknown() }) }),
+      ).result.structuredContent,
     ).toEqual({ done: true });
   });
 
@@ -205,13 +217,12 @@ describe('a tool reports progress to the host that asked for it', () => {
 describe('a refused notification cannot fail the call', () => {
   /** The shape the reporter reads — a request that declared a token. */
   function contextWith(notify: () => Promise<void>) {
-    return { mcpReq: { _meta: { progressToken: 'tok' }, notify } } as unknown as Parameters<
-      typeof createMcpProgressReporter
-    >[0];
+    return { mcpReq: { _meta: { progressToken: 'tok' }, notify } };
   }
 
   test('a rejecting transport is swallowed', async () => {
     const report = createMcpProgressReporter(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       contextWith(() => Promise.reject(new Error('stream closed'))),
     );
     expect(await report({ message: 'x' })).toBeUndefined();
@@ -219,6 +230,7 @@ describe('a refused notification cannot fail the call', () => {
 
   test('a synchronously throwing transport is swallowed too', async () => {
     const report = createMcpProgressReporter(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       contextWith(() => {
         throw new Error('no transport');
       }),
@@ -232,12 +244,16 @@ describe('a refused notification cannot fail the call', () => {
     const sent: Array<Record<string, unknown>> = [];
     let first = true;
     const report = createMcpProgressReporter(
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       contextWith(async (...args: unknown[]) => {
         if (first) {
           first = false;
           throw new Error('dropped');
         }
-        sent.push((args[0] as unknown as { params: Record<string, unknown> }).params);
+        sent.push(
+          shaped(args[0], z.looseObject({ params: z.record(z.string(), z.unknown()) }))
+            .params,
+        );
       }),
     );
     await report({ message: 'one' });
@@ -281,7 +297,8 @@ describe('every tool call carries a reporter, listening or not', () => {
   };
 
   test('an agent-mounted tool has one, and calling it is a no-op rather than a crash', async () => {
-    const tools = mountAgent(service as never, { access: { open: 'local-operator' } });
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const tools = mountAgent(service, { access: { open: 'local-operator' } });
     const execute = tools.render_job?.execute;
     if (!execute) throw new Error('expected a mounted tool');
     const result = await execute(

@@ -124,7 +124,8 @@ function startClaudeReadingLoop(state: {
                 resolve: answer,
               });
           },
-          onRefuse: (refuse) => send(claudeControlError(refuse.requestId, refuse.message)),
+          onRefuse: (refuse) =>
+            send(claudeControlError(refuse.requestId, refuse.message)),
         });
       }
       state.onExit(
@@ -153,11 +154,12 @@ function createClaudeSessionClose(state: {
     state.markClosing();
     state.settleTurn(new Error('The Claude CLI session is closed'));
     state.abortLinked();
-    closePromise = stopConnection({ engine: state.engine, reading: state.reading }).finally(
-      () => {
-        state.releaseLinked();
-      },
-    );
+    closePromise = stopConnection({
+      engine: state.engine,
+      reading: state.reading,
+    }).finally(() => {
+      state.releaseLinked();
+    });
     return closePromise;
   };
 }
@@ -191,7 +193,11 @@ export async function openClaudeSession(
   input.signal?.throwIfAborted();
   const env = engineEnvironment(profile, ambient);
   const sessionId = input.nativeThreadId ?? randomUUID();
-  const transcript = claudeTranscriptPath({ home: profile.home, cwd: input.cwd, sessionId });
+  const transcript = claudeTranscriptPath({
+    home: profile.home,
+    cwd: input.cwd,
+    sessionId,
+  });
   const resume =
     input.nativeThreadId !== undefined && (await claudeTranscriptExists(transcript));
   const linked = sessionAbort(input.signal);

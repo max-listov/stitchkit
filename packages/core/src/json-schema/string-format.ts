@@ -41,13 +41,13 @@ const SERVED_FORMAT = 'x-stitchkit-served-format';
  * `keepFormatName`. The walk follows schema keywords only: a `default`, an `enum`
  * value or a property called "format" is left as written.
  */
-export function withServedFormats(schema: Record<string, unknown>): Record<string, unknown> {
+export function withServedFormats(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
   const carried = mapSubschemas(schema, { schema: withServedFormats });
   if (typeof schema.format === 'string') carried[SERVED_FORMAT] = schema.format;
   return carried;
 }
-
-type JsonNode = z.core.JSONSchema.BaseSchema;
 
 /** The expression Zod's reader checks a format by, from the format's name alone. */
 const readerExpressions = new Map<string, string | undefined>();
@@ -60,7 +60,9 @@ function readerExpression(format: string): string | undefined {
 }
 
 /** What Zod would write for this string if no `.regex()` followed its format. */
-function beforePatterns(schema: z.core.$ZodTypes): JsonNode | undefined {
+function beforePatterns(
+  schema: z.core.$ZodTypes,
+): z.core.JSONSchema.BaseSchema | undefined {
   const def = schema._zod.def;
   if (def.type !== 'string') return undefined;
   const checks = def.checks ?? [];
@@ -69,7 +71,7 @@ function beforePatterns(schema: z.core.$ZodTypes): JsonNode | undefined {
   return z.toJSONSchema(z.core.clone(schema, { ...def, checks: named }));
 }
 
-function isPatternOnly(member: JsonNode): boolean {
+function isPatternOnly(member: z.core.JSONSchema.BaseSchema): boolean {
   return (
     typeof member.pattern === 'string' &&
     Object.keys(member).every((key) => key === 'pattern' || key === 'type')
@@ -81,17 +83,24 @@ function isPatternOnly(member: JsonNode): boolean {
  * A reader derives that expression from the name again, so beside another pattern
  * it is the same statement twice — and written on every trip it would be once more.
  */
-function nameFormat(json: JsonNode, format: string, implied: string | undefined): void {
+function nameFormat(
+  json: z.core.JSONSchema.BaseSchema,
+  format: string,
+  implied: string | undefined,
+): void {
   json.format = format;
   if (implied === undefined || json.allOf === undefined) return;
-  const kept: JsonNode[] = [];
+  const kept: z.core.JSONSchema.BaseSchema[] = [];
   for (const member of json.allOf) {
     if (isPatternOnly(member) && kept.some((other) => other.pattern === member.pattern))
       continue;
     kept.push(member);
   }
-  const own = kept.filter((member) => isPatternOnly(member) && member.pattern !== implied);
-  const stated = own.length === 0 ? kept : kept.filter((member) => member.pattern !== implied);
+  const own = kept.filter(
+    (member) => isPatternOnly(member) && member.pattern !== implied,
+  );
+  const stated =
+    own.length === 0 ? kept : kept.filter((member) => member.pattern !== implied);
   const [only] = stated;
   if (stated.length === 1 && only !== undefined && isPatternOnly(only)) {
     delete json.allOf;
@@ -116,7 +125,7 @@ function nameFormat(json: JsonNode, format: string, implied: string | undefined)
  */
 export function keepFormatName(ctx: {
   zodSchema: z.core.$ZodTypes;
-  jsonSchema: JsonNode;
+  jsonSchema: z.core.JSONSchema.BaseSchema;
 }): void {
   const { zodSchema, jsonSchema } = ctx;
   const served = jsonSchema[SERVED_FORMAT];

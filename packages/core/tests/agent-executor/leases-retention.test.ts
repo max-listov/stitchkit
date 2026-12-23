@@ -179,7 +179,11 @@ describe('a hello resuming turns learns what the server holds of each', () => {
       executorSeq: 3,
     });
     expect(
-      await service.resume([resumable('half', 4), resumable(id(0), 1), resumable('never', 9)]),
+      await service.resume([
+        resumable('half', 4),
+        resumable(id(0), 1),
+        resumable('never', 9),
+      ]),
     ).toEqual([
       { outcome: 'acked', turnId: 'half', ackedSeq: 1 },
       { outcome: 'not-retained', turnId: id(0) },

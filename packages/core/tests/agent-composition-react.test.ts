@@ -8,12 +8,13 @@ import {
   createAgentControlView,
 } from '../src/entrypoints/agent-runtime/browser';
 import { useAgent } from '../src/entrypoints/agent-runtime/react';
+import { loadOnDemand } from './support/load-on-demand';
 
 let createRoot: typeof CreateRoot;
 beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  ({ createRoot } = await import('react-dom/client'));
+  ({ createRoot } = await loadOnDemand(() => import('react-dom/client')));
 });
 afterAll(() => GlobalRegistrator.unregister());
 
@@ -22,7 +23,10 @@ function View(props: { readonly controller: AgentController }) {
 }
 
 test('React views share one controller through StrictMode and unmount only their own subscriptions', () => {
-  let state: AgentControllerState = { status: 'connecting', view: createAgentControlView() };
+  let state: AgentControllerState = {
+    status: 'connecting',
+    view: createAgentControlView(),
+  };
   const listeners = new Set<() => void>();
   let closed = 0;
   const controller: AgentController = {
@@ -34,9 +38,17 @@ test('React views share one controller through StrictMode and unmount only their
       };
     },
     request: async () => ({ schemaVersion: 1, requestId: 'unused', outcome: 'ok' }),
-    respondApproval: async () => ({ schemaVersion: 1, requestId: 'unused', outcome: 'ok' }),
+    respondApproval: async () => ({
+      schemaVersion: 1,
+      requestId: 'unused',
+      outcome: 'ok',
+    }),
     respondInput: async () => ({ schemaVersion: 1, requestId: 'unused', outcome: 'ok' }),
-    setPermissionMode: async () => ({ schemaVersion: 1, requestId: 'unused', outcome: 'ok' }),
+    setPermissionMode: async () => ({
+      schemaVersion: 1,
+      requestId: 'unused',
+      outcome: 'ok',
+    }),
     close: async () => {
       closed += 1;
     },

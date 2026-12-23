@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createContractFactory } from 'stitchkit/contract';
@@ -88,7 +96,9 @@ describe('scaffoldProject', () => {
     });
     expect(backendManifest).toContain('"name": "@app/backend"');
     expect(frontendManifest).toContain('"name": "@app/frontend"');
-    expect(`${rootManifest}${backendManifest}${frontendManifest}`).not.toContain('__PROJECT_');
+    expect(`${rootManifest}${backendManifest}${frontendManifest}`).not.toContain(
+      '__PROJECT_',
+    );
     const sharedIndex = await readFile(
       join(templateRoot, 'packages/shared/src/index.ts'),
       'utf8',
@@ -108,9 +118,9 @@ describe('scaffoldProject', () => {
     expect(
       await readFile(join(destination, 'packages/shared/src/index.ts'), 'utf8'),
     ).toContain('./contracts/repository');
-    expect(await readFile(join(destination, 'packages/db/schema.prisma'), 'utf8')).toContain(
-      'model RepositorySnapshot',
-    );
+    expect(
+      await readFile(join(destination, 'packages/db/schema.prisma'), 'utf8'),
+    ).toContain('model RepositorySnapshot');
     // No `.env` ships — the example appends land in `.env.example`, the
     // single source `env:ensure` renders from.
     const environmentExample = await readFile(join(destination, '.env.example'), 'utf8');
@@ -124,7 +134,9 @@ describe('scaffoldProject', () => {
     expect(exampleValues.GITHUB_REPOSITORY).toBe('max-listov/stitchkit');
     expect(exampleValues.CORS_ORIGIN).toBe('http://127.0.0.1:3210');
     // …and Bun must not load it first, expanding `$`, from the project root.
-    expect(await readFile(join(destination, 'bunfig.toml'), 'utf8')).toMatch(/^env = false$/m);
+    expect(await readFile(join(destination, 'bunfig.toml'), 'utf8')).toMatch(
+      /^env = false$/m,
+    );
     // The example extends the environment through the one declaration of it,
     // and the declaration a deployment reads picks the extension up on its own.
     const variables = await readFile(
@@ -137,12 +149,12 @@ describe('scaffoldProject', () => {
       'utf8',
     );
     expect(features).toContain('GITHUB_REPOSITORY');
-    expect(await readFile(join(destination, 'scripts/runtime-smoke.ts'), 'utf8')).toContain(
-      'runSurfaceProbes',
-    );
-    expect(await readFile(join(destination, 'scripts/runtime-smoke.ts'), 'utf8')).toContain(
-      'assertLiveSurface',
-    );
+    expect(
+      await readFile(join(destination, 'scripts/runtime-smoke.ts'), 'utf8'),
+    ).toContain('runSurfaceProbes');
+    expect(
+      await readFile(join(destination, 'scripts/runtime-smoke.ts'), 'utf8'),
+    ).toContain('assertLiveSurface');
   });
 
   test('materialises one validated application identity from the destination', async () => {
@@ -151,7 +163,9 @@ describe('scaffoldProject', () => {
     const destination = join(parent, 'talk-control');
     created.push(parent);
 
-    await scaffoldProject(templateRoot, destination, { displayName: 'Talk Control Console' });
+    await scaffoldProject(templateRoot, destination, {
+      displayName: 'Talk Control Console',
+    });
 
     const declaration = parseProjectDeclaration(
       JSON.parse(await readFile(join(destination, 'project.json'), 'utf8')),
@@ -190,9 +204,9 @@ describe('scaffoldProject', () => {
     const identityModule = await readFile(join(destination, APP_IDENTITY_PATH), 'utf8');
     expect(identityModule).toBe(renderAppIdentityModule(declaration.identity));
     expect(identityModule).toContain('talk-control');
-    expect(JSON.parse(await readFile(join(destination, 'package.json'), 'utf8')).name).toBe(
-      'talk-control',
-    );
+    expect(
+      JSON.parse(await readFile(join(destination, 'package.json'), 'utf8')).name,
+    ).toBe('talk-control');
     expect(await readFile(join(destination, 'devkit.config.ts'), 'utf8')).toContain(
       'defineApp',
     );
@@ -207,9 +221,9 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, 'AGENTS.md'), 'utf8')).toContain(
       'Application agent guide',
     );
-    expect(await readFile(join(destination, 'docs/ADDING_A_FEATURE.md'), 'utf8')).toContain(
-      'Adding a vertical feature',
-    );
+    expect(
+      await readFile(join(destination, 'docs/ADDING_A_FEATURE.md'), 'utf8'),
+    ).toContain('Adding a vertical feature');
   });
 
   test('ships application-local agent guidance without private or maintainer context', async () => {
@@ -323,7 +337,10 @@ describe('scaffoldProject', () => {
       join(templateRoot, 'scripts/web-surface-smoke.ts'),
       'utf8',
     );
-    const browserMetadata = await readFile(join(templateRoot, 'e2e/starter.spec.ts'), 'utf8');
+    const browserMetadata = await readFile(
+      join(templateRoot, 'e2e/starter.spec.ts'),
+      'utf8',
+    );
 
     expect(neutralSmoke).toContain('assertPublicWebSurface');
     expect(repositorySmoke).toContain('assertPublicWebSurface');
@@ -451,7 +468,9 @@ describe('scaffoldProject', () => {
     const devkitConfig = await readFile(join(templateRoot, 'devkit.config.ts'), 'utf8');
     const environment = await readFile(join(templateRoot, '_env.example'), 'utf8');
 
-    expect(rootManifest).toContain('"db:setup": "bun run db:generate && bun run db:deploy"');
+    expect(rootManifest).toContain(
+      '"db:setup": "bun run db:generate && bun run db:deploy"',
+    );
     expect(devkitConfig).toContain("schema: 'packages/db/schema.prisma'");
     expect(devkitConfig).toContain("config: 'packages/db/prisma.config.ts'");
     const releaseScript = await readFile(
@@ -472,7 +491,10 @@ describe('scaffoldProject', () => {
   test('generates Prisma client through devkit prisma generate on stitchdevkit 0.322.0+', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
     const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
-    const dbManifest = await readFile(join(templateRoot, 'packages/db/package.json'), 'utf8');
+    const dbManifest = await readFile(
+      join(templateRoot, 'packages/db/package.json'),
+      'utf8',
+    );
     const gitignore = await readFile(join(templateRoot, '_gitignore'), 'utf8');
     const pinned = /"stitchdevkit": "([^"]+)"/.exec(rootManifest)?.[1] ?? 'absent';
 
@@ -508,7 +530,9 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, 'bun.lock'), 'utf8')).toContain(
       '"name":"stitchkit-starter"',
     );
-    expect(await readFile(join(destination, '.gitignore'), 'utf8')).toBe('node_modules\n');
+    expect(await readFile(join(destination, '.gitignore'), 'utf8')).toBe(
+      'node_modules\n',
+    );
   });
 
   test('refuses a template whose declaration is older than the version the framework writes', async () => {
@@ -545,12 +569,12 @@ describe('scaffoldProject', () => {
     // brought. It stopped being able to the moment it imported the parsed
     // declaration instead of the identity module.
     expect(await Bun.file(join(destination, '.env')).exists()).toBe(false);
-    const process = Bun.spawn(['bun', 'run', 'env:ensure'], {
+    const child = Bun.spawn(['bun', 'run', 'env:ensure'], {
       cwd: destination,
       stdout: 'pipe',
       stderr: 'pipe',
     });
-    expect(await process.exited).toBe(0);
+    expect(await child.exited).toBe(0);
     expect(await readFile(join(destination, '.env'), 'utf8')).toContain('/talk_control');
   });
 
@@ -594,15 +618,23 @@ describe('scaffoldProject', () => {
 
   test('excludes runtime artifacts from scaffold and package inputs', () => {
     expect(isTemplateSourcePathIncluded('test-results/.last-run.json')).toBeFalse();
-    expect(isTemplateSourcePathIncluded('packages/frontend/.next/routes.json')).toBeFalse();
+    expect(
+      isTemplateSourcePathIncluded('packages/frontend/.next/routes.json'),
+    ).toBeFalse();
     expect(isTemplateSourcePathIncluded('.stitchkit/agent.sqlite')).toBeFalse();
     // The board's local database reached the published 0.6.23 package and every
     // project generated from it.
     expect(isTemplateSourcePathIncluded('.data/board.sqlite')).toBeFalse();
     expect(isTemplateSourcePathIncluded('.devkit/gates.json')).toBeFalse();
+    // The rules of the lint profile are source: a project without them does not lint.
+    expect(
+      isTemplateSourcePathIncluded('.devkit/plugins/restricted-imports.json'),
+    ).toBeTrue();
     expect(isTemplateSourcePathIncluded('packages/frontend/next-env.d.ts')).toBeFalse();
     expect(isTemplateSourcePathIncluded('packages/backend/dist/index.js')).toBeFalse();
-    expect(isTemplateSourcePathIncluded('packages/db/src/generated/client.ts')).toBeFalse();
+    expect(
+      isTemplateSourcePathIncluded('packages/db/src/generated/client.ts'),
+    ).toBeFalse();
     // A build stamp reached the template once, from a `bun run build` in its own
     // dev workspace, and nothing stopped it: every generated project would have
     // carried a stamp of source it was never built from.
@@ -618,7 +650,9 @@ describe('scaffoldProject', () => {
       await readFile(resolve(import.meta.dir, '../package.json'), 'utf8'),
     );
     const files =
-      typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'files') : [];
+      typeof manifest === 'object' && manifest !== null
+        ? Reflect.get(manifest, 'files')
+        : [];
     const negations = new Set(Array.isArray(files) ? files : []);
 
     const missing: string[] = [];
@@ -651,8 +685,12 @@ describe('scaffoldProject', () => {
       stitchkitCatalogTarget: '^0.68.6',
     });
 
-    const manifest = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
-    const template = JSON.parse(await readFile(join(templateRoot, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(
+      await readFile(join(destination, 'package.json'), 'utf8'),
+    );
+    const template = JSON.parse(
+      await readFile(join(templateRoot, 'package.json'), 'utf8'),
+    );
     // No workspace, so no catalog: Bun reads one only in a workspace root.
     expect(manifest).toMatchObject({
       name: 'terminal-agent',
@@ -683,7 +721,9 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, '.env.example'), 'utf8')).not.toContain(
       'OPENROUTER_CONTEXT_WINDOW',
     );
-    expect(await readFile(join(destination, '.gitignore'), 'utf8')).toContain('.stitchkit/');
+    expect(await readFile(join(destination, '.gitignore'), 'utf8')).toContain(
+      '.stitchkit/',
+    );
   });
 
   test('materialises the Telegram bot template with the canonical range and its own ignore rules', async () => {
@@ -698,7 +738,9 @@ describe('scaffoldProject', () => {
       stitchkitCatalogTarget: '^0.96.0',
     });
 
-    const manifest = JSON.parse(await readFile(join(destination, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(
+      await readFile(join(destination, 'package.json'), 'utf8'),
+    );
     expect(manifest).toMatchObject({
       name: 'support-bot',
       dependencies: { stitchkit: '^0.96.0', grammy: expect.any(String) },
@@ -720,7 +762,9 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, 'src/application.ts'), 'utf8')).toContain(
       'grammyBotResources',
     );
-    expect(await readFile(join(destination, '.env.example'), 'utf8')).toContain('BOT_TOKEN=');
+    expect(await readFile(join(destination, '.env.example'), 'utf8')).toContain(
+      'BOT_TOKEN=',
+    );
     expect(await readFile(join(destination, '.gitignore'), 'utf8')).toContain('.data/');
   });
 
@@ -755,9 +799,9 @@ describe('scaffoldProject', () => {
     );
     expect(declaration.identity.slug).toBe('home-lights');
     expect(declaration.roles.map((role) => role.name)).toEqual(['service']);
-    expect(await readFile(join(destination, 'packages/core/src/serve.ts'), 'utf8')).toContain(
-      "from '@home-lights/shared'",
-    );
+    expect(
+      await readFile(join(destination, 'packages/core/src/serve.ts'), 'utf8'),
+    ).toContain("from '@home-lights/shared'");
     expect(await readFile(join(destination, 'macos/App/Owner.swift'), 'utf8')).toContain(
       'followWatch',
     );
@@ -824,7 +868,9 @@ describe('scaffoldProject', () => {
       await scaffoldProject(templateRoot, destination, { overlayDirectory });
 
       expect(
-        await Bun.file(join(destination, 'packages/backend/src/surface-manifest.ts')).exists(),
+        await Bun.file(
+          join(destination, 'packages/backend/src/surface-manifest.ts'),
+        ).exists(),
       ).toBe(false);
       expect(
         await Bun.file(
@@ -1120,7 +1166,10 @@ describe('scaffoldProject', () => {
       }
 
       if (entry.subpackages.length > 0 && entry.options?.identityModule !== false) {
-        const appIdentitySource = await readFile(join(destination, APP_IDENTITY_PATH), 'utf8');
+        const appIdentitySource = await readFile(
+          join(destination, APP_IDENTITY_PATH),
+          'utf8',
+        );
         expect(appIdentitySource).not.toContain('"version"');
         const cliSource = await readFile(
           join(destination, 'packages/backend/src/cli.ts'),

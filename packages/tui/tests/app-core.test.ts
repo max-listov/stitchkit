@@ -89,10 +89,9 @@ describe('terminal search', () => {
   });
 
   test('keeps input order for an empty query and equal scores', () => {
-    expect(searchTerminalItems(['b', 'a'], ' ', (x) => x).map(({ item }) => item)).toEqual([
-      'b',
-      'a',
-    ]);
+    expect(
+      searchTerminalItems(['b', 'a'], ' ', (x) => x).map(({ item }) => item),
+    ).toEqual(['b', 'a']);
   });
 });
 
@@ -107,7 +106,14 @@ describe('terminal keymap', () => {
       short: 'search',
       priority: 1,
     },
-    { id: 'quit', keys: ['c'], ctrl: true, display: 'Ctrl+C', label: 'quit', priority: 2 },
+    {
+      id: 'quit',
+      keys: ['c'],
+      ctrl: true,
+      display: 'Ctrl+C',
+      label: 'quit',
+      priority: 2,
+    },
     { id: 'down', keys: ['down'], display: '↓', label: 'down', hidden: true },
   ]);
 
@@ -137,7 +143,10 @@ describe('terminal keymap', () => {
 
   test('tabs answer Tab, Shift-Tab and digits', () => {
     expect(terminalTabsKey({ name: 'tab' })).toEqual({ type: 'move', delta: 1 });
-    expect(terminalTabsKey({ name: 'tab', shift: true })).toEqual({ type: 'move', delta: -1 });
+    expect(terminalTabsKey({ name: 'tab', shift: true })).toEqual({
+      type: 'move',
+      delta: -1,
+    });
     expect(terminalTabsKey({ name: '3', sequence: '3' })).toEqual({
       type: 'select-index',
       index: 2,
@@ -245,7 +254,13 @@ describe('terminal form', () => {
     state = reduceTerminalForm(state, { type: 'set', name: 'filter', text: '{"a":1}' });
     expect(readTerminalForm(state)).toEqual({
       ok: true,
-      values: { project: 'base', limit: 20, status: 'inbox', dryRun: true, filter: { a: 1 } },
+      values: {
+        project: 'base',
+        limit: 20,
+        status: 'inbox',
+        dryRun: true,
+        filter: { a: 1 },
+      },
     });
     state = reduceTerminalForm(state, { type: 'set', name: 'limit', text: '2.5' });
     expect(readTerminalForm(state)).toEqual({
@@ -314,13 +329,17 @@ describe('terminal navigation, notices, focus and progress', () => {
   });
 
   test('progress reports only what it can know', () => {
-    expect(terminalProgress({ done: 50, total: 200, startedAt: 0, now: 10_000 })).toEqual({
-      ratio: 0.25,
-      elapsedMs: 10_000,
-      rate: 5,
-      etaMs: 30_000,
-    });
-    expect(terminalProgress({ done: null, total: null, startedAt: 0, now: 5 })).toMatchObject({
+    expect(terminalProgress({ done: 50, total: 200, startedAt: 0, now: 10_000 })).toEqual(
+      {
+        ratio: 0.25,
+        elapsedMs: 10_000,
+        rate: 5,
+        etaMs: 30_000,
+      },
+    );
+    expect(
+      terminalProgress({ done: null, total: null, startedAt: 0, now: 5 }),
+    ).toMatchObject({
       ratio: null,
       etaMs: null,
     });
@@ -385,7 +404,9 @@ describe('review regressions', () => {
 
   test('wrapping keeps a deep indent on its line and never starts with an empty one', () => {
     expect(wrapTerminalText('     hello', 10)).toEqual(['     hello']);
-    expect(wrapTerminalText(`${' '.repeat(10)}hello`, 20)).toEqual([`${' '.repeat(10)}hello`]);
+    expect(wrapTerminalText(`${' '.repeat(10)}hello`, 20)).toEqual([
+      `${' '.repeat(10)}hello`,
+    ]);
     expect(wrapTerminalText('中文', 1)).toEqual(['中', '文']);
   });
 
@@ -422,19 +443,21 @@ describe('review regressions', () => {
       expanded: ['p'],
     });
     table = reduceTerminalTable(table, { type: 'filter', query: 'match' });
-    expect(table.view.map(({ row, expanded }) => [row.key, expanded])).toEqual([['p', false]]);
+    expect(table.view.map(({ row, expanded }) => [row.key, expanded])).toEqual([
+      ['p', false],
+    ]);
     table = reduceTerminalTable(table, { type: 'collapse', key: 'p' });
     table = reduceTerminalTable(table, { type: 'filter', query: '' });
     expect(table.expanded.has('p')).toBe(true);
   });
 
   test('a meter grid declares only the columns it fills', () => {
-    expect(layoutTerminalMeterGrid({ count: 5, width: 100, minMeterWidth: 20 })).toMatchObject(
-      {
-        columns: 3,
-        rows: 2,
-      },
-    );
+    expect(
+      layoutTerminalMeterGrid({ count: 5, width: 100, minMeterWidth: 20 }),
+    ).toMatchObject({
+      columns: 3,
+      rows: 2,
+    });
   });
 
   test('JSON Schema enums with null or numbers are choices that read back as values', () => {
@@ -454,13 +477,17 @@ describe('review regressions', () => {
   test('numbers are read in decimal notation only', () => {
     const read = (text: string) =>
       readTerminalForm(
-        reduceTerminalForm(createTerminalForm([{ name: 'n', label: 'N', kind: 'number' }]), {
-          type: 'set',
-          text,
-        }),
+        reduceTerminalForm(
+          createTerminalForm([{ name: 'n', label: 'N', kind: 'number' }]),
+          {
+            type: 'set',
+            text,
+          },
+        ),
       );
     expect(read(' -2.5e3 ')).toEqual({ ok: true, values: { n: -2500 } });
-    for (const text of ['0x10', '0b1', 'Infinity', '1,5']) expect(read(text).ok).toBe(false);
+    for (const text of ['0x10', '0b1', 'Infinity', '1,5'])
+      expect(read(text).ok).toBe(false);
   });
 
   test('a binding without shift conflicts with the shifted one and hints never overflow', () => {
@@ -470,7 +497,9 @@ describe('review regressions', () => {
         { id: 'b', keys: ['tab'], shift: true, display: '⇧Tab', label: 'b' },
       ]),
     ).toThrow(/shift\+tab/);
-    const one = defineTerminalKeymap([{ id: 'a', keys: ['x'], display: '↑↓', label: 'move' }]);
+    const one = defineTerminalKeymap([
+      { id: 'a', keys: ['x'], display: '↑↓', label: 'move' },
+    ]);
     expect(terminalTextWidth(fitTerminalKeyHints(one, 4))).toBeLessThanOrEqual(4);
   });
 

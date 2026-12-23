@@ -1,6 +1,7 @@
 import { readdir, readFile, readlink, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 
 /**
  * A lane owns the processes it starts — including when it dies badly.
@@ -25,7 +26,7 @@ import { join } from 'node:path';
  */
 
 /** Temporary-directory prefixes a lane creates under the system temp dir. */
-export const LANE_DIRECTORY_PREFIXES = [
+const LANE_DIRECTORY_PREFIXES = [
   'stitchkit-starter-lane-',
   'supervised-lane-',
   'starter-signal-',
@@ -289,7 +290,11 @@ export async function assertNothingSurvives(directory: string): Promise<void> {
  * thing that drifts: a new script gets a new prefix and nothing tells the
  * sweeper about it.
  */
-const PROJECT_TEMP_PREFIXES = ['stitchkit-', 'supervised-lane-', 'starter-signal-'] as const;
+const PROJECT_TEMP_PREFIXES = [
+  'stitchkit-',
+  'supervised-lane-',
+  'starter-signal-',
+] as const;
 
 /**
  * The marker a lane writes into its own directory, naming the process that owns it.
@@ -353,6 +358,8 @@ export async function releaseLaneDirectory(directory: string): Promise<void> {
  */
 const UNCLAIMED_GRACE_MS = 6 * 60 * 60 * 1000;
 
+const LaneOwnerSchema = z.object({ pid: z.int(), startedAt: z.unknown() });
+
 async function temporaryDirectoryIsAbandoned(directory: string): Promise<boolean> {
   let marker: string;
   try {
@@ -368,13 +375,15 @@ async function temporaryDirectoryIsAbandoned(directory: string): Promise<boolean
     return !(await anythingIsUsing(directory));
   }
 
-  let owner: { pid?: unknown; startedAt?: unknown };
+  let parsed: unknown;
   try {
-    owner = JSON.parse(marker) as typeof owner;
+    parsed = JSON.parse(marker);
   } catch {
     return false;
   }
-  if (typeof owner.pid !== 'number' || !Number.isInteger(owner.pid)) return false;
+  const read = LaneOwnerSchema.safeParse(parsed);
+  if (!read.success) return false;
+  const owner = read.data;
   if (owner.pid === process.pid) return false;
   const startedAt = await processStartTime(owner.pid);
   // Gone, or the number now belongs to something that started later.

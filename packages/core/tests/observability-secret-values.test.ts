@@ -50,7 +50,9 @@ describe('secretValuesFromEnv', () => {
     ]) {
       expect(secrets).not.toContain(value);
     }
-    expect(secrets).toEqual([...secrets].sort((left, right) => right.length - left.length));
+    expect(secrets).toEqual(
+      [...secrets].sort((left, right) => right.length - left.length),
+    );
     expect(secretValuesFromEnv(ENV, { minLength: 5 })).toContain('short');
   });
 

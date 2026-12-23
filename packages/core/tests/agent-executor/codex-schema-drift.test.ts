@@ -54,9 +54,12 @@ const definition = (name: string) => {
   if (found === undefined) throw new Error(`${name} is not in the pinned schema`);
   return found;
 };
-const properties = (value: z.infer<typeof Definition>) => Object.keys(value.properties ?? {});
+const properties = (value: z.infer<typeof Definition>) =>
+  Object.keys(value.properties ?? {});
 const variants = (value: z.infer<typeof Definition>) =>
-  [...(value.oneOf ?? []), ...(value.anyOf ?? [])].map((entry) => Definition.parse(entry));
+  [...(value.oneOf ?? []), ...(value.anyOf ?? [])].map((entry) =>
+    Definition.parse(entry),
+  );
 
 const FIELDS: Record<string, string[]> = {
   AgentMessageDeltaNotification: ['threadId', 'turnId', 'itemId', 'delta'],
@@ -290,7 +293,14 @@ const FIELDS: Record<string, string[]> = {
   GetAccountParams: ['refreshToken'],
   ThreadTurnsListParams: ['threadId', 'limit', 'cursor', 'itemsView', 'sortDirection'],
   ThreadTurnsListResponse: ['data', 'nextCursor'],
-  ToolRequestUserInputQuestion: ['id', 'header', 'question', 'options', 'isOther', 'isSecret'],
+  ToolRequestUserInputQuestion: [
+    'id',
+    'header',
+    'question',
+    'options',
+    'isOther',
+    'isSecret',
+  ],
   ToolRequestUserInputOption: ['label', 'description'],
   ThreadItemOutputDeferral: ['commandExecution', 'mcpToolCall'],
   CollaborationMode: ['mode', 'settings'],
@@ -326,7 +336,11 @@ const FIELDS: Record<string, string[]> = {
   ThreadSetNameParams: ['threadId', 'name'],
 };
 
-type SchemaClassification = 'supported' | 'quiet' | 'opted-out' | 'intentionally-excluded';
+type SchemaClassification =
+  | 'supported'
+  | 'quiet'
+  | 'opted-out'
+  | 'intentionally-excluded';
 
 /** Verify a schema inventory has zero unclassified entries and zero stale registry entries. */
 function auditSchemaRegistry(
@@ -636,14 +650,18 @@ test(`the driver's fields exist in the schema of codex-cli ${fixture.codexVersio
   }
   expect(missing).toEqual([]);
   // Negative control: codex-cli 0.171.0 ThreadResumeParams does not declare deferGoalContinuation.
-  expect(properties(definition('ThreadResumeParams'))).not.toContain('deferGoalContinuation');
+  expect(properties(definition('ThreadResumeParams'))).not.toContain(
+    'deferGoalContinuation',
+  );
 });
 
 test('the turn statuses, error kinds, decisions, collaboration modes and item types the driver names are the schema’s', () => {
   expect(definition('TurnStatus').enum).toEqual(
     expect.arrayContaining(['completed', 'interrupted', 'failed', 'inProgress']),
   );
-  expect(definition('ModeKind').enum).toEqual(expect.arrayContaining(['plan', 'default']));
+  expect(definition('ModeKind').enum).toEqual(
+    expect.arrayContaining(['plan', 'default']),
+  );
   const errorKinds = variants(definition('CodexErrorInfo')).flatMap(
     (entry) => entry.enum ?? [],
   );
@@ -679,7 +697,9 @@ test('the turn statuses, error kinds, decisions, collaboration modes and item ty
     expect.arrayContaining(['type', 'name', 'path']),
   );
   const localImageInput = userInputs.find((entry) => typeOf(entry) === 'localImage');
-  expect(properties(localImageInput ?? {})).toEqual(expect.arrayContaining(['type', 'path']));
+  expect(properties(localImageInput ?? {})).toEqual(
+    expect.arrayContaining(['type', 'path']),
+  );
   const turnsCursor = Definition.parse(
     Reflect.get(definition('ThreadTurnsListParams').properties ?? {}, 'cursor'),
   );
@@ -688,16 +708,20 @@ test('the turn statuses, error kinds, decisions, collaboration modes and item ty
     Reflect.get(top('ThreadItemsListParams').properties ?? {}, 'cursor'),
   );
   expect(variants(itemsCursor).some((entry) => entry.type === 'null')).toBe(true);
-  expect(definition('SortDirection').enum).toEqual(expect.arrayContaining(['asc', 'desc']));
-  expect(variants(definition('TurnItemsView')).flatMap((entry) => entry.enum ?? [])).toEqual(
-    expect.arrayContaining(['notLoaded', 'summary', 'full']),
+  expect(definition('SortDirection').enum).toEqual(
+    expect.arrayContaining(['asc', 'desc']),
   );
+  expect(
+    variants(definition('TurnItemsView')).flatMap((entry) => entry.enum ?? []),
+  ).toEqual(expect.arrayContaining(['notLoaded', 'summary', 'full']));
   // CollaborationModeListParams is an empty-object RPC params type (never omitted on the wire).
   expect(top('CollaborationModeListParams').type).toBe('object');
   // ThreadItemsListAnchor supports item-anchored cursor `{ type: 'item', itemId }`.
   const itemAnchors = variants(definition('ThreadItemsListAnchor'));
   expect(itemAnchors.map(typeOf)).toContain('item');
-  expect(properties(itemAnchors[0] ?? {})).toEqual(expect.arrayContaining(['type', 'itemId']));
+  expect(properties(itemAnchors[0] ?? {})).toEqual(
+    expect.arrayContaining(['type', 'itemId']),
+  );
   // CommandExecutionApprovalKind defines humanCommand (used to forbid acceptForSession).
   const cmdDefs = top('CommandExecutionRequestApprovalParams').definitions ?? {};
   const approvalKinds = variants(
@@ -707,14 +731,14 @@ test('the turn statuses, error kinds, decisions, collaboration modes and item ty
 
   // PermissionsRequestApprovalResponse defines turn|session grant scopes.
   const permRespDefs = top('PermissionsRequestApprovalResponse').definitions ?? {};
-  expect(Definition.parse(Reflect.get(permRespDefs, 'PermissionGrantScope')).enum).toEqual([
-    'turn',
-    'session',
-  ]);
+  expect(
+    Definition.parse(Reflect.get(permRespDefs, 'PermissionGrantScope')).enum,
+  ).toEqual(['turn', 'session']);
 
   // McpServerElicitationRequestParams defines all 4 modes and response actions.
   const elicitationModes = variants(top('McpServerElicitationRequestParams')).map(
-    (entry) => Definition.parse(Reflect.get(entry.properties ?? {}, 'mode') ?? {}).enum?.[0],
+    (entry) =>
+      Definition.parse(Reflect.get(entry.properties ?? {}, 'mode') ?? {}).enum?.[0],
   );
   expect(elicitationModes).toEqual(['form', 'openai/form', 'openaiForm', 'url']);
   const elicitRespDefs = top('McpServerElicitationRequestResponse').definitions ?? {};
@@ -777,11 +801,15 @@ test('100% of codex-cli 0.171.0 ClientRequest, ServerRequest, ServerNotification
   expect(threadItemTypes).toHaveLength(19);
 
   // Every method, notification, and ThreadItem in 0.171.0 is classified with zero gaps or stale entries.
-  expect(auditSchemaRegistry(fixture.ClientRequestMethods, CLIENT_REQUEST_REGISTRY)).toEqual({
+  expect(
+    auditSchemaRegistry(fixture.ClientRequestMethods, CLIENT_REQUEST_REGISTRY),
+  ).toEqual({
     unclassified: [],
     stale: [],
   });
-  expect(auditSchemaRegistry(fixture.ServerRequestMethods, SERVER_REQUEST_REGISTRY)).toEqual({
+  expect(
+    auditSchemaRegistry(fixture.ServerRequestMethods, SERVER_REQUEST_REGISTRY),
+  ).toEqual({
     unclassified: [],
     stale: [],
   });
@@ -829,12 +857,18 @@ test('100% of codex-cli 0.171.0 ClientRequest, ServerRequest, ServerNotification
   expect(entriesWith(SERVER_NOTIFICATION_REGISTRY, 'quiet', 'opted-out')).toEqual(
     [...CODEX_QUIET_NOTIFICATIONS].sort(),
   );
-  expect(entriesWith(THREAD_ITEM_REGISTRY, 'supported')).toEqual([...CODEX_TOOL_ITEMS].sort());
-  expect(entriesWith(THREAD_ITEM_REGISTRY, 'quiet')).toEqual([...CODEX_CONTENT_ITEMS].sort());
+  expect(entriesWith(THREAD_ITEM_REGISTRY, 'supported')).toEqual(
+    [...CODEX_TOOL_ITEMS].sort(),
+  );
+  expect(entriesWith(THREAD_ITEM_REGISTRY, 'quiet')).toEqual(
+    [...CODEX_CONTENT_ITEMS].sort(),
+  );
 
   // Negative controls: methods absent from codex-cli 0.171.0 ClientRequest must stay excluded.
   expect(fixture.ClientRequestMethods).not.toContain('thread/backgroundTerminals/list');
-  expect(fixture.ClientRequestMethods).not.toContain('thread/backgroundTerminals/terminate');
+  expect(fixture.ClientRequestMethods).not.toContain(
+    'thread/backgroundTerminals/terminate',
+  );
   expect(fixture.ClientRequestMethods).not.toContain('thread/settings/update');
 
   // Negative control: auditSchemaRegistry fails loudly on any unclassified or stale entry.

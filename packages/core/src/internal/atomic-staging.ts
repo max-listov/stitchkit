@@ -25,7 +25,9 @@ const PREFIX = '.stitchkit-';
 const SUFFIX = '.tmp';
 const RANDOM_BYTES = 12;
 const literal = (text: string): string => text.replaceAll('.', '\\.');
-const NAME = new RegExp(`^${literal(PREFIX)}[0-9a-f]{${RANDOM_BYTES * 2}}${literal(SUFFIX)}$`);
+const NAME = new RegExp(
+  `^${literal(PREFIX)}[0-9a-f]{${RANDOM_BYTES * 2}}${literal(SUFFIX)}$`,
+);
 
 /** A fresh staging file name; fixed length, so a long target name cannot push it past NAME_MAX. */
 export function stagingName(): string {

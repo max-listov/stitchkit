@@ -21,7 +21,12 @@ async function git(root: string, args: string[], input?: string): Promise<string
   return out;
 }
 
-async function runPlanner(root: string, bin: string, base: string, head = '3'.repeat(40)) {
+async function runPlanner(
+  root: string,
+  bin: string,
+  base: string,
+  head = '3'.repeat(40),
+) {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, 'ci-plan.ts')], {
     cwd: root,
     env: {
@@ -62,9 +67,9 @@ else if (args[0] === 'diff' && args[4] === '${'1'.repeat(40)}') process.stdout.w
 else if (args[0] === 'ls-tree') process.stdout.write(['packages/core/src/process/launch.ts', 'packages/tui/src/index.ts', 'packages/create-stitchkit/template/project.json', ''].join(String.fromCharCode(0)));
 else throw new Error('Unexpected diff boundary');
 `,
-      { mode: 0o755 },
+      { mode: 0o700 },
     );
-    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+    await writeFile(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o700 });
     for (const base of ['1'.repeat(40), '0'.repeat(40)]) {
       const { out, err, code } = await runPlanner(root, bin, base);
       expect(code, err).toBe(0);
@@ -73,7 +78,9 @@ else throw new Error('Unexpected diff boundary');
       expect(plan.portable).toBe(true);
       expect(plan.tui).toBe(base.startsWith('0'));
       expect(plan.artifacts).toBe(false);
-      expect(plan.starterModes).toEqual(base.startsWith('1') ? ['head'] : ['target', 'head']);
+      expect(plan.starterModes).toEqual(
+        base.startsWith('1') ? ['head'] : ['target', 'head'],
+      );
     }
     const actual = (await readFile(calls, 'utf8'))
       .trim()
@@ -110,11 +117,11 @@ test('actual planner CLI selects no evidence for a SHA whose push run already su
     const bin = join(root, 'bin');
     await mkdir(bin);
     const head = '3'.repeat(40);
-    await writeFile(join(bin, 'git'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
+    await writeFile(join(bin, 'git'), '#!/bin/sh\nexit 99\n', { mode: 0o700 });
     await writeFile(
       join(bin, 'gh'),
       `#!/bin/sh\necho '[{"id":7,"head_sha":"${head}","event":"push","conclusion":"success"}]'\n`,
-      { mode: 0o755 },
+      { mode: 0o700 },
     );
     const { out, err, code } = await runPlanner(root, bin, '1'.repeat(40), head);
     expect(code, err).toBe(0);
@@ -136,10 +143,16 @@ test('real rename across package boundaries covers both the removed and added pa
     const blob = (await git(root, ['hash-object', '-w', '--stdin'], 'same bytes')).trim();
     const core = (await git(root, ['mktree'], `100644 blob ${blob}\towned.ts\n`)).trim();
     const packages = (await git(root, ['mktree'], `040000 tree ${core}\tcore\n`)).trim();
-    const before = (await git(root, ['mktree'], `040000 tree ${packages}\tpackages\n`)).trim();
-    const after = (await git(root, ['mktree'], `100644 blob ${blob}\tREADME.md\n`)).trim();
+    const before = (
+      await git(root, ['mktree'], `040000 tree ${packages}\tpackages\n`)
+    ).trim();
+    const after = (
+      await git(root, ['mktree'], `100644 blob ${blob}\tREADME.md\n`)
+    ).trim();
     // The baseline Git projection drops the removed package path for a detected rename.
-    expect((await git(root, ['diff', '--name-only', before, after])).trim()).toBe('README.md');
+    expect((await git(root, ['diff', '--name-only', before, after])).trim()).toBe(
+      'README.md',
+    );
     const paths = await changedCiPaths(after, before, (args) => git(root, args));
     expect(paths.sort()).toEqual(['README.md', 'packages/core/owned.ts']);
     const plan = planCi({ event: 'push', subject: 'ordinary fix', changedPaths: paths });
@@ -167,11 +180,17 @@ for (const { label, leaf } of [
       const core = (
         await git(root, ['mktree', '-z'], `100644 blob ${blob}\t${leaf}\0`)
       ).trim();
-      const packages = (await git(root, ['mktree'], `040000 tree ${core}\tcore\n`)).trim();
-      const head = (await git(root, ['mktree'], `040000 tree ${packages}\tpackages\n`)).trim();
+      const packages = (
+        await git(root, ['mktree'], `040000 tree ${core}\tcore\n`)
+      ).trim();
+      const head = (
+        await git(root, ['mktree'], `040000 tree ${packages}\tpackages\n`)
+      ).trim();
       const path = `packages/core/${leaf}`;
       if (label !== 'ASCII' && label !== 'edge whitespace') {
-        expect(await git(root, ['diff', '--name-only', empty, head])).not.toBe(`${path}\n`);
+        expect(await git(root, ['diff', '--name-only', empty, head])).not.toBe(
+          `${path}\n`,
+        );
       }
       for (const base of [empty, '0'.repeat(40)]) {
         const paths = await changedCiPaths(head, base, (args) => git(root, args));

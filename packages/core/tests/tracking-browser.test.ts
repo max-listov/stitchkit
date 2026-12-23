@@ -9,7 +9,10 @@ import { type ClickTarget, resolveTrackedClick } from '../src/tracking/clicks';
 import { createTrackingContract } from '../src/tracking/contract';
 import { deliverTrackingBatch } from '../src/tracking/delivery';
 import { createOncePerPage } from '../src/tracking/once-per-page';
-import { createTrackingSchemas, type TrackingEventEnvelope } from '../src/tracking/schemas';
+import {
+  createTrackingSchemas,
+  type TrackingEventEnvelope,
+} from '../src/tracking/schemas';
 import { createScrollMilestones, scrollDepthPercent } from '../src/tracking/scroll';
 import { createSequenceReserve } from '../src/tracking/sequence-reserve';
 import { createVisibleTimeMeter } from '../src/tracking/visible-time';
@@ -159,17 +162,22 @@ describe('visible time', () => {
     clock = 1_500;
     meter.checkpoint();
     clock = 1_600;
-    expect(meter.heartbeat(true)).toMatchObject({ activeDurationMs: 100, isVisible: true });
+    expect(meter.heartbeat(true)).toMatchObject({
+      activeDurationMs: 100,
+      isVisible: true,
+    });
     expect(meter.heartbeat(false)).toEqual({ activeDurationMs: 0, isVisible: false });
   });
 });
 
 describe('scroll', () => {
   test('depth is a percentage of the scrollable range', () => {
-    expect(scrollDepthPercent({ scrollHeight: 2_000, innerHeight: 1_000, scrollY: 500 })).toBe(
-      50,
-    );
-    expect(scrollDepthPercent({ scrollHeight: 800, innerHeight: 1_000, scrollY: 0 })).toBe(0);
+    expect(
+      scrollDepthPercent({ scrollHeight: 2_000, innerHeight: 1_000, scrollY: 500 }),
+    ).toBe(50);
+    expect(
+      scrollDepthPercent({ scrollHeight: 800, innerHeight: 1_000, scrollY: 0 }),
+    ).toBe(0);
     expect(
       scrollDepthPercent({ scrollHeight: 2_000, innerHeight: 1_000, scrollY: 5_000 }),
     ).toBe(100);
@@ -303,7 +311,10 @@ describe('clicks', () => {
   });
 
   test('an unknown action falls back to the click, when the application says so', () => {
-    const target = element({ 'data-track-action': 'nope', 'data-track': 'cta' }, ' Buy now ');
+    const target = element(
+      { 'data-track-action': 'nope', 'data-track': 'cta' },
+      ' Buy now ',
+    );
     expect(resolveTrackedClick(target, { origin, isAction: () => false })).toEqual({
       leavesPage: false,
       click: { element: 'cta', elementText: 'Buy now', href: undefined },
@@ -311,7 +322,10 @@ describe('clicks', () => {
   });
 
   test('a link to another origin is outbound and leaves the page; same-origin only leaves', () => {
-    const outbound = element({ tag: 'a', href: 'https://other.example/x?y' }, 'Elsewhere');
+    const outbound = element(
+      { tag: 'a', href: 'https://other.example/x?y' },
+      'Elsewhere',
+    );
     expect(resolveTrackedClick(outbound, { origin })).toEqual({
       leavesPage: true,
       outbound: { href: 'https://other.example/x', label: 'Elsewhere' },
@@ -363,8 +377,10 @@ type Inferred = z.infer<
   ReturnType<typeof createTrackingSchemas<'PAGE_VIEW' | 'CLICK'>>['event']
 >;
 type Declared = TrackingEventEnvelope<'PAGE_VIEW' | 'CLICK'>;
-const inferredIsDeclared: Declared = {} as Inferred;
-const declaredIsInferred: Inferred = {} as Declared;
+// @ts-expect-error not what the type asks for: the test hands over exactly this
+const inferredIsDeclared: Declared = {};
+// @ts-expect-error not what the type asks for: the test hands over exactly this
+const declaredIsInferred: Inferred = {};
 void [inferredIsDeclared, declaredIsInferred];
 
 describe('schemas and contract', () => {
@@ -388,14 +404,15 @@ describe('schemas and contract', () => {
     expect(schemas.event.safeParse(event).success).toBe(true);
     expect(schemas.event.safeParse({ ...event, type: 'SIGN_OUT' }).success).toBe(false);
     expect(schemas.event.safeParse({ ...event, locale: undefined }).success).toBe(false);
-    expect(schemas.request.safeParse({ buildId: 'build-7', events: [event] }).success).toBe(
-      true,
-    );
-    expect(schemas.request.safeParse({ buildId: 'abc1234', events: [event] }).success).toBe(
-      false,
-    );
     expect(
-      schemas.request.safeParse({ buildId: 'build-7', events: [event, event, event] }).success,
+      schemas.request.safeParse({ buildId: 'build-7', events: [event] }).success,
+    ).toBe(true);
+    expect(
+      schemas.request.safeParse({ buildId: 'abc1234', events: [event] }).success,
+    ).toBe(false);
+    expect(
+      schemas.request.safeParse({ buildId: 'build-7', events: [event, event, event] })
+        .success,
     ).toBe(false);
     // Without extras the plain envelope is enough.
     const plain = createTrackingSchemas({ eventTypes: ['PAGE_VIEW'] });
@@ -403,7 +420,10 @@ describe('schemas and contract', () => {
   });
 
   test('the contract has the two operations and track is safelisted', () => {
-    const contract = createTrackingContract({ scope: 'public', eventTypes: ['PAGE_VIEW'] });
+    const contract = createTrackingContract({
+      scope: 'public',
+      eventTypes: ['PAGE_VIEW'],
+    });
     expect(contract.meta).toEqual({ prefix: 'tracking', scope: 'public' });
     expect(contract.endpoints.bootstrap.path).toBe('/visit');
     expect(contract.endpoints.track.path).toBe('/events');
@@ -421,7 +441,10 @@ describe('schemas and contract', () => {
    * nothing said so until a consumer's tool-surface digest moved by one.
    */
   test('neither tracking operation is a tool on any transport', () => {
-    const contract = createTrackingContract({ scope: 'public', eventTypes: ['PAGE_VIEW'] });
+    const contract = createTrackingContract({
+      scope: 'public',
+      eventTypes: ['PAGE_VIEW'],
+    });
     const service = implement(contract, {
       bootstrap: () => {
         throw new Error('not called');

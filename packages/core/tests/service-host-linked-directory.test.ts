@@ -49,7 +49,8 @@ describe('service-host: a path through a linked directory is the place the manag
       ...createDefaultLaunchdHostAdapter(),
       async runCommand(_executable, args) {
         if (args[0] === 'print') {
-          if (!loaded) return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
+          if (!loaded)
+            return { exitCode: 113, stdout: '', stderr: 'Could not find service' };
           return {
             exitCode: 0,
             stdout: `gui/501/${label} = {\n\tpath = ${printed}\n\tstate = running\n\tprogram = /opt/ours/daemon\n\tpid = ${pid}\n}\n`,
@@ -112,7 +113,8 @@ describe('service-host: a path through a linked directory is the place the manag
           return { exitCode: 0, stdout: `${alias}\n`, stderr: '' };
         if (args.includes('--property=MainPID'))
           return { exitCode: 0, stdout: '4242\n', stderr: '' };
-        if (args.includes('is-active')) return { exitCode: 0, stdout: 'active\n', stderr: '' };
+        if (args.includes('is-active'))
+          return { exitCode: 0, stdout: 'active\n', stderr: '' };
         if (args.includes('show'))
           return {
             exitCode: 0,
@@ -131,7 +133,11 @@ describe('service-host: a path through a linked directory is the place the manag
       scope: 'system',
       adapter,
     });
-    expect(check).toMatchObject({ status: 'matches', fragmentPath, fragmentIsUnitPath: true });
+    expect(check).toMatchObject({
+      status: 'matches',
+      fragmentPath,
+      fragmentIsUnitPath: true,
+    });
     const applied = await reloadSystemdUnit({
       unitName,
       unitPath,

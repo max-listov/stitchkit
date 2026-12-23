@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createServer } from 'node:http';
+import { z } from 'zod';
 import type {
   AgentModelRequest,
   AgentModelStreamPart,
@@ -29,6 +30,7 @@ import {
   openAiProvider,
 } from '../src/entrypoints/agent-runtime/openai';
 import { createFaultProviderServer } from '../src/entrypoints/agent-runtime/testing';
+import { shaped } from './support/narrow';
 
 function baseRequest(overrides: Partial<AgentModelRequest> = {}): AgentModelRequest {
   return {
@@ -132,7 +134,9 @@ describe('openai-messages Responses API encoder', () => {
     const withReasoning = buildOpenAiRequestBody({
       modelId: 'gpt-4o',
       request: baseRequest(),
-      policy: resolveOpenAiPolicy({ reasoning: { effort: 'medium', summary: 'concise' } }),
+      policy: resolveOpenAiPolicy({
+        reasoning: { effort: 'medium', summary: 'concise' },
+      }),
       cachePerConversation: false,
     });
     expect(withReasoning.store).toBe(false);
@@ -336,7 +340,11 @@ describe('openai-messages Responses API encoder', () => {
         role: 'user',
         content: [
           { type: 'input_text', text: 'Inspect these files' },
-          { type: 'input_image', image_url: 'data:image/png;base64,iVBORw==', detail: 'high' },
+          {
+            type: 'input_image',
+            image_url: 'data:image/png;base64,iVBORw==',
+            detail: 'high',
+          },
           { type: 'input_image', image_url: 'https://example.com/pic.jpg' },
           { type: 'input_image', file_id: 'file_img_1' },
           {
@@ -783,7 +791,11 @@ describe('openai-sse Responses API SSE decoder', () => {
         type: 'response.output_text.annotation.added',
         item_id: 'msg_1',
         output_index: 1,
-        annotation: { type: 'url_citation', url: 'https://example.com/ref', title: 'Ref' },
+        annotation: {
+          type: 'url_citation',
+          url: 'https://example.com/ref',
+          title: 'Ref',
+        },
       }),
       sseEvent('response.output_text.done', {
         type: 'response.output_text.done',
@@ -794,12 +806,22 @@ describe('openai-sse Responses API SSE decoder', () => {
       sseEvent('response.output_item.added', {
         type: 'response.output_item.added',
         output_index: 2,
-        item: { type: 'function_call', id: 'fc_alpha', call_id: 'call_alpha', name: 'tool_a' },
+        item: {
+          type: 'function_call',
+          id: 'fc_alpha',
+          call_id: 'call_alpha',
+          name: 'tool_a',
+        },
       }),
       sseEvent('response.output_item.added', {
         type: 'response.output_item.added',
         output_index: 3,
-        item: { type: 'function_call', id: 'fc_beta', call_id: 'call_beta', name: 'tool_b' },
+        item: {
+          type: 'function_call',
+          id: 'fc_beta',
+          call_id: 'call_beta',
+          name: 'tool_b',
+        },
       }),
       // Interleaved argument deltas reference item_id (fc_*), NOT call_id!
       sseEvent('response.function_call_arguments.delta', {
@@ -864,7 +886,9 @@ describe('openai-sse Responses API SSE decoder', () => {
       tinyChunks.push(rawSse.slice(i, i + 17));
     }
 
-    const parts = await collectParts(decodeOpenAiSseStream(sseStreamFromChunks(tinyChunks)));
+    const parts = await collectParts(
+      decodeOpenAiSseStream(sseStreamFromChunks(tinyChunks)),
+    );
 
     expect(parts[0]).toEqual({ type: 'ping' });
     expect(parts.filter((p) => p.type === 'response-metadata')).toEqual([
@@ -895,7 +919,9 @@ describe('openai-sse Responses API SSE decoder', () => {
     });
 
     const source = parts.find((p) => p.type === 'source');
-    expect(source?.type === 'source' && source.source.url).toBe('https://example.com/ref');
+    expect(source?.type === 'source' && source.source.url).toBe(
+      'https://example.com/ref',
+    );
 
     expect(parts.filter((p) => p.type === 'tool-input-delta')).toEqual([
       { type: 'tool-input-delta', toolCallId: 'call_alpha', delta: '{"a":' },
@@ -942,7 +968,9 @@ describe('openai-sse Responses API SSE decoder', () => {
         ? envelopeToProviderOptions(reasoningEnd.provider)
         : undefined;
     const textOpts =
-      textEnd?.type === 'text-end' ? envelopeToProviderOptions(textEnd.provider) : undefined;
+      textEnd?.type === 'text-end'
+        ? envelopeToProviderOptions(textEnd.provider)
+        : undefined;
     const firstCall = parts.find((p) => p.type === 'tool-call');
     const callOpts =
       firstCall?.type === 'tool-call'
@@ -1171,7 +1199,9 @@ describe('openai-sse Responses API SSE decoder', () => {
         ]),
       ),
     );
-    expect(textAndRefusal.at(-1)?.type === 'finish' && textAndRefusal.at(-1)).toMatchObject({
+    expect(
+      textAndRefusal.at(-1)?.type === 'finish' && textAndRefusal.at(-1),
+    ).toMatchObject({
       type: 'finish',
       finishReason: 'stop',
     });
@@ -1183,7 +1213,12 @@ describe('openai-sse Responses API SSE decoder', () => {
           sseEvent('response.output_item.added', {
             type: 'response.output_item.added',
             output_index: 0,
-            item: { type: 'function_call', id: 'fc_cut', call_id: 'call_cut', name: 'run' },
+            item: {
+              type: 'function_call',
+              id: 'fc_cut',
+              call_id: 'call_cut',
+              name: 'run',
+            },
           }),
           sseEvent('response.function_call_arguments.delta', {
             type: 'response.function_call_arguments.delta',
@@ -1221,7 +1256,12 @@ describe('openai-sse Responses API SSE decoder', () => {
           sseEvent('response.output_item.added', {
             type: 'response.output_item.added',
             output_index: 0,
-            item: { type: 'function_call', id: 'fc_fail', call_id: 'call_fail', name: 'boom' },
+            item: {
+              type: 'function_call',
+              id: 'fc_fail',
+              call_id: 'call_fail',
+              name: 'boom',
+            },
           }),
           sseEvent('response.function_call_arguments.delta', {
             type: 'response.function_call_arguments.delta',
@@ -1272,7 +1312,9 @@ describe('openai-sse Responses API SSE decoder', () => {
 
     // 5. Malformed JSON frame -> AgentProviderStreamCutError
     await expect(
-      collectParts(decodeOpenAiSseStream(sseStreamFromChunks(['data: {"truncated"\n\n']))),
+      collectParts(
+        decodeOpenAiSseStream(sseStreamFromChunks(['data: {"truncated"\n\n'])),
+      ),
     ).rejects.toBeInstanceOf(AgentProviderStreamCutError);
 
     // 6. response.incomplete with content_filter and unknown reason
@@ -1804,7 +1846,10 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       });
 
       // 2. bad-json -> AgentProviderStreamCutError
-      const badJsonStream = await driver.stream(baseRequest(), new AbortController().signal);
+      const badJsonStream = await driver.stream(
+        baseRequest(),
+        new AbortController().signal,
+      );
       await expect(collectParts(badJsonStream.parts)).rejects.toBeInstanceOf(
         AgentProviderStreamCutError,
       );
@@ -1812,7 +1857,10 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       // 3. stream-cut -> classified as stream-cut
       let cutError: unknown;
       try {
-        const cutStream = await driver.stream(baseRequest(), new AbortController().signal);
+        const cutStream = await driver.stream(
+          baseRequest(),
+          new AbortController().signal,
+        );
         await collectParts(cutStream.parts);
       } catch (error) {
         cutError = error;
@@ -1826,10 +1874,15 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       ).rejects.toThrow();
 
       // 5. timeout-before-first-byte -> aborts on caller signal
-      await expect(driver.stream(baseRequest(), AbortSignal.timeout(40))).rejects.toThrow();
+      await expect(
+        driver.stream(baseRequest(), AbortSignal.timeout(40)),
+      ).rejects.toThrow();
 
       // 6. Negative control: non-Responses SSE (Chat Completions `pass`) fails as stream-cut
-      const wrongProtocol = await driver.stream(baseRequest(), new AbortController().signal);
+      const wrongProtocol = await driver.stream(
+        baseRequest(),
+        new AbortController().signal,
+      );
       await expect(collectParts(wrongProtocol.parts)).rejects.toBeInstanceOf(
         AgentProviderStreamCutError,
       );
@@ -1866,7 +1919,7 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       cachePerConversation: false,
     });
     expect(
-      (statelessBody.input as Array<Record<string, unknown>>).some(
+      shaped(statelessBody.input, z.array(z.record(z.string(), z.unknown()))).some(
         (i) => i.type === 'reasoning',
       ),
     ).toBe(false);
@@ -1878,7 +1931,7 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       cachePerConversation: false,
     });
     expect(
-      (statefulBody.input as Array<Record<string, unknown>>).some(
+      shaped(statefulBody.input, z.array(z.record(z.string(), z.unknown()))).some(
         (i) => i.type === 'reasoning' && i.id === 'rs_no_enc',
       ),
     ).toBe(true);
@@ -1918,8 +1971,14 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       policy: resolveOpenAiPolicy(),
       cachePerConversation: false,
     });
-    const userMsg = (
-      mediaBody.input as Array<{ role?: string; content?: Array<Record<string, unknown>> }>
+    const userMsg = shaped(
+      mediaBody.input,
+      z.array(
+        z.looseObject({
+          role: z.string().optional(),
+          content: z.unknown().optional(),
+        }),
+      ),
     ).find((entry) => entry.role === 'user');
     const userContent = Array.isArray(userMsg?.content) ? userMsg.content : [];
     expect(userContent[0]).toEqual({
@@ -1976,7 +2035,12 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
           sseEvent('response.output_item.added', {
             type: 'response.output_item.added',
             output_index: 1,
-            item: { type: 'function_call', id: 'fc_ws', call_id: 'call_ws', name: 'noop' },
+            item: {
+              type: 'function_call',
+              id: 'fc_ws',
+              call_id: 'call_ws',
+              name: 'noop',
+            },
           }),
           sseEvent('response.function_call_arguments.delta', {
             type: 'response.function_call_arguments.delta',
@@ -2220,7 +2284,10 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       ],
     });
     expect(turn2.text).toBe('Turn 2 answer');
-    const turn2Input = (capturedBodies[1]?.input ?? []) as Array<Record<string, unknown>>;
+    const turn2Input = shaped(
+      capturedBodies[1]?.input ?? [],
+      z.array(z.record(z.string(), z.unknown())),
+    );
     expect(turn2Input.map((item) => item.type ?? item.role)).toEqual([
       'user',
       'reasoning',
@@ -2258,7 +2325,10 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
       policy: resolveOpenAiPolicy({ store: false }),
       cachePerConversation: false,
     });
-    const mediaUser = (mimeBody.input as Array<{ content: unknown[] }>)[1];
+    const mediaUser = shaped(
+      mimeBody.input,
+      z.array(z.looseObject({ content: z.unknown() })),
+    )[1];
     expect(mediaUser?.content).toEqual([
       { type: 'input_image', image_url: 'data:image/jpeg;base64,AQID' },
     ]);
@@ -2282,16 +2352,22 @@ describe('openAiProvider HTTP transport & createFaultProviderServer integration'
 
     // Positive controls: canonical codes/types map accurately and case-insensitively
     expect(
-      parseOpenAiError({ error: { code: 'insufficient_quota', message: 'quota' } }, '', 429)
-        .failureReason,
+      parseOpenAiError(
+        { error: { code: 'insufficient_quota', message: 'quota' } },
+        '',
+        429,
+      ).failureReason,
     ).toBe('insufficient-credits');
     expect(
       parseOpenAiError({ error: { type: 'rate_limit_error', message: 'slow' } }, '', 429)
         .failureReason,
     ).toBe('rate-limited');
     expect(
-      parseOpenAiError({ error: { code: 'MODEL_NOT_FOUND', message: 'missing' } }, '', 404)
-        .failureReason,
+      parseOpenAiError(
+        { error: { code: 'MODEL_NOT_FOUND', message: 'missing' } },
+        '',
+        404,
+      ).failureReason,
     ).toBe('model-unavailable');
   });
 

@@ -104,7 +104,9 @@ describe('contractEndpointMatchers', () => {
   });
 
   test('fails first on non-HTTP selections and underspecified dynamic prefixes', () => {
-    expect(() => contractEndpointMatchers(auth, ['toolOnly'])).toThrow('non-HTTP endpoint');
+    expect(() => contractEndpointMatchers(auth, ['toolOnly'])).toThrow(
+      'non-HTTP endpoint',
+    );
     expect(() =>
       contractEndpointMatchers(auth, ['complete'], {
         pathPrefix: () => 'tenants/dynamic',

@@ -51,7 +51,9 @@ export function describeToolCatalog(config: ToolCatalogConfig): ToolCatalogEntry
   }).map((projected) => {
     const schemaBytes = utf8Length(projected.presentationSchema);
     const description =
-      projected.kind === 'contract' ? projected.source.desc : projected.source.description;
+      projected.kind === 'contract'
+        ? projected.source.desc
+        : projected.source.description;
     return {
       name: projected.name,
       description,
@@ -94,7 +96,9 @@ export function buildToolManifest(config: ToolManifestConfig): ToolManifestEntry
   }).map((projected) => ({
     name: projected.name,
     description:
-      projected.kind === 'contract' ? projected.source.desc : projected.source.description,
+      projected.kind === 'contract'
+        ? projected.source.desc
+        : projected.source.description,
     inputSchema: projected.presentationSchema,
   }));
 }

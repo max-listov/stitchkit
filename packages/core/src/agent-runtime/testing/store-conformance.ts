@@ -441,7 +441,9 @@ async function archiveScenario(
     );
   }
   const events = await store.readEvents({ conversationId, limit: 10 });
-  if (events.items.map((event) => event.kind).join(',') !== 'runtime/transition,state/set') {
+  if (
+    events.items.map((event) => event.kind).join(',') !== 'runtime/transition,state/set'
+  ) {
     throw new Error(
       `Agent store conformance expected the imported ledger to keep its kinds, received ${events.items
         .map((event) => event.kind)

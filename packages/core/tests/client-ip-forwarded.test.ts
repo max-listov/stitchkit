@@ -15,7 +15,9 @@ import {
 } from '../src/entrypoints/server';
 
 function forwarded(value: string, extra: Record<string, string> = {}): Request {
-  return new Request('http://app.test/', { headers: { 'x-forwarded-for': value, ...extra } });
+  return new Request('http://app.test/', {
+    headers: { 'x-forwarded-for': value, ...extra },
+  });
 }
 
 const ingress = { trustedPeer: (address: string) => address === '10.0.0.2' };
@@ -41,13 +43,19 @@ describe('extractIp behind a trusted proxy', () => {
     ).toBe('203.0.113.9');
     // Every hop trusted: the leftmost is where the request entered.
     expect(
-      extractIp(forwarded('10.0.0.5, 10.0.0.3'), { trustProxy: chain, socketIp: '10.0.0.2' }),
+      extractIp(forwarded('10.0.0.5, 10.0.0.3'), {
+        trustProxy: chain,
+        socketIp: '10.0.0.2',
+      }),
     ).toBe('10.0.0.5');
   });
 
   test('the header is ignored unless the socket peer itself is a trusted proxy', () => {
     expect(
-      extractIp(forwarded('127.0.0.1'), { trustProxy: ingress, socketIp: '198.51.100.7' }),
+      extractIp(forwarded('127.0.0.1'), {
+        trustProxy: ingress,
+        socketIp: '198.51.100.7',
+      }),
     ).toBe('198.51.100.7');
     // No socket peer known: nothing vouches for the header.
     expect(extractIp(forwarded('203.0.113.9'), { trustProxy: ingress })).toBe('');
@@ -62,14 +70,18 @@ describe('extractIp behind a trusted proxy', () => {
         socketIp: '10.0.0.2',
       }),
     ).toBe('');
-    expect(extractIp(forwarded(' , '), { trustProxy: ingress, socketIp: '10.0.0.2' })).toBe(
-      '',
-    );
+    expect(
+      extractIp(forwarded(' , '), { trustProxy: ingress, socketIp: '10.0.0.2' }),
+    ).toBe('');
   });
 
   test('x-real-ip is never read, and a trusted peer without the header is itself', () => {
-    const request = new Request('http://app.test/', { headers: { 'x-real-ip': '127.0.0.1' } });
-    expect(extractIp(request, { trustProxy: ingress, socketIp: '10.0.0.2' })).toBe('10.0.0.2');
+    const request = new Request('http://app.test/', {
+      headers: { 'x-real-ip': '127.0.0.1' },
+    });
+    expect(extractIp(request, { trustProxy: ingress, socketIp: '10.0.0.2' })).toBe(
+      '10.0.0.2',
+    );
   });
 });
 

@@ -159,7 +159,9 @@ describe('what the relay keeps about a child', () => {
       });
       // The stale report of the answered request is not presented again.
       expect(
-        (await relay.listChildBlocking('parent')).pending.map((event) => event.approvalId),
+        (await relay.listChildBlocking('parent')).pending.map(
+          (event) => event.approvalId,
+        ),
       ).toEqual(['child:two']);
       expect(relay.retained.presented.size).toBe(1);
       expect(relay.retained.retired.get('child')?.size).toBe(1);
@@ -193,9 +195,13 @@ describe('a child host that never answers the parent', () => {
           blockingEvents: () => [request(`${childConversationId}-ask`)],
           // The first parent's child hangs on every answer; the second's answers.
           respondToBlocking: () =>
-            childConversationId === 'hung' ? new Promise<void>(() => undefined) : undefined,
+            childConversationId === 'hung'
+              ? new Promise<void>(() => undefined)
+              : undefined,
           sendMessage: () =>
-            childConversationId === 'hung' ? new Promise<void>(() => undefined) : undefined,
+            childConversationId === 'hung'
+              ? new Promise<void>(() => undefined)
+              : undefined,
         }),
       });
       for (const [parentConversationId, childConversationId] of [
@@ -256,9 +262,9 @@ describe('a child host that never answers the parent', () => {
       expect(
         await Promise.race([sent, Bun.sleep(2_000).then(() => 'still waiting')]),
       ).toContain('did not answer the message within');
-      const actions = (await store.readEvents({ conversationId: 'p1', limit: 50 })).items.map(
-        (event) => Reflect.get(Object(event.payload), 'action'),
-      );
+      const actions = (
+        await store.readEvents({ conversationId: 'p1', limit: 50 })
+      ).items.map((event) => Reflect.get(Object(event.payload), 'action'));
       expect(actions).not.toContain('message-sent');
     });
   });
@@ -295,10 +301,17 @@ describe('a child host that answers after the bound', () => {
       const [asked] = (await manager.listChildBlocking('p')).pending;
       if (!asked) throw new Error('expected a presented request');
       const answer = () =>
-        manager.respondToChildBlocking('p', { approvalId: asked.approvalId, approved: true });
-      await expect(answer()).rejects.toThrow('did not answer the blocking response within');
+        manager.respondToChildBlocking('p', {
+          approvalId: asked.approvalId,
+          approved: true,
+        });
+      await expect(answer()).rejects.toThrow(
+        'did not answer the blocking response within',
+      );
       // Its first answer may still land: a second one is refused, not sent.
-      await expect(answer()).rejects.toThrow('an earlier answer is still with the child host');
+      await expect(answer()).rejects.toThrow(
+        'an earlier answer is still with the child host',
+      );
       expect(answers).toHaveLength(1);
       late.resolve();
       await Bun.sleep(20);

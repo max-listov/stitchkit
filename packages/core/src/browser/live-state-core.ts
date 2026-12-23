@@ -18,7 +18,7 @@ import {
   type LiveStateStopReason,
 } from './live-state';
 
-const PositiveSafeIntegerSchema = z.number().int().positive().safe();
+const PositiveSafeIntegerSchema = z.number().int().positive();
 
 interface LiveStateGeneration<TEvent> {
   readonly id: number;
@@ -49,7 +49,9 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 export class LiveStateCore<TState, TEvent> {
   readonly maxBufferedEvents: number;
   readonly maxBufferedBytes: number;
-  readonly subscribers = new Set<(snapshot: LiveStateControllerSnapshot<TState>) => void>();
+  readonly subscribers = new Set<
+    (snapshot: LiveStateControllerSnapshot<TState>) => void
+  >();
   phase: LiveStatePhase = 'idle';
   reason: LiveStateStopReason | undefined;
   generation = 0;
@@ -150,7 +152,10 @@ export class LiveStateCore<TState, TEvent> {
     }
   }
 
-  reportSubscriberError(error: unknown, snapshot: LiveStateControllerSnapshot<TState>): void {
+  reportSubscriberError(
+    error: unknown,
+    snapshot: LiveStateControllerSnapshot<TState>,
+  ): void {
     if (!this.config.onSubscriberError || !this.subscriberErrorObserverEnabled) return;
     try {
       const returned: unknown = this.config.onSubscriberError({ error, snapshot });

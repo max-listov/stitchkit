@@ -146,7 +146,10 @@ export type ErrorHintFn = (toolName: string, errorCode: string) => string | null
  */
 export interface ToolLifecycle {
   /** Auth / scope gate — throw to reject the call. */
-  beforeHandle?: (ctx: RuntimeContext, endpoint: OperationIdentity) => void | Promise<void>;
+  beforeHandle?: (
+    ctx: RuntimeContext,
+    endpoint: OperationIdentity,
+  ) => void | Promise<void>;
   /** Transform the handler result before it is returned. */
   afterHandle?: (
     ctx: RuntimeContext,

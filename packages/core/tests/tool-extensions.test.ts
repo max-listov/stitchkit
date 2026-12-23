@@ -179,15 +179,15 @@ describe('coerceJsonArgs', () => {
   test('strips prototype-pollution keys from a coerced object', () => {
     const schema = z.object({ meta: z.object({}).loose() });
     const out = coerceJsonArgs({ meta: '{"__proto__":{"x":1},"ok":2}' }, schema);
-    expect(Object.getPrototypeOf(out.meta as object) === Object.prototype).toBe(true);
-    expect(({} as Record<string, unknown>).x).toBeUndefined();
+    expect(Object.getPrototypeOf(out.meta) === Object.prototype).toBe(true);
+    expect(Reflect.get({}, 'x')).toBeUndefined();
   });
 
   test('a list written as text in a string-or-array field is refused by name, at any depth', () => {
     const field = z.union([z.string(), z.array(z.string()).max(3)]);
-    expect(() => coerceJsonArgs({ names: '["a","b"]' }, z.object({ names: field }))).toThrow(
-      'names is a list written as text',
-    );
+    expect(() =>
+      coerceJsonArgs({ names: '["a","b"]' }, z.object({ names: field })),
+    ).toThrow('names is a list written as text');
     expect(() =>
       coerceJsonArgs(
         { rows: [{ names: ' ["a"]' }] },
@@ -205,7 +205,14 @@ describe('coerceJsonArgs', () => {
       names: field,
       pick: z.union([z.string(), z.array(z.number())]),
     });
-    for (const value of ['[preview].png', 'plain', '["a","b"]', '[1,2', '[{"a":1}]', '123']) {
+    for (const value of [
+      '[preview].png',
+      'plain',
+      '["a","b"]',
+      '[1,2',
+      '[{"a":1}]',
+      '123',
+    ]) {
       expect(coerceJsonArgs({ names: value, pick: 'x' }, schema)).toEqual({
         names: value,
         pick: 'x',
@@ -289,7 +296,11 @@ describe('coerceJsonArgs in the tool runner — schema stays clean', () => {
     if (!method) throw new Error('expected method');
     const result = await executeToolMethod(
       method,
-      { toolName: 'do_thing', rawArgs: { items: '["a","b"]' }, context: { source: 'agent' } },
+      {
+        toolName: 'do_thing',
+        rawArgs: { items: '["a","b"]' },
+        context: { source: 'agent' },
+      },
       { coerceJson: true },
     );
     expect(result.ok).toBe(true);
@@ -322,9 +333,13 @@ describe('flattenUnionInput presentation', () => {
       { prefix: 'union' },
       { run: { method: 'POST', path: '/', desc: 'Run', input: union } },
     );
-    const [mounted] = collectTools(implement(contract, { run: () => undefined }), 'AGENT', {
-      flattenUnionInput: true,
-    });
+    const [mounted] = collectTools(
+      implement(contract, { run: () => undefined }),
+      'AGENT',
+      {
+        flattenUnionInput: true,
+      },
+    );
     if (!mounted) throw new Error('expected tool');
     expect(mounted.argumentSchema).toBe(union);
     const text = JSON.stringify(mounted.presentationSchema);

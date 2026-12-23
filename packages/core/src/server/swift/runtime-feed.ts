@@ -2,7 +2,8 @@
 
 import { swiftText } from './source';
 
-export const runtimeFeed = swiftText(String.raw`/// What is known of a state that is followed.
+export const runtimeFeed =
+  swiftText(String.raw`/// What is known of a state that is followed.
 public enum StitchLive<State: Sendable>: Sendable {
     /// The state as the service has it now.
     case current(State)

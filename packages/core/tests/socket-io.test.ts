@@ -19,11 +19,15 @@ import {
   RealtimeRequestTimeoutError,
 } from '../src/realtime';
 import { type BunServer, createServer } from '../src/server/bun';
-import { bindRealtimeServer, type RealtimeServerConnection } from '../src/server/realtime';
+import {
+  bindRealtimeServer,
+  type RealtimeServerConnection,
+} from '../src/server/realtime';
 import { createSocketIOServer, socketIoLane } from '../src/server/socket-io';
 import type { SocketIOServerConfig } from '../src/server/socket-io-config';
 import type { RawRoute } from '../src/server/types';
 import { composeWebSocketHandlers, webSocketLane } from '../src/server/websocket';
+import { loadOnDemand } from './support/load-on-demand';
 
 interface ServerEvents {
   pong: (data: { n: number }) => void;
@@ -32,7 +36,9 @@ interface ClientEvents {
   ping: (data: { n: number }) => void;
 }
 
-const sock = await createSocketIOServer<ServerEvents, ClientEvents>({ cors: { origin: '*' } });
+const sock = await createSocketIOServer<ServerEvents, ClientEvents>({
+  cors: { origin: '*' },
+});
 sock.io.on('connection', (s) => {
   s.on('ping', (data) => s.emit('pong', { n: data.n + 1 }));
 });
@@ -84,9 +90,9 @@ describe('Socket.IO wrappers', () => {
   });
 
   test('route fails loud when mounted without a Bun server', () => {
-    expect(() => sock.route.handler(new Request(`${URL}/socket.io/`), { params: {} })).toThrow(
-      /needs a running Bun server/,
-    );
+    expect(() =>
+      sock.route.handler(new Request(`${URL}/socket.io/`), { params: {} }),
+    ).toThrow(/needs a running Bun server/);
   });
 
   test('client round-trip — emit ping, receive typed pong', async () => {
@@ -353,9 +359,9 @@ describe('Zod-first realtime contracts', () => {
 
     expect(bound.connected).toBe(false);
     expect('connect' in bound).toBe(false);
-    await expect(bound.request('ping', { n: 1 }, { timeoutMs: 100 })).rejects.toBeInstanceOf(
-      RealtimeRequestDisconnectedError,
-    );
+    await expect(
+      bound.request('ping', { n: 1 }, { timeoutMs: 100 }),
+    ).rejects.toBeInstanceOf(RealtimeRequestDisconnectedError);
 
     const connected = whenConnected(bound);
     transport.connect();
@@ -388,7 +394,10 @@ describe('Zod-first realtime contracts', () => {
 
   test('rejects an incomplete existing transport at bind time', () => {
     expect(() =>
-      Reflect.apply(bindRealtimeClient, undefined, [realtimeContract, { connected: false }]),
+      Reflect.apply(bindRealtimeClient, undefined, [
+        realtimeContract,
+        { connected: false },
+      ]),
     ).toThrow('does not implement on()');
   });
 
@@ -520,7 +529,9 @@ describe('Zod-first realtime contracts', () => {
     expect(new Set(observations.map(({ requestId }) => requestId)).size).toBe(1);
     expect(observations.every(({ event }) => event === 'ping')).toBeTrue();
     expect(observations.map(({ elapsedMs }) => elapsedMs)).toEqual(
-      [...observations.map(({ elapsedMs }) => elapsedMs)].sort((left, right) => left - right),
+      [...observations.map(({ elapsedMs }) => elapsedMs)].sort(
+        (left, right) => left - right,
+      ),
     );
     client.disconnect();
   });
@@ -550,7 +561,9 @@ describe('Zod-first realtime contracts', () => {
 
     const byId = Map.groupBy(observations, ({ requestId }) => requestId);
     expect(byId.size).toBe(3);
-    const sequences = [...byId.values()].map((events) => events.map(({ phase }) => phase));
+    const sequences = [...byId.values()].map((events) =>
+      events.map(({ phase }) => phase),
+    );
     expect(
       sequences.filter(
         (phases) => phases.join(',') === 'engine-handoff,engine-ack-received,settled',
@@ -680,7 +693,9 @@ describe('Zod-first realtime contracts', () => {
     expect(
       await client.request('ping', { n: 1 }, { timeoutMs: 500, onPhase: sharedHook }),
     ).toEqual({ accepted: true });
-    expect(await within(nestedResult.promise, 'nested request')).toEqual({ accepted: true });
+    expect(await within(nestedResult.promise, 'nested request')).toEqual({
+      accepted: true,
+    });
     const sharedByRequest = Map.groupBy(shared, ({ requestId }) => requestId);
     expect(sharedByRequest.size).toBe(3);
     expect(
@@ -784,7 +799,10 @@ describe('Zod-first realtime contracts', () => {
       client.request('disconnectBeforeAck', { timeoutMs: 500 }),
     ).rejects.toBeInstanceOf(RealtimeRequestDisconnectedError);
     await Bun.sleep(40);
-    expect(observations.map(({ phase }) => phase)).toEqual(['engine-handoff', 'disconnected']);
+    expect(observations.map(({ phase }) => phase)).toEqual([
+      'engine-handoff',
+      'disconnected',
+    ]);
     expect(new Set(observations.map(({ requestId }) => requestId)).size).toBe(1);
     client.disconnect();
   });
@@ -817,14 +835,17 @@ describe('Zod-first realtime contracts', () => {
 
     const byId = Map.groupBy(observations, ({ requestId }) => requestId);
     expect(byId.size).toBe(3);
-    const sequences = [...byId.values()].map((events) => events.map(({ phase }) => phase));
+    const sequences = [...byId.values()].map((events) =>
+      events.map(({ phase }) => phase),
+    );
     expect(
       sequences.filter(
         (phases) => phases.join(',') === 'engine-handoff,engine-ack-received,settled',
       ).length,
     ).toBe(1);
     expect(
-      sequences.filter((phases) => phases.join(',') === 'engine-handoff,disconnected').length,
+      sequences.filter((phases) => phases.join(',') === 'engine-handoff,disconnected')
+        .length,
     ).toBe(2);
     client.disconnect();
   });
@@ -1079,7 +1100,9 @@ authSock.io.on('connection', (s) => {
     s.emit('identity', {
       token: String(s.handshake.auth.token),
       room: s.handshake.query.room ? String(s.handshake.query.room) : null,
-      tenant: s.handshake.headers['x-tenant'] ? String(s.handshake.headers['x-tenant']) : null,
+      tenant: s.handshake.headers['x-tenant']
+        ? String(s.handshake.headers['x-tenant'])
+        : null,
     }),
   );
 });
@@ -1218,7 +1241,9 @@ interface EchoData {
 }
 function isEchoSocket(ws: ServerWebSocket<unknown>): ws is ServerWebSocket<EchoData> {
   const data = ws.data;
-  return typeof data === 'object' && data !== null && 'lane' in data && data.lane === 'echo';
+  return (
+    typeof data === 'object' && data !== null && 'lane' in data && data.lane === 'echo'
+  );
 }
 
 const composeSock = await createSocketIOServer<ServerEvents, ClientEvents>({
@@ -1558,7 +1583,7 @@ describe('the client half of peer injection', () => {
       peers: {
         client: async () => {
           calls += 1;
-          return await import('socket.io-client');
+          return await loadOnDemand(() => import('socket.io-client'));
         },
       },
     });
@@ -1616,7 +1641,7 @@ describe('the client half of peer injection', () => {
       url: peerUrl,
       // The likely slip: handing back a default export or a namespace with no
       // `io`. Without this it fails much later as `io is not a function`.
-      peers: { client: () => Promise.resolve({ io: undefined as never }) },
+      peers: { client: () => Promise.resolve({ io: undefined }) },
       onConnectError: (error) =>
         errors.push({ message: error.message, terminal: error.terminal }),
     });
@@ -1625,7 +1650,9 @@ describe('the client half of peer injection', () => {
       await Bun.sleep(50);
       expect(errors).toHaveLength(1);
       expect(errors[0]?.terminal).toBe(true);
-      expect(errors[0]?.message).toContain('did not return the "socket.io-client" module');
+      expect(errors[0]?.message).toContain(
+        'did not return the "socket.io-client" module',
+      );
     } finally {
       client.disconnect();
     }
@@ -1644,7 +1671,9 @@ describe('the client half of peer injection', () => {
     try {
       client.connect();
       await Bun.sleep(50);
-      expect(errors).toEqual([{ message: 'the loader itself is broken', terminal: false }]);
+      expect(errors).toEqual([
+        { message: 'the loader itself is broken', terminal: false },
+      ]);
     } finally {
       client.disconnect();
     }
@@ -1685,7 +1714,7 @@ describe('optional peers can be handed to the adapter', () => {
       peers: {
         server: async () => {
           calls += 1;
-          return await import('socket.io');
+          return await loadOnDemand(() => import('socket.io'));
         },
       },
     });
@@ -1702,7 +1731,9 @@ describe('optional peers can be handed to the adapter', () => {
     // can be — the consumer lane's missing-peer fixture, with nothing installed.)
     const failure = await createSocketIOServer({
       cors: { origin: '*' },
-      peers: { server: () => Promise.reject(new Error("Cannot find package 'socket.io'")) },
+      peers: {
+        server: () => Promise.reject(new Error("Cannot find package 'socket.io'")),
+      },
     }).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(Error);

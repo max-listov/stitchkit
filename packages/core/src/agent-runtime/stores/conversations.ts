@@ -38,7 +38,9 @@ export const AgentConversationMessagePageSchema = z
 
 export type AgentConversationSummary = z.infer<typeof AgentConversationSummarySchema>;
 export type AgentConversationPage = z.infer<typeof AgentConversationPageSchema>;
-export type AgentConversationMessagePage = z.infer<typeof AgentConversationMessagePageSchema>;
+export type AgentConversationMessagePage = z.infer<
+  typeof AgentConversationMessagePageSchema
+>;
 
 export interface AgentConversationReader {
   list(input: {

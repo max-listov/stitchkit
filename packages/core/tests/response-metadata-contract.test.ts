@@ -80,7 +80,9 @@ describe('typed JSON response metadata — contract boundaries', () => {
         },
       },
     );
-    const runtimeService = implement(runtimeContract, { data: () => ({ value: 'runtime' }) });
+    const runtimeService = implement(runtimeContract, {
+      data: () => ({ value: 'runtime' }),
+    });
     const method = runtimeService.methods.data;
     if (!method) throw new Error('Expected data MethodDef');
     for (const status of bodylessStatuses) {

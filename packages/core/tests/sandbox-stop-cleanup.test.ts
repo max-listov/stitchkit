@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { loadOnDemand } from './support/load-on-demand';
 import { reapAfterEachTest } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -33,7 +34,9 @@ let realOwnerModule: OwnerModule | undefined;
 if (supported) {
   // Capture the real module namespace dynamically before mock.module rebinds its exports.
   const captured: OwnerModule = {
-    ...(await import('../src/agent-runtime/sandbox/sandbox-process-owner')),
+    ...(await loadOnDemand(
+      () => import('../src/agent-runtime/sandbox/sandbox-process-owner'),
+    )),
   };
   realOwnerModule = captured;
   mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({
@@ -66,15 +69,17 @@ afterAll(() => {
   failProcessStop = false;
   if (realOwnerModule !== undefined) {
     const restored = realOwnerModule;
-    mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({ ...restored }));
+    mock.module('../src/agent-runtime/sandbox/sandbox-process-owner', () => ({
+      ...restored,
+    }));
   }
 });
 
 test.skipIf(!supported)(
   'stop closes the broker, removes its socket directory and releases the lease when process cleanup fails',
   async () => {
-    const { createBubblewrapSandboxBackend } = await import(
-      '../src/entrypoints/agent-runtime/sandbox'
+    const { createBubblewrapSandboxBackend } = await loadOnDemand(
+      () => import('../src/entrypoints/agent-runtime/sandbox'),
     );
     const root = await mkdtemp(join(tmpdir(), 'sk-sandbox-stop-cleanup-'));
     const brokerTmp = join(root, 'tmp');
@@ -118,8 +123,8 @@ test.skipIf(!supported)(
 test.skipIf(!supported)(
   'a failed isolation probe removes the ephemeral session directory and keeps SANDBOX_UNAVAILABLE when process cleanup fails',
   async () => {
-    const { createBubblewrapSandboxBackend, SandboxError } = await import(
-      '../src/entrypoints/agent-runtime/sandbox'
+    const { createBubblewrapSandboxBackend, SandboxError } = await loadOnDemand(
+      () => import('../src/entrypoints/agent-runtime/sandbox'),
     );
     const root = await mkdtemp(join(tmpdir(), 'sk-sandbox-probe-cleanup-'));
     active = true;
@@ -155,7 +160,9 @@ test.skipIf(!supported)(
 
       const [nameDirectory] = await readdir(stateDirectory);
       expect(nameDirectory).toBeDefined();
-      expect(await readdir(join(stateDirectory, `${nameDirectory}`, 'sessions'))).toEqual([]);
+      expect(await readdir(join(stateDirectory, `${nameDirectory}`, 'sessions'))).toEqual(
+        [],
+      );
       expect(brokerErrors).toEqual([]);
     } finally {
       failProcessStop = false;

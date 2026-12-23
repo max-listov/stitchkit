@@ -151,7 +151,12 @@ describe('multipart field typing', () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     // z.coerce turns the strings into their types; the schema decided, not the value.
-    expect(data.fields).toEqual({ count: 5, active: true, id: 'ab12cd34', tags: ['a', 'b'] });
+    expect(data.fields).toEqual({
+      count: 5,
+      active: true,
+      id: 'ab12cd34',
+      tags: ['a', 'b'],
+    });
   });
 
   test("z.stringbool() decodes 'false' correctly (z.coerce.boolean would give true)", async () => {
@@ -209,7 +214,11 @@ describe('multipart contract integration', () => {
         desc: 'Upload a file',
         multipart: { files: { file: {} } },
         input: z.object({ title: z.string() }),
-        output: z.object({ fileName: z.string(), fileSize: z.number(), title: z.string() }),
+        output: z.object({
+          fileName: z.string(),
+          fileSize: z.number(),
+          title: z.string(),
+        }),
       },
     },
   );
@@ -301,9 +310,9 @@ describe('multipart — platform file descriptor (React Native)', () => {
     // runtime guard — not the compiler — is what rejects it, as it would for an
     // untyped JS caller.
     const loose: { create(args: Record<string, unknown>): Promise<unknown> } = api;
-    await expect(loose.create({ file: { uri: 'file:///x' }, title: 't' })).rejects.toThrow(
-      'Invalid multipart file field',
-    );
+    await expect(
+      loose.create({ file: { uri: 'file:///x' }, title: 't' }),
+    ).rejects.toThrow('Invalid multipart file field');
   });
 });
 
@@ -386,10 +395,9 @@ describe('typed multipart descriptor cardinality and policy', () => {
     const attachments = result.files.attachments;
     expect(Array.isArray(attachments)).toBe(true);
     if (!Array.isArray(attachments)) throw new Error('Expected attachments array');
-    expect(attachments.map((file) => (file instanceof File ? file.name : 'invalid'))).toEqual([
-      'one.txt',
-      'two.txt',
-    ]);
+    expect(
+      attachments.map((file) => (file instanceof File ? file.name : 'invalid')),
+    ).toEqual(['one.txt', 'two.txt']);
   });
 
   test('rejects duplicate single, extra file and text in a file field', async () => {
@@ -427,7 +435,10 @@ describe('typed multipart descriptor cardinality and policy', () => {
   test('enforces maxFiles, per-file bytes and exact/wildcard MIME policy', async () => {
     const tooMany = new FormData();
     for (const name of ['one', 'two', 'three']) {
-      tooMany.append('attachments', new File([name], `${name}.txt`, { type: 'text/plain' }));
+      tooMany.append(
+        'attachments',
+        new File([name], `${name}.txt`, { type: 'text/plain' }),
+      );
     }
     await expect(
       parseMultipart(
@@ -438,7 +449,10 @@ describe('typed multipart descriptor cardinality and policy', () => {
 
     const exactLimit = new FormData();
     exactLimit.append('cover', new File(['1234'], 'cover.png', { type: 'IMAGE/PNG' }));
-    exactLimit.append('attachments', new File(['12345'], 'file.txt', { type: 'text/plain' }));
+    exactLimit.append(
+      'attachments',
+      new File(['12345'], 'file.txt', { type: 'text/plain' }),
+    );
     await expect(
       parseMultipart(
         new Request('http://localhost', { method: 'POST', body: exactLimit }),
@@ -447,7 +461,10 @@ describe('typed multipart descriptor cardinality and policy', () => {
     ).resolves.toBeDefined();
 
     const oversized = new FormData();
-    oversized.append('attachments', new File(['123456'], 'file.txt', { type: 'text/plain' }));
+    oversized.append(
+      'attachments',
+      new File(['123456'], 'file.txt', { type: 'text/plain' }),
+    );
     await expect(
       parseMultipart(
         new Request('http://localhost', { method: 'POST', body: oversized }),
@@ -456,7 +473,10 @@ describe('typed multipart descriptor cardinality and policy', () => {
     ).rejects.toThrow('exceeds 5 bytes');
 
     const mismatch = new FormData();
-    mismatch.append('attachments', new File(['123'], 'file.pdf', { type: 'application/pdf' }));
+    mismatch.append(
+      'attachments',
+      new File(['123'], 'file.pdf', { type: 'application/pdf' }),
+    );
     await expect(
       parseMultipart(
         new Request('http://localhost', { method: 'POST', body: mismatch }),

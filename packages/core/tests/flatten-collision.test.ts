@@ -151,7 +151,10 @@ describe('conservative discriminated-union join', () => {
     const value = field(
       flatten(
         z.discriminatedUnion('kind', [
-          z.object({ kind: z.literal('first'), value: z.string().describe('FIRST_MEANING') }),
+          z.object({
+            kind: z.literal('first'),
+            value: z.string().describe('FIRST_MEANING'),
+          }),
           z.object({
             kind: z.literal('second'),
             value: z.string().describe('SECOND_MEANING'),
@@ -183,12 +186,18 @@ describe('conservative discriminated-union join', () => {
     const schema = flatten(
       z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('one'), media: z.object({ id: z.string() }) }),
-        z.object({ kind: z.literal('many'), media: z.array(z.object({ id: z.string() })) }),
+        z.object({
+          kind: z.literal('many'),
+          media: z.array(z.object({ id: z.string() })),
+        }),
       ]),
     );
     expect(field(schema, 'media')).toMatchObject({
       anyOf: [
-        { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } } } },
+        {
+          type: 'array',
+          items: { type: 'object', properties: { id: { type: 'string' } } },
+        },
         { type: 'object', properties: { id: { type: 'string' } } },
       ],
     });
@@ -231,7 +240,10 @@ describe('conservative discriminated-union join', () => {
         }),
         z.object({
           kind: z.literal('second'),
-          value: z.union([z.object({ c: z.boolean() }), z.object({ d: z.array(z.string()) })]),
+          value: z.union([
+            z.object({ c: z.boolean() }),
+            z.object({ d: z.array(z.string()) }),
+          ]),
         }),
       ]),
     );
@@ -307,7 +319,9 @@ describe('conservative discriminated-union join', () => {
       $defs: { value: { type: 'object' } },
     });
     expect(field(schema, 'value').type).toBeUndefined();
-    expect(findUntypedProperties(schema).map((finding) => finding.path)).toContain('value');
+    expect(findUntypedProperties(schema).map((finding) => finding.path)).toContain(
+      'value',
+    );
   });
 
   test('merges string literals into one enum', () => {

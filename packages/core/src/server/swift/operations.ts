@@ -175,7 +175,9 @@ function terminalTest(
     wanted.kind === 'union' ? wanted.variants.map((one) => one.shape) : [wanted];
   const cases = alternatives.map((alternative) => {
     const key = shapeKey(untagged(alternative));
-    const index = variants.findIndex((variant) => shapeKey(untagged(variant.shape)) === key);
+    const index = variants.findIndex(
+      (variant) => shapeKey(untagged(variant.shape)) === key,
+    );
     if (index < 0) throw new TypeError(`${at}: expected variants of the item union`);
     return `.${names[index]}`;
   });
@@ -188,7 +190,9 @@ export const followName = (operation: PlannedOperation) =>
 
 export function servesLiveFeed({ endpoint }: PlannedOperation): boolean {
   return (
-    'stream' in endpoint && !!endpoint.stream && isLiveFeedItemSchema(endpoint.stream.item)
+    'stream' in endpoint &&
+    !!endpoint.stream &&
+    isLiveFeedItemSchema(endpoint.stream.item)
   );
 }
 
@@ -304,7 +308,10 @@ export function operationSource(types: SwiftTypes, operation: PlannedOperation):
     const extras = [
       ...(promise ? [`promise: { ${promise.test} }`] : []),
       ...(terminal
-        ? [`isTerminal: ${terminal}`, `endsAtTerminal: ${stream.completion === 'terminal'}`]
+        ? [
+            `isTerminal: ${terminal}`,
+            `endsAtTerminal: ${stream.completion === 'terminal'}`,
+          ]
         : []),
     ];
     const request = `(${target}, ${body ?? 'nil'})`;

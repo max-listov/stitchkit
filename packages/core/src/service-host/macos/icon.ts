@@ -153,11 +153,17 @@ const ALLOWED_DATA_IMAGE_URI = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=\s
  */
 export function assertSafeSvg(svg: string): void {
   if (!/<svg\b/i.test(svg)) {
-    throw new MacosIconError('UNSAFE_SVG', 'SVG source must contain an <svg> root element');
+    throw new MacosIconError(
+      'UNSAFE_SVG',
+      'SVG source must contain an <svg> root element',
+    );
   }
   for (const check of FORBIDDEN_SVG_CONSTRUCTS) {
     if (check.pattern.test(svg)) {
-      throw new MacosIconError('UNSAFE_SVG', `SVG source rejected: forbidden ${check.label}`);
+      throw new MacosIconError(
+        'UNSAFE_SVG',
+        `SVG source rejected: forbidden ${check.label}`,
+      );
     }
   }
   for (const match of svg.matchAll(HREF_ATTR_PATTERN)) {
@@ -208,7 +214,10 @@ function assertPngMagic(bytes: Uint8Array): void {
 
 function assertJpegMagic(bytes: Uint8Array): void {
   if (bytes.byteLength < 3 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    throw new MacosIconError('INVALID_SOURCE', 'JPEG source does not start with SOI marker');
+    throw new MacosIconError(
+      'INVALID_SOURCE',
+      'JPEG source does not start with SOI marker',
+    );
   }
 }
 
@@ -253,16 +262,11 @@ export function renderAppleSquircleSvg(options: RenderAppleSquircleSvgOptions): 
     assertSafeColor(options.backgroundColor);
   }
 
-  const inset = APPLE_ICON_INSET_PX;
-  const tile = APPLE_ICON_TILE_PX;
-  const radius = APPLE_ICON_CORNER_RADIUS_PX;
-  const canvas = APPLE_ICON_CANVAS_PX;
-
   let body: string;
   if (options.innerSvg !== undefined) {
     assertSafeSvg(options.innerSvg);
     const stripped = options.innerSvg.replace(/<\?xml[\s\S]*?\?>/gi, '').trim();
-    body = `    <svg x="${inset}" y="${inset}" width="${tile}" height="${tile}">\n${stripped}\n    </svg>`;
+    body = `    <svg x="${APPLE_ICON_INSET_PX}" y="${APPLE_ICON_INSET_PX}" width="${APPLE_ICON_TILE_PX}" height="${APPLE_ICON_TILE_PX}">\n${stripped}\n    </svg>`;
   } else {
     const image = options.embeddedImage;
     if (!image) {
@@ -271,19 +275,19 @@ export function renderAppleSquircleSvg(options: RenderAppleSquircleSvgOptions): 
     if (image.mime === 'image/jpeg') assertJpegMagic(image.bytes);
     else assertPngMagic(image.bytes);
     const encoded = Buffer.from(image.bytes).toString('base64');
-    body = `    <image href="data:${image.mime};base64,${encoded}" x="${inset}" y="${inset}" width="${tile}" height="${tile}" preserveAspectRatio="xMidYMid slice" />`;
+    body = `    <image href="data:${image.mime};base64,${encoded}" x="${APPLE_ICON_INSET_PX}" y="${APPLE_ICON_INSET_PX}" width="${APPLE_ICON_TILE_PX}" height="${APPLE_ICON_TILE_PX}" preserveAspectRatio="xMidYMid slice" />`;
   }
 
   const backgroundRect =
     options.backgroundColor !== undefined
-      ? `    <rect x="${inset}" y="${inset}" width="${tile}" height="${tile}" fill="${options.backgroundColor.trim()}" />\n`
+      ? `    <rect x="${APPLE_ICON_INSET_PX}" y="${APPLE_ICON_INSET_PX}" width="${APPLE_ICON_TILE_PX}" height="${APPLE_ICON_TILE_PX}" fill="${options.backgroundColor.trim()}" />\n`
       : '';
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas}" height="${canvas}" viewBox="0 0 ${canvas} ${canvas}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${APPLE_ICON_CANVAS_PX}" height="${APPLE_ICON_CANVAS_PX}" viewBox="0 0 ${APPLE_ICON_CANVAS_PX} ${APPLE_ICON_CANVAS_PX}">`,
     '  <defs>',
     '    <clipPath id="apple-squircle">',
-    `      <rect x="${inset}" y="${inset}" width="${tile}" height="${tile}" rx="${radius}" ry="${radius}" />`,
+    `      <rect x="${APPLE_ICON_INSET_PX}" y="${APPLE_ICON_INSET_PX}" width="${APPLE_ICON_TILE_PX}" height="${APPLE_ICON_TILE_PX}" rx="${APPLE_ICON_CORNER_RADIUS_PX}" ry="${APPLE_ICON_CORNER_RADIUS_PX}" />`,
     '    </clipPath>',
     '  </defs>',
     '  <g clip-path="url(#apple-squircle)">',
@@ -342,17 +346,27 @@ export async function generateAppIconIcns(
       ...(cmdOpts && { options: cmdOpts }),
     });
     if (failure !== undefined)
-      throw new MacosIconError('COMMAND_FAILED', `AppKit did not draw the SVG (${failure})`);
+      throw new MacosIconError(
+        'COMMAND_FAILED',
+        `AppKit did not draw the SVG (${failure})`,
+      );
   };
   const rasterizeSvg = options.rasterizeSvg ?? defaultRasterizeSvg;
   /** Draws a picture and refuses one that shows nothing. */
-  const draw = async (svgDoc: string, sizePx: number, path: string): Promise<Uint8Array> => {
+  const draw = async (
+    svgDoc: string,
+    sizePx: number,
+    path: string,
+  ): Promise<Uint8Array> => {
     await rasterizeSvg(svgDoc, sizePx, path);
     const png = new Uint8Array(await readFile(path));
     if (cornerOpacity(png) === undefined)
       throw new MacosIconError('COMMAND_FAILED', 'The rasterizer did not write a PNG');
     if (isBlankPicture(png))
-      throw new MacosIconError('BLANK_PICTURE', 'The rasterizer drew nothing from this SVG');
+      throw new MacosIconError(
+        'BLANK_PICTURE',
+        'The rasterizer drew nothing from this SVG',
+      );
     return png;
   };
   /** Puts the artwork on the tile and refuses a picture whose corners are not transparent. */
@@ -399,7 +413,14 @@ export async function generateAppIconIcns(
       const slotPath = join(iconsetDir, slot.filename);
       const sipsResult = await runner.runCommand(
         SIPS_PATH,
-        ['-z', String(slot.pixels), String(slot.pixels), masterPngPath, '--out', slotPath],
+        [
+          '-z',
+          String(slot.pixels),
+          String(slot.pixels),
+          masterPngPath,
+          '--out',
+          slotPath,
+        ],
         cmdOpts,
       );
       if (sipsResult.exitCode !== 0) {

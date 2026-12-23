@@ -1,4 +1,5 @@
 import { mock } from 'bun:test';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const budgets: number[] = [];
 mock.module('../../src/process/group-settlement', () => ({
@@ -6,7 +7,9 @@ mock.module('../../src/process/group-settlement', () => ({
     budgets.push(deadline - performance.now());
   },
 }));
-const { stopCommandGroup, stopCommandLeader } = await import('../../src/process/group');
+const { stopCommandGroup, stopCommandLeader } = await loadOnDemand(
+  () => import('../../src/process/group'),
+);
 const realKill = process.kill;
 process.kill = () => true;
 try {

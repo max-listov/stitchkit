@@ -46,7 +46,9 @@ describe('telegram screens: media, captions and previews', () => {
     bot.command('start', (ctx) => screens.open(ctx, home));
     const chat = createScreenTestChat(bot);
     await chat.send('/start');
-    expect(chat.calls.find((call) => call.method === 'sendMessage')?.payload).toMatchObject({
+    expect(
+      chat.calls.find((call) => call.method === 'sendMessage')?.payload,
+    ).toMatchObject({
       link_preview_options: { is_disabled: true },
     });
     chat.clearCalls();
@@ -83,13 +85,17 @@ describe('telegram screens: the test chat refuses what Telegram refuses', () => 
     expect(
       await refusal(
         bot.api.sendMessage(1000, 'menu', {
-          reply_markup: { inline_keyboard: [[{ text: 'x', callback_data: 'd'.repeat(65) }]] },
+          reply_markup: {
+            inline_keyboard: [[{ text: 'x', callback_data: 'd'.repeat(65) }]],
+          },
         }),
       ),
     ).toContain('BUTTON_DATA_INVALID');
     expect(
       await refusal(
-        bot.api.sendMessage(1000, '<b>fine</b> &amp; x'.repeat(2), { parse_mode: 'HTML' }),
+        bot.api.sendMessage(1000, '<b>fine</b> &amp; x'.repeat(2), {
+          parse_mode: 'HTML',
+        }),
       ),
     ).toBe('sent');
     expect(chat.messages).toHaveLength(1);
@@ -156,7 +162,9 @@ describe('telegram screens: limits held before anything is sent', () => {
       screens: [item],
       storage: new MemorySessionStorage<ScreenChatState>(),
     });
-    expect(() => screens.button(link('Item', item, { itemId: 'i'.repeat(40) }))).not.toThrow();
+    expect(() =>
+      screens.button(link('Item', item, { itemId: 'i'.repeat(40) })),
+    ).not.toThrow();
     expect(() => screens.button(link('Item', item, { itemId: 'i'.repeat(80) }))).toThrow(
       /Telegram allows 64/,
     );
@@ -294,7 +302,9 @@ describe('telegram screens: deleting what the user already deleted', () => {
     const chat = createScreenTestChat(bot);
     await chat.send('/start');
     await chat.press('Parts');
-    chat.deleteByUser(chat.messages.find((message) => message.text === 'header')?.id ?? -1);
+    chat.deleteByUser(
+      chat.messages.find((message) => message.text === 'header')?.id ?? -1,
+    );
     chat.clearCalls();
     await chat.press('Home');
     expect(chat.calls.map((call) => call.method)).not.toContain('editMessageReplyMarkup');

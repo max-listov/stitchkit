@@ -153,7 +153,9 @@ describe('live monitor fixture', () => {
   test('the memory check reads resident growth, not a late start-up', () => {
     const flat = [16 * MB, 16 * MB, 16 * MB];
     // Measured on a busy machine: the first sample precedes the plateau by 47 MB.
-    expect(memoryGrowth(flat, [125 * MB, 158 * MB, 171 * MB]).resident).toBeLessThan(64 * MB);
+    expect(memoryGrowth(flat, [125 * MB, 158 * MB, 171 * MB]).resident).toBeLessThan(
+      64 * MB,
+    );
     // Native memory that keeps growing is over the bound from any sample.
     expect(memoryGrowth(flat, [150 * MB, 250 * MB, 350 * MB]).resident).toBeGreaterThan(
       64 * MB,

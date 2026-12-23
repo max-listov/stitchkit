@@ -23,9 +23,13 @@ export function createSandboxCodingTools(
       binding.assertActive();
     } catch (error) {
       if (error instanceof SandboxError)
-        codingRefusal('SANDBOX_UNAVAILABLE', 'Sandbox session cannot execute this operation', {
-          details: { reason: error.code },
-        });
+        codingRefusal(
+          'SANDBOX_UNAVAILABLE',
+          'Sandbox session cannot execute this operation',
+          {
+            details: { reason: error.code },
+          },
+        );
       throw error;
     }
   };

@@ -91,7 +91,9 @@ interface CompiledRule {
 
 function compileRules(rules: readonly HttpRateLimitRule[]): readonly CompiledRule[] {
   if (!Array.isArray(rules) || rules.length === 0) {
-    throw new Error('[stitchkit] createHttpRateLimitHook: `rules` must be a non-empty array');
+    throw new Error(
+      '[stitchkit] createHttpRateLimitHook: `rules` must be a non-empty array',
+    );
   }
   const seenIds = new Set<string>();
   const compiled: CompiledRule[] = [];
@@ -108,7 +110,9 @@ function compileRules(rules: readonly HttpRateLimitRule[]): readonly CompiledRul
       );
     }
     if (seenIds.has(rule.id)) {
-      throw new Error(`[stitchkit] createHttpRateLimitHook: duplicate rule id "${rule.id}"`);
+      throw new Error(
+        `[stitchkit] createHttpRateLimitHook: duplicate rule id "${rule.id}"`,
+      );
     }
     seenIds.add(rule.id);
     if (typeof rule.match !== 'function' || typeof rule.key !== 'function') {
@@ -136,7 +140,9 @@ function compileRules(rules: readonly HttpRateLimitRule[]): readonly CompiledRul
  * Create a declarative HTTP `onRequest` rate-limit hook over {@link createRateLimiter}
  * returning HTTP 429 with `Retry-After` and the canonical StitchKit error envelope.
  */
-export function createHttpRateLimitHook(config: HttpRateLimitHookConfig): HttpRateLimitHook {
+export function createHttpRateLimitHook(
+  config: HttpRateLimitHookConfig,
+): HttpRateLimitHook {
   const rules = compileRules(config.rules);
   const ownsLimiter = config.limiter === undefined;
   const limiter = config.limiter ?? createRateLimiter();
@@ -153,7 +159,8 @@ export function createHttpRateLimitHook(config: HttpRateLimitHookConfig): HttpRa
     for (const rule of rules) {
       if (!rule.match(request, context)) continue;
       const resolvedKey = await rule.key(request, context);
-      if (resolvedKey === null || resolvedKey === undefined || resolvedKey === '') continue;
+      if (resolvedKey === null || resolvedKey === undefined || resolvedKey === '')
+        continue;
       const namespacedKey = `${rule.id}\0${resolvedKey}`;
       if (!limiter.check(namespacedKey, rule.limitConfig)) {
         config.onLimited?.({

@@ -6,7 +6,7 @@ import { runNativeCommand } from '../packages/core/src/process/command';
  * The exit code is not one of them: the shutdown signal ends the step with 143, which a test
  * that sends SIGTERM can produce as well — only GitHub's own line names the provider.
  */
-export const RUNNER_LOSS_MARKERS = [
+const RUNNER_LOSS_MARKERS = [
   // A job no runner ever acquired: an annotation, no log, an empty `runner_name`.
   'The job was not acquired by Runner',
   // A runner shut down under a running job: the last `##[error]` line of the job log.
@@ -39,7 +39,7 @@ const JobSchema = z.object({
   conclusion: z.string().nullable(),
 });
 const JobsSchema = z.array(JobSchema);
-export type CiJob = z.infer<typeof JobSchema>;
+type CiJob = z.infer<typeof JobSchema>;
 
 export interface CiJobTrace {
   readonly name: string;
@@ -55,11 +55,11 @@ export type CiRetryDecision =
 const PROVEN = new Set(['success', 'skipped', 'neutral']);
 
 /** A conclusion that is not a proof of the job: failure, cancellation, timeout, missing. */
-export function isUnprovenJob(job: Pick<CiJob, 'conclusion'>): boolean {
+function isUnprovenJob(job: Pick<CiJob, 'conclusion'>): boolean {
   return job.conclusion === null || !PROVEN.has(job.conclusion);
 }
 
-export function isAggregateJob(name: string): boolean {
+function isAggregateJob(name: string): boolean {
   return CI_AGGREGATE_JOB_NAMES.some((aggregate) => aggregate === name);
 }
 
@@ -142,7 +142,7 @@ async function runnerLost(repo: string, job: CiJob): Promise<boolean> {
   return namesRunnerLoss(log);
 }
 
-export async function traceCiRun(
+async function traceCiRun(
   repo: string,
   runId: number,
 ): Promise<{ run: CiRun; jobs: CiJobTrace[] }> {
@@ -194,7 +194,12 @@ if (import.meta.main) {
     );
     if (!dryRun)
       await gh(
-        ['api', '--method', 'POST', `repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`],
+        [
+          'api',
+          '--method',
+          'POST',
+          `repos/${repo}/actions/runs/${run.id}/rerun-failed-jobs`,
+        ],
         64 * 1024,
       );
   }

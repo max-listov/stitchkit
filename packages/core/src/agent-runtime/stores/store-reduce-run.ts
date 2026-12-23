@@ -155,7 +155,9 @@ export function reduceRecover(
     return conflict(run.revision);
   }
   if (input.action === 'requeue' && run.state !== 'queued' && input.replaySafe !== true) {
-    throw new TypeError('Recovering an acquired run requires explicit replaySafe evidence');
+    throw new TypeError(
+      'Recovering an acquired run requires explicit replaySafe evidence',
+    );
   }
   // Carry the record forward and override what recovery changes, rather than
   // rebuilding it from a list of fields. The list was the defect: it silently

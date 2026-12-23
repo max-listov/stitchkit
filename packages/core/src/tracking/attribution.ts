@@ -48,7 +48,9 @@ function isOptionalText(value: unknown): boolean {
 const MAX_UTM_LENGTH = 200;
 
 function isUtmField(value: unknown): boolean {
-  return value === undefined || (typeof value === 'string' && value.length <= MAX_UTM_LENGTH);
+  return (
+    value === undefined || (typeof value === 'string' && value.length <= MAX_UTM_LENGTH)
+  );
 }
 
 function isUtm(value: unknown): boolean {
@@ -116,7 +118,10 @@ export function assertClickIdParams(names: readonly string[]): void {
  * configured click marker masked too — a referrer from the same site carries the
  * landing query, click identifier included, in full.
  */
-export function trackedReferrer(referrer: string, clickIdParams: readonly string[]): string {
+export function trackedReferrer(
+  referrer: string,
+  clickIdParams: readonly string[],
+): string {
   return maskTrackingParameters(redactTrackingText(referrer), new Set(clickIdParams));
 }
 
@@ -142,7 +147,10 @@ function readStored(
     const raw = storage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!isStoredAttribution(parsed) || !isFresh(parsed.firstTouch.capturedAt, now, ttlMs)) {
+    if (
+      !isStoredAttribution(parsed) ||
+      !isFresh(parsed.firstTouch.capturedAt, now, ttlMs)
+    ) {
       storage.removeItem(key);
       return null;
     }

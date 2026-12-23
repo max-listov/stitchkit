@@ -60,7 +60,11 @@ function shape(refusal: AgentBranchRefusal) {
 }
 
 /** One settled turn whose input the host wrote: an attachment and an intake receipt. */
-async function turnWithInput(store: AgentRuntimeStore, input: AgentMessage, runId: string) {
+async function turnWithInput(
+  store: AgentRuntimeStore,
+  input: AgentMessage,
+  runId: string,
+) {
   const run = AgentRunSchema.parse({
     schemaVersion: 1,
     id: runId,
@@ -181,7 +185,9 @@ describe.each(stores)('every refusal in one answer (%s)', (_name, open) => {
     expect(planned.undeclaredKeys).toEqual(['callId', 'messageId', 'runId']);
     expect(planned.applicationFiles).toEqual([attachment]);
     expect((await store.loadSnapshot('copy')).version).toBe(0);
-    expect((await store.readEvents({ conversationId: 'copy', limit: 10 })).items).toEqual([]);
+    expect((await store.readEvents({ conversationId: 'copy', limit: 10 })).items).toEqual(
+      [],
+    );
 
     const declared: BranchAgentConversationInput = {
       ...request('copy'),
@@ -242,7 +248,10 @@ describe.each(stores)('every refusal in one answer (%s)', (_name, open) => {
     });
     const refused = await refusalOf(branch(store, request('copy')));
     expect(refused.refusals).toHaveLength(1);
-    expect(refused.refusals[0]).toMatchObject({ code: 'integrity', eventKind: 'state/set' });
+    expect(refused.refusals[0]).toMatchObject({
+      code: 'integrity',
+      eventKind: 'state/set',
+    });
     expect(refused.refusals[0]?.seq).toBeGreaterThan(0);
   });
 });

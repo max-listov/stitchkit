@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { mountOAuthProvider, type OAuthProviderConfig } from '../src/server/oauth/provider';
+import {
+  mountOAuthProvider,
+  type OAuthProviderConfig,
+} from '../src/server/oauth/provider';
 import { parseBody } from '../src/server/raw';
 import type { RawRoute } from '../src/server/types';
 
@@ -51,7 +54,9 @@ describe('parseBody reads no further than its limit', () => {
     const exact = JSON.stringify({ name: 'x'.repeat(64 - 11) });
     expect(exact.length).toBe(64);
     expect(
-      await parseBody(post('http://x/', exact, 'application/json'), Schema, { maxBytes: 64 }),
+      await parseBody(post('http://x/', exact, 'application/json'), Schema, {
+        maxBytes: 64,
+      }),
     ).toEqual({
       name: 'x'.repeat(53),
     });
@@ -72,7 +77,9 @@ describe('parseBody reads no further than its limit', () => {
   });
 
   test('malformed JSON, a schema mismatch and an aborted request stay null', async () => {
-    expect(await parseBody(post('http://x/', '{', 'application/json'), Schema)).toBeNull();
+    expect(
+      await parseBody(post('http://x/', '{', 'application/json'), Schema),
+    ).toBeNull();
     expect(
       await parseBody(post('http://x/', '{"n":1}', 'application/json'), Schema),
     ).toBeNull();
@@ -122,7 +129,10 @@ describe('the authorization server reads no more than 64 KiB of a request', () =
       '/oauth/register',
       post(
         `${ISSUER}/oauth/register`,
-        JSON.stringify({ redirect_uris: ['https://claude.ai/callback'], client_name: 'C' }),
+        JSON.stringify({
+          redirect_uris: ['https://claude.ai/callback'],
+          client_name: 'C',
+        }),
         'application/json',
       ),
     );
@@ -147,7 +157,11 @@ describe('the authorization server reads no more than 64 KiB of a request', () =
   test('a token request within the limit reaches the grant checks', async () => {
     const response = await call(
       '/oauth/token',
-      post(`${ISSUER}/oauth/token`, 'grant_type=nope', 'application/x-www-form-urlencoded'),
+      post(
+        `${ISSUER}/oauth/token`,
+        'grant_type=nope',
+        'application/x-www-form-urlencoded',
+      ),
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: 'unsupported_grant_type' });

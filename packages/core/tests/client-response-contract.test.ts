@@ -9,6 +9,7 @@
  *   and bounded `details.issues` — projected by `implementRemote` to `502` (`retryable: false`),
  *   never `500 INTERNAL_SERVER_ERROR` or raw `ZodError`.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { ZodError, z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
@@ -24,6 +25,7 @@ import {
 import { implementRemote } from '../src/entrypoints/remote';
 import { createErrorHook, createHandler, implement } from '../src/entrypoints/server';
 import { createToolInvoker } from '../src/entrypoints/tools';
+import { shaped } from './support/narrow';
 
 type TransportKind = 'http' | 'fetch';
 
@@ -189,7 +191,10 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
 
     // Map and Set schemas relax both key and value objects.
     const MapAndSet = z.strictObject({
-      entries: z.map(z.strictObject({ k: z.string() }), z.strictObject({ v: z.number() })),
+      entries: z.map(
+        z.strictObject({ k: z.string() }),
+        z.strictObject({ v: z.number() }),
+      ),
       items: z.set(z.strictObject({ s: z.string() })),
     });
     const mapResult = z.safeParse(forgivingResponseSchema(MapAndSet), {
@@ -204,12 +209,12 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
     });
     expect(mapResult.success).toBe(true);
     if (!mapResult.success) throw mapResult.error;
-    expect([
-      ...(mapResult.data as { entries: Map<unknown, unknown> }).entries.entries(),
-    ]).toEqual([[{ k: 'a' }, { v: 2 }]]);
-    expect([...(mapResult.data as { items: Set<unknown> }).items.values()]).toEqual([
-      { s: 'x' },
-    ]);
+    const read = shaped(
+      mapResult.data,
+      z.object({ entries: z.instanceof(Map), items: z.instanceof(Set) }),
+    );
+    expect([...read.entries.entries()]).toEqual([[{ k: 'a' }, { v: 2 }]]);
+    expect([...read.items.values()]).toEqual([{ s: 'x' }]);
   });
 
   test('relaxes z.lazy before and after the original schema has been parsed (clears _cachedInner)', () => {
@@ -326,7 +331,10 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
     );
     expect(mutualAfterFreeze.success).toBe(true);
     if (mutualAfterFreeze.success) {
-      expect(mutualAfterFreeze.data).toEqual({ a: 'one', b: { b: 2, a: { a: 'three' } } });
+      expect(mutualAfterFreeze.data).toEqual({
+        a: 'one',
+        b: { b: 2, a: { a: 'three' } },
+      });
     }
     expect(MutualFrozenA.safeParse(mutualPayload).success).toBe(false);
   });
@@ -425,7 +433,12 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
           operation: 'items.read',
           responseReceived: true,
         });
-        const details = caught.details as { issues: Array<{ path: string; code: string }> };
+        const details = shaped(
+          caught.details,
+          z.looseObject({
+            issues: z.array(z.looseObject({ path: z.string(), code: z.string() })),
+          }),
+        );
         expect(details.issues.map((i) => i.path).sort()).toEqual(['a', 'status']);
 
         // `client.read.refusal(err)` recognizes RESPONSE_CONTRACT_MISMATCH as a registered refusal.
@@ -444,7 +457,10 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
         expect(ApiError.is(caught)).toBe(true);
         if (!ApiError.is(caught)) throw new Error('expected ApiError');
         expect(caught.code).toBe('RESPONSE_CONTRACT_MISMATCH');
-        const details = caught.details as { issues: unknown[] };
+        const details = shaped(
+          caught.details,
+          z.looseObject({ issues: z.array(z.unknown()) }),
+        );
         expect(details.issues).toHaveLength(20);
       });
 
@@ -476,7 +492,10 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
 
       test('non-empty body for void endpoint throws RESPONSE_CONTRACT_MISMATCH with operation and traceId', async () => {
         const client = makeClient(transport, contract, () =>
-          jsonResponse({ unexpected: true }, { headers: { 'x-request-id': 'req-void-1' } }),
+          jsonResponse(
+            { unexpected: true },
+            { headers: { 'x-request-id': 'req-void-1' } },
+          ),
         );
         let caught: unknown;
         try {
@@ -504,7 +523,11 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
                 code: 'RESPONSE_CONTRACT_MISMATCH',
                 message: 'Upstream hop mismatch',
                 retryable: false,
-                details: { operation: '/downstream.op', responseReceived: true, issues: [] },
+                details: {
+                  operation: '/downstream.op',
+                  responseReceived: true,
+                  issues: [],
+                },
               },
             },
             { status: 502, headers: { 'x-request-id': 'req-hop-502' } },
@@ -540,7 +563,10 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
       test('NDJSON and SSE streams accept added fields and throw RESPONSE_CONTRACT_MISMATCH on real item mismatch', async () => {
         const ndjsonClient = makeClient(transport, contract, () => {
           const body = [
-            JSON.stringify({ type: 'data', data: { seq: 1, text: 'ok', added: 'extra' } }),
+            JSON.stringify({
+              type: 'data',
+              data: { seq: 1, text: 'ok', added: 'extra' },
+            }),
             JSON.stringify({ type: 'end' }),
           ].join('\n');
           return new Response(`${body}\n`, {
@@ -699,14 +725,11 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
     const server = createHandler({
       services: [
         implement(contract, {
-          read: () => ({ a: 'x', leaked: 'secret' }) as unknown as { a: string },
-          many: () => ({}) as never,
+          read: () => ({ a: 'x', leaked: 'secret' }),
+          many: () => ({}),
           ping: () => undefined,
           feed: async function* () {
-            yield { seq: 1, text: 'ok', leaked: 'secret' } as unknown as {
-              seq: number;
-              text: string;
-            };
+            yield { seq: 1, text: 'ok', leaked: 'secret' };
           },
           events: async function* () {
             yield { seq: 1, kind: 'done' as const };
@@ -729,6 +752,8 @@ describe('createClient & implementRemote — tolerant reading and RESPONSE_CONTR
       retry: { limit: 0 },
     });
     const streamIter = await client.feed();
-    await expect(streamIter.next()).rejects.toMatchObject({ code: 'STREAM_ITEM_INVALID' });
+    await expect(streamIter.next()).rejects.toMatchObject({
+      code: 'STREAM_ITEM_INVALID',
+    });
   });
 });

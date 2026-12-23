@@ -22,7 +22,9 @@ function jsonType(shape: SwiftShape, location: string): JsonType {
       if (shape.type === 'String') return 'string';
       return shape.type === 'Bool' ? 'boolean' : 'number';
     default:
-      throw new TypeError(`${location}: a union variant of any type cannot be told apart`);
+      throw new TypeError(
+        `${location}: a union variant of any type cannot be told apart`,
+      );
   }
 }
 
@@ -139,7 +141,8 @@ export function separateVariants(
           `${location}: variants ${index} and ${at} cannot be told apart in JSON`,
         );
     });
-    const rank = (test: VariantTest) => (test.kind === 'tag' ? order.indexOf(test.key) : -1);
+    const rank = (test: VariantTest) =>
+      test.kind === 'tag' ? order.indexOf(test.key) : -1;
     return [...found.values()].sort((a, b) => rank(a) - rank(b));
   });
   const tags = new Set(

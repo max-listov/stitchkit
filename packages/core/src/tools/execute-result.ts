@@ -105,7 +105,8 @@ export function applyToolErrorMapping(
   const retained = normalizedToolErrors.get(result);
   if (retained?.mapped) return result;
 
-  const canonical = retained?.canonical ?? retained?.normalized ?? toolErrorFromResult(result);
+  const canonical =
+    retained?.canonical ?? retained?.normalized ?? toolErrorFromResult(result);
   const canonicalCode = retained?.canonicalCode ?? canonical.code;
   const cause = retained?.cause;
   const resolved = resolveWireError(canonical, mapping);

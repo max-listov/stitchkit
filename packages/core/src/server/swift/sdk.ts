@@ -134,7 +134,9 @@ interface PlannedSnapshot extends TypeRoot {
   readonly definition: SnapshotDefinition;
 }
 
-function planSnapshots(events: NonNullable<SwiftSDKOptions['events']>): PlannedSnapshot[] {
+function planSnapshots(
+  events: NonNullable<SwiftSDKOptions['events']>,
+): PlannedSnapshot[] {
   return Object.entries(events)
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, given]) => {
@@ -296,7 +298,8 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
     for (const { io, shape } of describedSides(value, `schemas.${name}`).sides)
       types.suggest(name, shape, io);
   }
-  for (const service of services) types.reserve(service.type, `services.${service.property}`);
+  for (const service of services)
+    types.reserve(service.type, `services.${service.property}`);
   for (const { params, input, output } of operations) {
     // An input without fields is not asked for, so it needs no type.
     const silent = input?.shape.kind === 'object' && !input.shape.fields.length;
@@ -349,7 +352,10 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
       declaration(types, type, hashable),
     ]);
   for (const { name, group, type } of declared.aliases)
-    groups.set(group, [...(groups.get(group) ?? []), `public typealias ${name} = ${type}`]);
+    groups.set(group, [
+      ...(groups.get(group) ?? []),
+      `public typealias ${name} = ${type}`,
+    ]);
   for (const [group, sources] of groups)
     add(
       `${namespace}+${group}Types.swift`,

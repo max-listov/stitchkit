@@ -5,7 +5,11 @@ import {
 import type { ManualClock } from '../../src/entrypoints/testing';
 
 /** A Bot API-shaped refusal the classifier reads without prose guessing. */
-export function refusal(error_code: number, description: string, retry_after?: number): Error {
+export function refusal(
+  error_code: number,
+  description: string,
+  retry_after?: number,
+): Error {
   return Object.assign(new Error(description), {
     error_code,
     description,

@@ -23,7 +23,10 @@ const MAX_PENDING = 20;
 
 const MAX_MS = 3_600_000;
 const MAX_CLS = 100;
-const RESTORED_NAVIGATIONS: ReadonlySet<string> = new Set(['back-forward-cache', 'restore']);
+const RESTORED_NAVIGATIONS: ReadonlySet<string> = new Set([
+  'back-forward-cache',
+  'restore',
+]);
 
 /**
  * Lab runs and crawlers have no visitor, so their numbers are not a sample of
@@ -123,7 +126,8 @@ function browserHost(): PerformanceHost {
   return {
     userAgent: navigator.userAgent,
     automated: navigator.webdriver === true,
-    mobile: typeof mobile === 'boolean' ? mobile : /Mobi|Android/i.test(navigator.userAgent),
+    mobile:
+      typeof mobile === 'boolean' ? mobile : /Mobi|Android/i.test(navigator.userAgent),
     now: () => Date.now(),
     route: () => location.pathname,
     afterLoad(work) {
@@ -236,7 +240,8 @@ export function createPerformanceCollector(
       limit: number,
       metric: VitalsMetric,
     ): void => {
-      if (metric.navigationType && RESTORED_NAVIGATIONS.has(metric.navigationType)) return;
+      if (metric.navigationType && RESTORED_NAVIGATIONS.has(metric.navigationType))
+        return;
       vitals[field] = Math.min(limit, Math.max(0, metric.value));
       navigationType ??= metric.navigationType ?? null;
     };
@@ -252,6 +257,7 @@ export function createPerformanceCollector(
   host.afterLoad(() => {
     if (stopped) return;
     replayPending();
+    // biome-ignore lint/plugin/no-unapproved-dynamic-import: an optional peer, loaded after the page so that measuring does not slow it.
     const load = config.loadVitals ?? (() => import('web-vitals'));
     void load().then(
       (library) => {

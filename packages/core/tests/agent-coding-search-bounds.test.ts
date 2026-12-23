@@ -1,7 +1,16 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, open, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  open,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ToolSet } from 'ai';
@@ -27,7 +36,9 @@ import { reapAfterEachTest, trackPidFile } from './support/process-reaper';
 reapAfterEachTest();
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 async function workspace() {
   const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-search-bounds-'));
@@ -243,7 +254,10 @@ test('search regex runs repetition linearly and refuses backreferences before au
       output: { error: 'BAD_REQUEST' },
     });
   expect(called).toBe(false);
-  await writeFile(path.join(root, 'match.txt'), `abc123\nname = value\n${'a'.repeat(8_000)}!`);
+  await writeFile(
+    path.join(root, 'match.txt'),
+    `abc123\nname = value\n${'a'.repeat(8_000)}!`,
+  );
   expect((await run({ query: '^abc[0-9]..$', regex: true })).matches).toHaveLength(1);
   expect((await run({ query: 'name.*value|zzz', regex: true })).matches).toMatchObject([
     { path: 'match.txt', line: 2 },
@@ -287,7 +301,10 @@ test('denied ancestors and substituted symlinks cannot disclose outside content'
     },
   })();
   expect(changed.matches).toEqual([]);
-  expect(changed.errors?.[0]).toMatchObject({ path: 'private', operation: 'open-directory' });
+  expect(changed.errors?.[0]).toMatchObject({
+    path: 'private',
+    operation: 'open-directory',
+  });
   expect(changed.skippedSymlinks).toBe(1);
 });
 
@@ -305,7 +322,9 @@ test('bounded directory reader and scanner preserve real descriptor read errors'
     { root, maxDepth: 1, maxFiles: 10, symlinks: 'skip', skipUnreadable: true },
     { openRoot: () => open(path.join(root, '0'), 'r'), list: listAt },
   );
-  expect(scan.errors).toEqual([{ path: '.', operation: 'read-directory', code: 'ENOTDIR' }]);
+  expect(scan.errors).toEqual([
+    { path: '.', operation: 'read-directory', code: 'ENOTDIR' },
+  ]);
   expect(scan.truncated).toBe(true);
   expect(scan.skippedSymlinks).toBe(0);
   await symlink('0', path.join(root, 'link'));
@@ -390,10 +409,17 @@ test('permission denied is reported as a directory error on the mounted public t
   try {
     const child = spawnSync(
       process.execPath,
-      [path.join(import.meta.dir, 'fixtures/coding-search-permissions.ts'), root, pidFile],
+      [
+        path.join(import.meta.dir, 'fixtures/coding-search-permissions.ts'),
+        root,
+        pidFile,
+      ],
       { encoding: 'utf8', timeout: 5_000 },
     );
-    expect({ status: child.status, stderr: child.stderr }).toEqual({ status: 0, stderr: '' });
+    expect({ status: child.status, stderr: child.stderr }).toEqual({
+      status: 0,
+      stderr: '',
+    });
     const result = SearchOutputSchema.parse(JSON.parse(child.stdout));
     expect(result.errors).toEqual([
       { path: 'denied', operation: 'open-directory', code: 'EACCES' },

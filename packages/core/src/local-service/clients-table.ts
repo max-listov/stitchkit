@@ -114,7 +114,14 @@ export function clientRows<TPolicy>(db: SqliteDatabase, schema: z.ZodType<TPolic
       db.prepare(
         `INSERT INTO stitchkit_local_clients
           (id, name, key_hash, key_preview, policy, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(row.id, row.name, row.keyHash, row.keyPreview, JSON.stringify(row.policy), row.at);
+      ).run(
+        row.id,
+        row.name,
+        row.keyHash,
+        row.keyPreview,
+        JSON.stringify(row.policy),
+        row.at,
+      );
     },
     setName: set('name'),
     setLastUsed: set('last_used_at'),
@@ -160,7 +167,8 @@ export function requestRows<TPolicy>(
       const row = db
         .prepare('SELECT * FROM stitchkit_local_client_requests WHERE id = ?')
         .get(id);
-      if (!row) throw refusal('CLIENT_REQUEST_NOT_FOUND', 'There is no request with this ID');
+      if (!row)
+        throw refusal('CLIENT_REQUEST_NOT_FOUND', 'There is no request with this ID');
       return read(row);
     },
     waiting(): readonly LocalClientRequest<TPolicy>[] {

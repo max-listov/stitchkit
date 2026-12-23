@@ -68,7 +68,14 @@ export async function applyAcpSessionSelections(input: {
 }): Promise<readonly AcpConfigOption[]> {
   let options = input.configOptions;
   const setCat = (category: string, value: string) =>
-    setAcpConfigOption(input.peer, input.sessionId, options, category, value, input.signal);
+    setAcpConfigOption(
+      input.peer,
+      input.sessionId,
+      options,
+      category,
+      value,
+      input.signal,
+    );
   if (input.model !== undefined) {
     if (optionOf(options, 'model') !== undefined) {
       options = await setCat('model', input.model);

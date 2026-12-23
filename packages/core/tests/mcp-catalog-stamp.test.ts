@@ -5,7 +5,10 @@ import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { createImplement } from '../src/server/implement';
 import { mcpCatalogStamp } from '../src/tools/mcp/catalog';
-import { MCP_CATALOG_META_KEY, readMcpCatalogStamp } from '../src/tools/mcp/catalog-stamp';
+import {
+  MCP_CATALOG_META_KEY,
+  readMcpCatalogStamp,
+} from '../src/tools/mcp/catalog-stamp';
 import { buildMcpServer } from '../src/tools/mcp/mount';
 import { prepareMcpServerSurface } from '../src/tools/mcp/prepare';
 
@@ -32,7 +35,9 @@ function service(actorField: 'by' | 'actor') {
         desc: 'Record one journal entry',
         expose: ['MCP'],
         input:
-          actorField === 'by' ? z.object({ by: z.string() }) : z.object({ actor: z.string() }),
+          actorField === 'by'
+            ? z.object({ by: z.string() })
+            : z.object({ actor: z.string() }),
         output: z.object({ recorded: z.boolean() }),
       },
     },
@@ -64,8 +69,12 @@ describe('the advertised MCP catalog carries a stamp a consumer can compare', ()
   });
 
   test('renaming one input field moves the digest', () => {
-    const before = mcpCatalogStamp(prepareMcpServerSurface({ services: [service('by')] }));
-    const after = mcpCatalogStamp(prepareMcpServerSurface({ services: [service('actor')] }));
+    const before = mcpCatalogStamp(
+      prepareMcpServerSurface({ services: [service('by')] }),
+    );
+    const after = mcpCatalogStamp(
+      prepareMcpServerSurface({ services: [service('actor')] }),
+    );
     expect(after.digest).not.toBe(before.digest);
   });
 
@@ -90,8 +99,12 @@ describe('the advertised MCP catalog carries a stamp a consumer can compare', ()
         ),
         { record: () => ({ recorded: true }) },
       );
-    const first = mcpCatalogStamp(prepareMcpServerSurface({ services: [withUi('ui://a')] }));
-    const second = mcpCatalogStamp(prepareMcpServerSurface({ services: [withUi('ui://b')] }));
+    const first = mcpCatalogStamp(
+      prepareMcpServerSurface({ services: [withUi('ui://a')] }),
+    );
+    const second = mcpCatalogStamp(
+      prepareMcpServerSurface({ services: [withUi('ui://b')] }),
+    );
     expect(second.digest).not.toBe(first.digest);
   });
 

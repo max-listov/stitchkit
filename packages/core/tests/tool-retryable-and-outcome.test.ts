@@ -2,10 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
 import { defineErrors } from '../src/contract/errors-factory';
-import { AppError, isRetryableStatus, STITCH_ERROR_STATUS } from '../src/entrypoints/contract';
+import {
+  AppError,
+  isRetryableStatus,
+  STITCH_ERROR_STATUS,
+} from '../src/entrypoints/contract';
+import { isAgentToolError } from '../src/entrypoints/tools';
 import type { MethodDef } from '../src/server/types';
+import { mountAgent } from '../src/tools/agent';
 import { toolResultFromError } from '../src/tools/execute-result';
 import { formatToolError } from '../src/tools/mount';
+import { shaped } from './support/narrow';
 
 /*
  * A refusal decides the model's next move, and there is exactly one bit in it that matters:
@@ -26,11 +33,12 @@ const envelope = (err: unknown) => formatToolError(toolResultFromError(err));
 describe('the tool refusal says whether repeating it could work', () => {
   test('a rate limit is retryable and a permission failure is not', async () => {
     expect(
-      envelope(new AppError('RATE_LIMITED', { message: 'slow down', status: 429 })).retryable,
+      envelope(new AppError('RATE_LIMITED', { message: 'slow down', status: 429 }))
+        .retryable,
     ).toBe(true);
-    expect(envelope(new AppError('FORBIDDEN', { message: 'no', status: 403 })).retryable).toBe(
-      false,
-    );
+    expect(
+      envelope(new AppError('FORBIDDEN', { message: 'no', status: 403 })).retryable,
+    ).toBe(false);
   });
 
   test('a deterministic 500 is NOT retryable — the rule is not "any 5xx"', async () => {
@@ -42,7 +50,8 @@ describe('the tool refusal says whether repeating it could work', () => {
         .retryable,
     ).toBe(false);
     expect(
-      envelope(new AppError('STREAM_ITEM_INVALID', { message: 'x', status: 500 })).retryable,
+      envelope(new AppError('STREAM_ITEM_INVALID', { message: 'x', status: 500 }))
+        .retryable,
     ).toBe(false);
   });
 
@@ -77,7 +86,7 @@ describe('the tool refusal says whether repeating it could work', () => {
       WORTH_ANOTHER_GO: { status: 409, message: 'racy', retryable: true },
     });
     const failure = toolResultFromError(app.errors.WORTH_ANOTHER_GO());
-    const crossed = JSON.parse(JSON.stringify(failure)) as typeof failure;
+    const crossed: typeof failure = JSON.parse(JSON.stringify(failure));
     expect(crossed.retryable).toBe(true);
     expect(formatToolError(crossed).retryable).toBe(true);
   });
@@ -109,14 +118,18 @@ describe('the outcome of an agent tool call is reported structurally', () => {
     desc: 'Record one entry',
     inputSchema: z.object({ id: z.string() }),
     outputSchema: z.object({ seen: z.string() }),
-    handler: (ctx) => ({ seen: (ctx.input as { id: string }).id }),
+    handler: (ctx) => ({ seen: shaped(ctx.input, z.looseObject({ id: z.string() })).id }),
   };
 
   test('the provider call id reaches the hooks, so an outcome can be correlated', async () => {
-    const { mountAgent } = await import('../src/tools/agent');
     const seen: Array<{ toolCallId: unknown; ok: boolean; code?: string }> = [];
     const tools = mountAgent(
-      { name: 'journal', prefix: 'journal', scope: 'public', methods: { record: method } },
+      {
+        name: 'journal',
+        prefix: 'journal',
+        scope: 'public',
+        methods: { record: method },
+      },
       {
         access: { open: 'local-operator' },
         hooks: {
@@ -132,10 +145,14 @@ describe('the outcome of an agent tool call is reported structurally', () => {
     );
     const execute = executable(tools, 'record_journal');
 
-    await execute({ id: 'ok' }, { toolCallId: 'call-1', messages: [], context: undefined });
-    await execute({ id: 7 }, { toolCallId: 'call-2', messages: [], context: undefined }).catch(
-      () => undefined,
+    await execute(
+      { id: 'ok' },
+      { toolCallId: 'call-1', messages: [], context: undefined },
     );
+    await execute(
+      { id: 7 },
+      { toolCallId: 'call-2', messages: [], context: undefined },
+    ).catch(() => undefined);
 
     expect(seen).toEqual([
       { toolCallId: 'call-1', ok: true },
@@ -144,8 +161,6 @@ describe('the outcome of an agent tool call is reported structurally', () => {
   });
 
   test('a consumer can brand-check the failure instead of parsing its message', async () => {
-    const { isAgentToolError } = await import('../src/entrypoints/tools');
-    const { mountAgent } = await import('../src/tools/agent');
     const tools = mountAgent(
       {
         name: 'journal',

@@ -72,7 +72,9 @@ export const SystemdServiceUnitConfigSchema = z
     bindReadOnlyPaths: z.array(SystemdBindReadOnlyPathSchema).min(1).optional(),
     runtimeDirectory: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
     runtimeDirectoryMode: z.string().regex(OCTAL_MODE_PATTERN).optional(),
-    stateDirectory: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
+    stateDirectory: z
+      .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
+      .optional(),
     stateDirectoryMode: z.string().regex(OCTAL_MODE_PATTERN).optional(),
     limitNOFILE: z.union([z.number().int().positive(), z.literal('infinity')]).optional(),
     after: z.array(z.string().min(1)).optional(),
@@ -122,7 +124,10 @@ export const SystemdServiceUnitConfigSchema = z
         }
       }
     }
-    if (value.scope === 'user' && (value.user !== undefined || value.group !== undefined)) {
+    if (
+      value.scope === 'user' &&
+      (value.user !== undefined || value.group !== undefined)
+    ) {
       ctx.issues.push({
         code: 'custom',
         input: value,
@@ -255,7 +260,8 @@ function renderServiceSection(parsed: ParsedServiceUnit, allowHome: boolean): st
   serviceLines.push(
     `ExecStart=${formatSystemdExecLine('execStart', parsed.execStart, allowHome)}`,
   );
-  const restart = parsed.restart ?? (parsed.type === 'oneshot' ? undefined : 'on-failure');
+  const restart =
+    parsed.restart ?? (parsed.type === 'oneshot' ? undefined : 'on-failure');
   if (restart !== undefined) serviceLines.push(`Restart=${restart}`);
   if (parsed.restartSec !== undefined) {
     serviceLines.push(
@@ -309,7 +315,9 @@ function renderServiceSection(parsed: ParsedServiceUnit, allowHome: boolean): st
     serviceLines.push(`ProtectHome=${formatTriStateBoolean(parsed.protectHome)}`);
   }
   if (parsed.restrictAddressFamilies !== undefined) {
-    serviceLines.push(`RestrictAddressFamilies=${parsed.restrictAddressFamilies.join(' ')}`);
+    serviceLines.push(
+      `RestrictAddressFamilies=${parsed.restrictAddressFamilies.join(' ')}`,
+    );
   }
   if (parsed.bindReadOnlyPaths !== undefined) {
     for (const [index, entry] of parsed.bindReadOnlyPaths.entries()) {
@@ -327,7 +335,8 @@ function renderServiceSection(parsed: ParsedServiceUnit, allowHome: boolean): st
 function renderInstallSection(parsed: ParsedServiceUnit): string[] | undefined {
   if (parsed.wantedBy !== undefined && parsed.wantedBy.length === 0) return undefined;
   const wantedBy =
-    parsed.wantedBy ?? (parsed.scope === 'user' ? ['default.target'] : ['multi-user.target']);
+    parsed.wantedBy ??
+    (parsed.scope === 'user' ? ['default.target'] : ['multi-user.target']);
   const targets = wantedBy.map((item, i) =>
     formatSystemdScalar(`wantedBy[${i}]`, item, false, true),
   );

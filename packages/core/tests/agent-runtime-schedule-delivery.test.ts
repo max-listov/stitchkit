@@ -6,6 +6,7 @@ import {
   type SqliteValue,
 } from '../src/agent-runtime/stores/sqlite-bun';
 import { createAgentScheduleService } from '../src/entrypoints/agent-runtime';
+import { instanceOf } from './support/narrow';
 
 function sqlite(): SqliteDatabase {
   const raw = new Database(':memory:');
@@ -40,9 +41,10 @@ function fixture(
     host: runtime.host,
     dispatch,
     now: () => current,
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
     setTimer: () => {
       armed += 1;
-      return 0 as unknown as ReturnType<typeof setTimeout>;
+      return 0;
     },
     clearTimer: () => undefined,
   });
@@ -55,7 +57,9 @@ function fixture(
     },
     armed: () => armed,
     kinds: async (conversationId: string) =>
-      (await runtime.store.readEvents({ conversationId, limit: 50 })).items.map((e) => e.kind),
+      (await runtime.store.readEvents({ conversationId, limit: 50 })).items.map(
+        (e) => e.kind,
+      ),
   };
 }
 
@@ -82,7 +86,9 @@ describe('schedule delivery', () => {
     await Promise.all([first, second]);
     await f.schedules.tick();
     expect(deliveries).toEqual([1]);
-    expect((await f.kinds('s')).filter((kind) => kind === 'schedule/fired')).toHaveLength(1);
+    expect((await f.kinds('s')).filter((kind) => kind === 'schedule/fired')).toHaveLength(
+      1,
+    );
     f.schedules.close();
     await f.runtime.close();
   });
@@ -106,7 +112,8 @@ describe('schedule delivery', () => {
           await gate.promise;
         },
         now: () => current,
-        setTimer: () => 0 as unknown as ReturnType<typeof setTimeout>,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        setTimer: () => 0,
         clearTimer: () => undefined,
       });
     const a = service('a');
@@ -144,7 +151,9 @@ describe('schedule delivery', () => {
     f.advance(1_000);
     await f.schedules.tick();
     expect(attempts).toBe(2);
-    expect((await f.kinds('s')).filter((kind) => kind === 'schedule/fired')).toHaveLength(1);
+    expect((await f.kinds('s')).filter((kind) => kind === 'schedule/fired')).toHaveLength(
+      1,
+    );
     f.schedules.close();
     await f.runtime.close();
   });
@@ -212,15 +221,20 @@ describe('schedule delivery', () => {
         host: runtime.host,
         dispatch,
         now: () => current,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         setTimer: (_callback, delayMs) => {
           delays.push(delayMs);
-          return 0 as unknown as ReturnType<typeof setTimeout>;
+          return 0;
         },
         clearTimer: () => undefined,
       });
     const holder = service(() => gate.promise);
     const bystander = service(async () => undefined);
-    await holder.scheduleInput({ conversationId: 's', input: { wake: true }, afterMs: 10 });
+    await holder.scheduleInput({
+      conversationId: 's',
+      input: { wake: true },
+      afterMs: 10,
+    });
     current = new Date(current.getTime() + 1_000);
     const holding = holder.tick();
     // The bystander arms while the holder's claim is open: the delay it picks
@@ -264,20 +278,25 @@ describe('schedule delivery', () => {
         deliveries.push(delivery.schedule.occurrence);
       },
       now: () => current,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       setTimer: () => {
         armed += 1;
-        return 0 as unknown as ReturnType<typeof setTimeout>;
+        return 0;
       },
       clearTimer: () => undefined,
       onError: (error) => {
         errors.push(error);
       },
     });
-    await schedules.scheduleInput({ conversationId: 's', input: { wake: true }, afterMs: 10 });
+    await schedules.scheduleInput({
+      conversationId: 's',
+      input: { wake: true },
+      afterMs: 10,
+    });
     current = new Date(current.getTime() + 1_000);
     const before = armed;
     await schedules.tick();
-    expect(errors.map((error) => (error as Error).message)).toEqual([
+    expect(errors.map((error) => instanceOf(error, Error).message)).toEqual([
       'injected store failure',
     ]);
     expect(armed).toBeGreaterThan(before);

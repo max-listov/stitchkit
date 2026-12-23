@@ -5,7 +5,16 @@
  * happy-dom is registered for this file only and removed after it, so the rest
  * of the suite keeps running without DOM globals.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import {
   act,
@@ -29,6 +38,7 @@ import {
   useNavZone,
 } from '../src/entrypoints/react/keyboard';
 import { createItemRefs } from '../src/react/keyboard/hooks';
+import { loadOnDemand } from './support/load-on-demand';
 
 let createRoot: typeof CreateRoot;
 
@@ -36,7 +46,7 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   // react-dom reads the DOM globals as it is evaluated: it is loaded after they exist.
-  ({ createRoot } = await import('react-dom/client'));
+  ({ createRoot } = await loadOnDemand(() => import('react-dom/client')));
 });
 
 afterAll(async () => {
@@ -96,7 +106,9 @@ function Layer({
   return createElement('div', { inert }, createElement('div', { ref: scope }));
 }
 
-function Escape(props: EscapeLayerOptions & { readonly children?: ReactNode }): ReactNode {
+function Escape(
+  props: EscapeLayerOptions & { readonly children?: ReactNode },
+): ReactNode {
   const scope = useRef<HTMLDivElement | null>(null);
   useEscapeLayer({ ...props, scope });
   return createElement('div', { ref: scope }, props.children);
@@ -260,7 +272,9 @@ describe('useEscapeLayer', () => {
 });
 
 describe('useNavZone', () => {
-  const base = (overrides: Partial<NavZoneOptions<string>> = {}): NavZoneOptions<string> => ({
+  const base = (
+    overrides: Partial<NavZoneOptions<string>> = {},
+  ): NavZoneOptions<string> => ({
     items: ['a', 'b', 'c'],
     value: 'a',
     onChange: () => undefined,
@@ -285,7 +299,9 @@ describe('useNavZone', () => {
 
   test('a tablist has tabs; role none keeps the items own and marks the chosen one current', () => {
     const tabs = render(
-      createElement(List, { options: base({ role: 'tablist', orientation: 'horizontal' }) }),
+      createElement(List, {
+        options: base({ role: 'tablist', orientation: 'horizontal' }),
+      }),
     );
     expect(tabs.container.querySelector('ul')?.getAttribute('role')).toBe('tablist');
     expect(tabs.container.querySelector('ul')?.getAttribute('aria-orientation')).toBe(
@@ -393,13 +409,18 @@ function MergedRow(props: {
 }
 
 /** Suspends its render until `pending` settles while `wait` is set. */
-function Gate(props: { readonly wait: boolean; readonly pending: Promise<void> }): ReactNode {
+function Gate(props: {
+  readonly wait: boolean;
+  readonly pending: Promise<void>;
+}): ReactNode {
   if (props.wait) use(props.pending);
   return null;
 }
 
 describe('useNavZone: the rest of the contract', () => {
-  const base = (overrides: Partial<NavZoneOptions<string>> = {}): NavZoneOptions<string> => ({
+  const base = (
+    overrides: Partial<NavZoneOptions<string>> = {},
+  ): NavZoneOptions<string> => ({
     items: ['a', 'b', 'c'],
     value: 'a',
     onChange: () => undefined,
@@ -440,7 +461,9 @@ describe('useNavZone: the rest of the contract', () => {
   });
 
   test('role none marks the chosen item aria-current, a listbox marks it aria-selected', () => {
-    const view = render(createElement(List, { options: base({ role: 'none', value: 'b' }) }));
+    const view = render(
+      createElement(List, { options: base({ role: 'none', value: 'b' }) }),
+    );
     expect(item(view.container, 'b').getAttribute('aria-current')).toBe('true');
     expect(item(view.container, 'a').hasAttribute('aria-current')).toBe(false);
     view.unmount();
@@ -510,8 +533,14 @@ describe('useNavZone: the rest of the contract', () => {
         createElement(List, { options }),
         createElement(Gate, { wait, pending }),
       );
-    const committed = base({ value: 'a', onChange: (id) => chosen.push(`committed:${id}`) });
-    const discarded = base({ value: 'c', onChange: (id) => chosen.push(`discarded:${id}`) });
+    const committed = base({
+      value: 'a',
+      onChange: (id) => chosen.push(`committed:${id}`),
+    });
+    const discarded = base({
+      value: 'c',
+      onChange: (id) => chosen.push(`discarded:${id}`),
+    });
     const view = render(page(committed, false));
     item(view.container, 'a').focus();
 
@@ -523,7 +552,11 @@ describe('useNavZone: the rest of the contract', () => {
     // Pressed inside an awaited act: a synchronous one would meet the suspended render.
     await act(async () => {
       item(view.container, 'a').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+        new KeyboardEvent('keydown', {
+          key: 'ArrowDown',
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     });
     expect(chosen).toEqual(['committed:b']);
@@ -552,11 +585,13 @@ describe('openedByKeyboard', () => {
     document.body.append(button);
     button.focus();
     Reflect.set(Element.prototype, 'matches', function (this: Element, selector: string) {
-      return selector === ':focus-visible' ? this === button : matches.call(this, selector);
+      return selector === ':focus-visible'
+        ? this === button
+        : matches.call(this, selector);
     });
     expect(openedByKeyboard()).toBe(true);
     document.body.focus();
-    (document.activeElement as HTMLElement | null)?.blur();
+    button.blur();
     expect(openedByKeyboard()).toBe(false);
   });
 

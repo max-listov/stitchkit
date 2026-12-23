@@ -4,7 +4,14 @@
  * all agent-executor entrypoints alongside real @anthropic-ai/claude-agent-sdk.
  */
 import { describe, expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ts from '@typescript/typescript6';
@@ -115,12 +122,16 @@ describe('agent-executor consumer testing kit', () => {
             message: 'thrown-rpc-err',
           });
           // Plain Error from handler maps to JSON-RPC -32603 internal error.
-          await expect(conn.archiveThread({ threadId: 'th-fake-1' })).rejects.toMatchObject({
+          await expect(
+            conn.archiveThread({ threadId: 'th-fake-1' }),
+          ).rejects.toMatchObject({
             code: -32603,
             message: 'plain-handler-boom',
           });
           // Unregistered method returns -32601.
-          await expect(conn.listCollaborationModes()).rejects.toMatchObject({ code: -32601 });
+          await expect(conn.listCollaborationModes()).rejects.toMatchObject({
+            code: -32601,
+          });
           // 'hang' handler triggers per-call timeoutMs cleanly.
           await expect(conn.readAccount(undefined, { timeoutMs: 25 })).rejects.toThrow(
             JsonRpcError,
@@ -267,7 +278,10 @@ describe('agent-executor consumer testing kit', () => {
       ).rejects.toThrow();
 
       await expect(
-        createFakeCodexAppServer({ socketPath: join(sockDir, 'zero.sock'), maxFrameBytes: 0 }),
+        createFakeCodexAppServer({
+          socketPath: join(sockDir, 'zero.sock'),
+          maxFrameBytes: 0,
+        }),
       ).rejects.toThrow(TypeError);
 
       // Server-side WS decoder with expectMasked: true refuses unmasked client frames.
@@ -323,7 +337,10 @@ describe('agent-executor consumer testing kit', () => {
       /CodexControlConnection\.readAccount/,
     );
 
-    const codexSess = createStubCodexSession({ nativeThreadId: 'th-custom', userAgent: 'ua' });
+    const codexSess = createStubCodexSession({
+      nativeThreadId: 'th-custom',
+      userAgent: 'ua',
+    });
     expect(codexSess.nativeThreadId).toBe('th-custom');
     expect(codexSess.userAgent).toBe('ua');
     await expect(codexSess.close()).resolves.toBeUndefined();
@@ -355,7 +372,9 @@ describe('agent-executor consumer testing kit', () => {
     const engineTurn = createStubAgentEngineTurn({
       deltas: [makeExecutorDelta({ type: 'text', text: 'et' })],
     });
-    expect(await drain(engineTurn)).toEqual([makeExecutorDelta({ type: 'text', text: 'et' })]);
+    expect(await drain(engineTurn)).toEqual([
+      makeExecutorDelta({ type: 'text', text: 'et' }),
+    ]);
     await expect(
       Promise.resolve().then(() => engineTurn.respond('i1', { kind: 'approve' })),
     ).rejects.toThrow(/AgentEngineTurn\.respond/);
@@ -371,9 +390,9 @@ describe('agent-executor consumer testing kit', () => {
     const claudeSess = createStubClaudeSdkSession({ providerPid: undefined });
     expect(claudeSess.providerPid).toBeUndefined();
     await expect(claudeSess.close()).resolves.toBeUndefined();
-    await expect(Promise.resolve().then(() => claudeSess.supportedModels())).rejects.toThrow(
-      /ClaudeSdkSession\.supportedModels/,
-    );
+    await expect(
+      Promise.resolve().then(() => claudeSess.supportedModels()),
+    ).rejects.toThrow(/ClaudeSdkSession\.supportedModels/);
     await expect(
       Promise.resolve().then(() =>
         claudeSess.steerTurn({ input: [{ type: 'text', text: 'hi' }] }),
@@ -392,7 +411,9 @@ describe('agent-executor consumer testing kit', () => {
     const acpSessWithMeta = createStubAcpSession({
       sessionMeta: { provider: { tier: { name: 'Ultra' } } },
     });
-    expect(acpSessWithMeta.sessionMeta).toEqual({ provider: { tier: { name: 'Ultra' } } });
+    expect(acpSessWithMeta.sessionMeta).toEqual({
+      provider: { tier: { name: 'Ultra' } },
+    });
     await expect(acpSess.close()).resolves.toBeUndefined();
     await expect(
       Promise.resolve().then(() => acpSess.setConfigOption('model', 'm')),
@@ -405,14 +426,20 @@ describe('agent-executor consumer testing kit', () => {
       let runsStarted = 0;
       const harness = createFakeClaudeSdkQuery({
         initializationResult: {
-          commands: [{ name: 'compact', description: 'Compact context', argumentHint: '' }],
+          commands: [
+            { name: 'compact', description: 'Compact context', argumentHint: '' },
+          ],
           agents: [],
           output_style: 'concise',
           available_output_styles: ['default', 'concise'],
-          models: [{ value: 'claude-sonnet-4-6', displayName: 'Sonnet', description: 'Fast' }],
+          models: [
+            { value: 'claude-sonnet-4-6', displayName: 'Sonnet', description: 'Fast' },
+          ],
           account: { email: 'dev@example.invalid', subscriptionType: 'max' },
         },
-        models: [{ value: 'claude-sonnet-4-6', displayName: 'Sonnet', description: 'Fast' }],
+        models: [
+          { value: 'claude-sonnet-4-6', displayName: 'Sonnet', description: 'Fast' },
+        ],
         commands: [{ name: 'compact', description: 'Compact context', argumentHint: '' }],
         account: { email: 'dev@example.invalid', subscriptionType: 'max' },
         mcpServers: [{ name: 'docs', status: 'connected' }],
@@ -550,7 +577,9 @@ describe('agent-executor consumer testing kit', () => {
             },
             subscription_type: 'max',
             rate_limits_available: true,
-            rate_limits: { five_hour: { utilization: 35, resets_at: '2026-12-01T00:00:00Z' } },
+            rate_limits: {
+              five_hour: { utilization: 35, resets_at: '2026-12-01T00:00:00Z' },
+            },
             behaviors: null,
           };
         },
@@ -692,7 +721,10 @@ describe('agent-executor consumer testing kit', () => {
     expect(() => makeCodexNotificationEvent('', {})).toThrow(TypeError);
 
     const thread = makeCodexThreadFixture({ id: 'th-custom', name: 'Demo' });
-    expect(CodexThreadSchema.parse(thread)).toMatchObject({ id: 'th-custom', name: 'Demo' });
+    expect(CodexThreadSchema.parse(thread)).toMatchObject({
+      id: 'th-custom',
+      name: 'Demo',
+    });
     const defaultIdThread = makeCodexThreadFixture({ id: undefined });
     expect(CodexThreadSchema.parse(defaultIdThread).id).toBe('thread-1');
   });

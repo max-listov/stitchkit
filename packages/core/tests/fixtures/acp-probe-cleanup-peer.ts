@@ -12,10 +12,14 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (id === undefined) continue;
   const sessions: string[] = JSON.parse(readFileSync(store, 'utf8'));
   appendFileSync(join(root, 'calls'), `${JSON.stringify([method, params?.sessionId])}\n`);
-  const result = (payload: unknown) => console.log(JSON.stringify({ id, result: payload }));
+  const result = (payload: unknown) =>
+    console.log(JSON.stringify({ id, result: payload }));
   const refuse = () =>
     console.log(
-      JSON.stringify({ id, error: { code: -32603, message: `provider refused ${method}` } }),
+      JSON.stringify({
+        id,
+        error: { code: -32603, message: `provider refused ${method}` },
+      }),
     );
   switch (method) {
     case 'initialize':

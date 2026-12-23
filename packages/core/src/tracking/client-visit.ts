@@ -2,7 +2,11 @@
  * The visit and the outbox of one tab: opening (or renewing) the visit lease,
  * and flushing the outbox one batch at a time under its flush lease.
  */
-import { type ResolvedAttribution, resolveAttribution, trackedReferrer } from './attribution';
+import {
+  type ResolvedAttribution,
+  resolveAttribution,
+  trackedReferrer,
+} from './attribution';
 import type { Draft } from './client';
 import { deliverTrackingBatch } from './delivery';
 import type { TrackingHost } from './host';
@@ -49,7 +53,8 @@ export function bootstrapTrackingVisit(
   renew: boolean,
 ): Promise<string | null> {
   const { visit, config, host, outbox, sequences, captureAttribution, fail } = deps;
-  if (!renew && visit.visitId && visit.browserStreamId) return Promise.resolve(visit.visitId);
+  if (!renew && visit.visitId && visit.browserStreamId)
+    return Promise.resolve(visit.visitId);
   if (visit.bootstrapping) return visit.bootstrapping;
   const run = (async () => {
     try {
@@ -60,7 +65,8 @@ export function bootstrapTrackingVisit(
       visit.outboxAvailable = health.state === 'available';
       // The shared source is back: forget the per-tab fallback numbers, or
       // events would carry random-base sequences into the shared outbox.
-      if (visit.outboxAvailable && !wasAvailable && !sequences.shared()) sequences.reset();
+      if (visit.outboxAvailable && !wasAvailable && !sequences.shared())
+        sequences.reset();
       visit.browserStreamId =
         visit.outboxAvailable && outbox
           ? await outbox.streamId()

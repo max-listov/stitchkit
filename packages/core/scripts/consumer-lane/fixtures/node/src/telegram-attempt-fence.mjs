@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { createTelegramUpdateIntake, memoryTelegramUpdateStore } from 'stitchkit/telegram';
+import {
+  createTelegramUpdateIntake,
+  memoryTelegramUpdateStore,
+} from 'stitchkit/telegram';
 
 const body = (updateId, text) =>
   JSON.stringify({ update_id: updateId, message: { chat: { id: 1 }, text } });

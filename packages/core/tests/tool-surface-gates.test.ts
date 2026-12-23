@@ -18,6 +18,7 @@ import {
 } from '../src/entrypoints/testing';
 import { createToolInvoker, defineRuntimeTool } from '../src/entrypoints/tools';
 import { createMcpHandler } from '../src/entrypoints/tools/mcp';
+import { shaped } from './support/narrow';
 
 const tempDirs: string[] = [];
 
@@ -45,13 +46,13 @@ const NoteViewSchema = z.object({
   title: z.string(),
 });
 
-const RecursiveNodeSchema: z.ZodType<{ label: string; child?: { label: string } }> = z.lazy(
-  () =>
+const RecursiveNodeSchema: z.ZodType<{ label: string; child?: { label: string } }> =
+  z.lazy(() =>
     z.object({
       label: z.string(),
       child: RecursiveNodeSchema.optional(),
     }),
-);
+  );
 
 async function buildCleanFixture() {
   const contract = defineContract(
@@ -120,7 +121,10 @@ async function buildCleanFixture() {
     }),
     get: ({ params }) => {
       if (params.id === 'locked') {
-        throw new AppError('CONFLICT', { status: 409, message: 'Note is locked for edits' });
+        throw new AppError('CONFLICT', {
+          status: 409,
+          message: 'Note is locked for edits',
+        });
       }
       return { id: params.id, title: 'Hello', internalSecret: 'hidden-from-tools' };
     },
@@ -297,7 +301,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       });
       expect(report.ok).toBe(false);
       expect(report.checks.getReads.status).toBe('fail');
-      const messages = report.checks.getReads.findings.map((item) => item.message).join('\n');
+      const messages = report.checks.getReads.findings
+        .map((item) => item.message)
+        .join('\n');
       expect(messages).toContain('/notes.get');
       expect(messages).toContain('/notes.mutateViaGet');
       expect(messages).toContain('/notes.deletedOp');
@@ -369,7 +375,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     });
     expect(runtimeReport.ok).toBe(false);
     expect(runtimeReport.checks.cliCallable.status).toBe('fail');
-    expect(runtimeReport.checks.cliCallable.findings[0]?.message).toContain('[unavailable]');
+    expect(runtimeReport.checks.cliCallable.findings[0]?.message).toContain(
+      '[unavailable]',
+    );
   });
 
   test('planted failure: noRefs catches recursive $ref/$defs on default and named mcpSurfaces', async () => {
@@ -396,7 +404,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(report.ok).toBe(false);
     expect(report.checks.noRefs.status).toBe('fail');
     expect(
-      report.checks.noRefs.findings.some((item) => item.subject === 'MCP:admin:save__tree'),
+      report.checks.noRefs.findings.some(
+        (item) => item.subject === 'MCP:admin:save__tree',
+      ),
     ).toBe(true);
     expect(
       report.checks.noRefs.findings.some((item) => item.subject === 'AGENT:save__tree'),
@@ -458,11 +468,18 @@ describe('checkToolSurface / assertToolSurface', () => {
       toolSurface: true,
     });
     const divergingCli = {
-      invoke: async () => ({ ok: true, exitCode: 0, data: { id: 'n1', title: 'DRIFTED' } }),
+      invoke: async () => ({
+        ok: true,
+        exitCode: 0,
+        data: { id: 'n1', title: 'DRIFTED' },
+      }),
     };
     const divergingMcp = {
       fetch: async (req: Request) => {
-        const body = (await req.json()) as { id?: number; method?: string };
+        const body = shaped(
+          await req.json(),
+          z.looseObject({ id: z.number().optional(), method: z.string().optional() }),
+        );
         if (body.method === 'initialize') {
           return new Response(
             JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { capabilities: {} } }),
@@ -475,7 +492,10 @@ describe('checkToolSurface / assertToolSurface', () => {
             id: body.id,
             result: {
               content: [
-                { type: 'text', text: JSON.stringify({ id: 'n1', title: 'MCP_DRIFTED' }) },
+                {
+                  type: 'text',
+                  text: JSON.stringify({ id: 'n1', title: 'MCP_DRIFTED' }),
+                },
               ],
             },
           }),
@@ -603,7 +623,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       agentProjection: { inputNestingDepth: 2 },
       mcpProjection: { inputNestingDepth: 2 },
     });
-    expect(computed.baseline.untypedProperties).toEqual(['list_items__item.untypedField']);
+    expect(computed.baseline.untypedProperties).toEqual([
+      'list_items__item.untypedField',
+    ]);
     expect(computed.baseline.envelopeViolations).toEqual([
       '/items.custom_list: list operation must return an object envelope with an array "items" property',
       '/items.listItems: root output must be an object envelope, not a bare array',
@@ -647,7 +669,12 @@ describe('checkToolSurface / assertToolSurface', () => {
     const writeGetRuntime = defineRuntimeTool({
       name: 'notes_mutate_get',
       description: 'Runtime GET with explicit effect write.',
-      identity: { serviceName: 'notes', action: 'mutateGet', method: 'GET', effect: 'write' },
+      identity: {
+        serviceName: 'notes',
+        action: 'mutateGet',
+        method: 'GET',
+        effect: 'write',
+      },
       input: z.object({}),
       output: z.object({ ok: z.boolean() }),
       expose: ['MCP', 'AGENT'],
@@ -670,13 +697,20 @@ describe('checkToolSurface / assertToolSurface', () => {
       getReads: { registry: { reads: ['notes.mutateGet'] } },
     });
     expect(rtWriteOverlap.ok).toBe(false);
-    expect(rtWriteOverlap.checks.getReads.findings[0]?.message).toContain('notes.mutateGet');
+    expect(rtWriteOverlap.checks.getReads.findings[0]?.message).toContain(
+      'notes.mutateGet',
+    );
 
     // 2. transportParity catches empty/missing app_error message against expectedMessage and peers.
     const fixture = await buildCleanFixture();
     try {
       const emptyMsgCli = {
-        invoke: async () => ({ ok: false, exitCode: 1, code: 'note_locked', message: '' }),
+        invoke: async () => ({
+          ok: false,
+          exitCode: 1,
+          code: 'note_locked',
+          message: '',
+        }),
       };
       const parityReport = await checkToolSurface({
         services: [fixture.service],
@@ -701,7 +735,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       });
       expect(parityReport.ok).toBe(false);
       expect(
-        parityReport.checks.transportParity.findings.map((item) => item.message).join('\n'),
+        parityReport.checks.transportParity.findings
+          .map((item) => item.message)
+          .join('\n'),
       ).toContain('message');
 
       // 3. deadReferences: per-glob zero-file refusal, extraKnownTools, includeDescriptions, preprocess, tokenPattern.
@@ -996,7 +1032,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       version: '1.0.0',
       globalOptions: GlobalsSchema,
       resolveAuth: (globals) => ({ token: `tok-${globals.profile}` }),
-      context: (auth, globals) => ({ actor: `${auth?.token ?? 'anon'}:${globals.profile}` }),
+      context: (auth, globals) => ({
+        actor: `${auth?.token ?? 'anon'}:${globals.profile}`,
+      }),
       services: () => [regService],
       access: { open: 'public' },
     };
@@ -1125,7 +1163,9 @@ describe('checkToolSurface / assertToolSurface', () => {
         },
       },
     );
-    const adminService = implement(adminContract, { listAudit: () => [{ at: new Date() }] });
+    const adminService = implement(adminContract, {
+      listAudit: () => [{ at: new Date() }],
+    });
 
     const adminRuntime = defineRuntimeTool({
       name: 'admin_runtime_read',
@@ -1147,8 +1187,8 @@ describe('checkToolSurface / assertToolSurface', () => {
       deadReferences: { includeDescriptions: true },
       schemaRatchet: {
         baseline: {
-          agentSchemaBytes: computeToolSurfaceRatchet({ services: [rootService] }).baseline
-            .agentSchemaBytes,
+          agentSchemaBytes: computeToolSurfaceRatchet({ services: [rootService] })
+            .baseline.agentSchemaBytes,
           untypedProperties: [],
           envelopeViolations: [],
         },
@@ -1163,7 +1203,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(getReadsSubjects).not.toContain('/root.ping');
 
     expect(report.checks.outputJsonSchema.status).toBe('fail');
-    const outputSubjects = report.checks.outputJsonSchema.findings.map((item) => item.subject);
+    const outputSubjects = report.checks.outputJsonSchema.findings.map(
+      (item) => item.subject,
+    );
     expect(outputSubjects).toContain('/admin.listAudit.output');
     expect(outputSubjects).toContain('admin.runtimeRead.output');
 
@@ -1175,8 +1217,12 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(deadMessages).toContain('ghost_runtime_tool');
 
     expect(report.checks.schemaRatchet.status).toBe('fail');
-    expect(report.ratchet?.baseline.untypedProperties).toContain('list_audit__admin.filter');
-    expect(report.ratchet?.baseline.untypedProperties).toContain('admin_runtime_read.payload');
+    expect(report.ratchet?.baseline.untypedProperties).toContain(
+      'list_audit__admin.filter',
+    );
+    expect(report.ratchet?.baseline.untypedProperties).toContain(
+      'admin_runtime_read.payload',
+    );
     expect(
       report.ratchet?.baseline.envelopeViolations.some((entry) =>
         entry.startsWith('/admin.listAudit:'),
@@ -1205,7 +1251,10 @@ describe('checkToolSurface / assertToolSurface', () => {
           path: '/two-arrays',
           desc: 'Non-list operation returning items plus a second root array.',
           expose: ['AGENT'] as const,
-          output: z.object({ items: z.array(z.string()), extraRefs: z.array(z.string()) }),
+          output: z.object({
+            items: z.array(z.string()),
+            extraRefs: z.array(z.string()),
+          }),
         },
         fetchPage: {
           method: 'GET',
@@ -1285,7 +1334,10 @@ describe('checkToolSurface / assertToolSurface', () => {
           path: '/clean',
           desc: 'Canonical list envelope with nextCursor.',
           expose: ['AGENT'] as const,
-          output: z.object({ items: z.array(z.string()), nextCursor: z.string().optional() }),
+          output: z.object({
+            items: z.array(z.string()),
+            nextCursor: z.string().optional(),
+          }),
         },
         summaryCount: {
           method: 'GET',
@@ -1414,7 +1466,11 @@ describe('checkToolSurface / assertToolSurface', () => {
     const wideBadUnion = z.discriminatedUnion(
       'kind',
       makeWideBranches(
-        z.object({ kind: z.literal('list'), items: z.array(z.string()), cursor: z.string() }),
+        z.object({
+          kind: z.literal('list'),
+          items: z.array(z.string()),
+          cursor: z.string(),
+        }),
       ),
     );
     const wideCleanListUnion = z.discriminatedUnion(
@@ -1784,7 +1840,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     const skipped = await checkToolSurface({
       services: [unlabeledService],
       runtimeTools: [unlabeledRuntime],
-      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      mcpSurfaces: {
+        admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] },
+      },
       noRefs: false,
       outputJsonSchema: false,
     });
@@ -1797,7 +1855,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     const strictFail = await checkToolSurface({
       services: [unlabeledService],
       runtimeTools: [unlabeledRuntime],
-      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      mcpSurfaces: {
+        admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] },
+      },
       noRefs: false,
       outputJsonSchema: false,
       operationEffects: true,
@@ -1807,7 +1867,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     for (const item of strictFail.checks.operationEffects.findings) {
       expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
     }
-    expect(strictFail.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
+    expect(
+      strictFail.checks.operationEffects.findings.map((item) => item.subject),
+    ).toEqual([
       '/effects.patchItem',
       '/effects.removeDelete',
       '/effects.replacePut',
@@ -1821,7 +1883,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     const formattedStrict = formatToolSurfaceReport(strictFail);
     expect(formattedStrict).toContain('- [operationEffects] (7):');
     expect(formattedStrict).toContain('/effects.searchHintOnly');
-    expect(formattedStrict).toContain("must declare an explicit effect: 'read' | 'write'");
+    expect(formattedStrict).toContain(
+      "must declare an explicit effect: 'read' | 'write'",
+    );
     expect(formattedStrict).toContain('operationEffects.debts');
 
     let caughtAssert: unknown;
@@ -1829,7 +1893,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       await assertToolSurface({
         services: [unlabeledService],
         runtimeTools: [unlabeledRuntime],
-        mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+        mcpSurfaces: {
+          admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] },
+        },
         noRefs: false,
         outputJsonSchema: false,
         operationEffects: true,
@@ -1907,7 +1973,12 @@ describe('checkToolSurface / assertToolSurface', () => {
     const cleanRuntime = defineRuntimeTool({
       name: 'clean_rt_post',
       description: 'Labeled runtime POST.',
-      identity: { serviceName: 'cleanRt', action: 'search', method: 'POST', effect: 'read' },
+      identity: {
+        serviceName: 'cleanRt',
+        action: 'search',
+        method: 'POST',
+        effect: 'read',
+      },
       input: z.object({}),
       output: z.object({ ok: z.boolean() }),
       expose: ['MCP', 'AGENT'],
@@ -1926,7 +1997,9 @@ describe('checkToolSurface / assertToolSurface', () => {
         },
       },
     );
-    const cleanMcpService = implement(cleanMcpContract, { deleteOp: () => ({ ok: true }) });
+    const cleanMcpService = implement(cleanMcpContract, {
+      deleteOp: () => ({ ok: true }),
+    });
 
     const cleanPass = await assertToolSurface({
       services: [cleanService],
@@ -1970,7 +2043,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     const debtPass = await checkToolSurface({
       services: [unlabeledService],
       runtimeTools: [unlabeledRuntime],
-      mcpSurfaces: { admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] } },
+      mcpSurfaces: {
+        admin: { services: [mcpOnlyService], runtimeTools: [mcpOnlyRuntime] },
+      },
       noRefs: false,
       outputJsonSchema: false,
       operationEffects: {
@@ -2013,16 +2088,21 @@ describe('checkToolSurface / assertToolSurface', () => {
     for (const item of badDebts.checks.operationEffects.findings) {
       expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
     }
-    expect(badDebts.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
-      '/effects.patchItem',
-      '/effects.labeledReadPost',
-      '/effects.labeledWriteDelete',
-      '/effects.probeHead',
-      '/effects.readGet',
-      '/effects.removedOp',
-    ]);
+    expect(badDebts.checks.operationEffects.findings.map((item) => item.subject)).toEqual(
+      [
+        '/effects.patchItem',
+        '/effects.labeledReadPost',
+        '/effects.labeledWriteDelete',
+        '/effects.probeHead',
+        '/effects.readGet',
+        '/effects.removedOp',
+      ],
+    );
     const bySubject = new Map(
-      badDebts.checks.operationEffects.findings.map((item) => [item.subject, item.message]),
+      badDebts.checks.operationEffects.findings.map((item) => [
+        item.subject,
+        item.message,
+      ]),
     );
     expect(bySubject.get('/effects.patchItem')).toContain('non-empty reason');
     expect(bySubject.get('/effects.labeledReadPost')).toContain("effect: 'read'");
@@ -2046,12 +2126,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     for (const item of protoReport.checks.operationEffects.findings) {
       expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
     }
-    expect(protoReport.checks.operationEffects.findings.map((item) => item.subject)).toEqual([
-      'debts',
-      'debts',
-      '__proto__',
-      'constructor',
-    ]);
+    expect(
+      protoReport.checks.operationEffects.findings.map((item) => item.subject),
+    ).toEqual(['debts', 'debts', '__proto__', 'constructor']);
     expect(protoReport.checks.operationEffects.findings[0]?.message).toMatch(
       /non-empty "service\.action"/,
     );
@@ -2093,7 +2170,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(extraKeyReport.checks.operationEffects.findings[0]?.subject).toBe(
       'operationEffects',
     );
-    expect(extraKeyReport.checks.operationEffects.findings[0]?.message).toContain('"extra"');
+    expect(extraKeyReport.checks.operationEffects.findings[0]?.message).toContain(
+      '"extra"',
+    );
 
     const malformedConfigs: Array<ToolSurfaceCheckConfig['operationEffects']> = [
       JSON.parse('false'),
@@ -2114,7 +2193,9 @@ describe('checkToolSurface / assertToolSurface', () => {
       });
       expect(badReport.ok).toBe(false);
       expect(badReport.checks.operationEffects.status).toBe('fail');
-      expect(badReport.checks.operationEffects.findings[0]?.subject).toBe('operationEffects');
+      expect(badReport.checks.operationEffects.findings[0]?.subject).toBe(
+        'operationEffects',
+      );
       for (const item of badReport.checks.operationEffects.findings) {
         expect(() => ToolSurfaceFindingSchema.parse(item)).not.toThrow();
       }
@@ -2133,7 +2214,9 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(
       nonStringReport.checks.operationEffects.findings.map((item) => item.subject),
     ).toEqual(['/effects.replacePut', '/effects.searchHintOnly']);
-    expect(nonStringReport.checks.operationEffects.findings[0]?.message).toContain('got null');
+    expect(nonStringReport.checks.operationEffects.findings[0]?.message).toContain(
+      'got null',
+    );
     expect(nonStringReport.checks.operationEffects.findings[1]?.message).toContain(
       'got number',
     );
@@ -2168,7 +2251,12 @@ describe('checkToolSurface / assertToolSurface', () => {
       ...defineRuntimeTool({
         name: 'bad_effect_rt',
         description: 'Invalid effect runtime tool.',
-        identity: { serviceName: 'bad', action: 'effect', method: 'POST', effect: 'write' },
+        identity: {
+          serviceName: 'bad',
+          action: 'effect',
+          method: 'POST',
+          effect: 'write',
+        },
         input: z.object({}),
         output: z.object({ ok: z.boolean() }),
         expose: ['MCP'],
@@ -2250,15 +2338,15 @@ describe('checkToolSurface / assertToolSurface', () => {
     expect(
       malformedBySubject.get('bad.getEffect')?.some((m) => m.includes('invalid effect')),
     ).toBe(true);
-    expect(malformedBySubject.get('bad.getEffect')?.some((m) => m.includes('getReads'))).toBe(
-      true,
-    );
+    expect(
+      malformedBySubject.get('bad.getEffect')?.some((m) => m.includes('getReads')),
+    ).toBe(true);
     expect(
       malformedBySubject.get('bad.headEffect')?.some((m) => m.includes('invalid effect')),
     ).toBe(true);
-    expect(malformedBySubject.get('bad.headEffect')?.some((m) => m.includes('HEAD'))).toBe(
-      true,
-    );
+    expect(
+      malformedBySubject.get('bad.headEffect')?.some((m) => m.includes('HEAD')),
+    ).toBe(true);
     expect(
       malformedBySubject
         .get('bad.method')
@@ -2271,12 +2359,14 @@ describe('checkToolSurface / assertToolSurface', () => {
     ).toBe(true);
     expect(
       malformedRuntimeReport.checks.operationEffects.findings.find(
-        (item) => item.subject === 'bad.getEffect' && item.message.includes('invalid effect'),
+        (item) =>
+          item.subject === 'bad.getEffect' && item.message.includes('invalid effect'),
       )?.hint,
     ).toContain('omit effect on GET');
     expect(
       malformedRuntimeReport.checks.operationEffects.findings.find(
-        (item) => item.subject === 'bad.headEffect' && item.message.includes('invalid effect'),
+        (item) =>
+          item.subject === 'bad.headEffect' && item.message.includes('invalid effect'),
       )?.hint,
     ).toContain('omit effect on HEAD');
 

@@ -15,7 +15,11 @@ reapAfterEachTest();
 const AGENT = resolve(import.meta.dir, '../fixtures/acp-steer-refusing-agent.ts');
 
 function turnInput(id: string) {
-  return { turnId: id, clientId: `c-${id}`, input: [{ type: 'text' as const, text: id }] };
+  return {
+    turnId: id,
+    clientId: `c-${id}`,
+    input: [{ type: 'text' as const, text: id }],
+  };
 }
 
 for (const mode of ['hold', 'burst'] as const)

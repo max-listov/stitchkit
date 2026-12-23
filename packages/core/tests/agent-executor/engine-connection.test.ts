@@ -37,7 +37,11 @@ const FAKE_ACP = fileURLToPath(new URL('../fixtures/fake-acp-agent.ts', import.m
 test('an ACP option out of range is refused before the agent is spawned', async () => {
   for (const requestTimeoutMs of [0, 2.5, Number.NaN, MAX_TIMER_MS + 1]) {
     expect(() =>
-      createAcpDriver({ executable: process.execPath, args: [FAKE_ACP], requestTimeoutMs }),
+      createAcpDriver({
+        executable: process.execPath,
+        args: [FAKE_ACP],
+        requestTimeoutMs,
+      }),
     ).toThrow(RangeError);
   }
   for (const bytes of [0, 1.5, Number.NaN]) {
@@ -209,7 +213,11 @@ function openBrokenEngine(
         cwd: root,
       });
     case 'acp':
-      return createAcpDriver({ executable: process.execPath, args: [script], ambient }).open({
+      return createAcpDriver({
+        executable: process.execPath,
+        args: [script],
+        ambient,
+      }).open({
         profile: { profileId: 'p', engine: 'acp', home },
         cwd: root,
       });

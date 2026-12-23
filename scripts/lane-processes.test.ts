@@ -189,7 +189,9 @@ test.skipIf(!hasProcfs)(
       });
       try {
         await settle(() => alive(role.pid));
-        await expect(assertNothingSurvives(directory)).rejects.toThrow(/still running inside/);
+        await expect(assertNothingSurvives(directory)).rejects.toThrow(
+          /still running inside/,
+        );
       } finally {
         await stopProcessGroup(role);
       }
@@ -224,7 +226,9 @@ test.skipIf(!hasProcfs)(
         stderr: 'ignore',
       });
       await settle(() => alive(stray.pid));
-      await expect(assertNothingSurvives(directory)).rejects.toThrow(/still running inside/);
+      await expect(assertNothingSurvives(directory)).rejects.toThrow(
+        /still running inside/,
+      );
 
       expect(await reapProcessesUnder(directory)).toBeGreaterThan(0);
 
@@ -402,11 +406,17 @@ test('every lane claims, sweeps and releases its directory', async () => {
       lane,
       claims: true,
     });
-    expect({ lane, sweeps: source.includes('sweepAbandonedTemporaryDirectories()') }).toEqual({
+    expect({
+      lane,
+      sweeps: source.includes('sweepAbandonedTemporaryDirectories()'),
+    }).toEqual({
       lane,
       sweeps: true,
     });
-    expect({ lane, releases: source.includes('releaseLaneDirectory(workspace)') }).toEqual({
+    expect({
+      lane,
+      releases: source.includes('releaseLaneDirectory(workspace)'),
+    }).toEqual({
       lane,
       releases: true,
     });

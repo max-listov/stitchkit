@@ -162,7 +162,8 @@ export async function runCodingShell(input: {
     signal = result.signal;
   } catch (error) {
     if (error === outputLimit) outcome = 'output-limit';
-    else if (input.signal?.aborted && error === input.signal.reason) outcome = 'cancelled';
+    else if (input.signal?.aborted && error === input.signal.reason)
+      outcome = 'cancelled';
     else if (
       error instanceof NativeCommandError &&
       error.code === 'COMMAND_LIMIT' &&

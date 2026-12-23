@@ -292,6 +292,7 @@
     "LocalControlJournal": ["createLocalControlJournal"],
     "LocalHostClientsSetup": ["createLocalHostClients"],
     "LocalHostGuard": ["createLocalHostGuard"],
+    "LoopbackPeer": ["loopbackPeerOf"],
     "ManagedServerHandle": ["serveNode"],
     "NodeServerHandle": ["serveNode"],
     "OAuthTransactionCookie": ["createOAuthTransactionCookie"],
@@ -402,6 +403,7 @@
     "LocalControlJournal": ["createLocalControlJournal"],
     "LocalHostClientsSetup": ["createLocalHostClients"],
     "LocalHostGuard": ["createLocalHostGuard"],
+    "LoopbackPeer": ["loopbackPeerOf"],
     "ManagedServerHandle": ["createServer"],
     "MultipartResult": ["parseMultipart"],
     "OAuthTransactionCookie": ["createOAuthTransactionCookie"],
@@ -410,7 +412,13 @@
     "OpenApiDocument": ["generateOpenApiDocument"],
     "PasswordHasher": ["createPasswordHasher"],
     "ProcessSignalsBinding": ["bindProcessSignals"],
-    "RawRoute": ["ndjsonRoute", "openApiRoute", "sseRoute", "staticRoute", "streamingRoute"],
+    "RawRoute": [
+      "ndjsonRoute",
+      "openApiRoute",
+      "sseRoute",
+      "staticRoute",
+      "streamingRoute"
+    ],
     "RealtimeServer": ["bindRealtimeServer"],
     "RefreshRotation": ["createRefreshRotation"],
     "ReplayGuard": ["createReplayGuard"],
@@ -467,6 +475,7 @@
     "MacosCommandRunner": ["createDefaultMacosCommandRunner"],
     "MacosResponsibilityAdapter": ["createDefaultMacosResponsibilityAdapter"],
     "MacosService": ["createMacosService"],
+    "NotarizedMacosApp": ["notarizeMacosApp"],
     "ParsedCodesignDetails": ["parseCodesignDetails"],
     "PsProcessEntry": ["parsePsPidPpidTable"],
     "ReplaceAppBundleResult": ["replaceAppBundle"],
@@ -554,7 +563,10 @@
     "MountableTool": ["collectTools"],
     "NonPortableFormat": ["findNonPortableFormats"],
     "RuntimeAsyncOperation": ["defineAsyncOperation"],
-    "RuntimeToolDefinitionWithoutOutput": ["createRuntimeToolFactory", "defineRuntimeTool"],
+    "RuntimeToolDefinitionWithoutOutput": [
+      "createRuntimeToolFactory",
+      "defineRuntimeTool"
+    ],
     "RuntimeToolDefinitionWithOutput": [
       "createRuntimeToolFactory",
       "defineDownloadTool",

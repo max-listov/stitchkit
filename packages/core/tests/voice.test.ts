@@ -40,11 +40,9 @@ describe('SentenceCutter', () => {
   });
 
   test('does not cut numbers, abbreviations or an ellipsis before lowercase', () => {
-    expect(stream('Version 3.5 erschien. D. h. so ist es… und weiter. Ärger', 3)).toEqual([
-      'Version 3.5 erschien.',
-      'D. h. so ist es… und weiter.',
-      'Ärger',
-    ]);
+    expect(stream('Version 3.5 erschien. D. h. so ist es… und weiter. Ärger', 3)).toEqual(
+      ['Version 3.5 erschien.', 'D. h. so ist es… und weiter.', 'Ärger'],
+    );
     expect(stream('Das ist d. h. ein Beispiel, ca. in Köln. Ende', 4)).toEqual([
       'Das ist d. h. ein Beispiel, ca. in Köln.',
       'Ende',
@@ -182,7 +180,13 @@ describe('speakableText', () => {
 describe('LIVE_VOICE_PHASES', () => {
   test('is the one vocabulary of phases', () => {
     const phase: LiveVoicePhase = 'speaking';
-    expect(LIVE_VOICE_PHASES).toEqual(['opening', 'idle', 'hearing', 'thinking', 'speaking']);
+    expect(LIVE_VOICE_PHASES).toEqual([
+      'opening',
+      'idle',
+      'hearing',
+      'thinking',
+      'speaking',
+    ]);
     expect(LIVE_VOICE_PHASES).toContain(phase);
   });
 });

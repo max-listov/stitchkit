@@ -60,7 +60,9 @@ export type AcpSteerMode = 'none' | 'prompt';
 /** Optional `_meta` object passed on `session/new`, `session/resume`, and `session/load`. */
 export type AcpSessionMetaInput =
   | Readonly<Record<string, JsonRpcValue>>
-  | ((initialized: AcpInitializeResult) => Readonly<Record<string, JsonRpcValue>> | undefined);
+  | ((
+      initialized: AcpInitializeResult,
+    ) => Readonly<Record<string, JsonRpcValue>> | undefined);
 
 /** Structured failure override returned by {@link AcpWatchPromptOutcome} to reclassify a prompt response. */
 export interface AcpPromptOutcomeOverride {
@@ -82,11 +84,17 @@ export type AcpWatchPromptOutcome = (context: {
   | Promise<
       (
         result: AcpPromptResult,
-      ) => Promise<AcpPromptOutcomeOverride | undefined> | AcpPromptOutcomeOverride | undefined
+      ) =>
+        | Promise<AcpPromptOutcomeOverride | undefined>
+        | AcpPromptOutcomeOverride
+        | undefined
     >
   | ((
       result: AcpPromptResult,
-    ) => Promise<AcpPromptOutcomeOverride | undefined> | AcpPromptOutcomeOverride | undefined);
+    ) =>
+      | Promise<AcpPromptOutcomeOverride | undefined>
+      | AcpPromptOutcomeOverride
+      | undefined);
 
 /** Configuration for {@link createAcpDriver}. */
 export interface AcpDriverConfig {
@@ -235,7 +243,8 @@ export function resolveAcpSessionMeta(
   initialized: AcpInitializeResult,
 ): Record<string, JsonRpcValue> | undefined {
   if (sessionMeta === undefined) return undefined;
-  const resolved = typeof sessionMeta === 'function' ? sessionMeta(initialized) : sessionMeta;
+  const resolved =
+    typeof sessionMeta === 'function' ? sessionMeta(initialized) : sessionMeta;
   if (resolved === undefined) return undefined;
   return validateSessionMetaObject(resolved);
 }
@@ -289,7 +298,10 @@ export function assertAcpDriverOptions(config: AcpDriverConfig): void {
       `[stitchkit] createAcpDriver: permissionRequestDelivery must be "external-only" or "all", received ${JSON.stringify(config.permissionRequestDelivery)}`,
     );
   }
-  if (config.permissionRequestDelivery === 'all' && config.onPermissionRequest === undefined) {
+  if (
+    config.permissionRequestDelivery === 'all' &&
+    config.onPermissionRequest === undefined
+  ) {
     throw new TypeError(
       '[stitchkit] createAcpDriver: permissionRequestDelivery "all" requires onPermissionRequest',
     );
@@ -392,9 +404,12 @@ export async function connectAcp(
       // Only a missing/unlaunchable executable is wrapped; protocol/parse/frame errors stay typed.
       const failed =
         error instanceof NativeCommandError && error.code === 'COMMAND_UNAVAILABLE'
-          ? new Error(`The ACP agent ${config.executable} could not run: ${error.message}`, {
-              cause: error,
-            })
+          ? new Error(
+              `The ACP agent ${config.executable} could not run: ${error.message}`,
+              {
+                cause: error,
+              },
+            )
           : error instanceof Error
             ? error
             : new Error(String(error), { cause: error });

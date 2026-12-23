@@ -19,6 +19,7 @@ export function loadDefaultIo(): Promise<IoFn> {
     // Webpack must leave this runtime-selected optional peer alone. Without
     // the magic comment it reports an expression dependency even when a
     // consumer supplies the literal `peers.client` loader below.
+    // biome-ignore lint/plugin/no-unapproved-dynamic-import: an optional peer, needed only by a client that connects.
     ioLoader = import(/* webpackIgnore: true */ SOCKET_IO_CLIENT).then(
       (mod: typeof import('socket.io-client')) => mod.io,
       (cause) => {

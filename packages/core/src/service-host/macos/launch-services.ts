@@ -116,7 +116,8 @@ function assertPositiveLimit(
   fallback: number,
 ): number {
   const limit = value ?? fallback;
-  if (!Number.isSafeInteger(limit) || limit <= 0) failOptions(`Invalid ${label}: ${limit}`);
+  if (!Number.isSafeInteger(limit) || limit <= 0)
+    failOptions(`Invalid ${label}: ${limit}`);
   return limit;
 }
 
@@ -132,7 +133,9 @@ export function isHostLaunchServicesDisabled(
 }
 
 /** Register an installed `.app` bundle with macOS LaunchServices (`lsregister -f`). */
-export async function registerBundle(options: LaunchServicesBundleOptions): Promise<void> {
+export async function registerBundle(
+  options: LaunchServicesBundleOptions,
+): Promise<void> {
   assertAbsolutePath('bundlePath', options.bundlePath);
   if (options.runner === undefined && isHostLaunchServicesDisabled()) return;
   const runner = options.runner ?? createDefaultMacosCommandRunner();
@@ -151,7 +154,8 @@ export async function forgetRegistration(
   options: LaunchServicesBundleOptions,
 ): Promise<ForgetRegistrationResult> {
   assertAbsolutePath('bundlePath', options.bundlePath);
-  if (options.runner === undefined && isHostLaunchServicesDisabled()) return 'not-registered';
+  if (options.runner === undefined && isHostLaunchServicesDisabled())
+    return 'not-registered';
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const result = await runner.runCommand(LSREGISTER_PATH, ['-u', options.bundlePath], {
     timeoutMs: options.timeoutMs,
@@ -228,7 +232,11 @@ export function createLsregisterDumpParser(
       const chunk = start > 0 ? text.slice(start) : text;
       const combined = pending.length > 0 ? pending + chunk : chunk;
       let cursor = 0;
-      for (let nl = combined.indexOf('\n'); nl >= 0; nl = combined.indexOf('\n', cursor)) {
+      for (
+        let nl = combined.indexOf('\n');
+        nl >= 0;
+        nl = combined.indexOf('\n', cursor)
+      ) {
         if (nl - cursor <= MAX_DUMP_LINE_CHARS) processLine(combined.slice(cursor, nl));
         cursor = nl + 1;
       }
@@ -275,7 +283,11 @@ export async function scanLsregisterDump(
     queuedRecords.push(record);
   });
   const drainQueued = async (): Promise<void> => {
-    for (let next = queuedRecords.shift(); next !== undefined; next = queuedRecords.shift())
+    for (
+      let next = queuedRecords.shift();
+      next !== undefined;
+      next = queuedRecords.shift()
+    )
       await options.onRecord(next);
   };
   const addBytes = (count: number): void => {
@@ -367,7 +379,9 @@ function isProtectedCanonical(rawPath: string, canonical: string | null): boolea
 
 async function sweepRegistrations(
   config: LaunchServicesSweepOptions,
-  select: (record: LsregisterBundleRecord) => Promise<'skip' | 'protected' | 'unregister'>,
+  select: (
+    record: LsregisterBundleRecord,
+  ) => Promise<'skip' | 'protected' | 'unregister'>,
 ): Promise<ForgetStaleRegistrationsResult> {
   const maxUnregistrations = assertPositiveLimit(
     'maxUnregistrations',
@@ -408,7 +422,12 @@ async function sweepRegistrations(
     });
     (outcome === 'unregistered' ? unregistered : alreadyAbsent).push(candidate);
   }
-  return { scanned, unregistered, skippedProtected: [...skippedProtected], alreadyAbsent };
+  return {
+    scanned,
+    unregistered,
+    skippedProtected: [...skippedProtected],
+    alreadyAbsent,
+  };
 }
 
 /** Unregister stale LaunchServices entries matching `bundleId` or `bundleIdPrefix` (fail-closed). */
@@ -418,7 +437,9 @@ export async function forgetStaleRegistrations(
   const bundleId = options.bundleId?.trim();
   const bundleIdPrefix = options.bundleIdPrefix?.trim();
   if (!bundleId && !bundleIdPrefix)
-    failOptions('forgetStaleRegistrations requires a non-empty bundleId or bundleIdPrefix');
+    failOptions(
+      'forgetStaleRegistrations requires a non-empty bundleId or bundleIdPrefix',
+    );
   if (bundleId?.includes('*') || bundleIdPrefix?.includes('*'))
     failOptions('Wildcards are not permitted in bundleId or bundleIdPrefix');
   const realpathFn = options.realpathFn ?? realpath;
@@ -432,12 +453,15 @@ export async function forgetStaleRegistrations(
   }
 
   return sweepRegistrations({ ...options, bundleId, bundleIdPrefix }, async (record) => {
-    const canon = await canonicalizeMacosPath(record.path, realpathFn, STRICT_CANON).catch(
-      () => null,
-    );
+    const canon = await canonicalizeMacosPath(
+      record.path,
+      realpathFn,
+      STRICT_CANON,
+    ).catch(() => null);
     if (canon === null || isProtectedCanonical(record.path, canon)) return 'protected';
     if (keepCanonical.has(macosPathKey(canon))) return 'skip';
-    if ((await pathExists(record.path)) && !options.removeExistingOutsideKeep) return 'skip';
+    if ((await pathExists(record.path)) && !options.removeExistingOutsideKeep)
+      return 'skip';
     return 'unregister';
   });
 }
@@ -482,9 +506,11 @@ export async function forgetBuildTree(
     );
 
   return sweepRegistrations(options, async (record) => {
-    const canon = await canonicalizeMacosPath(record.path, realpathFn, STRICT_CANON).catch(
-      () => null,
-    );
+    const canon = await canonicalizeMacosPath(
+      record.path,
+      realpathFn,
+      STRICT_CANON,
+    ).catch(() => null);
     if (canon === null) return 'protected';
     if (!isPathWithinDirectory(canon, canonicalBuildDir)) return 'skip';
     return isProtectedCanonical(record.path, canon) ? 'protected' : 'unregister';

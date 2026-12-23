@@ -23,7 +23,10 @@ function accumulate(record: AgentChildRecord, measured: Measured, elapsedMs: num
     milliseconds: record.usage.milliseconds + elapsedMs,
   };
   const overrun = {
-    tokens: Math.max(0, usage.tokens - (record.budget.tokens ?? Number.POSITIVE_INFINITY)),
+    tokens: Math.max(
+      0,
+      usage.tokens - (record.budget.tokens ?? Number.POSITIVE_INFINITY),
+    ),
     usd: Math.max(0, usage.usd - (record.budget.usd ?? Number.POSITIVE_INFINITY)),
     milliseconds: Math.max(
       0,
@@ -58,7 +61,9 @@ export async function recordStepUsage(
 ): ReturnType<AgentChildManager['recordStepUsage']> {
   const { host, handles, now } = state;
   const select = `SELECT ${CHILD_COLUMNS} FROM ${host.tables.children} WHERE child_conversation_id = ?`;
-  const raw = await host.read((session) => session.get(select, [request.childConversationId]));
+  const raw = await host.read((session) =>
+    session.get(select, [request.childConversationId]),
+  );
   if (raw === undefined) throw new TypeError('Unknown child conversation');
   const before = parseChild(raw);
   const measured = usageNumbers(request.usage);

@@ -203,7 +203,11 @@ export function createUsageTestRuntime(input: {
       },
     }),
   });
-  const submit = (conversationId: string, idempotencyKey: string, text = idempotencyKey) =>
+  const submit = (
+    conversationId: string,
+    idempotencyKey: string,
+    text = idempotencyKey,
+  ) =>
     runtime.submit({
       conversationId,
       idempotencyKey,

@@ -103,7 +103,10 @@ function toRuntimeCliConfig(
       : services;
   const adaptedRuntimeTools =
     typeof runtimeTools === 'function'
-      ? (auth: unknown, globals: Record<string, unknown>): readonly RuntimeToolDefinition[] =>
+      ? (
+          auth: unknown,
+          globals: Record<string, unknown>,
+        ): readonly RuntimeToolDefinition[] =>
           Reflect.apply(runtimeTools, config, [auth, globals])
       : runtimeTools;
 
@@ -137,7 +140,8 @@ export async function runCliCallableCheck(
 ): Promise<ToolSurfaceFinding[]> {
   let cliConfig: ToolSurfaceCliConfig;
   try {
-    cliConfig = typeof config.config === 'function' ? await config.config() : config.config;
+    cliConfig =
+      typeof config.config === 'function' ? await config.config() : config.config;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return [cliFinding('cli.config', `CLI config factory threw: ${msg}`)];

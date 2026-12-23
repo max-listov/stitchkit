@@ -36,7 +36,10 @@ import type {
   CodexTurn,
   CodexTurnInput,
 } from './session-types';
-import { assertNonEmptyThreadId, assertOptionalNonEmptyNoNulString } from './thread-controls';
+import {
+  assertNonEmptyThreadId,
+  assertOptionalNonEmptyNoNulString,
+} from './thread-controls';
 import { inlineCodexParts } from './turn-input';
 
 /** Parameters for Codex `thread/resume`. */
@@ -209,8 +212,8 @@ export function createCodexStartTurn(input: {
           input.liveness.ensureAlive();
           throw new Error('The Codex session is closed');
         }
-        nativeTurnId = parseCodexResponse('turn/start', CodexStartedTurnSchema, started).turn
-          .id;
+        nativeTurnId = parseCodexResponse('turn/start', CodexStartedTurnSchema, started)
+          .turn.id;
         turn.codexTurnId = nativeTurnId;
         try {
           starting.flush(isAlive);

@@ -102,7 +102,9 @@ test('a hidden operation leaves nothing among the shared schemas', () => {
 });
 
 test('a query, a body and a multipart form read the fields of an input with an id', () => {
-  const filter = z.object({ text: z.string(), by: user.optional() }).meta({ id: 'Filter' });
+  const filter = z
+    .object({ text: z.string(), by: user.optional() })
+    .meta({ id: 'Filter' });
   const document = documentOf({
     find: { method: 'GET', path: '/a', desc: 'Find', input: filter, output: z.string() },
     save: { ...post, input: filter, output: z.string() },
@@ -120,20 +122,21 @@ test('a query, a body and a multipart form read the fields of an input with an i
     parameters: [{ name: 'text', required: true }, { name: 'by' }],
   });
   expect(save).toMatchObject({ requestBody: { required: true } });
-  expect(JSON.stringify(document.paths['/demo/b'])).toContain('"required":["text","file"]');
-});
-
-test('a document without shared schemas has no components', () => {
-  expect(documentOf({ a: { ...post, output: z.object({ a: z.string() }) } }).components).toBe(
-    undefined,
+  expect(JSON.stringify(document.paths['/demo/b'])).toContain(
+    '"required":["text","file"]',
   );
 });
 
+test('a document without shared schemas has no components', () => {
+  expect(
+    documentOf({ a: { ...post, output: z.object({ a: z.string() }) } }).components,
+  ).toBe(undefined);
+});
+
 test('the fields of a schema with an id are its own', () => {
-  expect(jsonSchemaFields(toJsonSchema(user, 'input')).map((field) => field.name)).toEqual([
-    'name',
-    'role',
-  ]);
+  expect(
+    jsonSchemaFields(toJsonSchema(user, 'input')).map((field) => field.name),
+  ).toEqual(['name', 'role']);
 });
 
 test('a field called like a keyword, an id with a slash and a literal like a reference', () => {
@@ -149,7 +152,10 @@ test('a field called like a keyword, an id with a slash and a literal like a ref
       }),
     },
   });
-  expect(Object.keys(document.components?.schemas ?? {}).sort()).toEqual(['User', 'a_b_c']);
+  expect(Object.keys(document.components?.schemas ?? {}).sort()).toEqual([
+    'User',
+    'a_b_c',
+  ]);
   const body = JSON.stringify(document.paths['/demo/a']);
   expect(body).toContain('"default":{"$ref":"#/components/schemas/User"}');
   expect(body).toContain('"enum":{"$ref":"#/components/schemas/a_b_c"}');
@@ -210,7 +216,9 @@ test('intersections and unions of schemas with an id keep their fields', () => {
       { name: 'b', required: true },
     ],
   });
-  expect(document.paths['/demo/a']?.post).toMatchObject({ requestBody: { required: true } });
+  expect(document.paths['/demo/a']?.post).toMatchObject({
+    requestBody: { required: true },
+  });
   expect(
     jsonSchemaFields(toJsonSchema(left.and(right), 'input', 'throw', 'draft-07')).map(
       (field) => field.name,
@@ -223,5 +231,7 @@ test('path parameters may be a schema with an id', () => {
   const document = documentOf({
     get: { method: 'GET', path: '/:id', desc: 'Get', params, output: z.string() },
   });
-  expect(document.paths['/demo/{id}']?.get).toMatchObject({ parameters: [{ name: 'id' }] });
+  expect(document.paths['/demo/{id}']?.get).toMatchObject({
+    parameters: [{ name: 'id' }],
+  });
 });

@@ -49,7 +49,8 @@ export function rekeyBranchTransition(
         },
       };
     default: {
-      if (!('runId' in input)) throw new TypeError('Branch transition has no run identity');
+      if (!('runId' in input))
+        throw new TypeError('Branch transition has no run identity');
       const common = {
         ...input,
         conversationId: ids.conversationId,
@@ -60,7 +61,8 @@ export function rekeyBranchTransition(
         type: operation.type,
         ...(operation.type === 'recover' &&
           operation.assistant && { assistant: message(operation.assistant) }),
-        ...(operation.type === 'recover' && operation.usage && { usage: operation.usage }),
+        ...(operation.type === 'recover' &&
+          operation.usage && { usage: operation.usage }),
         input: {
           ...common,
           ...(operation.type === 'checkpoint' || operation.type === 'terminal'
@@ -69,7 +71,10 @@ export function rekeyBranchTransition(
           ...(operation.type === 'operation' && {
             operation: {
               ...operation.input.operation,
-              operationId: ids.reference('operation', operation.input.operation.operationId),
+              operationId: ids.reference(
+                'operation',
+                operation.input.operation.operationId,
+              ),
             },
           }),
           ...(operation.type === 'terminal' &&

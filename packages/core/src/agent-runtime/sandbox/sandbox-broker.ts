@@ -40,7 +40,8 @@ export async function createSandboxBroker(
     try {
       const requestBody = await readBoundedBody(req, {
         maxBytes,
-        limitError: () => new SandboxError('SANDBOX_LIMIT', 'Sandbox request limit exceeded'),
+        limitError: () =>
+          new SandboxError('SANDBOX_LIMIT', 'Sandbox request limit exceeded'),
       });
       const target = new URL(req.url, rule.origin);
       if (target.origin !== new URL(rule.origin).origin)
@@ -50,7 +51,8 @@ export async function createSandboxBroker(
         const value = req.headers[name];
         if (typeof value === 'string') headers.set(name, value);
       }
-      for (const [name, value] of Object.entries(rule.headers ?? {})) headers.set(name, value);
+      for (const [name, value] of Object.entries(rule.headers ?? {}))
+        headers.set(name, value);
       const response = await fetch(target, {
         method: req.method,
         headers,
@@ -64,7 +66,8 @@ export async function createSandboxBroker(
       }
       const output = await readBoundedBody(response.body, {
         maxBytes,
-        limitError: () => new SandboxError('SANDBOX_LIMIT', 'Sandbox response limit exceeded'),
+        limitError: () =>
+          new SandboxError('SANDBOX_LIMIT', 'Sandbox response limit exceeded'),
       });
       const type = response.headers.get('content-type');
       res.writeHead(response.status, type ? { 'content-type': type } : {});

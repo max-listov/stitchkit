@@ -5,7 +5,10 @@ import { statedUsage, unknownUsage } from '../schemas-usage-state';
 import { ownedProviderStream } from './owned-provider-stream';
 import { markProviderParts } from './provider-origin';
 import { handleStreamPart } from './provider-stream-parts';
-import { type ConsumedStepStream, createStreamAccumulator } from './provider-stream-segments';
+import {
+  type ConsumedStepStream,
+  createStreamAccumulator,
+} from './provider-stream-segments';
 import type { RunExecution } from './run-execution-state';
 import type { AgentLoopEvent } from './run-loop-events';
 import type { RunProviderLedger } from './run-provider-ledger';
@@ -55,7 +58,8 @@ export async function consumeModelStepStream<CONTEXT, TOOLS extends AgentToolSet
                 ? acc.result.responseId
                 : input.callId;
           const responseModelId = part.response?.modelId ?? acc.result.responseModelId;
-          const responseTimestamp = part.response?.timestamp ?? acc.result.responseTimestamp;
+          const responseTimestamp =
+            part.response?.timestamp ?? acc.result.responseTimestamp;
           const usage = statedUsage(part.usage);
           const nowMs = performance.now();
           await recordStepSpend(execution, {

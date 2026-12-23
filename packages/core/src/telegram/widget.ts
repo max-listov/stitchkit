@@ -194,7 +194,9 @@ function parseQuery<Query>(
   if (parsed.success) return { query: parsed.data };
   const id: unknown =
     typeof value === 'object' && value !== null ? Reflect.get(value, 'id') : undefined;
-  return typeof id === 'string' && id.length > 0 ? { id, error: parsed.error } : undefined;
+  return typeof id === 'string' && id.length > 0
+    ? { id, error: parsed.error }
+    : undefined;
 }
 
 /**

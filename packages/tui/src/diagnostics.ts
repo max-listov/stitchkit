@@ -140,17 +140,18 @@ export async function createAgentTuiDiagnosticRecorder(input: {
     workspace: input.workspace,
     currentSessionId: input.sessionId,
   });
-  const journal: DiagnosticJournal<AgentTuiDiagnosticEvent> = await createDiagnosticJournal({
-    path: path.join(directory, basename),
-    eventSchema: AgentTuiDiagnosticEventSchema,
-    limits: {
-      maxEventBytes: 4_096,
-      maxPendingItems: 256,
-      maxPendingBytes: 256 * 4_096,
-      maxFileBytes: 512 * 1_024,
-      maxFiles: 2,
-    },
-  });
+  const journal: DiagnosticJournal<AgentTuiDiagnosticEvent> =
+    await createDiagnosticJournal({
+      path: path.join(directory, basename),
+      eventSchema: AgentTuiDiagnosticEventSchema,
+      limits: {
+        maxEventBytes: 4_096,
+        maxPendingItems: 256,
+        maxPendingBytes: 256 * 4_096,
+        maxFileBytes: 512 * 1_024,
+        maxFiles: 2,
+      },
+    });
   return {
     write(value) {
       const event = projectAgentTuiRuntimeDiagnostic(value);

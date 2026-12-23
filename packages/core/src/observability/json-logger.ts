@@ -1,5 +1,9 @@
 import type { StitchLogger } from '../internal/logger';
-import { type BoundedLoggerOptions, createBoundedLogger, logFields } from './bounded-logger';
+import {
+  type BoundedLoggerOptions,
+  createBoundedLogger,
+  logFields,
+} from './bounded-logger';
 import { prettyLine } from './pretty-line';
 
 /**

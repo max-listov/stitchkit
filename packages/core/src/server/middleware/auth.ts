@@ -69,7 +69,10 @@ export interface ScopedAuthRule<
 > {
   rule: AuthRule<TIdentity>;
   /** Fields this scope guarantees. Runs after the shared `inject`, only with an identity. */
-  inject?: (identity: Awaited<TIdentity>, ctx: RuntimeContext) => TFields & { then?: never };
+  inject?: (
+    identity: Awaited<TIdentity>,
+    ctx: RuntimeContext,
+  ) => TFields & { then?: never };
 }
 
 /** The `rules` map: a bare rule, or a rule carrying its context contribution. */
@@ -100,7 +103,11 @@ type RuleResult<TRule> = TRule extends (...args: infer _TArgs) => infer TResult
   : true;
 
 type RuleObjectVariants<TRule> =
-  RuleResult<TRule> extends infer TResult ? (TResult extends object ? TResult : never) : never;
+  RuleResult<TRule> extends infer TResult
+    ? TResult extends object
+      ? TResult
+      : never
+    : never;
 
 type UnionKeys<T> = Extract<T extends unknown ? keyof T : never, string>;
 type UnionValue<T, K extends PropertyKey> = T extends T
@@ -132,7 +139,11 @@ type RequiredKeys<T> = Extract<
   string
 >;
 
-type MergedValue<TBase, TContribution, K extends PropertyKey> = K extends keyof TContribution
+type MergedValue<
+  TBase,
+  TContribution,
+  K extends PropertyKey,
+> = K extends keyof TContribution
   ? K extends RequiredKeys<TContribution>
     ? TContribution[K]
     : K extends keyof TBase
@@ -179,7 +190,9 @@ export interface AuthHookConfig<
    * `context`). Without it, a scoped tool call with no `req` **fails closed**
    * — the scope rule sees no identity and `onAnonymous` rejects the call.
    */
-  resolveFromContext?: (ctx: RuntimeContext) => TIdentity | null | Promise<TIdentity | null>;
+  resolveFromContext?: (
+    ctx: RuntimeContext,
+  ) => TIdentity | null | Promise<TIdentity | null>;
   /** Access rule per scope; `endpoint.scope` is the key. */
   rules: TRules;
   /** Scope applied when an endpoint declares none. */
@@ -249,11 +262,12 @@ export type AuthScopes<THook extends ScopedAuthHook<Record<string, object>>> =
 
 type ScopedHook = ScopedAuthHook<Record<string, object>>;
 
-type HookScopeMaps<THooks extends readonly ScopedHook[]> = THooks[number] extends infer THook
-  ? THook extends ScopedHook
-    ? AuthScopes<THook>
-    : never
-  : never;
+type HookScopeMaps<THooks extends readonly ScopedHook[]> =
+  THooks[number] extends infer THook
+    ? THook extends ScopedHook
+      ? AuthScopes<THook>
+      : never
+    : never;
 
 type ContributionsForScope<
   THooks extends readonly ScopedHook[],
@@ -312,7 +326,10 @@ export function createAuthHook<
   const onAnonymous = config.onAnonymous ?? ((): never => unauthorized());
   const onForbidden = config.onForbidden ?? ((): never => forbidden());
 
-  async function auth(ctx: AuthorizationContext, endpoint: OperationIdentity): Promise<void>;
+  async function auth(
+    ctx: AuthorizationContext,
+    endpoint: OperationIdentity,
+  ): Promise<void>;
   async function auth(ctx: RuntimeContext, endpoint: OperationIdentity): Promise<void>;
   async function auth(ctx: RuntimeContext, endpoint: OperationIdentity): Promise<void> {
     // The transport tag is authoritative — `ctx.source` is `'http'` only on a
@@ -381,9 +398,9 @@ export function createAuthHook<
  * context changes are staged independently and committed atomically after all
  * owners pass.
  */
-export function composeAuthHooks<const THooks extends readonly [ScopedHook, ...ScopedHook[]]>(
-  config: ComposeAuthHooksConfig<THooks>,
-): ScopedAuthHook<ComposedAuthScopes<THooks>> {
+export function composeAuthHooks<
+  const THooks extends readonly [ScopedHook, ...ScopedHook[]],
+>(config: ComposeAuthHooksConfig<THooks>): ScopedAuthHook<ComposedAuthScopes<THooks>> {
   const plans: AuthOwnershipPlan[] = [];
   for (const hook of config.hooks) {
     const plan = authOwnershipPlans.get(hook);
@@ -401,7 +418,10 @@ export function composeAuthHooks<const THooks extends readonly [ScopedHook, ...S
   }
 
   const defaultScope = config.defaultScope;
-  if (defaultScope !== undefined && !plans.some((plan) => plan.scopes.has(defaultScope))) {
+  if (
+    defaultScope !== undefined &&
+    !plans.some((plan) => plan.scopes.has(defaultScope))
+  ) {
     throw new TypeError(
       `[stitchkit] auth: composite default scope ${JSON.stringify(defaultScope)} has no owner`,
     );
@@ -416,8 +436,14 @@ export function composeAuthHooks<const THooks extends readonly [ScopedHook, ...S
     ctx: AuthorizationContext,
     endpoint: OperationIdentity,
   ): Promise<void>;
-  async function composed(ctx: RuntimeContext, endpoint: OperationIdentity): Promise<void>;
-  async function composed(ctx: RuntimeContext, endpoint: OperationIdentity): Promise<void> {
+  async function composed(
+    ctx: RuntimeContext,
+    endpoint: OperationIdentity,
+  ): Promise<void>;
+  async function composed(
+    ctx: RuntimeContext,
+    endpoint: OperationIdentity,
+  ): Promise<void> {
     const scope = endpoint.scope ?? config.defaultScope;
     if (!scope) return;
 

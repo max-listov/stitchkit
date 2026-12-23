@@ -16,7 +16,10 @@ export const EnvSchema = z.object({
     blankIsAbsent,
     z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   ),
-  DATABASE_PATH: z.preprocess(blankIsAbsent, z.string().min(1).default('.data/bot.sqlite')),
+  DATABASE_PATH: z.preprocess(
+    blankIsAbsent,
+    z.string().min(1).default('.data/bot.sqlite'),
+  ),
   OPERATOR_CHAT_ID: z.preprocess(blankIsAbsent, z.coerce.number().int().optional()),
   BOT_API_URL: z.preprocess(blankIsAbsent, z.url().optional()),
   BOT_API_FILES_ROOT: z.preprocess(

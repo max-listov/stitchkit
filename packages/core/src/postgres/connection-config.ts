@@ -250,7 +250,9 @@ function formatSearchPathFlag(value: unknown): string | undefined {
     items = value.split(',').map((part) => part.trim());
   } else if (Array.isArray(value)) {
     if (value.length === 0) {
-      throw new TypeError('postgresConnectionConfig options.searchPath must not be empty');
+      throw new TypeError(
+        'postgresConnectionConfig options.searchPath must not be empty',
+      );
     }
     items = [];
     for (const entry of value) {
@@ -290,7 +292,9 @@ function formatSearchPathFlag(value: unknown): string | undefined {
 function formatParameterFlags(value: unknown): readonly string[] {
   if (value === undefined) return [];
   if (!isPlainObject(value)) {
-    throw new TypeError('postgresConnectionConfig options.parameters must be a plain object');
+    throw new TypeError(
+      'postgresConnectionConfig options.parameters must be a plain object',
+    );
   }
   const seen = new Set<string>();
   const flags: string[] = [];
@@ -337,7 +341,8 @@ function resolveConnectionConfig(
   if (options !== undefined && !isPlainObject(options)) {
     throw new TypeError('postgresConnectionConfig options must be a plain object');
   }
-  const { connectionString, urlOptions } = parseAndStripConnectionString(rawConnectionString);
+  const { connectionString, urlOptions } =
+    parseAndStripConnectionString(rawConnectionString);
   const parts: string[] = [];
   for (const fragment of urlOptions) {
     const normalized = normalizeRawOptionFragment(fragment, 'URL options');

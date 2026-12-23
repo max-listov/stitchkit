@@ -1,6 +1,8 @@
 // A lock file whose descriptor refuses `chmod`: the failure keeps its cause and no lock name is published.
+
 import { mock } from 'bun:test';
 import * as fs from 'node:fs/promises';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const [root] = process.argv.slice(2);
 if (!root) throw new Error('Expected a scratch directory');
@@ -17,7 +19,9 @@ mock.module('node:fs/promises', () => ({
     return handle;
   },
 }));
-const { withExclusiveLock } = await import('../../src/entrypoints/files');
+const { withExclusiveLock } = await loadOnDemand(
+  () => import('../../src/entrypoints/files'),
+);
 try {
   await withExclusiveLock(`${root}/lock`, () => {
     throw new Error('callback must not run');

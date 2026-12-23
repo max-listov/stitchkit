@@ -35,7 +35,9 @@ export interface CodexRpcCallOptions {
 }
 
 /** Eagerly validate per-call RPC timeout and abort state before doing async pre-work or side effects. */
-export function validateCodexRpcCallOptions(options: CodexRpcCallOptions | undefined): void {
+export function validateCodexRpcCallOptions(
+  options: CodexRpcCallOptions | undefined,
+): void {
   if (options === undefined) return;
   if (options.timeoutMs !== undefined) {
     assertTimerMs('timeoutMs', options.timeoutMs);
@@ -168,7 +170,10 @@ export interface CodexThreadControlMethods {
     options?: CodexRpcCallOptions,
   ): Promise<CodexRevertThreadResult>;
   /** Append raw Responses API items to a thread's model-visible history (`thread/inject_items`). */
-  injectItems(params: CodexInjectItemsParams, options?: CodexRpcCallOptions): Promise<void>;
+  injectItems(
+    params: CodexInjectItemsParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
   /** Unsubscribe this connection from a thread (`thread/unsubscribe`). */
   unsubscribeThread(
     params: CodexThreadIdParams,
@@ -185,7 +190,10 @@ export interface CodexThreadControlMethods {
     options?: CodexRpcCallOptions,
   ): Promise<CodexLoadedThreadsPage>;
   /** Archive a thread (`thread/archive`). */
-  archiveThread(params: CodexThreadIdParams, options?: CodexRpcCallOptions): Promise<void>;
+  archiveThread(
+    params: CodexThreadIdParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
   /** Unarchive a thread (`thread/unarchive`). */
   unarchiveThread(
     params: CodexThreadIdParams,
@@ -207,7 +215,10 @@ export interface CodexThreadControlMethods {
     options?: CodexRpcCallOptions,
   ): Promise<void>;
   /** Request context compaction for a thread (`thread/compact/start`). */
-  compactThread(params: CodexThreadIdParams, options?: CodexRpcCallOptions): Promise<void>;
+  compactThread(
+    params: CodexThreadIdParams,
+    options?: CodexRpcCallOptions,
+  ): Promise<void>;
 }
 
 /** Validate a required non-empty thread identifier. */
@@ -257,7 +268,10 @@ export function assertOptionalNonEmptyNoNulString(
 }
 
 /** Validate an optional or nullable `uint32` page limit. */
-export function assertOptionalLimit(limit: number | null | undefined, caller: string): void {
+export function assertOptionalLimit(
+  limit: number | null | undefined,
+  caller: string,
+): void {
   if (limit === undefined || limit === null) return;
   assertNonNegativeSafeInteger(`[stitchkit] ${caller}: limit`, limit, TypeError);
   if (limit > MAX_UINT32) {
@@ -288,7 +302,11 @@ export function createCodexThreadControlMethods(
         'beforeTurnId',
         'CodexControlClient.revertThread',
       );
-      const rawReply = await call('thread/revert', { threadId, beforeTurnId }, rpcOptions);
+      const rawReply = await call(
+        'thread/revert',
+        { threadId, beforeTurnId },
+        rpcOptions,
+      );
       const parsed = parseCodexResponse(
         'thread/revert',
         CodexThreadRevertResponseSchema,

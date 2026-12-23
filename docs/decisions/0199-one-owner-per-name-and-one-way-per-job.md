@@ -65,7 +65,7 @@ reviewed edit to that file.
   leaf;
 - functions over 200 lines and files over 500 lines are declared exceptions
   with a reason (`tests/fixtures/code-size-exceptions.json`), so the list only
-  shrinks.
+  shrinks (amended by ADR 0379: it grew once, by what a narrower line width pushed over the limits).
 
 The tool options of an endpoint became one `tool` group in the same release —
 the reasoning is ADR 0196's.

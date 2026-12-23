@@ -47,7 +47,10 @@ export function stampOf(info: NanosecondFileStats, readStartedNs: bigint): FileS
 }
 
 /** {@link PathStat} of the stat `read` returns; any failure but `ENOENT` is `other`. */
-export function pathStatOf(read: () => NanosecondFileStats, readStartedNs: bigint): PathStat {
+export function pathStatOf(
+  read: () => NanosecondFileStats,
+  readStartedNs: bigint,
+): PathStat {
   try {
     const info = read();
     return info.isFile()
@@ -66,7 +69,9 @@ export async function pathStatOfAsync(
 ): Promise<PathStat> {
   let info: NanosecondFileStats;
   try {
-    info = noFollow ? await lstat(path, { bigint: true }) : await stat(path, { bigint: true });
+    info = noFollow
+      ? await lstat(path, { bigint: true })
+      : await stat(path, { bigint: true });
   } catch (error) {
     return errnoOf(error) === 'ENOENT' ? { kind: 'missing' } : { kind: 'other' };
   }

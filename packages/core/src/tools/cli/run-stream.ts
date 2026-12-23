@@ -92,7 +92,9 @@ export async function runStreamCommand<
       abort,
       () => cancelled,
       (item) =>
-        session.io.stdoutWhileOpen(streamLine(command, item, policy, options, config.errors)),
+        session.io.stdoutWhileOpen(
+          streamLine(command, item, policy, options, config.errors),
+        ),
     );
   }
   config.signal?.removeEventListener('abort', cancel);
@@ -108,7 +110,11 @@ export async function runStreamCommand<
     );
   }
   return exit(
-    emitResult(outcome, { stdout, stderr }, emitOptionsFor(config, options.json, command)),
+    emitResult(
+      outcome,
+      { stdout, stderr },
+      emitOptionsFor(config, options.json, command),
+    ),
   );
 }
 
@@ -124,7 +130,8 @@ function streamLine(
   let line: unknown;
   try {
     line = policy.present({ result: item, options });
-    if (typeof line !== 'string') throw new Error('CLI result presenter must return a string');
+    if (typeof line !== 'string')
+      throw new Error('CLI result presenter must return a string');
   } catch (error) {
     throw new AppError('CLI_PRESENTATION_FAILED', {
       message: 'A stream item was produced, but its presentation failed.',
@@ -160,7 +167,11 @@ async function printStreamItems(
         }, descriptor.lifetimeMs);
   lifetime?.unref?.();
   try {
-    for await (const { item } of readContractStreamItems(iterator, descriptor, abort.signal)) {
+    for await (const { item } of readContractStreamItems(
+      iterator,
+      descriptor,
+      abort.signal,
+    )) {
       if (!write(item)) return 'reader-gone';
     }
     return 'completed';

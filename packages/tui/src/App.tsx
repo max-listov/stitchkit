@@ -26,15 +26,31 @@ import type { TerminalPalette } from './core/theme';
 import { isAgentTuiExitKey } from './keyboard';
 import { searchAgentTuiModels } from './model-picker';
 import { createAgentTuiConversationId } from './session';
-import { type AgentTuiStatusLineFormatter, defaultAgentTuiStatusLine } from './status-line';
+import {
+  type AgentTuiStatusLineFormatter,
+  defaultAgentTuiStatusLine,
+} from './status-line';
 import { type AgentTuiTranscriptEntry, projectAgentTuiTranscript } from './transcript';
 
-type Dialog = 'help' | 'model' | 'sessions' | 'status' | 'tools' | 'skills' | 'permissions';
+type Dialog =
+  | 'help'
+  | 'model'
+  | 'sessions'
+  | 'status'
+  | 'tools'
+  | 'skills'
+  | 'permissions';
 
 function isDialog(value: string): value is Dialog {
-  return ['help', 'model', 'sessions', 'status', 'tools', 'skills', 'permissions'].includes(
-    value,
-  );
+  return [
+    'help',
+    'model',
+    'sessions',
+    'status',
+    'tools',
+    'skills',
+    'permissions',
+  ].includes(value);
 }
 
 function isString(value: string | undefined): value is string {
@@ -251,7 +267,9 @@ export function AgentTuiApp<CONTEXT>({
           ...(runId && { activeRunId: runId }),
         };
         if (resolution.command.available && !resolution.command.available(context)) {
-          setLocalNotice(`/${resolution.command.name} is not available in the current state.`);
+          setLocalNotice(
+            `/${resolution.command.name} is not available in the current state.`,
+          );
           return;
         }
         await applyOutcome(
@@ -349,7 +367,9 @@ export function AgentTuiApp<CONTEXT>({
     if (!dialog && key.option && (key.name === 'up' || key.name === 'down')) {
       const lines = key.name === 'up' ? -1 : 1;
       transcriptRef.current?.scrollBy(lines, 'step');
-      setViewport((current) => reduceTerminalFeedViewport(current, { type: 'scroll', lines }));
+      setViewport((current) =>
+        reduceTerminalFeedViewport(current, { type: 'scroll', lines }),
+      );
     }
     if (!dialog && key.name === 'home' && key.ctrl) {
       transcriptRef.current?.scrollTo(0);
@@ -360,7 +380,10 @@ export function AgentTuiApp<CONTEXT>({
       setViewport((current) => reduceTerminalFeedViewport(current, { type: 'end' }));
     }
     if (!dialog && key.ctrl && (key.name === 'up' || key.name === 'down')) {
-      const next = navigateAgentTuiHistory(composer, key.name === 'up' ? 'older' : 'newer');
+      const next = navigateAgentTuiHistory(
+        composer,
+        key.name === 'up' ? 'older' : 'newer',
+      );
       composerRef.current?.setText(next.draft);
       setComposer(next);
     }
@@ -668,7 +691,9 @@ export function AgentTuiApp<CONTEXT>({
                 }}
               />
             ) : (
-              <text fg={theme.muted}>This host does not provide a conversation catalog.</text>
+              <text fg={theme.muted}>
+                This host does not provide a conversation catalog.
+              </text>
             )
           ) : dialog === 'help' ? (
             <scrollbox
@@ -705,7 +730,9 @@ export function AgentTuiApp<CONTEXT>({
                   {name}
                 </text>
               ))}
-              <text fg={theme.muted}>Direct tools retain their own durable identity.</text>
+              <text fg={theme.muted}>
+                Direct tools retain their own durable identity.
+              </text>
             </box>
           ) : dialog === 'permissions' ? (
             <box style={{ flexDirection: 'column' }}>

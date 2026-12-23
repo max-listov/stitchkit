@@ -43,7 +43,10 @@ import type {
  * and everything every object inherits, which a lookup by name would find
  * where no variable was set.
  */
-const RESERVED_NAMES = new Set(['toJSON', ...Object.getOwnPropertyNames(Object.prototype)]);
+const RESERVED_NAMES = new Set([
+  'toJSON',
+  ...Object.getOwnPropertyNames(Object.prototype),
+]);
 
 const NO_SIDES: EnvSides = { shared: new Set(), fromPage: new Set() };
 
@@ -90,7 +93,11 @@ function conditionRule(condition: unknown, names: readonly string[]): EnvRule {
     );
   }
   const [name, value] = entry;
-  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+  if (
+    typeof value !== 'string' &&
+    typeof value !== 'number' &&
+    typeof value !== 'boolean'
+  ) {
     throw new TypeError(`requireWhen compares ${name} with a string, number or boolean`);
   }
   return { kind: 'when-equal', condition: name, value, names };
@@ -122,11 +129,15 @@ function processEnvironment(): Readonly<Record<string, unknown>> {
 }
 
 /** The server's sources in the order they win: the file first only when it takes precedence. */
-function serverLayers(given: ServerSources): readonly Readonly<Record<string, unknown>>[] {
+function serverLayers(
+  given: ServerSources,
+): readonly Readonly<Record<string, unknown>>[] {
   const environment = given.environment ?? processEnvironment();
   const file = given.file;
   if (file === undefined) return [environment];
-  return file.precedence === 'file' ? [file.values, environment] : [environment, file.values];
+  return file.precedence === 'file'
+    ? [file.values, environment]
+    : [environment, file.values];
 }
 
 /** Whether `extend` was handed a definition rather than a shape. */
@@ -195,7 +206,8 @@ class Definition<S extends EnvShape, P extends string, H extends string>
     names: readonly [keyof S & string, keyof S & string, ...(keyof S & string)[]],
   ): EnvDefinition<S, P, H> {
     checkNames(this.shape, names, 'requireTogether');
-    if (names.length < 2) throw new TypeError('requireTogether ties at least two variables');
+    if (names.length < 2)
+      throw new TypeError('requireTogether ties at least two variables');
     return this.withRule({ kind: 'together', names });
   }
 
@@ -204,7 +216,8 @@ class Definition<S extends EnvShape, P extends string, H extends string>
     names: readonly [keyof S & string, ...(keyof S & string)[]],
   ): EnvDefinition<S, P, H> {
     checkNames(this.shape, names, 'requireWhen');
-    if (names.length === 0) throw new TypeError('requireWhen requires at least one variable');
+    if (names.length === 0)
+      throw new TypeError('requireWhen requires at least one variable');
     const rule = conditionRule(condition, names);
     if (rule.kind === 'when-set' || rule.kind === 'when-equal') {
       checkNames(this.shape, [rule.condition], 'requireWhen');
@@ -247,11 +260,14 @@ class Definition<S extends EnvShape, P extends string, H extends string>
     const declared = Object.keys(this.shape);
     return createEnvHandle<S>({
       names: onServer ? declared : browser,
-      serverNames: new Set(onServer ? [] : declared.filter((name) => !browser.includes(name))),
+      serverNames: new Set(
+        onServer ? [] : declared.filter((name) => !browser.includes(name)),
+      ),
       secretNames: new Set(this.secretNames()),
       allowOverride: given.allowOverride ?? false,
       load: (override) => {
-        if (override !== undefined) checkNames(this.shape, Object.keys(override), 'override');
+        if (override !== undefined)
+          checkNames(this.shape, Object.keys(override), 'override');
         return this.loadWith(given, override);
       },
     });
@@ -277,7 +293,10 @@ class Definition<S extends EnvShape, P extends string, H extends string>
    * where none were, as in a test with a document — and the `fromPage` ones
    * from the page.
    */
-  private loadInBrowser(given: EnvLoadOptions, override: EnvSource | undefined): EnvValues<S> {
+  private loadInBrowser(
+    given: EnvLoadOptions,
+    override: EnvSource | undefined,
+  ): EnvValues<S> {
     const browser = browserNames(this.shape, this.sides);
     const bundled = bundledValues();
     const page = [...this.sides.fromPage];
@@ -295,16 +314,22 @@ class Definition<S extends EnvShape, P extends string, H extends string>
       return guardServerVariables(this.unchecked(raw), new Set(serverNames));
     }
     try {
-      return guardServerVariables(this.validateBrowser(visible, raw), new Set(serverNames));
+      return guardServerVariables(
+        this.validateBrowser(visible, raw),
+        new Set(serverNames),
+      );
     } catch (error) {
       if (!EnvError.is(error)) throw error;
       const unsupplied = new Map<string, string>();
-      if (bundled === undefined) for (const name of browser) unsupplied.set(name, NOT_BUNDLED);
-      if (delivered === undefined) for (const name of page) unsupplied.set(name, NOT_ON_PAGE);
+      if (bundled === undefined)
+        for (const name of browser) unsupplied.set(name, NOT_BUNDLED);
+      if (delivered === undefined)
+        for (const name of page) unsupplied.set(name, NOT_ON_PAGE);
       if (unsupplied.size === 0) throw error;
       throw new EnvError(
         error.issues.map((issue) => {
-          const message = issue.reason === 'missing' ? unsupplied.get(issue.name) : undefined;
+          const message =
+            issue.reason === 'missing' ? unsupplied.get(issue.name) : undefined;
           return message === undefined ? issue : { ...issue, message };
         }),
         { cause: error },

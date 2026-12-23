@@ -39,7 +39,9 @@ test('durable results refuse lossy JSON without executing accessors or toJSON', 
     cycle,
     { [Symbol('x')]: 1 },
   ]) {
-    expect(() => encodeStepResult('invalid', value)).toThrow(StepResultNotSerializableError);
+    expect(() => encodeStepResult('invalid', value)).toThrow(
+      StepResultNotSerializableError,
+    );
   }
   expect(accessed).toBe(false);
 });
@@ -63,7 +65,10 @@ test('first durable result and replay are detached JSON snapshots', async () => 
     nested: { ok: true },
   });
   expect(
-    await createLocalStepDurability(options).step<typeof original>('snapshot', () => original),
+    await createLocalStepDurability(options).step<typeof original>(
+      'snapshot',
+      () => original,
+    ),
   ).toEqual({
     values: [1, 2],
     nested: { ok: true },
@@ -72,8 +77,14 @@ test('first durable result and replay are detached JSON snapshots', async () => 
 
 test('invalid numeric result is not recorded and explicit null supports effect-only steps', async () => {
   const store = createMemoryAgentRuntimeStore();
-  const durable = createLocalStepDurability({ store, conversationId: 'json', runId: 'run' });
-  await expect(durable.step('nan', () => NaN)).rejects.toThrow(StepResultNotSerializableError);
+  const durable = createLocalStepDurability({
+    store,
+    conversationId: 'json',
+    runId: 'run',
+  });
+  await expect(durable.step('nan', () => NaN)).rejects.toThrow(
+    StepResultNotSerializableError,
+  );
   expect(await durable.hasRecordedStep('nan')).toBe(false);
   let calls = 0;
   expect(
@@ -104,7 +115,10 @@ test('concurrent step and wait callers do not share mutable results', async () =
     calls++;
     return { values: [1] };
   };
-  const [left, right] = await Promise.all([durable.step('x', body), durable.step('x', body)]);
+  const [left, right] = await Promise.all([
+    durable.step('x', body),
+    durable.step('x', body),
+  ]);
   left.values.push(2);
   expect(right).toEqual({ values: [1] });
   expect(calls).toBe(1);
@@ -118,7 +132,9 @@ test('concurrent step and wait callers do not share mutable results', async () =
 });
 
 /** Compile-time negative cases, deliberately never executed. */
-export function durableTypeContract(durable: ReturnType<typeof createLocalStepDurability>) {
+export function durableTypeContract(
+  durable: ReturnType<typeof createLocalStepDurability>,
+) {
   // @ts-expect-error Date is not a JSON result; serialize it explicitly.
   void durable.step('date', () => new Date());
   // @ts-expect-error An effect-only body must explicitly return null.

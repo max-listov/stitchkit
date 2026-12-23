@@ -155,7 +155,9 @@ describe('OpenRouter HTTP 402 in-flight budget classification', () => {
               error: {
                 code: 402,
                 message: 'Insufficient credits',
-                ...(limitSource !== undefined && { metadata: { limit_source: limitSource } }),
+                ...(limitSource !== undefined && {
+                  metadata: { limit_source: limitSource },
+                }),
               },
             },
             { status: 402 },

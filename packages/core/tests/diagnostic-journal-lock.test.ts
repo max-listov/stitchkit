@@ -14,6 +14,7 @@ import {
   parsePlatformUuid,
   readDarwinPlatformUuid,
 } from '../src/internal/process-identity';
+import { shaped } from './support/narrow';
 import { withZombie } from './support/zombie';
 
 const EventSchema = z.object({ message: z.string() }).strict();
@@ -85,7 +86,9 @@ describe('diagnostic journal lock policy', () => {
       });
 
       await expect(createDiagnosticJournal(config)).rejects.toThrow();
-      await expect(createDiagnosticJournal({ ...config, lock: 'refuse' })).rejects.toThrow();
+      await expect(
+        createDiagnosticJournal({ ...config, lock: 'refuse' }),
+      ).rejects.toThrow();
       await journal.close();
     });
   });
@@ -124,15 +127,25 @@ describe('diagnostic journal lock policy', () => {
       const alive = join(directory, 'alive.jsonl');
       const ownerless = join(directory, 'ownerless.jsonl');
       const foreign = join(directory, 'foreign.jsonl');
-      const reclaim = { eventSchema: EventSchema, limits, lock: 'reclaim-stale' } as const;
+      const reclaim = {
+        eventSchema: EventSchema,
+        limits,
+        lock: 'reclaim-stale',
+      } as const;
 
       // The case the lock exists for: a second writer while the first is running.
-      await writeFile(`${alive}.lock`, ownerRecord({ pid: process.pid }), { mode: 0o600 });
-      await expect(createDiagnosticJournal({ ...reclaim, path: alive })).rejects.toThrow();
+      await writeFile(`${alive}.lock`, ownerRecord({ pid: process.pid }), {
+        mode: 0o600,
+      });
+      await expect(
+        createDiagnosticJournal({ ...reclaim, path: alive }),
+      ).rejects.toThrow();
 
       // A lock written before this policy existed proves nothing about its owner.
       await writeFile(`${ownerless}.lock`, '', { mode: 0o600 });
-      await expect(createDiagnosticJournal({ ...reclaim, path: ownerless })).rejects.toThrow();
+      await expect(
+        createDiagnosticJournal({ ...reclaim, path: ownerless }),
+      ).rejects.toThrow();
 
       // A dead PID on another machine is a live process here, or nothing at all; neither is
       // knowable from this host, so a shared filesystem never reclaims across it.
@@ -141,7 +154,9 @@ describe('diagnostic journal lock policy', () => {
         ownerRecord({ pid: await reapedPid(), host: `${hostname()}-elsewhere` }),
         { mode: 0o600 },
       );
-      await expect(createDiagnosticJournal({ ...reclaim, path: foreign })).rejects.toThrow();
+      await expect(
+        createDiagnosticJournal({ ...reclaim, path: foreign }),
+      ).rejects.toThrow();
     });
   });
 
@@ -159,7 +174,11 @@ describe('diagnostic journal lock policy', () => {
         const path = join(directory, 'renamed.jsonl');
         await writeFile(
           `${path}.lock`,
-          ownerRecord({ pid: await reapedPid(), host: FORMER_NAME, machine: OUR_MACHINE }),
+          ownerRecord({
+            pid: await reapedPid(),
+            host: FORMER_NAME,
+            machine: OUR_MACHINE,
+          }),
           { mode: 0o600 },
         );
 
@@ -199,7 +218,11 @@ describe('diagnostic journal lock policy', () => {
         const path = join(directory, 'elsewhere.jsonl');
         await writeFile(
           `${path}.lock`,
-          ownerRecord({ pid: await reapedPid(), host: hostname(), machine: ANOTHER_MACHINE }),
+          ownerRecord({
+            pid: await reapedPid(),
+            host: hostname(),
+            machine: ANOTHER_MACHINE,
+          }),
           { mode: 0o600 },
         );
         await expect(
@@ -229,7 +252,9 @@ describe('diagnostic journal lock policy', () => {
           ownerRecord({ pid: await reapedPid(), host: FORMER_NAME }),
           { mode: 0o600 },
         );
-        await expect(createDiagnosticJournal({ ...reclaim, path: renamed })).rejects.toThrow();
+        await expect(
+          createDiagnosticJournal({ ...reclaim, path: renamed }),
+        ).rejects.toThrow();
       });
     });
 
@@ -317,7 +342,7 @@ describe('the darwin machine identity', () => {
     const directory = await mkdtemp(join(tmpdir(), 'stitchkit-ioreg-'));
     const command = join(directory, 'fake-ioreg');
     try {
-      await writeFile(command, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      await writeFile(command, `#!/bin/sh\n${body}\n`, { mode: 0o700 });
       await use(command);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -335,14 +360,18 @@ describe('the darwin machine identity', () => {
   test('a dump without the key is no identity, not a wrong one', async () => {
     // The negative control. Without it, a parser that returned the first quoted string on the line
     // would pass the case above and answer `IOPolledInterface`'s text on a real Mac.
-    expect(parsePlatformUuid(DUMP.replace('IOPlatformUUID', 'IOSomethingElse'))).toBeNull();
+    expect(
+      parsePlatformUuid(DUMP.replace('IOPlatformUUID', 'IOSomethingElse')),
+    ).toBeNull();
     expect(parsePlatformUuid('')).toBeNull();
   });
 
   test('a missing ioreg answers "no identity" rather than throwing', async () => {
     // The lock must survive a platform that cannot answer: `attribute` treats a null identity as
     // `unattributable`, which refuses, while a throw here would abort the acquisition itself.
-    expect(await readDarwinPlatformUuid(join(tmpdir(), 'stitchkit-no-such-ioreg'))).toBeNull();
+    expect(
+      await readDarwinPlatformUuid(join(tmpdir(), 'stitchkit-no-such-ioreg')),
+    ).toBeNull();
   });
 
   test('a registry read that hangs is abandoned, not waited on', async () => {
@@ -388,13 +417,20 @@ describe('a zombie owner', () => {
       for (const [label, stat, expected] of [
         ['plain zombie', '4242 (bun) Z 1 4242 4242 0 -1 4194560', true],
         ['plain running', '4242 (bun) R 1 4242 4242 0 -1 4194560', false],
-        ['name with a parenthesis and a decoy state', '4242 (odd) Z name) R 1 4242', false],
+        [
+          'name with a parenthesis and a decoy state',
+          '4242 (odd) Z name) R 1 4242',
+          false,
+        ],
       ] as const) {
         await mkdir(join(root, '4242'), { recursive: true });
         await writeFile(join(root, '4242', 'stat'), stat);
         expect(
-          await isZombieProcess(4242, { procRoot: root, psCommand: join(root, 'no-such-ps') }),
-        ).toBe(expected as boolean);
+          await isZombieProcess(4242, {
+            procRoot: root,
+            psCommand: join(root, 'no-such-ps'),
+          }),
+        ).toBe(shaped(expected, z.boolean()));
         expect(label).toBeTruthy();
       }
     } finally {
@@ -411,15 +447,18 @@ describe('a zombie owner', () => {
         ['echo S', false],
       ] as const) {
         const command = join(dir, 'fake-ps');
-        await writeFile(command, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-        expect(await isZombieProcess(4242, { procRoot: absent, psCommand: command })).toBe(
-          expected,
-        );
+        await writeFile(command, `#!/bin/sh\n${body}\n`, { mode: 0o700 });
+        expect(
+          await isZombieProcess(4242, { procRoot: absent, psCommand: command }),
+        ).toBe(expected);
       }
       // Neither source answers: the owner is treated as present, because a refusal to reclaim is
       // the safe outcome and is what this probe did before it could see a zombie at all.
       expect(
-        await isZombieProcess(4242, { procRoot: absent, psCommand: join(dir, 'no-such-ps') }),
+        await isZombieProcess(4242, {
+          procRoot: absent,
+          psCommand: join(dir, 'no-such-ps'),
+        }),
       ).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -430,9 +469,13 @@ describe('a zombie owner', () => {
     await withZombie(async (zombie) => {
       await withDirectory(async (directory) => {
         const path = join(directory, 'zombie.jsonl');
-        await writeFile(`${path}.lock`, ownerRecord({ pid: zombie, machine: OUR_MACHINE }), {
-          mode: 0o600,
-        });
+        await writeFile(
+          `${path}.lock`,
+          ownerRecord({ pid: zombie, machine: OUR_MACHINE }),
+          {
+            mode: 0o600,
+          },
+        );
         const journal = await createDiagnosticJournal({
           eventSchema: EventSchema,
           limits,

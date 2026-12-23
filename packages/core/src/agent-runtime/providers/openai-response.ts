@@ -39,7 +39,9 @@ export interface OpenAiReasoningSummaryEntry {
 export function normalizeOpenAiUsage(rawUsage: unknown): AgentUsage {
   const raw = isRecord(rawUsage) ? rawUsage : {};
   const inputDetails = isRecord(raw.input_tokens_details) ? raw.input_tokens_details : {};
-  const outputDetails = isRecord(raw.output_tokens_details) ? raw.output_tokens_details : {};
+  const outputDetails = isRecord(raw.output_tokens_details)
+    ? raw.output_tokens_details
+    : {};
   return buildProviderUsage({
     inputTokens: reportedInt(raw.input_tokens),
     outputTokens: reportedInt(raw.output_tokens),
@@ -88,7 +90,9 @@ export function parseOpenAiError(
   const byCode =
     typeof code === 'string' ? OPENAI_CODE_TO_REASON.get(code.toLowerCase()) : undefined;
   const byType =
-    errorType !== undefined ? OPENAI_CODE_TO_REASON.get(errorType.toLowerCase()) : undefined;
+    errorType !== undefined
+      ? OPENAI_CODE_TO_REASON.get(errorType.toLowerCase())
+      : undefined;
   const failureReason = byCode ?? byType;
 
   const message =
@@ -143,7 +147,9 @@ export function resolveOpenAiFinishReason(input: {
   readonly sawRefusal: boolean;
 }): { readonly finishReason: AgentModelFinishReason; readonly rawFinishReason: string } {
   if (input.status === 'incomplete') {
-    const details = isRecord(input.incompleteDetails) ? input.incompleteDetails : undefined;
+    const details = isRecord(input.incompleteDetails)
+      ? input.incompleteDetails
+      : undefined;
     const reason = nonEmptyString(details?.reason);
     return {
       finishReason: mapOpenAiIncompleteReason(reason),
@@ -159,7 +165,9 @@ export function resolveOpenAiFinishReason(input: {
 }
 
 /** Extract a `url_citation` annotation into a canonical `AgentSourcePart`, when valid. */
-export function extractOpenAiUrlCitation(annotation: unknown): AgentSourcePart | undefined {
+export function extractOpenAiUrlCitation(
+  annotation: unknown,
+): AgentSourcePart | undefined {
   if (!isRecord(annotation) || annotation.type !== 'url_citation') return undefined;
   const url = nonEmptyString(annotation.url);
   if (url === undefined || !URL.canParse(url)) return undefined;
@@ -173,7 +181,9 @@ export function extractOpenAiUrlCitation(annotation: unknown): AgentSourcePart |
 }
 
 /** Extract structured `summary_text` entries from a Responses reasoning item's `summary`. */
-export function extractOpenAiReasoningSummary(raw: unknown): OpenAiReasoningSummaryEntry[] {
+export function extractOpenAiReasoningSummary(
+  raw: unknown,
+): OpenAiReasoningSummaryEntry[] {
   if (!Array.isArray(raw)) return [];
   const entries: OpenAiReasoningSummaryEntry[] = [];
   for (const item of raw) {
@@ -266,7 +276,9 @@ export function buildOpenAiFinishPart(input: {
       response: {
         ...(input.responseId !== undefined && { id: input.responseId }),
         ...(input.responseModelId !== undefined && { modelId: input.responseModelId }),
-        ...(input.responseTimestamp !== undefined && { timestamp: input.responseTimestamp }),
+        ...(input.responseTimestamp !== undefined && {
+          timestamp: input.responseTimestamp,
+        }),
       },
     }),
   };

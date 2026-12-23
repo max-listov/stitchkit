@@ -55,7 +55,10 @@ export async function buildManagedSurface<
     try {
       auth = await resolveIdentity();
     } catch (error) {
-      const failure = applyToolErrorMapping(projectCliNativeFailure(error), config.errors);
+      const failure = applyToolErrorMapping(
+        projectCliNativeFailure(error),
+        config.errors,
+      );
       const normalized = toolErrorFromResult(failure);
       return {
         resolved: false,

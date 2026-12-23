@@ -39,7 +39,9 @@ export class CodexUnixSocketError extends Error {
 /** Validate a Codex Unix socket path eagerly before spawning or connecting. */
 export function validateCodexUnixSocketPath(socketPath: string, caller: string): void {
   if (typeof socketPath !== 'string' || socketPath.length === 0) {
-    throw new TypeError(`[stitchkit] ${caller}: unix socketPath must be a non-empty string`);
+    throw new TypeError(
+      `[stitchkit] ${caller}: unix socketPath must be a non-empty string`,
+    );
   }
   if (!socketPath.startsWith('/')) {
     throw new TypeError(

@@ -77,8 +77,10 @@ void model;
 void sdkTools;
 // @ts-expect-error MCP SDK text content requires text, not a number.
 const malformedMcp: CallToolResult = { content: [{ type: 'text', text: 1 }] };
-// @ts-expect-error The shared framework presenter preserves SDK content types.
-const malformedPresentation: RuntimeMcpPresentation = { content: [{ type: 'text', text: 1 }] };
+const malformedPresentation: RuntimeMcpPresentation = {
+  // @ts-expect-error The shared framework presenter preserves SDK content types.
+  content: [{ type: 'text', text: 1 }],
+};
 // @ts-expect-error The shared framework presenter preserves required SDK content.
 const missingPresentation: RuntimeMcpPresentation = {};
 // @ts-expect-error The shared framework presenter preserves SDK metadata types.
@@ -95,10 +97,12 @@ void reservedMcp;
 void malformedAgent;
 
 const extraInput = z.object({ text: z.string(), requiredExtra: z.string() });
-const tooNarrow: RuntimeToolDefinitionWithOutput<typeof extraInput, typeof output>['handler'] =
-  ({ input }) => ({
-    size: input.requiredExtra.length,
-  });
+const tooNarrow: RuntimeToolDefinitionWithOutput<
+  typeof extraInput,
+  typeof output
+>['handler'] = ({ input }) => ({
+  size: input.requiredExtra.length,
+});
 const invalidDefinition: RuntimeToolDefinitionWithOutput<
   typeof input,
   typeof output,

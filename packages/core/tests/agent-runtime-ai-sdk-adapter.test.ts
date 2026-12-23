@@ -7,10 +7,15 @@ import type {
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel, fromAiSdkTools } from '../src/entrypoints/agent-runtime/ai-sdk';
 
-type LanguageModelV4 = Extract<Exclude<LanguageModel, string>, { specificationVersion: 'v4' }>;
+type LanguageModelV4 = Extract<
+  Exclude<LanguageModel, string>,
+  { specificationVersion: 'v4' }
+>;
 type LanguageModelV4CallOptions = Parameters<LanguageModelV4['doStream']>[0];
 type LanguageModelV4StreamPart =
-  Awaited<ReturnType<LanguageModelV4['doStream']>>['stream'] extends ReadableStream<infer P>
+  Awaited<ReturnType<LanguageModelV4['doStream']>>['stream'] extends ReadableStream<
+    infer P
+  >
     ? P
     : never;
 
@@ -178,7 +183,11 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
               mediaType: 'image/png',
               filename: 'raw.png',
             },
-            { type: 'file', data: { type: 'url', url: imageUrl }, mediaType: 'image/png' },
+            {
+              type: 'file',
+              data: { type: 'url', url: imageUrl },
+              mediaType: 'image/png',
+            },
           ],
         },
         {
@@ -334,7 +343,10 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
       expect(toolMsg.content).toHaveLength(2);
       const toolResultPart = toolMsg.content[0];
       expect(toolResultPart?.type).toBe('tool-result');
-      if (toolResultPart?.type === 'tool-result' && toolResultPart.output.type === 'content') {
+      if (
+        toolResultPart?.type === 'tool-result' &&
+        toolResultPart.output.type === 'content'
+      ) {
         // Native V4 `{ type: 'file', data, mediaType }` preserved (zero deprecated types).
         expect(toolResultPart.output.value).toEqual([
           { type: 'text', text: 'Rendered page 1' },
@@ -367,7 +379,10 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
       expect(finish.finishReason).toBe('stop');
       expect(finish.rawFinishReason).toBe('stop_sequence');
       expect(finish.responseProvider).toBe('upstream-east');
-      expect(finish.usage.inputTokens).toEqual({ value: 50, provenance: 'provider-reported' });
+      expect(finish.usage.inputTokens).toEqual({
+        value: 50,
+        provenance: 'provider-reported',
+      });
       expect(finish.usage.reasoningTokens).toEqual({
         value: 5,
         provenance: 'provider-reported',
@@ -465,7 +480,9 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
     const adapted = await fromAiSdkTools({ legacy: legacyTool });
     const entry = adapted.legacy;
     expect(entry).toBeDefined();
-    expect(entry?.description).toBe('Emit all deprecated and canonical content part kinds');
+    expect(entry?.description).toBe(
+      'Emit all deprecated and canonical content part kinds',
+    );
 
     const badParse = await entry?.parseInput?.({ query: 42 });
     expect(badParse?.ok).toBe(false);
@@ -560,21 +577,21 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
 
   test('an AI SDK toModelOutput JSON value is read as JSON.stringify writes it; a BigInt fails the call', async () => {
     const adapted = await fromAiSdkTools({
-      dated: tool({
+      dated: {
         inputSchema: z.object({}),
         execute: async () => 'ok',
-        toModelOutput: () =>
-          ({
-            type: 'json',
-            value: { at: new Date(0), list: [1, undefined], ratio: Number.NaN },
-          }) as unknown as { type: 'text'; value: string },
-      }),
-      big: tool({
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        toModelOutput: () => ({
+          type: 'json',
+          value: { at: new Date(0), list: [1, undefined], ratio: Number.NaN },
+        }),
+      },
+      big: {
         inputSchema: z.object({}),
         execute: async () => 'ok',
-        toModelOutput: () =>
-          ({ type: 'json', value: { n: 2n } }) as unknown as { type: 'text'; value: string },
-      }),
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        toModelOutput: () => ({ type: 'json', value: { n: 2n } }),
+      },
     });
     expect(
       await adapted.dated?.toModelOutput?.({ toolCallId: 'c1', input: {}, output: 'ok' }),
@@ -592,56 +609,58 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
   test('guards malformed URLs, normalizes legacy media parts, preserves error-text/error-json providerOptions, and checks abort signal', async () => {
     // 1. Legacy `media`, invalid `file-url`/`image-url`, and `error-text`/`error-json` with non-strict providerOptions
     const sdkTools = {
-      legacy_media: tool({
+      legacy_media: {
         inputSchema: z.object({}),
         execute: async () => 'ok',
-        toModelOutput: () =>
-          ({
-            type: 'content',
-            value: [
-              { type: 'media', data: 'AQID', mediaType: 'image/webp', filename: 'snap.webp' },
-              { type: 'file-url', url: 'not a valid url', mediaType: 'application/pdf' },
-              { type: 'image-url', url: '://broken' },
-              {
-                type: 'file',
-                data: { type: 'url', url: 'bad url' },
-                mediaType: 'application/pdf',
-              },
-            ],
-          }) as unknown as { type: 'text'; value: string },
-      }),
+        toModelOutput: () => ({
+          type: 'content',
+          value: [
+            {
+              type: 'media',
+              data: 'AQID',
+              mediaType: 'image/webp',
+              filename: 'snap.webp',
+            },
+            { type: 'file-url', url: 'not a valid url', mediaType: 'application/pdf' },
+            { type: 'image-url', url: '://broken' },
+            {
+              type: 'file',
+              data: { type: 'url', url: 'bad url' },
+              mediaType: 'application/pdf',
+            },
+          ],
+        }),
+      },
       err_text: tool({
         inputSchema: z.object({}),
         execute: async () => 'fail',
-        toModelOutput: () =>
-          ({
-            type: 'error-text',
-            value: 'Permission denied',
-            providerOptions: { anthropic: { keep: 'yes', drop: undefined } },
-          }) as unknown as { type: 'text'; value: string },
+        toModelOutput: () => ({
+          type: 'error-text',
+          value: 'Permission denied',
+          providerOptions: { anthropic: { keep: 'yes', drop: undefined } },
+        }),
       }),
       err_json: tool({
         inputSchema: z.object({}),
         execute: async () => 'fail',
-        toModelOutput: () =>
-          ({
-            type: 'error-json',
-            value: { code: 'DENIED', extra: undefined },
-            providerOptions: { openai: { tag: 'x', empty: undefined } },
-          }) as unknown as { type: 'text'; value: string },
+        toModelOutput: () => ({
+          type: 'error-json',
+          value: { code: 'DENIED', extra: undefined },
+          providerOptions: { openai: { tag: 'x', empty: undefined } },
+        }),
       }),
       denied_tool: tool({
         inputSchema: z.object({}),
         execute: async () => 'denied',
-        toModelOutput: () =>
-          ({
-            type: 'execution-denied',
-            reason: 'User refused',
-            providerOptions: { anthropic: { dropped: undefined, ok: true } },
-          }) as unknown as { type: 'text'; value: string },
+        toModelOutput: () => ({
+          type: 'execution-denied',
+          reason: 'User refused',
+          providerOptions: { anthropic: { dropped: undefined, ok: true } },
+        }),
       }),
     };
 
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
     const adapted = await fromAiSdkTools(sdkTools);
     const mediaOut = await adapted.legacy_media?.toModelOutput?.({
       toolCallId: 'c1',
@@ -768,7 +787,7 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
             extra: undefined,
             nested: { ok: true, dropped: undefined },
           },
-        } as unknown as Record<string, Record<string, never>>,
+        },
       },
       {
         type: 'finish',
@@ -808,11 +827,12 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
 
     // 2. External tool whose toModelOutput() returns undefined normalizes cleanly to empty string
     const adapted = await fromAiSdkTools({
-      undef_out: tool({
+      undef_out: {
         inputSchema: z.object({}),
         execute: async () => 'done',
-        toModelOutput: () => undefined as unknown as { type: 'text'; value: string },
-      }),
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        toModelOutput: () => undefined,
+      },
     });
     const out = await adapted.undef_out?.toModelOutput?.({
       toolCallId: 'c-undef',

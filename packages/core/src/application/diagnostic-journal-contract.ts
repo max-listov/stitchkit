@@ -27,7 +27,9 @@ export const DiagnosticJournalLimitsSchema = z
 export type DiagnosticJournalLimits = z.infer<typeof DiagnosticJournalLimitsSchema>;
 
 export const DiagnosticJournalLockPolicySchema = z.enum(['refuse', 'reclaim-stale']);
-export type DiagnosticJournalLockPolicy = z.infer<typeof DiagnosticJournalLockPolicySchema>;
+export type DiagnosticJournalLockPolicy = z.infer<
+  typeof DiagnosticJournalLockPolicySchema
+>;
 
 /**
  * How much of the retained generations opening a journal reads: `tails` checks only the end of
@@ -35,7 +37,9 @@ export type DiagnosticJournalLockPolicy = z.infer<typeof DiagnosticJournalLockPo
  */
 export const DiagnosticJournalStartupScanSchema = z.enum(['tails', 'full']);
 /** The inferred value of {@link DiagnosticJournalStartupScanSchema}. */
-export type DiagnosticJournalStartupScan = z.infer<typeof DiagnosticJournalStartupScanSchema>;
+export type DiagnosticJournalStartupScan = z.infer<
+  typeof DiagnosticJournalStartupScanSchema
+>;
 
 /**
  * What opening a journal does with a file it cannot keep in place: `quarantine` renames it aside
@@ -50,9 +54,16 @@ export type DiagnosticJournalStartupRefusalPolicy = z.infer<
 /** How closed generations are kept: as they were written, or as gzip. */
 export const DiagnosticJournalCompressionSchema = z.enum(['none', 'gzip']);
 /** The inferred value of {@link DiagnosticJournalCompressionSchema}. */
-export type DiagnosticJournalCompression = z.infer<typeof DiagnosticJournalCompressionSchema>;
+export type DiagnosticJournalCompression = z.infer<
+  typeof DiagnosticJournalCompressionSchema
+>;
 
-export const DiagnosticJournalStateSchema = z.enum(['open', 'draining', 'closed', 'failed']);
+export const DiagnosticJournalStateSchema = z.enum([
+  'open',
+  'draining',
+  'closed',
+  'failed',
+]);
 export type DiagnosticJournalState = z.infer<typeof DiagnosticJournalStateSchema>;
 
 export const DiagnosticJournalRefusalReasonSchema = z.enum([
@@ -192,7 +203,9 @@ export const DiagnosticJournalWaitResultSchema = z
   })
   .strict()
   .readonly();
-export type DiagnosticJournalWaitResult = z.infer<typeof DiagnosticJournalWaitResultSchema>;
+export type DiagnosticJournalWaitResult = z.infer<
+  typeof DiagnosticJournalWaitResultSchema
+>;
 
 export const DiagnosticJournalCloseResultSchema = z
   .object({
@@ -202,7 +215,9 @@ export const DiagnosticJournalCloseResultSchema = z
   })
   .strict()
   .readonly();
-export type DiagnosticJournalCloseResult = z.infer<typeof DiagnosticJournalCloseResultSchema>;
+export type DiagnosticJournalCloseResult = z.infer<
+  typeof DiagnosticJournalCloseResultSchema
+>;
 
 export interface DiagnosticJournalWaitOptions {
   readonly signal?: AbortSignal;
@@ -315,6 +330,7 @@ export function readDiagnosticJournalLockDiagnosis(
   // Boundary: the property crosses a thrown `unknown`; its one writer,
   // `acquireDiagnosticJournalLock`, attaches the lock's own `DiagnosticJournalLockDiagnosis`.
   return isRecord(diagnosis)
-    ? (diagnosis as unknown as DiagnosticJournalLockDiagnosis)
+    ? // biome-ignore lint/plugin/no-type-assertions: the lock's own writer attached it, see above.
+      (diagnosis as unknown as DiagnosticJournalLockDiagnosis)
     : undefined;
 }

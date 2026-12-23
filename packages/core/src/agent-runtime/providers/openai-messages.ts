@@ -104,7 +104,9 @@ function encodeMediaPart(
   };
 }
 
-function encodeToolOutput(output: AgentToolModelOutput): string | Record<string, unknown>[] {
+function encodeToolOutput(
+  output: AgentToolModelOutput,
+): string | Record<string, unknown>[] {
   switch (output.type) {
     case 'text':
     case 'error-text':
@@ -175,7 +177,9 @@ function encodeAssistantMessage(
 ): { readonly items: Record<string, unknown>[]; readonly sawOpenAiReasoning: boolean } {
   const items: Record<string, unknown>[] = [];
   let sawOpenAiReasoning = false;
-  const messagePhase = nonEmptyString(readOpenAiNamespace(message.providerOptions)?.phase);
+  const messagePhase = nonEmptyString(
+    readOpenAiNamespace(message.providerOptions)?.phase,
+  );
 
   if (typeof message.content === 'string') {
     if (message.content.length > 0) {
@@ -300,7 +304,9 @@ function encodeTools(
   if (tools.length === 0) return undefined;
   return tools.map((spec) => {
     if (spec.type === 'provider') {
-      throw new TypeError(`openai: unsupported provider tool "${spec.id}" (type: "provider")`);
+      throw new TypeError(
+        `openai: unsupported provider tool "${spec.id}" (type: "provider")`,
+      );
     }
     const strict = spec.strict ?? defaultStrict;
     return {
@@ -368,7 +374,8 @@ export function buildOpenAiRequestBody(input: {
     policy.store,
   );
   const tools = encodeTools(request.tools, policy.strictTools);
-  const toolChoice = tools !== undefined ? encodeToolChoice(request.toolChoice) : undefined;
+  const toolChoice =
+    tools !== undefined ? encodeToolChoice(request.toolChoice) : undefined;
   const text = encodeResponseFormat(request.responseFormat);
   const include = resolveOpenAiIncludeList(policy, modelId, sawOpenAiReasoning);
   const promptCacheKey =
@@ -390,7 +397,9 @@ export function buildOpenAiRequestBody(input: {
       reasoning: {
         effort: policy.reasoning.effort,
         ...(policy.reasoning.mode !== undefined && { mode: policy.reasoning.mode }),
-        ...(policy.reasoning.summary !== undefined && { summary: policy.reasoning.summary }),
+        ...(policy.reasoning.summary !== undefined && {
+          summary: policy.reasoning.summary,
+        }),
       },
     }),
     ...(include.length > 0 && { include }),

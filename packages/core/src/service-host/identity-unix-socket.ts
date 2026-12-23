@@ -67,7 +67,11 @@ export interface UnixSocketListener {
  */
 export function parseUnixSocketListeners(output: string): UnixSocketListener[] {
   const listeners: UnixSocketListener[] = [];
-  for (const [, name = '', inode = '', tail = ''] of recordLines(output, 'ss', SS_UNIX_LINE)) {
+  for (const [, name = '', inode = '', tail = ''] of recordLines(
+    output,
+    'ss',
+    SS_UNIX_LINE,
+  )) {
     const node = SS_NODE.exec(tail);
     const [, ino, major, minor] = node ?? [];
     listeners.push({
@@ -255,7 +259,11 @@ export async function verifyUnixSocketOwnership(
   targetInstance: ProcessInstance,
   adapter: UnixSocketInspectionAdapter,
 ): Promise<
-  | { readonly ok: true; readonly inode: string; readonly processInodes: ReadonlySet<string> }
+  | {
+      readonly ok: true;
+      readonly inode: string;
+      readonly processInodes: ReadonlySet<string>;
+    }
   | { readonly ok: false; readonly failure: UnixSocketVerificationFailure }
 > {
   const snap1 = await snapshotListeningSockets(pid, socketPath, adapter);

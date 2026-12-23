@@ -67,7 +67,8 @@ const server = createServer(async (request, response) => {
   }
   const timer = setTimeout(() => {
     timers.delete(timer);
-    if (!response.headersSent) response.writeHead(200, { 'content-type': 'application/json' });
+    if (!response.headersSent)
+      response.writeHead(200, { 'content-type': 'application/json' });
     response.end(path.includes('body-') ? 'true}' : '{"ok":true}');
   }, 12_000);
   timers.add(timer);

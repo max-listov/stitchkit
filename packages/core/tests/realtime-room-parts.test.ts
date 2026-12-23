@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
-import { createRecipientFeed, type FeedLimits } from '../examples/realtime/recipient-feed';
+import {
+  createRecipientFeed,
+  type FeedLimits,
+} from '../examples/realtime/recipient-feed';
 import {
   ItemV1Schema,
   ItemV2Schema,
@@ -76,7 +79,9 @@ describe('the seats of a room', () => {
     expect(seats.take('link', ATTEMPT, 'socket-1')).toEqual({ role: 'guest' });
     expect(seats.take('link', ATTEMPT, 'socket-2')).toEqual({ role: 'guest' });
     expect(seats.take('link', OTHER, 'socket-3')).toEqual({ refused: 'invitation-used' });
-    expect(seats.take('none', ATTEMPT, 'socket-3')).toEqual({ refused: 'invitation-invalid' });
+    expect(seats.take('none', ATTEMPT, 'socket-3')).toEqual({
+      refused: 'invitation-invalid',
+    });
     expect(store.seats.size).toBe(1);
     expect(JSON.stringify([...store.seats])).not.toContain(ATTEMPT);
   });
@@ -162,7 +167,9 @@ describe('the feed of one recipient', () => {
     ({ kind: 'acted', id, item: { x: 0 }, turn: 'host', position: 1 }) as const;
   const bytes = (change: object) => Buffer.byteLength(JSON.stringify(change));
   const kinds = (sent: readonly RoomFrame[]) =>
-    sent.map((frame) => (frame.kind === 'moved' ? JSON.stringify(frame.items) : frame.kind));
+    sent.map((frame) =>
+      frame.kind === 'moved' ? JSON.stringify(frame.items) : frame.kind,
+    );
 
   test('unsent coordinates of one item merge, and never across a command', async () => {
     // Credit for the command alone: everything after the first frame waits.
@@ -251,7 +258,10 @@ describe('the way into a room', () => {
   });
 
   test('a command needs a seat and a turn, and a refused one changes nothing', async () => {
-    const store = createRoomStore({ 'host-invitation': 'host', 'guest-invitation': 'guest' });
+    const store = createRoomStore({
+      'host-invitation': 'host',
+      'guest-invitation': 'guest',
+    });
     const room = await stage(context, { store });
     try {
       const { guest } = await room.pair();

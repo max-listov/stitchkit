@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/no-type-assertions: this module is the named boundary for loose-to-typed bridges (ADR 0003).
 export function typedEntries<T extends object>(
   value: T,
 ): Array<{ [K in keyof T]: [K, T[K]] }[keyof T]> {

@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { appDeclaration } from '../packages/config/src/declaration';
-import { assertBuildArtifacts, formatCommand, migrationCommandFor } from './release-steps';
+import {
+  assertBuildArtifacts,
+  formatCommand,
+  migrationCommandFor,
+} from './release-steps';
 
 describe('release steps come from the declaration', () => {
   test('the declared engine resolves to this project one command', () => {
@@ -51,9 +55,9 @@ describe('build artifacts are checked before roles start', () => {
   });
 
   test('a command with a space survives the diagnostic intact', () => {
-    expect(formatCommand({ executable: 'bun', args: ['run', 'build --out dir name'] })).toBe(
-      'bun run "build --out dir name"',
-    );
+    expect(
+      formatCommand({ executable: 'bun', args: ['run', 'build --out dir name'] }),
+    ).toBe('bun run "build --out dir name"');
   });
 
   test('the diagnostic never prints an object', () => {
@@ -80,6 +84,8 @@ describe('build artifacts are checked before roles start', () => {
   });
 
   test('a project that builds nothing passes', () => {
-    expect(() => assertBuildArtifacts({ ...appDeclaration, build: undefined })).not.toThrow();
+    expect(() =>
+      assertBuildArtifacts({ ...appDeclaration, build: undefined }),
+    ).not.toThrow();
   });
 });

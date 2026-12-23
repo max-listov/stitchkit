@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { loadOnDemand } from './support/load-on-demand';
 
 const core = resolve(import.meta.dir, '..');
 
@@ -13,15 +14,21 @@ const core = resolve(import.meta.dir, '..');
  */
 function withEmptyNodeModules(code: string): string {
   return code
-    .replace(/import\s*\{([^}]*)\}\s*from\s*["']node:[^"']+["'];?/g, (_, names: string) => {
-      const bindings = names
-        .split(',')
-        .map((name) => name.trim())
-        .filter((name) => name.length > 0)
-        .map((name) => name.replace(/\s+as\s+/, ': '));
-      return `const { ${bindings.join(', ')} } = {};`;
-    })
-    .replace(/import\s*\*\s*as\s+([\w$]+)\s+from\s*["']node:[^"']+["'];?/g, 'const $1 = {};')
+    .replace(
+      /import\s*\{([^}]*)\}\s*from\s*["']node:[^"']+["'];?/g,
+      (_, names: string) => {
+        const bindings = names
+          .split(',')
+          .map((name) => name.trim())
+          .filter((name) => name.length > 0)
+          .map((name) => name.replace(/\s+as\s+/, ': '));
+        return `const { ${bindings.join(', ')} } = {};`;
+      },
+    )
+    .replace(
+      /import\s*\*\s*as\s+([\w$]+)\s+from\s*["']node:[^"']+["'];?/g,
+      'const $1 = {};',
+    )
     .replace(
       /import\s+([\w$]+)\s*,\s*\{([^}]*)\}\s*from\s*["']node:[^"']+["'];?/g,
       (_, name: string, names: string) =>
@@ -67,7 +74,9 @@ describe('server leaves load where node built-ins are empty modules', () => {
         expect(code).not.toMatch(/from\s*["']node:/);
         const loaded = join(root, 'loaded.mjs');
         writeFileSync(loaded, code);
-        const module: { names: string[] } = await import(pathToFileURL(loaded).href);
+        const module: { names: string[] } = await loadOnDemand(
+          () => import(pathToFileURL(loaded).href),
+        );
         expect(module.names.length).toBeGreaterThan(0);
       } finally {
         rmSync(root, { recursive: true, force: true });

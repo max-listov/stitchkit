@@ -25,7 +25,8 @@ import type { PreparedTurn } from './run-turn-preparation';
 
 /** The durable `finish-step` event of a recorded step. */
 export function finishStepEvent(step: RecordedStep): AgentLoopEvent {
-  const { consumed, finishPart, stepResult, resolvedResponseId, stepUsage, timings } = step;
+  const { consumed, finishPart, stepResult, resolvedResponseId, stepUsage, timings } =
+    step;
   return {
     type: 'finish-step',
     finishReason: finishPart.finishReason,
@@ -64,7 +65,10 @@ export async function settleHeldStepText<CONTEXT, TOOLS extends AgentToolSet>(
   const flushed = await flushHeldStepTextWithOutcome(execution, false, {
     finishReason: input.finishPart.finishReason,
     toolCalls: [...input.consumed.providerToolCalls, ...input.toolExecution.toolCalls],
-    toolResults: [...input.consumed.providerToolResults, ...input.toolExecution.toolResults],
+    toolResults: [
+      ...input.consumed.providerToolResults,
+      ...input.toolExecution.toolResults,
+    ],
   });
   return flushed.segmentOverrides;
 }
@@ -80,14 +84,20 @@ async function openStepStream<CONTEXT, TOOLS extends AgentToolSet>(
     return await driver.stream(request, stepSignal);
   } catch (error) {
     execution.idleDeadline.stop();
-    if (failureThisRuntimeOwns(error) === undefined && !execution.executionSignal.aborted) {
+    if (
+      failureThisRuntimeOwns(error) === undefined &&
+      !execution.executionSignal.aborted
+    ) {
       throw markProviderOrigin(error);
     }
     throw error;
   }
 }
 
-export async function streamStepWithIsolatedAbort<CONTEXT, TOOLS extends AgentToolSet>(input: {
+export async function streamStepWithIsolatedAbort<
+  CONTEXT,
+  TOOLS extends AgentToolSet,
+>(input: {
   execution: RunExecution<CONTEXT, TOOLS>;
   turn: PreparedTurn<CONTEXT, TOOLS>;
   ledger: RunProviderLedger;

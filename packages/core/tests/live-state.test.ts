@@ -270,7 +270,9 @@ describe('createLiveStateController', () => {
   });
 
   test('settles start when a non-cooperative source open ignores cancellation', async () => {
-    const neverOpens = new Promise<LiveStateSourceOpenResult<RevisionState>>(() => undefined);
+    const neverOpens = new Promise<LiveStateSourceOpenResult<RevisionState>>(
+      () => undefined,
+    );
     let openCalls = 0;
     const controller = controllerFor(() => {
       openCalls += 1;
@@ -288,8 +290,14 @@ describe('createLiveStateController', () => {
         reason: 'controller-capacity',
       });
     }
-    await expect(firstResync).resolves.toMatchObject({ phase: 'unavailable', generation: 2 });
-    await expect(starting).resolves.toMatchObject({ phase: 'unavailable', generation: 2 });
+    await expect(firstResync).resolves.toMatchObject({
+      phase: 'unavailable',
+      generation: 2,
+    });
+    await expect(starting).resolves.toMatchObject({
+      phase: 'unavailable',
+      generation: 2,
+    });
     expect(openCalls).toBe(2);
     await expect(controller.close()).resolves.toMatchObject({ phase: 'closed' });
   });
@@ -475,7 +483,10 @@ describe('createLiveStateController', () => {
       phase: 'resync-required',
       reason: 'controller-capacity',
     });
-    await expect(controller.resync()).resolves.toMatchObject({ phase: 'live', generation: 3 });
+    await expect(controller.resync()).resolves.toMatchObject({
+      phase: 'live',
+      generation: 3,
+    });
     cleanups[1]?.resolve();
     await controller.close();
   });
@@ -551,7 +562,9 @@ describe('createLiveStateController', () => {
 
   test('transfers a settled open to cleanup before queued resync can consume its slot', async () => {
     const secondOpen = Promise.withResolvers<LiveStateSourceOpenResult<RevisionState>>();
-    const neverOpens = new Promise<LiveStateSourceOpenResult<RevisionState>>(() => undefined);
+    const neverOpens = new Promise<LiveStateSourceOpenResult<RevisionState>>(
+      () => undefined,
+    );
     const neverCloses = new Promise<void>(() => undefined);
     let openCalls = 0;
     let activeOpens = 0;
@@ -594,7 +607,10 @@ describe('createLiveStateController', () => {
       reason: 'controller-capacity',
     });
     await Bun.sleep(0);
-    expect({ openCalls, maximumOperations }).toEqual({ openCalls: 2, maximumOperations: 2 });
+    expect({ openCalls, maximumOperations }).toEqual({
+      openCalls: 2,
+      maximumOperations: 2,
+    });
     await controller.close();
   });
 });

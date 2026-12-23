@@ -12,7 +12,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
-import { type ChunkedUploadProgress, uploadInChunks } from '../src/browser/chunked-upload';
+import {
+  type ChunkedUploadProgress,
+  uploadInChunks,
+} from '../src/browser/chunked-upload';
 import { createClient } from '../src/browser/client';
 import type { ClientFetch } from '../src/browser/transport';
 import { defineContract } from '../src/entrypoints/contract';
@@ -157,13 +160,20 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
       onProgress: (progress) => events.push(progress),
     });
     expect(result).toEqual({ sha256: FILE_SHA, bytes: FILE.size });
-    expect(calls).toEqual(['init', 'chunk 0', 'chunk 1', 'chunk 2', 'chunk 3', 'finalize']);
+    expect(calls).toEqual([
+      'init',
+      'chunk 0',
+      'chunk 1',
+      'chunk 2',
+      'chunk 3',
+      'finalize',
+    ]);
     expect(events[0]).toMatchObject({ sentBytes: 0, index: 0, chunkCount: 4 });
     expect(events.at(-1)).toMatchObject({ sentBytes: FILE.size, index: 4 });
     // Inside a part too, not only at part boundaries.
-    expect(events.some((event) => event.sentBytes > 0 && event.sentBytes < CHUNK_BYTES)).toBe(
-      true,
-    );
+    expect(
+      events.some((event) => event.sentBytes > 0 && event.sentBytes < CHUNK_BYTES),
+    ).toBe(true);
     for (const [index, event] of events.entries()) {
       expect(event.sentBytes).toBeGreaterThanOrEqual(events[index - 1]?.sentBytes ?? 0);
     }
@@ -182,7 +192,14 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
     const result = await upload(createClient(contract, { baseUrl, fetch: flaky }));
     expect(dropped).toBe(true);
     expect(result.sha256).toBe(FILE_SHA);
-    expect(calls).toEqual(['init', 'chunk 0', 'chunk 1', 'chunk 2', 'chunk 3', 'finalize']);
+    expect(calls).toEqual([
+      'init',
+      'chunk 0',
+      'chunk 1',
+      'chunk 2',
+      'chunk 3',
+      'finalize',
+    ]);
   });
 
   test('a part the server stored but whose answer was lost is repeated as "repeated"', async () => {
@@ -213,7 +230,13 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
     expect(again).toEqual(first);
     expect(calls).toEqual(['init']);
     expect(events).toEqual([
-      { sentBytes: FILE.size, totalBytes: FILE.size, index: 4, chunkCount: 4, attempt: 1 },
+      {
+        sentBytes: FILE.size,
+        totalBytes: FILE.size,
+        index: 4,
+        chunkCount: 4,
+        attempt: 1,
+      },
     ]);
   });
 
@@ -262,7 +285,9 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.includes('/chunks/')) {
         attempts += 1;
-        return Promise.resolve(Response.json({ error: { code: 'BUSY' } }, { status: 503 }));
+        return Promise.resolve(
+          Response.json({ error: { code: 'BUSY' } }, { status: 503 }),
+        );
       }
       return fetch(input, init);
     };
@@ -372,7 +397,8 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
       },
       chunk: ({ uploadId, index, bytes }, options) =>
         api.chunk.withOptions({ uploadId, index, bytes: new Blob([bytes]) }, options),
-      finalize: ({ uploadId }, options) => api.finalize.withOptions({ uploadId }, options),
+      finalize: ({ uploadId }, options) =>
+        api.finalize.withOptions({ uploadId }, options),
     });
     expect(result).toEqual({ sha256: FILE_SHA, bytes: FILE.size });
     expect(handle.sliced).toEqual([
@@ -381,9 +407,9 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
       [2 * CHUNK_BYTES, 3 * CHUNK_BYTES],
       [3 * CHUNK_BYTES, FILE.size],
     ]);
-    expect(events.some((event) => event.sentBytes > 0 && event.sentBytes < CHUNK_BYTES)).toBe(
-      true,
-    );
+    expect(
+      events.some((event) => event.sentBytes > 0 && event.sentBytes < CHUNK_BYTES),
+    ).toBe(true);
     expect(events.at(-1)).toMatchObject({ sentBytes: FILE.size, index: 4 });
   });
 });

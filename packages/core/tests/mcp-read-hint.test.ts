@@ -58,7 +58,10 @@ function botsContract(rotate: { readOnlyHint?: boolean } = { readOnlyHint: false
         desc: 'Purge and list what was purged',
         expose: ['MCP'],
         output: Bots,
-        tool: { name: 'bot_purge', annotations: { destructiveHint: true, title: 'Purge' } },
+        tool: {
+          name: 'bot_purge',
+          annotations: { destructiveHint: true, title: 'Purge' },
+        },
       },
       create: {
         method: 'POST',
@@ -79,7 +82,12 @@ function botsService(contract = botsContract()) {
     calls += 1;
     return bots;
   };
-  return implement(contract, { list: answer, rotate: answer, purge: answer, create: answer });
+  return implement(contract, {
+    list: answer,
+    rotate: answer,
+    purge: answer,
+    create: answer,
+  });
 }
 
 const runtimeRead = defineRuntimeTool({
@@ -259,7 +267,11 @@ describe("a foreign server's annotations are read field by field", () => {
 
   test('a field of the wrong type is dropped and the rest survive', () => {
     expect(
-      readDiscoveredToolAnnotations({ readOnlyHint: 'yes', idempotentHint: true, extra: 1 }),
+      readDiscoveredToolAnnotations({
+        readOnlyHint: 'yes',
+        idempotentHint: true,
+        extra: 1,
+      }),
     ).toEqual({ idempotentHint: true });
   });
 

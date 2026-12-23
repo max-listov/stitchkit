@@ -143,7 +143,11 @@ test('a revoked program is refused', async () => {
 test('with a Team ID only the signed app is the owner', async () => {
   await service.stop();
   service = await serve(
-    EnvSchema.parse({ STATE_DIR: directory, LOG_LEVEL: 'error', OWNER_TEAM_ID: 'A1B2C3D4E5' }),
+    EnvSchema.parse({
+      STATE_DIR: directory,
+      LOG_LEVEL: 'error',
+      OWNER_TEAM_ID: 'A1B2C3D4E5',
+    }),
   );
   await expect(owner().overview()).rejects.toMatchObject({ code: 'OWNER_APP_REQUIRED' });
 });
@@ -152,7 +156,7 @@ describe('the command line', () => {
   async function run(...args: string[]) {
     const child = Bun.spawn(
       [process.execPath, join(import.meta.dir, '../src/cli.ts'), ...args, '--json'],
-      { env: { ...process.env, STATE_DIR: directory }, stdout: 'pipe', stderr: 'pipe' },
+      { env: { ...Bun.env, STATE_DIR: directory }, stdout: 'pipe', stderr: 'pipe' },
     );
     const [out, err] = await Promise.all([
       new Response(child.stdout).text(),
@@ -173,12 +177,15 @@ describe('the command line', () => {
   });
 
   test('serves an agent the operations of a program and none of the owner', async () => {
-    const child = Bun.spawn([process.execPath, join(import.meta.dir, '../src/cli.ts'), 'mcp'], {
-      env: { ...process.env, STATE_DIR: directory },
-      stdin: 'pipe',
-      stdout: 'pipe',
-      stderr: 'inherit',
-    });
+    const child = Bun.spawn(
+      [process.execPath, join(import.meta.dir, '../src/cli.ts'), 'mcp'],
+      {
+        env: { ...Bun.env, STATE_DIR: directory },
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'inherit',
+      },
+    );
     closing.push(() => child.kill());
     const send = (message: object) => {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);

@@ -156,7 +156,11 @@ export type AgentModelStreamPart =
       readonly toolName: string;
       readonly providerExecuted?: boolean;
     }
-  | { readonly type: 'tool-input-delta'; readonly toolCallId: string; readonly delta: string }
+  | {
+      readonly type: 'tool-input-delta';
+      readonly toolCallId: string;
+      readonly delta: string;
+    }
   | { readonly type: 'tool-input-end'; readonly toolCallId: string }
   | {
       readonly type: 'tool-call';

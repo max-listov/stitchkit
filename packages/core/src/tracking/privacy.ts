@@ -79,7 +79,9 @@ function decodeKey(key: string): string {
 /** Which families of context-dependent secrets the text proves by the parameters it carries. */
 function secretContextOf(input: string): SecretContext {
   const names = new Set(
-    Array.from(input.matchAll(PARAMETER), (match) => fieldName(decodeKey(match[2] ?? ''))),
+    Array.from(input.matchAll(PARAMETER), (match) =>
+      fieldName(decodeKey(match[2] ?? '')),
+    ),
   );
   return {
     oauth: names.has('state') && names.has('code'),
@@ -118,7 +120,10 @@ export function redactTrackingText(input: string): string {
  * click markers an application recognises, whose value identifies one click.
  * Names match exactly, as `URLSearchParams` reads them.
  */
-export function maskTrackingParameters(input: string, names: ReadonlySet<string>): string {
+export function maskTrackingParameters(
+  input: string,
+  names: ReadonlySet<string>,
+): string {
   if (names.size === 0) return input;
   return input.replace(PARAMETER, (whole, separator: string, key: string) =>
     names.has(decodeKey(key)) ? `${separator}${key}=${MASK}` : whole,

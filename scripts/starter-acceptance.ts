@@ -51,7 +51,8 @@ export async function runStarterAcceptance(input: {
       BOARD_STORE_PATH: sentinel,
       TMPDIR: scratch,
     });
-    if (exitCode !== 0) throw new Error(`acceptance:local failed with exit code ${exitCode}`);
+    if (exitCode !== 0)
+      throw new Error(`acceptance:local failed with exit code ${exitCode}`);
   } finally {
     await database.dispose();
   }
@@ -59,7 +60,9 @@ export async function runStarterAcceptance(input: {
   if (!before.equals(await readFile(sentinel))) {
     throw new Error('acceptance:local wrote to the board store the environment names');
   }
-  const left = (await readdir(scratch)).filter((name) => name.startsWith('acceptance-state-'));
+  const left = (await readdir(scratch)).filter((name) =>
+    name.startsWith('acceptance-state-'),
+  );
   if (left.length > 0) {
     throw new Error(`acceptance:local left its state behind: ${left.join(', ')}`);
   }

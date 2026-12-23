@@ -265,7 +265,8 @@ export async function misspelledContainedSegment(
       const next = await wait(
         () =>
           openDirectoryAt(current, segment).catch((error: unknown) => {
-            if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(errnoOf(error) ?? '')) return null;
+            if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(errnoOf(error) ?? ''))
+              return null;
             throw error;
           }),
         (handle) => {
@@ -303,15 +304,18 @@ export async function openContainedParent(
     const walked: string[] = [];
     for (const segment of segments) {
       walked.push(segment);
-      const next = await openDirectoryAt(current, segment).catch(async (error: unknown) => {
-        if (options.createDirectories === undefined || errnoOf(error) !== 'ENOENT')
-          throw error;
-        const directory = walked.join(path.sep);
-        if (!approved.has(directory)) throw new UnapprovedContainedDirectoryError(directory);
-        await createDirectoryAt(current, segment);
-        // The nofollow open establishes containment even when another writer wins mkdir.
-        return openDirectoryAt(current, segment);
-      });
+      const next = await openDirectoryAt(current, segment).catch(
+        async (error: unknown) => {
+          if (options.createDirectories === undefined || errnoOf(error) !== 'ENOENT')
+            throw error;
+          const directory = walked.join(path.sep);
+          if (!approved.has(directory))
+            throw new UnapprovedContainedDirectoryError(directory);
+          await createDirectoryAt(current, segment);
+          // The nofollow open establishes containment even when another writer wins mkdir.
+          return openDirectoryAt(current, segment);
+        },
+      );
       current = await descend(current, next);
     }
     return { handle: current, basename };

@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  type InteractiveTransactionClient,
-  runRollbackTransaction,
-} from '../src/entrypoints/postgres';
+import { runRollbackTransaction } from '../src/entrypoints/postgres';
+import { instanceOf } from './support/narrow';
 
 interface FakeTx {
   insert(row: string): Promise<{ id: number; row: string }>;
@@ -157,7 +155,7 @@ describe('runRollbackTransaction', () => {
       caughtAsync = err;
     }
     expect(caughtAsync).toBe(dbErr);
-    expect((caughtAsync as Error).cause).toBe(rootCause);
+    expect(instanceOf(caughtAsync, Error).cause).toBe(rootCause);
     expect(db.committed()).toEqual([]);
 
     // Synchronous throw inside work
@@ -184,7 +182,7 @@ describe('runRollbackTransaction', () => {
       caughtRollbackErr = err;
     }
     expect(caughtRollbackErr).toBe(rollbackErr);
-    expect((caughtRollbackErr as Error).cause).toBe(rootCause);
+    expect(instanceOf(caughtRollbackErr, Error).cause).toBe(rootCause);
   });
 
   test('forgotten return on rollback() rolls back with TypeError; subsequent real DB error still wins', async () => {
@@ -280,15 +278,10 @@ describe('runRollbackTransaction', () => {
     expect(seenArgCount).toBe(2);
     expect(seenOptions).toEqual({ timeout: 5000 });
 
-    await expect(
-      runRollbackTransaction(
-        null as unknown as InteractiveTransactionClient<FakeTx>,
-        async () => 1,
-      ),
-    ).rejects.toThrow(TypeError);
-    await expect(
-      runRollbackTransaction(boundClient, null as unknown as () => Promise<number>),
-    ).rejects.toThrow(TypeError);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await expect(runRollbackTransaction(null, async () => 1)).rejects.toThrow(TypeError);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    await expect(runRollbackTransaction(boundClient, null)).rejects.toThrow(TypeError);
   });
 
   test('type-level inference works on overloaded Prisma-like $transaction and rejects bogus options on 1-arg clients', async () => {
@@ -300,7 +293,7 @@ describe('runRollbackTransaction', () => {
       ): Promise<R>;
     }
     const prismaLike: PrismaLikeClient = {
-      $transaction: (async (arg: unknown) => {
+      $transaction: async (arg: unknown) => {
         if (typeof arg === 'function') {
           return arg({
             insert: async (row: string) => ({ id: 1, row }),
@@ -308,7 +301,7 @@ describe('runRollbackTransaction', () => {
           });
         }
         return arg;
-      }) as PrismaLikeClient['$transaction'],
+      },
     };
 
     const res = await runRollbackTransaction(
@@ -333,8 +326,9 @@ describe('runRollbackTransaction', () => {
         return fn({ insert: async (row) => ({ id: 1, row }), rows: () => [] });
       },
     };
-    // @ts-expect-error — one-arg $transaction client does not accept options
-    const _bad = () => runRollbackTransaction(oneArgClient, async () => 1, { timeout: 1 });
+    const _bad = () =>
+      // @ts-expect-error — one-arg $transaction client does not accept options
+      runRollbackTransaction(oneArgClient, async () => 1, { timeout: 1 });
     expect(typeof _bad).toBe('function');
   });
 
@@ -347,7 +341,10 @@ describe('runRollbackTransaction', () => {
         for (let i = 0; i < 2; i += 1) {
           attempts += 1;
           try {
-            return await fn({ insert: async (row) => ({ id: i + 1, row }), rows: () => [] });
+            return await fn({
+              insert: async (row) => ({ id: i + 1, row }),
+              rows: () => [],
+            });
           } catch (err) {
             lastErr = err;
             if (i === 0 && err instanceof Error && err.message === '40001') continue;
@@ -357,10 +354,13 @@ describe('runRollbackTransaction', () => {
         throw lastErr;
       },
     };
-    const retried = await runRollbackTransaction(retryingClient, async (_tx, rollback) => {
-      if (attempts === 1) throw new Error('40001');
-      return rollback('rolled-back-on-retry');
-    });
+    const retried = await runRollbackTransaction(
+      retryingClient,
+      async (_tx, rollback) => {
+        if (attempts === 1) throw new Error('40001');
+        return rollback('rolled-back-on-retry');
+      },
+    );
     expect(attempts).toBe(2);
     expect(retried).toEqual({ committed: false, value: 'rolled-back-on-retry' });
 
@@ -370,7 +370,8 @@ describe('runRollbackTransaction', () => {
         try {
           return await fn({ insert: async (row) => ({ id: 1, row }), rows: () => [] });
         } catch {
-          return undefined as T;
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          return undefined;
         }
       },
     };

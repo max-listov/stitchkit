@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
+import { readDurabilityLedger } from '../src/durability/ledger';
 import {
   type AgentStoreEventEnvelope,
   createLocalStepDurability,
   EffectUnresolvedError,
   type StepDurabilityLedger,
 } from '../src/entrypoints/tools';
+import { instanceOf, shaped } from './support/narrow';
 import { eventLoopTurn } from './support/until';
 
 /*
@@ -124,7 +127,10 @@ describe('durability.effect', () => {
     expect(ran).toBe(0);
     expect(peer.sends).toBe(1);
     expect(settled).toEqual({ outcome: 'accepted', proof: { turnId: 'turn-1' } });
-    expect(store.rows.at(-1)?.payload).toMatchObject({ phase: 'accepted', via: 'reconcile' });
+    expect(store.rows.at(-1)?.payload).toMatchObject({
+      phase: 'accepted',
+      via: 'reconcile',
+    });
   });
 
   test('not found at the recipient is uncertain, recorded, and never retried', async () => {
@@ -150,8 +156,12 @@ describe('durability.effect', () => {
         return null;
       },
     };
-    expect(await engine(store).effect('send', handlers)).toEqual({ outcome: 'uncertain' });
-    expect(await engine(store).effect('send', handlers)).toEqual({ outcome: 'uncertain' });
+    expect(await engine(store).effect('send', handlers)).toEqual({
+      outcome: 'uncertain',
+    });
+    expect(await engine(store).effect('send', handlers)).toEqual({
+      outcome: 'uncertain',
+    });
     expect(ran).toBe(0);
     // Uncertain is an answer, not a question left open: asked once, recorded.
     expect(reconciled).toBe(1);
@@ -183,7 +193,10 @@ describe('durability.effect', () => {
   test('a reconcile that overruns leaves the intent to be asked again', async () => {
     const store = ledger();
     await engine(store)
-      .effect('send', { run: () => Promise.reject(new Error('lost')), reconcile: () => null })
+      .effect('send', {
+        run: () => Promise.reject(new Error('lost')),
+        reconcile: () => null,
+      })
       .catch(() => undefined);
 
     let aborted = false;
@@ -203,14 +216,19 @@ describe('durability.effect', () => {
       )
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(EffectUnresolvedError);
-    expect((error as EffectUnresolvedError).reason).toBe('reconcile-timeout');
+    expect(instanceOf(error, EffectUnresolvedError).reason).toBe('reconcile-timeout');
     expect(aborted).toBe(true);
     // Could not ask is not "not there": no outcome was recorded.
-    expect(store.rows.map((row) => (row.payload as { phase: string }).phase)).toEqual([
-      'intent',
-    ]);
     expect(
-      await engine(store).effect('send', { run: () => 'never', reconcile: () => 'found' }),
+      store.rows.map(
+        (row) => shaped(row.payload, z.looseObject({ phase: z.string() })).phase,
+      ),
+    ).toEqual(['intent']);
+    expect(
+      await engine(store).effect('send', {
+        run: () => 'never',
+        reconcile: () => 'found',
+      }),
     ).toEqual({ outcome: 'accepted', proof: 'found' });
   });
 
@@ -237,7 +255,7 @@ describe('durability.effect', () => {
     const error = await engine(store)
       .effect('send', { run: () => 'x'.repeat(70 * 1024), reconcile: () => null })
       .catch((caught: unknown) => caught);
-    expect((error as EffectUnresolvedError).reason).toBe('proof-rejected');
+    expect(instanceOf(error, EffectUnresolvedError).reason).toBe('proof-rejected');
   });
 });
 
@@ -287,7 +305,10 @@ test('caller abort releases a noncooperative reconcile and ignores its late acce
 
 test('distinct ledger adapters need an external execution lease, shared rows alone do not claim', async () => {
   const store = ledger();
-  const adapter = () => ({ appendEvent: store.appendEvent, readEvents: store.readEvents });
+  const adapter = () => ({
+    appendEvent: store.appendEvent,
+    readEvents: store.readEvents,
+  });
   let runs = 0;
   let release!: () => void;
   const barrier = new Promise<void>((resolve) => {
@@ -387,7 +408,6 @@ test('reconciliation refuses timer overflow and accepts the native timer ceiling
 });
 
 test('effect replay is paged and incremental but retained keys scale with history', async () => {
-  const { readDurabilityLedger } = await import('../src/durability/ledger');
   const rows: AgentStoreEventEnvelope[] = Array.from({ length: 1000 }, (_, n) => ({
     schemaVersion: 1,
     eventId: `e${n + 1}`,

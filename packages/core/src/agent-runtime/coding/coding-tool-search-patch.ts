@@ -111,10 +111,15 @@ async function editFile(
         }
         const count = textOccurrences(source, input.oldText);
         if (count === 0) {
-          codingPathRefusal('NOT_FOUND', 'oldText does not appear in this file', relative, {
-            details: { occurrences: 0 },
-            hint: 'Read the file and copy the snippet exactly, including indentation.',
-          });
+          codingPathRefusal(
+            'NOT_FOUND',
+            'oldText does not appear in this file',
+            relative,
+            {
+              details: { occurrences: 0 },
+              hint: 'Read the file and copy the snippet exactly, including indentation.',
+            },
+          );
         }
         if (!input.replaceAll && count !== 1) {
           codingPathRefusal(

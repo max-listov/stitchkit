@@ -87,14 +87,19 @@ describe('rawTools receives the resolved auth', () => {
       { tenantId: 'acme' },
     );
 
-    expect(seen).toEqual([{ tenantId: 'acme' }, { tenantId: 'acme' }, { tenantId: 'acme' }]);
+    expect(seen).toEqual([
+      { tenantId: 'acme' },
+      { tenantId: 'acme' },
+      { tenantId: 'acme' },
+    ]);
 
     // …and the identity actually reaches the tool's output.
     const [ct, st] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'c', version: '1' });
     await Promise.all([server.connect(st), client.connect(ct)]);
     const res = await client.callTool({ name: 'whoami', arguments: {} });
-    const block = isRecord(res) && Array.isArray(res.content) ? res.content[0] : undefined;
+    const block =
+      isRecord(res) && Array.isArray(res.content) ? res.content[0] : undefined;
     expect(isRecord(block) && 'text' in block ? block.text : undefined).toBe('acme');
     await client.close();
   });

@@ -56,7 +56,9 @@ const LazySearchInputSchema = z.strictObject({
 function listedInputSchema(registered: RegisteredTool): Record<string, unknown> {
   return {
     type: 'object',
-    ...registered.inputSchema?.['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+    ...registered.inputSchema?.['~standard'].jsonSchema.input({
+      target: 'draft-2020-12',
+    }),
   };
 }
 
@@ -112,10 +114,14 @@ export function validateMcpLazyDiscoveryShape(
         ? rawConfig.searchToolName.trim()
         : '';
   if (searchToolName.length === 0) {
-    throw new TypeError('[stitchkit] MCP discovery.searchToolName must be a non-empty string');
+    throw new TypeError(
+      '[stitchkit] MCP discovery.searchToolName must be a non-empty string',
+    );
   }
   if (rawConfig.maxResults !== undefined && typeof rawConfig.maxResults !== 'number') {
-    throw new TypeError('[stitchkit] MCP discovery.maxResults must be a positive integer');
+    throw new TypeError(
+      '[stitchkit] MCP discovery.maxResults must be a positive integer',
+    );
   }
   const maxResults = rawConfig.maxResults ?? DEFAULT_MAX_RESULTS;
   assertPositiveSafeInteger('[stitchkit] MCP discovery.maxResults', maxResults);

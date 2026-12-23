@@ -11,7 +11,7 @@ import type { StateStore } from './state-store';
  * its lease runs out; a receipt is work that must never run again, even when the
  * process died before it removed the file.
  */
-const timestamp = z.string().datetime({ offset: true });
+const timestamp = z.iso.datetime({ offset: true });
 const key = z.string().min(1).max(255);
 
 /**

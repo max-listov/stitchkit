@@ -9,7 +9,11 @@
  * `setRequestDimensions`.
  */
 import type { TransportSource } from '../contract/define';
-import { type ClientIpOptions, getClientInfo, resolveSocketIp } from '../internal/request';
+import {
+  type ClientIpOptions,
+  getClientInfo,
+  resolveSocketIp,
+} from '../internal/request';
 import { isUnsafeKey } from '../internal/safe-json';
 import { isRecord } from '../internal/typed';
 import { resolveTraceContext, type TraceContext } from './trace';
@@ -85,7 +89,9 @@ const NO_AMBIENT_STORAGE: ContextStorage<RequestContext> = {
 
 function isContextStorage(value: unknown): value is ContextStorage<RequestContext> {
   return (
-    isRecord(value) && typeof value.run === 'function' && typeof value.getStore === 'function'
+    isRecord(value) &&
+    typeof value.run === 'function' &&
+    typeof value.getStore === 'function'
   );
 }
 
@@ -112,7 +118,10 @@ function resolveStorage(): ContextStorage<RequestContext> {
     }
   }
   const versions = isRecord(proc.versions) ? proc.versions : undefined;
-  if (versions && (typeof versions.bun === 'string' || typeof versions.node === 'string')) {
+  if (
+    versions &&
+    (typeof versions.bun === 'string' || typeof versions.node === 'string')
+  ) {
     throw new Error(
       '[stitchkit] RequestContext requires process.getBuiltinModule("async_hooks") on Node (>=22.3.0) and Bun (>=1.4.0)',
     );

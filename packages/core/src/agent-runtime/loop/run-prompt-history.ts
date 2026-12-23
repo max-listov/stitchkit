@@ -27,7 +27,10 @@ import { createAgentStateSlotStore, renderAgentStateSlots } from './state-slots'
  * the conversation aggregate. Unowned records (summary/system) remain shared;
  * run-owned records become eligible in causal run order through this run.
  */
-export function snapshotForRunPrompt(snapshot: AgentSnapshot, runId: string): AgentSnapshot {
+export function snapshotForRunPrompt(
+  snapshot: AgentSnapshot,
+  runId: string,
+): AgentSnapshot {
   const runIndex = snapshot.runs.findIndex((candidate) => candidate.id === runId);
   if (runIndex < 0) throw new AgentRuntimeConflictError('prompt run lookup');
   const ownedIds = new Set(
@@ -39,7 +42,10 @@ export function snapshotForRunPrompt(snapshot: AgentSnapshot, runId: string): Ag
   const eligibleIds = new Set(
     snapshot.runs
       .slice(0, runIndex + 1)
-      .flatMap((candidate) => [...candidate.inputMessageIds, candidate.assistantMessageId]),
+      .flatMap((candidate) => [
+        ...candidate.inputMessageIds,
+        candidate.assistantMessageId,
+      ]),
   );
   return AgentSnapshotSchema.parse({
     ...snapshot,
@@ -144,7 +150,8 @@ export function createRunHistoryProjection<CONTEXT, TOOLS extends AgentToolSet>(
   let carriedSystem: readonly string[] = durableSystem;
   return {
     async projectHistory(source) {
-      if (config.history?.project) return config.history.project(source.messages, { tools });
+      if (config.history?.project)
+        return config.history.project(source.messages, { tools });
       const detailed = await detailedProjection(config, source.messages, tools);
       const run = input.currentRun();
       for (const decision of detailed.decisions) {

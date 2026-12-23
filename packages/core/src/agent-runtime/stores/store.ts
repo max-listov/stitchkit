@@ -264,7 +264,10 @@ export interface AgentRuntimeStore {
    */
   loadSnapshot(conversationId: string): Promise<AgentSnapshot>;
   /** One run by id. `undefined` if this conversation has no such run. */
-  loadRun(input: { conversationId: string; runId: string }): Promise<AgentRunView | undefined>;
+  loadRun(input: {
+    conversationId: string;
+    runId: string;
+  }): Promise<AgentRunView | undefined>;
   /**
    * Every run of this conversation that has not reached a terminal state, in
    * the same causal order as `AgentSnapshot.runs`.
@@ -274,9 +277,13 @@ export interface AgentRuntimeStore {
    * Recovery relies on that fact: identifiers are identities, never positions.
    */
   listActiveRuns(conversationId: string): Promise<readonly AgentRun[]>;
-  acceptInputAndAssignRun(input: AcceptInputAndAssignRun): Promise<AgentStoreMutationResult>;
+  acceptInputAndAssignRun(
+    input: AcceptInputAndAssignRun,
+  ): Promise<AgentStoreMutationResult>;
   acquireRun(input: AcquireAgentRun): Promise<AgentStoreMutationResult>;
-  checkpointRunAssistant(input: CheckpointRunAssistant): Promise<AgentStoreMutationResult>;
+  checkpointRunAssistant(
+    input: CheckpointRunAssistant,
+  ): Promise<AgentStoreMutationResult>;
   /** Durably replace the run's latest observable model/compaction operation. */
   recordRunOperation(input: RecordRunOperation): Promise<AgentStoreMutationResult>;
   requestRunInterrupt(input: RequestRunInterrupt): Promise<AgentStoreMutationResult>;
@@ -303,7 +310,10 @@ export interface AgentRuntimeStore {
    * member of the same name has the same shape, so an adapter implements this
    * once at whichever level it plugs in.
    */
-  scanRecoverable(input: { cursor?: string; limit: number }): Promise<AgentRecoverablePage>;
+  scanRecoverable(input: {
+    cursor?: string;
+    limit: number;
+  }): Promise<AgentRecoverablePage>;
   /** Append one declared non-transition fact without creating a second history store. */
   appendEvent(input: AppendAgentStoreEvent): Promise<AgentStoreEventEnvelope>;
   /** Optional atomic once-only admission. Required by model invocation receipts. */
@@ -325,5 +335,7 @@ export interface AgentRuntimeStore {
   /** Deterministic canonical archive bytes for one conversation's durable event log. */
   exportConversation(conversationId: string): Promise<Uint8Array>;
   /** Restore a canonical archive into an empty conversation event log. */
-  importConversation(bytes: Uint8Array): Promise<{ conversationId: string; events: number }>;
+  importConversation(
+    bytes: Uint8Array,
+  ): Promise<{ conversationId: string; events: number }>;
 }

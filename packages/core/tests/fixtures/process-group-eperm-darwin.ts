@@ -1,8 +1,10 @@
 // Darwin reports EPERM for a reaped group member: only a real signal or absence settles the stop.
+
 import type { ParsedNativeCommandStopPolicy } from '../../src/process/contract';
+import { loadOnDemand } from '../support/load-on-demand';
 
 Object.defineProperty(process, 'platform', { value: 'darwin' });
-const { stopCommandGroup } = await import('../../src/process/group');
+const { stopCommandGroup } = await loadOnDemand(() => import('../../src/process/group'));
 const denied = Object.assign(new Error('permission denied'), { code: 'EPERM' });
 const gone = Object.assign(new Error('group reaped'), { code: 'ESRCH' });
 let probes = 0;

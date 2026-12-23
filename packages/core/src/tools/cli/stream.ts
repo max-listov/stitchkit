@@ -83,7 +83,8 @@ export async function* readStdinLines(
   const decoder = new TextDecoder();
   let pending = '';
   for await (const chunk of source) {
-    pending += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    pending +=
+      typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
     let newline = pending.indexOf('\n');
     while (newline !== -1) {
       const line = pending.slice(0, newline);
@@ -98,7 +99,9 @@ export async function* readStdinLines(
 function parseLine(
   line: string,
   errors: ErrorCodeMapping | undefined,
-): { ok: true; value: z.output<typeof LineSchema> } | { ok: false; answer: CliStreamAnswer } {
+):
+  | { ok: true; value: z.output<typeof LineSchema> }
+  | { ok: false; answer: CliStreamAnswer } {
   let parsed: unknown;
   try {
     parsed = safeJsonParse(line);
@@ -135,7 +138,10 @@ function streamFailureAnswer(
   };
 }
 
-function malformed(message: string, errors: ErrorCodeMapping | undefined): CliStreamAnswer {
+function malformed(
+  message: string,
+  errors: ErrorCodeMapping | undefined,
+): CliStreamAnswer {
   // A line too broken to carry an id still gets an answer, because a stream
   // that goes silent on one line is a stream whose consumer cannot tell which
   // request it lost.

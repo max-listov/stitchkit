@@ -8,6 +8,7 @@
  * backticked token somewhere in the reference, so the doc can never silently
  * fall behind the surface again.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,13 +18,14 @@ import { z } from 'zod';
 import { ENTRYPOINTS as RAW_MANIFEST } from '../entrypoints.mjs';
 // @ts-expect-error — the matrix is plain ESM shared by the consumer lane and its gates.
 import { OPTIONAL_PEER_MATRIX } from '../scripts/consumer-lane/optional-peer-matrix.mjs';
+import { shaped } from './support/narrow';
 
-interface ManifestEntry {
-  readonly subpath: string;
-  readonly source: string;
-  readonly browser: boolean;
-}
-const MANIFEST = RAW_MANIFEST as readonly ManifestEntry[];
+const MANIFEST = shaped(
+  RAW_MANIFEST,
+  z.array(
+    z.looseObject({ subpath: z.string(), source: z.string(), browser: z.boolean() }),
+  ),
+);
 
 const SRC = `${import.meta.dir}/../src`;
 const REFERENCE = `${import.meta.dir}/../../../docs/api/reference.md`;
@@ -51,18 +53,28 @@ describe('the published entrypoint list is one list', () => {
   // to package.json and nowhere else, an entrypoint missing from the map this
   // file walks, and a row in the guide that never got a maturity. Each one is
   // invisible to review and cheap to catch here.
-  const packageJson: unknown = JSON.parse(readFileSync(join(SRC, '../package.json'), 'utf8'));
-  const published = Object.keys((packageJson as { exports: Record<string, unknown> }).exports)
+  const packageJson: unknown = JSON.parse(
+    readFileSync(join(SRC, '../package.json'), 'utf8'),
+  );
+  const published = Object.keys(
+    shaped(packageJson, z.looseObject({ exports: z.record(z.string(), z.unknown()) }))
+      .exports,
+  )
     .filter((key) => key.startsWith('.'))
     .map((key) => (key === '.' ? 'stitchkit' : `stitchkit/${key.slice(2)}`));
 
   test('every published export is covered by the reference walk', () => {
     expect(published.filter((entry) => !(entry in ENTRYPOINTS))).toEqual([]);
-    expect(Object.keys(ENTRYPOINTS).filter((entry) => !published.includes(entry))).toEqual([]);
+    expect(
+      Object.keys(ENTRYPOINTS).filter((entry) => !published.includes(entry)),
+    ).toEqual([]);
   });
 
   test('a browser-safe entry says so in the guide, and a server-only one does not', () => {
-    const guide = readFileSync(join(SRC, '../../../docs/guide/getting-started.md'), 'utf8');
+    const guide = readFileSync(
+      join(SRC, '../../../docs/guide/getting-started.md'),
+      'utf8',
+    );
     const rows = new Map(
       [...guide.matchAll(/^\| `(stitchkit(?:\/[\w-]+)*)` \|([^|]*)\|/gm)].map((row) => [
         row[1] ?? '',
@@ -74,7 +86,8 @@ describe('the published entrypoint list is one list', () => {
     // gate ever bundled it for a browser. The guide made a promise the build did
     // not keep, and nothing compared the two.
     const wrong = MANIFEST.filter((entry) => {
-      const name = entry.subpath === '.' ? 'stitchkit' : `stitchkit/${entry.subpath.slice(2)}`;
+      const name =
+        entry.subpath === '.' ? 'stitchkit' : `stitchkit/${entry.subpath.slice(2)}`;
       const cell = rows.get(name) ?? '';
       return entry.browser !== /browser/i.test(cell);
     }).map((entry) => entry.subpath);
@@ -100,7 +113,10 @@ describe('the published entrypoint list is one list', () => {
   });
 
   test('every published export has a guide row that declares its maturity', () => {
-    const guide = readFileSync(join(SRC, '../../../docs/guide/getting-started.md'), 'utf8');
+    const guide = readFileSync(
+      join(SRC, '../../../docs/guide/getting-started.md'),
+      'utf8',
+    );
     const rows = new Map(
       [...guide.matchAll(/^\| `(stitchkit(?:\/[\w-]+)*)` \|([^\n]*)$/gm)].map((row) => [
         row[1] ?? '',
@@ -139,6 +155,11 @@ function isTypeOnlyExport(symbol: ts.Symbol): boolean {
   return (target.flags & ts.SymbolFlags.Value) === 0;
 }
 
+/** A type the checker keeps the arguments of, such as `Promise<T>` or an array. */
+function isReference(type: ts.Type): type is ts.TypeReference {
+  return 'target' in type;
+}
+
 function collectReturnedTypeExports(
   type: ts.Type | undefined,
   typeOnlyExports: ReadonlySet<string>,
@@ -162,19 +183,20 @@ function collectReturnedTypeExports(
     }
     return;
   }
-  if (checker.isArrayType(type) || checker.isTupleType(type)) {
-    for (const arg of checker.getTypeArguments(type as ts.TypeReference)) {
+  if (isReference(type) && (checker.isArrayType(type) || checker.isTupleType(type))) {
+    for (const arg of checker.getTypeArguments(type)) {
       collectReturnedTypeExports(arg, typeOnlyExports, out, seen, depth);
     }
     return;
   }
   if (
-    symName === 'Promise' ||
-    symName === 'PromiseLike' ||
-    symName === 'AsyncIterable' ||
-    symName === 'AsyncGenerator'
+    isReference(type) &&
+    (symName === 'Promise' ||
+      symName === 'PromiseLike' ||
+      symName === 'AsyncIterable' ||
+      symName === 'AsyncGenerator')
   ) {
-    for (const arg of checker.getTypeArguments(type as ts.TypeReference)) {
+    for (const arg of checker.getTypeArguments(type)) {
       collectReturnedTypeExports(arg, typeOnlyExports, out, seen, depth);
     }
     return;
@@ -184,7 +206,13 @@ function collectReturnedTypeExports(
     if (defineProp) {
       const defType = checker.getTypeOfSymbol(defineProp);
       for (const sig of defType.getCallSignatures()) {
-        collectReturnedTypeExports(sig.getReturnType(), typeOnlyExports, out, seen, depth + 1);
+        collectReturnedTypeExports(
+          sig.getReturnType(),
+          typeOnlyExports,
+          out,
+          seen,
+          depth + 1,
+        );
       }
     }
   }
@@ -194,9 +222,12 @@ function collectReturnedTypeExports(
 function producersOf(file: string): Record<string, string[]> {
   const source = program.getSourceFile(join(SRC, file));
   const moduleSymbol = source && checker.getSymbolAtLocation(source);
-  if (!moduleSymbol || !source) throw new Error(`cannot resolve public entrypoint ${file}`);
+  if (!moduleSymbol || !source)
+    throw new Error(`cannot resolve public entrypoint ${file}`);
   const exported = checker.getExportsOfModule(moduleSymbol);
-  const typeOnlyExports = new Set(exported.filter(isTypeOnlyExport).map((s) => s.getName()));
+  const typeOnlyExports = new Set(
+    exported.filter(isTypeOnlyExport).map((s) => s.getName()),
+  );
   const byType: Record<string, string[]> = {};
   for (const sym of exported) {
     const fnName = sym.getName();
@@ -206,7 +237,13 @@ function producersOf(file: string): Record<string, string[]> {
     if (sigs.length === 0) continue;
     const produced = new Set<string>();
     for (const sig of sigs) {
-      collectReturnedTypeExports(sig.getReturnType(), typeOnlyExports, produced, new Set(), 0);
+      collectReturnedTypeExports(
+        sig.getReturnType(),
+        typeOnlyExports,
+        produced,
+        new Set(),
+        0,
+      );
     }
     for (const typeName of produced) {
       if (typeName === fnName) continue;
@@ -229,7 +266,9 @@ function claimedExportNames(reference: string, entry: string): string[] {
   if (start < 0) return [];
   const section = reference.slice(start + heading.length).split('\n## ')[0] ?? '';
   return [...section.matchAll(/^\| ((?:`[^`]+`[^|]*)+)\|/gm)].flatMap((row) =>
-    [...(row[1] ?? '').matchAll(/`([A-Za-z_][A-Za-z0-9_]*)`/g)].map((match) => match[1] ?? ''),
+    [...(row[1] ?? '').matchAll(/`([A-Za-z_][A-Za-z0-9_]*)`/g)].map(
+      (match) => match[1] ?? '',
+    ),
   );
 }
 
@@ -242,12 +281,15 @@ test('export claims distinguish real rows, ghost rows, prose and adjacent entryp
   ]);
   const actual = new Set(['realName']);
   expect(
-    claimedExportNames(reference, 'stitchkit/example').filter((name) => !actual.has(name)),
-  ).toEqual(['GhostExport']);
-  expect(
-    claimedExportNames(reference.replace(' / `GhostExport`', ''), 'stitchkit/example').filter(
+    claimedExportNames(reference, 'stitchkit/example').filter(
       (name) => !actual.has(name),
     ),
+  ).toEqual(['GhostExport']);
+  expect(
+    claimedExportNames(
+      reference.replace(' / `GhostExport`', ''),
+      'stitchkit/example',
+    ).filter((name) => !actual.has(name)),
   ).toEqual([]);
 });
 
@@ -314,15 +356,21 @@ function undocumentedExports(
   const moduleSymbol = source && typeChecker.getSymbolAtLocation(source);
   if (!moduleSymbol) throw new Error(`cannot resolve ${file}`);
   const exported = typeChecker.getExportsOfModule(moduleSymbol);
-  const absent = (only ?? []).filter((name) => !exported.some((s) => s.getName() === name));
-  if (absent.length > 0) throw new Error(`${file} no longer exports ${absent.join(', ')}`);
+  const absent = (only ?? []).filter(
+    (name) => !exported.some((s) => s.getName() === name),
+  );
+  if (absent.length > 0)
+    throw new Error(`${file} no longer exports ${absent.join(', ')}`);
   return exported
     .filter((symbol) => only === undefined || only.includes(symbol.getName()))
     .filter((symbol) => {
       const declared =
-        symbol.flags & ts.SymbolFlags.Alias ? typeChecker.getAliasedSymbol(symbol) : symbol;
+        symbol.flags & ts.SymbolFlags.Alias
+          ? typeChecker.getAliasedSymbol(symbol)
+          : symbol;
       return (
-        ts.displayPartsToString(declared.getDocumentationComment(typeChecker)).trim() === ''
+        ts.displayPartsToString(declared.getDocumentationComment(typeChecker)).trim() ===
+        ''
       );
     })
     .map((symbol) => symbol.getName());

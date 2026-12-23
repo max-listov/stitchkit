@@ -16,7 +16,9 @@ import { join } from 'node:path';
  * the choice in `scripts/declaration.ts` is pinned by behaviour rather than by
  * a comment that a later refactor can talk itself out of.
  */
-async function roleReceivesSignal(from: 'role directory' | 'workspace root'): Promise<boolean> {
+async function roleReceivesSignal(
+  from: 'role directory' | 'workspace root',
+): Promise<boolean> {
   const root = await mkdtemp(join(tmpdir(), 'starter-signal-'));
   try {
     const rolePath = join(root, 'role');
@@ -74,7 +76,9 @@ async function roleReceivesSignal(from: 'role directory' | 'workspace root'): Pr
     // proving nothing about signal delivery, which is the only thing it exists
     // to prove.
     if (!printed.includes('UP')) {
-      throw new Error(`The role never started when launched from the ${from}: ${printed}`);
+      throw new Error(
+        `The role never started when launched from the ${from}: ${printed}`,
+      );
     }
     return printed.includes('DRAINED');
   } finally {

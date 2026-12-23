@@ -272,7 +272,10 @@ describe('MCP 2026-07-28 wire semantics', () => {
       ),
     );
     const emptyResult = z
-      .object({ content: z.array(z.unknown()), structuredContent: z.unknown().optional() })
+      .object({
+        content: z.array(z.unknown()),
+        structuredContent: z.unknown().optional(),
+      })
       .parse(emptyBody.result);
     expect(emptyResult.content).toEqual([]);
     expect(emptyResult.structuredContent).toBeUndefined();
@@ -368,7 +371,10 @@ describe('MCP 2026-07-28 wire semantics', () => {
     const tools = z
       .object({
         tools: z.array(
-          z.object({ name: z.string(), _meta: z.record(z.string(), z.unknown()).optional() }),
+          z.object({
+            name: z.string(),
+            _meta: z.record(z.string(), z.unknown()).optional(),
+          }),
         ),
       })
       .parse(toolsBody.result);
@@ -392,11 +398,15 @@ describe('MCP 2026-07-28 wire semantics', () => {
     expect(called.structuredContent).toEqual({ visible: true });
     expect(called.content[0]?.text).toContain('visible');
 
-    const resourcesBody = await json(await handler.fetch(modernRequest('resources/list', {})));
+    const resourcesBody = await json(
+      await handler.fetch(modernRequest('resources/list', {})),
+    );
     expect(resourcesBody.error).toBeUndefined();
     const resources = z
       .object({
-        resources: z.array(z.object({ uri: z.string(), mimeType: z.string().optional() })),
+        resources: z.array(
+          z.object({ uri: z.string(), mimeType: z.string().optional() }),
+        ),
       })
       .parse(resourcesBody.result);
     expect(resources.resources).toContainEqual({
@@ -406,7 +416,11 @@ describe('MCP 2026-07-28 wire semantics', () => {
 
     const readBody = await json(
       await handler.fetch(
-        modernRequest('resources/read', { uri: resourceUri }, { 'mcp-name': resourceUri }),
+        modernRequest(
+          'resources/read',
+          { uri: resourceUri },
+          { 'mcp-name': resourceUri },
+        ),
       ),
     );
     expect(readBody.error).toBeUndefined();
@@ -462,7 +476,9 @@ describe('MCP 2026-07-28 wire semantics', () => {
       ],
     });
 
-    const listedTools = await legacyJson(await handler.fetch(legacyRequest('tools/list', {})));
+    const listedTools = await legacyJson(
+      await handler.fetch(legacyRequest('tools/list', {})),
+    );
     expect(JSON.stringify(listedTools)).toContain(resourceUri);
     const called = await legacyJson(
       await handler.fetch(
@@ -643,7 +659,9 @@ describe('MCP 2026-07-28 wire semantics', () => {
     expect(contractResponse.status).toBe(200);
     expect(
       z
-        .object({ structuredContent: z.object({ client: z.string(), toolName: z.string() }) })
+        .object({
+          structuredContent: z.object({ client: z.string(), toolName: z.string() }),
+        })
         .parse((await json(contractResponse)).result).structuredContent,
     ).toEqual({ client: 'stitchkit-test', toolName: 'inspect_metadata' });
 
@@ -728,7 +746,8 @@ describe('MCP 2026-07-28 wire semantics', () => {
       auth: () => ({}),
       services: [traceService],
       hooks: {
-        beforeToolCall: () => void observed.push({ phase: 'before', traceId: getTraceId() }),
+        beforeToolCall: () =>
+          void observed.push({ phase: 'before', traceId: getTraceId() }),
         onToolError: () => void observed.push({ phase: 'error', traceId: getTraceId() }),
         afterToolCall: async (options) => {
           observed.push({ phase: 'after', traceId: getTraceId() });
@@ -814,7 +833,9 @@ describe('MCP 2026-07-28 wire semantics', () => {
         { traceparent: `00-${inboundTraceId}-${inboundSpanId}-01` },
       ),
     );
-    expect(JSON.stringify((await json(failure)).result)).toContain('INTERNAL_SERVER_ERROR');
+    expect(JSON.stringify((await json(failure)).result)).toContain(
+      'INTERNAL_SERVER_ERROR',
+    );
     expect(observed).toEqual([
       { phase: 'before', traceId: inboundTraceId },
       { phase: 'error', traceId: inboundTraceId },

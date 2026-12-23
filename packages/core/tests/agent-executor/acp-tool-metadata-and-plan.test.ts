@@ -15,7 +15,12 @@ import {
   type AcpUpdateEvent,
   createAcpDriver,
 } from '../../src/entrypoints/agent-executor/acp';
-import { ambientIn, drain, inScratch, trackedPidFile } from '../support/engine-driver-harness';
+import {
+  ambientIn,
+  drain,
+  inScratch,
+  trackedPidFile,
+} from '../support/engine-driver-harness';
 import { reapAfterEachTest } from '../support/process-reaper';
 
 reapAfterEachTest();
@@ -26,24 +31,31 @@ describe('ACP tool metadata, in_progress updates and plan deltas', () => {
     expect(loc).toEqual({ path: 'src/app.ts', line: 42, column: 3 });
 
     // 0-indexed LSP/ACP tool locations (line: 0, column: 0) are accepted; negative or fractional coordinates are refused.
-    const zeroLoc = AcpToolLocationSchema.parse({ path: 'src/app.ts', line: 0, column: 0 });
+    const zeroLoc = AcpToolLocationSchema.parse({
+      path: 'src/app.ts',
+      line: 0,
+      column: 0,
+    });
     expect(zeroLoc).toEqual({ path: 'src/app.ts', line: 0, column: 0 });
-    expect(AcpToolLocationSchema.safeParse({ path: 'src/app.ts', line: -1 }).success).toBe(
-      false,
-    );
-    expect(AcpToolLocationSchema.safeParse({ path: 'src/app.ts', column: -1 }).success).toBe(
-      false,
-    );
-    expect(AcpToolLocationSchema.safeParse({ path: 'src/app.ts', line: 1.5 }).success).toBe(
-      false,
-    );
+    expect(
+      AcpToolLocationSchema.safeParse({ path: 'src/app.ts', line: -1 }).success,
+    ).toBe(false);
+    expect(
+      AcpToolLocationSchema.safeParse({ path: 'src/app.ts', column: -1 }).success,
+    ).toBe(false);
+    expect(
+      AcpToolLocationSchema.safeParse({ path: 'src/app.ts', line: 1.5 }).success,
+    ).toBe(false);
 
     const entry = AcpPlanEntrySchema.parse({
       content: 'Audit protocol schemas',
       status: 'in_progress',
       priority: 'high',
     });
-    expect(entry).toMatchObject({ content: 'Audit protocol schemas', status: 'in_progress' });
+    expect(entry).toMatchObject({
+      content: 'Audit protocol schemas',
+      status: 'in_progress',
+    });
 
     const toolUpdate = AcpSessionUpdateSchema.parse({
       sessionUpdate: 'tool_call',
@@ -270,9 +282,9 @@ describe('ACP tool metadata, in_progress updates and plan deltas', () => {
     });
 
     // Projection ignores plan lifecycle deltas so message parts remain unaffected.
-    expect(projectExecutorDeltas([...setDeltas, ...updateDeltas, ...removedDeltas])).toEqual(
-      [],
-    );
+    expect(
+      projectExecutorDeltas([...setDeltas, ...updateDeltas, ...removedDeltas]),
+    ).toEqual([]);
   });
 
   test('mapAcpUpdate emits [tool-call, tool-result] with outcome "success" when tool_call arrives already completed and leaves track.toolStates clean', () => {
@@ -718,7 +730,9 @@ describe('ACP tool metadata, in_progress updates and plan deltas', () => {
         14,
         track,
       ),
-    ).toMatchObject([{ type: 'tool-result', callId: 'tc-dup', output: { reused: true } }]);
+    ).toMatchObject([
+      { type: 'tool-result', callId: 'tc-dup', output: { reused: true } },
+    ]);
 
     // Bounded retention: terminalToolCalls never exceeds MAX_TERMINAL_TOOL_CALLS.
     const boundedTrack: AcpUpdateTrack = { segment: 0, toolNames: new Map() };
@@ -737,9 +751,9 @@ describe('ACP tool metadata, in_progress updates and plan deltas', () => {
     }
     expect(boundedTrack.terminalToolCalls?.size).toBe(MAX_TERMINAL_TOOL_CALLS);
     expect(boundedTrack.terminalToolCalls?.has('tc-cap-0')).toBe(false);
-    expect(boundedTrack.terminalToolCalls?.has(`tc-cap-${MAX_TERMINAL_TOOL_CALLS + 4}`)).toBe(
-      true,
-    );
+    expect(
+      boundedTrack.terminalToolCalls?.has(`tc-cap-${MAX_TERMINAL_TOOL_CALLS + 4}`),
+    ).toBe(true);
   });
 
   test('createAcpDriver delivers paired tool-call and tool-result deltas for already-terminal tool_call bursts and deduplicates trailing tool_call_update', () =>
@@ -880,7 +894,12 @@ describe('ACP tool metadata, in_progress updates and plan deltas', () => {
         expect(externalEvents).toHaveLength(2);
         expect(externalEvents[0]?.deltas).toMatchObject([
           { type: 'tool-call', callId: 'ext-1', toolName: 'read_file' },
-          { type: 'tool-result', callId: 'ext-1', outcome: 'success', output: { ok: true } },
+          {
+            type: 'tool-result',
+            callId: 'ext-1',
+            outcome: 'success',
+            output: { ok: true },
+          },
         ]);
         expect(externalEvents[1]?.deltas).toEqual([]);
       } finally {

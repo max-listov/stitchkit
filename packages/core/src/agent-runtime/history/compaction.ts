@@ -153,7 +153,9 @@ export function selectCompactableHistory(
   const firstIncomplete = turns.findIndex((turn) => !turn.complete);
   const completeTurns = firstIncomplete === -1 ? turns : turns.slice(0, firstIncomplete);
   const eligibleCount = Math.max(0, completeTurns.length - options.keepRecentTurns);
-  const compactable = completeTurns.slice(0, eligibleCount).flatMap((turn) => turn.messages);
+  const compactable = completeTurns
+    .slice(0, eligibleCount)
+    .flatMap((turn) => turn.messages);
   return {
     ...(leadingSummary !== undefined && { leadingSummary }),
     compactable,
@@ -226,7 +228,9 @@ export function structuredCompaction<SUMMARY_SCHEMA extends ZodType>(
     let lastSnapshot = await input.store.loadSnapshot(input.conversationId);
     let accumulatedUsage: AgentUsage | undefined;
     const thresholdContext =
-      input.model !== undefined || input.tools !== undefined || input.context !== undefined
+      input.model !== undefined ||
+      input.tools !== undefined ||
+      input.context !== undefined
         ? {
             ...(input.model !== undefined && { model: input.model }),
             ...(input.tools !== undefined && { tools: input.tools }),
@@ -235,7 +239,9 @@ export function structuredCompaction<SUMMARY_SCHEMA extends ZodType>(
         : undefined;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       const snapshot =
-        attempt === 1 ? lastSnapshot : await input.store.loadSnapshot(input.conversationId);
+        attempt === 1
+          ? lastSnapshot
+          : await input.store.loadSnapshot(input.conversationId);
       lastSnapshot = snapshot;
       if (!(await config.threshold(snapshot, thresholdContext))) {
         return {
@@ -248,7 +254,9 @@ export function structuredCompaction<SUMMARY_SCHEMA extends ZodType>(
       const { leadingSummary, compactable: eligibleMessages } = selectCompactableHistory({
         messages: snapshot.messages,
         keepRecentTurns: config.keepRecentTurns,
-        ...(config.evidencePolicy !== undefined && { evidencePolicy: config.evidencePolicy }),
+        ...(config.evidencePolicy !== undefined && {
+          evidencePolicy: config.evidencePolicy,
+        }),
       });
       if (eligibleMessages.length === 0) {
         return {

@@ -10,6 +10,8 @@
 export const VERIFY_BUILT_ENV = 'STITCHKIT_VERIFY_BUILT';
 
 /** Whether the `verify` run that started this lane already built the tree it stands on. */
-export function builtByVerify(env: Record<string, string | undefined> = Bun.env): boolean {
+export function builtByVerify(
+  env: Record<string, string | undefined> = Bun.env,
+): boolean {
   return env[VERIFY_BUILT_ENV] === '1';
 }

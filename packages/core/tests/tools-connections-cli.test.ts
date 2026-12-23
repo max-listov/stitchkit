@@ -73,7 +73,12 @@ describe('discovered tools on the CLI surface', () => {
     const discovered = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
-    const { out, code } = await runCli(discovered, ['echo', '--value', 'hello', '--json']);
+    const { out, code } = await runCli(discovered, [
+      'echo',
+      '--value',
+      'hello',
+      '--json',
+    ]);
     expect(code).toBe(0);
     // The answer, not the envelope carrying it: what is printed is what a pipe
     // and a view will see.
@@ -286,7 +291,11 @@ describe('discovered tools on the CLI surface', () => {
 
     for (const command of ['upsert', 'read-only', 'guarded']) {
       const before = calls;
-      const result = await runCli(discovered, [command, '--data={"Bad-Key":"x"}', '--json']);
+      const result = await runCli(discovered, [
+        command,
+        '--data={"Bad-Key":"x"}',
+        '--json',
+      ]);
       expect(result.code).not.toBe(0);
       expect(result.err).toContain('Remote key policy refuses invalid field names');
       expect(calls).toBe(before + 1);
@@ -370,7 +379,9 @@ describe('discovered tools on the CLI surface', () => {
   });
 
   test('a prose answer stays prose, and several parts stay an envelope', async () => {
-    const prose = serveMcp([ECHO], () => ({ content: [{ type: 'text', text: 'all good' }] }));
+    const prose = serveMcp([ECHO], () => ({
+      content: [{ type: 'text', text: 'all good' }],
+    }));
     const proseTools = await mountConnections([
       defineMcpClientConnection({
         name: 'api',
@@ -421,7 +432,13 @@ describe('discovered tools on the CLI surface', () => {
       expect(await runCli(discovered, argv)).toEqual({ out: 'null\n', err: '', code: 0 });
     }
     // A view over no answer is refused as a view, not computed over the envelope.
-    const counted = await runCli(discovered, ['echo', '--value', 'x', '--count-by', 'tools']);
+    const counted = await runCli(discovered, [
+      'echo',
+      '--value',
+      'x',
+      '--count-by',
+      'tools',
+    ]);
     expect(counted.code).toBe(8);
     expect(counted.err).toContain('not one');
     expect(counted.out).toBe('null\n');
@@ -433,7 +450,9 @@ describe('discovered tools on the CLI surface', () => {
     ).toBe(null);
     expect(unwrapMcpResult({ content: [] })).toBe(null);
     // A structured answer still wins over an empty parts list.
-    expect(unwrapMcpResult({ content: [], structuredContent: { n: 1 } })).toEqual({ n: 1 });
+    expect(unwrapMcpResult({ content: [], structuredContent: { n: 1 } })).toEqual({
+      n: 1,
+    });
   });
 
   test('a refusal with no parts fails upstream without relaying the envelope', async () => {
@@ -460,9 +479,8 @@ describe('discovered tools on the CLI surface', () => {
       defineMcpClientConnection({ name: 'api', transport: { url } }),
     ]);
     if (!tool) throw new Error('nothing mounted');
-    const handler = tool.handler as unknown as (
-      context: Record<string, unknown>,
-    ) => Promise<unknown>;
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const handler: (context: Record<string, unknown>) => Promise<unknown> = tool.handler;
     const result = await handler({
       input: { value: 'x' },
       params: undefined,

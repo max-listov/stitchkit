@@ -5,7 +5,10 @@
  * an optional reasoned ratchet registry (`debts`).
  */
 import type { HttpMethod } from '../contract/define';
-import { type OperationEffect, OperationEffectSchema } from '../contract/operation-effect';
+import {
+  type OperationEffect,
+  OperationEffectSchema,
+} from '../contract/operation-effect';
 import { compareCodeUnits } from '../internal/canonical-json';
 import { isRecord } from '../internal/typed';
 import type { ServiceDef } from '../server/types';
@@ -22,7 +25,14 @@ export interface ToolSurfaceOperationEffectsConfig {
   readonly debts: Readonly<Record<string, string>>;
 }
 
-const VALID_HTTP_METHODS = new Set<string>(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
+const VALID_HTTP_METHODS = new Set<string>([
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+]);
 const EFFECT_REQUIRED_METHODS = new Set<HttpMethod>(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function isHttpMethod(value: unknown): value is HttpMethod {
@@ -35,8 +45,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function effectFinding(subject: string, message: string, hint?: string): ToolSurfaceFinding {
-  return { check: 'operationEffects', subject, message, ...(hint !== undefined && { hint }) };
+function effectFinding(
+  subject: string,
+  message: string,
+  hint?: string,
+): ToolSurfaceFinding {
+  return {
+    check: 'operationEffects',
+    subject,
+    message,
+    ...(hint !== undefined && { hint }),
+  };
 }
 
 interface ParsedDebtsResult {

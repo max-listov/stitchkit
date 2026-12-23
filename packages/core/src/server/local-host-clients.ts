@@ -125,7 +125,11 @@ export interface LocalHostClientsSetup<TLabel> {
     TServerToClient extends RealtimeEventRegistry,
     TClientToServer extends RealtimeEventRegistry,
   >(
-    realtime: RealtimeServer<TServerToClient, TClientToServer, LocalHostClientData<TLabel>>,
+    realtime: RealtimeServer<
+      TServerToClient,
+      TClientToServer,
+      LocalHostClientData<TLabel>
+    >,
   ): LocalHostClients<TServerToClient, TClientToServer, TLabel>;
 }
 
@@ -201,7 +205,10 @@ function buildHandshake<TLabel>(
       verify: async (raw, context) => {
         const parsed = authSchema.safeParse(raw);
         if (!parsed.success || !guard.handshake.verify) return null;
-        const base = await guard.handshake.verify({ secret: parsed.data.secret }, context);
+        const base = await guard.handshake.verify(
+          { secret: parsed.data.secret },
+          context,
+        );
         if (!base) return null;
         const data: LocalHostClientData<TLabel> = {
           localHost: true,
@@ -303,10 +310,13 @@ function attachLocalHostClients<
       return;
     }
     if (entries.size >= maxClients) {
-      config.logger?.warn?.('[stitchkit] local host client limit reached; disconnecting', {
-        client: connection.raw.id,
-        maxClients,
-      });
+      config.logger?.warn?.(
+        '[stitchkit] local host client limit reached; disconnecting',
+        {
+          client: connection.raw.id,
+          maxClients,
+        },
+      );
       connection.raw.disconnect(true);
       return;
     }

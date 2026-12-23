@@ -4,7 +4,10 @@ import {
   type RequestStateCodec,
   type ServerOptions,
 } from '@modelcontextprotocol/server';
-import { assertErrorCodeMapping, type ErrorCodeMapping } from '../../contract/error-mapping';
+import {
+  assertErrorCodeMapping,
+  type ErrorCodeMapping,
+} from '../../contract/error-mapping';
 import { isRecord } from '../../internal/typed';
 import type { ServiceDef, StitchLogger } from '../../server/types';
 import { resolveToolAccess, type ToolAccess } from '../access';
@@ -414,7 +417,8 @@ export function buildMcpServerFromPrepared<TAuth>(
   const catalog = mcpCatalogStamp(prepared);
   // Raw SDK registrations are outside the stamp, and discovery lists a subset per session: such a
   // surface never claims to know its whole catalog.
-  if (!config.rawTools && config.discovery === undefined) servedCatalogs.set(server, catalog);
+  if (!config.rawTools && config.discovery === undefined)
+    servedCatalogs.set(server, catalog);
   mountPreparedMcp(server, prepared.contractTools, {
     catalog,
     context,

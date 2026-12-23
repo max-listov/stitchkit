@@ -78,7 +78,8 @@ function isHttpOnly(node: ts.ObjectLiteralExpression): boolean {
   const expose = node.properties.find((property) => propertyName(property) === 'expose');
   if (!expose || !ts.isPropertyAssignment(expose)) return false;
   let list = expose.initializer;
-  while (ts.isAsExpression(list) || ts.isSatisfiesExpression(list)) list = list.expression;
+  while (ts.isAsExpression(list) || ts.isSatisfiesExpression(list))
+    list = list.expression;
   if (!ts.isArrayLiteralExpression(list)) return false;
   return list.elements.every(
     (element) => ts.isStringLiteralLike(element) && element.text === 'HTTP',
@@ -175,7 +176,9 @@ export function moveToolOptions(fileName: string, text: string): CodemodResult {
               ts.isObjectLiteralExpression(existing.initializer)
             ) {
               const literal = existing.initializer;
-              const inner = literal.properties.map((property) => property.getText(source));
+              const inner = literal.properties.map((property) =>
+                property.getText(source),
+              );
               const indent =
                 /\n([ \t]*)[^\n]*$/.exec(text.slice(0, existing.getStart()))?.[1] ?? '';
               edits.push({
@@ -195,7 +198,9 @@ export function moveToolOptions(fileName: string, text: string): CodemodResult {
                 if (trailingComma) end += 1;
                 const indent =
                   /\n([ \t]*)[^\n]*$/.exec(text.slice(0, anchor.getStart()))?.[1] ?? '';
-                const multiline = text.slice(node.getStart(), node.getEnd()).includes('\n');
+                const multiline = text
+                  .slice(node.getStart(), node.getEnd())
+                  .includes('\n');
                 const insert = multiline
                   ? `${trailingComma ? '' : ','}\n${indent}tool: ${group(indent)},`
                   : `${trailingComma ? '' : ','} tool: ${group(indent)}`;

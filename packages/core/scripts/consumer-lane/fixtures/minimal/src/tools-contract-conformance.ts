@@ -30,8 +30,10 @@ const Failure = z.object({ code: z.string() });
 
 // Named on purpose: an unexported return type compiles inside the package and
 // fails right here.
-const withProgress: AsyncOperationSnapshotSchemaWithProgress<typeof Progress, typeof Failure> =
-  createAsyncOperationSnapshotSchema({ progress: Progress, failure: Failure });
+const withProgress: AsyncOperationSnapshotSchemaWithProgress<
+  typeof Progress,
+  typeof Failure
+> = createAsyncOperationSnapshotSchema({ progress: Progress, failure: Failure });
 const withoutProgress: AsyncOperationSnapshotSchema<typeof Failure> =
   createAsyncOperationSnapshotSchema({ failure: Failure });
 
@@ -41,7 +43,8 @@ if (running.phase !== 'running' || running.progress?.done !== 1) {
 }
 
 const pending = withoutProgress.parse({ phase: 'pending' });
-if (pending.phase !== 'pending') throw new Error('no-progress snapshot did not round-trip');
+if (pending.phase !== 'pending')
+  throw new Error('no-progress snapshot did not round-trip');
 
 // The behaviour the overloads exist to preserve: an unconfigured `progress` is
 // stripped, not refused.

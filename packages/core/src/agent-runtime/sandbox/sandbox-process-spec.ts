@@ -19,7 +19,10 @@ const EnvKeySchema = z
   .refine((value) => !/[=\0\r\n]/.test(value), 'Invalid environment variable name');
 
 /** Isolation profile for a long-lived OS-sandboxed provider process. */
-export const ProcessSandboxProfileSchema = z.enum(['workspace-strict', 'workspace-readonly']);
+export const ProcessSandboxProfileSchema = z.enum([
+  'workspace-strict',
+  'workspace-readonly',
+]);
 /** Isolation profile name inferred from {@link ProcessSandboxProfileSchema}. */
 export type ProcessSandboxProfile = z.infer<typeof ProcessSandboxProfileSchema>;
 
@@ -29,7 +32,11 @@ export const ProcessSandboxNetworkSchema = z.enum(['allow', 'deny']);
 export type ProcessSandboxNetwork = z.infer<typeof ProcessSandboxNetworkSchema>;
 
 /** OS backend used to enforce a long-lived process sandbox. */
-export const ProcessSandboxBackendKindSchema = z.enum(['bwrap', 'seatbelt', 'unsupported']);
+export const ProcessSandboxBackendKindSchema = z.enum([
+  'bwrap',
+  'seatbelt',
+  'unsupported',
+]);
 /** OS backend kind inferred from {@link ProcessSandboxBackendKindSchema}. */
 export type ProcessSandboxBackendKind = z.infer<typeof ProcessSandboxBackendKindSchema>;
 
@@ -101,7 +108,8 @@ export function resolveRealOrAncestor(path: string): string {
       try {
         lstatSync(cursor);
       } catch (lstatError) {
-        if (errnoOf(lstatError) !== 'ENOENT') throw unresolvablePath(path, cursor, lstatError);
+        if (errnoOf(lstatError) !== 'ENOENT')
+          throw unresolvablePath(path, cursor, lstatError);
         const parent = posix.dirname(cursor);
         if (parent === cursor) throw unresolvablePath(path, cursor, error);
         tail.push(posix.basename(cursor));
@@ -189,7 +197,8 @@ export const ProcessSandboxSpecSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['homeDir'],
-          message: 'homeDir must not overlap workspace when profile is "workspace-readonly"',
+          message:
+            'homeDir must not overlap workspace when profile is "workspace-readonly"',
         });
       }
     }
@@ -280,9 +289,14 @@ export function resolveProcessSandboxEnv(
 /** Validate a {@link ProcessSandboxCommandSpec} before wrapping it. */
 export function assertProcessSandboxCommand(command: ProcessSandboxCommandSpec): void {
   if (typeof command.executable !== 'string' || command.executable.trim().length === 0) {
-    throw new TypeError('ProcessSandbox.wrapCommand requires a non-empty string executable');
+    throw new TypeError(
+      'ProcessSandbox.wrapCommand requires a non-empty string executable',
+    );
   }
-  if (!Array.isArray(command.args) || !command.args.every((arg) => typeof arg === 'string')) {
+  if (
+    !Array.isArray(command.args) ||
+    !command.args.every((arg) => typeof arg === 'string')
+  ) {
     throw new TypeError('ProcessSandbox.wrapCommand requires string args');
   }
   if (typeof command.cwd !== 'string' || !command.cwd.startsWith('/')) {

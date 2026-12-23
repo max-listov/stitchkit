@@ -34,8 +34,9 @@ import { mergeSchemas, rebuildObject } from './schema/schema';
  * `Record<string, unknown>` for the untyped mounts, pinned by `createToolkit`
  * so `resolve` is checked against the app's context shape.
  */
-export type ToolExtend<TContext extends Record<string, unknown> = Record<string, unknown>> =
-  SurfaceToolExtension<TContext>;
+export type ToolExtend<
+  TContext extends Record<string, unknown> = Record<string, unknown>,
+> = SurfaceToolExtension<TContext>;
 
 /** One contract or framework-native operation resolved for mounting as a tool. */
 export interface MountableTool {
@@ -93,7 +94,10 @@ export function contractToolArgumentSchema(
   entry: ProjectedContractToolEntry,
   extend?: ToolExtend,
 ): z.ZodType {
-  const baseArgumentSchema = mergeSchemas(entry.source.paramsSchema, entry.source.inputSchema);
+  const baseArgumentSchema = mergeSchemas(
+    entry.source.paramsSchema,
+    entry.source.inputSchema,
+  );
   return entry.shouldExtend && extend
     ? applyExtend(baseArgumentSchema, extend.schema)
     : baseArgumentSchema;

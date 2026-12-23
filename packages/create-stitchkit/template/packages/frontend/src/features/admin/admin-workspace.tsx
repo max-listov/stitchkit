@@ -25,7 +25,10 @@ import {
   sectionsFor,
 } from './admin-sections';
 
-const ICONS: Record<string, typeof IconFileText> = { records: IconFileText, people: IconUsers };
+const ICONS: Record<string, typeof IconFileText> = {
+  records: IconFileText,
+  people: IconUsers,
+};
 
 /** One section's table and its edit dialog. A role without `write` sees no action. */
 export function AdminSectionView({
@@ -87,7 +90,13 @@ export function AdminSectionView({
   );
 }
 
-export function AdminWorkspace({ section, data }: { section: AdminSection; data: AdminData }) {
+export function AdminWorkspace({
+  section,
+  data,
+}: {
+  section: AdminSection;
+  data: AdminData;
+}) {
   const [role, setRole] = useState<AdminRole>('owner');
   const visible = sectionsFor(role);
   return (

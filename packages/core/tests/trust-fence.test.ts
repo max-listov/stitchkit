@@ -7,7 +7,9 @@
  * was not called — which is false for every other source of a 403 and would stay
  * false if the fence were deleted entirely.
  */
+
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
@@ -16,8 +18,8 @@ import {
   type CapabilityWriteRule,
   createTrustFence,
   isLoopbackAddress,
-  type TrustFenceConfig,
 } from '../src/server/middleware/trust-fence';
+import { shaped } from './support/narrow';
 
 const contract = defineContract(
   { prefix: 'notes' },
@@ -109,8 +111,12 @@ describe('the http lane refuses before the operation runs', () => {
 
   test('an entry without a port trusts that host on any port', () => {
     const fence = createTrustFence({ trustedHosts: ['harness.internal'] });
-    expect(fence.check(request({ host: 'harness.internal:5180' }), 'http')).toBeUndefined();
-    expect(fence.check(request({ host: 'harness.internal:9999' }), 'http')).toBeUndefined();
+    expect(
+      fence.check(request({ host: 'harness.internal:5180' }), 'http'),
+    ).toBeUndefined();
+    expect(
+      fence.check(request({ host: 'harness.internal:9999' }), 'http'),
+    ).toBeUndefined();
     expect(fence.check(request({ host: 'other.internal' }), 'http')?.reason).toBe(
       'untrusted-host',
     );
@@ -255,9 +261,13 @@ describe('a second origin of the same application', () => {
 describe('the socket lane', () => {
   test('allowRequest answers for the lane that never reaches onRequest', async () => {
     const fence = createTrustFence({ trustedHosts: ['harness.internal:5180'] });
-    expect(await fence.allowRequest(request({ host: 'harness.internal:5180' }))).toBe(true);
+    expect(await fence.allowRequest(request({ host: 'harness.internal:5180' }))).toBe(
+      true,
+    );
     expect(await fence.allowRequest(request({ host: 'evil.example:5180' }))).toBe(false);
-    expect(await fence.allowRequest(new Request('http://localhost/socket.io/'))).toBe(false);
+    expect(await fence.allowRequest(new Request('http://localhost/socket.io/'))).toBe(
+      false,
+    );
   });
 
   test('a refusal names which lane it came from', () => {
@@ -284,12 +294,14 @@ describe('the two traps a reader walks into', () => {
     };
 
     const fenceFirst = composeLifecycleHooks(fence.hooks, maintenance);
-    expect((await fenceFirst.onRequest?.(request({ host: 'evil.example' })))?.status).toBe(
-      403,
-    );
+    expect(
+      (await fenceFirst.onRequest?.(request({ host: 'evil.example' })))?.status,
+    ).toBe(403);
 
     const fenceLast = composeLifecycleHooks(maintenance, fence.hooks);
-    expect((await fenceLast.onRequest?.(request({ host: 'evil.example' })))?.status).toBe(503);
+    expect((await fenceLast.onRequest?.(request({ host: 'evil.example' })))?.status).toBe(
+      503,
+    );
   });
 
   test('a route group cannot declare onRequest, because it would never be dispatched', () => {
@@ -319,13 +331,17 @@ describe('the operator hears about a refusal', () => {
       logger: {
         debug: () => undefined,
         info: () => undefined,
-        warn: (message: string, fields?: unknown) => void warnings.push({ message, fields }),
+        warn: (message: string, fields?: unknown) =>
+          void warnings.push({ message, fields }),
         error: () => undefined,
       },
     });
     fence.check(request({ host: 'evil.example' }), 'socket');
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]?.fields).toMatchObject({ reason: 'untrusted-host', lane: 'socket' });
+    expect(warnings[0]?.fields).toMatchObject({
+      reason: 'untrusted-host',
+      lane: 'socket',
+    });
   });
 });
 
@@ -695,7 +711,8 @@ describe('cross-site public read routes (publicReads)', () => {
       const badErrors: string[] = [];
       const badFence = createTrustFence({
         trustedHosts: ['app.example'],
-        publicReads: (() => badReturn) as unknown as (req: Request) => boolean,
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        publicReads: () => badReturn,
         logger: {
           debug: () => undefined,
           info: () => undefined,
@@ -716,7 +733,11 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
     { prefix: 'api' },
     {
       upload: { method: 'PUT', path: '/storage/:token', desc: 'Upload signed object' },
-      download: { method: 'GET', path: '/storage/:token', desc: 'Download signed object' },
+      download: {
+        method: 'GET',
+        path: '/storage/:token',
+        desc: 'Download signed object',
+      },
       remove: { method: 'DELETE', path: '/storage/:token', desc: 'Delete signed object' },
       webhook: { method: 'POST', path: '/hooks/:token', desc: 'Receive signed webhook' },
     },
@@ -812,7 +833,8 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
         },
         {
           methods: ['PUT'],
-          match: (request) => /^\/api\/uploads\/[^/]+$/.test(new URL(request.url).pathname),
+          match: (request) =>
+            /^\/api\/uploads\/[^/]+$/.test(new URL(request.url).pathname),
         },
         {
           methods: ['POST'],
@@ -917,12 +939,13 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
     });
 
     // Mutating caller's arrays and rule properties after construction must not widen the fence
-    (mutableMethods as string[]).push('DELETE');
-    (mutableRules as CapabilityWriteRule[]).push({
+    shaped(mutableMethods, z.array(z.string())).push('DELETE');
+    mutableRules.push({
       methods: ['POST'],
       match: () => true,
     });
-    mutableRule.methods = ['DELETE' as 'PUT', 'OPTIONS'];
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    mutableRule.methods = ['DELETE', 'OPTIONS'];
     mutableRule.match = () => true;
 
     // 1. Undeclared methods (GET, HEAD without publicReads, plus POST, DELETE, PATCH) are refused without calling match
@@ -933,7 +956,8 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
             trustedHosts: ['api.example'],
             capabilityWrites: [
               {
-                methods: [readMethod] as unknown as CapabilityWriteRule['methods'],
+                // @ts-expect-error not what the type asks for: the test hands over exactly this
+                methods: [readMethod],
                 match: () => true,
               },
             ],
@@ -1006,14 +1030,17 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
       trustedHosts: ['api.example'],
       capabilityWrites: [{ methods: ['POST', 'PUT'], match: () => true }],
     });
-    const socketPost = new Request('https://api.example/socket.io/?EIO=4&transport=polling', {
-      method: 'POST',
-      headers: {
-        host: 'api.example',
-        origin: 'https://other.example',
-        'sec-fetch-site': 'cross-site',
+    const socketPost = new Request(
+      'https://api.example/socket.io/?EIO=4&transport=polling',
+      {
+        method: 'POST',
+        headers: {
+          host: 'api.example',
+          origin: 'https://other.example',
+          'sec-fetch-site': 'cross-site',
+        },
       },
-    });
+    );
     expect(socketFence.check(socketPost, 'socket')?.reason).toBe('cross-site');
     expect(await socketFence.allowRequest(socketPost)).toBe(false);
 
@@ -1082,7 +1109,8 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
       expect(() =>
         createTrustFence({
           trustedHosts: ['api.example'],
-          capabilityWrites: item.value as TrustFenceConfig['capabilityWrites'],
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          capabilityWrites: item.value,
         }),
       ).toThrow(item.errorClass);
     }
@@ -1093,7 +1121,8 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
           trustedHosts: ['api.example'],
           capabilityWrites: [
             {
-              methods: [readMethod] as unknown as CapabilityWriteRule['methods'],
+              // @ts-expect-error not what the type asks for: the test hands over exactly this
+              methods: [readMethod],
               match: () => true,
             },
           ],
@@ -1190,7 +1219,8 @@ describe('cross-site capability write routes (capabilityWrites)', () => {
         capabilityWrites: [
           {
             methods: ['PUT'],
-            match: (() => badReturn) as unknown as (request: Request) => boolean,
+            // @ts-expect-error not what the type asks for: the test hands over exactly this
+            match: () => badReturn,
           },
           {
             methods: ['PUT'],

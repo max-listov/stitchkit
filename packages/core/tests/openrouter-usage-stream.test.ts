@@ -76,8 +76,14 @@ for (const value of [undefined, 0, 3]) {
       expect(normalized.cacheReadTokens).toEqual(count);
       expect(normalized.cacheWriteTokens).toEqual(count);
       expect(normalized.reasoningTokens).toEqual(count);
-      expect(normalized.inputTokens).toEqual({ value: 100, provenance: 'provider-reported' });
-      expect(normalized.outputTokens).toEqual({ value: 4, provenance: 'provider-reported' });
+      expect(normalized.inputTokens).toEqual({
+        value: 100,
+        provenance: 'provider-reported',
+      });
+      expect(normalized.outputTokens).toEqual({
+        value: 4,
+        provenance: 'provider-reported',
+      });
       expect(normalized.cost).toEqual({ provenance: 'unavailable' });
     }
   });

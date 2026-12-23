@@ -77,7 +77,9 @@ export const InvocationAttemptContextSchema = Base.extend({
   attemptId: Id,
   step: z.int().nonnegative(),
 }).strict();
-export type ModelInvocationAttemptContext = z.infer<typeof InvocationAttemptContextSchema>;
+export type ModelInvocationAttemptContext = z.infer<
+  typeof InvocationAttemptContextSchema
+>;
 
 /** Structured reason why a request or response payload artifact was intentionally omitted. */
 export const InvocationPayloadOmissionReasonSchema = z.enum(['max-payload-bytes']);

@@ -175,7 +175,10 @@ test('a targeted revoke and its retry both read the current socket identity', as
     s.replaceIdentity('logged-out');
     s.binding.revoke('one', ({ owner }) => owner === 'logged-out');
     gate.resolve();
-    expect(await pending).toMatchObject({ outcome: 'error', error: { code: 'FORBIDDEN' } });
+    expect(await pending).toMatchObject({
+      outcome: 'error',
+      error: { code: 'FORBIDDEN' },
+    });
     expect(checks.map((check) => check.owner)).toEqual(['current', 'logged-out']);
     expect(checks[0]?.signal).not.toBe(checks[1]?.signal);
     expect(checks.every((check) => check.signal.aborted)).toBe(true);

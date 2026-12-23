@@ -218,7 +218,12 @@ describe('listToolNames and summarizeTransports never build presentation schemas
     const runtimeTool = defineRuntimeTool({
       name: 'probe_runtime_tool',
       description: 'Runtime probe',
-      identity: { serviceName: 'runtime', action: 'probe', method: 'POST', effect: 'read' },
+      identity: {
+        serviceName: 'runtime',
+        action: 'probe',
+        method: 'POST',
+        effect: 'read',
+      },
       input: z.object({ nested: probedInput }),
       expose: ['MCP', 'AGENT', 'CLI'],
       handler: () => undefined,

@@ -46,11 +46,14 @@ const MAX_DESCRIBED_BRANCHES = 5;
  * `invalid_union` with an EMPTY `errors` and a `message` that already names the
  * accepted values — nothing to descend into, and nothing to improve.
  */
-function unionBranches(issue: z.core.$ZodIssue): readonly z.core.$ZodIssue[][] | undefined {
+function unionBranches(
+  issue: z.core.$ZodIssue,
+): readonly z.core.$ZodIssue[][] | undefined {
   const errors: unknown = Reflect.get(issue, 'errors');
   if (!Array.isArray(errors) || errors.length === 0) return undefined;
-  if (!errors.every((branch) => Array.isArray(branch))) return undefined;
-  return errors as readonly z.core.$ZodIssue[][];
+  if (!errors.every((branch): branch is z.core.$ZodIssue[] => Array.isArray(branch)))
+    return undefined;
+  return errors;
 }
 
 /** The reason one union branch was rejected, at the deepest field it reached. */

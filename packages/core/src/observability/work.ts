@@ -63,7 +63,9 @@ export async function runUnitOfWork<T>(
 ): Promise<T> {
   const context: RequestContext = {
     trace: resolvePropagationContext(
-      options.traceparent === undefined ? undefined : { traceparent: options.traceparent },
+      options.traceparent === undefined
+        ? undefined
+        : { traceparent: options.traceparent },
       undefined,
     ),
     source: options.source ?? 'job',

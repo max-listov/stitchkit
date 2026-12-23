@@ -197,7 +197,8 @@ describe('durable interrupt-next priority', () => {
       modelId: 'interrupt-priority',
       async stream(request) {
         const rendered = JSON.stringify([...request.instructions, ...request.messages]);
-        const id = rendered.includes('INPUT_C') && !rendered.includes('INPUT_B') ? 'C' : 'B';
+        const id =
+          rendered.includes('INPUT_C') && !rendered.includes('INPUT_B') ? 'C' : 'B';
         order.push(id);
         return {
           parts: {

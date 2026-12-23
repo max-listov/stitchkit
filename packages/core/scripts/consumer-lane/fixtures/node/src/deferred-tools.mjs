@@ -95,7 +95,11 @@ if (!prepared?.activeTools?.includes('packed_operation_31')) {
 }
 const isolated = await prepare({
   ...runContext,
-  run: { ...run, id: 'packed-successor', assistantMessageId: 'packed-successor-assistant' },
+  run: {
+    ...run,
+    id: 'packed-successor',
+    assistantMessageId: 'packed-successor-assistant',
+  },
   messages,
   responseMessages: [],
 });
@@ -105,7 +109,8 @@ if (isolated?.activeTools?.includes('packed_operation_31')) {
 const direct = mounted.packed_operation_31?.execute;
 if (!direct) throw new Error('Packed selected direct tool was not mounted');
 await direct({ value: 'ok' }, { toolCallId: 'direct', messages: [], context: undefined });
-if (calls.join(',') !== '31') throw new Error('Packed direct operation identity was lost');
+if (calls.join(',') !== '31')
+  throw new Error('Packed direct operation identity was lost');
 const presenter = mounted.packed_preview?.toModelOutput;
 if (!presenter) throw new Error('Packed multimodal presenter was not retained');
 const modelOutput = await presenter({

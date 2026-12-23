@@ -209,7 +209,12 @@ export function createRefreshRotation(config: RefreshRotationConfig): RefreshRot
     readonly generation: number;
     readonly presentedToken: string;
   }): DerivedRefreshToken {
-    return deriveWithKey(activeKey, input.familyId, input.generation, input.presentedToken);
+    return deriveWithKey(
+      activeKey,
+      input.familyId,
+      input.generation,
+      input.presentedToken,
+    );
   }
 
   function classify(input: RefreshRotationClassifyInput): RefreshRotationVerdict {
@@ -236,7 +241,12 @@ export function createRefreshRotation(config: RefreshRotationConfig): RefreshRot
     const presentedHash = hash(presentedToken);
     if (secretsEqual(presentedHash, state.currentTokenHash)) {
       const nextGeneration = state.generation + 1;
-      const next = deriveWithKey(activeKey, state.familyId, nextGeneration, presentedToken);
+      const next = deriveWithKey(
+        activeKey,
+        state.familyId,
+        nextGeneration,
+        presentedToken,
+      );
       return {
         status: 'rotated',
         nextToken: next.token,

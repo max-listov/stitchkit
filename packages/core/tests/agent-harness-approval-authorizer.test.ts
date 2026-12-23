@@ -30,8 +30,17 @@ function toolStream(
   return {
     stream: simulateReadableStream({
       chunks: [
-        { type: 'tool-call', toolCallId: id, toolName: name, input: JSON.stringify(input) },
-        { type: 'finish', finishReason: { unified: 'tool-calls', raw: undefined }, usage },
+        {
+          type: 'tool-call',
+          toolCallId: id,
+          toolName: name,
+          input: JSON.stringify(input),
+        },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls', raw: undefined },
+          usage,
+        },
       ],
     }),
   };

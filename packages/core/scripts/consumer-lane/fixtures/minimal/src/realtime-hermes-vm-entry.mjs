@@ -4,7 +4,8 @@ import { bindSharedSocket, expectedBinding } from './realtime-hermes-client.mjs'
 bindSharedSocket()
   .then((result) => {
     const actual = JSON.stringify(result);
-    if (actual !== expectedBinding) throw new Error(`Unexpected binding outcome: ${actual}`);
+    if (actual !== expectedBinding)
+      throw new Error(`Unexpected binding outcome: ${actual}`);
     if (!globalThis.realtimeSurface.includes('bindRealtimeClient'))
       throw new Error('stitchkit/realtime surface lacks bindRealtimeClient');
     print('HERMES_VM_REALTIME_BIND_OK');

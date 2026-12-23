@@ -104,7 +104,9 @@ export async function unpublishedReleaseCommitAtHead(input: {
   isTagged: (sha: string) => Promise<boolean>;
 }): Promise<CommitFacts | undefined> {
   const commits = await input.history(input.head);
-  const releaseIndex = commits.findIndex((commit) => isReleaseCommitSubject(commit.subject));
+  const releaseIndex = commits.findIndex((commit) =>
+    isReleaseCommitSubject(commit.subject),
+  );
   const release = commits[releaseIndex];
   if (!release) return undefined;
   if (
@@ -154,7 +156,9 @@ export async function assertReleaseSubjectForTag(input: {
   assertTrainSelects(train, plan.target, plan.version);
 
   const commits = await input.history(input.head);
-  const releaseIndex = commits.findIndex((commit) => isReleaseCommitSubject(commit.subject));
+  const releaseIndex = commits.findIndex((commit) =>
+    isReleaseCommitSubject(commit.subject),
+  );
   const subject = commits[0]?.subject.trim() ?? '';
   if (releaseIndex === -1) {
     throw new Error(
@@ -168,7 +172,9 @@ export async function assertReleaseSubjectForTag(input: {
       );
     }
     if (fixup.files.length === 0) {
-      throw new Error(`commit ${fixup.sha.slice(0, 7)} above the release commit is empty`);
+      throw new Error(
+        `commit ${fixup.sha.slice(0, 7)} above the release commit is empty`,
+      );
     }
   }
   const release = commits[releaseIndex];

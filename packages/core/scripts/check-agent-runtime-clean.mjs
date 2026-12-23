@@ -103,7 +103,8 @@ function extractSpecifiers(filePath, sourceText, kind) {
     } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
       const first = node.arguments[0];
       const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+      const isRequire =
+        ts.isIdentifier(node.expression) && node.expression.text === 'require';
       if ((isDynamicImport || isRequire) && first && ts.isStringLiteralLike(first)) {
         specifiers.push(first.text);
       }
@@ -182,7 +183,8 @@ export function checkAgentRuntimeClean(distDir, entries = PEER_FREE_AGENT_ENTRIE
 }
 
 const isMain =
-  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isMain) {
   const defaultDist = resolve(dirname(new URL(import.meta.url).pathname), '../dist');

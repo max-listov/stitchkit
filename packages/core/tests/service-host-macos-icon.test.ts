@@ -20,7 +20,9 @@ import {
 } from '../src/entrypoints/service-host/macos';
 import { isBlankPicture } from '../src/service-host/macos/icon-raster';
 
-const VALID_PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+const VALID_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00,
+]);
 function pngOf(picture: {
   width: number;
   height: number;
@@ -77,7 +79,9 @@ describe('service-host/macos Apple squircle icon generation', () => {
     expect(APPLE_ICON_TILE_PX).toBe(824);
     expect(APPLE_ICON_INSET_PX).toBe(100);
     expect(APPLE_ICONSET_SLOTS).toHaveLength(10);
-    expect(APPLE_ICONSET_SLOTS.map((slot) => slot.filename)).toContain('icon_512x512@2x.png');
+    expect(APPLE_ICONSET_SLOTS.map((slot) => slot.filename)).toContain(
+      'icon_512x512@2x.png',
+    );
   });
 
   test('assertSafeSvg uses strict allowlist blocking XXE, entity-obfuscated hrefs, namespaced scripts, data:image/svg+xml, onload=, @import, and xml-stylesheet', () => {
@@ -299,11 +303,15 @@ describe('service-host/macos Apple squircle icon generation', () => {
       await expect(build(WHITE_PNG)).rejects.toMatchObject(opaque);
       // No alpha at all, an opaque entry of a palette, 16 bits a sample.
       await expect(build(pixelRow(2, [255, 255, 255]))).rejects.toMatchObject(opaque);
-      await expect(build(pixelRow(3, [1], { trns: [0, 255] }))).rejects.toMatchObject(opaque);
+      await expect(build(pixelRow(3, [1], { trns: [0, 255] }))).rejects.toMatchObject(
+        opaque,
+      );
       await expect(
         build(pixelRow(6, [0, 0, 0, 0, 0, 0, 255, 255], { depth: 16 })),
       ).rejects.toMatchObject(opaque);
-      await expect(build(VALID_PNG_BYTES)).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
+      await expect(build(VALID_PNG_BYTES)).rejects.toMatchObject({
+        code: 'COMMAND_FAILED',
+      });
       await build(DRAWN_PNG);
       await build(pixelRow(3, [0, 1], { trns: [0, 255], width: 2 }));
       await build(pixelRow(4, [255, 0, 0, 255], { width: 2 }));
@@ -353,13 +361,14 @@ describe('service-host/macos Apple squircle icon generation', () => {
       }
       return pngOf({ width: size, height: size, colour: 6, rows });
     };
+    const opaque: [number, number][] = [
+      [0, 0],
+      [2, 3],
+      [4, 4],
+    ];
     for (let filter = 0; filter < predict.length; filter += 1) {
       expect(isBlankPicture(picture(filter))).toBe(true);
-      for (const visible of [
-        [0, 0],
-        [2, 3],
-        [4, 4],
-      ] as Array<[number, number]>)
+      for (const visible of opaque)
         expect(isBlankPicture(picture(filter, visible))).toBe(false);
     }
   });

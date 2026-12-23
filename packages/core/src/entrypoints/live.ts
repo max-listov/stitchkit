@@ -76,13 +76,13 @@ export {
   watchKeyString,
 } from '../live/watch-contract';
 export {
-  apply as applyWatchDelta,
-  deltaWins as watchDeltaWins,
-  diff as watchDiff,
+  applyWatchDelta,
   type WatchArrayOp,
   WatchArrayOpSchema,
   type WatchDelta,
   WatchDeltaSchema,
+  watchDeltaWins,
+  watchDiff,
 } from '../live/watch-delta';
 export {
   createWatchFanout,

@@ -147,7 +147,10 @@ async function dataEndpointResponse<TServer>(
       : undefined,
   );
   if (!checked.ok) {
-    throw new AppError('INTERNAL_SERVER_ERROR', { message: checked.message, status: 500 });
+    throw new AppError('INTERNAL_SERVER_ERROR', {
+      message: checked.message,
+      status: 500,
+    });
   }
   result = checked.data;
 
@@ -170,7 +173,10 @@ async function dataEndpointResponse<TServer>(
   // throw belongs to the error path — logging `200` first would record a
   // success the caller never received.
   if (!method.outputSchema) {
-    const empty = new Response(null, { status: responseStatus, headers: responseHeaders });
+    const empty = new Response(null, {
+      status: responseStatus,
+      headers: responseHeaders,
+    });
     request.complete(responseStatus);
     return empty;
   }

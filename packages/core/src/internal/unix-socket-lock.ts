@@ -256,7 +256,10 @@ function createStagedLockFile(dir: string, prefix: string): StagedLockFile {
 }
 
 /** Take the `.reclaim` guard of `lockPath`, recovering once from a guard whose owner is gone. */
-function acquireReclaimGuard(lockPath: string, depth: number): StagedLockFile | undefined {
+function acquireReclaimGuard(
+  lockPath: string,
+  depth: number,
+): StagedLockFile | undefined {
   const guardPath = `${lockPath}.reclaim`;
   let guard: StagedLockFile;
   try {
@@ -275,7 +278,8 @@ function acquireReclaimGuard(lockPath: string, depth: number): StagedLockFile | 
         return guard;
       } catch (error) {
         const code = errnoOf(error);
-        if (code === 'ENAMETOOLONG' || code === 'EPERM' || code === 'EACCES') return undefined;
+        if (code === 'ENAMETOOLONG' || code === 'EPERM' || code === 'EACCES')
+          return undefined;
         if (code !== 'EEXIST') throw error;
         if (attempt === 0 && tryReclaimDeadLock(guardPath, depth + 1)) continue;
         return undefined;

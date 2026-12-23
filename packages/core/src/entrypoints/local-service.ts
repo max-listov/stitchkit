@@ -57,5 +57,8 @@ export {
   type SentCommand,
   sendCommand,
 } from '../local-service/send-command';
-export { keepServiceLogShort, type ServiceLogOptions } from '../local-service/service-log';
+export {
+  keepServiceLogShort,
+  type ServiceLogOptions,
+} from '../local-service/service-log';
 export { onWake, type WakeOptions } from '../local-service/wake';

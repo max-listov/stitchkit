@@ -86,7 +86,9 @@ export const AgentCodingToolAuthorizationSchema = z.discriminatedUnion('operatio
 ]);
 
 export type AgentCodingToolLimits = z.infer<typeof AgentCodingToolLimitsSchema>;
-export type AgentCodingToolAuthorization = z.infer<typeof AgentCodingToolAuthorizationSchema>;
+export type AgentCodingToolAuthorization = z.infer<
+  typeof AgentCodingToolAuthorizationSchema
+>;
 
 export const AgentCodingToolPathAuthorizationSchema = z
   .object({ path: z.string().min(1) })
@@ -153,7 +155,11 @@ export interface AgentCodingArtifactStore {
     toolCallId?: string;
   }): { reference: string } | Promise<{ reference: string }>;
   read(input: { reference: string; offset: number; maxBytes: number }):
-    | { data: Uint8Array; totalBytes?: number; authorization?: AgentCodingToolAuthorization }
+    | {
+        data: Uint8Array;
+        totalBytes?: number;
+        authorization?: AgentCodingToolAuthorization;
+      }
     | Promise<{
         data: Uint8Array;
         totalBytes?: number;

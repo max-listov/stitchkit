@@ -10,7 +10,9 @@ import {
 import { loadEnvForBundler, readEnvFile } from '../src/entrypoints/env/file';
 
 type Equal<Left, Right> =
-  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
+  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right
+    ? 1
+    : 2
     ? true
     : false;
 
@@ -144,6 +146,9 @@ const exact: [
 void exact;
 
 // A fromPage variable is a declared one: a misspelt name does not compile, and the page script is a string.
-defineEnv({ SITE_KEY: z.string() }, { fromPage: ['SITE_KEY'] }).pageScript() satisfies string;
+defineEnv(
+  { SITE_KEY: z.string() },
+  { fromPage: ['SITE_KEY'] },
+).pageScript() satisfies string;
 // @ts-expect-error fromPage names declared variables only
 defineEnv({ SITE_KEY: z.string() }, { fromPage: ['SITE_KYE'] });

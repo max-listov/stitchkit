@@ -15,7 +15,8 @@ import { errnoOf } from './errno';
 export function isModuleNotFound(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const code = errnoOf(error);
-  const message = 'message' in error && typeof error.message === 'string' ? error.message : '';
+  const message =
+    'message' in error && typeof error.message === 'string' ? error.message : '';
   return (
     code === 'ERR_MODULE_NOT_FOUND' ||
     code === 'MODULE_NOT_FOUND' ||

@@ -98,11 +98,14 @@ describe('the rules', () => {
 
   test('a decision carries over between pages, so an entity blocked on one stays blocked on the next', () => {
     const first = decideOutboxBatch([row({ id: '1' })], { now: 0, policy: policy() });
-    const second = decideOutboxBatch([row({ id: '2' }), row({ id: '3', entityId: 'b' })], {
-      now: 0,
-      policy: policy(),
-      previous: first,
-    });
+    const second = decideOutboxBatch(
+      [row({ id: '2' }), row({ id: '3', entityId: 'b' })],
+      {
+        now: 0,
+        policy: policy(),
+        previous: first,
+      },
+    );
     expect(second.send.map((change) => change.id)).toEqual(['1', '3']);
   });
 
@@ -141,10 +144,13 @@ describe('the rules', () => {
   });
 
   test('a custom key blocks what the app says one batch covers', () => {
-    const decision = decideOutboxBatch([row({ id: '1' }), row({ id: '2', entity: 'note' })], {
-      now: 0,
-      policy: policy({ keysOf: (candidate) => [candidate.entityId] }),
-    });
+    const decision = decideOutboxBatch(
+      [row({ id: '1' }), row({ id: '2', entity: 'note' })],
+      {
+        now: 0,
+        policy: policy({ keysOf: (candidate) => [candidate.entityId] }),
+      },
+    );
     expect(decision.send.map((change) => change.id)).toEqual(['1']);
   });
 
@@ -200,7 +206,9 @@ describe('what a decision waits for and carries over', () => {
     expect(waiting.nextWakeMs).toBe(5_000);
     const sent = decideOutboxBatch([row()], { now, policy: policy() });
     expect(sent.nextWakeMs).toBe(30_000);
-    expect(sent.sent).toEqual([{ id: 'a', sentAt: new Date(now).toISOString(), attempts: 1 }]);
+    expect(sent.sent).toEqual([
+      { id: 'a', sentAt: new Date(now).toISOString(), attempts: 1 },
+    ]);
   });
 
   test('a change too large is measured with the envelope around it', () => {
@@ -245,7 +253,9 @@ describe('what a decision waits for and carries over', () => {
     );
     expect(decision.send.map((change) => change.id)).toEqual(['2']);
     expect(decision.quarantine).toEqual([]);
-    expect(acknowledgeableOutboxIds([{ id: 'h', status: 'held', attempts: 3 }])).toEqual([]);
+    expect(acknowledgeableOutboxIds([{ id: 'h', status: 'held', attempts: 3 }])).toEqual(
+      [],
+    );
   });
 });
 
@@ -257,7 +267,9 @@ describe('the keys a row depends on', () => {
     ...row({ id, entityId: id, ...patch }),
     keys,
   });
-  const keyedPolicy = (patch: Partial<OutboxPolicy<Keyed, z.infer<typeof Change>>> = {}) => ({
+  const keyedPolicy = (
+    patch: Partial<OutboxPolicy<Keyed, z.infer<typeof Change>>> = {},
+  ) => ({
     ...policy(),
     keysOf: (candidate: Keyed) => candidate.keys,
     ...patch,
@@ -321,7 +333,10 @@ describe('what a queue must never do: let a row go without the row it was made o
   ];
 
   test('a quarantined row holds the later rows of its keys; other keys go on', () => {
-    const decision = decideOutboxBatch(chain('quarantined'), { now: 0, policy: policy() });
+    const decision = decideOutboxBatch(chain('quarantined'), {
+      now: 0,
+      policy: policy(),
+    });
     expect(decision.send.map((change) => change.id)).toEqual(['other']);
     expect(decision.blockedKeys.has(JSON.stringify(['task', 'a']))).toBe(true);
   });
@@ -346,7 +361,10 @@ describe('what a queue must never do: let a row go without the row it was made o
       { now: 0, policy: policy() },
     );
     expect(retried.send.map((change) => change.id)).toEqual(['E1']);
-    const discarded = decideOutboxBatch([row({ id: 'E2' })], { now: 0, policy: policy() });
+    const discarded = decideOutboxBatch([row({ id: 'E2' })], {
+      now: 0,
+      policy: policy(),
+    });
     expect(discarded.send.map((change) => change.id)).toEqual(['E2']);
   });
 
@@ -397,9 +415,9 @@ describe('what a row may still become', () => {
     );
     expect(decision.send.map((change) => change.id)).toEqual(['2']);
     expect(decision.quarantine).toEqual([]);
-    expect(acknowledgeableOutboxIds([{ id: 'c', status: 'confirmed', attempts: 1 }])).toEqual(
-      [],
-    );
+    expect(
+      acknowledgeableOutboxIds([{ id: 'c', status: 'confirmed', attempts: 1 }]),
+    ).toEqual([]);
   });
 
   test('a confirmed row leaves once the cursor covers its version; one without a version at once', () => {

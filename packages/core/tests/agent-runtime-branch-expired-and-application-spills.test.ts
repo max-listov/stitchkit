@@ -8,12 +8,13 @@
  *   with SQLite reopen verification (destination readable, source inaccessible, foreign refused)
  * - pure `branchOpaqueJson` transformation on `provider/message` with `sha256` consistency.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   AgentConversationBranchRefusedError,
   type AgentMessagePart,
@@ -23,6 +24,7 @@ import {
   createMemoryAgentRuntimeStore,
 } from '../src/entrypoints/agent-runtime';
 import { createBunSqliteAgentRuntimeStore } from '../src/entrypoints/agent-runtime/sqlite/bun';
+import { shaped } from './support/narrow';
 
 const NOW = '2026-11-25T10:00:00.000Z';
 const AUTH = { operation: 'read', path: 'source-only' } as const;
@@ -67,14 +69,16 @@ async function commitTurn(
       updatedAt: NOW,
     },
   });
-  if (accepted.outcome !== 'applied') throw new Error(`accept failed: ${accepted.outcome}`);
+  if (accepted.outcome !== 'applied')
+    throw new Error(`accept failed: ${accepted.outcome}`);
   const acquired = await store.acquireRun({
     conversationId,
     runId,
     expectedRevision: 0,
     ownerId: 'owner-1',
   });
-  if (acquired.outcome !== 'applied') throw new Error(`acquire failed: ${acquired.outcome}`);
+  if (acquired.outcome !== 'applied')
+    throw new Error(`acquire failed: ${acquired.outcome}`);
   const assistantParts: AgentMessagePart[] = [
     {
       type: 'tool-call',
@@ -119,7 +123,8 @@ async function commitTurn(
       parts: assistantParts,
     },
   });
-  if (terminal.outcome !== 'applied') throw new Error(`terminal failed: ${terminal.outcome}`);
+  if (terminal.outcome !== 'applied')
+    throw new Error(`terminal failed: ${terminal.outcome}`);
   return terminal.snapshot.version;
 }
 
@@ -297,8 +302,12 @@ describe('branchConversation expired spills and application spill rekeying', () 
           }),
         ).rejects.toBeInstanceOf(AgentConversationBranchRefusedError);
         expect(
-          (await sqlite.store.readEvents({ conversationId: 'dst-never-written', limit: 10 }))
-            .items,
+          (
+            await sqlite.store.readEvents({
+              conversationId: 'dst-never-written',
+              limit: 10,
+            })
+          ).items,
         ).toHaveLength(0);
 
         // Positive: branch live application spill with fresh destination authorization.
@@ -324,11 +333,14 @@ describe('branchConversation expired spills and application spill rekeying', () 
           );
         expect(toolResult).toBeDefined();
         if (toolResult?.type !== 'tool-result') throw new Error('missing tool-result');
-        const out = toolResult.output as {
-          reference: string;
-          optionalRef: null;
-          nested: { reference: string };
-        };
+        const out = shaped(
+          toolResult.output,
+          z.looseObject({
+            reference: z.string(),
+            optionalRef: z.null(),
+            nested: z.looseObject({ reference: z.string() }),
+          }),
+        );
         expect(out.reference).not.toBe(sourceRef);
         expect(out.nested.reference).toBe(out.reference);
         expect(out.optionalRef).toBeNull();
@@ -543,7 +555,9 @@ describe('branchConversation expired spills and application spill rekeying', () 
     // Live spill with spill/deleted still present in SQLite archive refuses with integrity;
     // live spill under rekey-spill without artifactAuthorization refuses with artifact-authorization-missing.
     const dir = mkdtempSync(join(tmpdir(), 'sk-branch-live-del-'));
-    const sqlite = createBunSqliteAgentRuntimeStore({ filename: join(dir, 'agent.sqlite') });
+    const sqlite = createBunSqliteAgentRuntimeStore({
+      filename: join(dir, 'agent.sqlite'),
+    });
     try {
       const spills = createAgentSpillStore({
         host: sqlite.host,
@@ -584,7 +598,11 @@ describe('branchConversation expired spills and application spill rekeying', () 
       await sqlite.store.appendEvent({
         conversationId: 'live-no-auth',
         kind: 'spill/deleted',
-        payload: { reference: rec.reference, bytes: liveBytes.byteLength, sha256: liveSha },
+        payload: {
+          reference: rec.reference,
+          bytes: liveBytes.byteLength,
+          sha256: liveSha,
+        },
       });
       const planLiveDeleted = await sqlite.store.planConversationBranch({
         requestKey: 'p-live-del',

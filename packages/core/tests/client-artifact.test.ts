@@ -1,11 +1,20 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildClientArtifact } from '../src/files/client-artifact';
 import { ForbiddenModuleError } from '../src/files/client-build';
+import { loadOnDemand } from './support/load-on-demand';
 
 let project: string;
 
@@ -22,7 +31,10 @@ beforeAll(async () => {
       'export const createApiClient = () => ({ lookup: describeRecord });\n' +
       "export const CLIENT_VERSION = '1.2.3';\n",
   );
-  await writeFile(join(project, 'src/terminal/panes.ts'), 'export const panes = () => [];\n');
+  await writeFile(
+    join(project, 'src/terminal/panes.ts'),
+    'export const panes = () => [];\n',
+  );
   await writeFile(
     join(project, 'src/leaking-client.ts'),
     "import { panes } from './terminal/panes';\nexport const createApiClient = () => panes();\n",
@@ -44,12 +56,14 @@ describe('a client built into one self-contained file', () => {
     const digest = createHash('sha256').update(bytes).digest('hex');
     expect(artifact.sha256).toBe(digest);
     expect(artifact.bytes).toBe(bytes.byteLength);
-    expect(await readFile(artifact.sha256File, 'utf8')).toBe(`${digest}  api-client.js\n`);
+    expect(await readFile(artifact.sha256File, 'utf8')).toBe(
+      `${digest}  api-client.js\n`,
+    );
     expect(artifact.modules.some((module) => module.endsWith('shared.ts'))).toBe(true);
     // Self-contained: the local module was bundled, not left as an import.
     expect(bytes.toString('utf8')).not.toContain("from './shared'");
     // The file is importable on its own, from where it lies.
-    const loaded = await import(artifact.file);
+    const loaded = await loadOnDemand(() => import(artifact.file));
     expect(loaded.createApiClient().lookup('main')).toBe('record main');
     // The file and its hash are the whole result: an npm archive is `buildClientPackage`.
     expect(Object.keys(artifact).sort()).toEqual([
@@ -160,7 +174,9 @@ describe('a client built into one self-contained file', () => {
       entry: join(project, 'src/bun-client.ts'),
       outFile: join(project, 'dist/bun-client.js'),
     };
-    await expect(buildClientArtifact({ ...options, runtime: 'bun' })).resolves.toMatchObject({
+    await expect(
+      buildClientArtifact({ ...options, runtime: 'bun' }),
+    ).resolves.toMatchObject({
       file: options.outFile,
     });
     await expect(buildClientArtifact({ ...options, runtime: 'browser' })).rejects.toThrow(
@@ -174,7 +190,10 @@ describe('a client built into one self-contained file', () => {
       outFile: join(project, 'dist/bounded.js'),
     };
     await expect(
-      buildClientArtifact({ ...options, executables: { bun: join(project, 'no-such-bun') } }),
+      buildClientArtifact({
+        ...options,
+        executables: { bun: join(project, 'no-such-bun') },
+      }),
     ).rejects.toThrow();
     // A stand-in tool that never finishes: the deadline and the caller end it.
     const slow = join(project, 'slow-bun');

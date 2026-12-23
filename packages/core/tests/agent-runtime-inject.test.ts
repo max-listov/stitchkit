@@ -69,7 +69,13 @@ function barrierModel(toolSteps = 1) {
       };
     },
   };
-  return { model: driver, prompts, atTool: atTool.promise, release, arrive: atTool.resolve };
+  return {
+    model: driver,
+    prompts,
+    atTool: atTool.promise,
+    release,
+    arrive: atTool.resolve,
+  };
 }
 
 function runtimeWith(input: {
@@ -156,7 +162,10 @@ describe('an input that joins a run in flight', () => {
     const secondAdmission = await second.admission;
     // Durable BEFORE anything is absorbed: an ordinary queued run, which is what
     // makes every abnormal ending safe.
-    const queued = await store.loadRun({ conversationId: 'c1', runId: secondAdmission.runId });
+    const queued = await store.loadRun({
+      conversationId: 'c1',
+      runId: secondAdmission.runId,
+    });
     expect(queued?.run.state).toBe('queued');
     release.resolve();
 
@@ -172,7 +181,10 @@ describe('an input that joins a run in flight', () => {
     expect(textIn(prompts[0])).not.toContain('in bullet points');
     expect(textIn(prompts[1])).toContain('in bullet points');
 
-    const absorbing = await store.loadRun({ conversationId: 'c1', runId: firstResult.run.id });
+    const absorbing = await store.loadRun({
+      conversationId: 'c1',
+      runId: firstResult.run.id,
+    });
     expect(absorbing?.run.inputMessageIds).toHaveLength(2);
     const absorbed = await store.loadRun({
       conversationId: 'c1',
@@ -254,10 +266,9 @@ describe('an input that joins a run in flight', () => {
     const states = events.filter(
       (event) => event.type === 'run-state' && event.runId === secondAdmission.runId,
     );
-    expect(states.map((event) => (event.type === 'run-state' ? event.state : ''))).toEqual([
-      'queued',
-      'superseded',
-    ]);
+    expect(
+      states.map((event) => (event.type === 'run-state' ? event.state : '')),
+    ).toEqual(['queued', 'superseded']);
     await runtime.close();
   });
 

@@ -54,8 +54,12 @@ const model = new MockLanguageModelV4({
 
 test('a stop policy sees the run it decides for, the same run prepareStep sees', async () => {
   const prepared = new Map<string, string>();
-  const decided: { tenant: string; runId: string; conversationId: string; signal: boolean }[] =
-    [];
+  const decided: {
+    tenant: string;
+    runId: string;
+    conversationId: string;
+    signal: boolean;
+  }[] = [];
   const runtime = createAgentRuntime({
     protocol,
     store: createMemoryAgentRuntimeStore(),
@@ -124,6 +128,8 @@ test('a stop policy sees the run it decides for, the same run prepareStep sees',
     expect(decision.conversationId).toBe(`conversation-${decision.tenant}`);
     expect(decision.signal).toBe(true);
   }
-  expect(new Set(decided.map((decision) => decision.tenant))).toEqual(new Set(['a', 'b']));
+  expect(new Set(decided.map((decision) => decision.tenant))).toEqual(
+    new Set(['a', 'b']),
+  );
   await runtime.close();
 });

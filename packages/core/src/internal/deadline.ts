@@ -18,7 +18,9 @@ export function assertTimerMs(
 ): void {
   if (value === undefined && options.absent !== 'refused') return;
   if (typeof value !== 'number') {
-    throw new TypeError(`${name} must be a number of milliseconds, received ${String(value)}`);
+    throw new TypeError(
+      `${name} must be a number of milliseconds, received ${String(value)}`,
+    );
   }
   const min = options.min ?? 1;
   if (!Number.isSafeInteger(value) || value < min || value > MAX_TIMER_MS) {

@@ -90,12 +90,12 @@ describe('the entrypoints an item leads with', () => {
         '- `stitchkit/tools`, `stitchkit/cli` and `stitchkit/live` + `stitchkit-tui`',
       ),
     ).toEqual(['stitchkit/tools', 'stitchkit/cli', 'stitchkit/live', 'stitchkit-tui']);
-    expect(leadingEntrypoints('- `stitchkit/files` `readDirectory` now refuses')).toEqual([
-      'stitchkit/files',
-    ]);
-    expect(leadingEntrypoints('- `stitchkit/files`  `stitchkit/tools` two spaces')).toEqual([
-      'stitchkit/files',
-    ]);
+    expect(leadingEntrypoints('- `stitchkit/files` `readDirectory` now refuses')).toEqual(
+      ['stitchkit/files'],
+    );
+    expect(
+      leadingEntrypoints('- `stitchkit/files`  `stitchkit/tools` two spaces'),
+    ).toEqual(['stitchkit/files']);
   });
 
   test('a fix title drops the leading run whatever joins it', () => {
@@ -171,7 +171,10 @@ describe('the breaking heading', () => {
     expect(plan).toHaveLength(1);
     expect(plan[0]?.whoMustAct).toBe('projects calling `mountAgent` or `createServer`.');
     expect(
-      plan[0]?.items.map((item) => ({ title: item.title, entrypoints: item.entrypoints })),
+      plan[0]?.items.map((item) => ({
+        title: item.title,
+        entrypoints: item.entrypoints,
+      })),
     ).toEqual([
       {
         title: '`stitchkit/tools` — remove legacy lifecycle flag',

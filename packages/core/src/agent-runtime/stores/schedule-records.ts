@@ -216,7 +216,8 @@ export async function recordDispatchFailure(
     const retryAt = terminal
       ? null
       : new Date(
-          new Date(at).getTime() + Math.min(60_000, 1_000 * 2 ** Math.min(attempts - 1, 6)),
+          new Date(at).getTime() +
+            Math.min(60_000, 1_000 * 2 ** Math.min(attempts - 1, 6)),
         ).toISOString();
     await scope.run(
       `

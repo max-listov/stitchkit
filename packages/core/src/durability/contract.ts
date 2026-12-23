@@ -183,7 +183,10 @@ export interface LocalStepDurability {
    * across replays. It defaults to the duration, so a caller that parks twice
    * for the same length must pass distinct names.
    */
-  sleep(input: { seconds: number; name?: string }, options?: StepRunOptions): Promise<void>;
+  sleep(
+    input: { seconds: number; name?: string },
+    options?: StepRunOptions,
+  ): Promise<void>;
   /**
    * Park the run until an external event `{ event, id }` is delivered.
    *

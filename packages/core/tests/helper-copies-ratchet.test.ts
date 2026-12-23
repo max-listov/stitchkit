@@ -71,7 +71,9 @@ const INLINE_INTEGER_COPIES: Record<string, number> = {
 };
 
 test('the patterns find the copies they name and pass the owners (controls)', () => {
-  expect('difference |= (a[i] ?? 0) ^ (b[i] ?? 0);'.match(CONSTANT_TIME_FOLD)).toHaveLength(1);
+  expect(
+    'difference |= (a[i] ?? 0) ^ (b[i] ?? 0);'.match(CONSTANT_TIME_FOLD),
+  ).toHaveLength(1);
   expect('difference |= a ^ b;'.match(CONSTANT_TIME_FOLD)).toHaveLength(1);
   expect('return timingSafeEqual(a, b);'.match(CONSTANT_TIME_FOLD)).toHaveLength(1);
   expect('flags |= MASK;'.match(CONSTANT_TIME_FOLD)).toBeNull();
@@ -98,7 +100,8 @@ test('secrets are compared by secretsEqual alone', () => {
  * A one-shot timer handed out with its cancellation — the body of a clock's `schedule`, in either
  * shape a seam takes: `{ cancel: () => clearTimeout(t) }` or `() => clearTimeout(t)`.
  */
-const CANCELLABLE_TIMER = /return\s*(?:\{\s*cancel:\s*)?\(\)\s*=>\s*\{?\s*clearTimeout\(/g;
+const CANCELLABLE_TIMER =
+  /return\s*(?:\{\s*cancel:\s*)?\(\)\s*=>\s*\{?\s*clearTimeout\(/g;
 
 test('a clock that arms a timer is monotonicTimerClock, apart from the two unreferenced ones', () => {
   for (const shape of [
@@ -146,7 +149,8 @@ test('a wait past the timer ceiling steps through scheduleAt; the clamps that re
  * The one walk is `subschemasOf` / `mapSubschemaValue` in `json-schema/keywords.ts`; a copy that
  * writes `out[key]` drops a property named `__proto__`.
  */
-const SUBSCHEMA_WALK = /\.subschema\b|\bSCHEMA_(?:LIST_|MAP_)?KEYWORDS\b|=== 'dependencies'/g;
+const SUBSCHEMA_WALK =
+  /\.subschema\b|\bSCHEMA_(?:LIST_|MAP_)?KEYWORDS\b|=== 'dependencies'/g;
 
 test('JSON Schema subschemas are walked by one function', () => {
   for (const copy of [
@@ -176,7 +180,11 @@ test('provider number schemas come from provider-usage.ts; OpenRouter holds no c
     'confidence: z.number().min(0).max(1).optional(),',
   ])
     expect(copy.match(PROVIDER_NUMBER_SCHEMA), copy).toHaveLength(1);
-  for (const other of ['z.int().positive()', 'z.number().min(1)', 'NonNegativeNum.optional()'])
+  for (const other of [
+    'z.int().positive()',
+    'z.number().min(1)',
+    'NonNegativeNum.optional()',
+  ])
     expect(other.match(PROVIDER_NUMBER_SCHEMA), other).toBeNull();
   const providers = Object.fromEntries(
     Object.entries(countsOf(PROVIDER_NUMBER_SCHEMA)).filter(([path]) =>

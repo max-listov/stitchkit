@@ -39,7 +39,14 @@ export class TelegramHtml {
 export type TelegramText = string | TelegramHtml;
 
 /** A value `html` accepts between its literal parts. */
-export type HtmlValue = string | number | bigint | TelegramHtml | false | null | undefined;
+export type HtmlValue =
+  | string
+  | number
+  | bigint
+  | TelegramHtml
+  | false
+  | null
+  | undefined;
 
 function markupOf(value: HtmlValue): string {
   if (value instanceof TelegramHtml) return value.toString();
@@ -56,7 +63,10 @@ export interface HtmlTag {
   join(parts: readonly HtmlValue[], separator?: string | TelegramHtml): TelegramHtml;
 }
 
-function tag(literals: TemplateStringsArray, ...values: readonly HtmlValue[]): TelegramHtml {
+function tag(
+  literals: TemplateStringsArray,
+  ...values: readonly HtmlValue[]
+): TelegramHtml {
   let markup = literals[0] ?? '';
   for (const [index, value] of values.entries()) {
     markup += markupOf(value) + (literals[index + 1] ?? '');
@@ -66,7 +76,10 @@ function tag(literals: TemplateStringsArray, ...values: readonly HtmlValue[]): T
 
 export const html: HtmlTag = Object.assign(tag, {
   raw: (markup: string): TelegramHtml => new TelegramHtml(MINT, markup),
-  join: (parts: readonly HtmlValue[], separator: string | TelegramHtml = ''): TelegramHtml =>
+  join: (
+    parts: readonly HtmlValue[],
+    separator: string | TelegramHtml = '',
+  ): TelegramHtml =>
     new TelegramHtml(
       MINT,
       parts

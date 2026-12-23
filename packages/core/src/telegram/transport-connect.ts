@@ -11,7 +11,10 @@ import { TelegramNotDispatchedError } from './not-dispatched';
  */
 export interface TelegramBotTransportSocket {
   readonly encrypted?: boolean;
-  once(event: 'connect' | 'secureConnect' | 'end' | 'close', listener: () => void): unknown;
+  once(
+    event: 'connect' | 'secureConnect' | 'end' | 'close',
+    listener: () => void,
+  ): unknown;
   once(event: 'error', listener: (error: Error) => void): unknown;
   on(event: 'data', listener: (chunk: Uint8Array) => void): unknown;
   write(data: Uint8Array): unknown;
@@ -46,7 +49,12 @@ const MAX_ROUNDS = 3;
 export const resolveAll: TelegramBotTransportResolve = async (host) =>
   (await lookup(host, { all: true, verbatim: true })).map((entry) => entry.address);
 
-export const openSocket: TelegramBotTransportOpen = ({ address, port, tls, servername }) =>
+export const openSocket: TelegramBotTransportOpen = ({
+  address,
+  port,
+  tls,
+  servername,
+}) =>
   tls
     ? connectTls({
         host: address,
@@ -178,7 +186,10 @@ export async function establish(
   }
   signal?.throwIfAborted();
   if (addresses.length === 0)
-    throw new TelegramNotDispatchedError('lookup', 'Telegram address lookup returned nothing');
+    throw new TelegramNotDispatchedError(
+      'lookup',
+      'Telegram address lookup returned nothing',
+    );
   const target = { port, tls, servername: tls && !literal ? host : undefined };
   const deadline = performance.now() + policy.budgetMs;
   let lastFailure: unknown;
@@ -198,7 +209,11 @@ export async function establish(
     if ('socket' in outcome) return outcome.socket;
     lastFailure = outcome.failure ?? lastFailure;
   }
-  throw new TelegramNotDispatchedError('connect', 'Telegram connection was not established', {
-    cause: lastFailure,
-  });
+  throw new TelegramNotDispatchedError(
+    'connect',
+    'Telegram connection was not established',
+    {
+      cause: lastFailure,
+    },
+  );
 }

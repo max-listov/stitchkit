@@ -26,7 +26,8 @@ export function enablementNamesOf(
       const line = raw.trim();
       if (line.startsWith('[')) install = line === '[Install]';
       const also = install ? ALSO_LINE.exec(line) : null;
-      for (const name of also?.[1]?.split(/\s+/) ?? []) if (name.length > 0) names.add(name);
+      for (const name of also?.[1]?.split(/\s+/) ?? [])
+        if (name.length > 0) names.add(name);
     }
   }
   return names;

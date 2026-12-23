@@ -61,7 +61,8 @@ async function invoke() {
           throw new Error('Missing raw response body');
         const reader = result.body.getReader();
         const first = await reader.read();
-        if (first.done || !first.value.byteLength) throw new Error('No initial body bytes');
+        if (first.done || !first.value.byteLength)
+          throw new Error('No initial body bytes');
         const reason = new DOMException('body caller control', 'AbortError');
         const pending = reader.read();
         void pending.catch(() => undefined);

@@ -30,7 +30,8 @@ export const audit = Object.freeze({
     return Object.freeze({ mode: 'record', change });
   },
   omit(reason: string): AuditOmitPolicy {
-    if (reason.trim() === '') throw new Error('[stitchkit] audit omission requires a reason');
+    if (reason.trim() === '')
+      throw new Error('[stitchkit] audit omission requires a reason');
     return Object.freeze({ mode: 'omit', reason });
   },
 });

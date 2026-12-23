@@ -1,7 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
-import { createHandler, defineMultipartStream, implement } from '../src/entrypoints/server';
+import {
+  createHandler,
+  defineMultipartStream,
+  implement,
+} from '../src/entrypoints/server';
 import { parseMultipart } from '../src/server/multipart';
 
 function multipartRequest(
@@ -428,7 +432,10 @@ describe('defineMultipartStream integration', () => {
     expect(cleanups).toEqual([]);
 
     const failureForm = new FormData();
-    failureForm.append('file', new File(['removed'], 'removed.txt', { type: 'text/plain' }));
+    failureForm.append(
+      'file',
+      new File(['removed'], 'removed.txt', { type: 'text/plain' }),
+    );
     failureForm.append('fail', 'true');
     const failure = await handler(
       new Request('http://localhost/media', { method: 'POST', body: failureForm }),

@@ -46,7 +46,9 @@ const asked: string[] = [];
 beforeEach(async () => {
   shelf = new ReleaseShelf();
   asked.length = 0;
-  archive = await zip([{ name: 'bun-any/bun', content: `#!/bin/bash\necho ${VERSION}\n` }]);
+  archive = await zip([
+    { name: 'bun-any/bun', content: `#!/bin/bash\necho ${VERSION}\n` },
+  ]);
   sums = [
     'bun-linux-x64',
     'bun-linux-x64-baseline',
@@ -108,7 +110,10 @@ describe('a required Bun', () => {
     ]);
     // The version comes from the signed manifest, so nobody is asked which Bun is the newest.
     expect(asked.some((url) => url.includes('api.github.com'))).toBe(false);
-    const outcome = await applyOne(products, { product: 'demo', digest: plan.digest ?? '' });
+    const outcome = await applyOne(products, {
+      product: 'demo',
+      digest: plan.digest ?? '',
+    });
     expect(outcome.outcome).toBe('done');
     const bin = join(shelf.home, '.bun/bin');
     expect(readFileSync(join(bin, 'bun'), 'utf8')).toContain(VERSION);
@@ -138,15 +143,25 @@ describe('a required Bun', () => {
       const { steps } = await products.plan({ products: list, limits });
       return steps.map((step) => `${step.product} ${step.toVersion}`);
     };
-    expect(await plan(['low', 'high'])).toEqual(['bun 99.0.0', 'low 1.0.0', 'high 1.0.0']);
-    expect(await plan(['high', 'low'])).toEqual(['bun 99.0.0', 'high 1.0.0', 'low 1.0.0']);
+    expect(await plan(['low', 'high'])).toEqual([
+      'bun 99.0.0',
+      'low 1.0.0',
+      'high 1.0.0',
+    ]);
+    expect(await plan(['high', 'low'])).toEqual([
+      'bun 99.0.0',
+      'high 1.0.0',
+      'low 1.0.0',
+    ]);
     const limits = { bun: { maxVersion: '98.5.0', reason: 'an old processor' } };
     expect(await plan(['high', 'low'], limits)).toEqual(['bun 98.0.0', 'low 1.0.0']);
   });
 
   test('can be asked for on its own, in the newest version', async () => {
     const products = installer();
-    expect(await planOne(products, { product: 'bun' })).toMatchObject({ toVersion: VERSION });
+    expect(await planOne(products, { product: 'bun' })).toMatchObject({
+      toVersion: VERSION,
+    });
     expect(await statusOne(products, 'bun')).toMatchObject({
       latestVersion: VERSION,
       status: null,
@@ -157,7 +172,10 @@ describe('a required Bun', () => {
     writeFileSync(join(shelf.root, 'bun.zip'), 'something else');
     const products = installer();
     const plan = await planOne(products, { product: 'bun' });
-    const outcome = await applyOne(products, { product: 'bun', digest: plan.digest ?? '' });
+    const outcome = await applyOne(products, {
+      product: 'bun',
+      digest: plan.digest ?? '',
+    });
     expect(outcome.outcome).toBe('failed');
     expect(outcome.reason).toContain('does not match its checksum');
     expect(existsSync(join(shelf.home, '.bun'))).toBe(false);
@@ -172,7 +190,10 @@ describe('a required Bun', () => {
     sums = sums.replace(/^[0-9a-f]{64}/gm, sha256(archive));
     const products = installer();
     const plan = await planOne(products, { product: 'bun' });
-    const outcome = await applyOne(products, { product: 'bun', digest: plan.digest ?? '' });
+    const outcome = await applyOne(products, {
+      product: 'bun',
+      digest: plan.digest ?? '',
+    });
     expect(outcome).toMatchObject({ outcome: 'refused' });
     expect(readdirSync(join(shelf.home, '.bun/bin'))).toEqual([]);
   });

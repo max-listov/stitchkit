@@ -31,7 +31,9 @@ describe('the next version', () => {
       '00.104.0',
       '0.104.9007199254740992',
     ]) {
-      expect(() => assertNextReleaseVersion('0.103.3', next)).toThrow('next patch or minor');
+      expect(() => assertNextReleaseVersion('0.103.3', next)).toThrow(
+        'next patch or minor',
+      );
     }
     for (const previous of [
       'bad',
@@ -91,12 +93,18 @@ describe('preparing a train', () => {
     const root = await mkdtemp(join(tmpdir(), 'release-prepare-'));
     created.push(root);
     await mkdir(join(root, 'packages/core'), { recursive: true });
-    await writeFile(join(root, 'packages/core/package.json'), '{\n  "version": "0.9.0"\n}\n');
+    await writeFile(
+      join(root, 'packages/core/package.json'),
+      '{\n  "version": "0.9.0"\n}\n',
+    );
     await writeFile(join(root, 'CHANGELOG.md'), coreChangelog);
     // The siblings a train may have to carry; none is published here.
     for (const sibling of ['packages/tui', 'packages/create-stitchkit']) {
       await mkdir(join(root, sibling), { recursive: true });
-      await writeFile(join(root, sibling, 'package.json'), '{\n  "version": "0.1.0"\n}\n');
+      await writeFile(
+        join(root, sibling, 'package.json'),
+        '{\n  "version": "0.1.0"\n}\n',
+      );
     }
     return root;
   }
@@ -131,7 +139,12 @@ describe('preparing a train', () => {
   test('a refusal leaves every file untouched', async () => {
     const root = await tree('## [Unreleased]\n\n## [0.9.0] - 2026-10-01\n');
     await expect(
-      prepareTrain(root, [{ target: 'core', version: '0.9.1' }], '2026-10-05', NO_SIBLINGS),
+      prepareTrain(
+        root,
+        [{ target: 'core', version: '0.9.1' }],
+        '2026-10-05',
+        NO_SIBLINGS,
+      ),
     ).rejects.toThrow('real release notes');
     expect(await readFile(join(root, 'packages/core/package.json'), 'utf8')).toBe(
       '{\n  "version": "0.9.0"\n}\n',
@@ -139,7 +152,12 @@ describe('preparing a train', () => {
     expect(await Bun.file(join(root, 'release-train.json')).exists()).toBe(false);
     const skipped = await tree(NOTES);
     await expect(
-      prepareTrain(skipped, [{ target: 'core', version: '0.9.5' }], '2026-10-05', NO_SIBLINGS),
+      prepareTrain(
+        skipped,
+        [{ target: 'core', version: '0.9.5' }],
+        '2026-10-05',
+        NO_SIBLINGS,
+      ),
     ).rejects.toThrow('next patch or minor');
   });
 });
@@ -147,7 +165,8 @@ describe('preparing a train', () => {
 describe('prepare derives everything and can run again', () => {
   const NOTES =
     '## [Unreleased]\n\n### ⚠️ Breaking changes\n\n- `stitchkit` A real break.\n\n## [0.9.0] - 2026-10-01\n';
-  const TUI_NOTES = '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-10-01\n\n- First.\n';
+  const TUI_NOTES =
+    '# Changelog\n\n## [Unreleased]\n\n## [0.1.0] - 2026-10-01\n\n- First.\n';
 
   async function repository(): Promise<string> {
     const root = await mkdtemp(join(tmpdir(), 'release-prepare-git-'));
@@ -187,9 +206,15 @@ describe('prepare derives everything and can run again', () => {
 
   test('a second run writes the same bytes, and the companion and migration come with it', async () => {
     const root = await repository();
-    const first = await prepareTrain(root, train, '2026-10-05', { readPublished: published });
-    const after = await Promise.all(first.map((path) => readFile(join(root, path), 'utf8')));
-    const second = await prepareTrain(root, train, '2026-10-05', { readPublished: published });
+    const first = await prepareTrain(root, train, '2026-10-05', {
+      readPublished: published,
+    });
+    const after = await Promise.all(
+      first.map((path) => readFile(join(root, path), 'utf8')),
+    );
+    const second = await prepareTrain(root, train, '2026-10-05', {
+      readPublished: published,
+    });
     expect(second).toEqual(first);
     expect(
       await Promise.all(second.map((path) => readFile(join(root, path), 'utf8'))),
@@ -223,7 +248,9 @@ describe('prepare derives everything and can run again', () => {
     const ownNotes =
       '# Changelog\n\n## [Unreleased]\n\n### ⚠️ Breaking changes\n\n**Who must act:** hosts on Bun 1.3.\n\n- `stitchkit-tui` requires Bun 1.4.\n\n## [0.1.0] - 2026-10-01\n\n- First.\n';
     await writeFile(join(root, 'packages/tui/CHANGELOG.md'), ownNotes);
-    expect(Bun.spawnSync(['git', '-C', root, 'commit', '-qam', 'tui notes']).exitCode).toBe(0);
+    expect(
+      Bun.spawnSync(['git', '-C', root, 'commit', '-qam', 'tui notes']).exitCode,
+    ).toBe(0);
     const both = [...train, { target: 'tui' as const, version: '0.2.0' }];
     await prepareTrain(root, both, '2026-10-05', { readPublished: published });
     const rolled = await readFile(join(root, 'packages/tui/CHANGELOG.md'), 'utf8');
@@ -234,7 +261,10 @@ describe('prepare derives everything and can run again', () => {
     const authored = await repository();
     await writeFile(
       join(authored, 'packages/tui/CHANGELOG.md'),
-      ownNotes.replace('\n\n## [0.1.0]', '\n\n### Changed\n\n- Own change.\n\n## [0.1.0]'),
+      ownNotes.replace(
+        '\n\n## [0.1.0]',
+        '\n\n### Changed\n\n- Own change.\n\n## [0.1.0]',
+      ),
     );
     expect(
       Bun.spawnSync(['git', '-C', authored, 'commit', '-qam', 'tui change']).exitCode,
@@ -249,9 +279,15 @@ describe('prepare derives everything and can run again', () => {
 
   test('a second run on a later UTC date writes the same bytes and does not refuse', async () => {
     const root = await repository();
-    const first = await prepareTrain(root, train, '2026-10-05', { readPublished: published });
-    const after = await Promise.all(first.map((path) => readFile(join(root, path), 'utf8')));
-    const second = await prepareTrain(root, train, '2026-10-06', { readPublished: published });
+    const first = await prepareTrain(root, train, '2026-10-05', {
+      readPublished: published,
+    });
+    const after = await Promise.all(
+      first.map((path) => readFile(join(root, path), 'utf8')),
+    );
+    const second = await prepareTrain(root, train, '2026-10-06', {
+      readPublished: published,
+    });
     expect(second).toEqual(first);
     expect(
       await Promise.all(second.map((path) => readFile(join(root, path), 'utf8'))),
@@ -274,7 +310,9 @@ describe('prepare derives everything and can run again', () => {
       prepareTrain(root, train, '2026-10-05', { readPublished: published }),
     ).rejects.toThrow('Changed after the last commit and not by prepare: CHANGELOG.md');
     expect(await readFile(join(root, 'CHANGELOG.md'), 'utf8')).toBe(edited);
-    expect(await readFile(join(root, 'packages/core/package.json'), 'utf8')).toBe(manifest);
+    expect(await readFile(join(root, 'packages/core/package.json'), 'utf8')).toBe(
+      manifest,
+    );
   });
 });
 

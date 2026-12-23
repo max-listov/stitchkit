@@ -3,7 +3,10 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createMemoryAgentRuntimeStore, defineAgentProtocol } from 'stitchkit/agent-runtime';
+import {
+  createMemoryAgentRuntimeStore,
+  defineAgentProtocol,
+} from 'stitchkit/agent-runtime';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
 import {
   createAgentHarnessFileResources,
@@ -11,7 +14,11 @@ import {
 } from 'stitchkit/agent-runtime/harness';
 import { createScriptedModelDriver } from 'stitchkit/agent-runtime/testing';
 import { AppError } from 'stitchkit/contract';
-import { composeToolLifecycle, defineRuntimeTool, mountAgentTools } from 'stitchkit/tools';
+import {
+  composeToolLifecycle,
+  defineRuntimeTool,
+  mountAgentTools,
+} from 'stitchkit/tools';
 import { z } from 'zod';
 import './approval-chronology.mjs';
 
@@ -65,7 +72,10 @@ try {
         executable: 'printf',
         args: ['0123456789abcdef'],
       }),
-      toolStep('artifact-read-1', 'read_output', { reference: 'packed-output', maxBytes: 64 }),
+      toolStep('artifact-read-1', 'read_output', {
+        reference: 'packed-output',
+        maxBytes: 64,
+      }),
       textStep('model-a'),
     ],
   });
@@ -96,7 +106,10 @@ try {
       read: ({ reference, offset, maxBytes }) => {
         const data = artifacts.get(reference);
         if (!data) throw new Error('packed artifact is missing');
-        return { data: data.subarray(offset, offset + maxBytes), totalBytes: data.byteLength };
+        return {
+          data: data.subarray(offset, offset + maxBytes),
+          totalBytes: data.byteLength,
+        };
       },
     },
     limits: {
@@ -256,7 +269,10 @@ try {
     ),
     true,
   );
-  assert.equal(await readFile(path.join(root, 'proof.txt'), 'utf8'), 'packed approved tool');
+  assert.equal(
+    await readFile(path.join(root, 'proof.txt'), 'utf8'),
+    'packed approved tool',
+  );
   assert.equal(snapshot.runs[0]?.state, 'completed');
   await harness.close();
   console.log('packed headless harness: ok');

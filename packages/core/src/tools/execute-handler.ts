@@ -2,7 +2,11 @@ import type { TransportSource } from '../contract/define';
 import { validateDeclaredOutput } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
 import { formatZodError } from '../internal/zod-issues';
-import type { ToolArgumentExtension, ToolExecutionOptions, ToolOperation } from './execute';
+import type {
+  ToolArgumentExtension,
+  ToolExecutionOptions,
+  ToolOperation,
+} from './execute';
 import type { ToolCallContext } from './execute-hooks';
 import type { ToolResult } from './execute-result';
 import { projectToolView } from './internal/tool-view';
@@ -94,7 +98,9 @@ export async function invokeToolHandler(
   // declares no `output`. With an `outputSchema`, a validated `null` is the
   // contract's chosen result and must not be replaced.
   const output =
-    (data === undefined || data === null) && !method.outputSchema ? { status: 'ok' } : data;
+    (data === undefined || data === null) && !method.outputSchema
+      ? { status: 'ok' }
+      : data;
   return { ok: true, data: output };
 }
 

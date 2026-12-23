@@ -8,7 +8,8 @@ export interface DecimalParts {
 }
 
 export function parseDecimal(value: string): DecimalParts {
-  if (!DECIMAL_PATTERN.test(value)) throw new TypeError(`invalid decimal value "${value}"`);
+  if (!DECIMAL_PATTERN.test(value))
+    throw new TypeError(`invalid decimal value "${value}"`);
   const negative = value.startsWith('-');
   const unsigned = negative ? value.slice(1) : value;
   const [whole = '0', fraction = ''] = unsigned.split('.');

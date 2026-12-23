@@ -121,8 +121,14 @@ class WatchFanoutCore<TClient> {
 
   constructor(readonly config: WatchFanoutConfig<TClient>) {
     assertPositiveSafeInteger('createWatchFanout maxKeys', config.maxKeys);
-    assertPositiveSafeInteger('createWatchFanout maxHoldersPerKey', config.maxHoldersPerKey);
-    assertPositiveSafeInteger('createWatchFanout maxKeysPerClient', config.maxKeysPerClient);
+    assertPositiveSafeInteger(
+      'createWatchFanout maxHoldersPerKey',
+      config.maxHoldersPerKey,
+    );
+    assertPositiveSafeInteger(
+      'createWatchFanout maxKeysPerClient',
+      config.maxKeysPerClient,
+    );
     assertTimerMs('createWatchFanout openTimeoutMs', config.openTimeoutMs);
     this.maxKeys = config.maxKeys ?? 1024;
     this.maxHoldersPerKey = config.maxHoldersPerKey ?? 128;
@@ -185,7 +191,11 @@ class WatchFanoutCore<TClient> {
     return replayRouteSnapshot(entry, route, this);
   }
 
-  private removeRoute(entry: FanoutEntry<TClient>, client: TClient, routeId: string): boolean {
+  private removeRoute(
+    entry: FanoutEntry<TClient>,
+    client: TClient,
+    routeId: string,
+  ): boolean {
     return detachEntryRoute(this.entries, this.clientKeys, entry, client, routeId, (k) =>
       this.closeUpstreamSafe(k),
     );
@@ -294,10 +304,16 @@ class WatchFanoutCore<TClient> {
     if (isNewRoute && this.isRouteLive(entry, route)) {
       this.removeRoute(entry, route.client, route.routeId);
     }
-    return { accepted: false, reason: error instanceof Error ? error.message : String(error) };
+    return {
+      accepted: false,
+      reason: error instanceof Error ? error.message : String(error),
+    };
   }
 
-  private announceUnavailable(entry: FanoutEntry<TClient>, message: string | undefined): void {
+  private announceUnavailable(
+    entry: FanoutEntry<TClient>,
+    message: string | undefined,
+  ): void {
     broadcastStateFrame(entry, unavailableStateFrame(entry.key, message), this);
   }
 
@@ -305,7 +321,11 @@ class WatchFanoutCore<TClient> {
     if (entry.resyncing) return;
     entry.resyncing = true;
     entry.answered = false;
-    broadcastStateFrame(entry, { key: entry.key, phase: 'resync-required', message }, this);
+    broadcastStateFrame(
+      entry,
+      { key: entry.key, phase: 'resync-required', message },
+      this,
+    );
     if (this.entries.get(entry.id) !== entry || entry.holderCount === 0) return;
 
     const priorFlight = entry.inFlight;

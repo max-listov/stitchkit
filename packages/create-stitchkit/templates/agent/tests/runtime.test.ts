@@ -12,7 +12,9 @@ import { createStarterHarness } from '../src/runtime';
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 describe('Agent starter runtime', () => {
@@ -74,7 +76,10 @@ describe('Agent starter runtime', () => {
       metadata: { modelId: 'fixture/model' },
     }).result;
     expect(result.reason).toBe('success');
-    expect(result.message.parts).toContainEqual({ type: 'text', text: 'Ready to build.' });
+    expect(result.message.parts).toContainEqual({
+      type: 'text',
+      text: 'Ready to build.',
+    });
     await first.harness.close();
 
     const reopened = await createStarterHarness(config, workspace, {

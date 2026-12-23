@@ -248,7 +248,10 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       const parameters: Array<Record<string, unknown>> = [];
       const trailingWildcard = parseTrailingWildcard(fullPath);
       let wildcardSchema: Record<string, unknown> = { type: 'string' };
-      for (const field of schemas.fields(safeJson(method.paramsSchema, 'input'), 'input')) {
+      for (const field of schemas.fields(
+        safeJson(method.paramsSchema, 'input'),
+        'input',
+      )) {
         // OpenAPI has no standard multi-segment path parameter. Advertising `*`
         // as a normal `in: path` value would produce an invalid path template;
         // preserve its schema in the explicit extension below instead.
@@ -269,7 +272,10 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
       // source of truth — `inputIsQuery` — shared with the typed client.
       const inputInQuery = inputIsQuery(method.method);
       if (inputInQuery && method.inputSchema) {
-        for (const field of schemas.fields(safeJson(method.inputSchema, 'input'), 'input')) {
+        for (const field of schemas.fields(
+          safeJson(method.inputSchema, 'input'),
+          'input',
+        )) {
           parameters.push({
             name: field.name,
             in: 'query',
@@ -280,7 +286,10 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
         }
       }
 
-      const requirement = security?.requirement(method.scope, `${method.method} ${fullPath}`);
+      const requirement = security?.requirement(
+        method.scope,
+        `${method.method} ${fullPath}`,
+      );
       // With security declared, the requirement is the one answer to "does
       // this need a credential"; without it, the scope name alone says so.
       const guarded = security
@@ -333,7 +342,9 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
           },
         };
       } else {
-        responses[String(method.responseMeta?.status ?? 204)] = { description: 'No content' };
+        responses[String(method.responseMeta?.status ?? 204)] = {
+          description: 'No content',
+        };
       }
 
       const operation: Record<string, unknown> = {

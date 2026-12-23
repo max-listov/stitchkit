@@ -78,7 +78,10 @@ export interface ZoneKey {
 }
 
 /** What a key means to a zone of this orientation; `null` for keys a zone leaves alone. */
-export function zoneIntent(event: ZoneKey, orientation: ZoneOrientation): ZoneIntent | null {
+export function zoneIntent(
+  event: ZoneKey,
+  orientation: ZoneOrientation,
+): ZoneIntent | null {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
   const vertical = orientation === 'vertical';
   switch (event.key) {
@@ -179,7 +182,9 @@ export type FocusZoneOptions<Id extends ZoneItemId> = Omit<
   readonly value?: Id | null;
 };
 
-export type ZoneOptions<Id extends ZoneItemId> = NavZoneOptions<Id> | FocusZoneOptions<Id>;
+export type ZoneOptions<Id extends ZoneItemId> =
+  | NavZoneOptions<Id>
+  | FocusZoneOptions<Id>;
 
 /**
  * Where the zone's tab stop is: the pointed item, else the chosen one, else the
@@ -315,7 +320,12 @@ export function createNavZone<Id extends ZoneItemId>(
     const id = items[index] ?? null;
     switch (intent.type) {
       case 'move': {
-        const landed = nextZoneIndex({ length: items.length, index, move: intent.move, loop });
+        const landed = nextZoneIndex({
+          length: items.length,
+          index,
+          move: intent.move,
+          loop,
+        });
         if (typeof landed !== 'number') {
           if (options.onBoundary === undefined) return false;
           return taken(options.onBoundary(landed === 'before-start' ? 'start' : 'end'));
@@ -352,7 +362,11 @@ export function createNavZone<Id extends ZoneItemId>(
     pointedItem: () => pointed,
     current,
     keyDown(event, zone) {
-      if (event.defaultPrevented || event.isComposing || isFieldInside(event.target, zone)) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        isFieldInside(event.target, zone)
+      ) {
         return false;
       }
       // A zone nested inside this one had the key first and left it.
@@ -372,7 +386,10 @@ export function createNavZone<Id extends ZoneItemId>(
     keyFromOutside(event) {
       if (closestFromTarget(event.target, `[${ZONE_ATTRIBUTE}]`) !== null) return false;
       const intent = zoneIntent(event, options.orientation ?? 'vertical');
-      if (intent?.type !== 'move' || (intent.move !== 'next' && intent.move !== 'previous')) {
+      if (
+        intent?.type !== 'move' ||
+        (intent.move !== 'next' && intent.move !== 'previous')
+      ) {
         return false;
       }
       if (options.ignore?.(event) === true) return false;

@@ -39,7 +39,9 @@ describe('byte-counted widget strings', () => {
     expect(TelegramWidgetDataSchema.safeParse('é'.repeat(512)).success).toBe(true);
     expect(TelegramWidgetDataSchema.safeParse('é'.repeat(513)).success).toBe(false);
     expect(TelegramWidgetDataSchema.safeParse('😀'.repeat(256)).success).toBe(true);
-    expect(TelegramWidgetDataSchema.safeParse(`${'😀'.repeat(256)}x`).success).toBe(false);
+    expect(TelegramWidgetDataSchema.safeParse(`${'😀'.repeat(256)}x`).success).toBe(
+      false,
+    );
   });
 
   test('an empty data string is a value, and NUL or a lone surrogate is refused', () => {
@@ -47,7 +49,9 @@ describe('byte-counted widget strings', () => {
     const nul = TelegramWidgetDataSchema.safeParse('a\0b');
     expect(nul.error?.issues[0]?.message).toBe('Text contains NUL');
     const surrogate = TelegramWidgetDataSchema.safeParse('\uDE00');
-    expect(surrogate.error?.issues[0]?.message).toBe('Text contains an unpaired surrogate');
+    expect(surrogate.error?.issues[0]?.message).toBe(
+      'Text contains an unpaired surrogate',
+    );
     expect(TelegramWidgetDataSchema.safeParse('😀').success).toBe(true);
   });
 

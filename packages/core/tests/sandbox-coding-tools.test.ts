@@ -33,14 +33,21 @@ describe.skipIf(probe.status !== 0)('sandbox coding composition', () => {
       onBrokerError: console.error,
     });
     const template = await backend.prewarm({ template: 'coding' });
-    const h = await backend.create({ template: template.templateKey, network: 'deny-all' });
+    const h = await backend.create({
+      template: template.templateKey,
+      network: 'deny-all',
+    });
     try {
       const tools = mountAgent([], {
         access: { open: 'local-operator' },
         runtimeTools: createSandboxCodingTools(h, {
           authorize: () => true,
           authorizePath: ({ path }) => path !== 'secret',
-          executables: { shell: '/usr/bin/sh', yes: '/usr/bin/yes', sleep: '/usr/bin/sleep' },
+          executables: {
+            shell: '/usr/bin/sh',
+            yes: '/usr/bin/yes',
+            sleep: '/usr/bin/sleep',
+          },
           limits: { maxShellOutputBytes: 16, shellTimeoutMs: 2_000 },
         }),
       });
@@ -52,7 +59,9 @@ describe.skipIf(probe.status !== 0)('sandbox coding composition', () => {
       expect(await h.session.readTextFile('hello')).toBe('hello');
       expect(await read({ path: 'hello' }, options)).toMatchObject({ text: 'hello' });
       await expect(read({ path: 'secret' }, options)).rejects.toThrow();
-      expect(await run({ executable: 'shell', args: ['-c', 'pwd'] }, options)).toMatchObject({
+      expect(
+        await run({ executable: 'shell', args: ['-c', 'pwd'] }, options),
+      ).toMatchObject({
         stdout: '/workspace\n',
         outcome: 'exited',
       });
@@ -76,7 +85,9 @@ describe.skipIf(probe.status !== 0)('sandbox coding composition', () => {
       await expect(h.session.readTextFile('denied')).rejects.toThrow();
       const state = h.captureState();
       await h.stop();
-      await expect(read({ path: 'hello' }, options)).rejects.toThrow('SANDBOX_UNAVAILABLE');
+      await expect(read({ path: 'hello' }, options)).rejects.toThrow(
+        'SANDBOX_UNAVAILABLE',
+      );
       const resumed = await backend.create({
         template: template.templateKey,
         state,

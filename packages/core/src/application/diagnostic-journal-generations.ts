@@ -77,7 +77,8 @@ export class GenerationSlots {
 
   get bytes(): number {
     let total = 0;
-    for (const slot of this.#slots.values()) total += (slot.plain ?? 0) + (slot.archive ?? 0);
+    for (const slot of this.#slots.values())
+      total += (slot.plain ?? 0) + (slot.archive ?? 0);
     return total;
   }
 
@@ -113,7 +114,8 @@ export class GenerationSlots {
   forget(file: string): void {
     for (const index of [...this.#slots.keys()])
       for (const form of FORMS)
-        if (generation(this.path, index, form) === file) this.record(index, form, undefined);
+        if (generation(this.path, index, form) === file)
+          this.record(index, form, undefined);
   }
 
   /** The files to read, oldest first. Of two forms the plain one: it is the original. */
@@ -127,7 +129,8 @@ export class GenerationSlots {
 
   /** Make room at 1 by moving every generation up, and drop the one that has no place left. */
   async shift(activeBytes: number): Promise<void> {
-    const at = (index: number, form: GenerationForm) => generation(this.path, index, form);
+    const at = (index: number, form: GenerationForm) =>
+      generation(this.path, index, form);
     for (const form of FORMS) await removeIfPresent(at(this.maxFiles - 1, form));
     for (let index = this.maxFiles - 2; index >= 1; index -= 1)
       for (const form of FORMS) await moveIfPresent(at(index, form), at(index + 1, form));

@@ -94,7 +94,12 @@ describe('a streaming endpoint over the bridge', () => {
           desc: 'SSE',
           stream: { item: Item, format: 'sse' },
         },
-        ndjson: { method: 'GET', path: '/ndjson', desc: 'NDJSON', stream: { item: Item } },
+        ndjson: {
+          method: 'GET',
+          path: '/ndjson',
+          desc: 'NDJSON',
+          stream: { item: Item },
+        },
         text: {
           method: 'GET',
           path: '/text',

@@ -53,7 +53,10 @@ const NO_ACTIVE_TRANSACTION = /no transaction is active|no such savepoint/;
  * the cause.
  */
 function failureAfterRollback(error: unknown, rollbackError: unknown): unknown {
-  if (rollbackError instanceof Error && NO_ACTIVE_TRANSACTION.test(rollbackError.message)) {
+  if (
+    rollbackError instanceof Error &&
+    NO_ACTIVE_TRANSACTION.test(rollbackError.message)
+  ) {
     return error;
   }
   return new AggregateError(

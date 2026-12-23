@@ -22,6 +22,7 @@ import {
   type MaxMindGeoIpPaths,
 } from '../src/entrypoints/geo';
 import { resourceContext } from './session-delivery-fixture';
+import { loadOnDemand } from './support/load-on-demand';
 import { buildTestMmdb } from './support/mmdb-test-writer';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -249,7 +250,9 @@ describe('GeoIP Country hot reload, expiration, rollback, and cache isolation', 
               buildEpoch: new Date(BASE_MS),
             },
             get: () =>
-              isCountry ? { country: { iso_code: 'AM' } } : { autonomous_system_number: 1 },
+              isCountry
+                ? { country: { iso_code: 'AM' } }
+                : { autonomous_system_number: 1 },
             close: () => {
               if (isCountry) primaryCloseCalls += 1;
               else asnCloseCalls += 1;
@@ -310,7 +313,10 @@ describe('GeoIP Country hot reload, expiration, rollback, and cache isolation', 
     const gen2Dir = join(dir, 'gen2');
     await Promise.all([mkdir(gen1Dir), mkdir(gen2Dir)]);
     await Promise.all([
-      writeFile(join(gen1Dir, 'country.mmdb'), countryMmdb('AM', 'Armenia', BASE_MS - DAY_MS)),
+      writeFile(
+        join(gen1Dir, 'country.mmdb'),
+        countryMmdb('AM', 'Armenia', BASE_MS - DAY_MS),
+      ),
       writeFile(join(gen1Dir, 'asn.mmdb'), asnMmdb(1001, 'Net One', BASE_MS - DAY_MS)),
       writeFile(join(gen2Dir, 'country.mmdb'), countryMmdb('DE', 'Germany', BASE_MS)),
       writeFile(join(gen2Dir, 'asn.mmdb'), asnMmdb(2002, 'Net Two', BASE_MS)),
@@ -333,7 +339,7 @@ describe('GeoIP Country hot reload, expiration, rollback, and cache isolation', 
 
     // 2. Mid-open symlink flip between opening country and opening asn (`after !== before`).
     await atomicSymlinkSwap(currentLink, gen1Dir);
-    const realMaxmind = await import('maxmind');
+    const realMaxmind = await loadOnDemand(() => import('maxmind'));
     const closedOnAbort: string[] = [];
     let flipOnce = true;
     const racingLoader = createMaxMindGeoIpLoader({
@@ -412,7 +418,10 @@ describe('GeoIP Country concurrency, leak safety, and zero per-IP I/O', () => {
     const gen2Dir = join(dir, 'gen2');
     await Promise.all([mkdir(gen1Dir), mkdir(gen2Dir)]);
     await Promise.all([
-      writeFile(join(gen1Dir, 'country.mmdb'), countryMmdb('AM', 'Armenia', BASE_MS - DAY_MS)),
+      writeFile(
+        join(gen1Dir, 'country.mmdb'),
+        countryMmdb('AM', 'Armenia', BASE_MS - DAY_MS),
+      ),
       writeFile(join(gen1Dir, 'asn.mmdb'), asnMmdb(1001, 'Net One', BASE_MS - DAY_MS)),
       writeFile(join(gen2Dir, 'country.mmdb'), countryMmdb('DE', 'Germany', BASE_MS)),
       writeFile(join(gen2Dir, 'asn.mmdb'), asnMmdb(2002, 'Net Two', BASE_MS)),
@@ -434,7 +443,10 @@ describe('GeoIP Country concurrency, leak safety, and zero per-IP I/O', () => {
 
     const trackedLoader = {
       revision: (paths: MaxMindGeoIpPaths) => realLoader.revision(paths),
-      async open(paths: MaxMindGeoIpPaths, expectedRevision: string): Promise<GeoIpReader> {
+      async open(
+        paths: MaxMindGeoIpPaths,
+        expectedRevision: string,
+      ): Promise<GeoIpReader> {
         if (inFlightLookups > 0) overlapSwaps += 1;
         const inner = await realLoader.open(paths, expectedRevision);
         openedReaders += 1;

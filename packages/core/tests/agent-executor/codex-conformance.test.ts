@@ -43,9 +43,10 @@ test('the Codex driver passes the engine conformance kit', async () => {
         profile,
         cwd: root,
         async inputs() {
-          const text = await readFile(join(profile.home, 'client-ids.jsonl'), 'utf8').catch(
-            () => '',
-          );
+          const text = await readFile(
+            join(profile.home, 'client-ids.jsonl'),
+            'utf8',
+          ).catch(() => '');
           return text.trim().split('\n').filter(Boolean).length;
         },
         async answered(request) {
@@ -124,7 +125,9 @@ test('an approval denied is declined and the turn goes on; one the interrupt ans
     ),
   ).toEqual([{ id: 'server-1', result: { decision: 'decline' } }]);
   expect(
-    await answered(codexFakeScenarios.interruptDuringApproval(), (turn) => turn.interrupt()),
+    await answered(codexFakeScenarios.interruptDuringApproval(), (turn) =>
+      turn.interrupt(),
+    ),
   ).toEqual([{ id: 'server-1', result: { decision: 'cancel' } }]);
 });
 

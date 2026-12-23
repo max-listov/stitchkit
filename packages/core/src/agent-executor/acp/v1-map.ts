@@ -118,7 +118,8 @@ export function mapAcpUpdate(
     case 'plan_removed': {
       const planId = nonEmptyString(update.planId) ?? nonEmptyString(update.plan?.id);
       const rawEntries = update.entries ?? update.plan?.entries;
-      const action = kind === 'plan' ? 'set' : kind === 'plan_update' ? 'update' : 'remove';
+      const action =
+        kind === 'plan' ? 'set' : kind === 'plan_update' ? 'update' : 'remove';
       return [
         {
           type: 'plan',
@@ -218,7 +219,10 @@ export function addAcpTokenUsage(
   if (total === undefined) return next;
   const inputTokens = sumOptionalCount(total.inputTokens, next.inputTokens);
   const outputTokens = sumOptionalCount(total.outputTokens, next.outputTokens);
-  const cachedInputTokens = sumOptionalCount(total.cachedInputTokens, next.cachedInputTokens);
+  const cachedInputTokens = sumOptionalCount(
+    total.cachedInputTokens,
+    next.cachedInputTokens,
+  );
   const cacheCreationInputTokens = sumOptionalCount(
     total.cacheCreationInputTokens,
     next.cacheCreationInputTokens,

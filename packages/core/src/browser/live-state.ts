@@ -74,7 +74,9 @@ export interface LiveStateSource<TState, TEvent> {
    * been or will be passed to `onEvent`. A source that performs an unrelated
    * snapshot read followed by subscription does not satisfy this contract.
    */
-  open(input: LiveStateSourceOpenInput<TEvent>): Promise<LiveStateSourceOpenResult<TState>>;
+  open(
+    input: LiveStateSourceOpenInput<TEvent>,
+  ): Promise<LiveStateSourceOpenResult<TState>>;
 }
 
 export interface LiveStateControllerError {
@@ -112,7 +114,9 @@ export interface LiveStateController<TState> {
   resync(): Promise<LiveStateControllerSnapshot<TState>>;
   getSnapshot(): LiveStateControllerSnapshot<TState>;
   /** Synchronous external-store subscription; async listeners are removed as invalid. */
-  subscribe(listener: (snapshot: LiveStateControllerSnapshot<TState>) => void): () => void;
+  subscribe(
+    listener: (snapshot: LiveStateControllerSnapshot<TState>) => void,
+  ): () => void;
   /** Fences current work and closes any source handle that has already opened. */
   close(): Promise<LiveStateControllerSnapshot<TState>>;
 }

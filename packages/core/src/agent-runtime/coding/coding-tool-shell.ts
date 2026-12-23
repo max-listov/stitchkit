@@ -49,119 +49,130 @@ export function createShellCodingTool(
       }
       const executable = executables[input.executable];
       if (!executable) throw new Error('Coding tool executable is not declared');
-      return withCommandDirectory(config.root, input.cwd, limits.maxPathBytes, async (cwd) => {
-        const assertSandboxCwd = cwd.assertCurrent;
-        const shellAuthorization = {
-          operation: 'shell',
-          executable: input.executable,
-          args: input.args,
-          cwd: cwd.relative,
-        } as const;
-        await authorizeCodingTool(config, shellAuthorization);
-        let executablePath = executable;
-        let executableArgs = input.args;
-        let environment = config.environment ?? {};
-        if (config.sandbox) {
-          assertSandboxCwd();
-          // An adapter's error carries paths and raw tool output: it rides on the refusal as its
-          // `cause`, which the mount's `onToolError` hook receives, and the agent sees a fixed
-          // reason.
-          const probed = await probeAgentProcessSandboxOutcome(config.sandbox.adapter);
-          const grade = probed.grade;
-          if (grade.grade === 'unavailable') {
-            codingRefusal(
-              'SANDBOX_UNAVAILABLE',
-              'The configured process sandbox is unavailable',
-              {
-                details: { reason: grade.reason },
-                ...(probed.cause !== undefined && { cause: probed.cause }),
-              },
-            );
-          }
-          const missing = missingSandboxRestrictions(grade, config.sandbox.required);
-          if (missing.length > 0) {
-            codingRefusal(
-              'SANDBOX_INSUFFICIENT',
-              'The process sandbox lacks required restrictions',
-              {
-                details: { missing, grade: grade.grade },
-              },
-            );
-          }
-          try {
-            const prepared = await config.sandbox.adapter.prepare({
-              required: config.sandbox.required,
-              executable,
-              args: input.args,
-              cwd: cwd.absolute,
-              environment,
-            });
-            executablePath = prepared.executable;
-            executableArgs = [...prepared.args];
-            environment = prepared.environment ?? environment;
-          } catch (error) {
-            const refreshed = await probeAgentProcessSandboxOutcome(config.sandbox.adapter, {
-              refresh: true,
-            });
-            codingRefusal(
-              'SANDBOX_UNAVAILABLE',
-              'The process sandbox failed while preparing a command',
-              {
-                details: { grade: refreshed.grade.grade, reason: 'sandbox prepare failed' },
-                cause:
-                  refreshed.cause === undefined
-                    ? error
-                    : new AggregateError(
-                        [error, refreshed.cause],
-                        'Sandbox prepare failed and probing it again failed',
-                      ),
-              },
-            );
-          }
-        }
-        // A pathname directory (sandboxes, platforms without contained descriptors) is checked
-        // once more after every host decision; a pinned descriptor needs no name.
-        if (config.sandbox || cwd.descriptor === undefined) assertSandboxCwd();
-        const ordinary = !config.sandbox?.adapter.spawn && cwd.descriptor !== undefined;
-        // Linux enters the pinned directory through its magic link, which the kernel resolves to
-        // the descriptor's own directory, not by name; macOS has none, so a guard enters it with
-        // fchdir before the command starts.
-        const linkedCwd =
-          ordinary && process.platform === 'linux'
-            ? `/proc/${process.pid}/fd/${cwd.descriptor}`
-            : undefined;
-        return await runCodingShell({
-          ...(ordinary &&
-            linkedCwd === undefined &&
-            cwd.descriptor !== undefined && { cwdDescriptor: cwd.descriptor }),
-          ...(config.sandbox?.adapter.spawn && {
-            spawn: () => {
-              const adapter = config.sandbox?.adapter;
-              if (!adapter?.spawn) throw new Error('Sandbox launcher is unavailable');
-              assertSandboxCwd();
-              return adapter.spawn({
-                executable: executablePath,
-                args: executableArgs,
+      return withCommandDirectory(
+        config.root,
+        input.cwd,
+        limits.maxPathBytes,
+        async (cwd) => {
+          const assertSandboxCwd = cwd.assertCurrent;
+          const shellAuthorization = {
+            operation: 'shell',
+            executable: input.executable,
+            args: input.args,
+            cwd: cwd.relative,
+          } as const;
+          await authorizeCodingTool(config, shellAuthorization);
+          let executablePath = executable;
+          let executableArgs = input.args;
+          let environment = config.environment ?? {};
+          if (config.sandbox) {
+            assertSandboxCwd();
+            // An adapter's error carries paths and raw tool output: it rides on the refusal as its
+            // `cause`, which the mount's `onToolError` hook receives, and the agent sees a fixed
+            // reason.
+            const probed = await probeAgentProcessSandboxOutcome(config.sandbox.adapter);
+            const grade = probed.grade;
+            if (grade.grade === 'unavailable') {
+              codingRefusal(
+                'SANDBOX_UNAVAILABLE',
+                'The configured process sandbox is unavailable',
+                {
+                  details: { reason: grade.reason },
+                  ...(probed.cause !== undefined && { cause: probed.cause }),
+                },
+              );
+            }
+            const missing = missingSandboxRestrictions(grade, config.sandbox.required);
+            if (missing.length > 0) {
+              codingRefusal(
+                'SANDBOX_INSUFFICIENT',
+                'The process sandbox lacks required restrictions',
+                {
+                  details: { missing, grade: grade.grade },
+                },
+              );
+            }
+            try {
+              const prepared = await config.sandbox.adapter.prepare({
+                required: config.sandbox.required,
+                executable,
+                args: input.args,
                 cwd: cwd.absolute,
                 environment,
               });
-            },
-          }),
-          executableName: input.executable,
-          executable: executablePath,
-          args: executableArgs,
-          cwd: linkedCwd ?? cwd.absolute,
-          environment,
-          ...(signal && { signal }),
-          timeoutMs: limits.shellTimeoutMs,
-          terminationGraceMs: limits.shellTerminationGraceMs,
-          maxOutputBytes: limits.maxShellOutputBytes,
-          maxArtifactBytes: limits.maxArtifactBytes,
-          ...(config.artifacts && { artifacts: config.artifacts }),
-          ...(toolCallId !== undefined && { toolCallId }),
-          authorization: shellAuthorization,
-        });
-      });
+              executablePath = prepared.executable;
+              executableArgs = [...prepared.args];
+              environment = prepared.environment ?? environment;
+            } catch (error) {
+              const refreshed = await probeAgentProcessSandboxOutcome(
+                config.sandbox.adapter,
+                {
+                  refresh: true,
+                },
+              );
+              codingRefusal(
+                'SANDBOX_UNAVAILABLE',
+                'The process sandbox failed while preparing a command',
+                {
+                  details: {
+                    grade: refreshed.grade.grade,
+                    reason: 'sandbox prepare failed',
+                  },
+                  cause:
+                    refreshed.cause === undefined
+                      ? error
+                      : new AggregateError(
+                          [error, refreshed.cause],
+                          'Sandbox prepare failed and probing it again failed',
+                        ),
+                },
+              );
+            }
+          }
+          // A pathname directory (sandboxes, platforms without contained descriptors) is checked
+          // once more after every host decision; a pinned descriptor needs no name.
+          if (config.sandbox || cwd.descriptor === undefined) assertSandboxCwd();
+          const ordinary = !config.sandbox?.adapter.spawn && cwd.descriptor !== undefined;
+          // Linux enters the pinned directory through its magic link, which the kernel resolves to
+          // the descriptor's own directory, not by name; macOS has none, so a guard enters it with
+          // fchdir before the command starts.
+          const linkedCwd =
+            ordinary && process.platform === 'linux'
+              ? `/proc/${process.pid}/fd/${cwd.descriptor}`
+              : undefined;
+          return await runCodingShell({
+            ...(ordinary &&
+              linkedCwd === undefined &&
+              cwd.descriptor !== undefined && { cwdDescriptor: cwd.descriptor }),
+            ...(config.sandbox?.adapter.spawn && {
+              spawn: () => {
+                const adapter = config.sandbox?.adapter;
+                if (!adapter?.spawn) throw new Error('Sandbox launcher is unavailable');
+                assertSandboxCwd();
+                return adapter.spawn({
+                  executable: executablePath,
+                  args: executableArgs,
+                  cwd: cwd.absolute,
+                  environment,
+                });
+              },
+            }),
+            executableName: input.executable,
+            executable: executablePath,
+            args: executableArgs,
+            cwd: linkedCwd ?? cwd.absolute,
+            environment,
+            ...(signal && { signal }),
+            timeoutMs: limits.shellTimeoutMs,
+            terminationGraceMs: limits.shellTerminationGraceMs,
+            maxOutputBytes: limits.maxShellOutputBytes,
+            maxArtifactBytes: limits.maxArtifactBytes,
+            ...(config.artifacts && { artifacts: config.artifacts }),
+            ...(toolCallId !== undefined && { toolCallId }),
+            authorization: shellAuthorization,
+          });
+        },
+      );
     },
   });
 }
@@ -221,8 +232,8 @@ async function withCommandDirectory<T>(
   }
   return withCodingRoot(configuredRoot, async (root, rootPath) => {
     const relative = shaped(rootPath);
-    const directory = await openContainedDirectory(root, relative).catch((error: unknown) =>
-      refuseUnopenableCodingDirectory(error, relative),
+    const directory = await openContainedDirectory(root, relative).catch(
+      (error: unknown) => refuseUnopenableCodingDirectory(error, relative),
     );
     try {
       const absolute = path.resolve(rootPath, relative);

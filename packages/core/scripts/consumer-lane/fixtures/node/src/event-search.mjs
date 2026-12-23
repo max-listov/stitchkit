@@ -28,7 +28,11 @@ try {
     });
   }
   const search = createAgentEventSearch({ host: handle.host });
-  const hits = await search({ requestingConversationId: 'a', query: 'needle', limit: 20 });
+  const hits = await search({
+    requestingConversationId: 'a',
+    query: 'needle',
+    limit: 20,
+  });
   proof(
     'event search',
     hits.length === 1 && hits[0].conversationId === 'a' && hits[0].seq === 1,

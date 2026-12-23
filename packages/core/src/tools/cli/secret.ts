@@ -196,7 +196,8 @@ function readSecretFromTty(
       if (finished) return;
       let text: string;
       try {
-        text = typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+        text =
+          typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
       } catch {
         fail(validationSecretError('Secret input must be valid UTF-8'), true);
         return;
@@ -398,7 +399,10 @@ export async function readSecret(options: ReadSecretOptions = {}): Promise<strin
  * with `VALIDATION_ERROR`, refuses group/world-accessible files with
  * `FORBIDDEN` and a `chmod 600` hint, and maps missing files to `NOT_FOUND`.
  */
-export function readSecretFile(path: string, options: ReadSecretFileOptions = {}): string {
+export function readSecretFile(
+  path: string,
+  options: ReadSecretFileOptions = {},
+): string {
   assertPositiveSafeInteger('readSecretFile maxBytes', options.maxBytes);
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_SECRET_BYTES;
   let bytes: Uint8Array;

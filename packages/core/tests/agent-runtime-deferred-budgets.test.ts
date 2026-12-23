@@ -92,9 +92,9 @@ describe('deferred Agent tool ceilings', () => {
       matches: [],
       truncated: true,
     });
-    expect(new TextEncoder().encode(JSON.stringify(selected)).byteLength).toBeLessThanOrEqual(
-      512,
-    );
+    expect(
+      new TextEncoder().encode(JSON.stringify(selected)).byteLength,
+    ).toBeLessThanOrEqual(512);
     expect(events).toContainEqual(expect.objectContaining({ rejectedNames: 2 }));
     expect(JSON.stringify(events)).not.toContain('private-query');
 
@@ -110,7 +110,12 @@ describe('deferred Agent tool ceilings', () => {
     const tool = definition('target');
     const searchOnly = createDeferredAgentToolSurface({
       runtimeTools: [tool],
-      search: { name: 'tool_search', maxQueryBytes: 32, maxResults: 1, maxResultBytes: 512 },
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 32,
+        maxResults: 1,
+        maxResultBytes: 512,
+      },
       activation: { maxSelectedTools: 1, maxActiveTools: 1, maxSchemaBytes: 4_096 },
     });
     const receipt = await searchExecutor(
@@ -121,7 +126,12 @@ describe('deferred Agent tool ceilings', () => {
     const pinned = createDeferredAgentToolSurface({
       runtimeTools: [tool],
       pins: () => ['target'],
-      search: { name: 'tool_search', maxQueryBytes: 32, maxResults: 1, maxResultBytes: 512 },
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 32,
+        maxResults: 1,
+        maxResultBytes: 512,
+      },
       activation: { maxSelectedTools: 1, maxActiveTools: 1, maxSchemaBytes: 4_096 },
     });
     await expect(
@@ -150,7 +160,12 @@ describe('deferred Agent tool ceilings', () => {
         runtimeTools: [lesson],
         alwaysOn: ['lesson_put'],
         ...(inputNestingDepth !== undefined && { inputNestingDepth }),
-        search: { name: 'tool_search', maxQueryBytes: 64, maxResults: 1, maxResultBytes: 512 },
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 64,
+          maxResults: 1,
+          maxResultBytes: 512,
+        },
         activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 100_000 },
       });
       const tool = deferred.mount(runContext, {
@@ -191,7 +206,12 @@ describe('deferred Agent tool ceilings', () => {
         runtimeTools: [compute],
         alwaysOn: ['compute'],
         inputRecursionDepth: 6,
-        search: { name: 'tool_search', maxQueryBytes: 64, maxResults: 1, maxResultBytes: 512 },
+        search: {
+          name: 'tool_search',
+          maxQueryBytes: 64,
+          maxResults: 1,
+          maxResultBytes: 512,
+        },
         activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes },
         observe: (event) => events.push(event),
       });
@@ -213,7 +233,12 @@ describe('deferred Agent tool ceilings', () => {
   test('a mount refuses the projection and tool-catalog options the surface owns', () => {
     const deferred = createDeferredAgentToolSurface({
       runtimeTools: [definition('target')],
-      search: { name: 'tool_search', maxQueryBytes: 32, maxResults: 1, maxResultBytes: 512 },
+      search: {
+        name: 'tool_search',
+        maxQueryBytes: 32,
+        maxResults: 1,
+        maxResultBytes: 512,
+      },
       activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 4_096 },
     });
     for (const option of [
@@ -260,8 +285,13 @@ describe('deferred Agent tool ceilings', () => {
         },
       },
     );
-    const service = createImplement<RuntimeContext>()(contract, { act: () => ({ ok: true }) });
-    const extend = { schema: { tenant: z.string().describe('Tenant') }, resolve: () => ({}) };
+    const service = createImplement<RuntimeContext>()(contract, {
+      act: () => ({ ok: true }),
+    });
+    const extend = {
+      schema: { tenant: z.string().describe('Tenant') },
+      resolve: () => ({}),
+    };
     const shapes = async (projection: {
       extend?: typeof extend;
       flattenUnionInput?: boolean;
@@ -283,7 +313,10 @@ describe('deferred Agent tool ceilings', () => {
         activation: { maxSelectedTools: 1, maxActiveTools: 2, maxSchemaBytes: 8_192 },
       });
       const tools = deferred.mount(runContext, { access: { open: 'local-operator' } });
-      await searchExecutor(tools)({ query: 'act' }, { toolCallId: 'search', messages: [] });
+      await searchExecutor(tools)(
+        { query: 'act' },
+        { toolCallId: 'search', messages: [] },
+      );
       const mountedTool = tools.act_tool;
       if (!mountedTool) throw new Error('expected the act tool');
       const mounted = mountedTool.inputSchema;

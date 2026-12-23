@@ -208,7 +208,9 @@ export function createSignedTokenCodec<TPayload>(
       matched = true;
     } else {
       for (const previousKey of previousKeys) {
-        if (timingSafeBytesEqual(providedMac, hmacSha256Bytes(previousKey, signingInput))) {
+        if (
+          timingSafeBytesEqual(providedMac, hmacSha256Bytes(previousKey, signingInput))
+        ) {
           matched = true;
           rotated = true;
           break;

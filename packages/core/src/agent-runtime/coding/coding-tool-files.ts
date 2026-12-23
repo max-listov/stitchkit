@@ -53,22 +53,22 @@ async function openAuthorizedWriteParent(
   relative: string,
   createsDirectories: readonly string[],
 ) {
-  return openContainedParent(root, relative, { createDirectories: createsDirectories }).catch(
-    (error: unknown) => {
-      if (error instanceof UnapprovedContainedDirectoryError) {
-        codingPathRefusal(
-          'CONFLICT',
-          'The directory creation plan changed during authorization',
-          relative,
-          {
-            details: { createsDirectories },
-            hint: 'Retry the write so the host can authorize the current directories.',
-          },
-        );
-      }
-      refuseWriteConflict(error, relative, { createsDirectories });
-    },
-  );
+  return openContainedParent(root, relative, {
+    createDirectories: createsDirectories,
+  }).catch((error: unknown) => {
+    if (error instanceof UnapprovedContainedDirectoryError) {
+      codingPathRefusal(
+        'CONFLICT',
+        'The directory creation plan changed during authorization',
+        relative,
+        {
+          details: { createsDirectories },
+          hint: 'Retry the write so the host can authorize the current directories.',
+        },
+      );
+    }
+    refuseWriteConflict(error, relative, { createsDirectories });
+  });
 }
 
 export function createFileCodingTools(
@@ -84,12 +84,19 @@ export function createFileCodingTools(
     expose: ['AGENT'],
     handler: async ({ input }) =>
       withCodingRoot(config.root, async (root, rootPath) => {
-        const relative = boundedCodingRelativePath(rootPath, input.path, limits.maxPathBytes);
+        const relative = boundedCodingRelativePath(
+          rootPath,
+          input.path,
+          limits.maxPathBytes,
+        );
         await authorizeCodingPathChain(config, relative, root);
         const handle = await openContainedFile(root, relative).catch((error: unknown) =>
           refuseMissingCodingPath(error, relative),
         );
-        const maximum = Math.min(input.maxBytes ?? limits.maxReadBytes, limits.maxReadBytes);
+        const maximum = Math.min(
+          input.maxBytes ?? limits.maxReadBytes,
+          limits.maxReadBytes,
+        );
         let selected: Buffer;
         // The caller addresses bytes, and may resume inside a character. `start`
         // is the aligned byte the returned text actually begins at, which is not
@@ -99,14 +106,19 @@ export function createFileCodingTools(
         let sha256: string;
         try {
           await authorizeCodingTool(config, { operation: 'read', path: relative });
-          await assertContainedFileCurrent(root, relative, handle).catch((error: unknown) =>
-            refuseMissingCodingPath(error, relative),
+          await assertContainedFileCurrent(root, relative, handle).catch(
+            (error: unknown) => refuseMissingCodingPath(error, relative),
           );
           const metadata = await handle.stat();
           if (!metadata.isFile()) {
-            codingPathRefusal('BAD_REQUEST', 'This path is not a regular file', relative, {
-              hint: 'Use list_directory to see what is here.',
-            });
+            codingPathRefusal(
+              'BAD_REQUEST',
+              'This path is not a regular file',
+              relative,
+              {
+                hint: 'Use list_directory to see what is here.',
+              },
+            );
           }
           size = metadata.size;
           // Read a few bytes past the window: a character that straddles the cut
@@ -175,7 +187,11 @@ export function createFileCodingTools(
     expose: ['AGENT'],
     handler: async ({ input }) =>
       withCodingRoot(config.root, async (root, rootPath) => {
-        const relative = boundedCodingRelativePath(rootPath, input.path, limits.maxPathBytes);
+        const relative = boundedCodingRelativePath(
+          rootPath,
+          input.path,
+          limits.maxPathBytes,
+        );
         await authorizeCodingPathChain(config, relative, root);
         const bytes = Buffer.byteLength(input.content);
         if (bytes > limits.maxWriteBytes) {
@@ -192,9 +208,10 @@ export function createFileCodingTools(
         // Read what would be created BEFORE anything is created: the host cannot
         // authorize a mutation it has not been told about, and `openContainedParent`
         // used to run ahead of `authorize` entirely.
-        const createsDirectories = await missingContainedDirectories(root, relative).catch(
-          (error: unknown) => refuseWriteConflict(error, relative),
-        );
+        const createsDirectories = await missingContainedDirectories(
+          root,
+          relative,
+        ).catch((error: unknown) => refuseWriteConflict(error, relative));
         await authorizeCodingTool(config, {
           operation: 'write',
           path: relative,
@@ -204,7 +221,11 @@ export function createFileCodingTools(
         });
         // The lock `edit_file` holds: a write must not land between its read and its replace.
         await withCodingPathLock(root, relative, async () => {
-          const parent = await openAuthorizedWriteParent(root, relative, createsDirectories);
+          const parent = await openAuthorizedWriteParent(
+            root,
+            relative,
+            createsDirectories,
+          );
           try {
             await assertContainedParentCurrent(root, relative, parent.handle).catch(
               (error: unknown) => refuseWriteConflict(error, relative),

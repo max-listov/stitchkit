@@ -54,7 +54,9 @@ describe('the spend guide coverage guard', () => {
   const guardedSymbols = (): string[] => {
     const guide = readFileSync(join(REPOSITORY, 'docs/guide/spend.md'), 'utf8');
     const block =
-      /module: 'stitchkit\/agent-runtime\/openrouter',\s*symbols: \[([^\]]*)\]/u.exec(guide);
+      /module: 'stitchkit\/agent-runtime\/openrouter',\s*symbols: \[([^\]]*)\]/u.exec(
+        guide,
+      );
     return [...(block?.[1] ?? '').matchAll(/'([^']+)'/gu)].map((match) => match[1] ?? '');
   };
 

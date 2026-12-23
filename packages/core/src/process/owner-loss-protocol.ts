@@ -66,7 +66,9 @@ export function prepareOwnerLossGuardLaunch(
 }
 
 /** Parse the arguments following {@link OWNER_LOSS_GUARD_FLAG} in any option order. */
-export function parseOwnerLossGuardArgs(argv: readonly string[]): ParsedOwnerLossGuardArgs {
+export function parseOwnerLossGuardArgs(
+  argv: readonly string[],
+): ParsedOwnerLossGuardArgs {
   const signalTarget = argv[0];
   let index = 1;
   let cwdDescriptor: number | undefined;
@@ -74,7 +76,8 @@ export function parseOwnerLossGuardArgs(argv: readonly string[]): ParsedOwnerLos
   while (index < argv.length) {
     const token = argv[index];
     if (token === '--stitchkit-cwd-fd' && cwdDescriptor === undefined) {
-      if (argv[index + 1] !== '4') throw new Error('Invalid command directory descriptor');
+      if (argv[index + 1] !== '4')
+        throw new Error('Invalid command directory descriptor');
       cwdDescriptor = 4;
       index += 2;
       continue;

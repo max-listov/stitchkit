@@ -334,7 +334,9 @@ export function scanCliArgv<TGlobals extends z.ZodObject = z.ZodObject>(
  * this one question.
  */
 export function answersBeforeArguments(scan: InternalCliScan): boolean {
-  return scan.topLevelHelp || scan.version || scan.framework.help || scan.framework.schema;
+  return (
+    scan.topLevelHelp || scan.version || scan.framework.help || scan.framework.schema
+  );
 }
 
 /** Single-pass CLI scan: globals, framework flags, route and argument errors. */

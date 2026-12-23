@@ -5,7 +5,7 @@ export { Badge } from './badge';
 export { Button } from './button';
 export { buttonVariants } from './button-variants';
 export * from './card';
-export { CardDeck, type CardDeckProps } from './card-deck';
+export { CardDeck } from './card-deck';
 export * from './charts';
 export { Checkbox, TriStateCheckbox } from './checkbox';
 export { ConfirmationModal } from './confirmation-modal';
@@ -27,7 +27,7 @@ export { Switch } from './switch';
 export * from './table';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 export { Textarea } from './textarea';
-export { Toaster, toast } from './toaster';
+export { toast } from './toaster';
 export {
   Tooltip,
   TooltipContent,

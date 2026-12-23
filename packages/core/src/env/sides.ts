@@ -31,7 +31,8 @@ export function browserNames(
   const { clientPrefix } = sides;
   return Object.keys(shape).filter(
     (name) =>
-      sides.shared.has(name) || (clientPrefix !== undefined && name.startsWith(clientPrefix)),
+      sides.shared.has(name) ||
+      (clientPrefix !== undefined && name.startsWith(clientPrefix)),
   );
 }
 
@@ -48,7 +49,10 @@ export function visibleInBrowser(
  * bundler would write into the bundle anyway (it carries the prefix or is
  * shared), and one marked `secret()` — the page is as public as a bundle.
  */
-function checkFromPage(shape: Readonly<Record<string, z.ZodType>>, sides: EnvSides): void {
+function checkFromPage(
+  shape: Readonly<Record<string, z.ZodType>>,
+  sides: EnvSides,
+): void {
   const { clientPrefix } = sides;
   for (const name of sides.fromPage) {
     const schema = shape[name];
@@ -77,7 +81,10 @@ function checkFromPage(shape: Readonly<Record<string, z.ZodType>>, sides: EnvSid
  * declared or already carries the prefix, and a browser variable marked
  * secret — a bundler writes it into a file anyone can download.
  */
-export function checkSides(shape: Readonly<Record<string, z.ZodType>>, sides: EnvSides): void {
+export function checkSides(
+  shape: Readonly<Record<string, z.ZodType>>,
+  sides: EnvSides,
+): void {
   const { clientPrefix } = sides;
   if (clientPrefix !== undefined && clientPrefix === '') {
     throw new TypeError('clientPrefix names a prefix; leave it out when there is none');

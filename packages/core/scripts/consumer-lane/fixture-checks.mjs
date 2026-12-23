@@ -57,7 +57,8 @@ export async function runBoundedPool(items, concurrency, fn) {
       }
     }
   };
-  const limit = Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1;
+  const limit =
+    Number.isFinite(concurrency) && concurrency >= 1 ? Math.floor(concurrency) : 1;
   const width = Math.max(1, Math.min(limit, items.length));
   await Promise.all(Array.from({ length: width }, worker));
   if (failure !== undefined) throw failure.error;
@@ -124,7 +125,8 @@ export function parseConsumerLaneArgs(argv) {
       continue;
     }
     if (argument.startsWith('--repeat=')) {
-      if (repeat !== undefined) throw new Error('Duplicate consumer-lane --repeat option');
+      if (repeat !== undefined)
+        throw new Error('Duplicate consumer-lane --repeat option');
       const raw = argument.slice('--repeat='.length);
       const parsed = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
       if (!Number.isSafeInteger(parsed) || parsed < 1) {
@@ -157,7 +159,9 @@ export function parseConsumerLaneArgs(argv) {
 async function runScriptChecks(ctx, dir, checks) {
   let failed = false;
   for (const [label, runtime, file, marker] of checks) {
-    const output = await ctx.asyncStep(label, () => runAsync(runtime, [`src/${file}`], dir));
+    const output = await ctx.asyncStep(label, () =>
+      runAsync(runtime, [`src/${file}`], dir),
+    );
     if (!output.includes(marker)) {
       console.error(`[consumer-lane] ${label} produced no proof`, output);
       failed = true;
@@ -228,7 +232,9 @@ export async function verifyFixtureInstallBoundaries(ctx, name, dir) {
       // 0.80.0 broke a public API, so any target above it must name it.
       if (!plan.includes('## 0.80.0') || !plan.includes('Who must act')) {
         failed = true;
-        console.error(`[consumer-lane] node: the installed binary printed no plan\n${plan}`);
+        console.error(
+          `[consumer-lane] node: the installed binary printed no plan\n${plan}`,
+        );
       }
     }
   }
@@ -244,7 +250,9 @@ export async function verifyFixtureTypechecks(ctx, name, dir) {
   const strict = await ctx.asyncStep(`${name}: typecheck`, () => runTsc(dir, []));
   if (strict.trim()) {
     failed = true;
-    console.error(`[consumer-lane] ${name}: does not typecheck for a consumer\n${strict}`);
+    console.error(
+      `[consumer-lane] ${name}: does not typecheck for a consumer\n${strict}`,
+    );
   }
 
   const libCheck = await ctx.asyncStep(`${name}: declaration check`, () =>
@@ -252,7 +260,9 @@ export async function verifyFixtureTypechecks(ctx, name, dir) {
   );
   if (libCheck.includes(TSC_EXECUTION_FAILURE_MARKER)) {
     failed = true;
-    console.error(`[consumer-lane] ${name}: declaration check did not complete\n${libCheck}`);
+    console.error(
+      `[consumer-lane] ${name}: declaration check did not complete\n${libCheck}`,
+    );
     return { failed, unresolved: [] };
   }
   if ((name === 'nodenext' || name === 'mcp-only') && libCheck.trim()) {
@@ -375,7 +385,12 @@ export function verifyMinimalFixtureExtras(ctx, dir) {
       ],
     ];
   });
-  const bunOnly = MINIMAL_BUN_CHECKS.map(([f, n]) => [`minimal: ${n}`, 'bun', f, `${n}: ok`]);
+  const bunOnly = MINIMAL_BUN_CHECKS.map(([f, n]) => [
+    `minimal: ${n}`,
+    'bun',
+    f,
+    `${n}: ok`,
+  ]);
   return runScriptChecks(ctx, dir, [...dual, ...bunOnly]);
 }
 

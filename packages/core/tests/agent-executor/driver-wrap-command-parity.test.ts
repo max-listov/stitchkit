@@ -79,8 +79,14 @@ describe('agent-executor wrapCommand driver parity', () => {
     const _checks: [
       AssertAssignable<AcpDriverConfig['wrapCommand'], ProcessSandbox['wrapCommand']>,
       AssertAssignable<CodexDriverConfig['wrapCommand'], ProcessSandbox['wrapCommand']>,
-      AssertAssignable<ClaudeSdkDriverConfig['wrapCommand'], ProcessSandbox['wrapCommand']>,
-      AssertAssignable<ClaudeCliDriverConfig['wrapCommand'], ProcessSandbox['wrapCommand']>,
+      AssertAssignable<
+        ClaudeSdkDriverConfig['wrapCommand'],
+        ProcessSandbox['wrapCommand']
+      >,
+      AssertAssignable<
+        ClaudeCliDriverConfig['wrapCommand'],
+        ProcessSandbox['wrapCommand']
+      >,
     ] = [true, true, true, true];
     expect(_checks).toHaveLength(4);
 

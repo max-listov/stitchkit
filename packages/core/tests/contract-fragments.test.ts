@@ -10,7 +10,11 @@ import {
   defineErrors,
   withToolView,
 } from '../src/entrypoints';
-import { createHandler, createScopedImplement, implement } from '../src/entrypoints/server';
+import {
+  createHandler,
+  createScopedImplement,
+  implement,
+} from '../src/entrypoints/server';
 
 const appErrors = defineErrors({
   DOC_LOCKED: { status: 423, message: 'Document is locked' },
@@ -166,7 +170,8 @@ describe('defineEndpoints and composeEndpoints', () => {
 
     // Runtime duplicate rejection
     expect(() =>
-      (composeEndpoints as (...args: unknown[]) => unknown)(
+      composeEndpoints(
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
         { dup: { method: 'GET', path: '/a', desc: 'A' } },
         { dup: { method: 'GET', path: '/b', desc: 'B' } },
       ),
@@ -174,22 +179,20 @@ describe('defineEndpoints and composeEndpoints', () => {
 
     // Prototype pollution keys and non-object fragments refused
     const protoFrag = JSON.parse('{"__proto__":{"method":"GET","path":"/x","desc":"X"}}');
-    expect(() => (composeEndpoints as (...args: unknown[]) => unknown)(protoFrag)).toThrow(
-      TypeError,
-    );
+    expect(() => composeEndpoints(protoFrag)).toThrow(TypeError);
     expect(() =>
-      (composeEndpoints as (...args: unknown[]) => unknown)({
+      composeEndpoints({
         constructor: { method: 'GET', path: '/c', desc: 'C' },
       }),
     ).toThrow(TypeError);
     expect(() =>
-      (composeEndpoints as (...args: unknown[]) => unknown)({
+      composeEndpoints({
         prototype: { method: 'GET', path: '/p', desc: 'P' },
       }),
     ).toThrow(TypeError);
-    expect(() => (composeEndpoints as (...args: unknown[]) => unknown)(null)).toThrow(
-      TypeError,
-    );
-    expect(() => (composeEndpoints as (...args: unknown[]) => unknown)([])).toThrow(TypeError);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => composeEndpoints(null)).toThrow(TypeError);
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    expect(() => composeEndpoints([])).toThrow(TypeError);
   });
 });

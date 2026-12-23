@@ -1,10 +1,12 @@
 // Records, in order, every `fsync` and every rename an activation makes, by path relative to
 // the installation root, and prints them as one JSON array.
+
 import { mock } from 'bun:test';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { loadOnDemand } from '../support/load-on-demand';
 
 const [root] = process.argv.slice(2);
 if (!root) throw new Error('Expected a scratch directory');
@@ -31,8 +33,8 @@ mock.module('node:fs/promises', () => ({
   },
 }));
 
-const { ARTIFACT_MANIFEST_FILENAME, activateVersionedArtifact } = await import(
-  '../../src/entrypoints/service-host'
+const { ARTIFACT_MANIFEST_FILENAME, activateVersionedArtifact } = await loadOnDemand(
+  () => import('../../src/entrypoints/service-host'),
 );
 
 const source = join(root, 'source');
@@ -56,7 +58,11 @@ fs.writeFileSync(
   }),
 );
 fs.mkdirSync(install);
-await activateVersionedArtifact({ rootDir: install, sourceDir: source, releaseKey: 'v1' });
+await activateVersionedArtifact({
+  rootDir: install,
+  sourceDir: source,
+  releaseKey: 'v1',
+});
 // The staging name is random: name it by its role.
 console.log(
   JSON.stringify(

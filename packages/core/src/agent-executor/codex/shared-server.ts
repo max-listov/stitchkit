@@ -181,7 +181,9 @@ export async function openCodexSharedServer(
         if (!liveness.closing && !abortedByCaller) liveness.markLost(error);
         globalExternalPending.clear();
         failAllThreads(
-          abortedByCaller && input.signal !== undefined ? abortReason(input.signal) : error,
+          abortedByCaller && input.signal !== undefined
+            ? abortReason(input.signal)
+            : error,
         );
         linked.abort();
         if (shouldNotify)
@@ -232,7 +234,10 @@ export async function openCodexSharedServer(
       // The process is this driver's alone (stdio): what it still asks is answered as stopped.
       const answer = liveness.closingGracefully;
       await releaseExternalCodexRequestsBeforeStop(
-        [globalExternalPending, ...[...threads.values()].map((slot) => slot.externalPending)],
+        [
+          globalExternalPending,
+          ...[...threads.values()].map((slot) => slot.externalPending),
+        ],
         answer,
       );
       failAllThreads(new Error('The Codex shared server closed'));

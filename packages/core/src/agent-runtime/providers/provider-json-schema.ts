@@ -40,7 +40,11 @@ const isDefinitionMap = (keyword: string): boolean =>
 function flattenStrictAnyOf(branches: readonly unknown[]): unknown[] {
   const flat: unknown[] = [];
   for (const branch of branches) {
-    if (isRecord(branch) && Array.isArray(branch.anyOf) && Object.keys(branch).length === 1) {
+    if (
+      isRecord(branch) &&
+      Array.isArray(branch.anyOf) &&
+      Object.keys(branch).length === 1
+    ) {
       flat.push(...flattenStrictAnyOf(branch.anyOf));
     } else {
       flat.push(branch);
@@ -49,9 +53,13 @@ function flattenStrictAnyOf(branches: readonly unknown[]): unknown[] {
   return flat;
 }
 
-function makeStrictNullable(propSchema: Record<string, unknown>): Record<string, unknown> {
+function makeStrictNullable(
+  propSchema: Record<string, unknown>,
+): Record<string, unknown> {
   if (propSchema.const !== undefined) {
-    return propSchema.const === null ? propSchema : { anyOf: [propSchema, { type: 'null' }] };
+    return propSchema.const === null
+      ? propSchema
+      : { anyOf: [propSchema, { type: 'null' }] };
   }
   if (Array.isArray(propSchema.enum)) {
     const nextEnum = propSchema.enum.includes(null)
@@ -82,7 +90,9 @@ function makeStrictNullable(propSchema: Record<string, unknown>): Record<string,
   }
   if (Array.isArray(propSchema.anyOf)) {
     const flat = flattenStrictAnyOf(propSchema.anyOf);
-    const alreadyNullable = flat.some((branch) => isRecord(branch) && branch.type === 'null');
+    const alreadyNullable = flat.some(
+      (branch) => isRecord(branch) && branch.type === 'null',
+    );
     return alreadyNullable
       ? { ...propSchema, anyOf: flat }
       : { ...propSchema, anyOf: [...flat, { type: 'null' }] };
@@ -150,7 +160,11 @@ export function normalizeOpenAiJsonSchema(
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(unwrapped)) {
       if (OPENAI_UNSUPPORTED_KEYWORDS.has(key)) continue;
-      if (key === 'pattern' && typeof entry === 'string' && REGEX_LOOKAROUND.test(entry)) {
+      if (
+        key === 'pattern' &&
+        typeof entry === 'string' &&
+        REGEX_LOOKAROUND.test(entry)
+      ) {
         continue;
       }
       if (strict && (key === 'oneOf' || key === 'anyOf') && Array.isArray(entry)) {

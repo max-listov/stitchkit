@@ -318,7 +318,14 @@
           }
         }
       },
-      "required": ["protocol", "instance", "executorId", "engines", "profiles", "resumable"],
+      "required": [
+        "protocol",
+        "instance",
+        "executorId",
+        "engines",
+        "profiles",
+        "resumable"
+      ],
       "additionalProperties": false
     },
     "claim": {
@@ -588,7 +595,15 @@
                     "additionalProperties": false
                   }
                 },
-                "required": ["type", "callId", "toolName", "input", "turnId", "itemId", "raw"],
+                "required": [
+                  "type",
+                  "callId",
+                  "toolName",
+                  "input",
+                  "turnId",
+                  "itemId",
+                  "raw"
+                ],
                 "additionalProperties": false
               },
               {
@@ -970,7 +985,14 @@
                     "maximum": 9007199254740991
                   }
                 },
-                "required": ["type", "turnId", "itemId", "raw", "usedTokens", "windowTokens"],
+                "required": [
+                  "type",
+                  "turnId",
+                  "itemId",
+                  "raw",
+                  "usedTokens",
+                  "windowTokens"
+                ],
                 "additionalProperties": false
               },
               {

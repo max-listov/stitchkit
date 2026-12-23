@@ -1,5 +1,8 @@
 import type { AcpSession } from '../acp/v1-session';
-import { codexDriverCapabilities, codexSharedServerCapabilities } from '../codex/capabilities';
+import {
+  codexDriverCapabilities,
+  codexSharedServerCapabilities,
+} from '../codex/capabilities';
 import type { CodexControlClient, CodexControlConnection } from '../codex/control-client';
 import type { CodexSession, CodexTurn } from '../codex/session-types';
 import type { CodexSharedServer } from '../codex/shared-server';
@@ -103,12 +106,14 @@ function buildCodexControlMethods(
     listLoadedThreads:
       overrides?.listLoadedThreads ?? unexpected(stubName, 'listLoadedThreads'),
     archiveThread: overrides?.archiveThread ?? unexpected(stubName, 'archiveThread'),
-    unarchiveThread: overrides?.unarchiveThread ?? unexpected(stubName, 'unarchiveThread'),
+    unarchiveThread:
+      overrides?.unarchiveThread ?? unexpected(stubName, 'unarchiveThread'),
     updateThreadMetadata:
       overrides?.updateThreadMetadata ?? unexpected(stubName, 'updateThreadMetadata'),
     setThreadName: overrides?.setThreadName ?? unexpected(stubName, 'setThreadName'),
     resumeThread: overrides?.resumeThread ?? unexpected(stubName, 'resumeThread'),
-    startThreadTurn: overrides?.startThreadTurn ?? unexpected(stubName, 'startThreadTurn'),
+    startThreadTurn:
+      overrides?.startThreadTurn ?? unexpected(stubName, 'startThreadTurn'),
     interruptTurn: overrides?.interruptTurn ?? unexpected(stubName, 'interruptTurn'),
     steerTurn: overrides?.steerTurn ?? unexpected(stubName, 'steerTurn'),
     compactThread: overrides?.compactThread ?? unexpected(stubName, 'compactThread'),
@@ -128,7 +133,12 @@ export function createStubCodexControlConnection(
 ): CodexControlConnection {
   const stubName = 'StubCodexControlConnection';
   return {
-    providerPid: pickOptional(overrides, 'providerPid', overrides?.providerPid, undefined),
+    providerPid: pickOptional(
+      overrides,
+      'providerPid',
+      overrides?.providerPid,
+      undefined,
+    ),
     userAgent: pickOptional(
       overrides,
       'userAgent',
@@ -142,12 +152,19 @@ export function createStubCodexControlConnection(
 }
 
 /** Create a fail-loud {@link CodexSession} stub with a safe no-op `close()` default and a valid default `threadContext`. */
-export function createStubCodexSession(overrides?: StubOverrides<CodexSession>): CodexSession {
+export function createStubCodexSession(
+  overrides?: StubOverrides<CodexSession>,
+): CodexSession {
   const stubName = 'StubCodexSession';
   const nativeThreadId = overrides?.nativeThreadId ?? 'stub-thread-1';
   return {
     nativeThreadId,
-    providerPid: pickOptional(overrides, 'providerPid', overrides?.providerPid, undefined),
+    providerPid: pickOptional(
+      overrides,
+      'providerPid',
+      overrides?.providerPid,
+      undefined,
+    ),
     userAgent: pickOptional(
       overrides,
       'userAgent',
@@ -179,12 +196,14 @@ export function createStubCodexSession(overrides?: StubOverrides<CodexSession>):
     listLoadedThreads:
       overrides?.listLoadedThreads ?? unexpected(stubName, 'listLoadedThreads'),
     archiveThread: overrides?.archiveThread ?? unexpected(stubName, 'archiveThread'),
-    unarchiveThread: overrides?.unarchiveThread ?? unexpected(stubName, 'unarchiveThread'),
+    unarchiveThread:
+      overrides?.unarchiveThread ?? unexpected(stubName, 'unarchiveThread'),
     updateThreadMetadata:
       overrides?.updateThreadMetadata ?? unexpected(stubName, 'updateThreadMetadata'),
     setThreadName: overrides?.setThreadName ?? unexpected(stubName, 'setThreadName'),
     resumeThread: overrides?.resumeThread ?? unexpected(stubName, 'resumeThread'),
-    startThreadTurn: overrides?.startThreadTurn ?? unexpected(stubName, 'startThreadTurn'),
+    startThreadTurn:
+      overrides?.startThreadTurn ?? unexpected(stubName, 'startThreadTurn'),
     interruptTurn: overrides?.interruptTurn ?? unexpected(stubName, 'interruptTurn'),
     steerTurn: overrides?.steerTurn ?? unexpected(stubName, 'steerTurn'),
     forkThread: overrides?.forkThread ?? unexpected(stubName, 'forkThread'),
@@ -199,7 +218,12 @@ export function createStubCodexSharedServer(
 ): CodexSharedServer {
   const stubName = 'StubCodexSharedServer';
   return {
-    providerPid: pickOptional(overrides, 'providerPid', overrides?.providerPid, undefined),
+    providerPid: pickOptional(
+      overrides,
+      'providerPid',
+      overrides?.providerPid,
+      undefined,
+    ),
     userAgent: pickOptional(
       overrides,
       'userAgent',
@@ -249,7 +273,12 @@ export function createStubAcpSession(overrides?: StubOverrides<AcpSession>): Acp
   );
   return {
     nativeThreadId: overrides?.nativeThreadId ?? 'stub-acp-1',
-    providerPid: pickOptional(overrides, 'providerPid', overrides?.providerPid, undefined),
+    providerPid: pickOptional(
+      overrides,
+      'providerPid',
+      overrides?.providerPid,
+      undefined,
+    ),
     approvalEnforcement: overrides?.approvalEnforcement ?? 'agent-initiated',
     initialized: overrides?.initialized ?? { protocolVersion: 1 },
     configOptions: overrides?.configOptions ?? [],
@@ -257,7 +286,8 @@ export function createStubAcpSession(overrides?: StubOverrides<AcpSession>): Acp
     commands: overrides?.commands ?? [],
     ...(sessionMeta !== undefined && { sessionMeta }),
     startTurn: overrides?.startTurn ?? unexpected(stubName, 'startTurn'),
-    setConfigOption: overrides?.setConfigOption ?? unexpected(stubName, 'setConfigOption'),
+    setConfigOption:
+      overrides?.setConfigOption ?? unexpected(stubName, 'setConfigOption'),
     respond: overrides?.respond ?? unexpected(stubName, 'respond'),
     steerTurn: overrides?.steerTurn ?? unexpected(stubName, 'steerTurn'),
     close: overrides?.close ?? noopClose,

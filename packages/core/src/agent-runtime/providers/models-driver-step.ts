@@ -157,7 +157,8 @@ export interface AgentToolApprovalCallOptions<CONTEXT = unknown> {
   readonly runtimeContext: CONTEXT;
 }
 
-type ToolInputOf<T> = T extends AgentTool<infer TInput, infer _TOutput> ? TInput : unknown;
+type ToolInputOf<T> =
+  T extends AgentTool<infer TInput, infer _TOutput> ? TInput : unknown;
 
 /**
  * Per-tool approval rule with typed input inferred from the corresponding `AgentTool`.
@@ -186,7 +187,10 @@ export type AgentToolApprovalConfiguration<
       options: AgentToolApprovalCallOptions<CONTEXT>,
     ) => AgentToolApprovalDecision | Promise<AgentToolApprovalDecision>)
   | {
-      readonly [K in keyof TOOLS]?: AgentToolApprovalToolRule<CONTEXT, ToolInputOf<TOOLS[K]>>;
+      readonly [K in keyof TOOLS]?: AgentToolApprovalToolRule<
+        CONTEXT,
+        ToolInputOf<TOOLS[K]>
+      >;
     };
 
 /** Whole-step batch policy hook invoked once all tool calls of a step have been parsed and validated. */

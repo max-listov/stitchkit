@@ -70,8 +70,12 @@ test('a process CLI saves defineViewFileTool media under their source names thro
     });
     // The names crossed the MCP connection inside the media blocks.
     expect((await readdir(output)).sort()).toEqual(['picture.png', 'voice.ogg']);
-    expect(new Uint8Array(await readFile(join(output, 'picture.png')))).toEqual(IMAGE_BYTES);
-    expect(new Uint8Array(await readFile(join(output, 'voice.ogg')))).toEqual(AUDIO_BYTES);
+    expect(new Uint8Array(await readFile(join(output, 'picture.png')))).toEqual(
+      IMAGE_BYTES,
+    );
+    expect(new Uint8Array(await readFile(join(output, 'voice.ogg')))).toEqual(
+      AUDIO_BYTES,
+    );
     expect(err.match(/^saved /gm)).toHaveLength(2);
     // Stdout carries a link to each saved file and none of their bytes.
     expect(JSON.parse(out).content).toEqual([
@@ -130,7 +134,9 @@ test('a process CLI saves the raw mountViewFile media under their source names: 
     });
     // The only carrier here is the block of `content` itself, and the name is in it.
     expect(await readdir(output)).toEqual(['picture.png']);
-    expect(new Uint8Array(await readFile(join(output, 'picture.png')))).toEqual(IMAGE_BYTES);
+    expect(new Uint8Array(await readFile(join(output, 'picture.png')))).toEqual(
+      IMAGE_BYTES,
+    );
     expect(JSON.parse(out).content).toEqual([
       savedLink(output, 'picture.png', 'image/png', IMAGE_BYTES.length),
       { type: 'text', text: '[image] image/png, 0KB' },

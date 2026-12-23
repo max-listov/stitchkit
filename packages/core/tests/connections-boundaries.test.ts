@@ -109,7 +109,11 @@ test('mounted reauthorization retains its typed cause and lifecycle runs once', 
   expect(error.output).toMatchObject({
     error: 'UNAUTHORIZED',
     retryable: false,
-    details: { reason: 'authorization-required', operation: 'openapi/call', phase: 'call' },
+    details: {
+      reason: 'authorization-required',
+      operation: 'openapi/call',
+      phase: 'call',
+    },
   });
   expect(error.message).not.toContain('Connection "auth"');
   expect(error.message).not.toContain('connectionName');
@@ -135,13 +139,19 @@ test('redirect and remote-spec server cannot authorize a foreign host', async ()
   expect(failure).toBeInstanceOf(AgentToolError);
   if (!(failure instanceof AgentToolError)) throw new Error('Wrong failure');
   expect(failure.cause).toBeInstanceOf(ConnectionUrlError);
-  const document = server(() => Response.json({ ...spec, servers: [{ url: foreign.href }] }));
+  const document = server(() =>
+    Response.json({ ...spec, servers: [{ url: foreign.href }] }),
+  );
   await expect(
     mountConnections([defineOpenApiConnection({ name: 'spec', spec: document.href })]),
   ).rejects.toBeInstanceOf(ConnectionUrlError);
   expect(hits).toBe(0);
   const allowed = await mountConnections([
-    defineOpenApiConnection({ name: 'spec', spec: document.href, allowHosts: [foreign.host] }),
+    defineOpenApiConnection({
+      name: 'spec',
+      spec: document.href,
+      allowHosts: [foreign.host],
+    }),
   ]);
   await call(allowed);
   expect(hits).toBe(1);
@@ -196,7 +206,9 @@ test('legacy SSE readiness includes endpoint and response wait includes cancella
       : new Response(
           new ReadableStream({
             start(controller) {
-              controller.enqueue(new TextEncoder().encode('event: endpoint\ndata: /post\n\n'));
+              controller.enqueue(
+                new TextEncoder().encode('event: endpoint\ndata: /post\n\n'),
+              );
             },
           }),
           { headers: { 'content-type': 'text/event-stream' } },

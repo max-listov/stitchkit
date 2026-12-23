@@ -72,7 +72,9 @@ const MAX_RETRY_MS = 100;
 function nonNegative(name: string, value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback;
   if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`[stitchkit] withExclusiveLock: ${name} must be a finite number ≥ 0`);
+    throw new RangeError(
+      `[stitchkit] withExclusiveLock: ${name} must be a finite number ≥ 0`,
+    );
   }
   return value;
 }
@@ -86,7 +88,8 @@ function describeHolder(holder: ExclusiveLockOwner | null): string {
 /** Why the holder was judged alive or unknown — the part that tells an operator what to do. */
 function describeEvidence(diagnosis: ExclusiveLockDiagnosis | undefined): string {
   if (!diagnosis) return '';
-  const identity = diagnosis.identity === undefined ? '' : `, identity ${diagnosis.identity}`;
+  const identity =
+    diagnosis.identity === undefined ? '' : `, identity ${diagnosis.identity}`;
   return ` (${diagnosis.attribution}, liveness ${diagnosis.liveness}${identity})`;
 }
 

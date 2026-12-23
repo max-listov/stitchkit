@@ -25,7 +25,9 @@ export interface AgentRunOperationLifecycleConfig {
 }
 
 /** One durable latest-operation state machine for an executing run. */
-export function createAgentRunOperationLifecycle(config: AgentRunOperationLifecycleConfig) {
+export function createAgentRunOperationLifecycle(
+  config: AgentRunOperationLifecycleConfig,
+) {
   let active: AgentRunOperation | undefined;
   let checkpointedStep = -1;
 
@@ -40,7 +42,9 @@ export function createAgentRunOperationLifecycle(config: AgentRunOperationLifecy
           runId: current.id,
           expectedRevision: current.revision,
           ownerId: config.runtimeEpoch,
-          ...(current.fencingToken !== undefined && { fencingToken: current.fencingToken }),
+          ...(current.fencingToken !== undefined && {
+            fencingToken: current.fencingToken,
+          }),
           operation,
         }),
         'run operation',

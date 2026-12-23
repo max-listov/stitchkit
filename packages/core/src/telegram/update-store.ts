@@ -87,7 +87,10 @@ export interface TelegramUpdateStore {
   /** Record a received update as `pending`; `false` when this `update_id` is already recorded. */
   add(update: StoredTelegramUpdate & { readonly receivedAt: number }): Promise<boolean>;
   /** Take a claimable update for one attempt; its number, or `undefined` when not taken. */
-  claim(updateId: number, options: TelegramUpdateClaimOptions): Promise<number | undefined>;
+  claim(
+    updateId: number,
+    options: TelegramUpdateClaimOptions,
+  ): Promise<number | undefined>;
   /** Extend the lease of this attempt; `false` when the attempt no longer holds the update. */
   renew(
     updateId: number,
@@ -144,7 +147,10 @@ export interface TelegramUpdateDurableStore extends TelegramUpdateFencedStore {
   dueExhaustions(
     query: TelegramUpdateExhaustionQuery,
   ): Promise<readonly StoredTelegramUpdateExhaustion[]>;
-  acknowledgeExhaustion(identity: TelegramUpdateAttemptIdentity, at: number): Promise<boolean>;
+  acknowledgeExhaustion(
+    identity: TelegramUpdateAttemptIdentity,
+    at: number,
+  ): Promise<boolean>;
 }
 
 interface MemoryRecord {
@@ -277,7 +283,12 @@ export function memoryTelegramUpdateStore(): TelegramUpdateDurableStore {
       return true;
     },
     async settleOwned(identity, settlement) {
-      return settleCurrent(identity.updateId, identity.attempt, settlement, identity.claimId);
+      return settleCurrent(
+        identity.updateId,
+        identity.attempt,
+        settlement,
+        identity.claimId,
+      );
     },
     async exhaust(identity, exhaustion) {
       const record = holding(identity.updateId, identity.attempt, identity.claimId);

@@ -94,7 +94,8 @@ function findMatchingWindowIndex(
   excludeIndex: number,
 ): number {
   const exact = windows.findIndex(
-    (w, i) => i !== excludeIndex && w.bucket === bucket && w.slot === slot && w.mins === mins,
+    (w, i) =>
+      i !== excludeIndex && w.bucket === bucket && w.slot === slot && w.mins === mins,
   );
   if (exact >= 0) return exact;
   let partialIndex = -1;
@@ -132,7 +133,11 @@ function findMatchingWindowIndex(
   return -1;
 }
 
-function mergeBucket(windows: BucketWindow[], bucket: string, snapshot: ParsedSnapshot): void {
+function mergeBucket(
+  windows: BucketWindow[],
+  bucket: string,
+  snapshot: ParsedSnapshot,
+): void {
   const primary = resolveWindowFields(snapshot.primary);
   const secondary = resolveWindowFields(snapshot.secondary);
   const slots = { primary, secondary };
@@ -181,7 +186,11 @@ function nameBucketWindows(
         (other) => other !== window && other.bucket === bucket && other.mins === mins,
       );
     const suffix =
-      mins === undefined ? `:${slot}` : sharedDuration ? `:${mins}m:${slot}` : `:${mins}m`;
+      mins === undefined
+        ? `:${slot}`
+        : sharedDuration
+          ? `:${mins}m:${slot}`
+          : `:${mins}m`;
     const name = clampUniqueWindowName(
       bucket,
       suffix,
@@ -219,15 +228,23 @@ function parseCodexRateLimitsInternal(
   let plan: string | undefined;
   const finish = () => {
     const sources = { windows, labels: bucketLabels, plan: plan ?? base?.plan };
-    return { windows: nameBucketWindows(windows, bucketLabels), plan: sources.plan, sources };
+    return {
+      windows: nameBucketWindows(windows, bucketLabels),
+      plan: sources.plan,
+      sources,
+    };
   };
   if (!isRecord(reported)) return finish();
   function readBucket(raw: unknown, fallbackId: string): string {
     const parsed = SnapshotSchema.safeParse(raw);
     if (!parsed.success) return fallbackId;
     const snapshot = parsed.data;
-    plan ??= clampPlanName(snapshot.planType ?? snapshot.plan_type, MAX_WINDOW_NAME_CHARS);
-    const id = nonEmptyString(snapshot.limitId ?? snapshot.limit_id)?.trim() ?? fallbackId;
+    plan ??= clampPlanName(
+      snapshot.planType ?? snapshot.plan_type,
+      MAX_WINDOW_NAME_CHARS,
+    );
+    const id =
+      nonEmptyString(snapshot.limitId ?? snapshot.limit_id)?.trim() ?? fallbackId;
     const label = clampPlanName(
       snapshot.limitName ?? snapshot.limit_name,
       MAX_WINDOW_NAME_CHARS,
@@ -248,7 +265,8 @@ function parseCodexRateLimitsInternal(
     if (Object.hasOwn(byId, accountId)) readBucket(byId[accountId], accountId);
     for (const key of Object.keys(byId).sort((a, b) => a.localeCompare(b))) {
       if (windows.length >= MAX_PLAN_WINDOWS) break;
-      if (key !== accountId) readBucket(byId[key], nonEmptyString(key)?.trim() ?? 'limit');
+      if (key !== accountId)
+        readBucket(byId[key], nonEmptyString(key)?.trim() ?? 'limit');
     }
   }
   return finish();

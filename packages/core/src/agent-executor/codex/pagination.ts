@@ -39,7 +39,9 @@ async function walkCodexPages<TPage extends CodexPageCursorResult>(
   onPage: (page: TPage) => 'continue' | 'stop',
   repeatedCursorLabel: string,
 ): Promise<{ readonly truncated: boolean; readonly stoppedByConsumer: boolean }> {
-  assertPositiveSafeInteger('maxPages', options.maxPages, TypeError, { absent: 'refused' });
+  assertPositiveSafeInteger('maxPages', options.maxPages, TypeError, {
+    absent: 'refused',
+  });
   const onRepeatedCursor = options.onRepeatedCursor ?? 'throw';
   if (onRepeatedCursor !== 'throw' && onRepeatedCursor !== 'stop') {
     throw new TypeError(
@@ -174,7 +176,9 @@ export async function findCodexTurnByClientId(
       }
       for (const turn of page.data) {
         if (
-          turn.items.some((item) => item.type === 'userMessage' && item.clientId === clientId)
+          turn.items.some(
+            (item) => item.type === 'userMessage' && item.clientId === clientId,
+          )
         ) {
           matched = turn;
           return 'stop';

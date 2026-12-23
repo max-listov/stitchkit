@@ -75,7 +75,10 @@ function twoStepToolModel() {
 describe('agentUsageProjection', () => {
   test('folds real runtime runs into non-zero tokens and cost with honest provenance', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const model = scriptedModel([
       {
         usage: sdkUsage({
@@ -134,10 +137,18 @@ describe('agentUsageProjection', () => {
 
   test('does not double-count checkpoints on a multi-step tool run', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
-    const { runtime, submit } = createUsageTestRuntime({ sqlite, model: twoStepToolModel() });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
+    const { runtime, submit } = createUsageTestRuntime({
+      sqlite,
+      model: twoStepToolModel(),
+    });
     try {
-      expect((await submit('conv-multistep', 'multi-1', 'call ping')).reason).toBe('success');
+      expect((await submit('conv-multistep', 'multi-1', 'call ping')).reason).toBe(
+        'success',
+      );
 
       const events = await sqlite.store.readEvents({
         conversationId: 'conv-multistep',
@@ -170,7 +181,10 @@ describe('agentUsageProjection', () => {
 
   test('does not double-count multi-step audited runs and still counts standalone completions', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const { runtime, ledger, submit } = createUsageTestRuntime({
       sqlite,
       model: twoStepToolModel(),
@@ -178,7 +192,9 @@ describe('agentUsageProjection', () => {
     });
     if (!ledger) throw new Error('expected invocation ledger');
     try {
-      expect((await submit('conv-audited', 'audited-1', 'call ping')).reason).toBe('success');
+      expect((await submit('conv-audited', 'audited-1', 'call ping')).reason).toBe(
+        'success',
+      );
 
       const events = await sqlite.store.readEvents({
         conversationId: 'conv-audited',
@@ -215,7 +231,10 @@ describe('agentUsageProjection', () => {
       );
       expect(completion.outcome).toBe('succeeded');
 
-      const standalone = await projections.advance('conv-standalone', agentUsageProjection);
+      const standalone = await projections.advance(
+        'conv-standalone',
+        agentUsageProjection,
+      );
       expect(standalone.value).toEqual({
         records: 1,
         usage: {
@@ -235,7 +254,10 @@ describe('agentUsageProjection', () => {
 
   test('skips failed fallback attempt without usage in ledger.complete', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const brokenModel = new MockLanguageModelV4({
       doStream: async () => {
         throw new Error('upstream 503');
@@ -266,7 +288,9 @@ describe('agentUsageProjection', () => {
         conversationId: 'conv-fallback',
         limit: 100,
       });
-      const responses = events.items.filter((event) => event.kind === 'provider/response');
+      const responses = events.items.filter(
+        (event) => event.kind === 'provider/response',
+      );
       expect(responses.length).toBe(2);
 
       const projected = await projections.advance('conv-fallback', agentUsageProjection);
@@ -289,9 +313,15 @@ describe('agentUsageProjection', () => {
 
   test('re-folds stale version 1 rows on advance and excludes them from projections.list', async () => {
     const sqlite = createBunSqliteAgentRuntimeStore({ filename: ':memory:' });
-    const projections = createAgentProjectionStore({ store: sqlite.store, host: sqlite.host });
+    const projections = createAgentProjectionStore({
+      store: sqlite.store,
+      host: sqlite.host,
+    });
     const model = scriptedModel([
-      { usage: sdkUsage({ input: 42, output: 13 }), cost: { value: 0.125, currency: 'USD' } },
+      {
+        usage: sdkUsage({ input: 42, output: 13 }),
+        cost: { value: 0.125, currency: 'USD' },
+      },
     ]);
     const { runtime, submit } = createUsageTestRuntime({ sqlite, model });
     try {
@@ -319,15 +349,23 @@ describe('agentUsageProjection', () => {
         ),
       );
 
-      expect(await projections.load('conv-upgrade', agentUsageProjection)).toBeUndefined();
+      expect(
+        await projections.load('conv-upgrade', agentUsageProjection),
+      ).toBeUndefined();
       expect(await projections.list(agentUsageProjection)).toEqual([]);
 
       const rebuilt = await projections.advance('conv-upgrade', agentUsageProjection);
       expect(rebuilt.version).toBe(2);
       expect(rebuilt.uptoSeq).toBe(lastSeq);
       expect(rebuilt.value.records).toBe(1);
-      expect(rebuilt.value.usage.inputTokens).toEqual({ value: 42, provenance: 'computed' });
-      expect(rebuilt.value.usage.outputTokens).toEqual({ value: 13, provenance: 'computed' });
+      expect(rebuilt.value.usage.inputTokens).toEqual({
+        value: 42,
+        provenance: 'computed',
+      });
+      expect(rebuilt.value.usage.outputTokens).toEqual({
+        value: 13,
+        provenance: 'computed',
+      });
       expect(rebuilt.value.usage.cost).toEqual({
         value: 0.125,
         currency: 'USD',

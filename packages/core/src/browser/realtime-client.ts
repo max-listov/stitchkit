@@ -109,7 +109,9 @@ export function bindRealtimeClient<
       throw new TypeError(`Realtime request "${event}" requires { timeoutMs }`);
     }
     const timeoutMs = options.timeoutMs;
-    assertTimerMs(`Realtime request "${event}" timeoutMs`, timeoutMs, { absent: 'refused' });
+    assertTimerMs(`Realtime request "${event}" timeoutMs`, timeoutMs, {
+      absent: 'refused',
+    });
     const values = args.slice(0, -1);
     const parsedArgs = parseRealtimeRequestArguments(
       contract.clientToServer,
@@ -145,6 +147,7 @@ export function bindRealtimeClient<
     // contract key and successful Zod ack parse above prove the conditional
     // acknowledgement output that TypeScript cannot retain through registry
     // indexing.
+    // biome-ignore lint/plugin/no-type-assertions: the Zod parse above proved it for this event.
     return acknowledgement as RealtimeAcknowledgement<TClientToServer[TEvent]>;
   }
 

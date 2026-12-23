@@ -35,7 +35,10 @@ export interface ClaudeRecordRoute<A, D, T extends ClaudeRoutedTurn<A, D>> {
   /** A queued steer started after the active turn was already interrupted; re-issue interrupt. */
   onInterruptQueuedSteer?(turn: T | undefined, commandUuid: string): void;
   /** A permission the engine asks in-band. A transport that asks another way leaves it out. */
-  onRequest?(turn: T | undefined, request: Extract<ClaudeVerdict, { kind: 'request' }>): void;
+  onRequest?(
+    turn: T | undefined,
+    request: Extract<ClaudeVerdict, { kind: 'request' }>,
+  ): void;
   /** A control request the driver does not know and the engine waits on. */
   onRefuse?(refuse: { requestId: string; message: string }): void;
   onEvent?(event: Extract<ClaudeVerdict, { kind: 'event' }>['event']): void;

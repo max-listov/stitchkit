@@ -99,7 +99,10 @@ try {
   const first = await publish('1.0.0', commit);
   assert.equal(first.outcome, 'published');
   assert.equal(builds, 1);
-  assert.equal(verifyCliManifest(first.manifest, first.manifest.signature, trust), 'valid');
+  assert.equal(
+    verifyCliManifest(first.manifest, first.manifest.signature, trust),
+    'valid',
+  );
   phase = 'verify fixture connection isolation';
   await assertIndependentConnections(server.baseUrl);
   const prior = await readFile(join(storageRoot, 'manifest.json'));
@@ -231,15 +234,27 @@ try {
   phase = 'verify rollback digest';
   await assert.rejects(
     Promise.resolve().then(() =>
-      rollbackCliUpdate({ targetPath: binary, backupPath, expectedSha256: '0'.repeat(64) }),
+      rollbackCliUpdate({
+        targetPath: binary,
+        backupPath,
+        expectedSha256: '0'.repeat(64),
+      }),
     ),
     /does not match/,
   );
   await assertBinary(binary, secondStamp);
   phase = 'roll back verified binary';
-  rollbackCliUpdate({ targetPath: binary, backupPath, expectedSha256: applied.backupSha256 });
+  rollbackCliUpdate({
+    targetPath: binary,
+    backupPath,
+    expectedSha256: applied.backupSha256,
+  });
   await assertBinary(binary, firstStamp);
-  assert.deepEqual((await readdir(storageRoot)).sort(), ['1.0.0', '1.1.0', 'manifest.json']);
+  assert.deepEqual((await readdir(storageRoot)).sort(), [
+    '1.0.0',
+    '1.1.0',
+    'manifest.json',
+  ]);
 
   // Prove shipping-input versioning, clean source checks, and portable distribution routes from the packed tarball.
   phase = 'verify shipping-input source helpers';
@@ -287,7 +302,10 @@ try {
     }),
     false,
   );
-  assert.equal(await assertCleanCliSource({ repository: gitRepo, expectedCommit: c2 }), c2);
+  assert.equal(
+    await assertCleanCliSource({ repository: gitRepo, expectedCommit: c2 }),
+    c2,
+  );
 
   phase = 'verify createCliDistributionRoutes over createHandler';
   const distRoot = join(root, 'dist-routes');
@@ -327,7 +345,9 @@ try {
   );
   assert.equal(assetRes.status, 200);
   assert.ok((await assetRes.arrayBuffer()).byteLength > 0);
-  const installRes = await distHandler(new Request('https://example.test/cli/install.sh'));
+  const installRes = await distHandler(
+    new Request('https://example.test/cli/install.sh'),
+  );
   assert.equal(installRes.status, 200);
   assert.match(await installRes.text(), /binary='proof-cli'/);
   const betaRes = await distHandler(

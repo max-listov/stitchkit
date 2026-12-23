@@ -66,7 +66,8 @@ test('v3 migration retains due times, claims, cancellations and application tabl
     await service.tick();
     expect(calls).toBe(1);
     expect(
-      (await service.listSchedules('migration')).find((s) => s.id === cancelled.id)?.state,
+      (await service.listSchedules('migration')).find((s) => s.id === cancelled.id)
+        ?.state,
     ).toBe('cancelled');
   } finally {
     service.close();

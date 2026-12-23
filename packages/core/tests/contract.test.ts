@@ -101,7 +101,10 @@ describe('defineContract', () => {
 
   test('rejects an empty desc', () => {
     expect(() =>
-      defineContract({ prefix: 'test' }, { a: { method: 'GET', path: '/a', desc: '  ' } }),
+      defineContract(
+        { prefix: 'test' },
+        { a: { method: 'GET', path: '/a', desc: '  ' } },
+      ),
     ).toThrow('empty desc');
   });
 

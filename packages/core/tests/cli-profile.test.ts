@@ -138,7 +138,9 @@ describe('a named profile is never substituted', () => {
 
   test('a profile that does not match the schema is refused by name and field', () => {
     const store = storeIn();
-    writeFileSync(store.pathFor('dev'), JSON.stringify({ url: 'not-a-url' }), { mode: 0o600 });
+    writeFileSync(store.pathFor('dev'), JSON.stringify({ url: 'not-a-url' }), {
+      mode: 0o600,
+    });
     expect(() => store.read('dev')).toThrow(/profile "dev"/);
   });
 
@@ -157,10 +159,14 @@ describe('a named profile is never substituted', () => {
 
   test('write refuses unserializable values before touching disk and replaces a symlink atomically', () => {
     const store = storeIn();
-    expect(captureProfileError(() => store.write('dev', undefined)).code).toBe('BAD_REQUEST');
+    expect(captureProfileError(() => store.write('dev', undefined)).code).toBe(
+      'BAD_REQUEST',
+    );
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
-    expect(captureProfileError(() => store.write('dev', cyclic)).code).toBe('BAD_REQUEST');
+    expect(captureProfileError(() => store.write('dev', cyclic)).code).toBe(
+      'BAD_REQUEST',
+    );
     expect(store.list()).toEqual([]);
 
     const outside = join(makeTempDir(), 'outside.json');
@@ -270,7 +276,9 @@ describe('default profile pointer and defaultPolicy', () => {
     // Ambiguous existing directory (2+ profiles without .default): writing a third does not guess.
     const ambiguousDir = makeTempDir();
     writeFileSync(join(ambiguousDir, 'first.json'), JSON.stringify(DEV), { mode: 0o600 });
-    writeFileSync(join(ambiguousDir, 'second.json'), JSON.stringify(PROD), { mode: 0o600 });
+    writeFileSync(join(ambiguousDir, 'second.json'), JSON.stringify(PROD), {
+      mode: 0o600,
+    });
     const ambiguousStore = storeIn(() => undefined, {
       directory: ambiguousDir,
       defaultPolicy: 'first-write',
@@ -292,7 +300,9 @@ describe('default profile pointer and defaultPolicy', () => {
 
     // Invalid existing filename (.bad.json) is not pinned into .default on migration.
     const invalidExistingDir = makeTempDir();
-    writeFileSync(join(invalidExistingDir, '.bad.json'), JSON.stringify(DEV), { mode: 0o600 });
+    writeFileSync(join(invalidExistingDir, '.bad.json'), JSON.stringify(DEV), {
+      mode: 0o600,
+    });
     const invalidExistingStore = storeIn(() => undefined, {
       directory: invalidExistingDir,
       defaultPolicy: 'first-write',
@@ -364,11 +374,15 @@ describe('default profile pointer and defaultPolicy', () => {
     const soleStore = storeIn((line) => soleAnnounced.push(line));
     const soleFile = soleStore.write('only', DEV);
     chmodSync(soleFile, 0o644);
-    expect(captureProfileError(() => soleStore.resolve(undefined)).code).toBe('FORBIDDEN');
+    expect(captureProfileError(() => soleStore.resolve(undefined)).code).toBe(
+      'FORBIDDEN',
+    );
     expect(soleAnnounced).toEqual([]);
     writeFileSync(soleFile, JSON.stringify({ url: 'not-a-url' }), { mode: 0o600 });
     chmodSync(soleFile, 0o600);
-    expect(captureProfileError(() => soleStore.resolve(undefined)).code).toBe('BAD_REQUEST');
+    expect(captureProfileError(() => soleStore.resolve(undefined)).code).toBe(
+      'BAD_REQUEST',
+    );
     expect(soleAnnounced).toEqual([]);
   });
 
@@ -378,10 +392,16 @@ describe('default profile pointer and defaultPolicy', () => {
     store.setDefault('first');
 
     expect(captureProfileError(() => store.setDefault('missing')).code).toBe('NOT_FOUND');
-    expect(captureProfileError(() => store.setDefault('../escape')).code).toBe('BAD_REQUEST');
+    expect(captureProfileError(() => store.setDefault('../escape')).code).toBe(
+      'BAD_REQUEST',
+    );
 
-    writeFileSync(store.pathFor('broken'), JSON.stringify({ url: 'bad' }), { mode: 0o600 });
-    expect(captureProfileError(() => store.setDefault('broken')).code).toBe('BAD_REQUEST');
+    writeFileSync(store.pathFor('broken'), JSON.stringify({ url: 'bad' }), {
+      mode: 0o600,
+    });
+    expect(captureProfileError(() => store.setDefault('broken')).code).toBe(
+      'BAD_REQUEST',
+    );
 
     store.write('shared', PROD);
     chmodSync(store.pathFor('shared'), 0o644);
@@ -457,7 +477,9 @@ describe('default profile pointer and defaultPolicy', () => {
       writeFileSync(pointerPath, bytes, { mode: 0o600 });
       chmodSync(pointerPath, 0o600);
       expect(captureProfileError(() => store.getDefault()).code).toBe('BAD_REQUEST');
-      expect(captureProfileError(() => store.resolve(undefined)).code).toBe('BAD_REQUEST');
+      expect(captureProfileError(() => store.resolve(undefined)).code).toBe(
+        'BAD_REQUEST',
+      );
       expect(announced).toEqual([]);
       expect(store.resolve('first').value).toEqual(DEV);
       unlinkSync(pointerPath);
@@ -467,7 +489,9 @@ describe('default profile pointer and defaultPolicy', () => {
     const fifo = spawnSync('mkfifo', ['-m', '600', pointerPath]);
     if (fifo.status === 0) {
       expect(captureProfileError(() => store.getDefault()).code).toBe('BAD_REQUEST');
-      expect(captureProfileError(() => store.resolve(undefined)).code).toBe('BAD_REQUEST');
+      expect(captureProfileError(() => store.resolve(undefined)).code).toBe(
+        'BAD_REQUEST',
+      );
       expect(announced).toEqual([]);
       unlinkSync(pointerPath);
     }

@@ -57,7 +57,9 @@ describe('release manifest', () => {
 
   test('a platform nobody knows yet does not make the release unreadable', () => {
     const read = ProductReleaseManifestSchema.safeParse(
-      manifest({ assets: [asset('install.sh'), asset('demo.exe', { platform: 'win32' })] }),
+      manifest({
+        assets: [asset('install.sh'), asset('demo.exe', { platform: 'win32' })],
+      }),
     );
     expect(read.success).toBe(true);
   });
@@ -67,7 +69,11 @@ describe('release manifest', () => {
     ['a version with a "v"', { version: 'v1.2.0' }, 'version'],
     ['a version with a leading zero', { version: '1.02.0' }, 'version'],
     ['no installer', { assets: [asset('demo.tgz')] }, 'assets'],
-    ['a file listed twice', { assets: [asset('install.sh'), asset('install.sh')] }, 'assets'],
+    [
+      'a file listed twice',
+      { assets: [asset('install.sh'), asset('install.sh')] },
+      'assets',
+    ],
     [
       'a manifest listing itself',
       { assets: [asset('install.sh'), asset('manifest.json')] },
@@ -150,9 +156,9 @@ describe('brief status', () => {
   });
 
   test('a missing limit is not "no limit"', () => {
-    expect(ProductBriefStatusSchema.safeParse(status({ update: undefined })).success).toBe(
-      false,
-    );
+    expect(
+      ProductBriefStatusSchema.safeParse(status({ update: undefined })).success,
+    ).toBe(false);
   });
 });
 
@@ -185,10 +191,14 @@ describe('product description', () => {
   };
 
   test('takes a command by name and by path, and a field from a newer edition', () => {
-    for (const command of ['demo', '~/.local/bin/demo', '/Applications/Demo App.app/demo'])
-      expect(ProductDescriptionSchema.safeParse({ ...description, command }).success).toBe(
-        true,
-      );
+    for (const command of [
+      'demo',
+      '~/.local/bin/demo',
+      '/Applications/Demo App.app/demo',
+    ])
+      expect(
+        ProductDescriptionSchema.safeParse({ ...description, command }).success,
+      ).toBe(true);
     expect(ProductDescriptionSchema.safeParse({ ...description, later: 1 }).success).toBe(
       true,
     );

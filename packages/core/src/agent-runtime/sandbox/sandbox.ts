@@ -12,7 +12,10 @@ export const AgentSandboxRestrictionSchema = z.enum([
 /** Discriminated probe result grading a sandbox as `full`, `partial`, or `unavailable`. */
 export const AgentSandboxGradeSchema = z.discriminatedUnion('grade', [
   z
-    .object({ grade: z.literal('full'), restrictions: z.array(AgentSandboxRestrictionSchema) })
+    .object({
+      grade: z.literal('full'),
+      restrictions: z.array(AgentSandboxRestrictionSchema),
+    })
     .strict(),
   z
     .object({

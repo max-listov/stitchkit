@@ -108,6 +108,8 @@ export function buildListThreadsPayload(
     ...(params?.currentAccountOnly !== undefined && {
       currentAccountOnly: params.currentAccountOnly,
     }),
-    ...(params?.useStateDbOnly !== undefined && { useStateDbOnly: params.useStateDbOnly }),
+    ...(params?.useStateDbOnly !== undefined && {
+      useStateDbOnly: params.useStateDbOnly,
+    }),
   };
 }

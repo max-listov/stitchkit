@@ -26,9 +26,9 @@ try {
   await schedules.tick();
   const listedPromise = schedules.listSchedules('s');
   const listed = await listedPromise;
-  const kinds = (await handle.store.readEvents({ conversationId: 's', limit: 10 })).items.map(
-    (e) => e.kind,
-  );
+  const kinds = (
+    await handle.store.readEvents({ conversationId: 's', limit: 10 })
+  ).items.map((e) => e.kind);
   proof(
     'schedules',
     listedPromise instanceof Promise &&

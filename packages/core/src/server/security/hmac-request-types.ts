@@ -129,6 +129,9 @@ export interface HmacRequestSigner {
    */
   verifyRequest(
     request: Request,
-    options?: { readonly maxBodyBytes?: number; readonly body?: string | Uint8Array | null },
+    options?: {
+      readonly maxBodyBytes?: number;
+      readonly body?: string | Uint8Array | null;
+    },
   ): Promise<HmacRequestVerifyResult>;
 }

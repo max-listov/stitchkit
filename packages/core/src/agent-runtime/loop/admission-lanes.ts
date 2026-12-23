@@ -50,7 +50,9 @@ export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
   return {
     reserve(key, runId) {
       const existing = lanes.get(key);
-      const lane: RuntimeAdmissionLane = existing ?? { acceptanceTail: Promise.resolve() };
+      const lane: RuntimeAdmissionLane = existing ?? {
+        acceptanceTail: Promise.resolve(),
+      };
       if (!existing) lanes.set(key, lane);
       if (!lane.head) {
         lane.head = admit(runId);

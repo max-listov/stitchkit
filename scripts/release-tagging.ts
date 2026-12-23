@@ -37,7 +37,9 @@ export async function releaseTrain(commands: ReleaseCommands): Promise<void> {
     throw new Error('Release metadata must be committed before tagging');
   const { head } = await assertDefaultBranchAtOrigin(commands);
   const train = await readReleaseTrain(commands.root);
-  const tags = train.releases.map((entry) => releaseTagForTarget(entry.target, entry.version));
+  const tags = train.releases.map((entry) =>
+    releaseTagForTarget(entry.target, entry.version),
+  );
   for (const tag of tags) {
     await commands.validateTag(tag);
     await commands.validateSubject(head, tag);
@@ -56,7 +58,10 @@ export async function releaseTrain(commands: ReleaseCommands): Promise<void> {
  * unreleased goes with them. The tags are pushed by then, so a failure here is
  * reported and does not fail the release.
  */
-async function retireReleaseBranches(head: string, commands: ReleaseCommands): Promise<void> {
+async function retireReleaseBranches(
+  head: string,
+  commands: ReleaseCommands,
+): Promise<void> {
   const merged = async (refs: string, format: string): Promise<string[]> =>
     (
       await commands.output([
@@ -86,7 +91,10 @@ async function retireReleaseBranches(head: string, commands: ReleaseCommands): P
       await retire(['git', 'branch', '--delete', branch]);
     }
     await commands.run(['git', 'fetch', '--prune', 'origin']);
-    for (const branch of await merged('refs/remotes/origin/release/', '%(refname:lstrip=3)')) {
+    for (const branch of await merged(
+      'refs/remotes/origin/release/',
+      '%(refname:lstrip=3)',
+    )) {
       await retire(['git', 'push', 'origin', '--delete', branch]);
     }
   } catch (error) {

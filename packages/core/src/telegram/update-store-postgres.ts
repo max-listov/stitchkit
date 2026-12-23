@@ -168,7 +168,13 @@ function createPostgresTelegramUpdateContext(config: PostgresTelegramUpdateStore
          error = 'attempts spent', claim_id = COALESCE(claim_id, $5::text)
        WHERE update_id = $2::bigint AND attempts >= $3::integer AND ${CLAIMABLE}
        RETURNING update_id`,
-      [options.now, updateId, options.maxAttempts, options.durableExhaustion ? 1 : 0, claimId],
+      [
+        options.now,
+        updateId,
+        options.maxAttempts,
+        options.durableExhaustion ? 1 : 0,
+        claimId,
+      ],
     );
     return undefined;
   };
@@ -208,7 +214,8 @@ export function postgresTelegramUpdateStore(
       return rows.length > 0;
     },
     async claim(updateId, options) {
-      if (options.durableExhaustion) return (await takeAttempt(updateId, options))?.attempt;
+      if (options.durableExhaustion)
+        return (await takeAttempt(updateId, options))?.attempt;
       const [row] = await run(
         `UPDATE ${table} SET state = 'processing', attempts = attempts + 1,
            due_at = $2::bigint, error = NULL
@@ -276,7 +283,9 @@ export function postgresTelegramUpdateStore(
       return rows.flatMap((row) => {
         const updateId = integer(field(row, 'update_id'));
         const body = field(row, 'body');
-        return updateId !== undefined && typeof body === 'string' ? [{ updateId, body }] : [];
+        return updateId !== undefined && typeof body === 'string'
+          ? [{ updateId, body }]
+          : [];
       });
     },
     async owns(identity, at) {
@@ -300,7 +309,12 @@ export function postgresTelegramUpdateStore(
       );
     },
     async settleOwned(identity, settlement) {
-      return settleOwned(identity.updateId, identity.attempt, settlement, identity.claimId);
+      return settleOwned(
+        identity.updateId,
+        identity.attempt,
+        settlement,
+        identity.claimId,
+      );
     },
     async exhaust(identity, exhaustion) {
       const rows = await run(

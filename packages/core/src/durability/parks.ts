@@ -56,7 +56,9 @@ export function executeSleep(
   seconds: number,
   runOptions: StepRunOptions | undefined,
 ): Promise<void> {
-  return withParkSignal(park, runOptions, (signal) => sleepPark(park, name, seconds, signal));
+  return withParkSignal(park, runOptions, (signal) =>
+    sleepPark(park, name, seconds, signal),
+  );
 }
 
 async function sleepPark(
@@ -119,7 +121,7 @@ async function waitPark<T>(
       if (ledger.deliveries.has(key)) {
         // The ledger type-erases the payload by key; the wait's own generic is
         // the only type available for a value already proven present.
-        return JSON.parse(JSON.stringify(ledger.deliveries.get(key))) as T;
+        return JSON.parse(JSON.stringify(ledger.deliveries.get(key)));
       }
       if (!ledger.parks.has(key)) {
         await park.store.appendEvent({

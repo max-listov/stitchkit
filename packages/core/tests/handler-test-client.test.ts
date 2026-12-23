@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import { defineContract, notFound, unauthorized } from '../src/entrypoints/contract';
-import { createHandlerTestClient, createHandlerTestClients } from '../src/entrypoints/testing';
+import {
+  createHandlerTestClient,
+  createHandlerTestClients,
+} from '../src/entrypoints/testing';
 import { createHandler } from '../src/server/create';
 import { implement } from '../src/server/implement';
 
@@ -197,7 +200,9 @@ describe('createHandlerTestClient', () => {
       pathPrefix: 'api',
     });
 
-    expect(await clients.primary.echo({ value: 'registry' })).toEqual({ value: 'registry' });
+    expect(await clients.primary.echo({ value: 'registry' })).toEqual({
+      value: 'registry',
+    });
   });
 
   test('keeps scoped prefix keys in the generated client type and URL', async () => {
@@ -214,7 +219,9 @@ describe('createHandlerTestClient', () => {
       },
     });
 
-    expect(await api.echo({ tenantId: 'acme', value: 'scoped' })).toEqual({ value: 'scoped' });
+    expect(await api.echo({ tenantId: 'acme', value: 'scoped' })).toEqual({
+      value: 'scoped',
+    });
   });
 
   test('matches the observable result of a real HTTP server', async () => {

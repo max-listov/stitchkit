@@ -63,7 +63,12 @@ describe('SQLite agent-runtime store', () => {
     });
     await runAgentStoreConformance({
       createStore: () => fixture.store,
-      capabilities: { branch: true, planBranch: true, archive: true, historyRestore: true },
+      capabilities: {
+        branch: true,
+        planBranch: true,
+        archive: true,
+        historyRestore: true,
+      },
       commitConflict: { impossible: 'single-writer' },
       cleanup: () => fixture.close(),
     });
@@ -140,7 +145,9 @@ describe('SQLite agent-runtime store', () => {
   });
 
   test('pages conversation summaries and active history through an optional reader', async () => {
-    const fixture = createBunSqliteAgentRuntimeStore({ filename: databasePath('reader') });
+    const fixture = createBunSqliteAgentRuntimeStore({
+      filename: databasePath('reader'),
+    });
     const records: [string, string, string][] = [
       ['alpha', 'alpha-1', 'run-alpha-1'],
       ['alpha', 'alpha-2', 'run-alpha-2'],
@@ -165,7 +172,9 @@ describe('SQLite agent-runtime store', () => {
       }),
     ]);
     expect(first.nextCursor).toBeDefined();
-    expect(await fixture.conversations.list({ cursor: first.nextCursor, limit: 1 })).toEqual({
+    expect(
+      await fixture.conversations.list({ cursor: first.nextCursor, limit: 1 }),
+    ).toEqual({
       items: [
         expect.objectContaining({
           conversationId: 'beta',
@@ -238,11 +247,13 @@ describe('SQLite agent-runtime store', () => {
     expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
     const rejected = attempts.find(({ status }) => status === 'rejected');
     expect(rejected).toBeDefined();
-    if (rejected?.status !== 'rejected') throw new Error('contention fixture did not reject');
+    if (rejected?.status !== 'rejected')
+      throw new Error('contention fixture did not reject');
     expect(String(rejected.reason)).toContain('locked');
 
     const retryStore = attempts[0]?.status === 'rejected' ? first.store : second.store;
-    const retryMessage = attempts[0]?.status === 'rejected' ? firstMessage : secondMessage;
+    const retryMessage =
+      attempts[0]?.status === 'rejected' ? firstMessage : secondMessage;
     const retryRunId = attempts[0]?.status === 'rejected' ? 'run-a' : 'run-b';
     expect(
       (
@@ -259,7 +270,9 @@ describe('SQLite agent-runtime store', () => {
   test('reads one WAL snapshot while an external writer owns the write slot', async () => {
     const filename = databasePath('wal-reader');
     const setup = new Database(filename, { create: true, readwrite: true });
-    expect(setup.query('PRAGMA journal_mode = WAL').get()).toEqual({ journal_mode: 'wal' });
+    expect(setup.query('PRAGMA journal_mode = WAL').get()).toEqual({
+      journal_mode: 'wal',
+    });
     setup.exec('CREATE TABLE application_writes (id TEXT PRIMARY KEY)');
     setup.close();
 
@@ -271,7 +284,8 @@ describe('SQLite agent-runtime store', () => {
       input: message,
       run: run(conversationId, message.id, 'run-1'),
     });
-    if (admitted.outcome !== 'applied') throw new Error('fixture admission did not apply');
+    if (admitted.outcome !== 'applied')
+      throw new Error('fixture admission did not apply');
 
     const writer = new Database(filename, { readwrite: true });
     writer.exec(`
@@ -288,7 +302,11 @@ describe('SQLite agent-runtime store', () => {
           fixture.store.listActiveRuns(conversationId),
           fixture.store.scanRecoverable({ limit: 10 }),
           fixture.conversations.list({ limit: 10 }),
-          fixture.conversations.messages({ conversationId, limit: 10, direction: 'after' }),
+          fixture.conversations.messages({
+            conversationId,
+            limit: 10,
+            direction: 'after',
+          }),
         ]);
       expect(snapshot).toMatchObject({ version: 1, messages: [{ id: 'input-1' }] });
       expect(loaded?.run.id).toBe('run-1');
@@ -350,7 +368,9 @@ describe('SQLite agent-runtime store', () => {
     });
     writer.exec('BEGIN IMMEDIATE');
     writer
-      .query('UPDATE stitchkit_agent_runtime_heads SET version = 2 WHERE conversation_id = ?')
+      .query(
+        'UPDATE stitchkit_agent_runtime_heads SET version = 2 WHERE conversation_id = ?',
+      )
       .run(conversationId);
     writer
       .query(
@@ -385,7 +405,10 @@ describe('SQLite agent-runtime store', () => {
       },
       close: () => reader.close(),
     };
-    const fixture = createSqliteAgentRuntimeStore({ database: boundary, initialize: false });
+    const fixture = createSqliteAgentRuntimeStore({
+      database: boundary,
+      initialize: false,
+    });
     try {
       expect(await fixture.store.loadSnapshot(conversationId)).toMatchObject({
         version: 1,

@@ -22,7 +22,10 @@ export type IdentityKind =
   | 'child';
 
 /** Where in the source the branch is reading. */
-type BranchAddress = Pick<AgentBranchRefusal, 'seq' | 'eventKind' | 'messageId' | 'toolName'>;
+type BranchAddress = Pick<
+  AgentBranchRefusal,
+  'seq' | 'eventKind' | 'messageId' | 'toolName'
+>;
 
 /** The address a thrown error was raised at, read by the event loop that reports it. */
 const raisedAt = new WeakMap<object, BranchAddress>();
@@ -110,7 +113,8 @@ export class BranchIdentities {
   }
   reference(kind: IdentityKind, source: string): string {
     const target = this.definitions.get(kind)?.get(source);
-    if (!target) throw new TypeError(`Branch contains a foreign or missing ${kind} reference`);
+    if (!target)
+      throw new TypeError(`Branch contains a foreign or missing ${kind} reference`);
     const referenced = this.references.get(kind) ?? new Set<string>();
     referenced.add(source);
     this.references.set(kind, referenced);
@@ -126,7 +130,9 @@ export class BranchIdentities {
   ): void {
     for (const file of files) {
       if (this.definitions.get('spill')?.has(file.reference))
-        throw new TypeError('Branch application file reference is also a spill reference');
+        throw new TypeError(
+          'Branch application file reference is also a spill reference',
+        );
       this.applicationFiles.set(file.reference, file.destinationReference);
     }
   }
@@ -134,7 +140,8 @@ export class BranchIdentities {
   declareApplicationKeys(
     keys: readonly { key: string; sourceIdentity: BranchApplicationKeyMode }[],
   ): void {
-    for (const { key, sourceIdentity } of keys) this.applicationKeys.set(key, sourceIdentity);
+    for (const { key, sourceIdentity } of keys)
+      this.applicationKeys.set(key, sourceIdentity);
   }
   applicationKey(key: string): BranchApplicationKeyMode | undefined {
     return this.applicationKeys.get(key);
@@ -153,7 +160,8 @@ export class BranchIdentities {
   }
   /** A file part's reference in the destination: its spill's, or the declared application one. */
   fileReference(source: string): string {
-    if (this.definitions.get('spill')?.has(source)) return this.reference('spill', source);
+    if (this.definitions.get('spill')?.has(source))
+      return this.reference('spill', source);
     this.files.add(source);
     const target = this.applicationFiles.get(source);
     if (target === undefined) {

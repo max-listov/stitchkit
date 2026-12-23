@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { inspect } from 'node:util';
 import { z } from 'zod';
+import {
+  declareEnvVariables,
+  ProjectEnvVariableSchema,
+} from '../src/entrypoints/declaration';
+import { defineEnv, EnvError, secret } from '../src/entrypoints/env';
+import { secretValuesFromEnv } from '../src/entrypoints/observability';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
-
-import { declareEnvVariables, ProjectEnvVariableSchema } from '../src/entrypoints/declaration';
-import { defineEnv, EnvError, secret } from '../src/entrypoints/env';
-import { secretValuesFromEnv } from '../src/entrypoints/observability';
 
 const SIGNING = 'signing-value-0123456789';
 const KEY = 'provider-key-0123456789';
@@ -234,7 +236,9 @@ describe('declareEnvVariables', () => {
     expect(() => declare({ HOSTS: z.array(z.string()) })).toThrow(
       /Cannot declare HOSTS: .*JSON Schema type "array"/,
     );
-    expect(() => declare({ lower_name: z.string() })).toThrow(/Cannot declare lower_name/);
+    expect(() => declare({ lower_name: z.string() })).toThrow(
+      /Cannot declare lower_name/,
+    );
     expect(() => declare({ LEVEL: z.enum(['1', '2']).or(z.literal(3)) })).toThrow(
       /Cannot declare LEVEL/,
     );

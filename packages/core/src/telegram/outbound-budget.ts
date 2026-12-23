@@ -183,7 +183,10 @@ export interface TelegramOutboundBudget {
    * with `chatId`. For a retry path that spends no message (`editMessageText`,
    * delete) and does not go through `acquire`.
    */
-  waitUntilResumed(signal?: AbortSignal, options?: TelegramOutboundChatOptions): Promise<void>;
+  waitUntilResumed(
+    signal?: AbortSignal,
+    options?: TelegramOutboundChatOptions,
+  ): Promise<void>;
   /** Measured counters. It never contains the token. */
   stats(): TelegramOutboundBudgetStats;
 }
@@ -213,7 +216,9 @@ function createBudget(
     const failure = classifyTelegramSendFailure(error);
     if (failure.reason !== 'rate-limited') return;
     const milliseconds =
-      failure.retryAfterSeconds === undefined ? fallback : failure.retryAfterSeconds * 1_000;
+      failure.retryAfterSeconds === undefined
+        ? fallback
+        : failure.retryAfterSeconds * 1_000;
     if (options?.chatId === undefined) pauses.pauseToken(milliseconds);
     else pauses.pauseChat(String(options.chatId), milliseconds);
   };

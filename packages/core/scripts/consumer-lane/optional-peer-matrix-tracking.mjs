@@ -43,7 +43,10 @@ export function trackingPeerCases({ featureSource, minimalPeers, vitalsPeers }) 
       fixture: 'vitals',
       installedPeers: vitalsPeers,
       target: 'browser',
-      source: featureSource('stitchkit/tracking/performance', 'createPerformanceCollector'),
+      source: featureSource(
+        'stitchkit/tracking/performance',
+        'createPerformanceCollector',
+      ),
       runtimePeers: ['web-vitals'],
       declarationPeers: [],
       execute: false,

@@ -11,7 +11,11 @@ import type { AgentPromptBudget, AgentTokenCount } from '../prompt';
 import { AgentModelDescriptorSchema, type AgentResolvedModel } from '../providers/models';
 import type { AgentRun, AgentSnapshot } from '../schemas';
 
-export const AgentHarnessResourceKindSchema = z.enum(['instruction', 'skill', 'resource']);
+export const AgentHarnessResourceKindSchema = z.enum([
+  'instruction',
+  'skill',
+  'resource',
+]);
 
 export const AgentHarnessResourceSchema = z
   .object({
@@ -78,8 +82,10 @@ export interface HeadlessAgentModelResolver<CONTEXT> {
   }): AgentResolvedModel | Promise<AgentResolvedModel>;
 }
 
-export interface HeadlessAgentHarnessConfig<CONTEXT, TOOLS extends AgentToolSet = AgentToolSet>
-  extends Omit<AgentRuntimeConfig<CONTEXT, TOOLS>, 'models' | 'prompt' | 'tools'> {
+export interface HeadlessAgentHarnessConfig<
+  CONTEXT,
+  TOOLS extends AgentToolSet = AgentToolSet,
+> extends Omit<AgentRuntimeConfig<CONTEXT, TOOLS>, 'models' | 'prompt' | 'tools'> {
   models: HeadlessAgentModelResolver<NoInfer<CONTEXT>>;
   resources: {
     load(input: {
@@ -132,7 +138,9 @@ export interface HeadlessAgentHarnessConfig<CONTEXT, TOOLS extends AgentToolSet 
 export interface HeadlessAgentHarness<CONTEXT> extends AgentRuntime<CONTEXT> {
   snapshot(conversationId: string): Promise<AgentSnapshot>;
   subscribe(listener: (event: AgentRuntimeEvent) => void | Promise<void>): () => void;
-  pendingApprovals(conversationId: string): Promise<readonly AgentHarnessPendingApproval[]>;
+  pendingApprovals(
+    conversationId: string,
+  ): Promise<readonly AgentHarnessPendingApproval[]>;
   respondToApproval(
     input: AgentHarnessApprovalDecision<CONTEXT>,
   ): Promise<ReturnType<AgentRuntime<CONTEXT>['submit']>>;

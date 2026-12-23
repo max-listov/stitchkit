@@ -3,7 +3,14 @@
  * itself, so the kernel can say who is on the other end of each connection.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -31,7 +38,9 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
 
-const PeerSchema = z.object({ pid: z.number(), executable: z.string().nullable() }).nullable();
+const PeerSchema = z
+  .object({ pid: z.number(), executable: z.string().nullable() })
+  .nullable();
 const contract = defineContract(
   { prefix: 'home' },
   {
@@ -105,7 +114,8 @@ async function askAs(
   const child = Bun.spawn([executable, ...args], { stdout: 'pipe', stderr: 'pipe' });
   trackProcess(child.pid);
   const answer = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) throw new Error(await new Response(child.stderr).text());
+  if ((await child.exited) !== 0)
+    throw new Error(await new Response(child.stderr).text());
   return { pid: child.pid, seen: PeerSchema.parse(JSON.parse(answer)) };
 }
 

@@ -9,7 +9,10 @@ import {
 } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { McpRoundOutcome } from '../../contract/runtime-context';
-import type { EndpointMcpInputRequired, EndpointMcpPolicy } from '../../contract/tool-options';
+import type {
+  EndpointMcpInputRequired,
+  EndpointMcpPolicy,
+} from '../../contract/tool-options';
 import { argumentsDigest } from '../../internal/stable-digest';
 import { isRecord } from '../../internal/typed';
 import { parseToolCallArguments } from '../execute-args';
@@ -182,11 +185,17 @@ function readRoundAnswer(
       refusal: {
         outcome: declined ? 'declined' : 'cancelled',
         code: declined ? 'INPUT_DECLINED' : 'INPUT_CANCELLED',
-        message: declined ? 'Required input was declined' : 'Required input was cancelled',
+        message: declined
+          ? 'Required input was declined'
+          : 'Required input was cancelled',
       },
     };
   }
-  const content = acceptedContent(context.mcpReq.inputResponses, request.key, request.schema);
+  const content = acceptedContent(
+    context.mcpReq.inputResponses,
+    request.key,
+    request.schema,
+  );
   if (!content) {
     return {
       refusal: {
@@ -278,13 +287,13 @@ export async function resolveMcpRound(options: {
         state?.round ?? 0,
       ),
     );
-    if (!guarded.ok) return { kind: 'response', response: options.formatFailure(guarded) };
+    if (!guarded.ok)
+      return { kind: 'response', response: options.formatFailure(guarded) };
   }
 
   const resolution = await resolveRequests(options, policy);
   if ('failure' in resolution) return resolution.failure;
   const requests = resolution.requests;
-  const alreadyGuarded = dynamic;
   const planDigest = roundPlanDigest(requests);
 
   // An empty plan is a legitimate answer from a resolver: this call needs
@@ -306,7 +315,7 @@ export async function resolveMcpRound(options: {
         message: 'Input responses require a valid continuation state',
       });
     }
-    if (!alreadyGuarded) {
+    if (!dynamic) {
       const guarded = await runRoundSuccess(
         options.tool,
         options.rawArgs,
@@ -333,7 +342,12 @@ export async function resolveMcpRound(options: {
   if (state.planDigest !== planDigest || state.round >= requests.length) {
     return failedResolution({
       ...options,
-      context: transportContext(options.context, options.tool.name, 'invalid', state.round),
+      context: transportContext(
+        options.context,
+        options.tool.name,
+        'invalid',
+        state.round,
+      ),
       code: 'INVALID_REQUEST_STATE',
       message:
         state.round >= requests.length
@@ -343,7 +357,8 @@ export async function resolveMcpRound(options: {
   }
 
   const request = requests[state.round];
-  if (!request) throw new Error('[stitchkit] validated MRTR state points outside its policy');
+  if (!request)
+    throw new Error('[stitchkit] validated MRTR state points outside its policy');
   const answer = readRoundAnswer(options.context, request);
   if ('refusal' in answer) {
     return failedResolution({
@@ -364,7 +379,7 @@ export async function resolveMcpRound(options: {
   const nextRound = state.round + 1;
   const nextRequest = requests[nextRound];
   if (nextRequest) {
-    if (!alreadyGuarded) {
+    if (!dynamic) {
       const guarded = await runRoundSuccess(
         options.tool,
         options.rawArgs,

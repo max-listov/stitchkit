@@ -217,7 +217,9 @@ export const CodexTurnSchema = z.looseObject({
     .nullable()
     .optional(),
   items: z
-    .array(z.looseObject({ type: z.string(), clientId: z.string().nullable().optional() }))
+    .array(
+      z.looseObject({ type: z.string(), clientId: z.string().nullable().optional() }),
+    )
     .optional(),
   startedAt: z.number().int().nullable().optional(),
   completedAt: z.number().int().nullable().optional(),
@@ -333,7 +335,9 @@ export function extractCodexThreadContext(
   return {
     ...(parsed.model !== undefined && { model: parsed.model }),
     ...(parsed.modelProvider !== undefined && { modelProvider: parsed.modelProvider }),
-    ...(parsed.reasoningEffort !== undefined && { reasoningEffort: parsed.reasoningEffort }),
+    ...(parsed.reasoningEffort !== undefined && {
+      reasoningEffort: parsed.reasoningEffort,
+    }),
     ...(parsed.approvalPolicy !== undefined && { approvalPolicy: parsed.approvalPolicy }),
     ...(parsed.sandbox !== undefined && { sandbox: parsed.sandbox }),
     ...(parsed.cwd !== undefined && { cwd: parsed.cwd }),

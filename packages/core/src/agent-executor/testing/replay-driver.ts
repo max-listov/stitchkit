@@ -238,7 +238,9 @@ export function createReplayExecutorDriver(
           }
           const script = transcripts[nextTurnIndex];
           if (script === undefined) {
-            throw new Error(`No replay transcript available for turn index ${nextTurnIndex}`);
+            throw new Error(
+              `No replay transcript available for turn index ${nextTurnIndex}`,
+            );
           }
           nextTurnIndex += 1;
           let seen = recordedInputs.get(nativeThreadId);
@@ -292,7 +294,9 @@ export function createReplayExecutorDriver(
               respondToEngineRequest(turn, liveness, interactionId, () => {
                 const parsed = InteractionReplySchema.shape.reply.safeParse(rawReply);
                 if (!parsed.success) {
-                  throw new TypeError(`Invalid interaction reply: ${parsed.error.message}`);
+                  throw new TypeError(
+                    `Invalid interaction reply: ${parsed.error.message}`,
+                  );
                 }
                 turn.hostAnswered.add(interactionId);
                 return parsed.data;
@@ -305,7 +309,11 @@ export function createReplayExecutorDriver(
           const running = activeTurn;
           const pendingRun = activeTurnPromise;
           activeTurn = undefined;
-          loseEngineTurn(running, () => DENY_CLOSED, new Error('The replay session closed'));
+          loseEngineTurn(
+            running,
+            () => DENY_CLOSED,
+            new Error('The replay session closed'),
+          );
           linked.abort();
           linked.release();
           if (pendingRun !== undefined) await pendingRun;

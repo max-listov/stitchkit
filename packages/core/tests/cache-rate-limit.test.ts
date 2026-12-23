@@ -66,7 +66,9 @@ describe('cache', () => {
 
   test('cacheHeaders formats correctly', () => {
     expect(cacheHeaders(300)).toEqual({ 'Cache-Control': 'public, max-age=300' });
-    expect(cacheHeaders(60, 'private')).toEqual({ 'Cache-Control': 'private, max-age=60' });
+    expect(cacheHeaders(60, 'private')).toEqual({
+      'Cache-Control': 'private, max-age=60',
+    });
   });
 });
 
@@ -157,7 +159,12 @@ describe('rate limiter', () => {
         setSystemTime(start - 1000);
         tick();
         expect(swept.remaining(key, policy)).toBe(4);
-        for (const elapsed of [250 * window, 500 * window - 1, 500 * window, 501 * window]) {
+        for (const elapsed of [
+          250 * window,
+          500 * window - 1,
+          500 * window,
+          501 * window,
+        ]) {
           setSystemTime(start - 1000 + elapsed);
           tick();
           expect(swept.remaining(key, policy)).toBe(
@@ -222,7 +229,8 @@ describe('rate limiter', () => {
         const stepMs = (policy.window * 1000) / policy.max;
         setSystemTime(start);
         for (const limiter of pair) {
-          for (let i = 0; i < policy.max; i++) expect(limiter.check(key, policy)).toBe(true);
+          for (let i = 0; i < policy.max; i++)
+            expect(limiter.check(key, policy)).toBe(true);
           expect(limiter.remaining(key, policy)).toBe(0);
           expect(limiter.check(key, policy)).toBe(false);
         }

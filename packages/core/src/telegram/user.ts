@@ -33,7 +33,9 @@ const TelegramUserSchema = z
     ...(user.username !== undefined && { username: user.username }),
     ...(user.language_code !== undefined && { languageCode: user.language_code }),
     ...(user.is_premium !== undefined && { isPremium: user.is_premium }),
-    ...(user.allows_write_to_pm !== undefined && { allowsWriteToPm: user.allows_write_to_pm }),
+    ...(user.allows_write_to_pm !== undefined && {
+      allowsWriteToPm: user.allows_write_to_pm,
+    }),
     ...(user.photo_url !== undefined && { photoUrl: user.photo_url }),
   }));
 

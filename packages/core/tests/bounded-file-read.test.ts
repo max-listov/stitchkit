@@ -89,7 +89,9 @@ test('closeAfter reports the failure of the work, and a close failure only when 
     },
   });
   expect(await closeAfter(handle(), async () => 'done')).toBe('done');
-  await expect(closeAfter(handle(closeFault), async () => 'done')).rejects.toBe(closeFault);
+  await expect(closeAfter(handle(closeFault), async () => 'done')).rejects.toBe(
+    closeFault,
+  );
   await expect(
     closeAfter(handle(closeFault), async () => {
       throw workFault;

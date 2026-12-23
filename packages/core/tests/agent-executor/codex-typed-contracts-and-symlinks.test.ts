@@ -3,6 +3,7 @@
  * CodexControlClient.startThreadTurn, typed loose DTOs & open variants, parseCodexNotification,
  * bounded pagination (iterateCodexPages / findCodexTurnByClientId), and per-call CodexRpcCallOptions.
  */
+
 import { describe, expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -15,6 +16,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import { classifyCodexNotification } from '../../src/agent-executor/codex/classify';
 import {
   CODEX_OPTED_OUT_NOTIFICATIONS,
@@ -55,9 +57,12 @@ import {
   trackedPidFile,
   writeScenario,
 } from '../support/engine-driver-harness';
+import { instanceOf, shaped } from '../support/narrow';
 import { reapAfterEachTest, trackProcess } from '../support/process-reaper';
 
-const FAKE_CODEX = fileURLToPath(new URL('../fixtures/fake-codex-engine.ts', import.meta.url));
+const FAKE_CODEX = fileURLToPath(
+  new URL('../fixtures/fake-codex-engine.ts', import.meta.url),
+);
 
 reapAfterEachTest();
 
@@ -94,7 +99,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
             transport: { kind: 'unix-connect', socketPath: target },
             ambient: ambientIn(root),
           });
-          const conn = await driver.connectControl({ profile: codexProfile(root), cwd: root });
+          const conn = await driver.connectControl({
+            profile: codexProfile(root),
+            cwd: root,
+          });
           try {
             const cfg = await conn.readConfig();
             expect(cfg.config).toEqual({ model: 'gpt-5-codex' });
@@ -107,7 +115,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
         // direct call on realpath throws EOPNOTSUPP, while assertCodexUnixSocketClientTarget
         // only calls realpathSync on parent directories and succeeds.
         const realpathCalls: string[] = [];
-        const darwinRealpath = ((path: Parameters<typeof realpathSync>[0]) => {
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        const darwinRealpath: typeof realpathSync = (
+          path: Parameters<typeof realpathSync>[0],
+        ) => {
           const text = String(path);
           realpathCalls.push(text);
           const st = lstatSync(text, { throwIfNoEntry: false });
@@ -118,7 +129,7 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
             throw err;
           }
           return realpathSync(text);
-        }) as typeof realpathSync;
+        };
 
         expect(() => darwinRealpath(singleLink)).toThrow(/operation not supported/);
         expect(() => darwinRealpath(realSock)).toThrow(/operation not supported/);
@@ -177,11 +188,16 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           assertCodexUnixSocketClientTarget(join(regFile, 'child.sock'), 'test'),
         ).toThrow(/is not a directory/);
         expect(() =>
-          assertCodexUnixSocketClientTarget(join(regFile, 'nested', 'child.sock'), 'test'),
+          assertCodexUnixSocketClientTarget(
+            join(regFile, 'nested', 'child.sock'),
+            'test',
+          ),
         ).toThrow(/failed to inspect/);
 
         // Trailing slash on socketPath itself -> refused eagerly & target-refused.
-        expect(() => validateCodexUnixSocketPath(`${realSock}/`, 'test')).toThrow(TypeError);
+        expect(() => validateCodexUnixSocketPath(`${realSock}/`, 'test')).toThrow(
+          TypeError,
+        );
         let trailingPathErr: unknown;
         try {
           assertCodexUnixSocketClientTarget(`${realSock}/`, 'test');
@@ -189,7 +205,9 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           trailingPathErr = err;
         }
         expect(trailingPathErr).toBeInstanceOf(CodexUnixSocketError);
-        expect((trailingPathErr as CodexUnixSocketError).kind).toBe('target-refused');
+        expect(instanceOf(trailingPathErr, CodexUnixSocketError).kind).toBe(
+          'target-refused',
+        );
 
         // Symlink located inside a world-writable directory -> CodexUnixSocketError('target-refused').
         const wideDir = join(root, 'wide');
@@ -204,7 +222,7 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           wideErr = err;
         }
         expect(wideErr).toBeInstanceOf(CodexUnixSocketError);
-        expect((wideErr as CodexUnixSocketError).kind).toBe('target-refused');
+        expect(instanceOf(wideErr, CodexUnixSocketError).kind).toBe('target-refused');
 
         // Symlink from private 0o700 dir pointing into world-writable 0o777 dir (hop >= 1) -> target-refused.
         const wideFile = join(wideDir, 'inner.sock');
@@ -218,7 +236,7 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           hop1WideErr = err;
         }
         expect(hop1WideErr).toBeInstanceOf(CodexUnixSocketError);
-        expect((hop1WideErr as CodexUnixSocketError).kind).toBe('target-refused');
+        expect(instanceOf(hop1WideErr, CodexUnixSocketError).kind).toBe('target-refused');
 
         // Symlinked ancestor directory where realDir !== dir (like macOS /tmp -> /private/tmp)
         // succeeds when the leaf parent dir is a real private 0700 directory, whereas a symlink
@@ -255,7 +273,8 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
         expect(() =>
           assertCodexUnixSocketClientTarget(singleLink, 'test', undefined, {
             lstatSync,
-            readlinkSync: (() => '') as unknown as typeof readlinkSync,
+            // @ts-expect-error not what the type asks for: the test hands over exactly this
+            readlinkSync: () => '',
             realpathSync,
           }),
         ).toThrow(/points to invalid target/);
@@ -313,7 +332,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
             return new Uint8Array([1, 2, 3]);
           },
         });
-        const conn = await driver.connectControl({ profile: codexProfile(root), cwd: root });
+        const conn = await driver.connectControl({
+          profile: codexProfile(root),
+          cwd: root,
+        });
         try {
           // Read-only thread/read -> resumeThread(excludeTurns default true) -> startThreadTurn with skill, localImage, and overrides.
           const read = await conn.readThread({ threadId: 'th-ctrl-1' });
@@ -322,7 +344,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           const resumed = await conn.resumeThread({ threadId: 'th-ctrl-1' });
           expect(resumed.thread.id).toBe('th-ctrl-1');
           const resumeReq = server.requests.find((r) => r.method === 'thread/resume');
-          expect(resumeReq?.params).toEqual({ threadId: 'th-ctrl-1', excludeTurns: true });
+          expect(resumeReq?.params).toEqual({
+            threadId: 'th-ctrl-1',
+            excludeTurns: true,
+          });
 
           const started = await conn.startThreadTurn({
             threadId: 'th-ctrl-1',
@@ -360,14 +385,22 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           });
 
           // Eager validation errors reject BEFORE resolveFile runs.
-          const filePart = { type: 'file' as const, reference: 'f1', mediaType: 'image/png' };
+          const filePart = {
+            type: 'file' as const,
+            reference: 'f1',
+            mediaType: 'image/png',
+          };
           const preAborted = new AbortController();
           preAborted.abort(new Error('abort-before-resolve'));
           await expect(
             conn.startThreadTurn({ threadId: ' ', clientId: 'c1', input: [filePart] }),
           ).rejects.toThrow(TypeError);
           await expect(
-            conn.startThreadTurn({ threadId: 'th-ctrl-1', clientId: '', input: [filePart] }),
+            conn.startThreadTurn({
+              threadId: 'th-ctrl-1',
+              clientId: '',
+              input: [filePart],
+            }),
           ).rejects.toThrow(TypeError);
           await expect(
             conn.startThreadTurn(
@@ -481,7 +514,12 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
       }
       const acctChatgpt: CodexAccount | null | undefined =
         CodexAccountReadResponseSchema.parse({
-          account: { type: 'chatgpt', email: 'a@b.c', planType: 'pro', workspaceName: 'W' },
+          account: {
+            type: 'chatgpt',
+            email: 'a@b.c',
+            planType: 'pro',
+            workspaceName: 'W',
+          },
           requiresOpenaiAuth: false,
         }).account;
       if (acctChatgpt?.type === 'chatgpt') {
@@ -502,9 +540,9 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
       expect(
         CodexThreadStatusSchema.parse({ type: 'futurePaused', reason: 'quota' }).type,
       ).toBe('futurePaused');
-      expect(CodexSandboxPolicySchema.parse({ type: 'futureSandbox', level: 3 }).type).toBe(
-        'futureSandbox',
-      );
+      expect(
+        CodexSandboxPolicySchema.parse({ type: 'futureSandbox', level: 3 }).type,
+      ).toBe('futureSandbox');
       expect(
         CodexAccountReadResponseSchema.parse({
           account: { type: 'enterpriseOAuth', tenant: 'acme' },
@@ -534,7 +572,9 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
       });
       expect(listed.itemsView).toBe('summary');
       expect(listed.startedAt).toBe(1732670000);
-      expect(CodexThreadSchema.parse(makeCodexThreadFixture({ id: 'th-1' })).id).toBe('th-1');
+      expect(CodexThreadSchema.parse(makeCodexThreadFixture({ id: 'th-1' })).id).toBe(
+        'th-1',
+      );
 
       // Live RPC response parsing returns typed DTOs and throws CodexProtocolError on malformed reply.
       const sockDir = join(root, 's');
@@ -578,9 +618,12 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
                   nextCursor: null,
                 },
           'thread/unsubscribe': () => ({ status: 'unsubscribed' }),
-          'thread/archive': () => corruptEmpty as Record<string, unknown>,
-          'thread/name/set': () => corruptEmpty as Record<string, unknown>,
-          'thread/inject_items': () => corruptEmpty as Record<string, unknown>,
+          // @ts-expect-error a reply no honest server sends, to see it refused
+          'thread/archive': () => corruptEmpty,
+          // @ts-expect-error a reply no honest server sends, to see it refused
+          'thread/name/set': () => corruptEmpty,
+          // @ts-expect-error a reply no honest server sends, to see it refused
+          'thread/inject_items': () => corruptEmpty,
         },
       });
       try {
@@ -588,7 +631,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           transport: { kind: 'unix-connect', socketPath: sockPath },
           ambient: ambientIn(root),
         });
-        const conn = await driver.connectControl({ profile: codexProfile(root), cwd: root });
+        const conn = await driver.connectControl({
+          profile: codexProfile(root),
+          cwd: root,
+        });
         try {
           // Inbound forward-compat on unknown sandbox_mode and unknown collaborationMode.
           const cfg = await conn.readConfig();
@@ -625,9 +671,9 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
             CodexProtocolError,
           );
           corruptEmpty = 'bad';
-          await expect(conn.setThreadName({ threadId: 'th-1', name: 'X' })).rejects.toThrow(
-            CodexProtocolError,
-          );
+          await expect(
+            conn.setThreadName({ threadId: 'th-1', name: 'X' }),
+          ).rejects.toThrow(CodexProtocolError);
           await expect(
             conn.injectItems({ threadId: 'th-1', items: [{ type: 'message' }] }),
           ).rejects.toThrow(CodexProtocolError);
@@ -737,7 +783,11 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
     const quietPayloadMap = new Map(samplePayloads);
     for (const quietMethod of CODEX_PARSED_QUIET_NOTIFICATIONS) {
       expect(
-        classifyCodexNotification(quietMethod, quietPayloadMap.get(quietMethod), turnState),
+        classifyCodexNotification(
+          quietMethod,
+          quietPayloadMap.get(quietMethod),
+          turnState,
+        ),
       ).toEqual({ kind: 'ignore', reason: quietMethod });
     }
 
@@ -787,15 +837,17 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
         }),
       ).rejects.toThrow(/page-aborted/);
 
-      for (const badMax of [0, -1, 1.5, undefined as unknown as number]) {
+      for (const badMax of [0, -1, 1.5, undefined]) {
         await expect(
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
           iterateCodexPages(async () => ({ nextCursor: null }), { maxPages: badMax }),
         ).rejects.toThrow(TypeError);
       }
       await expect(
         iterateCodexPages(async () => ({ nextCursor: null }), {
           maxPages: 1,
-          onRepeatedCursor: 'invalid' as 'throw',
+          // @ts-expect-error not what the type asks for: the test hands over exactly this
+          onRepeatedCursor: 'invalid',
         }),
       ).rejects.toThrow(TypeError);
 
@@ -819,11 +871,16 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
         socketPath: sockPath,
         handlers: {
           'thread/turns/list': (params) => {
-            const p = params as Record<string, unknown>;
+            const p = shaped(params, z.record(z.string(), z.unknown()));
             if (summaryMode) {
               return {
                 data: [
-                  { id: 'turn-sum', status: 'completed', items: [], itemsView: 'summary' },
+                  {
+                    id: 'turn-sum',
+                    status: 'completed',
+                    items: [],
+                    itemsView: 'summary',
+                  },
                 ],
                 nextCursor: null,
               };
@@ -863,7 +920,10 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           transport: { kind: 'unix-connect', socketPath: sockPath },
           ambient: ambientIn(root),
         });
-        const conn = await driver.connectControl({ profile: codexProfile(root), cwd: root });
+        const conn = await driver.connectControl({
+          profile: codexProfile(root),
+          cwd: root,
+        });
         try {
           // Stops early on page 2 without requesting page 3.
           const found = await findCodexTurnByClientId(conn, {
@@ -874,9 +934,9 @@ describe('Codex Unix socket symlinks, startThreadTurn, typed DTOs, notifications
           });
           expect(found?.id).toBe('turn-2');
           expect(found?.startedAt).toBe(1732670100);
-          expect(server.requests.filter((r) => r.method === 'thread/turns/list')).toHaveLength(
-            2,
-          );
+          expect(
+            server.requests.filter((r) => r.method === 'thread/turns/list'),
+          ).toHaveLength(2);
 
           // Missing match across bounded pages throws when truncated past maxPages.
           await expect(

@@ -21,7 +21,9 @@ export interface AgentConfig {
   preferredModelId?: string;
 }
 
-export function readAgentConfig(environment: Record<string, string | undefined>): AgentConfig {
+export function readAgentConfig(
+  environment: Record<string, string | undefined>,
+): AgentConfig {
   const result = EnvironmentSchema.safeParse(environment);
   if (!result.success) {
     const problems = result.error.issues.map((issue) =>

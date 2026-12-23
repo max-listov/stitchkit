@@ -42,7 +42,9 @@ test('an entity deleted during a paged full snapshot is deleted on the client to
           // After the first page went by, `a` is deleted on the server.
           if (pages === 1)
             await store.transaction((tx) =>
-              store.publish(tx, scope, [{ entity: 'task', entityId: 'a', deleted: true }]),
+              store.publish(tx, scope, [
+                { entity: 'task', entityId: 'a', deleted: true },
+              ]),
             );
           return session.handleResponse({
             sessionId: request.sessionId,

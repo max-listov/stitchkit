@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { defineRuntimeTool } from '../../tools/runtime-tool';
 import type { AgentCodingToolDefinition } from '../coding/coding-tool-contract';
 import { walkContainedFiles } from '../coding/contained-scan';
-import type { AgentHarnessResource, AgentHarnessResourceResult } from './harness-contract';
+import type {
+  AgentHarnessResource,
+  AgentHarnessResourceResult,
+} from './harness-contract';
 
 export const AgentHarnessFileRootSchema = z
   .object({
@@ -38,7 +41,10 @@ const DEFAULT_LIMITS: AgentHarnessFileLimits = {
   maxTotalBytes: 1_048_576,
 };
 
-function metadata(text: string, fallbackName: string): { name: string; description: string } {
+function metadata(
+  text: string,
+  fallbackName: string,
+): { name: string; description: string } {
   const match = /^---\s*\n([\s\S]*?)\n---(?:\s*\n|$)/.exec(text.replaceAll('\r\n', '\n'));
   if (!match) throw new Error(`Skill ${fallbackName} requires YAML frontmatter`);
   const fields = new Map<string, string>();
@@ -102,7 +108,10 @@ export function createAgentHarnessFileResources(config: {
       throw new Error(`Duplicate Agent harness resource root id: ${root.id}`);
     ids.add(root.id);
   }
-  const limits = AgentHarnessFileLimitsSchema.parse({ ...DEFAULT_LIMITS, ...config.limits });
+  const limits = AgentHarnessFileLimitsSchema.parse({
+    ...DEFAULT_LIMITS,
+    ...config.limits,
+  });
   let exact: ReadonlyMap<string, AgentHarnessResource> = new Map();
   let loaded: Promise<AgentHarnessResourceResult> | undefined;
 
@@ -121,7 +130,8 @@ export function createAgentHarnessFileResources(config: {
       });
       fileCount += files.length;
       for (const file of files) {
-        if (root.kind === 'skill' && path.basename(file.absolute) !== 'SKILL.md') continue;
+        if (root.kind === 'skill' && path.basename(file.absolute) !== 'SKILL.md')
+          continue;
         const read = file.content;
         if (!read) throw new Error('Agent harness resource content is unavailable');
         totalBytes += read.bytes;

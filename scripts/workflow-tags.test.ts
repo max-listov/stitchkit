@@ -80,7 +80,8 @@ export function stepEntries(run: string, depth = 0): string[] {
     if (script !== undefined) entries.push(script);
   for (const [, name] of run.matchAll(/\bbun run ([\w:-]+)/g)) {
     const command = name === undefined ? undefined : packageScripts[name];
-    if (command !== undefined && depth < 4) entries.push(...stepEntries(command, depth + 1));
+    if (command !== undefined && depth < 4)
+      entries.push(...stepEntries(command, depth + 1));
   }
   for (const [, argument] of run.matchAll(/scripts\/test-suites\.ts([^\n]*)/g)) {
     const named = [...(argument ?? '').matchAll(/'([^']+)'|(\S+)/g)].map(
@@ -112,7 +113,8 @@ export function tagJobs(workflow: string, text: string): TagJob[] {
     const readers = [...reached]
       .filter(
         (path) =>
-          !path.endsWith('.test.ts') && TAG_READ.test(reachedSource(path, entries.has(path))),
+          !path.endsWith('.test.ts') &&
+          TAG_READ.test(reachedSource(path, entries.has(path))),
       )
       .sort();
     if (readers.length === 0) return [];
@@ -164,6 +166,8 @@ describe('a job that reads release tags checks them out', () => {
       'actions/checkout@0000000000000000000000000000000000000000\n      - run: bun scripts/release-plan.ts',
       'actions/checkout@0000000000000000000000000000000000000000\n        with:\n          fetch-depth: 0\n      - run: bun scripts/release-plan.ts',
     );
-    expect(tagJobs('synthetic.yml', withTags).map(({ hasTags }) => hasTags)).toEqual([true]);
+    expect(tagJobs('synthetic.yml', withTags).map(({ hasTags }) => hasTags)).toEqual([
+      true,
+    ]);
   });
 });

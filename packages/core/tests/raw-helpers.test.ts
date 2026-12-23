@@ -75,9 +75,9 @@ describe('errorResponse', () => {
 
   test('no x-request-id outside a request context', () => {
     expect(
-      errorResponse(new AppError('CONFLICT', { message: 'dup', status: 409 })).headers.get(
-        'x-request-id',
-      ),
+      errorResponse(
+        new AppError('CONFLICT', { message: 'dup', status: 409 }),
+      ).headers.get('x-request-id'),
     ).toBeNull();
   });
 });

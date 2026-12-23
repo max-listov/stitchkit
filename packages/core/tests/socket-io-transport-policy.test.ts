@@ -26,14 +26,19 @@ test('Bun websocket-only policy rejects a real polling handshake before consumer
       },
     );
     expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(response.headers.get('access-control-allow-origin')).toBe('http://example.test');
+    expect(response.headers.get('access-control-allow-origin')).toBe(
+      'http://example.test',
+    );
     expect(admitted).toBe(0);
     expect(socket.connections()).toBe(0);
     const preflight = await fetch(
       `http://localhost:${server.port}/socket.io/?EIO=4&transport=polling`,
       {
         method: 'OPTIONS',
-        headers: { origin: 'http://example.test', 'access-control-request-method': 'POST' },
+        headers: {
+          origin: 'http://example.test',
+          'access-control-request-method': 'POST',
+        },
         signal: AbortSignal.timeout(1000),
       },
     );
@@ -76,7 +81,9 @@ for (const transports of [
           client.connect();
           expect(await connected).toBe(transports.includes(transport));
           if (client.connected)
-            expect(await client.timeout(1000).emitWithAck('echo', transport)).toBe(transport);
+            expect(await client.timeout(1000).emitWithAck('echo', transport)).toBe(
+              transport,
+            );
         } finally {
           client.disconnect();
         }

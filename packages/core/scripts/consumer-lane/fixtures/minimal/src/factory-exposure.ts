@@ -5,19 +5,23 @@ import {
 } from 'stitchkit/contract';
 
 type Equal<Left, Right> =
-  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
+  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right
+    ? 1
+    : 2
     ? true
     : false;
 
 const base = createContractFactory<'public'>();
-const contract = base.configure({ toolExposure: { default: ['HTTP', 'CLI'] } }).defineContract(
-  { prefix: 'packed-factory', scope: 'public' },
-  {
-    read: { method: 'GET', path: '/', desc: 'Read' },
-    download: { method: 'GET', path: '/download', desc: 'Download', rawResponse: true },
-    local: { method: 'GET', path: '/local', desc: 'CLI only', expose: ['CLI'] },
-  },
-);
+const contract = base
+  .configure({ toolExposure: { default: ['HTTP', 'CLI'] } })
+  .defineContract(
+    { prefix: 'packed-factory', scope: 'public' },
+    {
+      read: { method: 'GET', path: '/', desc: 'Read' },
+      download: { method: 'GET', path: '/download', desc: 'Download', rawResponse: true },
+      local: { method: 'GET', path: '/local', desc: 'CLI only', expose: ['CLI'] },
+    },
+  );
 const exact: [
   Equal<typeof contract.meta.scope, 'public'>,
   Equal<typeof contract.endpoints.read.expose, readonly ['HTTP', 'CLI']>,
@@ -48,12 +52,13 @@ if (Reflect.has(client, 'local') || Reflect.has(urls, 'local')) {
   throw new Error('Packed factory exposed a CLI-only operation over HTTP');
 }
 
-const cli = base
-  .configure({ toolExposure: { default: ['CLI'] } })
-  .defineContract(
-    { prefix: 'packed-cli', scope: 'public' },
-    { read: { method: 'GET', path: '/', desc: 'Hidden HTTP download', rawResponse: true } },
-  );
+const cli = base.configure({ toolExposure: { default: ['CLI'] } }).defineContract(
+  { prefix: 'packed-cli', scope: 'public' },
+  {
+    read: { method: 'GET', path: '/', desc: 'Hidden HTTP download', rawResponse: true },
+  },
+);
 const empty: Equal<typeof cli.endpoints.read.expose, readonly []> = true;
 void empty;
-if (cli.endpoints.read.expose.length !== 0) throw new Error('Packed factory reopened HTTP');
+if (cli.endpoints.read.expose.length !== 0)
+  throw new Error('Packed factory reopened HTTP');

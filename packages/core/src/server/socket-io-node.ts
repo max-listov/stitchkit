@@ -2,7 +2,7 @@
 import type { Server as HttpServer } from 'node:http';
 import type { DefaultEventsMap, Server as SocketIOServer } from 'socket.io';
 import type { SocketEventMap } from '../browser/socket-io';
-import { createSocketIOServer as createRuntimeSocketIOServer } from './socket-io';
+import { createSocketIOServer } from './socket-io';
 import type { SocketIOServerConfig } from './socket-io-config';
 
 export type {
@@ -39,5 +39,5 @@ export async function createNodeSocketIOServer<
 >(
   config: SocketIOServerConfig<TParsed, TData>,
 ): Promise<NodeSocketIOServerHandle<TServerEvents, TClientEvents, TData>> {
-  return createRuntimeSocketIOServer<TServerEvents, TClientEvents, TParsed, TData>(config);
+  return createSocketIOServer<TServerEvents, TClientEvents, TParsed, TData>(config);
 }

@@ -73,7 +73,8 @@ export function observeReleaseFromSocket(
   options: ReleaseSocketOptions = {},
 ): () => void {
   const event = options.event ?? 'release';
-  const handler = (payload: { buildId: string | null }) => watcher.observe(payload.buildId);
+  const handler = (payload: { buildId: string | null }) =>
+    watcher.observe(payload.buildId);
   const returned = socket.on(event, handler);
   return () => {
     if (typeof returned === 'function') returned();

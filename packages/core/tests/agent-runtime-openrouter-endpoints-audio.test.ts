@@ -346,7 +346,11 @@ describe('openRouterAudioSpeech request matches the OpenRouter TTS spec', () => 
       model: 'google/gemini-3.8-flash-lite-tts',
       input: [
         { text: "How's it going today, Jane?", voice: 'Kore' },
-        { text: 'Not too bad, how about you?', voice: 'Puck', instructions: 'tired, yawning' },
+        {
+          text: 'Not too bad, how about you?',
+          voice: 'Puck',
+          instructions: 'tired, yawning',
+        },
       ],
       instructions: 'cheerful',
       responseFormat: 'pcm',
@@ -554,7 +558,9 @@ describe('provider.options reaches every non-chat client', () => {
       model: 'openai/whisper-large-v3',
       audio: { kind: 'base64', data: 'UklGRiQA...', format: 'wav' },
       provider: {
-        options: { groq: { prompt: 'Expected vocabulary: OpenRouter, API, transcription' } },
+        options: {
+          groq: { prompt: 'Expected vocabulary: OpenRouter, API, transcription' },
+        },
       },
       fetch: recordingFetch(bodies, () => Response.json({ text: '' })),
     });
@@ -573,7 +579,9 @@ describe('provider.options reaches every non-chat client', () => {
         model: 'openai/whisper-large-v3',
         input_audio: { data: 'UklGRiQA...', format: 'wav' },
         provider: {
-          options: { groq: { prompt: 'Expected vocabulary: OpenRouter, API, transcription' } },
+          options: {
+            groq: { prompt: 'Expected vocabulary: OpenRouter, API, transcription' },
+          },
         },
       },
       {
@@ -597,13 +605,19 @@ describe('provider.options reaches every non-chat client', () => {
     const fetch = async (_input: unknown, init?: RequestInit): Promise<Response> => {
       const body: unknown = JSON.parse(String(init?.body));
       providers.push(
-        typeof body === 'object' && body !== null ? Reflect.get(body, 'provider') : undefined,
+        typeof body === 'object' && body !== null
+          ? Reflect.get(body, 'provider')
+          : undefined,
       );
-      return Response.json({ error: { message: 'stop after the request' } }, { status: 400 });
+      return Response.json(
+        { error: { message: 'stop after the request' } },
+        { status: 400 },
+      );
     };
     const base = { apiKey: 'sk-or-1', provider, fetch };
     const calls: (() => Promise<unknown>)[] = [
-      () => openRouterGenerateImages({ ...base, model: 'google/imagen-4', prompt: 'lamp' }),
+      () =>
+        openRouterGenerateImages({ ...base, model: 'google/imagen-4', prompt: 'lamp' }),
       () => openRouterSubmitVideo({ ...base, model: 'google/veo-3', prompt: 'lamp' }),
       () =>
         openRouterEmbeddings({
@@ -626,7 +640,8 @@ describe('provider.options reaches every non-chat client', () => {
           questions: { q: { type: 'noul', instructions: 'yes?' } },
         }),
     ];
-    for (const call of calls) await expect(call()).rejects.toThrow(/stop after the request/);
+    for (const call of calls)
+      await expect(call()).rejects.toThrow(/stop after the request/);
     expect(providers).toEqual([wire, wire, wire, wire, wire]);
   });
 

@@ -117,7 +117,8 @@ function textualRequestKind(contentType: string | null): 'text' | 'untyped' {
       'Bridge v1 does not carry streaming request bodies',
     );
   }
-  if (kind === 'binary') throw new BridgeFailureError('unsupported', TEXTUAL_REQUESTS_ONLY);
+  if (kind === 'binary')
+    throw new BridgeFailureError('unsupported', TEXTUAL_REQUESTS_ONLY);
   return kind;
 }
 
@@ -156,7 +157,9 @@ async function prepareRequestFrame(
   const isRequest = input instanceof Request;
   const urlStr = isRequest ? input.url : String(input);
   const method = (init?.method ?? (isRequest ? input.method : 'GET')).toUpperCase();
-  const headers = normalizeHeaders(init?.headers ?? (isRequest ? input.headers : undefined));
+  const headers = normalizeHeaders(
+    init?.headers ?? (isRequest ? input.headers : undefined),
+  );
   const signal = init?.signal ?? (isRequest ? input.signal : undefined) ?? undefined;
   if (signal?.aborted) throw abortReason(signal);
   if (closeSignal.aborted) throw abortReason(closeSignal);
@@ -346,7 +349,8 @@ export function createBridgeFetch(
 
     if (frame.kind === 'hello') {
       const restarted =
-        (currentHostInstance !== undefined && currentHostInstance !== frame.hostInstance) ||
+        (currentHostInstance !== undefined &&
+          currentHostInstance !== frame.hostInstance) ||
         (currentHostInstance === undefined && inFlight.size > 0);
       currentHostInstance = frame.hostInstance;
       if (restarted && inFlight.size > 0) {

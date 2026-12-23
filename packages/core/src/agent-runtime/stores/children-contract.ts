@@ -264,7 +264,10 @@ export interface AgentChildManager {
     childConversationId: string,
     input: unknown,
   ): Promise<void>;
-  interruptChild(parentConversationId: string, childConversationId: string): Promise<void>;
+  interruptChild(
+    parentConversationId: string,
+    childConversationId: string,
+  ): Promise<void>;
   waitChild(childConversationId: string): Promise<void>;
   /**
    * Present each live child's blocking events on the parent exactly once and

@@ -40,9 +40,8 @@ export type RuntimeToolHandlerContext<
   waitFor?: LocalStepDurability['waitFor'];
 } & RuntimeMcpInput<TMcp>;
 
-export type RuntimeToolOutput<TOutput extends ZodType | undefined> = TOutput extends ZodType
-  ? z.output<TOutput>
-  : undefined;
+export type RuntimeToolOutput<TOutput extends ZodType | undefined> =
+  TOutput extends ZodType ? z.output<TOutput> : undefined;
 
 /** Parsed application context plus the canonical runtime-tool input fields. */
 export type RuntimeToolFactoryHandlerContext<

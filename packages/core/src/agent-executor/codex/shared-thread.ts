@@ -81,12 +81,19 @@ export interface SharedServerState {
   readonly liveness: SessionLiveness;
 }
 
-function bestEffortUnsubscribe(state: SharedServerState, threadId: string): Promise<void> {
+function bestEffortUnsubscribe(
+  state: SharedServerState,
+  threadId: string,
+): Promise<void> {
   if (state.liveness.closing || state.liveness.lost !== undefined) {
     return Promise.resolve();
   }
   return state.peer
-    .request('thread/unsubscribe', { threadId }, { timeoutMs: CLOSE_UNSUBSCRIBE_TIMEOUT_MS })
+    .request(
+      'thread/unsubscribe',
+      { threadId },
+      { timeoutMs: CLOSE_UNSUBSCRIBE_TIMEOUT_MS },
+    )
     .then(
       () => undefined,
       () => undefined,
@@ -342,7 +349,11 @@ export async function openSharedCodexThread(
     registeredThreadId = threadId;
 
     if (state.config.verifyThread !== undefined) {
-      emitStartupPhase(threadInput.onStartupPhase, 'verifying', state.config.onObserverError);
+      emitStartupPhase(
+        threadInput.onStartupPhase,
+        'verifying',
+        state.config.onObserverError,
+      );
       await raceAbort(
         Promise.resolve(
           state.config.verifyThread({

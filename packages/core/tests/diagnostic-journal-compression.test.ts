@@ -65,7 +65,9 @@ async function write(journal: Journal, from: number, to: number): Promise<void> 
   }
 }
 async function read(paths: readonly string[]) {
-  return Array.fromAsync(readDiagnosticJournal({ paths, eventSchema, maxLineBytes: 4096 }));
+  return Array.fromAsync(
+    readDiagnosticJournal({ paths, eventSchema, maxLineBytes: 4096 }),
+  );
 }
 async function events(paths: readonly string[]): Promise<number[]> {
   return (await read(paths)).map((row) => {
@@ -194,7 +196,8 @@ test('a process killed while it compresses loses no generation and repeats no fr
   await writeFile(`${path}.1`, rows.join(''));
   await writeFile(path, line(count + 1));
   const large = { ...limits, maxFileBytes: 64 * 1024 * 1024 };
-  const module = new URL('../src/application/diagnostic-journal.ts', import.meta.url).pathname;
+  const module = new URL('../src/application/diagnostic-journal.ts', import.meta.url)
+    .pathname;
   const child = Bun.spawn(
     [
       process.execPath,
@@ -228,8 +231,14 @@ test('a process killed while it compresses loses no generation and repeats no fr
   });
   expect(next.getStatus().recovery).toBeUndefined();
   await packed(next);
-  expect(await names(path)).toEqual(['audit.jsonl', 'audit.jsonl.1.gz', 'audit.jsonl.lock']);
-  expect(await events(await listDiagnosticJournalFiles(path))).toEqual(range(1, count + 1));
+  expect(await names(path)).toEqual([
+    'audit.jsonl',
+    'audit.jsonl.1.gz',
+    'audit.jsonl.lock',
+  ]);
+  expect(await events(await listDiagnosticJournalFiles(path))).toEqual(
+    range(1, count + 1),
+  );
   await next.close();
 }, 30_000);
 
@@ -242,7 +251,12 @@ test('both forms of one generation are one generation, with compression on or of
     await writeFile(`${path}.compressing-${EPOCH}`, 'half an archive');
     await writeFile(path, line(3));
     expect(await events(await listDiagnosticJournalFiles(path))).toEqual([1, 2, 3]);
-    const journal = await createDiagnosticJournal({ path, eventSchema, limits, compression });
+    const journal = await createDiagnosticJournal({
+      path,
+      eventSchema,
+      limits,
+      compression,
+    });
     expect(journal.getStatus().retainedFiles).toBe(2);
     if (compression === 'gzip') await packed(journal);
     expect(await names(path)).toEqual([
@@ -277,8 +291,17 @@ test('a damaged archive is an anomaly with its file name and does not stop the s
       recovery: {
         filesChecked: 3,
         anomalies: 2,
-        firstAnomaly: { file: `${path}.2.gz`, reason: 'damaged-archive', position: 'tail' },
-        lastAnomaly: { file: `${path}.1.gz`, reason: 'damaged-archive', offset: 0, line: 1 },
+        firstAnomaly: {
+          file: `${path}.2.gz`,
+          reason: 'damaged-archive',
+          position: 'tail',
+        },
+        lastAnomaly: {
+          file: `${path}.1.gz`,
+          reason: 'damaged-archive',
+          offset: 0,
+          line: 1,
+        },
       },
     });
     await journal.close();
@@ -377,9 +400,16 @@ test('a generation retention removed while it was packed does not come back', as
   await write(journal, 1, 8);
   expect(journal.getStatus()).toMatchObject({ rotations: 1, retainedFiles: 2 });
   await packed(journal);
-  expect(await names(path)).toEqual(['audit.jsonl', 'audit.jsonl.1.gz', 'audit.jsonl.lock']);
+  expect(await names(path)).toEqual([
+    'audit.jsonl',
+    'audit.jsonl.1.gz',
+    'audit.jsonl.lock',
+  ]);
   expect(await events(await listDiagnosticJournalFiles(path))).toEqual(range(1, 8));
-  expect(journal.getStatus().compression).toMatchObject({ failures: 0, compressedFiles: 1 });
+  expect(journal.getStatus().compression).toMatchObject({
+    failures: 0,
+    compressedFiles: 1,
+  });
   await journal.close();
 }, 30_000);
 
@@ -420,8 +450,13 @@ test('a failed compression is reported, keeps the generation and is tried again'
   await rm(`${path}.1.gz`, { recursive: true });
   await write(journal, count + 1, count + 8);
   await packed(journal);
-  expect(journal.getStatus().compression).toMatchObject({ compressedFiles: 2, failures: 1 });
-  expect(await events(await listDiagnosticJournalFiles(path))).toEqual(range(1, count + 8));
+  expect(journal.getStatus().compression).toMatchObject({
+    compressedFiles: 2,
+    failures: 1,
+  });
+  expect(await events(await listDiagnosticJournalFiles(path))).toEqual(
+    range(1, count + 8),
+  );
   await journal.close();
 }, 30_000);
 

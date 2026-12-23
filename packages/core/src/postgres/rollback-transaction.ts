@@ -39,7 +39,8 @@ export interface PlannedRollback<T> {
 export type TransactionRollback = <T>(value: T) => PlannedRollback<T>;
 
 type CommittedValue<TResult> = Exclude<TResult, PlannedRollback<unknown>>;
-type RolledBackValue<TResult> = TResult extends PlannedRollback<infer TValue> ? TValue : never;
+type RolledBackValue<TResult> =
+  TResult extends PlannedRollback<infer TValue> ? TValue : never;
 
 /** Discriminated result of {@link runRollbackTransaction}. */
 export type RollbackTransactionResult<TCommitted, TRolledBack> =
@@ -130,7 +131,9 @@ export async function runRollbackTransaction(
     }
 
     const record =
-      typeof result === 'object' && result !== null ? rollbackTokens.get(result) : undefined;
+      typeof result === 'object' && result !== null
+        ? rollbackTokens.get(result)
+        : undefined;
     if (record !== undefined && record.token === invocationToken) {
       rolledBack = { value: record.value };
       throw new PlannedRollbackSignal(invocationToken);

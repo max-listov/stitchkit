@@ -7,7 +7,13 @@
  * first line is `// <path>.ts` is that file of a small project: blocks of one section that name
  * their files import each other by relative path, exactly as a reader lays them out.
  */
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import ts from '@typescript/typescript6';

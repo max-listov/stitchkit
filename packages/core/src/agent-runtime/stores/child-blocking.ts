@@ -53,7 +53,10 @@ function askChild(
   );
 }
 
-function childScopedBlockingId(childConversationId: string, childApprovalId: string): string {
+function childScopedBlockingId(
+  childConversationId: string,
+  childApprovalId: string,
+): string {
   return `${encodeURIComponent(childConversationId)}:${encodeURIComponent(childApprovalId)}`;
 }
 
@@ -63,7 +66,10 @@ function childScopedBlockingId(childConversationId: string, childApprovalId: str
  */
 function createParentQueues() {
   const queues = new Map<string, Promise<void>>();
-  return <VALUE>(parentConversationId: string, work: () => Promise<VALUE>): Promise<VALUE> => {
+  return <VALUE>(
+    parentConversationId: string,
+    work: () => Promise<VALUE>,
+  ): Promise<VALUE> => {
     const run = (queues.get(parentConversationId) ?? Promise.resolve()).then(work);
     const tail = run.then(
       () => undefined,
@@ -211,7 +217,9 @@ export function createChildBlockingRelay(input: {
     return { pending, unavailable };
   };
 
-  const listChildBlocking = (parentConversationId: string): Promise<AgentChildBlockingList> =>
+  const listChildBlocking = (
+    parentConversationId: string,
+  ): Promise<AgentChildBlockingList> =>
     serializeBlocking(parentConversationId, () =>
       listChildBlockingInner(parentConversationId),
     );

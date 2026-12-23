@@ -52,12 +52,22 @@ describe('a format keeps its name beside a pattern', () => {
     const restored = reread({
       own: { type: 'string', format: 'uuid', pattern: '^[0-9a-f-]{36}$' },
       linked: { type: 'string', format: 'uri', pattern: '^https:' },
-      bounded: { type: 'string', format: 'email', pattern: '@example\\.com$', maxLength: 64 },
+      bounded: {
+        type: 'string',
+        format: 'email',
+        pattern: '@example\\.com$',
+        maxLength: 64,
+      },
     });
     expect(restored).toEqual({
       own: { type: 'string', format: 'uuid', pattern: '^[0-9a-f-]{36}$' },
       linked: { type: 'string', format: 'uri', pattern: '^https:' },
-      bounded: { type: 'string', format: 'email', pattern: '@example\\.com$', maxLength: 64 },
+      bounded: {
+        type: 'string',
+        format: 'email',
+        pattern: '@example\\.com$',
+        maxLength: 64,
+      },
     });
   });
 
@@ -155,7 +165,10 @@ describe('a format keeps its name beside a pattern', () => {
       format: 'uuid',
       pattern: UUID_EXPRESSION,
     });
-    expect(field(z.string().regex(/^a/))).toMatchObject({ type: 'string', pattern: '^a' });
+    expect(field(z.string().regex(/^a/))).toMatchObject({
+      type: 'string',
+      pattern: '^a',
+    });
     expect(field(z.string().regex(/^a/)).format).toBeUndefined();
     const two = field(z.string().regex(/^a/).regex(/b$/));
     expect(two.format).toBeUndefined();
@@ -171,7 +184,10 @@ describe('a format keeps its name beside a pattern', () => {
   });
 
   test('converting twice writes the same document and leaves the schema as it was', () => {
-    const schema = z.object({ key: z.uuid().regex(/^a/), at: z.iso.datetime().optional() });
+    const schema = z.object({
+      key: z.uuid().regex(/^a/),
+      at: z.iso.datetime().optional(),
+    });
     const first = toJsonSchema(schema, 'input', 'throw', 'draft-07');
     expect(toJsonSchema(schema, 'input', 'throw', 'draft-07')).toEqual(first);
     expect(z.toJSONSchema(schema.shape.key).format).toBeUndefined();

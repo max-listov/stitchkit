@@ -8,17 +8,9 @@
  */
 import { readlinkSync } from 'node:fs';
 import type { Socket } from 'node:net';
+import { bunFfi, DARWIN_PATH_BYTES, type Ffi, SYSTEM_LIBRARY } from './bun-ffi';
 import { errnoOf } from './errno';
-
-/** The process on the other end of a Unix connection, read when the connection was accepted. */
-export interface UnixPeer {
-  readonly pid: number;
-  /**
-   * The absolute path of the file it runs. `null` when the process had already ended, or when the
-   * system does not show it to this user.
-   */
-  readonly executable: string | null;
-}
+import type { UnixPeer } from './local-peer';
 
 /** Reads the peer of an accepted connection; `undefined` when the system does not name one. */
 export type UnixPeerReader = (socket: Socket) => UnixPeer | undefined;
@@ -26,8 +18,6 @@ export type UnixPeerReader = (socket: Socket) => UnixPeer | undefined;
 /** `<sys/un.h>` on macOS. */
 const SOL_LOCAL = 0;
 const LOCAL_PEERPID = 0x002;
-/** `PROC_PIDPATHINFO_MAXSIZE` of `<libproc.h>`. */
-const DARWIN_PATH_BYTES = 4 * 1024;
 /** `<asm-generic/socket.h>`, the values of x86-64 and arm64. */
 const SOL_SOCKET = 1;
 const SO_PEERCRED = 17;
@@ -39,15 +29,6 @@ const LINUX_LIBRARIES = [
   `libc.musl-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}.so.1`,
 ];
 
-type Ffi = typeof import('bun:ffi');
-
-/** Asked at run time and not imported: a bundler for Node must not look for a Bun module. */
-function bunFfi(): Ffi | undefined {
-  if (!process.versions.bun) return undefined;
-  // Boundary cast: `getBuiltinModule` is typed for Node's own modules, and Bun answers its own.
-  return process.getBuiltinModule('bun:ffi') as Ffi | undefined;
-}
-
 /** Bun keeps the descriptor of an accepted socket on its handle, not in its types. */
 function descriptorOf(socket: Socket): number | undefined {
   const handle: unknown = Reflect.get(socket, '_handle');
@@ -58,7 +39,7 @@ function descriptorOf(socket: Socket): number | undefined {
 
 function darwinReader(ffi: Ffi): UnixPeerReader {
   const { FFIType, ptr } = ffi;
-  const { getsockopt, proc_pidpath } = ffi.dlopen('/usr/lib/libSystem.B.dylib', {
+  const { getsockopt, proc_pidpath } = ffi.dlopen(SYSTEM_LIBRARY, {
     getsockopt: {
       args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr],
       returns: FFIType.i32,
@@ -81,12 +62,13 @@ function darwinReader(ffi: Ffi): UnixPeerReader {
     const written = proc_pidpath(pid, ptr(path), path.byteLength);
     return {
       pid,
-      executable: written > 0 ? new TextDecoder().decode(path.subarray(0, written)) : null,
+      executable:
+        written > 0 ? new TextDecoder().decode(path.subarray(0, written)) : null,
     };
   };
 }
 
-function linuxExecutable(pid: number): string | null {
+export function linuxExecutable(pid: number): string | null {
   try {
     return readlinkSync(`/proc/${pid}/exe`);
   } catch (error) {

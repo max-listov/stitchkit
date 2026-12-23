@@ -23,10 +23,12 @@ describe('secrets recognised by their shape', () => {
   });
 
   test('a password in an address is masked; its user, host and path stay', () => {
-    expect(redact('postgresql://app:hunter2secret@db.internal:5432/app?sslmode=require')).toBe(
-      'postgresql://app:[redacted]@db.internal:5432/app?sslmode=require',
+    expect(
+      redact('postgresql://app:hunter2secret@db.internal:5432/app?sslmode=require'),
+    ).toBe('postgresql://app:[redacted]@db.internal:5432/app?sslmode=require');
+    expect(redact('see https://example.test/a:b@c')).toBe(
+      'see https://example.test/a:b@c',
     );
-    expect(redact('see https://example.test/a:b@c')).toBe('see https://example.test/a:b@c');
   });
 
   test('a query parameter named as a secret is masked, and only its value', () => {
@@ -46,12 +48,16 @@ describe('secrets recognised by their shape', () => {
     expect(redact('Authorization: Bearer ghp_16C7e42F292c6912E7710c838347Ae178B4a')).toBe(
       'Authorization: Bearer [redacted]',
     );
-    expect(redact('authorization: bearer abc123def')).toBe('authorization: bearer [redacted]');
+    expect(redact('authorization: bearer abc123def')).toBe(
+      'authorization: bearer [redacted]',
+    );
     expect(redact('Bearer aGVsbG8vd29ybGQ+Zm9v==')).toBe('Bearer [redacted]');
     expect(redact('Bearer sk-live-abc')).toBe('Bearer [redacted]');
     // Prose: no digit, inner capital or token punctuation, under 20 characters.
     expect(
-      redact('the bearer of bad news; Bearer authentication failed: missing Bearer token'),
+      redact(
+        'the bearer of bad news; Bearer authentication failed: missing Bearer token',
+      ),
     ).toBe('the bearer of bad news; Bearer authentication failed: missing Bearer token');
   });
 
@@ -60,7 +66,9 @@ describe('secrets recognised by their shape', () => {
     const openai = `sk-proj-${'A'.repeat(28)}`;
     expect(redact(`Bearer ${anthropic}`)).toBe('Bearer [redacted]');
     expect(redact(`key=${openai}, next`)).toBe('key=[redacted], next');
-    expect(redact('using sk-or-v1-0123456789abcdef0123 now')).toBe('using [redacted] now');
+    expect(redact('using sk-or-v1-0123456789abcdef0123 now')).toBe(
+      'using [redacted] now',
+    );
     expect(
       redact(
         'provided: sk-proj-abcdEFGH1234****5678 or-v1-abcd1234 AIzaSyD-XXXXXXXXXXXXXXXXXXXXXXXXXXXX',
@@ -78,7 +86,9 @@ describe('secrets recognised by their shape', () => {
     expect(redact('unsigned eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0. end')).toBe(
       'unsigned [redacted] end',
     );
-    expect(redact('version eyJ.notjson.x and a.b.c')).toBe('version eyJ.notjson.x and a.b.c');
+    expect(redact('version eyJ.notjson.x and a.b.c')).toBe(
+      'version eyJ.notjson.x and a.b.c',
+    );
   });
 
   test('a user with no password in an HTTP address is a credential; other schemes keep it', () => {
@@ -98,17 +108,23 @@ describe('secrets recognised by their shape', () => {
     expect(redact('login failed password=hunter2 user=bob')).toBe(
       'login failed password=[redacted] user=bob',
     );
-    expect(redact('retry with token=abc&page=2')).toBe('retry with token=[redacted]&page=2');
+    expect(redact('retry with token=abc&page=2')).toBe(
+      'retry with token=[redacted]&page=2',
+    );
     expect(redact('password: hunter2; apiKey = "k-1"')).toBe(
       'password: [redacted]; apiKey = "[redacted]"',
     );
-    expect(redact('{"password":"x","name":"n"}')).toBe('{"password":"[redacted]","name":"n"}');
+    expect(redact('{"password":"x","name":"n"}')).toBe(
+      '{"password":"[redacted]","name":"n"}',
+    );
     expect(redact('SECRET_KEY=abcdef')).toBe('SECRET_KEY=[redacted]');
     // Prose after a bare colon, a benign name and a header's scheme word stay.
     expect(redact('Failed to verify token: jwt expired; author=ann; count=3')).toBe(
       'Failed to verify token: jwt expired; author=ann; count=3',
     );
-    expect(redact('Authorization: Bearer abc123def')).toBe('Authorization: Bearer [redacted]');
+    expect(redact('Authorization: Bearer abc123def')).toBe(
+      'Authorization: Bearer [redacted]',
+    );
   });
 
   test('a GitHub token is masked by its documented prefix, in free text', () => {
@@ -170,9 +186,15 @@ describe('an error in a journal line', () => {
 
   test('the JSON logger writes all of it, masked', () => {
     const lines: string[] = [];
-    const log = createJsonLogger({ write: (line) => void lines.push(line), now: () => 0 });
+    const log = createJsonLogger({
+      write: (line) => void lines.push(line),
+      now: () => 0,
+    });
     log.error('send failed', {
-      err: new TelegramBotApiError('sendMessage', { error_code: 403, description: 'blocked' }),
+      err: new TelegramBotApiError('sendMessage', {
+        error_code: 403,
+        description: 'blocked',
+      }),
       url: `https://api.telegram.org/bot${TOKEN}/sendMessage`,
     });
     const line = JSON.parse(lines[0] ?? '{}');

@@ -77,7 +77,8 @@ const transport: TelegramFetch = createTelegramBotTransport({ connectAttemptMs: 
 const globalFetch: TelegramFetch = fetch;
 void telegramOperatorSender({ token: '1:s', fetch: transport });
 void globalFetch;
-const stage: TelegramNotDispatchedStage = new TelegramNotDispatchedError('connect', 'x').stage;
+const stage: TelegramNotDispatchedStage = new TelegramNotDispatchedError('connect', 'x')
+  .stage;
 const reason: TelegramSendFailureReason = classifyTelegramSendFailure(
   new TelegramNotDispatchedError('lookup', 'x'),
 ).reason;

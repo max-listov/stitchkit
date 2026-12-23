@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { AgentStoreEventEnvelopeSchema } from '../../durability/events';
 import { AgentMessageSchema, AgentRunSchema } from '../schemas';
 import type { AgentSqlDialect, AgentSqlSession } from './sql-session';
-import { type AgentRuntimeStoreDriver, AgentStoredRunSchema } from './store-driver-contract';
+import {
+  type AgentRuntimeStoreDriver,
+  AgentStoredRunSchema,
+} from './store-driver-contract';
 
 export type SqlStoreDriver = AgentRuntimeStoreDriver<AgentSqlSession>;
 

@@ -27,7 +27,8 @@ const CALL = {
 function setup(config: Partial<CommandReceiptsConfig> = {}) {
   const db = config.db ?? localServiceDatabase();
   const logged: unknown[] = [];
-  const log = (_message: string, data?: Record<string, unknown>) => void logged.push(data);
+  const log = (_message: string, data?: Record<string, unknown>) =>
+    void logged.push(data);
   const receipts = createCommandReceipts({
     logger: { info: log, warn: log, error: log, debug: log },
     ...config,
@@ -72,7 +73,10 @@ describe('one execution', () => {
   test('two stores on one database run it once', async () => {
     const { db, receipts } = setup();
     const { switched, toggle } = pump();
-    await Promise.all([receipts.run(CALL, toggle), setup({ db }).receipts.run(CALL, toggle)]);
+    await Promise.all([
+      receipts.run(CALL, toggle),
+      setup({ db }).receipts.run(CALL, toggle),
+    ]);
     expect(switched.times).toBe(1);
   });
 
@@ -147,7 +151,11 @@ describe('outcomes', () => {
     const outcome = await receipts.run(CALL, () => {
       throw new AppError('PUMP_LOCKED', { status: 409, message: 'The pump is locked' });
     });
-    const stored = { state: 'rejected', code: 'PUMP_LOCKED', message: 'The pump is locked' };
+    const stored = {
+      state: 'rejected',
+      code: 'PUMP_LOCKED',
+      message: 'The pump is locked',
+    };
     expect(outcome).toMatchObject({ ...stored, repeated: false });
     expect(await repeat(receipts)).toMatchObject({ ...stored, repeated: true });
   });
@@ -178,7 +186,9 @@ describe('outcomes', () => {
     });
     expect(broken).toMatchObject({ state: 'unknown', code: 'INTERNAL_SERVER_ERROR' });
     expect(JSON.stringify(broken)).not.toContain('192.0.2.7');
-    expect(logged).toEqual([expect.objectContaining({ error: cause, outcome: 'unknown' })]);
+    expect(logged).toEqual([
+      expect.objectContaining({ error: cause, outcome: 'unknown' }),
+    ]);
   });
 
   test('says whether a new command could succeed, and a repeat says the same', async () => {
@@ -195,7 +205,10 @@ describe('outcomes', () => {
       return first.retryable;
     };
     const refusal = (retryable?: boolean) =>
-      new AppError('BUSY', { status: 503, ...(retryable !== undefined && { retryable }) });
+      new AppError('BUSY', {
+        status: 503,
+        ...(retryable !== undefined && { retryable }),
+      });
     const refuse = (retryable?: boolean) => () => {
       throw refusal(retryable);
     };
@@ -218,7 +231,9 @@ describe('outcomes', () => {
   test('a command without a result succeeds with undefined, also on a repeat', async () => {
     const { receipts } = setup();
     const call = { ...CALL, result: z.void() };
-    expect(await receipts.run(call, () => undefined)).toMatchObject({ state: 'succeeded' });
+    expect(await receipts.run(call, () => undefined)).toMatchObject({
+      state: 'succeeded',
+    });
     expect(await receipts.run(call, neverRuns)).toEqual({
       state: 'succeeded',
       result: undefined,
@@ -259,29 +274,35 @@ describe('a process that died', () => {
   test('before sent(): nothing happened, the command is rejected', async () => {
     const { receipts } = setup({ db: await crash('before-sent') });
     expect(receipts.recover()).toEqual({ rejected: 1, unknown: 0 });
-    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject({
-      state: 'rejected',
-      code: 'SERVICE_INTERRUPTED',
-      retryable: true,
-      repeated: true,
-    });
+    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject(
+      {
+        state: 'rejected',
+        code: 'SERVICE_INTERRUPTED',
+        retryable: true,
+        repeated: true,
+      },
+    );
   });
 
   test('between sent() and the answer: nobody knows, the command is unknown', async () => {
     const { receipts } = setup({ db: await crash('after-sent') });
     expect(receipts.recover()).toEqual({ rejected: 0, unknown: 1 });
     expect(receipts.recover()).toEqual({ rejected: 0, unknown: 0 });
-    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject({
-      state: 'unknown',
-      code: 'SERVICE_INTERRUPTED',
-    });
+    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject(
+      {
+        state: 'unknown',
+        code: 'SERVICE_INTERRUPTED',
+      },
+    );
   });
 
   test('a service that forgot to recover still never runs it again', async () => {
     const { receipts } = setup({ db: await crash('after-sent') });
-    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject({
-      state: 'unknown',
-    });
+    expect(await receipts.run({ ...CALL, input: { on: true } }, neverRuns)).toMatchObject(
+      {
+        state: 'unknown',
+      },
+    );
   });
 
   test('recovery leaves alone what this process runs now', async () => {
@@ -317,7 +338,9 @@ describe('what is remembered', () => {
       status: 429,
     });
     expect((await repeat(receipts)).repeated).toBe(true);
-    expect((await receipts.run({ ...next, clientId: 'phone' }, toggle)).repeated).toBe(false);
+    expect((await receipts.run({ ...next, clientId: 'phone' }, toggle)).repeated).toBe(
+      false,
+    );
   });
 
   test('a receipt that cannot be written fails the call, and a repeat does not run it', async () => {

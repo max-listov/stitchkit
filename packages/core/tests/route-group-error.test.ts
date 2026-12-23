@@ -67,7 +67,8 @@ describe('matched route group error dispatch', () => {
   ];
   for (const entry of cases) {
     test(`${entry.name} failure retains matched context and endpoint`, async () => {
-      const seen: Array<{ ctx: RuntimeContext; error: unknown; endpoint?: MethodDef }> = [];
+      const seen: Array<{ ctx: RuntimeContext; error: unknown; endpoint?: MethodDef }> =
+        [];
       let globalCalls = 0;
       const handler = createHandler({
         groups: [
@@ -169,7 +170,9 @@ describe('matched route group error dispatch', () => {
         },
       },
     });
-    const response = await handler(new Request(groupErrorRequest(), { signal: abort.signal }));
+    const response = await handler(
+      new Request(groupErrorRequest(), { signal: abort.signal }),
+    );
     expect(response.status).toBe(499);
     expect(calls).toBe(0);
   });

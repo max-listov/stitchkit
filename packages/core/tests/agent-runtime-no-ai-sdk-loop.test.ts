@@ -41,7 +41,12 @@ function* tsSources(dir: string): Generator<string> {
 }
 
 function findAiSdkLoopImports(filePath: string, sourceText: string): string[] {
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, false);
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    false,
+  );
   const offenders: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -83,7 +88,12 @@ function findAiSdkLoopImports(filePath: string, sourceText: string): string[] {
 }
 
 function findForbiddenPeerSpecifiers(filePath: string, sourceText: string): string[] {
-  const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, false);
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    false,
+  );
   const offenders: string[] = [];
   const record = (spec: string): void => {
     if (isForbiddenAgentPeerSpecifier(spec)) {
@@ -108,7 +118,8 @@ function findForbiddenPeerSpecifiers(filePath: string, sourceText: string): stri
     } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
       const first = node.arguments[0];
       const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+      const isRequire =
+        ts.isIdentifier(node.expression) && node.expression.text === 'require';
       if ((isDynamicImport || isRequire) && first && ts.isStringLiteralLike(first)) {
         record(first.text);
       }

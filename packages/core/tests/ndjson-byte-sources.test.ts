@@ -164,9 +164,9 @@ describe('NDJSON from sources that are not a Response', () => {
   });
 
   test('SSE reads the same byte sources', async () => {
-    expect(await collect(parseSSE(chunks('data: {"a":1}\n\n', 'data: [DONE]\n')))).toEqual([
-      { a: 1 },
-    ]);
+    expect(
+      await collect(parseSSE(chunks('data: {"a":1}\n\n', 'data: [DONE]\n'))),
+    ).toEqual([{ a: 1 }]);
   });
 });
 
@@ -202,7 +202,9 @@ describe('createNDJSONDecoder for callback sources', () => {
     expect(() => decoder.push(bytes('{"a":1}\n{"bbbbbbbb":2}\n'))).toThrow(
       StreamLineLimitError,
     );
-    expect(() => decoder.push(bytes('x"}\n{"c":3}\n'))).toThrow('stopped at an earlier error');
+    expect(() => decoder.push(bytes('x"}\n{"c":3}\n'))).toThrow(
+      'stopped at an earlier error',
+    );
   });
 
   test('invalid JSON reaches onParseError or throws', () => {

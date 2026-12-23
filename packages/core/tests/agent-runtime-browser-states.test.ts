@@ -236,7 +236,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       await eventually(() => controller.getSnapshot().status === 'ready');
 
       expect(
-        deriveAgentConversationState(controller.getSnapshot().view.conversations['conv-1']),
+        deriveAgentConversationState(
+          controller.getSnapshot().view.conversations['conv-1'],
+        ),
       ).toBe('working');
 
       f.deliver({
@@ -269,7 +271,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
         ],
       });
       expect(
-        deriveAgentConversationState(controller.getSnapshot().view.conversations['conv-1']),
+        deriveAgentConversationState(
+          controller.getSnapshot().view.conversations['conv-1'],
+        ),
       ).toBe('waiting-approval');
 
       const approvalPromise = controller.respondApproval({
@@ -288,11 +292,13 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       });
       f.respond(1, { outcome: 'ok', snapshot: f.snapshot(2, [RUNNING_RUN]) });
       await approvalPromise;
-      expect(controller.getSnapshot().view.conversations['conv-1']?.pendingApprovals).toEqual(
-        [],
-      );
       expect(
-        deriveAgentConversationState(controller.getSnapshot().view.conversations['conv-1']),
+        controller.getSnapshot().view.conversations['conv-1']?.pendingApprovals,
+      ).toEqual([]);
+      expect(
+        deriveAgentConversationState(
+          controller.getSnapshot().view.conversations['conv-1'],
+        ),
       ).toBe('working');
 
       f.deliver({
@@ -318,7 +324,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
         ],
       });
       expect(
-        deriveAgentConversationState(controller.getSnapshot().view.conversations['conv-1']),
+        deriveAgentConversationState(
+          controller.getSnapshot().view.conversations['conv-1'],
+        ),
       ).toBe('waiting-input');
 
       const inputPromise = controller.respondInput({
@@ -335,9 +343,13 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       });
       f.respond(2, { outcome: 'ok', snapshot: f.snapshot(3, [RUNNING_RUN]) });
       await inputPromise;
-      expect(controller.getSnapshot().view.conversations['conv-1']?.pendingInputs).toEqual([]);
       expect(
-        deriveAgentConversationState(controller.getSnapshot().view.conversations['conv-1']),
+        controller.getSnapshot().view.conversations['conv-1']?.pendingInputs,
+      ).toEqual([]);
+      expect(
+        deriveAgentConversationState(
+          controller.getSnapshot().view.conversations['conv-1'],
+        ),
       ).toBe('working');
 
       const modePromise = controller.setPermissionMode('accept-edits');
@@ -385,7 +397,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       observedAt: '2026-11-28T01:55:00+08:00',
     });
     // UI sees host-offline while the underlying run activity remains working (never faked as idle).
-    expect(deriveAgentConversationState(view.conversations['conv-1'])).toBe('host-offline');
+    expect(deriveAgentConversationState(view.conversations['conv-1'])).toBe(
+      'host-offline',
+    );
     expect(deriveAgentConversationActivity(view.conversations['conv-1'])).toBe('working');
     expect(view.conversations['conv-1']?.snapshot?.runs[0]?.state).toBe('running');
 
@@ -486,7 +500,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
       const relayResp = await relaySubmit;
       expect(relayResp).toMatchObject({ outcome: 'unknown', delivery: 'unknown' });
       expect(controller.getSnapshot().status).toBe('ready');
-      expect(controller.getSnapshot().view.conversations['conv-1']?.pendingDelivery).toEqual({
+      expect(
+        controller.getSnapshot().view.conversations['conv-1']?.pendingDelivery,
+      ).toEqual({
         delivery: 'unknown',
         requestId: relayReqId,
         operation: 'submit',
@@ -627,7 +643,9 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
           status: 'committed',
           createdAt: '2026-12-06T10:00:01.000Z',
           updatedAt: '2026-12-06T10:00:01.000Z',
-          parts: [{ type: 'tool-approval-response', approvalId: 'apr-1', approved: true }],
+          parts: [
+            { type: 'tool-approval-response', approvalId: 'apr-1', approved: true },
+          ],
         },
         {
           schemaVersion: 1,
@@ -686,7 +704,12 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
           createdAt: '2026-12-06T10:00:03.200Z',
           updatedAt: '2026-12-06T10:00:03.200Z',
           parts: [
-            { type: 'tool-call', callId: 'call-superseded', toolName: 'ask_user', input: {} },
+            {
+              type: 'tool-call',
+              callId: 'call-superseded',
+              toolName: 'ask_user',
+              input: {},
+            },
             {
               type: 'tool-input-request',
               inputId: 'inp-superseded',
@@ -766,9 +789,11 @@ describe('agent-runtime/browser state transitions and controller actions', () =>
         },
       ],
     });
-    expect(deriveAgentPendingInputs(viewAfterAnswer.conversations['cloud-2'])).toEqual([]);
-    expect(deriveAgentConversationActivity(viewAfterAnswer.conversations['cloud-2'])).toBe(
-      'idle',
+    expect(deriveAgentPendingInputs(viewAfterAnswer.conversations['cloud-2'])).toEqual(
+      [],
     );
+    expect(
+      deriveAgentConversationActivity(viewAfterAnswer.conversations['cloud-2']),
+    ).toBe('idle');
   });
 });

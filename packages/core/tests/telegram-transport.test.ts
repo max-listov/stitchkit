@@ -164,7 +164,10 @@ describe('createTelegramBotTransport', () => {
       () => null,
       (error: unknown) => error,
     );
-    expect(failure).toMatchObject({ name: 'TelegramNotDispatchedError', stage: 'lookup' });
+    expect(failure).toMatchObject({
+      name: 'TelegramNotDispatchedError',
+      stage: 'lookup',
+    });
   });
 
   test('a silent address loses the race to the next one (Happy Eyeballs)', async () => {
@@ -177,7 +180,9 @@ describe('createTelegramBotTransport', () => {
       open: ({ address }) => {
         opened.push(address);
         // 192.0.2.1 (TEST-NET-1) never answers; a socket that never connects stands for it.
-        return address === '127.0.0.1' ? new Socket().connect(port, address) : new Socket();
+        return address === '127.0.0.1'
+          ? new Socket().connect(port, address)
+          : new Socket();
       },
     });
     const response = await transport(`http://bot.example:${port}/bot1:s/getMe`, {
@@ -206,10 +211,10 @@ describe('createTelegramBotTransport', () => {
     const { port } = await serve((_, socket) =>
       socket.end(json(200, { big: 'x'.repeat(4096) })),
     );
-    const tooLarge = await createTelegramBotTransport({ open: plain, maxResponseBytes: 1024 })(
-      `http://127.0.0.1:${port}/bot1:s/getMe`,
-      {},
-    ).then(
+    const tooLarge = await createTelegramBotTransport({
+      open: plain,
+      maxResponseBytes: 1024,
+    })(`http://127.0.0.1:${port}/bot1:s/getMe`, {}).then(
       () => null,
       (error: unknown) => error,
     );
@@ -217,10 +222,10 @@ describe('createTelegramBotTransport', () => {
     expect(tooLarge).not.toBeInstanceOf(TelegramNotDispatchedError);
 
     const silent = await serve(() => undefined);
-    const tooSlow = await createTelegramBotTransport({ open: plain, responseTimeoutMs: 50 })(
-      `http://127.0.0.1:${silent.port}/bot1:s/getMe`,
-      {},
-    ).then(
+    const tooSlow = await createTelegramBotTransport({
+      open: plain,
+      responseTimeoutMs: 50,
+    })(`http://127.0.0.1:${silent.port}/bot1:s/getMe`, {}).then(
       () => null,
       (error: unknown) => error,
     );
@@ -326,7 +331,10 @@ describe('every wait of the transport is bounded or abortable', () => {
       () => null,
       (error: unknown) => error,
     );
-    expect(failure).toMatchObject({ name: 'TelegramNotDispatchedError', stage: 'lookup' });
+    expect(failure).toMatchObject({
+      name: 'TelegramNotDispatchedError',
+      stage: 'lookup',
+    });
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
@@ -349,7 +357,9 @@ describe('every wait of the transport is bounded or abortable', () => {
 
   test('an abort ends the read of a request body that never finishes', async () => {
     const controller = new AbortController();
-    const body = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => undefined) });
+    const body = new ReadableStream<Uint8Array>({
+      pull: () => new Promise(() => undefined),
+    });
     // A streamed request body needs `duplex`, which the DOM `RequestInit` type does not declare.
     const init: RequestInit & { duplex: 'half' } = {
       method: 'POST',

@@ -93,12 +93,15 @@ async function assertBackupTargetSafe(backupPath: string): Promise<void> {
 }
 
 async function openPrivateRegularAppend(filePath: string) {
+  // biome-ignore lint/plugin/no-mkdir-mode: JOURNAL_DIR_MODE is 0o700, which a umask does not narrow.
   await mkdir(dirname(filePath), { recursive: true, mode: JOURNAL_DIR_MODE });
   const handle = await open(filePath, openAppendFlags(), JOURNAL_FILE_MODE);
   try {
     const info = await handle.stat();
     if (!info.isFile()) {
-      throw new Error(`[stitchkit] Local control journal "${filePath}" is not a regular file`);
+      throw new Error(
+        `[stitchkit] Local control journal "${filePath}" is not a regular file`,
+      );
     }
     if ((info.mode & 0o777) !== JOURNAL_FILE_MODE) {
       await handle.chmod(JOURNAL_FILE_MODE);
@@ -124,7 +127,10 @@ export function createLocalControlJournal(
       '[stitchkit] createLocalControlJournal: path must be a non-empty string',
     );
   }
-  assertPositiveSafeInteger('createLocalControlJournal maxFileBytes', config.maxFileBytes);
+  assertPositiveSafeInteger(
+    'createLocalControlJournal maxFileBytes',
+    config.maxFileBytes,
+  );
   assertPositiveSafeInteger(
     'createLocalControlJournal maxPendingWrites',
     config.maxPendingWrites,

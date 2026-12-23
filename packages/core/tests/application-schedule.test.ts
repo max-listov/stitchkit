@@ -228,7 +228,10 @@ describe('managed application schedule', () => {
     });
     const app = createApplication({
       id: 'shutdown-before-ready',
-      resources: [{ id: 'dependency', start: () => ({ ready: dependencyReady }) }, schedule],
+      resources: [
+        { id: 'dependency', start: () => ({ ready: dependencyReady }) },
+        schedule,
+      ],
     });
     const starting = app.start();
     await Promise.resolve();
@@ -615,7 +618,11 @@ describe('managed schedule wake', () => {
       for (let call = 0; call < 5; call += 1) schedule.wake();
       await flushMicrotasks();
       expect(triggers).toEqual(['wake']);
-      expect(schedule.status).toMatchObject({ active: 1, queued: true, wakesCoalesced: 4 });
+      expect(schedule.status).toMatchObject({
+        active: 1,
+        queued: true,
+        wakesCoalesced: 4,
+      });
       gates[0]?.resolve();
       await flushMicrotasks();
       expect(triggers).toEqual(['wake', 'wake']);
@@ -623,7 +630,11 @@ describe('managed schedule wake', () => {
       gates[1]?.resolve();
       await flushMicrotasks();
       expect(triggers).toEqual(['wake', 'wake']);
-      expect(schedule.status).toMatchObject({ active: 0, runsCompleted: 2, ticksSkipped: 0 });
+      expect(schedule.status).toMatchObject({
+        active: 0,
+        runsCompleted: 2,
+        ticksSkipped: 0,
+      });
     });
   }
 
@@ -693,7 +704,11 @@ describe('managed schedule wake', () => {
     schedule.wake();
     await flushMicrotasks();
     expect(triggers).toEqual([]);
-    expect(schedule.status).toMatchObject({ state: 'stopped', queued: false, runsStarted: 0 });
+    expect(schedule.status).toMatchObject({
+      state: 'stopped',
+      queued: false,
+      runsStarted: 0,
+    });
   });
 
   test('a wake run that fails is counted and reported like a timer run', async () => {
@@ -710,7 +725,11 @@ describe('managed schedule wake', () => {
     schedule.wake();
     await flushMicrotasks();
     expect(reported).toEqual(['boom:wake']);
-    expect(schedule.status).toMatchObject({ runsFailed: 1, runsWoken: 1, accepting: false });
+    expect(schedule.status).toMatchObject({
+      runsFailed: 1,
+      runsWoken: 1,
+      accepting: false,
+    });
     schedule.wake();
     await flushMicrotasks();
     expect(schedule.status.runsStarted).toBe(1);
@@ -734,7 +753,10 @@ describe('managed schedule wake', () => {
     });
     const app = createApplication({
       id: 'wake-in-application',
-      resources: [{ id: 'dependency', start: () => ({ ready: dependencyReady }) }, schedule],
+      resources: [
+        { id: 'dependency', start: () => ({ ready: dependencyReady }) },
+        schedule,
+      ],
     });
     const starting = app.start();
     await flushMicrotasks();

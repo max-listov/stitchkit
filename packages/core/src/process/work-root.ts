@@ -149,7 +149,11 @@ function becomeWorkRoot(argv: readonly string[]): never {
     ...OriginPrefixSchema.parse(JSON.parse(origin)),
     boundary: { kind: 'process-root', root: { pid: process.pid, instance } },
   });
-  return process.execve(resolveExecutable(executable, env.PATH), [executable, ...args], env);
+  return process.execve(
+    resolveExecutable(executable, env.PATH),
+    [executable, ...args],
+    env,
+  );
 }
 
 let workRootInvocation = false;

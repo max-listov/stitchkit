@@ -63,7 +63,11 @@ function wrapPre(text: string, anc: readonly TelegramHtmlTag[], language?: strin
  * table whose aligned form would outgrow `MAX_TABLE_GROWTH` times its source
  * is joined unpadded instead. The last column is never padded on the right.
  */
-function formatGfmTable(headerLine: string, sepLine: string, body: readonly string[]): string {
+function formatGfmTable(
+  headerLine: string,
+  sepLine: string,
+  body: readonly string[],
+): string {
   const header = splitRow(headerLine);
   const aligns = splitRow(sepLine).map((c) =>
     c.startsWith(':') && c.endsWith(':') ? 'c' : c.endsWith(':') ? 'r' : 'l',
@@ -92,7 +96,8 @@ function formatGfmTable(headerLine: string, sepLine: string, body: readonly stri
       : value.length + (aligns[last] === 'c' ? (lastWidth - value.length) >> 1 : 0);
   let size = lead + lastWidth;
   for (const row of rows) size += lead + lastLength(row[last] ?? '') + 1;
-  if (size > MAX_TABLE_GROWTH * source) return rows.map((row) => row.join(' | ')).join('\n');
+  if (size > MAX_TABLE_GROWTH * source)
+    return rows.map((row) => row.join(' | ')).join('\n');
   const render = (row: readonly string[]): string =>
     widths
       .map((_, c) => cell(row[c] ?? '', c))
@@ -233,7 +238,8 @@ function parseBlocks(
   anc: readonly TelegramHtmlTag[],
   depth: number,
 ): TelegramHtmlNode[] {
-  if (depth >= MAX_BLOCK_DEPTH) return joinParts(lines.map((line) => parseInline(line, anc)));
+  if (depth >= MAX_BLOCK_DEPTH)
+    return joinParts(lines.map((line) => parseInline(line, anc)));
   const blocks: TelegramHtmlNode[][] = [];
   const details = scanDetails(lines);
   for (let i = 0; i < lines.length; i += 1) {
@@ -267,10 +273,16 @@ function parseBlocks(
       }
       i -= 1;
       const canQuote = mayOpenInside('blockquote', anc);
-      const children = parseBlocks(quoted, canQuote ? [...anc, 'blockquote'] : anc, depth + 1);
+      const children = parseBlocks(
+        quoted,
+        canQuote ? [...anc, 'blockquote'] : anc,
+        depth + 1,
+      );
       if (!canQuote) blocks.push(children);
       else if (textOf(children).trim() !== '') {
-        blocks.push([{ kind: 'element', tag: 'blockquote', expandable: false, children }]);
+        blocks.push([
+          { kind: 'element', tag: 'blockquote', expandable: false, children },
+        ]);
       } else blocks.push([]);
       continue;
     }
@@ -288,7 +300,8 @@ function parseBlocks(
       const indent = '  '.repeat(
         Math.floor((list[1] ?? '').replaceAll('\t', '  ').length / 2),
       );
-      const marker = list[2] === ' ' ? '☐ ' : list[2] ? '☑ ' : list[4] ? `${list[4]}. ` : '• ';
+      const marker =
+        list[2] === ' ' ? '☐ ' : list[2] ? '☑ ' : list[4] ? `${list[4]}. ` : '• ';
       blocks.push([textNode(indent + marker), ...parseInline(list[5] ?? '', anc)]);
       continue;
     }

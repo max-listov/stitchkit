@@ -6,6 +6,7 @@
  * inventing a verdict. Everything else here is a way of making one of those two
  * fail if it stops being true.
  */
+
 import { describe, expect, test } from 'bun:test';
 import {
   createDecisionPipeline,
@@ -13,6 +14,7 @@ import {
   DecisionPolicyError,
   DecisionUndecidedError,
 } from '../src/application/decisions';
+import { instanceOf } from './support/narrow';
 
 interface Request {
   readonly actor: string;
@@ -152,10 +154,9 @@ describe('an undecided chain is a defect, not an outcome', () => {
     const failure = await pipeline.decide(request).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(DecisionUndecidedError);
-    expect((failure as DecisionUndecidedError).trace.map((entry) => entry.id)).toEqual([
-      'one',
-      'two',
-    ]);
+    expect(
+      instanceOf(failure, DecisionUndecidedError).trace.map((entry) => entry.id),
+    ).toEqual(['one', 'two']);
     // "Nothing decided" is only actionable once the message says what ran.
     expect(String(failure)).toContain('one → two');
   });
@@ -206,22 +207,27 @@ describe('what the pipeline refuses to accept', () => {
     ['an unknown outcome', { outcome: 'maybe' }],
     ['a deny with no reason', { outcome: 'deny' }],
     ['a deny with an empty reason', { outcome: 'deny', reason: '' }],
-  ])('a policy answering with %s is refused, naming the policy', async (_case, answer) => {
-    const pipeline = createDecisionPipeline<Request>(
-      [{ id: 'broken', decide: () => answer as any }],
-      TIMEOUT,
-    );
-    const failure = await pipeline.decide(request).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(DecisionPolicyError);
-    expect((failure as DecisionPolicyError).policyId).toBe('broken');
-  });
+  ])(
+    'a policy answering with %s is refused, naming the policy',
+    async (_case, answer) => {
+      const pipeline = createDecisionPipeline<Request>(
+        // @ts-expect-error not what the type asks for: the test hands over exactly this
+        [{ id: 'broken', decide: () => answer }],
+        TIMEOUT,
+      );
+      const failure = await pipeline.decide(request).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(DecisionPolicyError);
+      expect(instanceOf(failure, DecisionPolicyError).policyId).toBe('broken');
+    },
+  );
 
   test('a refusal without words is refused, because "denied" alone helps nobody', async () => {
     // Stated as its own test because it is the case a schema makes easy to get
     // wrong: `{ outcome: 'deny' }` is the shape a hurried policy writes, and
     // accepting it produces a refusal the person it refused cannot act on.
     const pipeline = createDecisionPipeline<Request>(
-      [{ id: 'terse', decide: () => ({ outcome: 'deny' }) as any }],
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      [{ id: 'terse', decide: () => ({ outcome: 'deny' }) }],
       TIMEOUT,
     );
     await expect(pipeline.decide(request)).rejects.toBeInstanceOf(DecisionPolicyError);
@@ -247,7 +253,7 @@ describe("a policy that does not answer is the policy set's defect", () => {
     const failure = await pipeline.decide(request).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(DecisionPolicyError);
-    const error = failure as InstanceType<typeof DecisionPolicyError>;
+    const error = instanceOf(failure, DecisionPolicyError);
     expect(error.policyId).toBe('explodes');
     // The cause survives. A policy that threw and a policy that returned
     // nonsense are one error, but an operator still has to know which it was.
@@ -283,8 +289,8 @@ describe("a policy that does not answer is the policy set's defect", () => {
 
     expect(settled).not.toBe(NEVER);
     expect(settled).toBeInstanceOf(DecisionPolicyError);
-    expect((settled as InstanceType<typeof DecisionPolicyError>).policyId).toBe('hangs');
-    expect((settled as Error).message).toContain('20ms');
+    expect(instanceOf(settled, DecisionPolicyError).policyId).toBe('hangs');
+    expect(instanceOf(settled, Error).message).toContain('20ms');
   });
 
   test('a policy after a broken one does not run', async () => {
@@ -318,9 +324,12 @@ describe("a policy that does not answer is the policy set's defect", () => {
   test('the deadline is required, and refused when it is not a positive integer', () => {
     for (const bad of [0, -1, 1.5, Number.NaN]) {
       expect(() =>
-        createDecisionPipeline<Request>([{ id: 'a', decide: () => ({ outcome: 'allow' }) }], {
-          policyTimeoutMs: bad,
-        }),
+        createDecisionPipeline<Request>(
+          [{ id: 'a', decide: () => ({ outcome: 'allow' }) }],
+          {
+            policyTimeoutMs: bad,
+          },
+        ),
       ).toThrow(/policyTimeoutMs/);
     }
   });

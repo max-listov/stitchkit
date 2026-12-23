@@ -26,7 +26,9 @@ import { sqliteScratchDir } from './support/sqlite-scratch';
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+  );
 });
 
 const usage: AgentUsage = {
@@ -78,7 +80,8 @@ function runtimeConfig(
       instructionTokens: { provenance: 'unavailable' as const },
       contextDecision: 'unavailable' as const,
     }),
-    tools: () => mountAgentTools([], { access: { open: 'local-operator' }, runtimeTools }),
+    tools: () =>
+      mountAgentTools([], { access: { open: 'local-operator' }, runtimeTools }),
     publish: (event: AgentRuntimeEvent) => void events.push(event),
     loop: { maxSteps: 2 },
   };
@@ -109,7 +112,9 @@ describe('mounted Agent tool error outcomes', () => {
     });
     const events: AgentRuntimeEvent[] = [];
     const sqlite = createBunSqliteAgentRuntimeStore({ filename });
-    const runtime = createAgentRuntime(runtimeConfig(sqlite.store, driver, [mounted], events));
+    const runtime = createAgentRuntime(
+      runtimeConfig(sqlite.store, driver, [mounted], events),
+    );
 
     const result = await runtime.submit({
       conversationId: 'typed-error',

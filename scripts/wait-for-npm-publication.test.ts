@@ -40,7 +40,8 @@ test('a registry that answers with another version is not accepted', async () =>
   try {
     const wait = waitForNpmPublication('@scope/package', '1.2.3', {
       timeoutMs: 60,
-      fetchPackage: async () => Response.json({ name: '@scope/package', version: '1.2.2' }),
+      fetchPackage: async () =>
+        Response.json({ name: '@scope/package', version: '1.2.2' }),
     });
     await expect(wait).rejects.toThrow('the registry returned @scope/package@1.2.2');
   } finally {

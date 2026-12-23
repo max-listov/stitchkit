@@ -31,7 +31,7 @@ import { joinClientBaseUrl, planClientRequest } from './client-url';
 import { parseContractStream } from './contract-stream';
 import {
   classifyUnixTransportRetry,
-  type HttpClient as HttpAdapter,
+  type HttpClient,
   parseApiErrorBody,
   type RequestOptions,
 } from './http';
@@ -56,7 +56,11 @@ function withTimeout(
   const responseType = contractResponseType(endpoint);
   const idempotent = declaredReplay(endpoint);
   const effectiveTimeout = options?.timeout ?? endpoint.timeout;
-  if (effectiveTimeout === undefined && responseType === undefined && idempotent === undefined)
+  if (
+    effectiveTimeout === undefined &&
+    responseType === undefined &&
+    idempotent === undefined
+  )
     return options;
   return {
     ...options,
@@ -151,11 +155,12 @@ async function deliverWithReplay(
       )
         throw error;
       // A cancellation during the pause ends it at once, with the failure that started it.
-      await sleep(backoffDelay(REPLAY_BACKOFF, attempt + 1), init.signal ?? undefined).catch(
-        () => {
-          throw error;
-        },
-      );
+      await sleep(
+        backoffDelay(REPLAY_BACKOFF, attempt + 1),
+        init.signal ?? undefined,
+      ).catch(() => {
+        throw error;
+      });
     }
   }
 }
@@ -209,7 +214,7 @@ export type ClientRequestExecutor = (
 export function createHttpExecutor<K extends string>(
   endpoint: EndpointDef,
   prefix: string,
-  client: HttpAdapter,
+  client: HttpClient,
   operation: string,
   config?: ContractClientConfig<K>,
 ): ClientRequestExecutor {
@@ -238,7 +243,11 @@ export function createHttpExecutor<K extends string>(
       const formData = buildMultipartForm(endpoint.multipart, plan.remainingArgs);
       return withOutput(
         endpoint,
-        client[httpMethod](plan.relativeUrl, formData, withTimeout(requestOptions, endpoint)),
+        client[httpMethod](
+          plan.relativeUrl,
+          formData,
+          withTimeout(requestOptions, endpoint),
+        ),
         operation,
         finishStream,
       );
@@ -318,11 +327,14 @@ export function createFetchExecutor<K extends string>(
       streamAbort && options?.signal
         ? linkAbortSignals(options.signal, streamAbort.signal).signal
         : (streamAbort?.signal ?? options?.signal);
-    const openTimeoutMs = options?.timeout ?? endpoint.timeout ?? config.timeout ?? 30_000;
+    const openTimeoutMs =
+      options?.timeout ?? endpoint.timeout ?? config.timeout ?? 30_000;
     const cancellation = createRequestCancellation(callerSignal, openTimeoutMs);
     const shouldPropagateDeadline =
       options?.propagateDeadline ?? config.propagateDeadline ?? false;
-    const deadlineAt = shouldPropagateDeadline ? performance.now() + openTimeoutMs : undefined;
+    const deadlineAt = shouldPropagateDeadline
+      ? performance.now() + openTimeoutMs
+      : undefined;
     const hasCallerDeadlineHeader = Object.keys(headers).some(
       (key) => key.toLowerCase() === DEADLINE_BUDGET_HEADER,
     );
@@ -399,11 +411,14 @@ export function createFetchExecutor<K extends string>(
     } catch (error) {
       streamAbort?.abort();
       if (error instanceof RequestCancellationError) {
-        throw new ApiError(error.origin === 'caller' ? 'REQUEST_ABORTED' : 'REQUEST_TIMEOUT', {
-          status: 0,
-          message: error.message,
-          ...(error.cause !== undefined && { cause: error.cause }),
-        });
+        throw new ApiError(
+          error.origin === 'caller' ? 'REQUEST_ABORTED' : 'REQUEST_TIMEOUT',
+          {
+            status: 0,
+            message: error.message,
+            ...(error.cause !== undefined && { cause: error.cause }),
+          },
+        );
       }
       if (ApiError.is(error)) throw error;
       const message = error instanceof Error ? error.message : undefined;

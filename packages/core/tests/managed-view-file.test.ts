@@ -46,7 +46,10 @@ describe('managed view_file definition', () => {
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'sk-managed-view-'));
     await mkdir(join(root, 'nested'));
-    await writeFile(join(root, 'nested', 'pic.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    await writeFile(
+      join(root, 'nested', 'pic.png'),
+      Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+    );
     await writeFile(join(root, '[preview].PNG'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     await writeFile(join(root, 'secret.json'), '{"secret":true}');
     files = await createManagedFileBoundary({ root });
@@ -186,7 +189,10 @@ describe('managed view_file definition', () => {
         if (result.transport === 'mcp-content') {
           expect(result.content).toEqual([image, label]);
         } else if (result.transport === 'mcp-structured') {
-          expect(result.structuredContent).toEqual({ content: [image, label], errors: [] });
+          expect(result.structuredContent).toEqual({
+            content: [image, label],
+            errors: [],
+          });
         } else if (result.transport === 'agent') {
           expect(result.output).toEqual({ content: [image, label], errors: [] });
         } else {
@@ -215,9 +221,15 @@ describe('managed view_file definition', () => {
 
   test('a field MCP does not declare never reaches content: the reason the name is in _meta', async () => {
     const server = new McpServer({ name: 'undeclared-field', version: '1' });
-    server.registerTool('named', { description: 'A block with a field of its own' }, () => ({
-      content: [{ type: 'image', data: 'AAEC', mimeType: 'image/png', name: 'lost.png' }],
-    }));
+    server.registerTool(
+      'named',
+      { description: 'A block with a field of its own' },
+      () => ({
+        content: [
+          { type: 'image', data: 'AAEC', mimeType: 'image/png', name: 'lost.png' },
+        ],
+      }),
+    );
     const { client, received } = await connectRecording(server);
     try {
       await client.callTool({ name: 'named', arguments: {} });
@@ -304,7 +316,9 @@ describe('managed view_file definition', () => {
           await execute(input, { toolCallId: 'valid', messages: [], context: undefined }),
         );
         expect(agent.errors).toEqual([]);
-        expect(agent.content.filter((part) => part.type === 'image')).toHaveLength(images);
+        expect(agent.content.filter((part) => part.type === 'image')).toHaveLength(
+          images,
+        );
       }
     } finally {
       read.mockRestore();
@@ -327,7 +341,10 @@ describe('managed view_file definition', () => {
       expect(JSON.stringify(rejected)).toContain('paths is a list written as text');
       expect(read).not.toHaveBeenCalled();
       for (const paths of ['nested/pic.png', ['nested/pic.png', '[preview].PNG']]) {
-        const accepted = await client.callTool({ name: 'view_file', arguments: { paths } });
+        const accepted = await client.callTool({
+          name: 'view_file',
+          arguments: { paths },
+        });
         expect(accepted.isError).not.toBe(true);
         expect(accepted.content.filter((part) => part.type === 'image')).toHaveLength(
           Array.isArray(paths) ? paths.length : 1,

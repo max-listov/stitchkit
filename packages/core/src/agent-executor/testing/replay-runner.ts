@@ -18,7 +18,10 @@ const DENY_FAILED: InteractionReply['reply'] = {
 };
 
 export interface ReplayTurnSlot
-  extends EngineRequestTurn<InteractionReply['reply'], { readonly interactionId: string }> {
+  extends EngineRequestTurn<
+    InteractionReply['reply'],
+    { readonly interactionId: string }
+  > {
   readonly turnId: string;
   readonly hostAnswered: Set<string>;
   readonly interruptWaiters: Array<() => void>;
@@ -147,7 +150,9 @@ export interface ReplayTurnRunnerContext {
   readonly clearActiveTurn: () => void;
 }
 
-export async function runReplayTurnScript(context: ReplayTurnRunnerContext): Promise<void> {
+export async function runReplayTurnScript(
+  context: ReplayTurnRunnerContext,
+): Promise<void> {
   const { script, turn, engine, signal } = context;
   let ended = false;
   try {
@@ -236,7 +241,8 @@ export async function runReplayTurnScript(context: ReplayTurnRunnerContext): Pro
             `Replay expectReply(${step.interactionId}) expected scope ${step.scope}`,
           );
         }
-        if (turn.hostAnswered.delete(step.interactionId)) context.consumedReplies.add(step);
+        if (turn.hostAnswered.delete(step.interactionId))
+          context.consumedReplies.add(step);
         continue;
       }
       if (step.kind === 'usage') {
@@ -253,7 +259,9 @@ export async function runReplayTurnScript(context: ReplayTurnRunnerContext): Pro
           ...(step.cacheCreationInputTokens !== undefined && {
             cacheCreationInputTokens: step.cacheCreationInputTokens,
           }),
-          ...(step.thinkingTokens !== undefined && { thinkingTokens: step.thinkingTokens }),
+          ...(step.thinkingTokens !== undefined && {
+            thinkingTokens: step.thinkingTokens,
+          }),
           ...(step.totalTokens !== undefined && { totalTokens: step.totalTokens }),
           ...(step.costUsd !== undefined && { costUsd: step.costUsd }),
         });

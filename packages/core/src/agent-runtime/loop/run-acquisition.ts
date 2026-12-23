@@ -28,7 +28,8 @@ export async function acquireRun<CONTEXT, TOOLS extends AgentToolSet>(
   dependencies: RunExecutorDependencies<CONTEXT, TOOLS>,
   input: RunExecutionInput<CONTEXT>,
 ): Promise<RunAcquisition<CONTEXT, TOOLS>> {
-  const { config, runtimeEpoch, now, idleTimeoutMs, maxDurationMs, injection } = dependencies;
+  const { config, runtimeEpoch, now, idleTimeoutMs, maxDurationMs, injection } =
+    dependencies;
   // This run is no longer a queued successor, whatever happens next, so it
   // stops being something another run may take on. First, before any I/O that
   // can throw: no ordering may let a run absorb the input it is itself about

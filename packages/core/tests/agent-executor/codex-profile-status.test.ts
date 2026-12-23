@@ -27,7 +27,10 @@ test('Codex status distinguishes login states on stdout and stderr without expos
           ambient: ambientIn(root),
         });
         const status = await driver.status(profile);
-        expect([status.login.state, status.effectiveCredential]).toEqual([state, credential]);
+        expect([status.login.state, status.effectiveCredential]).toEqual([
+          state,
+          credential,
+        ]);
         if (state !== 'signed-in') expect(status.planLimits).toBeUndefined();
         expect(JSON.stringify(status)).not.toContain('sk-private-example');
       }
@@ -99,10 +102,9 @@ test('Codex status replaces complete quota snapshots, merges pushes, and preserv
     writeFileSync(cli, "process.stderr.write('Logged in using ChatGPT\\n');");
     const primary = { usedPercent: 13, windowDurationMins: 300 };
     const secondary = { usedPercent: 30, windowDurationMins: 10080 };
-    let snapshot = { rateLimits: { primary, secondary, planType: 'team' } } as Record<
-      string,
-      unknown
-    >;
+    let snapshot: Record<string, unknown> = {
+      rateLimits: { primary, secondary, planType: 'team' },
+    };
     const server = await createFakeCodexAppServer({
       socketPath: join(dir, 'a.sock'),
       handlers: {
@@ -123,7 +125,10 @@ test('Codex status replaces complete quota snapshots, merges pushes, and preserv
     const read = async () => (await driver.status(profile)).planLimits;
     try {
       const full = await read();
-      expect(full?.windows.map((w) => w.name).sort()).toEqual(['limit:10080m', 'limit:300m']);
+      expect(full?.windows.map((w) => w.name).sort()).toEqual([
+        'limit:10080m',
+        'limit:300m',
+      ]);
       expect(full?.plan).toBe('team');
       const control = await driver.connectControl({ profile, cwd: root });
       try {
@@ -156,7 +161,8 @@ test('Codex status replaces complete quota snapshots, merges pushes, and preserv
       expect(one?.error).toBeUndefined();
       snapshot = { rateLimits: {} };
       const empty = await read();
-      if (empty === undefined) throw new Error('Expected a complete empty quota snapshot');
+      if (empty === undefined)
+        throw new Error('Expected a complete empty quota snapshot');
       expect(empty).toMatchObject({ answer: 'unpublished', windows: [] });
       expect(Date.parse(empty?.observedAt ?? '')).toBeGreaterThanOrEqual(
         Date.parse(one?.observedAt ?? ''),

@@ -52,7 +52,8 @@ function boundedTrimmedText(
   scanBudget?: ScanBudget,
 ): string | undefined {
   if (typeof value !== 'string' || maxChars <= 0) return undefined;
-  const maxScan = scanBudget !== undefined ? scanBudget.remaining : MAX_SCANNED_ERROR_CHARS;
+  const maxScan =
+    scanBudget !== undefined ? scanBudget.remaining : MAX_SCANNED_ERROR_CHARS;
   if (maxScan <= 0) return undefined;
   const leadingLimit = Math.min(value.length, maxScan);
   let start = 0;
@@ -72,7 +73,9 @@ function boundedTrimmedText(
 }
 
 function boundedTrimmedCode(value: unknown): string | undefined {
-  return boundedTrimmedText(value, MAX_ERROR_CODE_CHARS, { remaining: MAX_CODE_SCAN_CHARS });
+  return boundedTrimmedText(value, MAX_ERROR_CODE_CHARS, {
+    remaining: MAX_CODE_SCAN_CHARS,
+  });
 }
 
 /** Parse a 3-digit HTTP status (`100..599`) without treating `""`, `null`, or `0` as a status. */
@@ -93,7 +96,9 @@ export function parseHttpStatus(value: unknown): number | undefined {
 export function isSyntheticAssistantError(
   record: Extract<ClaudeRecord, { type: 'assistant' }>,
 ): boolean {
-  return record.isApiErrorMessage === true || boundedTrimmedCode(record.error) !== undefined;
+  return (
+    record.isApiErrorMessage === true || boundedTrimmedCode(record.error) !== undefined
+  );
 }
 
 function extractAssistantText(

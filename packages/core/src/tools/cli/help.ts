@@ -82,7 +82,8 @@ function constraintLabel(schema: Record<string, unknown>): string {
     if (!HELP_SHOWN_KEYWORDS.has(keyword)) continue;
     const bound = schema[keyword];
     if (typeof bound !== 'number') continue;
-    if (schema.type === 'integer' && Math.abs(bound) === Number.MAX_SAFE_INTEGER) continue;
+    if (schema.type === 'integer' && Math.abs(bound) === Number.MAX_SAFE_INTEGER)
+      continue;
     limits.push(`${label}${bound}`);
   }
   const compositions: readonly (readonly [string, string, string])[] = [
@@ -160,7 +161,10 @@ function summarize(desc: string): string {
 function applicationOptionLines(fields: readonly JsonSchemaField[]): string[] {
   if (fields.length === 0) return [];
   const labels = new Map(
-    fields.map((field) => [field.name, `--${field.name} ${fieldTypeLabel(field.schema)}`]),
+    fields.map((field) => [
+      field.name,
+      `--${field.name} ${fieldTypeLabel(field.schema)}`,
+    ]),
   );
   const width = Math.max(...fields.map((field) => labels.get(field.name)?.length ?? 0));
   return [
@@ -207,7 +211,9 @@ export function renderTopHelp(input: {
 }): string {
   const { name, version, defaultCommand } = input;
   const commands =
-    input.filter === undefined ? input.commands : filterCommands(input.commands, input.filter);
+    input.filter === undefined
+      ? input.commands
+      : filterCommands(input.commands, input.filter);
   const lines = [
     `${name} ${version}`,
     '',
@@ -259,7 +265,9 @@ export function renderCommandHelp(
   const positionals: JsonSchemaField[] = [];
   const positionalNames =
     descriptor.positionals ??
-    [...kinds].filter(([, info]) => info.kind !== 'boolean').map(([fieldName]) => fieldName);
+    [...kinds]
+      .filter(([, info]) => info.kind !== 'boolean')
+      .map(([fieldName]) => fieldName);
   for (const fieldName of positionalNames) {
     const field = fieldsByName.get(fieldName);
     if (field) positionals.push(field);

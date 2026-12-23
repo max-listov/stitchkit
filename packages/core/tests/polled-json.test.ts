@@ -47,7 +47,8 @@ describe('readJsonOnce', () => {
     mkdirSync(dir);
     const dirReading = readJsonOnce(dir, ConfigSchema);
     expect(dirReading.state).toBe('unreadable');
-    if (dirReading.state === 'unreadable') expect(dirReading.detail.length).toBeGreaterThan(0);
+    if (dirReading.state === 'unreadable')
+      expect(dirReading.detail.length).toBeGreaterThan(0);
 
     const fifo = join(root, 'pipe.fifo');
     expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
@@ -81,7 +82,8 @@ describe('readJsonOnce', () => {
     writeFileSync(badSchema, '{"version":"nope","label":"x"}');
     const schemaReading = readJsonOnce(badSchema, ConfigSchema);
     expect(schemaReading).toMatchObject({ state: 'invalid', reason: 'schema' });
-    if (schemaReading.state === 'invalid') expect(schemaReading.detail).toContain('version');
+    if (schemaReading.state === 'invalid')
+      expect(schemaReading.detail).toContain('version');
 
     const tooBig = join(root, 'big.json');
     writeFileSync(tooBig, '{"version":1,"label":"abcdef"}');
@@ -158,7 +160,8 @@ describe('PolledJsonFile', () => {
     writeFileSync(file, '{"version":"bad-type","label":"x"}');
     const schemaBroken = polled.readChanged();
     expect(schemaBroken).toMatchObject({ state: 'invalid', reason: 'schema' });
-    if (schemaBroken?.state === 'invalid') expect(schemaBroken.detail).toContain('version');
+    if (schemaBroken?.state === 'invalid')
+      expect(schemaBroken.detail).toContain('version');
     expect(polled.readChanged()).toBeNull();
 
     // invalid -> read transition
@@ -350,7 +353,10 @@ describe('PolledJsonFiles', () => {
     renameSync(dir, old);
     mkdirSync(dir);
     symlinkSync(join(old, 'decl.json'), file);
-    expect(strict.read(file)).toMatchObject({ state: 'unreadable', reason: 'symbolic-link' });
+    expect(strict.read(file)).toMatchObject({
+      state: 'unreadable',
+      reason: 'symbolic-link',
+    });
     expect(loose.read(file).state).toBe('read');
   });
 
@@ -409,13 +415,15 @@ describe('PolledJsonFiles', () => {
       state: 'unreadable',
       reason: 'rejected',
     });
-    expect(new PolledJsonFile(link, ConfigSchema, { noFollow: true }).read()).toMatchObject({
+    expect(
+      new PolledJsonFile(link, ConfigSchema, { noFollow: true }).read(),
+    ).toMatchObject({
       state: 'unreadable',
       reason: 'symbolic-link',
     });
-    expect(new PolledJsonFile(file, ConfigSchema, { accept: () => true }).read().state).toBe(
-      'read',
-    );
+    expect(
+      new PolledJsonFile(file, ConfigSchema, { accept: () => true }).read().state,
+    ).toBe('read');
   });
 
   test('accept runs on every real read and its refusal is an unreadable reading', () => {
@@ -459,7 +467,10 @@ describe('bytes that are not the value, and a set read with its own options per 
         name,
         { state: 'invalid', reason },
       ]);
-      expect([name, polled.read(file)]).toMatchObject([name, { state: 'invalid', reason }]);
+      expect([name, polled.read(file)]).toMatchObject([
+        name,
+        { state: 'invalid', reason },
+      ]);
       // The same invalid bytes again are no change.
       expect(polled.readChanged(file)).toBeNull();
     }
@@ -469,7 +480,10 @@ describe('bytes that are not the value, and a set read with its own options per 
       state: 'unreadable',
       reason: 'not-regular',
     });
-    expect(polled.read(dir)).toMatchObject({ state: 'unreadable', reason: 'not-regular' });
+    expect(polled.read(dir)).toMatchObject({
+      state: 'unreadable',
+      reason: 'not-regular',
+    });
   });
 
   test('one set reads each path with its own options, and new options for a path read it again', () => {
@@ -481,7 +495,10 @@ describe('bytes that are not the value, and a set read with its own options per 
     symlinkSync(explicitTarget, dropIn);
     const polled = new PolledJsonFiles(ConfigSchema);
     const strict = { noFollow: true, accept: () => true };
-    const changes = polled.refresh([{ path: explicit }, { path: dropIn, options: strict }]);
+    const changes = polled.refresh([
+      { path: explicit },
+      { path: dropIn, options: strict },
+    ]);
     expect(
       changes.map((change) => [change.path, change.kind === 'changed' && change.reading]),
     ).toEqual([
@@ -495,9 +512,9 @@ describe('bytes that are not the value, and a set read with its own options per 
       ],
       [dropIn, expect.objectContaining({ state: 'unreadable', reason: 'symbolic-link' })],
     ]);
-    expect(polled.refresh([{ path: explicit }, { path: dropIn, options: strict }])).toEqual(
-      [],
-    );
+    expect(
+      polled.refresh([{ path: explicit }, { path: dropIn, options: strict }]),
+    ).toEqual([]);
     // Same file, same identity: the new accept must still run rather than reuse the cache.
     const refused = polled.refresh([
       { path: explicit, options: { accept: () => false } },

@@ -8,6 +8,7 @@
  * trust-refusal, and mid-call restart/replay semantics across all three
  * channels without modifying the contract (item 12).
  */
+
 import { describe, expect, test } from 'bun:test';
 import { createConnection, createServer as createNetServer } from 'node:net';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ import {
   createClient,
 } from '../src/entrypoints/http';
 import { createLocalHostGuard, createServer } from '../src/entrypoints/server';
+import { shaped } from './support/narrow';
 
 const Ok = z.object({ ok: z.literal(true) });
 const Task = z.object({ id: z.string(), text: z.string(), done: z.boolean() });
@@ -34,7 +36,12 @@ const Task = z.object({ id: z.string(), text: z.string(), done: z.boolean() });
 const hostContract = defineContract(
   { prefix: 'host', scope: 'host' },
   {
-    listTasks: { method: 'GET', path: '/tasks', desc: 'List tasks', output: z.array(Task) },
+    listTasks: {
+      method: 'GET',
+      path: '/tasks',
+      desc: 'List tasks',
+      output: z.array(Task),
+    },
     setTaskDone: {
       method: 'POST',
       path: '/tasks/:id/done',
@@ -121,10 +128,13 @@ const channels: ChannelHarness[] = [
             socket.destroy();
             return;
           }
-          const target = createConnection({ host: '127.0.0.1', port: upstreamPort }, () => {
-            target.write(chunk);
-            socket.pipe(target).pipe(socket);
-          });
+          const target = createConnection(
+            { host: '127.0.0.1', port: upstreamPort },
+            () => {
+              target.write(chunk);
+              socket.pipe(target).pipe(socket);
+            },
+          );
           target.on('error', () => socket.destroy());
         });
         socket.on('error', () => undefined);
@@ -174,13 +184,20 @@ const channels: ChannelHarness[] = [
       };
       channel.port2.onmessage = (event) => {
         const raw = String(event.data);
-        const parsed = JSON.parse(raw) as { kind?: string; path?: string };
+        const parsed = shaped(
+          JSON.parse(raw),
+          z.looseObject({ kind: z.string().optional(), path: z.string().optional() }),
+        );
         if (parsed.kind === 'request' && parsed.path && !droppedPaths.has(parsed.path)) {
           // Simulate host restart mid-call: drop the first request for each path and emit a new `hello`.
           droppedPaths.add(parsed.path);
           bootCount += 1;
           channel.port2.postMessage(
-            JSON.stringify({ v: 1, kind: 'hello', hostInstance: `bridge-boot-${bootCount}` }),
+            JSON.stringify({
+              v: 1,
+              kind: 'hello',
+              hostInstance: `bridge-boot-${bootCount}`,
+            }),
           );
           return;
         }
@@ -221,7 +238,9 @@ const channels: ChannelHarness[] = [
         tasks,
         handled,
         async assertUnauthorizedRefused() {
-          const badFetch = createBridgeFetch(clientPort, { secret: 'invalid-secret-00000' });
+          const badFetch = createBridgeFetch(clientPort, {
+            secret: 'invalid-secret-00000',
+          });
           try {
             let refused = false;
             try {
@@ -251,7 +270,11 @@ const channels: ChannelHarness[] = [
       const droppedPaths = new Set<string>();
       const directFetch: ClientFetch = async (input, init) => {
         const url = new URL(
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url,
         );
         if (!droppedPaths.has(url.pathname)) {
           droppedPaths.add(url.pathname);

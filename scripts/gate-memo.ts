@@ -27,7 +27,7 @@ export interface GreenGateRecord {
 }
 
 /** How many green runs one gate remembers. */
-export const GREEN_GATE_HISTORY = 8;
+const GREEN_GATE_HISTORY = 8;
 
 /**
  * The identity of a run: what was checked, and what checked it.
@@ -36,7 +36,9 @@ export const GREEN_GATE_HISTORY = 8;
  * is the same tree. Not the commit — an amend that changes no file changes no
  * answer. Not the clock — a gate does not go stale on its own.
  */
-export function greenGateKey(record: Pick<GreenGateRecord, 'tree' | 'toolchain'>): string {
+export function greenGateKey(
+  record: Pick<GreenGateRecord, 'tree' | 'toolchain'>,
+): string {
   return `${record.tree} ${record.toolchain}`;
 }
 
@@ -96,7 +98,10 @@ export function gateMemoPath(
   return join(base, 'stitchkit', 'green-gates.json');
 }
 
-export async function readGreenGates(gate: string, path: string): Promise<GreenGateRecord[]> {
+export async function readGreenGates(
+  gate: string,
+  path: string,
+): Promise<GreenGateRecord[]> {
   try {
     return parseGateMemo(await readFile(path, 'utf8'), gate);
   } catch {
@@ -118,14 +123,19 @@ async function updateGreenGate(
         document = GateMemoSchema.parse(JSON.parse(await readFile(path, 'utf8')));
       } catch (error) {
         // A missing or malformed cache is a miss; an IO refusal cannot discard history.
-        const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT';
+        const missing =
+          error instanceof Error && 'code' in error && error.code === 'ENOENT';
         if (!missing && !(error instanceof SyntaxError) && !(error instanceof z.ZodError))
           throw error;
       }
       const gates = { ...document.gates, [gate]: update(document.gates[gate] ?? []) };
-      await writeFileAtomic(path, `${JSON.stringify({ ...document, gates }, null, 2)}\n`, {
-        durability: 'none',
-      });
+      await writeFileAtomic(
+        path,
+        `${JSON.stringify({ ...document, gates }, null, 2)}\n`,
+        {
+          durability: 'none',
+        },
+      );
     },
     // An empty owner record is unknown, even when old: a live creator can pause
     // before recording itself. Cache RMW must never overlap on an age-only guess.

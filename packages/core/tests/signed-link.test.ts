@@ -142,7 +142,10 @@ describe('a signed link through the auth gate', () => {
 
 describe('verifySignedLink', () => {
   const verify = (link: string, method = 'GET', secret = SECRET) =>
-    verifySignedLink(new Request(new URL(link, 'http://local'), { method }), { secret, now });
+    verifySignedLink(new Request(new URL(link, 'http://local'), { method }), {
+      secret,
+      now,
+    });
 
   test('names why a link is refused', async () => {
     clock = issuedAt;
@@ -162,7 +165,10 @@ describe('verifySignedLink', () => {
       ok: false,
       reason: 'malformed',
     });
-    expect(await verify(link, 'GET', OTHER_SECRET)).toEqual({ ok: false, reason: 'forged' });
+    expect(await verify(link, 'GET', OTHER_SECRET)).toEqual({
+      ok: false,
+      reason: 'forged',
+    });
     expect(await verify(link, 'HEAD')).toEqual({ ok: false, reason: 'forged' });
     clock = new Date(issuedAt.getTime() + 61_000);
     expect(await verify(link)).toEqual({ ok: false, reason: 'expired' });
@@ -177,7 +183,9 @@ describe('verifySignedLink', () => {
       expiresInSeconds: 60,
       now,
     });
-    expect(link.startsWith('https://media.example.com/media/r1?for=u1&expires=')).toBe(true);
+    expect(link.startsWith('https://media.example.com/media/r1?for=u1&expires=')).toBe(
+      true,
+    );
     // Behind a proxy the server sees another origin; the path and query are what it checks.
     const seen = link.replace('https://media.example.com', 'http://127.0.0.1:3000');
     expect(await verify(seen)).toMatchObject({ ok: true });
@@ -216,13 +224,15 @@ describe('verifySignedLink', () => {
     await expect(signLink({ ...base, secret: 'short' })).rejects.toThrow(TypeError);
     await expect(signLink({ ...base, expiresInSeconds: 0 })).rejects.toThrow(TypeError);
     await expect(signLink({ ...base, expiresInSeconds: 1.5 })).rejects.toThrow(TypeError);
-    await expect(signLink({ ...base, expiresInSeconds: 7 * 24 * 3600 + 1 })).rejects.toThrow(
-      TypeError,
-    );
+    await expect(
+      signLink({ ...base, expiresInSeconds: 7 * 24 * 3600 + 1 }),
+    ).rejects.toThrow(TypeError);
     await expect(signLink({ ...base, url: '/media/r1?signature=x' })).rejects.toThrow(
       TypeError,
     );
-    await expect(signLink({ ...base, url: '/media/r1?expires=1' })).rejects.toThrow(TypeError);
+    await expect(signLink({ ...base, url: '/media/r1?expires=1' })).rejects.toThrow(
+      TypeError,
+    );
     await expect(signLink({ ...base, method: 'get' })).rejects.toThrow(TypeError);
     await expect(
       verifySignedLink(new Request('http://local/media/r1'), { secret: 'short' }),

@@ -7,8 +7,13 @@
  * resync triggering without mutating the host's held copy.
  */
 import { argumentsDigest } from '../internal/stable-digest';
-import type { WatchHave, WatchKey, WatchStateFrame, WatchValueFrame } from './watch-contract';
-import { apply as applyWatchDelta } from './watch-delta';
+import type {
+  WatchHave,
+  WatchKey,
+  WatchStateFrame,
+  WatchValueFrame,
+} from './watch-contract';
+import { applyWatchDelta } from './watch-delta';
 import type { WatchFanoutDelivery } from './watch-fanout';
 import type { InFlightOpen } from './watch-fanout-open';
 
@@ -113,7 +118,9 @@ export function countClientRoutes<TClient>(
   return total;
 }
 
-export function allEntryRoutes<TClient>(entry: FanoutEntry<TClient>): HolderRoute<TClient>[] {
+export function allEntryRoutes<TClient>(
+  entry: FanoutEntry<TClient>,
+): HolderRoute<TClient>[] {
   const list: HolderRoute<TClient>[] = [];
   for (const routes of entry.holders.values()) {
     for (const route of routes.values()) list.push(route);
@@ -280,7 +287,10 @@ export function replayRouteSnapshot<TClient>(
     if (valueRes.error !== undefined) return valueRes;
   }
   if (entry.lastState !== undefined && ops.isRouteLive(entry, route)) {
-    const stateRes = ops.deliverState(entry, route, { ...entry.lastState, key: route.key });
+    const stateRes = ops.deliverState(entry, route, {
+      ...entry.lastState,
+      key: route.key,
+    });
     if (stateRes.error !== undefined) return stateRes;
   }
   return { ok: true };
@@ -338,7 +348,8 @@ export function applyIncomingValueFrame<TClient>(
 
   if (frame.kind === 'delta') {
     if (entry.resyncing) return;
-    if (entry.hasValue && entry.answered && frame.revision <= entry.upstreamRevision) return;
+    if (entry.hasValue && entry.answered && frame.revision <= entry.upstreamRevision)
+      return;
     if (!entry.hasValue || entry.upstreamRevision !== frame.base) {
       ops.triggerResync(
         entry,

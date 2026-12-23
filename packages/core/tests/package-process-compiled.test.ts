@@ -85,7 +85,9 @@ function darwinEmbeddedPlugins(): Bun.BunPlugin[] {
       ? Reflect.get(assets, architecture)
       : undefined;
   if (!loaderName || typeof assetEntry !== 'string') {
-    throw new Error(`Unsupported Darwin architecture in native-layout.json: ${architecture}`);
+    throw new Error(
+      `Unsupported Darwin architecture in native-layout.json: ${architecture}`,
+    );
   }
   const addonPath = join(PACKAGE_ROOT, assetEntry);
   if (!existsSync(addonPath)) {
@@ -133,7 +135,9 @@ describe('package-entry self-invocation helpers', () => {
     expect(packageSelfEntry(buildUrl, { bunMain: '/real/main.ts' })).toBe(
       '/build/src/entry.ts',
     );
-    expect(packageSelfEntry(buildUrl, { bunMain: undefined })).toBe('/build/src/entry.ts');
+    expect(packageSelfEntry(buildUrl, { bunMain: undefined })).toBe(
+      '/build/src/entry.ts',
+    );
   });
 
   test('packageSelfCommand omits virtual entries and keeps filesystem entries', () => {
@@ -265,7 +269,10 @@ describe('package-entry self-invocation helpers', () => {
       expect(edgeStashed.env.BUN_BE_BUN).toBeUndefined();
       expect(restorePackageSelfEnv(edgeStashed.env, true)).toEqual(edgeEnv);
     }
-    const undefinedValueEnv: NodeJS.ProcessEnv = { PATH: '/usr/bin', BUN_BE_BUN: undefined };
+    const undefinedValueEnv: NodeJS.ProcessEnv = {
+      PATH: '/usr/bin',
+      BUN_BE_BUN: undefined,
+    };
     expect(preparePackageSelfEnv('/$bunfs/root/app', undefinedValueEnv)).toEqual({
       env: undefinedValueEnv,
       restoreBunBeBun: false,
@@ -301,7 +308,8 @@ describe('package-entry self-invocation helpers', () => {
         restoreBunBeBun: false,
       });
     } finally {
-      if (hadBunBeBun && savedBunBeBun !== undefined) process.env.BUN_BE_BUN = savedBunBeBun;
+      if (hadBunBeBun && savedBunBeBun !== undefined)
+        process.env.BUN_BE_BUN = savedBunBeBun;
       else delete process.env.BUN_BE_BUN;
       if (hadCarrier && savedCarrier !== undefined)
         process.env[BUN_BE_BUN_CARRIER_ENV] = savedCarrier;
@@ -312,11 +320,14 @@ describe('package-entry self-invocation helpers', () => {
     expect(() => restorePackageSelfEnv({ PATH: '/usr/bin' }, true)).toThrow(
       'missing its BUN_BE_BUN carrier',
     );
-    expect(() => restorePackageSelfEnv({ [BUN_BE_BUN_CARRIER_ENV]: '{bad' }, true)).toThrow(
-      'unreadable BUN_BE_BUN carrier',
-    );
     expect(() =>
-      restorePackageSelfEnv({ [BUN_BE_BUN_CARRIER_ENV]: JSON.stringify({ value: 1 }) }, true),
+      restorePackageSelfEnv({ [BUN_BE_BUN_CARRIER_ENV]: '{bad' }, true),
+    ).toThrow('unreadable BUN_BE_BUN carrier');
+    expect(() =>
+      restorePackageSelfEnv(
+        { [BUN_BE_BUN_CARRIER_ENV]: JSON.stringify({ value: 1 }) },
+        true,
+      ),
     ).toThrow('invalid BUN_BE_BUN carrier');
 
     const launch = prepareOwnerLossGuardLaunch(
@@ -738,7 +749,9 @@ await main();
     );
     const result = await runBinary(binary, ['run']);
     expect(result.exitCode).toBe(1);
-    expect(JSON.parse(decode(result.stdout).trim())).toEqual({ code: 'COMMAND_UNAVAILABLE' });
+    expect(JSON.parse(decode(result.stdout).trim())).toEqual({
+      code: 'COMMAND_UNAVAILABLE',
+    });
 
     const direct = await runBinary(binary, [OWNER_LOSS_GUARD_FLAG]);
     expect(direct.exitCode).toBe(64);
@@ -816,8 +829,16 @@ if (!bootstrapPackageProcess()) {
       return Number.isSafeInteger(value) && value > 0 ? value : undefined;
     };
 
-    const leader = await observe(readPid('leader.pid'), 'compiled guard leader pid', 15_000);
-    const target = await observe(readPid('target.pid'), 'compiled target shell pid', 15_000);
+    const leader = await observe(
+      readPid('leader.pid'),
+      'compiled guard leader pid',
+      15_000,
+    );
+    const target = await observe(
+      readPid('target.pid'),
+      'compiled target shell pid',
+      15_000,
+    );
     const member = await observe(
       readPid('member.pid'),
       'compiled grandchild sleep pid',
@@ -938,7 +959,9 @@ if (!bootstrapPackageProcess()) {
   }, 120_000);
 
   test('bun build --compile --bytecode supports ownerLoss, BUN_BE_BUN, and process-root workCommand', async () => {
-    const binary = await compileApp('bytecode-app', multiModeAppSource(), { bytecode: true });
+    const binary = await compileApp('bytecode-app', multiModeAppSource(), {
+      bytecode: true,
+    });
 
     const echoed = await runBinary(binary, ['echo']);
     expect(echoed.exitCode).toBe(0);
@@ -1018,7 +1041,9 @@ await main();
     );
     const unbootstrappedPlacedRes = await runBinary(withoutBootstrap, ['place']);
     expect(unbootstrappedPlacedRes.exitCode).toBe(0);
-    const unbootstrappedPlaced = JSON.parse(decode(unbootstrappedPlacedRes.stdout).trim());
+    const unbootstrappedPlaced = JSON.parse(
+      decode(unbootstrappedPlacedRes.stdout).trim(),
+    );
     expect(unbootstrappedPlaced.args[0]).toBe(WORK_ROOT_FLAG);
 
     const unrooted = await runBinary(

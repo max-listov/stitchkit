@@ -51,7 +51,9 @@ async function resolveHostExecutable(candidates: readonly string[]): Promise<str
       if (code !== 'ENOENT' && code !== 'ENOTDIR' && code !== 'EACCES') throw cause;
     }
   }
-  throw new Error(`ss (iproute2) not found: none of ${candidates.join(', ')} is executable`);
+  throw new Error(
+    `ss (iproute2) not found: none of ${candidates.join(', ')} is executable`,
+  );
 }
 
 /**
@@ -264,7 +266,9 @@ export function createProcfsIdentityAdapter(options: {
         );
       }
       const inodes = new Set<string>();
-      for (const entry of parseUnixSocketListeners(new TextDecoder().decode(listed.stdout))) {
+      for (const entry of parseUnixSocketListeners(
+        new TextDecoder().decode(listed.stdout),
+      )) {
         const at =
           node === null
             ? entry.name === socketPath

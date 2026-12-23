@@ -22,7 +22,10 @@ import { sleep } from '../internal/timers';
 import { callTelegramBotApi, TELEGRAM_BOT_TOKEN_PATTERN } from './bot-api';
 import { TELEGRAM_TEXT_LIMIT } from './html/nodes';
 import { truncateTelegramHtml } from './html/render';
-import { createTelegramOperatorDedupe, type TelegramOperatorDedupe } from './operator-dedupe';
+import {
+  createTelegramOperatorDedupe,
+  type TelegramOperatorDedupe,
+} from './operator-dedupe';
 import { classifyTelegramSendFailure, type TelegramSendFailure } from './send-failure';
 import type { TelegramFetch } from './transport';
 
@@ -82,7 +85,10 @@ export interface TelegramOperatorChannelConfig<TTopic extends string> {
   /** Topic name → forum `message_thread_id`. A topic not listed posts to the chat itself. */
   readonly topics?: Readonly<Partial<Record<TTopic, number>>>;
   /** Deliver one message — `telegramOperatorSender` or the application's own bot. */
-  readonly send: (message: TelegramOperatorMessage, signal: AbortSignal) => Promise<unknown>;
+  readonly send: (
+    message: TelegramOperatorMessage,
+    signal: AbortSignal,
+  ) => Promise<unknown>;
   /** Default 200. The oldest message is dropped beyond it. */
   readonly maxQueued?: number;
   /** Pause between two sends. Default 3000 — Telegram allows about 20 per minute into a group. */

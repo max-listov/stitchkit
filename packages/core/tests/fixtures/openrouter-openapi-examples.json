@@ -113,7 +113,10 @@
     "POST /rerank": {
       "status": 200,
       "request": {
-        "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
+        "documents": [
+          "Paris is the capital of France.",
+          "Berlin is the capital of Germany."
+        ],
         "model": "cohere/rerank-v3.5",
         "query": "What is the capital of France?",
         "top_n": 3

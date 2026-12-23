@@ -125,7 +125,9 @@ function outcomeOf(
  * redirects are refused, and `x-request-id` carries the attempt id.
  */
 export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
-  const providers = new Map(config.providers.map((provider) => [provider.name, provider]));
+  const providers = new Map(
+    config.providers.map((provider) => [provider.name, provider]),
+  );
   const send = config.fetch ?? ((request: Request) => fetch(request));
   const now = config.now ?? (() => new Date());
   const newAttemptId = config.newAttemptId ?? randomUUID;
@@ -144,7 +146,9 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
   };
 
   /** A reader's facts, kept only when they are facts the schema accepts; a throwing reader adds none. */
-  const readFacts = (read: () => Partial<SpendFacts> | undefined): Partial<SpendFacts> => {
+  const readFacts = (
+    read: () => Partial<SpendFacts> | undefined,
+  ): Partial<SpendFacts> => {
     try {
       // Field by field: one fact out of bounds (an over-long id) drops that fact,
       // never the reported cost beside it.
@@ -163,7 +167,10 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
     fetchFor(name) {
       const provider = providers.get(name);
       if (!provider)
-        throw new SpendGatewayError('unknown-provider', `No spend provider is named ${name}`);
+        throw new SpendGatewayError(
+          'unknown-provider',
+          `No spend provider is named ${name}`,
+        );
       const handler = async (
         input: RequestInfo | URL,
         init?: RequestInit,
@@ -216,9 +223,13 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
           } catch (error) {
             config.onLedgerError?.({ error, attemptId });
           }
-          throw new SpendGatewayError('refused', 'The call was refused before it was sent', {
-            cause: refusal,
-          });
+          throw new SpendGatewayError(
+            'refused',
+            'The call was refused before it was sent',
+            {
+              cause: refusal,
+            },
+          );
         }
         try {
           await config.store.begin(attempt);
@@ -236,14 +247,19 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
           if (settled) return;
           settled = true;
           const at = now();
-          const { costUsd, costStatus: reportedStatus, ...observed } = { ...facts, ...extra };
+          const {
+            costUsd,
+            costStatus: reportedStatus,
+            ...observed
+          } = { ...facts, ...extra };
           const httpOk =
             observed.httpStatus !== undefined &&
             observed.httpStatus >= 200 &&
             observed.httpStatus < 300;
           const costStatus =
             reportedStatus ??
-            (outcome === 'succeeded' || (httpOk && observed.providerRequestId !== undefined)
+            (outcome === 'succeeded' ||
+            (httpOk && observed.providerRequestId !== undefined)
               ? ('pending' as const)
               : ('unknown' as const));
           const receipt = {

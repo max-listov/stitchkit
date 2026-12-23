@@ -3,7 +3,9 @@ import { readAgentConfig } from '../src/config';
 
 describe('agent config', () => {
   test('requires only an OpenRouter credential and accepts an optional preferred model', () => {
-    expect(readAgentConfig({ OPENROUTER_API_KEY: 'secret' })).toEqual({ apiKey: 'secret' });
+    expect(readAgentConfig({ OPENROUTER_API_KEY: 'secret' })).toEqual({
+      apiKey: 'secret',
+    });
     expect(
       readAgentConfig({
         OPENROUTER_API_KEY: 'secret',
@@ -13,7 +15,10 @@ describe('agent config', () => {
   });
 
   test('reads the blank optional values `cp .env.example .env` leaves as unset', () => {
-    const config = readAgentConfig({ OPENROUTER_API_KEY: 'secret', OPENROUTER_MODEL: '' });
+    const config = readAgentConfig({
+      OPENROUTER_API_KEY: 'secret',
+      OPENROUTER_MODEL: '',
+    });
     expect(config).toEqual({ apiKey: 'secret' });
     expect(config.preferredModelId).toBeUndefined();
   });

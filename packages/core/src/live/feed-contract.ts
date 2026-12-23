@@ -39,7 +39,10 @@ export type LiveFeedItem<TState, TChange> =
     };
 
 /** What a feed carries and how large one item may be. */
-export interface LiveFeedStreamOptions<TState extends z.ZodType, TChange extends z.ZodType> {
+export interface LiveFeedStreamOptions<
+  TState extends z.ZodType,
+  TChange extends z.ZodType,
+> {
   readonly state: TState;
   readonly change: TChange;
   /** The largest encoded item; the whole state has to fit. Default 256 KiB. */

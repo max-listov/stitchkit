@@ -243,7 +243,10 @@ export function sendCost(method: string, payload: unknown): number {
 }
 
 /** The two lists, for the test that keeps every known method in exactly one. */
-export const OUTBOUND_METHOD_CLASSES = { send: SEND_METHODS, free: FREE_METHODS } as const;
+export const OUTBOUND_METHOD_CLASSES = {
+  send: SEND_METHODS,
+  free: FREE_METHODS,
+} as const;
 
 /** The chat a call addresses; a Bot API `chat_id` is a number or an `@username`. */
 export function chatOf(payload: unknown): string | undefined {

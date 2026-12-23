@@ -54,7 +54,9 @@ export function assertSafeLabel(value: string, label: string, maxLength = 128): 
     throw new RangeError(`[stitchkit] ${label} must be at most ${maxLength} characters`);
   }
   if (value.includes('\0') || value.includes('\r') || value.includes('\n')) {
-    throw new TypeError(`[stitchkit] ${label} must not contain NUL or newline characters`);
+    throw new TypeError(
+      `[stitchkit] ${label} must not contain NUL or newline characters`,
+    );
   }
   return value;
 }

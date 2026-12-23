@@ -71,7 +71,11 @@ export async function classifyRunFailure<CONTEXT, TOOLS extends AgentToolSet>(
       runId: state.run.id,
     });
   } catch (readFailure) {
-    state.internalCause = withLaterFailure(state.internalCause, readFailure, 'the run read');
+    state.internalCause = withLaterFailure(
+      state.internalCause,
+      readFailure,
+      'the run read',
+    );
   }
   const latestRun = latest?.run;
   const durableInterrupt =

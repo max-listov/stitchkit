@@ -24,7 +24,8 @@ function versionOf(
   if (version === undefined) return null;
   if (name !== 'iOS' || !FROZEN_IOS_VERSION.test(version)) return version;
   const release = SAFARI_RELEASE.exec(userAgent);
-  if (release?.[1] && Number(release[2]) >= FIRST_RELEASE_PAST_THE_FREEZE) return release[1];
+  if (release?.[1] && Number(release[2]) >= FIRST_RELEASE_PAST_THE_FREEZE)
+    return release[1];
   return version;
 }
 
@@ -32,6 +33,7 @@ export function describeOs(
   userAgent: string,
 ): Pick<UserAgentDescription['os'], 'name' | 'version'> {
   const found = matchRules(userAgent, OS_RULES);
-  const name = found.name === undefined ? null : (STORED_NAMES.get(found.name) ?? found.name);
+  const name =
+    found.name === undefined ? null : (STORED_NAMES.get(found.name) ?? found.name);
   return { name, version: versionOf(name, found.version, userAgent) };
 }

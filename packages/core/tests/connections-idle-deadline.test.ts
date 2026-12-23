@@ -53,7 +53,11 @@ function throttled(text: string, behaviour: Behaviour): ReadableStream<Uint8Arra
       let sent = 0;
       let stalled = false;
       while (sent < bytes.length) {
-        if (!stalled && behaviour.stallAfter !== undefined && sent >= behaviour.stallAfter) {
+        if (
+          !stalled &&
+          behaviour.stallAfter !== undefined &&
+          sent >= behaviour.stallAfter
+        ) {
           stalled = true;
           await sleep(behaviour.stallMs ?? 0);
         }
@@ -129,7 +133,11 @@ async function failure(pending: Promise<unknown>): Promise<ConnectionTimeoutErro
 describe('discovery on a 50 KB/s link', () => {
   test('defaults: a long total deadline and a 30 s idle one for discovery, none for a call', () => {
     expect(resolveMcpLimits({})).toEqual({
-      discovery: { timeoutMs: 300_000, maxResponseBytes: 1024 * 1024, idleTimeoutMs: 30_000 },
+      discovery: {
+        timeoutMs: 300_000,
+        maxResponseBytes: 1024 * 1024,
+        idleTimeoutMs: 30_000,
+      },
       call: { timeoutMs: 30_000, maxResponseBytes: 1024 * 1024 },
     });
     // A declared deadline keeps its meaning: no idle deadline unless one is declared too.

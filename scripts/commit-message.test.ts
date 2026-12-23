@@ -21,22 +21,32 @@ describe('commit message hygiene', () => {
   test('a quoted or fenced escape is documentation, not a slip', () => {
     const backticked =
       'docs(cli): explain the separator\n\nThe parser splits on `\\n` per line.';
-    const fenced = ['feat(cli): add ndjson output', '', '```ts', "join('\\n')", '```'].join(
-      '\n',
-    );
+    const fenced = [
+      'feat(cli): add ndjson output',
+      '',
+      '```ts',
+      "join('\\n')",
+      '```',
+    ].join('\n');
     expect(findLiteralEscapes(backticked)).toEqual([]);
     expect(findLiteralEscapes(fenced)).toEqual([]);
   });
 
   test('an unterminated fence does not swallow a real slip after it', () => {
-    const message = ['chore: tidy', '', '```ts', "join('x')", '', 'Body broke.\\nHere.'].join(
-      '\n',
-    );
+    const message = [
+      'chore: tidy',
+      '',
+      '```ts',
+      "join('x')",
+      '',
+      'Body broke.\\nHere.',
+    ].join('\n');
     expect(findLiteralEscapes(message)).toHaveLength(1);
   });
 
   test('an intentionally escaped backslash-n is not a slip', () => {
-    const message = 'docs: explain escaping\n\nWrite \\\\n when the output must contain it.';
+    const message =
+      'docs: explain escaping\n\nWrite \\\\n when the output must contain it.';
     expect(findLiteralEscapes(message)).toEqual([]);
   });
 
@@ -75,7 +85,9 @@ describe('commit message hygiene', () => {
       'unclosed',
       'Body broke.\\nHere.',
     ].join('\n');
-    expect(findLiteralEscapes(closedThenUnclosed)).toEqual(['line 9: Body broke.\\nHere.']);
+    expect(findLiteralEscapes(closedThenUnclosed)).toEqual([
+      'line 9: Body broke.\\nHere.',
+    ]);
 
     const mismatchedFence = [
       'chore: mismatch',

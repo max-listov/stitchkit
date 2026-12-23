@@ -140,6 +140,11 @@ WatchKeySchema.parse({
   instance: first.id,
 });
 const bindings: WatchCacheBinding[] = [];
-if (bindings.length || !createCacheBridge || !createWatchClient || !changeSubscriptionResource)
+if (
+  bindings.length ||
+  !createCacheBridge ||
+  !createWatchClient ||
+  !changeSubscriptionResource
+)
   throw new Error('Missing public exports');
 console.log('session and delivery consumer: ok');

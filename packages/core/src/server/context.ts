@@ -7,7 +7,11 @@ import { badRequest, forbidden } from '../contract/errors';
 import { parseContractInput } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
 import { mediaTypeEssence } from '../internal/media-type';
-import { type ClientIpOptions, getClientInfo, parseQueryParams } from '../internal/request';
+import {
+  type ClientIpOptions,
+  getClientInfo,
+  parseQueryParams,
+} from '../internal/request';
 import { isUnsafeKey, safeJsonParse } from '../internal/safe-json';
 import { RUNTIME_CONTEXT_RESERVED_KEYS } from './context-contribution';
 import type { RequestCors } from './middleware/cors';
@@ -42,7 +46,9 @@ function parseJsonBody(
     }
     const origin = req.headers.get('origin');
     if (!cors || cors.safelistedBody === 'no-allow-list') {
-      forbidden('A text/plain body requires an explicit cors.origin allow-list on the server');
+      forbidden(
+        'A text/plain body requires an explicit cors.origin allow-list on the server',
+      );
     }
     if (!origin) forbidden('A text/plain body requires an Origin header');
     if (cors.safelistedBody !== 'allowed') {
@@ -132,7 +138,10 @@ export async function parseRequestPayloadInto(
       ctx.input = parseContractInput(method.inputSchema, parseQueryParams(url));
     } else if (req.method === 'DELETE') {
       if (mediaTypeEssence(req.headers.get('content-type')) === 'application/json') {
-        const text = await readRequestText(req, method.maxJsonBodyBytes ?? maxJsonBodyBytes);
+        const text = await readRequestText(
+          req,
+          method.maxJsonBodyBytes ?? maxJsonBodyBytes,
+        );
         if (method.rawBody) ctx.rawBody = text;
         ctx.input = parseContractInput(
           method.inputSchema,
@@ -142,7 +151,10 @@ export async function parseRequestPayloadInto(
         ctx.input = parseContractInput(method.inputSchema, parseQueryParams(url));
       }
     } else {
-      const text = await readRequestText(req, method.maxJsonBodyBytes ?? maxJsonBodyBytes);
+      const text = await readRequestText(
+        req,
+        method.maxJsonBodyBytes ?? maxJsonBodyBytes,
+      );
       if (method.rawBody) ctx.rawBody = text;
       ctx.input = parseContractInput(
         method.inputSchema,

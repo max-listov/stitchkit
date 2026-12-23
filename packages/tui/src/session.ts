@@ -1,4 +1,12 @@
-import { chmod, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 
@@ -168,7 +176,9 @@ async function removeDescriptor(
   if (descriptor.socketPath === expectedSocket) {
     await unlink(expectedSocket).catch(() => undefined);
   }
-  await unlink(descriptorPath(rootDirectory, descriptor.sessionId)).catch(() => undefined);
+  await unlink(descriptorPath(rootDirectory, descriptor.sessionId)).catch(
+    () => undefined,
+  );
 }
 
 export async function listAgentTuiSessions(
@@ -212,10 +222,14 @@ export async function startAgentTuiSessionHost(input: {
   handle(request: AgentTuiSessionRequest): Promise<AgentTuiSessionResponse>;
 }): Promise<AgentTuiSessionHost> {
   for (const descriptor of await listAgentTuiSessions(input.rootDirectory)) {
-    if (!processAlive(descriptor.pid)) await removeDescriptor(input.rootDirectory, descriptor);
+    if (!processAlive(descriptor.pid))
+      await removeDescriptor(input.rootDirectory, descriptor);
   }
   const sessionId = input.sessionId ?? createAgentTuiSessionId();
-  const socketPath = path.join(sessionsDirectory(input.rootDirectory), `${sessionId}.sock`);
+  const socketPath = path.join(
+    sessionsDirectory(input.rootDirectory),
+    `${sessionId}.sock`,
+  );
   const token = `${crypto.randomUUID()}${crypto.randomUUID()}`;
   let conversationId = input.conversationId;
   let descriptor = AgentTuiSessionDescriptorSchema.parse({

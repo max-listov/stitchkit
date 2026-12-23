@@ -179,7 +179,10 @@ function handshakeMiddleware<TParsed, TData>(
     try {
       parsed = handshake.schema.safeParse(socket.handshake.auth);
     } catch (error) {
-      console.error('[stitchkit] handshake schema threw — use a synchronous schema', error);
+      console.error(
+        '[stitchkit] handshake schema threw — use a synchronous schema',
+        error,
+      );
       next(handshakeRejection('handshake auth failed validation'));
       return;
     }
@@ -234,7 +237,8 @@ export async function createSocketIOServer<
 ): Promise<SocketIOServerHandle<TServerEvents, TClientEvents, TData>> {
   const path = config.path ?? '/socket.io/';
   const onBun = 'Bun' in globalThis;
-  const transports = config.transports ?? (onBun ? ['websocket', 'polling'] : ['websocket']);
+  const transports =
+    config.transports ?? (onBun ? ['websocket', 'polling'] : ['websocket']);
   const pingTimeout = config.pingTimeout ?? 20_000;
   const pingInterval = config.pingInterval ?? 10_000;
   // Absent `cors` means same-origin: no headers are emitted at all, rather
@@ -264,7 +268,10 @@ export async function createSocketIOServer<
     }
     if (!accepting) throw new Error('Server is shutting down');
   };
-  const allowRequest: NonNullable<SocketIOServerOptions['allowRequest']> = (request, done) => {
+  const allowRequest: NonNullable<SocketIOServerOptions['allowRequest']> = (
+    request,
+    done,
+  ) => {
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) {
       if (Array.isArray(value)) {
@@ -288,7 +295,9 @@ export async function createSocketIOServer<
   const injectedServer = config.peers?.server;
   const { Server } = await importPeer(
     injectedServer ??
-      (() => import(SOCKET_IO_SERVER).then((module: typeof import('socket.io')) => module)),
+      (() =>
+        // biome-ignore lint/plugin/no-unapproved-dynamic-import: an optional peer, needed only by a server with sockets.
+        import(SOCKET_IO_SERVER).then((module: typeof import('socket.io')) => module)),
     SOCKET_IO_SERVER,
     injectedServer !== undefined,
   );
@@ -329,6 +338,7 @@ export async function createSocketIOServer<
     const engineModule = await importPeer(
       injectedEngine ??
         (() =>
+          // biome-ignore lint/plugin/no-unapproved-dynamic-import: an optional peer, needed only by a server with sockets on Bun.
           import(SOCKET_IO_BUN_ENGINE).then(
             (module: typeof import('@socket.io/bun-engine')) => module,
           )),
@@ -429,8 +439,9 @@ export function socketIoLane(
   websocket: SocketIOServerHandle<SocketEventMap, SocketEventMap>['websocket'],
 ): ComposedLane {
   return webSocketLane({
-    match: (_ws: ServerWebSocket<unknown>): _ws is Parameters<typeof websocket.message>[0] =>
-      true,
+    match: (
+      _ws: ServerWebSocket<unknown>,
+    ): _ws is Parameters<typeof websocket.message>[0] => true,
     handlers: websocket,
   });
 }

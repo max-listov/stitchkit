@@ -63,7 +63,9 @@ export function assertEndpointExposure(
     // item. It is still never a tool — a model call has one answer, not a feed.
     const carriers: readonly string[] =
       'stream' in endpoint && endpoint.stream ? ['HTTP', 'CLI'] : ['HTTP'];
-    const unsupported = exposure.data.filter((transport) => !carriers.includes(transport));
+    const unsupported = exposure.data.filter(
+      (transport) => !carriers.includes(transport),
+    );
     if (unsupported.length > 0) {
       throw new Error(
         carriers.length > 1

@@ -34,7 +34,8 @@ function collectDeclaredFields(schema: unknown, into: Set<string>): boolean {
   }
   if (def.type === 'union' && Array.isArray(def.options)) {
     let closed = true;
-    for (const option of def.options) closed = collectDeclaredFields(option, into) && closed;
+    for (const option of def.options)
+      closed = collectDeclaredFields(option, into) && closed;
     return closed;
   }
   if (def.type === 'intersection') {
@@ -71,11 +72,13 @@ export function boundEndpointArguments<K extends string>(
   for (const name of routeParamNames(`${staticPrefix}/${contractPrefix}${endpoint.path}`))
     declared.add(name);
   let closed = true;
-  if (endpoint.params) closed = collectDeclaredFields(endpoint.params, declared) && closed;
+  if (endpoint.params)
+    closed = collectDeclaredFields(endpoint.params, declared) && closed;
   // A URL carries the input of a query verb only; a body verb's fields and files are not part
   // of it, so a URL builder neither takes nor binds them.
   if (surface === 'request' || inputIsQuery(endpoint.method)) {
-    if (endpoint.input) closed = collectDeclaredFields(endpoint.input, declared) && closed;
+    if (endpoint.input)
+      closed = collectDeclaredFields(endpoint.input, declared) && closed;
   }
   if (surface === 'request')
     for (const name of Object.keys(endpoint.multipart?.files ?? {})) declared.add(name);

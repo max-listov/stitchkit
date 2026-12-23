@@ -17,7 +17,8 @@ export const UNIX_CLIENT_TRANSPORT_ERROR_CODES = [
 ] as const;
 
 /** Stable failure codes emitted by the explicit Unix client transport. */
-export type UnixClientTransportErrorCode = (typeof UNIX_CLIENT_TRANSPORT_ERROR_CODES)[number];
+export type UnixClientTransportErrorCode =
+  (typeof UNIX_CLIENT_TRANSPORT_ERROR_CODES)[number];
 
 /** Every delivery state a Unix transport failure carries: the one list its readers share. */
 export const UNIX_CLIENT_DELIVERY_STATES = [
@@ -30,7 +31,9 @@ export const UNIX_CLIENT_DELIVERY_STATES = [
 export type UnixClientDeliveryState = (typeof UNIX_CLIENT_DELIVERY_STATES)[number];
 
 /** Cross-chunk brand for `UnixClientTransportError`, mirroring `AppError` and `ApiError`. */
-const UNIX_CLIENT_TRANSPORT_ERROR_BRAND = Symbol.for('stitchkit.UnixClientTransportError');
+const UNIX_CLIENT_TRANSPORT_ERROR_BRAND = Symbol.for(
+  'stitchkit.UnixClientTransportError',
+);
 
 export class UnixClientTransportError extends Error {
   public readonly socketPath?: string;

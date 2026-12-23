@@ -147,7 +147,8 @@ function isPureCheckDef(checkDef: Record<string, unknown>): boolean {
     } else if (checkDef.check === 'number_format') {
       if (
         checkDef.format !== undefined &&
-        (typeof checkDef.format !== 'string' || !ALLOWED_NUMBER_FORMATS.has(checkDef.format))
+        (typeof checkDef.format !== 'string' ||
+          !ALLOWED_NUMBER_FORMATS.has(checkDef.format))
       ) {
         return false;
       }
@@ -169,12 +170,15 @@ function checksArePure(checks: unknown): boolean {
 }
 
 function isPlainJsonLiteral(value: unknown): boolean {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean')
+    return true;
   return typeof value === 'number' && Number.isFinite(value);
 }
 
 function isEnumValue(value: unknown): boolean {
-  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+  return (
+    typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
+  );
 }
 
 /**
@@ -237,7 +241,11 @@ export function isProvablyIdempotentJsonSchema(schema: z.ZodType): boolean {
           for (const member of Object.values(shape)) {
             if (!inspect(member)) return false;
           }
-          if (def.catchall !== undefined && def.catchall !== null && !inspect(def.catchall)) {
+          if (
+            def.catchall !== undefined &&
+            def.catchall !== null &&
+            !inspect(def.catchall)
+          ) {
             return false;
           }
           return true;
@@ -249,13 +257,15 @@ export function isProvablyIdempotentJsonSchema(schema: z.ZodType): boolean {
           for (const item of def.items) {
             if (!inspect(item)) return false;
           }
-          if (def.rest !== undefined && def.rest !== null && !inspect(def.rest)) return false;
+          if (def.rest !== undefined && def.rest !== null && !inspect(def.rest))
+            return false;
           return true;
         }
         case 'record':
           return inspect(def.keyType) && inspect(def.valueType);
         case 'union': {
-          if (def.inclusive === false && typeof def.discriminator !== 'string') return false;
+          if (def.inclusive === false && typeof def.discriminator !== 'string')
+            return false;
           return Array.isArray(def.options) && def.options.every(inspect);
         }
         case 'intersection':

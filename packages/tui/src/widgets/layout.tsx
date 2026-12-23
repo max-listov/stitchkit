@@ -36,7 +36,9 @@ export function TerminalPanel({
 }) {
   const palette = useTerminalPalette();
   const heading =
-    title === undefined ? undefined : ` ${title}${badge === undefined ? '' : ` · ${badge}`} `;
+    title === undefined
+      ? undefined
+      : ` ${title}${badge === undefined ? '' : ` · ${badge}`} `;
   return (
     <box
       border
@@ -173,10 +175,19 @@ export function TerminalAppShell({
       <text fg={palette.border} wrapMode='none'>
         {'─'.repeat(Math.max(0, width))}
       </text>
-      <box style={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, overflow: 'hidden' }}>
+      <box
+        style={{
+          flexDirection: 'column',
+          flexGrow: 1,
+          flexShrink: 1,
+          overflow: 'hidden',
+        }}
+      >
         {children}
       </box>
-      {bindings.length > 0 ? <TerminalKeyHints bindings={bindings} width={width} /> : null}
+      {bindings.length > 0 ? (
+        <TerminalKeyHints bindings={bindings} width={width} />
+      ) : null}
       {notices && notices.notices.length > 0 ? (
         <box style={{ position: 'absolute', top: 1, right: 1, zIndex: 10 }}>
           <TerminalNotices state={notices} width={width} />

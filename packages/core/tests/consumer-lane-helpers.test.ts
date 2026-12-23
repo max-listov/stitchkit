@@ -26,14 +26,18 @@ describe('consumer-lane formatTscFailure', () => {
       '/tmp/fixture-empty',
     );
     expect(emptyExit).toContain('[consumer-lane] tsc exited with code 1 without output');
-    expect(emptyExit).toContain('a typecheck that did not happen is not a passing typecheck');
+    expect(emptyExit).toContain(
+      'a typecheck that did not happen is not a passing typecheck',
+    );
 
     const killed = formatTscFailure(
       { code: null, signal: 'SIGKILL', stdout: 'partial output', stderr: '' },
       '/tmp/fixture-oom',
     );
     expect(killed).toContain('[consumer-lane] tsc killed by SIGKILL in /tmp/fixture-oom');
-    expect(killed).toContain('a typecheck that did not happen is not a passing typecheck');
+    expect(killed).toContain(
+      'a typecheck that did not happen is not a passing typecheck',
+    );
 
     const missingBinary = formatTscFailure(
       { code: 'ENOENT', signal: null, message: 'spawn bunx ENOENT' },
@@ -55,7 +59,9 @@ describe('consumer-lane formatTscFailure', () => {
     expect(overflow).toContain(
       '[consumer-lane] tsc did not run (ERR_CHILD_PROCESS_STDIO_MAXBUFFER)',
     );
-    expect(overflow).toContain('a typecheck that did not happen is not a passing typecheck');
+    expect(overflow).toContain(
+      'a typecheck that did not happen is not a passing typecheck',
+    );
   });
 });
 
@@ -235,9 +241,9 @@ describe('consumer-lane verifyFixtureTypechecks and verifyContainedFilesFixture'
       );
       expect(normal).toEqual({ failed: false, unresolved: ['socket.io'] });
       expect(errors.some((line) => line.includes('killed by SIGKILL'))).toBe(true);
-      expect(errors.some((line) => line.includes('ERR_CHILD_PROCESS_STDIO_MAXBUFFER'))).toBe(
-        true,
-      );
+      expect(
+        errors.some((line) => line.includes('ERR_CHILD_PROCESS_STDIO_MAXBUFFER')),
+      ).toBe(true);
     } finally {
       console.error = originalError;
     }

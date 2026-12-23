@@ -177,7 +177,11 @@ async function recoverItem<CONTEXT, TOOLS extends AgentToolSet>(
   const blockedByUnscheduledPredecessor =
     position > 0 && active.slice(0, position).some((run) => !scheduled.has(run.id));
   if (blockedByUnscheduledPredecessor) {
-    return { conversationId: item.conversationId, runId: item.run.id, outcome: 'skipped' };
+    return {
+      conversationId: item.conversationId,
+      runId: item.run.id,
+      outcome: 'skipped',
+    };
   }
   const decision =
     (await options.decide?.(item)) ??
@@ -186,7 +190,11 @@ async function recoverItem<CONTEXT, TOOLS extends AgentToolSet>(
   // first durable write, and the callback is where a close fits.
   if (state.gate.closed) throw closedError();
   if (decision.action === 'skip') {
-    return { conversationId: item.conversationId, runId: item.run.id, outcome: 'skipped' };
+    return {
+      conversationId: item.conversationId,
+      runId: item.run.id,
+      outcome: 'skipped',
+    };
   }
   if (decision.action === 'abandon') {
     const abandoned = await store.recoverRun({
@@ -198,7 +206,11 @@ async function recoverItem<CONTEXT, TOOLS extends AgentToolSet>(
     if (abandoned.outcome !== 'applied') {
       throw new AgentRuntimeConflictError('recovery abandon');
     }
-    return { conversationId: item.conversationId, runId: item.run.id, outcome: 'abandoned' };
+    return {
+      conversationId: item.conversationId,
+      runId: item.run.id,
+      outcome: 'abandoned',
+    };
   }
   if (decision.action === 'requeue') {
     const requeued = await store.recoverRun({

@@ -61,7 +61,9 @@ describe('service-host/work owner record and origin variable', () => {
     ];
     for (const change of refused)
       expect(WorkOwnerSchema.safeParse({ ...owner, ...change }).success).toBe(false);
-    expect(WorkOwnerSchema.safeParse({ ...owner, id: 'node:main_2.b-1' }).success).toBe(true);
+    expect(WorkOwnerSchema.safeParse({ ...owner, id: 'node:main_2.b-1' }).success).toBe(
+      true,
+    );
   });
 
   test('a unit name is the launcher and the id, and two owners can spell one name', () => {
@@ -116,8 +118,14 @@ describe('service-host/work owner record and origin variable', () => {
       '',
       JSON.stringify({ ...scope, v: 2 }),
       JSON.stringify({ ...scope, extra: true }),
-      JSON.stringify({ ...scope, boundary: { kind: 'transient-scope', manager: 'system' } }),
-      JSON.stringify({ ...scope, boundary: { ...scope.boundary, unit: 'other.service' } }),
+      JSON.stringify({
+        ...scope,
+        boundary: { kind: 'transient-scope', manager: 'system' },
+      }),
+      JSON.stringify({
+        ...scope,
+        boundary: { ...scope.boundary, unit: 'other.service' },
+      }),
       JSON.stringify({ v: 1, work: scope.work }),
       `${JSON.stringify(scope)}${' '.repeat(1024)}`,
     ];

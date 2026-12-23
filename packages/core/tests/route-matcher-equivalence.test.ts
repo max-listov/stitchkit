@@ -10,10 +10,12 @@
  * in a pattern, a malformed escape, empty segments and a different segment
  * count.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { contractEndpointMatchers } from '../src/entrypoints';
 import { defineContract } from '../src/entrypoints/contract';
+import { shaped } from './support/narrow';
 
 const Out = z.object({});
 
@@ -22,7 +24,8 @@ function legacyMatcher(
   route: string,
   markers: readonly string[],
 ): (pathname: string) => boolean {
-  const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapeRegex = (value: string): string =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const decode = (value: string): string => {
     try {
       return decodeURIComponent(value);
@@ -35,7 +38,9 @@ function legacyMatcher(
   const fixedCount = wildcard ? patternSegments.length - 1 : patternSegments.length;
   return (pathname) => {
     const actualSegments = pathname.split('/').filter(Boolean).map(decode);
-    if (wildcard ? actualSegments.length < fixedCount : actualSegments.length !== fixedCount) {
+    if (
+      wildcard ? actualSegments.length < fixedCount : actualSegments.length !== fixedCount
+    ) {
       return false;
     }
     for (let index = 0; index < fixedCount; index += 1) {
@@ -218,7 +223,7 @@ describe('the compiled route matcher answers as the per-call one did', () => {
               },
             }
           : shape.pathPrefix
-            ? { pathPrefix: shape.pathPrefix as string }
+            ? { pathPrefix: shaped(shape.pathPrefix, z.string()) }
             : undefined,
       );
       const { route: joined, markers } = route(shape);
@@ -233,7 +238,8 @@ describe('the compiled route matcher answers as the per-call one did', () => {
         compared += 1;
         if (expected) accepted += 1;
         else refused += 1;
-        if (matcher?.(path) !== expected && disagreements.length < 5) disagreements.push(path);
+        if (matcher?.(path) !== expected && disagreements.length < 5)
+          disagreements.push(path);
       }
 
       expect(disagreements).toEqual([]);

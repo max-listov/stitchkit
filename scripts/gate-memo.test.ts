@@ -76,7 +76,9 @@ describe('a gate remembers what it checked, not when it ran', () => {
     }
     expect(history).toHaveLength(8);
     expect(history[0]?.tree).toBe('tree-11');
-    expect(findGreenGate(history, greenGateKey(record({ tree: 'tree-0' })))).toBeUndefined();
+    expect(
+      findGreenGate(history, greenGateKey(record({ tree: 'tree-0' }))),
+    ).toBeUndefined();
     expect(findGreenGate(history, greenGateKey(record({ tree: 'tree-11' })))?.tree).toBe(
       'tree-11',
     );

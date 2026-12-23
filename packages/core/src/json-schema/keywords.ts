@@ -108,10 +108,15 @@ export const JSON_SCHEMA_KEYWORDS = {
       typesValue: true,
     },
   ),
-  oneOf: N('applicator', 'shown', 'Top-level joined; nested xor verdict deferred to remote', {
-    subschema: 'list',
-    typesValue: true,
-  }),
+  oneOf: N(
+    'applicator',
+    'shown',
+    'Top-level joined; nested xor verdict deferred to remote',
+    {
+      subschema: 'list',
+      typesValue: true,
+    },
+  ),
   not: N('applicator', 'omitted', 'Stripped locally; negation judged by remote', {
     subschema: 'single',
     typesValue: true,
@@ -121,14 +126,24 @@ export const JSON_SCHEMA_KEYWORDS = {
     subschema: 'single',
     stripLocally: true,
   }),
-  then: N('applicator', 'omitted', 'Stripped locally; conditional branch judged by remote', {
-    subschema: 'single',
-    stripLocally: true,
-  }),
-  else: N('applicator', 'omitted', 'Stripped locally; conditional branch judged by remote', {
-    subschema: 'single',
-    stripLocally: true,
-  }),
+  then: N(
+    'applicator',
+    'omitted',
+    'Stripped locally; conditional branch judged by remote',
+    {
+      subschema: 'single',
+      stripLocally: true,
+    },
+  ),
+  else: N(
+    'applicator',
+    'omitted',
+    'Stripped locally; conditional branch judged by remote',
+    {
+      subschema: 'single',
+      stripLocally: true,
+    },
+  ),
   dependentSchemas: N(
     'applicator',
     'omitted',
@@ -150,7 +165,9 @@ export const JSON_SCHEMA_KEYWORDS = {
       subschema: 'single',
     },
   ),
-  contains: P('applicator', 'omitted', 'Array contains constraint', { subschema: 'single' }),
+  contains: P('applicator', 'omitted', 'Array contains constraint', {
+    subschema: 'single',
+  }),
   properties: P('applicator', 'shown', 'Named object properties', { subschema: 'map' }),
   patternProperties: P('applicator', 'omitted', 'Regex-matched object properties', {
     subschema: 'map',
@@ -189,7 +206,9 @@ export const JSON_SCHEMA_KEYWORDS = {
   ),
 
   // Validation (draft-07 + 2020-12)
-  type: P('validation', 'shown', 'Primitive or structural JSON type', { typesValue: true }),
+  type: P('validation', 'shown', 'Primitive or structural JSON type', {
+    typesValue: true,
+  }),
   enum: P('validation', 'shown', 'Enumerated allowed values', { typesValue: true }),
   const: P('validation', 'omitted', 'Single literal allowed value', { typesValue: true }),
   multipleOf: P('validation', 'omitted', 'Numeric step constraint'),
@@ -207,7 +226,11 @@ export const JSON_SCHEMA_KEYWORDS = {
   exclusiveMinimum: P('validation', 'shown', 'Exclusive lower bound'),
   maxLength: P('validation', 'shown', 'Maximum string length'),
   minLength: P('validation', 'shown', 'Minimum string length'),
-  pattern: N('validation', 'shown', 'Regex shown in help; remote owns format/pattern verdict'),
+  pattern: N(
+    'validation',
+    'shown',
+    'Regex shown in help; remote owns format/pattern verdict',
+  ),
   maxItems: P('validation', 'shown', 'Maximum array item count'),
   minItems: P('validation', 'shown', 'Minimum array item count'),
   uniqueItems: P('validation', 'omitted', 'Unique array elements'),
@@ -224,14 +247,31 @@ export const JSON_SCHEMA_KEYWORDS = {
   ),
 
   // Format (draft-07 + 2020-12)
-  format: N('format', 'shown', 'Served format name shown in help; remote owns format verdict'),
+  format: N(
+    'format',
+    'shown',
+    'Served format name shown in help; remote owns format verdict',
+  ),
 
   // Content (draft-07 + 2020-12)
-  contentEncoding: N('content', 'omitted', 'Content encoding annotation judged by remote'),
-  contentMediaType: N('content', 'omitted', 'Content media type annotation judged by remote'),
-  contentSchema: N('content', 'omitted', 'Content subschema annotation judged by remote', {
-    subschema: 'single',
-  }),
+  contentEncoding: N(
+    'content',
+    'omitted',
+    'Content encoding annotation judged by remote',
+  ),
+  contentMediaType: N(
+    'content',
+    'omitted',
+    'Content media type annotation judged by remote',
+  ),
+  contentSchema: N(
+    'content',
+    'omitted',
+    'Content subschema annotation judged by remote',
+    {
+      subschema: 'single',
+    },
+  ),
 
   // Meta-data (draft-07 + 2020-12 + OpenAPI 3.0)
   title: N('metadata', 'omitted', 'Display title annotation'),
@@ -275,7 +315,8 @@ export function isSchemaExtensionKeyword(keyword: string): boolean {
 /** Look up a keyword row in the table or match the `x-*` extension rule. */
 export function lookupJsonSchemaKeyword(keyword: string): KeywordRow | undefined {
   return (
-    KEYWORD_MAP.get(keyword) ?? (isSchemaExtensionKeyword(keyword) ? EXTENSION_ROW : undefined)
+    KEYWORD_MAP.get(keyword) ??
+    (isSchemaExtensionKeyword(keyword) ? EXTENSION_ROW : undefined)
   );
 }
 

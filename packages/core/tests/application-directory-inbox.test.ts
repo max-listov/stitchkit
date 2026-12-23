@@ -87,11 +87,12 @@ describe('createDirectoryInbox', () => {
     const restarted = await open(dir, handle);
     expect(await restarted.inbox.flush()).toBe(1);
     expect(seen).toEqual(['001.json', '002.json']);
-    expect((await readdir(dir)).filter((name) => /^[^.].*\.json$/.test(name))).toEqual([]);
-    expect((await restarted.inbox.state()).receipts.map((receipt) => receipt.key)).toEqual([
-      '002.json',
-      '001.json',
-    ]);
+    expect((await readdir(dir)).filter((name) => /^[^.].*\.json$/.test(name))).toEqual(
+      [],
+    );
+    expect(
+      (await restarted.inbox.state()).receipts.map((receipt) => receipt.key),
+    ).toEqual(['002.json', '001.json']);
   });
 
   test('an entry taken by a process that died is taken again once its lease runs out', async () => {
@@ -176,7 +177,10 @@ describe('createDirectoryInbox', () => {
       '002.json:invalid',
     ]);
     expect(rejected[0]?.detail).toContain('from');
-    expect((await readdir(join(dir, 'rejected'))).sort()).toEqual(['001.json', '002.json']);
+    expect((await readdir(join(dir, 'rejected'))).sort()).toEqual([
+      '001.json',
+      '002.json',
+    ]);
   });
 
   test('an entry over maxEntryBytes is set aside unread', async () => {

@@ -12,7 +12,9 @@ import {
 } from '../src/entrypoints/contract';
 
 type Equal<Left, Right> =
-  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right ? 1 : 2
+  (<Value>() => Value extends Left ? 1 : 2) extends <Value>() => Value extends Right
+    ? 1
+    : 2
     ? true
     : false;
 
@@ -36,7 +38,9 @@ function factoryTypeChecks(
   endpointUnion: OptionalEndpoint | { method: 'GET'; path: '/union'; desc: string },
 ) {
   const base = createContractFactory<'public' | 'admin'>();
-  const { defineContract } = base.configure({ toolExposure: { default: ['HTTP', 'CLI'] } });
+  const { defineContract } = base.configure({
+    toolExposure: { default: ['HTTP', 'CLI'] },
+  });
   const mixed = defineContract(
     { prefix: 'typed', scope: 'admin' },
     {
@@ -48,13 +52,29 @@ function factoryTypeChecks(
         desc: 'Upload',
         multipart: { files: { file: {} } },
       },
-      body: { method: 'POST', path: '/body', desc: 'Body', rawBody: true, input: InputSchema },
+      body: {
+        method: 'POST',
+        path: '/body',
+        desc: 'Body',
+        rawBody: true,
+        input: InputSchema,
+      },
       metadata: { method: 'GET', path: '/metadata', desc: 'Metadata', responseMeta: {} },
-      stream: { method: 'GET', path: '/stream', desc: 'Stream', stream: { item: TextSchema } },
+      stream: {
+        method: 'GET',
+        path: '/stream',
+        desc: 'Stream',
+        stream: { item: TextSchema },
+      },
       head: { method: 'HEAD', path: '/head', desc: 'Head', rawResponse: true },
       cli: { method: 'GET', path: '/cli', desc: 'CLI', expose: ['CLI'] },
       hidden: { method: 'GET', path: '/hidden', desc: 'Hidden', expose: [] },
-      undefined: { method: 'GET', path: '/undefined', desc: 'Undefined', expose: undefined },
+      undefined: {
+        method: 'GET',
+        path: '/undefined',
+        desc: 'Undefined',
+        expose: undefined,
+      },
     },
   );
   const exact: [
@@ -99,13 +119,25 @@ function factoryTypeChecks(
         desc: 'Upload',
         multipart: { files: { file: {} } },
       },
-      body: { method: 'POST', path: '/body', desc: 'Body', rawBody: true, input: InputSchema },
+      body: {
+        method: 'POST',
+        path: '/body',
+        desc: 'Body',
+        rawBody: true,
+        input: InputSchema,
+      },
       metadata: { method: 'GET', path: '/metadata', desc: 'Metadata', responseMeta: {} },
-      stream: { method: 'GET', path: '/stream', desc: 'Stream', stream: { item: TextSchema } },
+      stream: {
+        method: 'GET',
+        path: '/stream',
+        desc: 'Stream',
+        stream: { item: TextSchema },
+      },
       http: { method: 'GET', path: '/http', desc: 'HTTP override', expose: ['HTTP'] },
     },
   );
-  const optionalExposure: readonly ['MCP'] | readonly ['CLI'] = cli.endpoints.optional.expose;
+  const optionalExposure: readonly ['MCP'] | readonly ['CLI'] =
+    cli.endpoints.optional.expose;
   const conditionalExposure: readonly ['HTTP'] | readonly ['CLI'] =
     cli.endpoints.conditional.expose;
   const unionExposure: readonly ['MCP'] | readonly ['CLI'] =
@@ -241,8 +273,12 @@ void configurationKeyChecks;
  * carries `expose?: readonly Transport[]`, which may hold no HTTP; a client
  * method needs HTTP guaranteed. A helper that keeps the literal type keeps the method.
  */
-function wideEndpointChecks(annotated: EndpointDef, scoped: FactoryScopedEndpoint<'public'>) {
-  const endpoint = <const Endpoint extends EndpointDef>(value: Endpoint): Endpoint => value;
+function wideEndpointChecks(
+  annotated: EndpointDef,
+  scoped: FactoryScopedEndpoint<'public'>,
+) {
+  const endpoint = <const Endpoint extends EndpointDef>(value: Endpoint): Endpoint =>
+    value;
   const helped = endpoint({
     method: 'GET',
     path: '/helped',

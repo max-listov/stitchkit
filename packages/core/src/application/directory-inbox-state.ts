@@ -6,7 +6,11 @@ import {
   emptyDirectoryInboxState,
 } from './directory-inbox-contract';
 import type { InboxFiles } from './directory-inbox-files';
-import type { StateStore, StateStoreUpdate, StateStoreUpdateContext } from './state-store';
+import type {
+  StateStore,
+  StateStoreUpdate,
+  StateStoreUpdateContext,
+} from './state-store';
 
 export interface InboxStateAccess {
   update<TResult>(
@@ -20,7 +24,9 @@ export interface InboxStateAccess {
   read(): Promise<DirectoryInboxState>;
 }
 
-export function inboxStateAccess(store: StateStore<DirectoryInboxState>): InboxStateAccess {
+export function inboxStateAccess(
+  store: StateStore<DirectoryInboxState>,
+): InboxStateAccess {
   const parse = (current: DirectoryInboxState | null) =>
     DirectoryInboxStateSchema.parse(current ?? emptyDirectoryInboxState());
   return {
@@ -46,11 +52,13 @@ export async function cleanupInboxEntry(
   observation?: FileObservation,
 ): Promise<void> {
   await access.update(async (state, context) => {
-    if (state.claims.some((claim) => claim.key === key)) return { state, result: undefined };
+    if (state.claims.some((claim) => claim.key === key))
+      return { state, result: undefined };
     if ('completedAt' in settlement) {
       if (
         state.receipts.some(
-          (receipt) => receipt.key === key && receipt.completedAt === settlement.completedAt,
+          (receipt) =>
+            receipt.key === key && receipt.completedAt === settlement.completedAt,
         )
       )
         await files.remove(key, context, observation);

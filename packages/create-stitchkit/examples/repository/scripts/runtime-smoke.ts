@@ -9,7 +9,10 @@ import { z } from 'zod';
 import { assertDeploymentIsAnswering } from './deployment-preflight';
 import { assertLiveSurface } from './surface-snapshot';
 import { loadToolingEnv } from './tooling-env';
-import { assertArtifactIsPlacementFree, assertPublicWebSurface } from './web-surface-smoke';
+import {
+  assertArtifactIsPlacementFree,
+  assertPublicWebSurface,
+} from './web-surface-smoke';
 
 const toolingEnv = loadToolingEnv();
 const apiOrigin = toolingEnv.SMOKE_API_ORIGIN;
@@ -84,7 +87,9 @@ async function runRefreshProbe(
     if ((await refreshedEvent) !== refreshed.fullName) {
       throw new Error('Socket.IO repository identity differs');
     }
-    const cached = RepositorySnapshotSchema.parse(await json('/api/repository/', { signal }));
+    const cached = RepositorySnapshotSchema.parse(
+      await json('/api/repository/', { signal }),
+    );
     if (cached.fullName !== refreshed.fullName) {
       throw new Error('Repository cache read differs');
     }

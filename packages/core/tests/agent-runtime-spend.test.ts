@@ -15,9 +15,16 @@ import {
 } from '../src/entrypoints/agent-runtime';
 import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { defineAgentTool } from '../src/entrypoints/tools';
+import type { ModelStreamPart } from './support/model-stream-part';
+import { shaped } from './support/narrow';
 
 const sdkUsage = (input: number, output: number) => ({
-  inputTokens: { total: input, noCache: input, cacheRead: undefined, cacheWrite: undefined },
+  inputTokens: {
+    total: input,
+    noCache: input,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
   outputTokens: { total: output, text: output, reasoning: undefined },
 });
 
@@ -47,7 +54,18 @@ const normalizeUsage = ({
   usage: LanguageModelUsage;
   providerMetadata?: unknown;
 }): AgentUsage => {
-  const meta = providerMetadata as { openrouter?: { usage?: { cost?: number } } } | undefined;
+  const meta = shaped(
+    providerMetadata,
+    z
+      .looseObject({
+        openrouter: z
+          .looseObject({
+            usage: z.looseObject({ cost: z.number().optional() }).optional(),
+          })
+          .optional(),
+      })
+      .optional(),
+  );
   const cost = meta?.openrouter?.usage?.cost;
   return {
     ...normalizeTokenUsage({
@@ -127,13 +145,20 @@ function threeStepModel() {
     doStream: async () => {
       call += 1;
       const last = call === 3;
-      const body = last
+      const body: ModelStreamPart[] = last
         ? [
             { type: 'text-start', id: 'text-1' },
             { type: 'text-delta', id: 'text-1', delta: 'done' },
             { type: 'text-end', id: 'text-1' },
           ]
-        : [{ type: 'tool-call', toolCallId: `call-${call}`, toolName: 'ping', input: '{}' }];
+        : [
+            {
+              type: 'tool-call',
+              toolCallId: `call-${call}`,
+              toolName: 'ping',
+              input: '{}',
+            },
+          ];
       return {
         stream: simulateReadableStream({
           chunks: [
@@ -145,7 +170,7 @@ function threeStepModel() {
               providerMetadata: { openrouter: { usage: { cost: 0.5 * call } } },
             },
           ],
-        } as never),
+        }),
       };
     },
   });
@@ -212,7 +237,11 @@ function compactingRuntime(model: MockLanguageModelV4) {
 describe('a run reports what it spent, and names what it does not know', () => {
   test('a successful multi-step run reports every step of the money', async () => {
     const observed: AgentRunEvent[] = [];
-    const runtime = runtimeWith({ model: threeStepModel(), inputPolicy: 'queue', observed });
+    const runtime = runtimeWith({
+      model: threeStepModel(),
+      inputPolicy: 'queue',
+      observed,
+    });
     await send(runtime, 'input-1', 'go').result;
     await runtime.close();
 
@@ -228,7 +257,10 @@ describe('a run reports what it spent, and names what it does not know', () => {
     // loop did the adding is not a difference a caller filtering for a billable
     // figure cares about. A run total on a terminal event is always `computed`;
     // the provider's own word lives on `step-finished`, per step.
-    expect(terminal?.usage?.inputTokens).toEqual({ value: 6_000, provenance: 'computed' });
+    expect(terminal?.usage?.inputTokens).toEqual({
+      value: 6_000,
+      provenance: 'computed',
+    });
     expect(terminal?.usage?.outputTokens).toEqual({ value: 600, provenance: 'computed' });
     const steps = stepsIn(observed);
     expect(steps).toHaveLength(3);
@@ -246,7 +278,9 @@ describe('a run reports what it spent, and names what it does not know', () => {
             controller.enqueue({ type: 'text-start', id: 'text-1' });
             controller.enqueue({ type: 'text-delta', id: 'text-1', delta: 'expensive' });
             fragment.resolve();
-            abortSignal?.addEventListener('abort', () => controller.close(), { once: true });
+            abortSignal?.addEventListener('abort', () => controller.close(), {
+              once: true,
+            });
           },
         }),
       }),
@@ -294,7 +328,7 @@ describe('a multi-step run that is abandoned reports the steps it finished', () 
                   providerMetadata: { openrouter: { usage: { cost: 0.5 * call } } },
                 },
               ],
-            } as never),
+            }),
           };
         }
         return {
@@ -303,7 +337,9 @@ describe('a multi-step run that is abandoned reports the steps it finished', () 
               controller.enqueue({ type: 'stream-start', warnings: [] });
               controller.enqueue({ type: 'text-start', id: 'text-1' });
               controller.enqueue({ type: 'text-delta', id: 'text-1', delta: 'partial' });
-              abortSignal?.addEventListener('abort', () => controller.close(), { once: true });
+              abortSignal?.addEventListener('abort', () => controller.close(), {
+                once: true,
+              });
             },
           }),
         };
@@ -362,7 +398,10 @@ describe('a run that never settles still says what it cost', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -424,7 +463,10 @@ describe('a run that never settles still says what it cost', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -465,7 +507,9 @@ describe('a run that never settles still says what it cost', () => {
     // reporting its own spend must not derive the same string: both read the
     // same post-commit snapshot, and the sink deduplicates stable ids by
     // default, so one of the two spend figures was silently dropped.
-    expect(terminal?.eventId).not.toBe(`${result.run.id}:terminal:${result.snapshotVersion}`);
+    expect(terminal?.eventId).not.toBe(
+      `${result.run.id}:terminal:${result.snapshotVersion}`,
+    );
     expect(terminal?.eventId).toContain(result.run.id);
     expect(terminal?.usage?.cost?.value).toBe(3);
   });
@@ -481,7 +525,10 @@ describe('usage accumulation', () => {
   });
 
   test('a sum is computed, however provider-reported its parts were', () => {
-    const total = addUsage(addUsage(undefined, step(1_000, 100, 0.5)), step(2_000, 200, 1));
+    const total = addUsage(
+      addUsage(undefined, step(1_000, 100, 0.5)),
+      step(2_000, 200, 1),
+    );
     expect(total.inputTokens).toEqual({ value: 3_000, provenance: 'computed' });
     expect(total.cost).toEqual({ value: 1.5, currency: 'USD', provenance: 'computed' });
   });
@@ -585,7 +632,10 @@ describe('the two event channels are gated for their own readers', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -643,7 +693,10 @@ describe('the two event channels are gated for their own readers', () => {
 describe('a run says who ended it', () => {
   const runtimeFor = (model: MockLanguageModelV4, observed: AgentRunEvent[]) =>
     createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: createMemoryAgentRuntimeStore(),
       models: {
         resolve: () => ({
@@ -685,7 +738,7 @@ describe('a run says who ended it', () => {
               usage: sdkUsage(10, 0),
             },
           ],
-        } as never),
+        }),
       }),
     });
     const runtime = runtimeFor(model, observed);
@@ -711,7 +764,7 @@ describe('a run says who ended it', () => {
               usage: sdkUsage(10, 5),
             },
           ],
-        } as never),
+        }),
       }),
     });
     const runtime = runtimeFor(model, observed);
@@ -731,7 +784,10 @@ describe('a spend figure outlives the channel that reported it', () => {
     const dropped: AgentRunEvent[] = [];
     const store = createMemoryAgentRuntimeStore();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       models: {
         resolve: () => ({
@@ -776,7 +832,11 @@ describe('a spend figure outlives the channel that reported it', () => {
     const snapshot = await store.loadSnapshot('conversation-1');
     const stored = snapshot.runs.find((run) => run.id === terminal.run.id);
     // Readable back from the store, with no event surviving at all.
-    expect(stored?.usage?.cost).toEqual({ value: 3, currency: 'USD', provenance: 'computed' });
+    expect(stored?.usage?.cost).toEqual({
+      value: 3,
+      currency: 'USD',
+      provenance: 'computed',
+    });
     expect(stored?.usage?.inputTokens).toEqual({ value: 6_000, provenance: 'computed' });
   });
 
@@ -798,7 +858,7 @@ describe('a spend figure outlives the channel that reported it', () => {
               providerMetadata: { openrouter: { usage: { cost: 1.25 } } },
             },
           ],
-        } as never),
+        }),
       }),
     });
     const crashing: typeof store = {
@@ -808,7 +868,10 @@ describe('a spend figure outlives the channel that reported it', () => {
       },
     };
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: crashing,
       models: {
         resolve: () => ({
@@ -862,7 +925,7 @@ describe('a spend figure outlives the channel that reported it', () => {
               providerMetadata: { openrouter: { usage: { cost: 0.25 } } },
             },
           ],
-        } as never),
+        }),
       }),
     });
     const { runtime, store } = compactingRuntime(model);
@@ -884,8 +947,8 @@ describe('a spend figure outlives the channel that reported it', () => {
     expect(terminal.metrics?.usage).toEqual(expected);
     expect(terminal.run.usage).toEqual(expected);
     expect(
-      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))?.run
-        .usage,
+      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))
+        ?.run.usage,
     ).toEqual(expected);
     expect(terminal.metrics?.partial).toBe(false);
   });
@@ -898,7 +961,9 @@ describe('a spend figure outlives the channel that reported it', () => {
           start(controller) {
             controller.enqueue({ type: 'stream-start', warnings: [] });
             started.resolve();
-            abortSignal?.addEventListener('abort', () => controller.close(), { once: true });
+            abortSignal?.addEventListener('abort', () => controller.close(), {
+              once: true,
+            });
           },
         }),
       }),
@@ -919,8 +984,8 @@ describe('a spend figure outlives the channel that reported it', () => {
     expect(terminal.reason).toBe('interrupted');
     expect(terminal.metrics?.usage).toEqual(compactedUsage);
     expect(
-      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))?.run
-        .usage,
+      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))
+        ?.run.usage,
     ).toEqual(compactedUsage);
   });
 
@@ -937,7 +1002,7 @@ describe('a spend figure outlives the channel that reported it', () => {
               providerMetadata: { openrouter: { usage: { cost: 0.25 } } },
             },
           ],
-        } as never),
+        }),
       }),
     });
     const { runtime, store } = compactingRuntime(model);
@@ -959,8 +1024,8 @@ describe('a spend figure outlives the channel that reported it', () => {
       provenance: 'computed',
     });
     expect(
-      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))?.run
-        .usage,
+      (await store.loadRun({ conversationId: 'conversation-1', runId: terminal.run.id }))
+        ?.run.usage,
     ).toEqual(terminal.metrics?.usage);
   });
 });

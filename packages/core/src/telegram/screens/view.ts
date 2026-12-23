@@ -30,7 +30,9 @@ export const SCREEN_MEDIA_KINDS: readonly ScreenMediaKind[] = [
 ];
 
 /** A button label: its text, or its text with Telegram's style and custom-emoji icon. */
-export type ButtonLabel = string | Omit<InlineKeyboardButton.CallbackButton, 'callback_data'>;
+export type ButtonLabel =
+  | string
+  | Omit<InlineKeyboardButton.CallbackButton, 'callback_data'>;
 
 type ButtonTarget =
   | {

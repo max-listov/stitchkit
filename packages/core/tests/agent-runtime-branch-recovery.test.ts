@@ -9,7 +9,12 @@ import {
   decodeAgentConversationArchive,
   encodeAgentConversationArchive,
 } from '../src/entrypoints/agent-runtime';
-import { branch, branchInput, branchTime, branchTurn } from './support/agent-branch-fixture';
+import {
+  branch,
+  branchInput,
+  branchTime,
+  branchTurn,
+} from './support/agent-branch-fixture';
 
 for (const adapter of ['memory', 'sqlite']) {
   test(`${adapter}: abandoned terminal content and clocks survive delayed branch; incomplete legacy archive refuses`, async () => {
@@ -50,15 +55,23 @@ for (const adapter of ['memory', 'sqlite']) {
       });
       const copied = (await store.loadSnapshot('copy')).runs[0];
       if (!copied) throw new Error('Missing abandoned run');
-      const copiedView = await store.loadRun({ conversationId: 'copy', runId: copied.id });
+      const copiedView = await store.loadRun({
+        conversationId: 'copy',
+        runId: copied.id,
+      });
       expect(copiedView?.assistant?.updatedAt).toBe(source?.assistant?.updatedAt);
       expect(copiedView?.assistant?.parts).toEqual(source?.assistant?.parts);
-      const legacy = decodeAgentConversationArchive(await store.exportConversation('source'));
+      const legacy = decodeAgentConversationArchive(
+        await store.exportConversation('source'),
+      );
       legacy.events = legacy.events.map((event) => {
         if (event.kind !== 'runtime/transition') return event;
         const parsed = AgentStoreTransitionSchema.parse(event.payload);
         return parsed.type === 'recover'
-          ? { ...event, payload: z.json().parse({ type: parsed.type, input: parsed.input }) }
+          ? {
+              ...event,
+              payload: z.json().parse({ type: parsed.type, input: parsed.input }),
+            }
           : event;
       });
       await branch(store, {
@@ -131,7 +144,9 @@ for (const adapter of ['memory', 'sqlite']) {
         conversationId: 'copy',
         runId: admission.input.run.id,
       });
-      expect(retained?.assistant?.parts).toEqual([{ type: 'text', text: 'answer first' }]);
+      expect(retained?.assistant?.parts).toEqual([
+        { type: 'text', text: 'answer first' },
+      ]);
       expect(retained?.run.ownerId).toBeUndefined();
       expect(retained?.run.fencingToken).toBeUndefined();
       const duplicate = await store.acceptInputAndAssignRun(admission.input);

@@ -10,6 +10,7 @@ import {
 } from '../src/entrypoints/geo';
 import { resourceContext } from './session-delivery-fixture';
 import { buildTestMmdb } from './support/mmdb-test-writer';
+import { instanceOf } from './support/narrow';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FIXTURES = join(import.meta.dir, 'fixtures/geo');
@@ -75,26 +76,36 @@ describe('MaxMind Country path contract and runtime validation', () => {
       [null, 'must be an object specifying either city or country'],
       [{}, 'must specify either city or country'],
       [{ asn: GEOLITE_ASN }, 'must specify either city or country'],
-      [{ city: GEOIP2_CITY, country: GEOLITE_COUNTRY }, 'either city or country, not both'],
+      [
+        { city: GEOIP2_CITY, country: GEOLITE_COUNTRY },
+        'either city or country, not both',
+      ],
       [{ city: '', country: GEOLITE_COUNTRY }, 'either city or country, not both'],
       [{ city: '' }, 'city database path must be a non-empty string'],
       [{ country: '   ' }, 'country database path must be a non-empty string'],
-      [{ country: GEOLITE_COUNTRY, asn: '' }, 'asn database path must be a non-empty string'],
+      [
+        { country: GEOLITE_COUNTRY, asn: '' },
+        'asn database path must be a non-empty string',
+      ],
       [{ country: 42 }, 'country database path must be a non-empty string'],
     ];
 
-    const expectTypeError = async (fn: () => unknown, expected: string): Promise<void> => {
+    const expectTypeError = async (
+      fn: () => unknown,
+      expected: string,
+    ): Promise<void> => {
       try {
         await fn();
         throw new Error(`expected rejection with TypeError (${expected})`);
       } catch (error) {
         expect(error).toBeInstanceOf(TypeError);
-        expect((error as TypeError).message).toContain(expected);
+        expect(instanceOf(error, TypeError).message).toContain(expected);
       }
     };
 
     for (const [invalid, expected] of cases) {
-      const unsafePaths = invalid as MaxMindGeoIpPaths;
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
+      const unsafePaths: MaxMindGeoIpPaths = invalid;
       await expectTypeError(() => loader.revision(unsafePaths), expected);
       await expectTypeError(() => loader.open(unsafePaths, 'any'), expected);
 
@@ -121,18 +132,18 @@ describe('MaxMind Country path contract and runtime validation', () => {
         throw new Error(`expected required.start to reject (${expected})`);
       } catch (error) {
         expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toContain(expected);
-        expect((error as Error).cause).toBeInstanceOf(TypeError);
+        expect(instanceOf(error, Error).message).toContain(expected);
+        expect(instanceOf(error, Error).cause).toBeInstanceOf(TypeError);
       }
       await required.close();
     }
 
     // Explicit `undefined` for the unused sibling key is valid under standard TypeScript settings.
-    const explicitUndefined = {
+    const explicitUndefined: MaxMindGeoIpPaths = {
       country: GEOLITE_COUNTRY,
       city: undefined,
       asn: undefined,
-    } as MaxMindGeoIpPaths;
+    };
     const rev = await loader.revision(explicitUndefined);
     expect(rev).toStartWith('country:');
   });
@@ -156,7 +167,9 @@ describe('MaxMind Country path contract and runtime validation', () => {
       await countryResolver.start(resourceContext());
       expect(cityResolver.snapshot().databases?.city?.type).toBe('GeoIP2-City');
       expect(cityResolver.snapshot().databases?.asn?.type).toBe('GeoLite2-ASN');
-      expect(countryResolver.snapshot().databases?.country?.type).toBe('GeoLite2-Country');
+      expect(countryResolver.snapshot().databases?.country?.type).toBe(
+        'GeoLite2-Country',
+      );
       expect(countryResolver.snapshot().databases?.asn?.type).toBe('GeoLite2-ASN');
       const fromCity = await cityResolver.resolve('216.160.83.56');
       const fromCountry = await countryResolver.resolve('216.160.83.56');
@@ -311,7 +324,11 @@ describe('Real MaxMind adapter with official Country, City, and ASN test MMDBs',
           {
             cidr: '32.1.2.0/24',
             record: {
-              country: { iso_code: 'US', geoname_id: 6252001, names: { en: 'United States' } },
+              country: {
+                iso_code: 'US',
+                geoname_id: 6252001,
+                names: { en: 'United States' },
+              },
             },
           },
           {
@@ -453,7 +470,10 @@ describe('Real MaxMind adapter with official Country, City, and ASN test MMDBs',
         { country: GEOLITE_COUNTRY, asn: GEOLITE_COUNTRY },
         'is GeoLite2-Country, not an ASN database',
       ],
-      [{ country: GEOLITE_COUNTRY, asn: GEOIP2_CITY }, 'is GeoIP2-City, not an ASN database'],
+      [
+        { country: GEOLITE_COUNTRY, asn: GEOIP2_CITY },
+        'is GeoIP2-City, not an ASN database',
+      ],
     ];
 
     for (const [paths, expectedMessage] of wrongTypeCases) {
@@ -493,7 +513,9 @@ describe('Real MaxMind adapter with official Country, City, and ASN test MMDBs',
     });
     await emptyTypeResolver.start(resourceContext());
     expect(emptyTypeResolver.snapshot().state).toBe('unavailable');
-    expect(emptyTypeResolver.snapshot().reloadError).toContain('has no readable metadata');
+    expect(emptyTypeResolver.snapshot().reloadError).toContain(
+      'has no readable metadata',
+    );
     await emptyTypeResolver.close();
 
     // Database type token boundaries: hyphen-delimited Country is accepted; substring variants are refused.
@@ -516,7 +538,9 @@ describe('Real MaxMind adapter with official Country, City, and ASN test MMDBs',
     });
     await shieldResolver.start(resourceContext());
     expect(shieldResolver.snapshot().state).toBe('ready');
-    expect(shieldResolver.snapshot().databases?.country?.type).toBe('GeoIP2-Country-Shield');
+    expect(shieldResolver.snapshot().databases?.country?.type).toBe(
+      'GeoIP2-Country-Shield',
+    );
     expect((await shieldResolver.resolve('1.1.1.1'))?.countryCode).toBe('AU');
     await shieldResolver.close();
 
@@ -632,11 +656,11 @@ describe('Real MaxMind adapter with official Country, City, and ASN test MMDBs',
         throw new Error(`expected required.start to reject (${expected})`);
       } catch (error) {
         expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toContain(
+        expect(instanceOf(error, Error).message).toContain(
           'GeoIP databases are required and none loaded',
         );
-        expect((error as Error).message).toContain(expected);
-        expect((error as Error).cause).toBeInstanceOf(Error);
+        expect(instanceOf(error, Error).message).toContain(expected);
+        expect(instanceOf(error, Error).cause).toBeInstanceOf(Error);
       } finally {
         await resolver.close();
       }

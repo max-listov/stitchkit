@@ -175,7 +175,9 @@ describe('repeatLimited', () => {
       now: () => 1_000,
       schedule: () => () => undefined,
     });
-    const refused = Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET' });
+    const refused = Object.assign(new Error('connect ECONNRESET'), {
+      code: 'ECONNRESET',
+    });
     const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
 
     logger.error('Realtime connection handler failed', { error: refused });
@@ -247,7 +249,11 @@ describe('repeatLimited', () => {
   test('flushes accumulated repeatedSinceLastWrite on LRU eviction when maxKinds is exceeded', () => {
     let time = 1_000;
     const { sink, entries } = createSink();
-    const logger = repeatLimited(sink, { windowMs: 60_000, maxKinds: 2, now: () => time });
+    const logger = repeatLimited(sink, {
+      windowMs: 60_000,
+      maxKinds: 2,
+      now: () => time,
+    });
 
     // Kind A emitted once, then suppressed 3 times
     logger.error('kind-a', { op: 'a' });
@@ -309,7 +315,11 @@ describe('repeatLimited', () => {
     expect(() => repeatLimited(sink, { windowMs: 0 })).toThrow(RangeError);
     expect(() => repeatLimited(sink, { windowMs: -10 })).toThrow(RangeError);
     // Past the timer ceiling the window's flush would fire at once.
-    expectTimerRefusal(() => repeatLimited(sink, { windowMs: 2 ** 31 }), 'windowMs', 2 ** 31);
+    expectTimerRefusal(
+      () => repeatLimited(sink, { windowMs: 2 ** 31 }),
+      'windowMs',
+      2 ** 31,
+    );
     expect(() => repeatLimited(sink, { maxKinds: 0 })).toThrow(TypeError);
     expect(() => repeatLimited(sink, { maxKinds: 1.5 })).toThrow(TypeError);
   });
@@ -408,7 +418,11 @@ describe('repeatLimited', () => {
         recorded.push({ level: 'error', msg, ...(data !== undefined && { data }) });
       },
     };
-    const logger = repeatLimited(flakySink, { windowMs: 5_000, maxKinds: 2, now: () => time });
+    const logger = repeatLimited(flakySink, {
+      windowMs: 5_000,
+      maxKinds: 2,
+      now: () => time,
+    });
 
     // First write throws -> kind must NOT be recorded as written
     expect(() => logger.error('kind-a', { op: 'a' })).toThrow('first write failed');
@@ -580,7 +594,11 @@ describe('repeatLimited kind of an entry', () => {
   function written(body: (logger: StitchLogger) => void, options = {}): CapturedEntry[] {
     const { sink, entries } = createSink();
     body(
-      repeatLimited(sink, { now: () => 1_000, schedule: () => () => undefined, ...options }),
+      repeatLimited(sink, {
+        now: () => 1_000,
+        schedule: () => () => undefined,
+        ...options,
+      }),
     );
     return entries;
   }

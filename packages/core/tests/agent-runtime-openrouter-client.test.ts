@@ -17,7 +17,11 @@ interface Seen {
 
 function recorder(seen: Seen[], reply: (url: URL) => Response): OpenRouterFetch {
   return async (input, init) => {
-    seen.push({ url: input.href, method: init?.method, headers: new Headers(init?.headers) });
+    seen.push({
+      url: input.href,
+      method: init?.method,
+      headers: new Headers(init?.headers),
+    });
     return reply(input);
   };
 }
@@ -102,7 +106,9 @@ describe('createOpenRouterClient', () => {
     });
     expect(embeddings?.headers.get('x-team')).toBe('alpha');
     expect(embeddings?.headers.get('x-trace')).toBe('t2');
-    expect(embeddings?.headers.get('x-provider-api-keys')).toBe('{"openai":"sk-byok-openai"}');
+    expect(embeddings?.headers.get('x-provider-api-keys')).toBe(
+      '{"openai":"sk-byok-openai"}',
+    );
   });
 
   test('bounds calls by the client timeoutMs and maxErrorBytes', async () => {
@@ -165,7 +171,8 @@ describe('createOpenRouterClient', () => {
       () => client.requestJson({ path: '/credits' }),
       () => client.requestStream({ path: '/audio/speech', body: { input: 'hi' } }),
     ];
-    for (const call of calls) await expect(call()).rejects.toThrow(/stop after the request/);
+    for (const call of calls)
+      await expect(call()).rejects.toThrow(/stop after the request/);
     expect(seen.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
       'POST /api/v1/audio/transcriptions',
       'POST /api/v1/audio/speech',
@@ -187,7 +194,9 @@ describe('createOpenRouterClient', () => {
       fetch: async (input) =>
         input.pathname.endsWith('/credits')
           ? Response.json({ data: { total_credits: 10, total_usage: 4 } })
-          : new Response(new Uint8Array([1]), { headers: { 'content-type': 'audio/mpeg' } }),
+          : new Response(new Uint8Array([1]), {
+              headers: { 'content-type': 'audio/mpeg' },
+            }),
     });
     const speech: OpenRouterAudioSpeechResult = await client.audioSpeech({
       model: 'm',

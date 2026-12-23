@@ -31,7 +31,10 @@ export const PUBLIC_CHANGELOG_STANDARD_SINCE: Readonly<Record<ReleaseTarget, str
 };
 
 /** Whether `version` of `target` is governed by the strict public changelog standard. */
-export function usesPublicChangelogStandard(target: ReleaseTarget, version: string): boolean {
+export function usesPublicChangelogStandard(
+  target: ReleaseTarget,
+  version: string,
+): boolean {
   return comparePreOneVersions(version, PUBLIC_CHANGELOG_STANDARD_SINCE[target]) >= 0;
 }
 
@@ -56,7 +59,8 @@ export function existsInWorkingTree(root: string): RelativeLinkExistsCheck {
   const resolvedRoot = resolve(root);
   return async (repoRelativePath: string): Promise<boolean> => {
     const candidate = resolve(resolvedRoot, repoRelativePath);
-    if (candidate !== resolvedRoot && !candidate.startsWith(`${resolvedRoot}/`)) return false;
+    if (candidate !== resolvedRoot && !candidate.startsWith(`${resolvedRoot}/`))
+      return false;
     try {
       await stat(candidate);
       return true;
@@ -124,7 +128,7 @@ export function defaultChangelogWarningReporter(
   };
 }
 
-export function formatPublicChangelogErrors(
+function formatPublicChangelogErrors(
   plan: Pick<ReleasePlan, 'changelog' | 'version'>,
   errors: readonly PublicChangelogFinding[],
 ): string {
@@ -200,7 +204,8 @@ export async function validateReleasePublicChangelog(
 
   const errors = findings.filter((entry) => entry.severity === 'error');
   const warnings = findings.filter((entry) => entry.severity === 'warning');
-  const reporter = input.onWarning ?? defaultChangelogWarningReporter(input.plan.changelog);
+  const reporter =
+    input.onWarning ?? defaultChangelogWarningReporter(input.plan.changelog);
   for (const warning of warnings) reporter(warning);
 
   if (errors.length > 0 || base.sectionBody === null) {

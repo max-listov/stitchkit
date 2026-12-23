@@ -24,7 +24,8 @@ export function createTerminalFocus(
   focused?: string,
 ): TerminalFocusState {
   const ids = z.array(z.string().min(1)).parse(order);
-  if (new Set(ids).size !== ids.length) throw new Error('Terminal focus ids must be unique');
+  if (new Set(ids).size !== ids.length)
+    throw new Error('Terminal focus ids must be unique');
   return {
     order: ids,
     focused: focused !== undefined && ids.includes(focused) ? focused : (ids[0] ?? null),

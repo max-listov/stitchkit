@@ -57,12 +57,19 @@ async function expectStopped(
   turn: { interrupt(): Promise<void>; respond(interactionId: string): Promise<void> },
   asked: string,
 ): Promise<void> {
-  if (!(await rejects(settlesInTime(name, 'respond after the stop', turn.respond(asked)))))
+  if (
+    !(await rejects(settlesInTime(name, 'respond after the stop', turn.respond(asked))))
+  )
     conformanceFailure(name, 'an answer was accepted after the session stopped');
   if (await rejects(settlesInTime(name, 'interrupt after the stop', turn.interrupt())))
-    conformanceFailure(name, 'interrupt after the session stopped rejected; it is a no-op');
+    conformanceFailure(
+      name,
+      'interrupt after the session stopped rejected; it is a no-op',
+    );
   if (
-    !(await rejects(settlesInTime(name, 'startTurn after the stop', startTextTurn(session))))
+    !(await rejects(
+      settlesInTime(name, 'startTurn after the stop', startTextTurn(session)),
+    ))
   )
     conformanceFailure(name, 'a turn was started after the session stopped');
 }
@@ -70,31 +77,36 @@ async function expectStopped(
 /** `open` given an already aborted signal refuses with that signal's reason. */
 async function checkOpenAborted(config: AgentEngineConformanceConfig): Promise<void> {
   const name = 'open with an aborted signal';
-  await lifecycleCase(config, name, config.scenarios.text('never sent'), async (harness) => {
-    const reason = callerAbort(name);
-    const controller = new AbortController();
-    controller.abort(reason);
-    const opened = await settlesInTime(
-      name,
-      'open',
-      outcomeOf(
-        harness.driver.open({
-          profile: harness.profile,
-          cwd: harness.cwd,
-          signal: controller.signal,
-        }),
-      ),
-    );
-    if (opened.ok) {
-      await opened.value.close();
-      conformanceFailure(name, 'open resolved although its signal was already aborted');
-    }
-    if (opened.error !== reason)
-      conformanceFailure(
+  await lifecycleCase(
+    config,
+    name,
+    config.scenarios.text('never sent'),
+    async (harness) => {
+      const reason = callerAbort(name);
+      const controller = new AbortController();
+      controller.abort(reason);
+      const opened = await settlesInTime(
         name,
-        `open rejected with ${describeFailure(opened.error)}, not with the signal's reason`,
+        'open',
+        outcomeOf(
+          harness.driver.open({
+            profile: harness.profile,
+            cwd: harness.cwd,
+            signal: controller.signal,
+          }),
+        ),
       );
-  });
+      if (opened.ok) {
+        await opened.value.close();
+        conformanceFailure(name, 'open resolved although its signal was already aborted');
+      }
+      if (opened.error !== reason)
+        conformanceFailure(
+          name,
+          `open rejected with ${describeFailure(opened.error)}, not with the signal's reason`,
+        );
+    },
+  );
 }
 
 /**
@@ -104,44 +116,52 @@ async function checkOpenAborted(config: AgentEngineConformanceConfig): Promise<v
  */
 async function checkAbortDuringOpen(config: AgentEngineConformanceConfig): Promise<void> {
   const name = 'abort during open';
-  await lifecycleCase(config, name, config.scenarios.text('never sent'), async (harness) => {
-    const reason = callerAbort(name);
-    const controller = new AbortController();
-    const phases: ExecutorStartupPhase[] = [];
-    const opened = await settlesInTime(
-      name,
-      'open',
-      outcomeOf(
-        harness.driver.open({
-          profile: harness.profile,
-          cwd: harness.cwd,
-          signal: controller.signal,
-          onStartupPhase(phase) {
-            phases.push(phase);
-            controller.abort(reason);
-          },
-        }),
-      ),
-    );
-    if (opened.ok) {
-      await settlesInTime(name, 'close', opened.value.close());
-      if (phases.length === 0) return;
-      conformanceFailure(name, 'open resolved although its signal aborted while it started');
-    }
-    if (opened.error !== reason)
-      conformanceFailure(
+  await lifecycleCase(
+    config,
+    name,
+    config.scenarios.text('never sent'),
+    async (harness) => {
+      const reason = callerAbort(name);
+      const controller = new AbortController();
+      const phases: ExecutorStartupPhase[] = [];
+      const opened = await settlesInTime(
         name,
-        `open rejected with ${describeFailure(opened.error)}, not with the signal's reason`,
+        'open',
+        outcomeOf(
+          harness.driver.open({
+            profile: harness.profile,
+            cwd: harness.cwd,
+            signal: controller.signal,
+            onStartupPhase(phase) {
+              phases.push(phase);
+              controller.abort(reason);
+            },
+          }),
+        ),
       );
-    // The abort came with the first phase: any other, before the refusal or right after it, was
-    // told to a caller who had already stopped the open.
-    await new Promise((resolve) => setImmediate(resolve));
-    if (phases.length > 1)
-      conformanceFailure(
-        name,
-        `the startup observer was called after the abort (${phases.slice(1).join(', ')})`,
-      );
-  });
+      if (opened.ok) {
+        await settlesInTime(name, 'close', opened.value.close());
+        if (phases.length === 0) return;
+        conformanceFailure(
+          name,
+          'open resolved although its signal aborted while it started',
+        );
+      }
+      if (opened.error !== reason)
+        conformanceFailure(
+          name,
+          `open rejected with ${describeFailure(opened.error)}, not with the signal's reason`,
+        );
+      // The abort came with the first phase: any other, before the refusal or right after it, was
+      // told to a caller who had already stopped the open.
+      await new Promise((resolve) => setImmediate(resolve));
+      if (phases.length > 1)
+        conformanceFailure(
+          name,
+          `the startup observer was called after the abort (${phases.slice(1).join(', ')})`,
+        );
+    },
+  );
 }
 
 /**
@@ -172,8 +192,10 @@ async function checkAbortInTurn(config: AgentEngineConformanceConfig): Promise<v
           }),
         ),
       );
-      if (asked === undefined) conformanceFailure(name, 'no request was emitted to abort at');
-      if (stream.ok) conformanceFailure(name, 'the aborted turn ended as if it had completed');
+      if (asked === undefined)
+        conformanceFailure(name, 'no request was emitted to abort at');
+      if (stream.ok)
+        conformanceFailure(name, 'the aborted turn ended as if it had completed');
       if (stream.error !== reason)
         conformanceFailure(
           name,
@@ -190,7 +212,11 @@ async function checkAbortInTurn(config: AgentEngineConformanceConfig): Promise<v
           name,
           `respond rejected with ${describeFailure(answered.error)}, not with the signal's reason`,
         );
-      if (await rejects(settlesInTime(name, 'interrupt after the abort', running.interrupt())))
+      if (
+        await rejects(
+          settlesInTime(name, 'interrupt after the abort', running.interrupt()),
+        )
+      )
         conformanceFailure(name, 'interrupt after the abort rejected; it is a no-op');
       const restarted = await settlesInTime(
         name,
@@ -210,10 +236,15 @@ async function checkAbortInTurn(config: AgentEngineConformanceConfig): Promise<v
 }
 
 /** Once a turn ended, `interrupt` has nothing to stop: it resolves, and the session closes as usual. */
-async function checkInterruptAfterEnd(config: AgentEngineConformanceConfig): Promise<void> {
+async function checkInterruptAfterEnd(
+  config: AgentEngineConformanceConfig,
+): Promise<void> {
   const name = 'interrupt after the end';
   await lifecycleCase(config, name, config.scenarios.text('done'), async (harness) => {
-    const session = await harness.driver.open({ profile: harness.profile, cwd: harness.cwd });
+    const session = await harness.driver.open({
+      profile: harness.profile,
+      cwd: harness.cwd,
+    });
     let interrupt: (() => Promise<void>) | undefined;
     const expectNoOp = async (when: string) => {
       if (interrupt === undefined) return;
@@ -283,8 +314,10 @@ async function checkClose(config: AgentEngineConformanceConfig): Promise<void> {
           }),
         ),
       );
-      if (asked === undefined) conformanceFailure(name, 'no request was emitted to close at');
-      if (stream.ok) conformanceFailure(name, 'the closed turn ended as if it had completed');
+      if (asked === undefined)
+        conformanceFailure(name, 'no request was emitted to close at');
+      if (stream.ok)
+        conformanceFailure(name, 'the closed turn ended as if it had completed');
       if (isConformanceFailure(stream.error)) throw stream.error;
       await expectStopped(
         name,

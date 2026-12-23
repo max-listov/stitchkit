@@ -106,7 +106,8 @@ export function toRootZodObject(
       }
       if (strictPatterns !== undefined) {
         const unrecognized = Object.keys(value).filter(
-          (key) => !propertyKeys.has(key) && !strictPatterns.some((regex) => regex.test(key)),
+          (key) =>
+            !propertyKeys.has(key) && !strictPatterns.some((regex) => regex.test(key)),
         );
         if (unrecognized.length > 0) {
           ctx.addIssue({

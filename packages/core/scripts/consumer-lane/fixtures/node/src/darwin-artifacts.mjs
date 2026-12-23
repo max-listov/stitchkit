@@ -34,7 +34,9 @@ const initialPackaging = createNativePackaging({
 assert.equal(initialPackaging.state, 'ready');
 // The published manifest names the addon and the digest StitchKit computed when it was built.
 const metadataPath = path.join(packageRoot, 'native-assets.json');
-const publishedAsset = JSON.parse(readFileSync(metadataPath, 'utf8')).assets[process.arch];
+const publishedAsset = JSON.parse(readFileSync(metadataPath, 'utf8')).assets[
+  process.arch
+];
 assert.ok(publishedAsset, 'Packed manifest lacks its qualified architecture digest');
 const native = path.join(packageRoot, publishedAsset.path);
 assert.equal(initialPackaging.assets[0].sha256, publishedAsset.sha256);
@@ -159,7 +161,9 @@ async function buildArtifact(name, target, stage, supported = false) {
       );
   }
   if (compiled) chmodSync(executable, 0o700);
-  const args = stage ? ['--expect-unavailable', stage] : ['--expected-native', nativeHash];
+  const args = stage
+    ? ['--expect-unavailable', stage]
+    : ['--expected-native', nativeHash];
   artifacts.push({
     name,
     command: compiled ? executable : target,
@@ -255,7 +259,11 @@ try {
       path: 'qualification-layout/renamed-addon.node',
     };
     writeFileSync(metadataPath, JSON.stringify(metadata));
-    assert.equal(existsSync(native), false, 'Old hardcoded addon path must fail resolution');
+    assert.equal(
+      existsSync(native),
+      false,
+      'Old hardcoded addon path must fail resolution',
+    );
     // Without the plugin no layout of the installed package reaches the bundle: it refuses as
     // unpackaged whatever the package holds, so a moved addon changes nothing.
     await buildArtifact('old-hardcoded-layout', 'bun', 'unpackaged');

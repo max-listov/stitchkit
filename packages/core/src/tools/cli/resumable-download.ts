@@ -25,7 +25,10 @@ import { stagingOpenFlags } from '../../internal/atomic-file-owner';
 import { stagingName } from '../../internal/atomic-staging';
 import { SafeFetchError } from '../../internal/safe-fetch-error';
 import { fetchGuarded } from '../../internal/secure-fetch';
-import { ExclusiveLockError, withExclusiveLock } from '../../internal/with-exclusive-lock';
+import {
+  ExclusiveLockError,
+  withExclusiveLock,
+} from '../../internal/with-exclusive-lock';
 
 const RECORD_MAX_BYTES = 64 * 1024;
 
@@ -160,7 +163,8 @@ async function downloadToEphemeralFile<T>(
     }
     throw error;
   } finally {
-    if (createdTempPath !== undefined) await unlink(createdTempPath).catch(() => undefined);
+    if (createdTempPath !== undefined)
+      await unlink(createdTempPath).catch(() => undefined);
   }
 }
 
@@ -229,7 +233,9 @@ function keptLength(
 }
 
 /** A `Content-Range` value (`bytes A-B/N`, or `*` for the range) → its start and total, or `null`. */
-function readContentRange(value: string | null): { start?: number; total?: number } | null {
+function readContentRange(
+  value: string | null,
+): { start?: number; total?: number } | null {
   if (value === null) return null;
   const match = /^bytes\s+(?:(\d+)-\d+|\*)\/(\d+|\*)$/i.exec(value.trim());
   if (!match) return null;

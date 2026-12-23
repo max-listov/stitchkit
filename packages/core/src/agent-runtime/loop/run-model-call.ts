@@ -86,13 +86,22 @@ export async function streamRuntimeCall<CONTEXT, TOOLS extends AgentToolSet>(inp
   } catch (error) {
     // The call already failed in-band and is being retried; a provider error while it
     // drains (a reset socket after `finish`) does not lose what its `finish` reported.
-    if (!call.draining || execution.executionSignal.aborted || !hasProviderOrigin(error)) {
+    if (
+      !call.draining ||
+      execution.executionSignal.aborted ||
+      !hasProviderOrigin(error)
+    ) {
       throw error;
     }
     return retrying();
   }
   if (call.draining) return retrying();
-  return { kind: 'finished', consumed, stepStartedAt, responseFinishedAt: performance.now() };
+  return {
+    kind: 'finished',
+    consumed,
+    stepStartedAt,
+    responseFinishedAt: performance.now(),
+  };
 }
 
 /** Cut what a discarded call left from the draft and checkpoint it. */

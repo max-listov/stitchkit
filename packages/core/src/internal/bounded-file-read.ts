@@ -70,7 +70,10 @@ export function isNonRegularOpenErrno(code: string | undefined): boolean {
 
 function openReadFlags(options: FileOpenOptions): number {
   if (options.rejectSymlinks && !constants.O_NOFOLLOW)
-    throw new BoundedFileReadError('FILE_UNSUPPORTED', 'strict leaf nofollow is unavailable');
+    throw new BoundedFileReadError(
+      'FILE_UNSUPPORTED',
+      'strict leaf nofollow is unavailable',
+    );
   return (
     constants.O_RDONLY |
     (options.rejectSymlinks ? (constants.O_NOFOLLOW ?? 0) : 0) |
@@ -113,7 +116,10 @@ async function openChecked<S extends FileReadStat, D extends FileReadDescriptor<
   try {
     const before = await handle.stat({ bigint: true });
     if (!before.isFile())
-      throw new BoundedFileReadError('FILE_NOT_REGULAR', 'managed path is not a regular file');
+      throw new BoundedFileReadError(
+        'FILE_NOT_REGULAR',
+        'managed path is not a regular file',
+      );
     const nlink = typeof before.nlink === 'bigint' ? Number(before.nlink) : before.nlink;
     if (options.singleLink && nlink !== 1)
       throw new BoundedFileReadError(
@@ -140,7 +146,10 @@ export async function openRegularFile(
   return { handle, before: toObservation(before) };
 }
 
-const tooLarge = (maxBytes: number, observation?: FileObservation): BoundedFileReadError =>
+const tooLarge = (
+  maxBytes: number,
+  observation?: FileObservation,
+): BoundedFileReadError =>
   new BoundedFileReadError(
     'FILE_TOO_LARGE',
     `file exceeds the ${maxBytes}-byte cap`,
@@ -174,7 +183,10 @@ function confirmNamedPath(
   named: FilePathStat,
 ): void {
   if (!matchesNamedPath(after, named)) {
-    throw new BoundedFileReadError('FILE_CHANGED', 'managed file path changed during read');
+    throw new BoundedFileReadError(
+      'FILE_CHANGED',
+      'managed file path changed during read',
+    );
   }
 }
 
@@ -195,13 +207,17 @@ export async function readBoundedFileFrom<S extends FileReadStat>(
   return closeAfter(handle, async () => {
     try {
       options.signal?.throwIfAborted();
-      const beforeSize = typeof before.size === 'bigint' ? before.size : BigInt(before.size);
+      const beforeSize =
+        typeof before.size === 'bigint' ? before.size : BigInt(before.size);
       if (beforeSize > BigInt(maxBytes)) throw tooLarge(maxBytes);
       options.inspect?.(isNanosecondStats(before) ? statsViewOf(before) : before);
       const bytes = await readHandle(handle, maxBytes, options.signal);
       const after = await handle.stat({ bigint: true });
       if (options.stable && !sameReadStat(before, after, bytes.length))
-        throw new BoundedFileReadError('FILE_CHANGED', 'managed file changed during read');
+        throw new BoundedFileReadError(
+          'FILE_CHANGED',
+          'managed file changed during read',
+        );
       if (options.stable) {
         options.signal?.throwIfAborted();
         let named: FilePathStat;
@@ -280,13 +296,10 @@ function readFdSync(fd: number, maxBytes: number): Uint8Array {
   return bytes;
 }
 
-/** What the sync reader hands `inspect`: a descriptor `fstat` view derived from `before`. */
-export type SyncFileStat = FileStatsView;
-
 export interface BoundedFileReadSyncOptions extends FileOpenOptions {
   stable?: boolean;
   /** Runs on the open descriptor's `fstat` before any byte is read; throwing refuses the file. */
-  inspect?: (before: SyncFileStat) => void;
+  inspect?: (before: FileStatsView) => void;
 }
 
 /**
@@ -352,7 +365,10 @@ export function readBoundedFileSync(
         const bytes = readFdSync(fd, maxBytes);
         const after = fstatSync(fd, { bigint: true });
         if (options.stable && !sameBigStat(before, after, bytes.length))
-          throw new BoundedFileReadError('FILE_CHANGED', 'managed file changed during read');
+          throw new BoundedFileReadError(
+            'FILE_CHANGED',
+            'managed file changed during read',
+          );
         if (options.stable) {
           let named: FilePathStat;
           try {
@@ -388,7 +404,11 @@ export function readBoundedFileSync(
           } catch {
             current = undefined;
           }
-          if (current?.isFile() && current.dev === before.dev && current.ino === before.ino)
+          if (
+            current?.isFile() &&
+            current.dev === before.dev &&
+            current.ino === before.ino
+          )
             throw tooLarge(maxBytes, bigObservation(current));
         }
         throw error;
@@ -399,7 +419,11 @@ export function readBoundedFileSync(
 
 export async function readHandle(
   handle: {
-    read(buffer: Uint8Array, offset: number, length: number): Promise<{ bytesRead: number }>;
+    read(
+      buffer: Uint8Array,
+      offset: number,
+      length: number,
+    ): Promise<{ bytesRead: number }>;
   },
   maxBytes: number,
   signal?: AbortSignal,

@@ -153,7 +153,9 @@ describe('download filesystem capability', () => {
   test('root and parent replacement after pin writes only through the original capability', async () => {
     const anchor = join(root, 'anchor');
     await mkdir(anchor);
-    const directory = await openPinnedDirectory(join(anchor, 'downloads'), { create: true });
+    const directory = await openPinnedDirectory(join(anchor, 'downloads'), {
+      create: true,
+    });
     const outside = join(root, 'outside');
     await mkdir(outside);
     await writeFile(join(outside, 'file'), 'external');
@@ -214,7 +216,9 @@ describe('download filesystem capability', () => {
       expect(await readFile(join(root, 'file'), 'utf8')).toBe('first');
       expect(await readdir(root)).toEqual(['file']);
       for (const invalid of ['', '.', '..', '../escape', 'nested/file', 'bad\0name']) {
-        await expect(writeDownload(directory, invalid, new Uint8Array([1]))).rejects.toThrow();
+        await expect(
+          writeDownload(directory, invalid, new Uint8Array([1])),
+        ).rejects.toThrow();
       }
     } finally {
       await directory.close();
@@ -413,12 +417,20 @@ test.skipIf(process.platform !== 'linux')(
     console.log(JSON.stringify(Array.from(await readFile(process.argv[2] + '/contained'))));
   `,
     );
-    const built = await Bun.build({ entrypoints: [source], outdir: root, target: 'node' });
+    const built = await Bun.build({
+      entrypoints: [source],
+      outdir: root,
+      target: 'node',
+    });
     expect(built.success).toBe(true);
     const entry = built.outputs[0];
     if (!entry) throw new Error('Missing permission probe');
     const result = runUnprivilegedNodeBundle(entry.path, [output, pid]);
-    expect({ code: result.status, out: result.stdout.trim(), error: result.stderr }).toEqual({
+    expect({
+      code: result.status,
+      out: result.stdout.trim(),
+      error: result.stderr,
+    }).toEqual({
       code: 0,
       out: '[0,255]',
       error: '',

@@ -12,7 +12,11 @@ function parseManifest(source: string, path: string): object {
 export async function readStarterStitchkitTarget(root: string): Promise<string> {
   const path = join(root, 'package.json');
   const manifest = parseManifest(await readFile(path, 'utf8'), path);
-  if (!('catalog' in manifest) || typeof manifest.catalog !== 'object' || !manifest.catalog) {
+  if (
+    !('catalog' in manifest) ||
+    typeof manifest.catalog !== 'object' ||
+    !manifest.catalog
+  ) {
     throw new Error(`Starter catalog is missing: ${path}`);
   }
   if (
@@ -31,7 +35,11 @@ export async function writeStarterStitchkitTarget(
 ): Promise<void> {
   const path = join(root, 'package.json');
   const manifest = parseManifest(await readFile(path, 'utf8'), path);
-  if (!('catalog' in manifest) || typeof manifest.catalog !== 'object' || !manifest.catalog) {
+  if (
+    !('catalog' in manifest) ||
+    typeof manifest.catalog !== 'object' ||
+    !manifest.catalog
+  ) {
     throw new Error(`Starter catalog is missing: ${path}`);
   }
   await writeFile(
@@ -156,7 +164,9 @@ export interface RestoredReference {
  * would hide a decision instead of surfacing it — that one is left for
  * `assertCatalogIsTheOnlyStitchkitRange` to refuse by name.
  */
-export async function restoreCatalogReferences(root: string): Promise<RestoredReference[]> {
+export async function restoreCatalogReferences(
+  root: string,
+): Promise<RestoredReference[]> {
   const manifests = ['package.json'];
   try {
     for (const entry of await readdir(join(root, 'packages'))) {

@@ -123,6 +123,8 @@ export function planView(
     steps.push({ op: 'send', message });
   }
   const previous = options.adopt ? [options.adopt] : shown;
-  const deletions = previous.filter((entry) => !kept.has(entry.id)).map((entry) => entry.id);
+  const deletions = previous
+    .filter((entry) => !kept.has(entry.id))
+    .map((entry) => entry.id);
   return { steps, deletions };
 }

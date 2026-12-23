@@ -128,13 +128,19 @@ export function bindStdioProcessSignals(
       queueMicrotask(() => {
         sameTurnAsStart = false;
       });
-      void run(signal).catch((error) => reportSignalError('close', error, options.onError));
+      void run(signal).catch((error) =>
+        reportSignalError('close', error, options.onError),
+      );
       return;
     }
     if (sameTurnAsStart) return;
 
     removeListeners();
-    guardSignalCallback(() => options.onRepeatedSignal?.(signal), 'close', options.onError);
+    guardSignalCallback(
+      () => options.onRepeatedSignal?.(signal),
+      'close',
+      options.onError,
+    );
     let restored = false;
     try {
       restored = source.raiseDefault(signal);

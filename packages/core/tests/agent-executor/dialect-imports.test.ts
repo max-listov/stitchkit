@@ -57,13 +57,18 @@ test.each([
   'entrypoints/agent-executor/codex.ts',
   'entrypoints/agent-executor/acp.ts',
   'entrypoints/agent-executor/claude.ts',
-])('%s names no Claude Agent SDK type, so its declarations need no optional peer', (entry) => {
-  expect(reachedFrom(entry).size).toBeGreaterThan(5);
-  expect(sdkImporters(entry)).toEqual([]);
-});
+])(
+  '%s names no Claude Agent SDK type, so its declarations need no optional peer',
+  (entry) => {
+    expect(reachedFrom(entry).size).toBeGreaterThan(5);
+    expect(sdkImporters(entry)).toEqual([]);
+  },
+);
 
 test('the Claude SDK testing subpath holds the fake query and the session stub typed by the SDK (positive control)', () => {
   const importers = sdkImporters('entrypoints/agent-executor/testing/claude-sdk.ts');
-  expect(importers).toContain(resolve(SRC, 'agent-executor/testing/fake-claude-sdk-query.ts'));
+  expect(importers).toContain(
+    resolve(SRC, 'agent-executor/testing/fake-claude-sdk-query.ts'),
+  );
   expect(importers).toContain(resolve(SRC, 'agent-executor/claude-sdk/driver.ts'));
 });

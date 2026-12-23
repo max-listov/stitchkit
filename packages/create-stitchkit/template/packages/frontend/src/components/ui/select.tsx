@@ -68,7 +68,8 @@ const selectTriggerVariants = cva(
       variant: {
         default: 'bg-muted hover:bg-muted/80',
         outline: 'border border-border bg-transparent hover:bg-muted',
-        ghost: 'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+        ghost:
+          'bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
       },
       size: {
         sm: 'h-8 px-3 text-sm rounded-lg',
@@ -232,8 +233,6 @@ export {
   SelectGroup,
   SelectItem,
   SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
   SelectSeparator,
   SelectTrigger,
   SelectValue,

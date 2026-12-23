@@ -88,7 +88,8 @@ export async function createCli<
 
   return withCliNotices(route.quiet, io.stderr, () => {
     const { command } = route;
-    const native = command === undefined ? undefined : session.nativeCommands.get(command);
+    const native =
+      command === undefined ? undefined : session.nativeCommands.get(command);
     if (native && command !== undefined) {
       return runNativeCommand(session, route, command, native);
     }

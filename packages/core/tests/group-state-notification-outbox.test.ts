@@ -162,9 +162,9 @@ describe('notification outbox', () => {
     }
     const state = await outbox.state();
     expect(state.receipts.length).toBeLessThan(20);
-    expect(new TextEncoder().encode(JSON.stringify(state)).byteLength).toBeLessThanOrEqual(
-      1_024,
-    );
+    expect(
+      new TextEncoder().encode(JSON.stringify(state)).byteLength,
+    ).toBeLessThanOrEqual(1_024);
   });
   test('reading state never fails on the bounds a transition enforces', async () => {
     const oversized = serialStateStore<NotificationOutboxState<Payload>>({
@@ -187,9 +187,9 @@ describe('notification outbox', () => {
     expect((await outbox.state()).receipts).toHaveLength(50);
     await outbox.enqueue({ key: 'trim', payload: { text: 'x' } });
     const trimmed = await outbox.state();
-    expect(new TextEncoder().encode(JSON.stringify(trimmed)).byteLength).toBeLessThanOrEqual(
-      1_024,
-    );
+    expect(
+      new TextEncoder().encode(JSON.stringify(trimmed)).byteLength,
+    ).toBeLessThanOrEqual(1_024);
   });
 
   test('the default attempt budget outlives a transport outage measured in an hour', async () => {

@@ -63,7 +63,10 @@ function archiveName(machine: MachineFacts): string {
   const { os, arch, musl, baseline } = machine;
   const cpu = arch === 'arm64' ? 'aarch64' : arch;
   if ((os !== 'darwin' && os !== 'linux') || (cpu !== 'aarch64' && cpu !== 'x64'))
-    throw new ProductReleaseError('unsupported-machine', `Bun has no build for ${os}/${arch}`);
+    throw new ProductReleaseError(
+      'unsupported-machine',
+      `Bun has no build for ${os}/${arch}`,
+    );
   return `bun-${os}-${cpu}${musl ? '-musl' : ''}${baseline ? '-baseline' : ''}.zip`;
 }
 
@@ -81,7 +84,10 @@ export async function readBunRelease(input: {
   const line = sums.split('\n').find((entry) => entry.trim().split(/\s+\*?/)[1] === name);
   const sha256 = line?.trim().split(/\s+/)[0]?.toLowerCase();
   if (sha256 === undefined || !/^[0-9a-f]{64}$/.test(sha256))
-    throw new ProductReleaseError('release-invalid', `Bun ${input.version} lists no ${name}`);
+    throw new ProductReleaseError(
+      'release-invalid',
+      `Bun ${input.version} lists no ${name}`,
+    );
   return { version: input.version, url: `${base}/${name}`, sha256 };
 }
 
@@ -90,7 +96,10 @@ export interface SystemBunPaths {
   readonly root: string;
   readonly bin: string;
 }
-const SYSTEM_PATHS: SystemBunPaths = { root: '/usr/local/lib/bun', bin: '/usr/local/bin' };
+const SYSTEM_PATHS: SystemBunPaths = {
+  root: '/usr/local/lib/bun',
+  bin: '/usr/local/bin',
+};
 
 export function installBunScript(
   release: BunRelease,

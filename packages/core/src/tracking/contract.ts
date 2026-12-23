@@ -77,7 +77,9 @@ export function createTrackingContract<
 >(
   config: TrackingContractConfig<TType, TExtras, TScope>,
 ): ContractDef<
-  TrackingContractEndpoints<TrackingSchemas<z.ZodObject<TrackingEventShape<TType> & TExtras>>>,
+  TrackingContractEndpoints<
+    TrackingSchemas<z.ZodObject<TrackingEventShape<TType> & TExtras>>
+  >,
   TScope
 >;
 export function createTrackingContract(

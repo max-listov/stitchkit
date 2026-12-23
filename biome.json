@@ -1,6 +1,10 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "extends": ["stitchdevkit/quality/biome", "stitchdevkit/quality/biome-tailwind"],
+  "extends": [
+    "stitchdevkit/quality/biome",
+    "stitchdevkit/quality/biome-tailwind",
+    "./.devkit/plugins/restricted-imports.json"
+  ],
   "yaml": {
     "formatter": { "enabled": false }
   },
@@ -29,9 +33,6 @@
       "!!packages/create-stitchkit/examples/*/project.json"
     ]
   },
-  "formatter": {
-    "lineWidth": 95
-  },
   "linter": {
     "enabled": true,
     "domains": {
@@ -44,9 +45,7 @@
       },
       "style": {
         "noNamespace": "error",
-        "noProcessEnv": "off",
-        "useAsConstAssertion": "error",
-        "useImportsFirst": "off"
+        "noProcessEnv": "off"
       },
       "performance": {
         "noBarrelFile": "off",
@@ -100,5 +99,18 @@
         }
       }
     }
+  ],
+  "plugins": [
+    "./node_modules/stitchdevkit/quality/plugins/no-domain-empty-default.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-mkdir-mode.grit",
+    "./.devkit/plugins/no-native-inline-style.grit",
+    "./.devkit/plugins/no-raw-ui-primitives.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-shadowed-global-process.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-sparkles.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-type-assertions.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-unapproved-dynamic-import.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-useless-type-alias.grit",
+    "./node_modules/stitchdevkit/quality/plugins/no-write-file-mode.grit",
+    "./node_modules/stitchdevkit/quality/plugins/require-query-invalidation-reason.grit"
   ]
 }

@@ -29,7 +29,8 @@ export function prismaAgentStoreConfig(
     // Twenty concurrent writers to one conversation queue behind each other's
     // retries; the defaults (2 s to start, 5 s to finish) are a web request's
     // budget, not a store's.
-    transaction: (work) => prisma.$transaction(work, { maxWait: 30_000, timeout: 30_000 }),
+    transaction: (work) =>
+      prisma.$transaction(work, { maxWait: 30_000, timeout: 30_000 }),
     query: (tx, text, parameters) => tx.$queryRawUnsafe(text, ...parameters),
     ...(prefix !== undefined && { prefix }),
   };

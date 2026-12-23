@@ -132,7 +132,9 @@ interface Seen {
 }
 
 /** One handler for both contracts; it records what it was asked to load. */
-function peopleService(contract: ReturnType<typeof peopleContract> | typeof plainContract) {
+function peopleService(
+  contract: ReturnType<typeof peopleContract> | typeof plainContract,
+) {
   const seen: Seen[] = [];
   const service = implement(contract, {
     list: (ctx) => {
@@ -229,7 +231,9 @@ describe('MCP answers with the view', () => {
     const list = listed.tools.find((tool) => tool.name === 'people_list');
     const include = z
       .object({ default: z.unknown() })
-      .parse(z.record(z.string(), z.unknown()).parse(list?.inputSchema.properties).include);
+      .parse(
+        z.record(z.string(), z.unknown()).parse(list?.inputSchema.properties).include,
+      );
     expect(include.default).toEqual([]);
     expect(list?.inputSchema.required ?? []).not.toContain('include');
   });
@@ -368,14 +372,17 @@ describe('MCP answers with the view', () => {
       buildMcpServer({
         access: { open: 'local-operator' },
         serverInfo: { name: 'refs', version: '1' },
-        services: [implement(contract, { find: (ctx) => ({ n: ctx.input.tags.length }) })],
+        services: [
+          implement(contract, { find: (ctx) => ({ n: ctx.input.tags.length }) }),
+        ],
       }),
     );
     const listed = await client.listTools();
     const tags = z
       .record(z.string(), z.unknown())
       .parse(
-        z.record(z.string(), z.unknown()).parse(listed.tools[0]?.inputSchema.properties).tags,
+        z.record(z.string(), z.unknown()).parse(listed.tools[0]?.inputSchema.properties)
+          .tags,
       );
     expect(tags.default).toEqual([]);
     expect(Array.isArray(tags.allOf)).toBe(true);
@@ -463,7 +470,10 @@ describe('AGENT and CLI answer with the view; the invoker does not', () => {
       transport: 'AGENT',
     });
     const result = await invoker.invoke('people_list', {});
-    expect(result).toEqual({ ok: true, data: { items: [{ ...ADA, stats: { orders: 3 } }] } });
+    expect(result).toEqual({
+      ok: true,
+      data: { items: [{ ...ADA, stats: { orders: 3 } }] },
+    });
     expect(people.seen).toEqual([{ source: 'internal', include: ['stats'] }]);
   });
 });
@@ -479,7 +489,10 @@ describe('a projection is held to its own schema', () => {
           desc: 'Read the thing',
           expose: ['MCP'],
           output: Person,
-          tool: { name: 'broken_read', view: declared({ output: PersonSummary, project }) },
+          tool: {
+            name: 'broken_read',
+            view: declared({ output: PersonSummary, project }),
+          },
         },
       },
     );
@@ -517,7 +530,9 @@ describe('a projection is held to its own schema', () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('INTERNAL_SERVER_ERROR');
     const failure = z.instanceof(Error).parse(thrown[0]);
-    expect(z.instanceof(Error).parse(failure.cause).message).toBe('lookup in a projection');
+    expect(z.instanceof(Error).parse(failure.cause).message).toBe(
+      'lookup in a projection',
+    );
   });
 
   test('a rejected asynchronous projection is refused without an unhandled rejection', async () => {
@@ -551,7 +566,9 @@ describe('a projection is held to its own schema', () => {
     );
     const result = await client.callTool({ name: 'broken_read', arguments: {} });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain('toolView.project returned undefined');
+    expect(JSON.stringify(result.content)).toContain(
+      'toolView.project returned undefined',
+    );
   });
 
   test('an asynchronous projection is refused', async () => {
@@ -629,7 +646,11 @@ describe('a view composes with the rest of the tool machinery', () => {
             name: 'person_remove',
             mcp: {
               inputRequired: [
-                { key: 'confirm', message: 'Remove?', schema: z.object({ yes: z.boolean() }) },
+                {
+                  key: 'confirm',
+                  message: 'Remove?',
+                  schema: z.object({ yes: z.boolean() }),
+                },
               ],
             },
           },
@@ -668,8 +689,13 @@ describe('a view composes with the rest of the tool machinery', () => {
               arguments: { id: 'p7' },
               _meta: {
                 'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-                'io.modelcontextprotocol/clientInfo': { name: 'guard-test', version: '1' },
-                'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } },
+                'io.modelcontextprotocol/clientInfo': {
+                  name: 'guard-test',
+                  version: '1',
+                },
+                'io.modelcontextprotocol/clientCapabilities': {
+                  elicitation: { form: {} },
+                },
               },
               ...extra,
             },
@@ -860,7 +886,9 @@ describe('the surface snapshot records a view only where one is declared', () =>
       output: expect.any(String),
       project: false,
     });
-    const plain = buildSurfaceManifest({ services: [peopleService(plainContract).service] });
+    const plain = buildSurfaceManifest({
+      services: [peopleService(plainContract).service],
+    });
     for (const operation of plain.operations) expect('toolView' in operation).toBe(false);
   });
 
@@ -1087,7 +1115,10 @@ describe('a view is refused where it cannot mean anything', () => {
           { prefix: 'refused' },
           // Assembled past the types on purpose: this is the runtime half of the rule.
           {
-            bad: Object.assign({ method: 'GET' as const, path: '/', desc: 'Refused' }, fields),
+            bad: Object.assign(
+              { method: 'GET' as const, path: '/', desc: 'Refused' },
+              fields,
+            ),
           },
         ),
       ).toThrow(message);

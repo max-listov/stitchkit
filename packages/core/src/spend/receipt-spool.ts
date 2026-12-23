@@ -54,7 +54,9 @@ export interface SpooledSpendStore extends SpendLedgerStore {
  * of its attempt. Only a record that could be neither spooled nor stored
  * rejects, so the gateway refuses a call nothing would account for.
  */
-export function createSpooledSpendStore(config: SpooledSpendStoreConfig): SpooledSpendStore {
+export function createSpooledSpendStore(
+  config: SpooledSpendStoreConfig,
+): SpooledSpendStore {
   const spool = createSpoolCore<SpooledSpend>({
     path: config.path,
     key: (record) =>

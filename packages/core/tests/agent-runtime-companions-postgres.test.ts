@@ -6,6 +6,7 @@
  * Runs in the `test:postgres-stores` lane (`AGENT_STORE_DATABASE_URL`); the
  * SQLite case of the child limit runs everywhere.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SQL } from 'bun';
 import { createAgentChildManager } from '../src/agent-runtime/stores/children';
@@ -22,6 +23,7 @@ import { createBunSqliteAgentRuntimeStore } from '../src/agent-runtime/stores/sq
 import type { AgentRuntimeStore } from '../src/agent-runtime/stores/store';
 import { expectStopKeepsFinishedResult } from './fixtures/child-stop-race';
 import { scheduleClock } from './fixtures/schedule-clock';
+import { loadOnDemand } from './support/load-on-demand';
 
 const url = Bun.env.AGENT_STORE_DATABASE_URL;
 if (url && !new URL(url).pathname.startsWith('/sk_lane_')) {
@@ -99,10 +101,14 @@ test('the child limit holds between two managers over one SQLite store', async (
 });
 
 describe.skipIf(!sql)('companions on the Postgres store', () => {
-  const database = sql as SQL;
+  // Never reached without one: the suite is skipped then.
+  const database = sql ?? new SQL('postgres://skipped.invalid/none');
 
   test('two processes ticking one due schedule dispatch it exactly once', async () => {
-    const { first, second } = twoProcesses(database, 'SELECT occurrence, next_at, attempts');
+    const { first, second } = twoProcesses(
+      database,
+      'SELECT occurrence, next_at, attempts',
+    );
     const clock = scheduleClock();
     const dispatched: string[] = [];
     const service = (owner: typeof first) =>
@@ -143,11 +149,17 @@ describe.skipIf(!sql)('companions on the Postgres store', () => {
       const outcomes = await Promise.allSettled(
         services.flatMap((service) =>
           [0, 1].map(() =>
-            service.scheduleInput({ conversationId: 'limited', input: {}, afterMs: 60_000 }),
+            service.scheduleInput({
+              conversationId: 'limited',
+              input: {},
+              afterMs: 60_000,
+            }),
           ),
         ),
       );
-      expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+      expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(
+        1,
+      );
       expect(await services[0]?.listSchedules('limited')).toHaveLength(1);
     } finally {
       for (const service of services) service.close();
@@ -262,11 +274,16 @@ describe.skipIf(!sql)('companions on the Postgres store', () => {
     const counter = defineAgentProjection({
       name: 'counter',
       version: 1,
-      schema: (await import('zod')).z.object({ count: (await import('zod')).z.int() }),
+      schema: (await loadOnDemand(() => import('zod'))).z.object({
+        count: (await loadOnDemand(() => import('zod'))).z.int(),
+      }),
       initial: () => ({ count: 0 }),
       fold: (state) => ({ count: state.count + 1 }),
     });
-    const projections = createAgentProjectionStore({ store: first.store, host: first.host });
+    const projections = createAgentProjectionStore({
+      store: first.store,
+      host: first.host,
+    });
     for (let index = 0; index < 3; index += 1) {
       await first.store.appendEvent({
         conversationId: 'folded',
@@ -290,7 +307,10 @@ describe.skipIf(!sql)('companions on the Postgres store', () => {
     expect(Buffer.from(await target.store.exportConversation('folded'))).toEqual(
       Buffer.from(archive),
     );
-    const restored = createAgentProjectionStore({ store: target.store, host: target.host });
+    const restored = createAgentProjectionStore({
+      store: target.store,
+      host: target.host,
+    });
     expect((await restored.load('folded', counter))?.value).toEqual({ count: 3 });
   });
 
@@ -322,9 +342,10 @@ describe.skipIf(!sql)('companions on the Postgres store', () => {
       spills: await session.all(`SELECT 1 FROM ${t.spills} WHERE conversation_id = ?`, [
         conversationId,
       ]),
-      schedules: await session.all(`SELECT 1 FROM ${t.schedules} WHERE conversation_id = ?`, [
-        conversationId,
-      ]),
+      schedules: await session.all(
+        `SELECT 1 FROM ${t.schedules} WHERE conversation_id = ?`,
+        [conversationId],
+      ),
       children: await session.all(
         `SELECT 1 FROM ${t.children} WHERE parent_conversation_id = ?`,
         [conversationId],
@@ -375,13 +396,16 @@ describe.skipIf(!sql)('companions on the Postgres store', () => {
       authorization: validAuth,
     });
     expect(await spills.authorization?.(reference)).toEqual(validAuth);
-    expect((await spills.read({ reference, offset: 0, maxBytes: 64 })).authorization).toEqual(
-      validAuth,
-    );
+    expect(
+      (await spills.read({ reference, offset: 0, maxBytes: 64 })).authorization,
+    ).toEqual(validAuth);
 
     const exported = await first.store.exportConversation('pg-auth');
     await target.store.importConversation(exported);
-    const restored = createAgentSpillStore({ host: target.host, conversationId: 'pg-auth' });
+    const restored = createAgentSpillStore({
+      host: target.host,
+      conversationId: 'pg-auth',
+    });
     expect(await restored.authorization?.(reference)).toEqual(validAuth);
     expect(
       (await restored.read({ reference, offset: 0, maxBytes: 64 })).authorization,

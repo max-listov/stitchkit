@@ -1,4 +1,7 @@
-import { bindRealtimeClient, type RealtimeClientTransport } from '../browser/realtime-client';
+import {
+  bindRealtimeClient,
+  type RealtimeClientTransport,
+} from '../browser/realtime-client';
 import type { ClientFetch } from '../browser/transport';
 import { abortError } from '../internal/abort-error';
 import { type BackoffPolicy, createBackoff } from '../internal/backoff';
@@ -47,7 +50,13 @@ export interface DeviceRelayAgentStreamInput {
 
 /** Live lifecycle snapshot of `DeviceRelayAgent`. */
 export interface DeviceRelayAgentState {
-  readonly status: 'idle' | 'registering' | 'online' | 'disconnected' | 'refused' | 'closed';
+  readonly status:
+    | 'idle'
+    | 'registering'
+    | 'online'
+    | 'disconnected'
+    | 'refused'
+    | 'closed';
   readonly deviceId: string;
   readonly leaseExpiresAt?: number;
   readonly lastError?: DeviceRelayError;
@@ -129,10 +138,12 @@ function validateAgentConfig(config: DeviceRelayAgentConfig): ValidatedAgentConf
   const helloTimeoutMs = config.helloTimeoutMs ?? 10_000;
   const heartbeatTimeoutMs = config.heartbeatTimeoutMs ?? 5_000;
   const limits: AgentWorkLimits = {
-    maxRequestBodyBytes: config.maxRequestBodyBytes ?? DEFAULT_DEVICE_RELAY_MAX_REQUEST_BYTES,
+    maxRequestBodyBytes:
+      config.maxRequestBodyBytes ?? DEFAULT_DEVICE_RELAY_MAX_REQUEST_BYTES,
     maxResponseBodyBytes:
       config.maxResponseBodyBytes ?? DEFAULT_DEVICE_RELAY_MAX_RESPONSE_BYTES,
-    maxInFlightRequests: config.maxInFlightRequests ?? DEFAULT_DEVICE_RELAY_MAX_IN_FLIGHT_RPCS,
+    maxInFlightRequests:
+      config.maxInFlightRequests ?? DEFAULT_DEVICE_RELAY_MAX_IN_FLIGHT_RPCS,
     maxConcurrentStreams:
       config.maxConcurrentStreams ?? DEFAULT_DEVICE_RELAY_MAX_CONCURRENT_STREAMS,
     maxStreamFrameBytes:
@@ -222,7 +233,8 @@ function createAgentLifecycle(input: {
       helloBackoff.next(),
       () => {
         helloRetryTimer = undefined;
-        if (closed || permanentlyRefused || epoch !== generation || !client.connected) return;
+        if (closed || permanentlyRefused || epoch !== generation || !client.connected)
+          return;
         void register(epoch);
       },
       { unref: true },
@@ -236,7 +248,8 @@ function createAgentLifecycle(input: {
       Math.max(10, Math.floor(effectiveLeaseMs / 2)),
     );
     heartbeatTimer = setInterval(() => {
-      if (closed || permanentlyRefused || epoch !== generation || !client.connected) return;
+      if (closed || permanentlyRefused || epoch !== generation || !client.connected)
+        return;
       void client
         .request(
           'stitchkit.relay.heartbeat',
@@ -384,7 +397,13 @@ export function createDeviceRelayAgent(config: DeviceRelayAgentConfig): DeviceRe
     activeStreams.clear();
   };
 
-  const lifecycle = createAgentLifecycle({ config, validated, client, now, abortAllWork });
+  const lifecycle = createAgentLifecycle({
+    config,
+    validated,
+    client,
+    now,
+    abortAllWork,
+  });
 
   const offRpc = client.on('stitchkit.relay.rpc-request', (request) => {
     void handleAgentRpcRequest({
@@ -397,7 +416,9 @@ export function createDeviceRelayAgent(config: DeviceRelayAgentConfig): DeviceRe
     });
   });
   const offCancel = client.on('stitchkit.relay.rpc-cancel', (cancel) => {
-    inFlightRpcs.get(cancel.requestId)?.abort(abortError(cancel.reason ?? 'Cancelled by hub'));
+    inFlightRpcs
+      .get(cancel.requestId)
+      ?.abort(abortError(cancel.reason ?? 'Cancelled by hub'));
   });
   const offStreamOpen = client.on('stitchkit.relay.stream-open', (request) => {
     handleAgentStreamOpen({

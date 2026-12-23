@@ -74,7 +74,11 @@ const MAX_PEEK_BYTES = 64 * 1024;
 function codecOf(mediaType: string): OpenRouterSpeechFormat | undefined {
   if (mediaType === 'audio/mpeg' || mediaType === 'audio/mp3') return 'mp3';
   if (mediaType === 'audio/pcm' || mediaType === 'audio/l16') return 'pcm';
-  if (mediaType === 'audio/wav' || mediaType === 'audio/x-wav' || mediaType === 'audio/wave')
+  if (
+    mediaType === 'audio/wav' ||
+    mediaType === 'audio/x-wav' ||
+    mediaType === 'audio/wave'
+  )
     return 'wav';
   return undefined;
 }
@@ -139,7 +143,8 @@ function parseMp3(bytes: Uint8Array): OpenRouterSpeechAudioFormat | undefined {
     const rates = MPEG_SAMPLE_RATES[version];
     const sampleRate = rates?.[(b2 >> 2) & 0x03];
     const kbps = (version === 3 ? LAYER3_KBPS_V1 : LAYER3_KBPS_V2)[(b2 >> 4) & 0x0f];
-    if (layer !== 1 || sampleRate === undefined || kbps === undefined || kbps === 0) continue;
+    if (layer !== 1 || sampleRate === undefined || kbps === undefined || kbps === 0)
+      continue;
     const channels = (bytes[at + 3] ?? 0) >> 6 === 3 ? 1 : 2;
     return { codec: 'mp3', sampleRate, channels, bitRate: kbps * 1000 };
   }

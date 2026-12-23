@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { parseCliOptions, resolveCompatProviderPlan } from '../scripts/live-provider-smoke';
+import {
+  parseCliOptions,
+  resolveCompatProviderPlan,
+} from '../scripts/live-provider-smoke';
 
 describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
   test('parseCliOptions applies defaults and accepts both spaced and = flags', () => {
@@ -32,7 +35,9 @@ describe('live-provider-smoke CLI and OpenRouter compat plan', () => {
     expect(parseCliOptions(['--via-openrouter=false']).viaOpenrouter).toBe(false);
     expect(() => parseCliOptions(['--unknown-flag'])).toThrow('Unknown CLI flag');
     expect(() => parseCliOptions(['--provider'])).toThrow('Missing value for CLI flag');
-    expect(() => parseCliOptions(['--via-openrouter=maybe'])).toThrow('Invalid boolean value');
+    expect(() => parseCliOptions(['--via-openrouter=maybe'])).toThrow(
+      'Invalid boolean value',
+    );
   });
 
   test('resolveCompatProviderPlan routes direct, auto-compat, forced --via-openrouter, and unverified', () => {

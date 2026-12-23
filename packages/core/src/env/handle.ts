@@ -42,7 +42,9 @@ export function withOverride(
   };
 }
 
-export function createEnvHandle<S extends EnvShape>(input: EnvHandleInput<S>): EnvHandle<S> {
+export function createEnvHandle<S extends EnvShape>(
+  input: EnvHandleInput<S>,
+): EnvHandle<S> {
   let layer: EnvSource | undefined;
   let current = input.load(undefined);
   const view: Record<string, unknown> = {};

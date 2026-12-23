@@ -60,7 +60,9 @@ export function createDateColumn<T extends object>(
 ): ColumnDef<typeof dataTableFeatures, T, unknown> {
   return {
     accessorKey,
-    header: ({ column }) => <SortableHeader column={column}>{headerLabel}</SortableHeader>,
+    header: ({ column }) => (
+      <SortableHeader column={column}>{headerLabel}</SortableHeader>
+    ),
     cell: ({ row }) => {
       const value = row.getValue(accessorKey);
       if (!value) return null;
@@ -77,7 +79,7 @@ export function createDateColumn<T extends object>(
   };
 }
 
-export interface ActionItem<T extends object> {
+interface ActionItem<T extends object> {
   icon: Icon;
   label: string;
   onClick?: (row: T) => void;

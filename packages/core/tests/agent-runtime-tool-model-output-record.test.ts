@@ -34,7 +34,9 @@ const usage = {
 /** The `output` of every tool-result part the model was sent in `request`. */
 function toolOutputs(request: AgentModelRequest | undefined): unknown[] {
   return (request?.messages ?? []).flatMap((message) =>
-    message.role === 'tool' ? message.content.map((part) => Reflect.get(part, 'output')) : [],
+    message.role === 'tool'
+      ? message.content.map((part) => Reflect.get(part, 'output'))
+      : [],
   );
 }
 
@@ -154,7 +156,9 @@ describe('a later turn sends what toModelOutput showed the model', () => {
   });
 
   test('a string output without toModelOutput is text in both turns', async () => {
-    const tools = { report: defineAgentTool({ input: z.object({}), execute: () => 'plain' }) };
+    const tools = {
+      report: defineAgentTool({ input: z.object({}), execute: () => 'plain' }),
+    };
     const { sameRun, nextTurn } = await twoTurns(tools, createMemoryAgentRuntimeStore());
     expect(sameRun).toEqual([{ type: 'text', value: 'plain' }]);
     expect(nextTurn).toEqual(sameRun);
@@ -178,7 +182,9 @@ describe('a record without the model output is replayed through toModelOutput', 
     const recorded = messages.flatMap((message) =>
       message.parts.filter((part) => part.type === 'tool-result'),
     );
-    expect(recorded.map((part) => part.modelOutput)).toEqual([{ type: 'text', value: 'n=1' }]);
+    expect(recorded.map((part) => part.modelOutput)).toEqual([
+      { type: 'text', value: 'n=1' },
+    ]);
 
     const before = messages.map((message) => ({
       ...message,
@@ -187,7 +193,9 @@ describe('a record without the model output is replayed through toModelOutput', 
       ),
     }));
     calls.count = 0;
-    const projected = await projectAgentHistory(before, { tools: { report: jsonReader } });
+    const projected = await projectAgentHistory(before, {
+      tools: { report: jsonReader },
+    });
     expect(JSON.stringify(projected)).toContain('"output":{"type":"text","value":"n=1"}');
     expect(calls.count).toBe(1);
   });
@@ -203,7 +211,11 @@ describe('a record without the model output is replayed through toModelOutput', 
           type: 'content',
           value: [
             { type: 'text', text: 'see file' },
-            { type: 'file', data: { type: 'data', data: 'AQID' }, mediaType: 'image/png' },
+            {
+              type: 'file',
+              data: { type: 'data', data: 'AQID' },
+              mediaType: 'image/png',
+            },
           ],
         };
       },
@@ -246,7 +258,9 @@ describe('a record without the model output is replayed through toModelOutput', 
 describe('the executor wire does not carry it', () => {
   test('a wire part is every block of a message part except runtime-only tool-input parts and tool-result modelOutput', () => {
     const types = (options: readonly { readonly shape: Record<string, unknown> }[]) =>
-      options.map((option) => String(Reflect.get(Object(option.shape.type), 'value'))).sort();
+      options
+        .map((option) => String(Reflect.get(Object(option.shape.type), 'value')))
+        .sort();
     const runtimeOnlyTypes = new Set(['tool-input-request', 'tool-input-response']);
     expect(types(ExecutorMessagePartSchema.options)).toEqual(
       types(AgentMessagePartSchema.options).filter((type) => !runtimeOnlyTypes.has(type)),

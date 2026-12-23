@@ -15,8 +15,9 @@ export function unknownUsage(): AgentUsage {
 
 /** Every field present, so a reader never has to tell an absent key from a reported zero. */
 export function statedUsage(usage: AgentUsage | undefined): AgentUsage {
-  const stated = (value: AgentUsage['inputTokens'] | undefined): AgentUsage['inputTokens'] =>
-    value ?? { provenance: 'unavailable' };
+  const stated = (
+    value: AgentUsage['inputTokens'] | undefined,
+  ): AgentUsage['inputTokens'] => value ?? { provenance: 'unavailable' };
   if (!usage) return unknownUsage();
   return {
     inputTokens: stated(usage.inputTokens),

@@ -233,9 +233,13 @@ export async function createRotatingDiagnosticJournalStorage(
         await active.append(bytes);
         return { ...snapshot(), rotated };
       } catch (error) {
-        throw new DiagnosticJournalStorageError('write', 'Diagnostic journal write failed', {
-          cause: error,
-        });
+        throw new DiagnosticJournalStorageError(
+          'write',
+          'Diagnostic journal write failed',
+          {
+            cause: error,
+          },
+        );
       }
     },
     snapshot,

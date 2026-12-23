@@ -78,7 +78,10 @@ test('canonical JSON is independent of locale collation', () => {
 
 test('canonical JSON exact escaped literals charge both keys and values in UTF-8', () => {
   const cases = [
-    { value: '\b\f\n\r\t\u0000\u001f"\\', text: '"\\b\\f\\n\\r\\t\\u0000\\u001f\\"\\\\"' },
+    {
+      value: '\b\f\n\r\t\u0000\u001f"\\',
+      text: '"\\b\\f\\n\\r\\t\\u0000\\u001f\\"\\\\"',
+    },
     { value: '\u007f\u0080\u07ff\u0800\uffff', text: '"\u007f\u0080\u07ff\u0800\uffff"' },
     { value: '\ud800', text: '"\\ud800"' },
     { value: '\udfff', text: '"\\udfff"' },
@@ -99,9 +102,9 @@ test('canonical JSON exact escaped literals charge both keys and values in UTF-8
 });
 
 test('canonical JSON byte bounds agree with independent encoder over every UTF-16 code unit', () => {
-  const value = Array.from({ length: 2 ** 16 }, (_, unit) => String.fromCharCode(unit)).join(
-    '',
-  );
+  const value = Array.from({ length: 2 ** 16 }, (_, unit) =>
+    String.fromCharCode(unit),
+  ).join('');
   const expected = JSON.stringify(value);
   const bytes = new TextEncoder().encode(expected).byteLength;
   expect(canonicalJson(value, { maxBytes: bytes })).toBe(expected);
@@ -124,7 +127,10 @@ test('canonical JSON keeps numeric literals, omitted-member nodes and own __prot
 });
 
 test('a refusal names whether a limit was exceeded or the value is not JSON', () => {
-  const reason = (value: unknown, options?: Parameters<typeof canonicalJson>[1]): unknown => {
+  const reason = (
+    value: unknown,
+    options?: Parameters<typeof canonicalJson>[1],
+  ): unknown => {
     try {
       canonicalJson(value, options);
     } catch (error) {

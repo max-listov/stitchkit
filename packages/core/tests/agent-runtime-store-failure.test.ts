@@ -154,7 +154,9 @@ describe('a store failure outside the turn leaves no active run behind', () => {
   test('a store that never answers rejects with the run to abandon', async () => {
     const { durable, store } = failing('commitRunTerminal', 1, 4);
     const runtime = runtimeOver(store);
-    const refusal = await submit(runtime, 'first').result.catch((error: unknown) => error);
+    const refusal = await submit(runtime, 'first').result.catch(
+      (error: unknown) => error,
+    );
     if (!(refusal instanceof AgentRunUnsettledError)) throw refusal;
     expect(refusal.run.state).toBe('running');
     expect(refusal.cause).toEqual(new Error('commitRunTerminal failed'));
@@ -249,7 +251,10 @@ describe('a store failure outside the turn leaves no active run behind', () => {
       },
     });
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store,
       runs: { key: () => 'one-lane' },
       models: {
@@ -342,7 +347,9 @@ describe('a store failure outside the turn leaves no active run behind', () => {
       },
     };
     const runtime = runtimeOver(store);
-    const refusal = await submit(runtime, 'first').result.catch((error: unknown) => error);
+    const refusal = await submit(runtime, 'first').result.catch(
+      (error: unknown) => error,
+    );
     if (!(refusal instanceof AgentRunUnsettledError)) throw refusal;
     down = false;
     expect(refusal.run.state).toBe('queued');

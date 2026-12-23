@@ -65,7 +65,10 @@ export interface TrackingOutboxStorage<
   TEvent extends TrackingQueuedEvent = TrackingQueuedEvent,
 > {
   transact<T>(
-    fn: (tx: { meta: TrackingOutboxMeta; events: TrackingOutboxEvents<TEvent> }) => Promise<T>,
+    fn: (tx: {
+      meta: TrackingOutboxMeta;
+      events: TrackingOutboxEvents<TEvent>;
+    }) => Promise<T>,
     /** `readonly` for a pure read, so one tab's reads do not queue behind another's writes. */
     mode?: 'readonly' | 'readwrite',
   ): Promise<T>;
@@ -89,7 +92,9 @@ export interface TrackingOutboxHealth {
   dropped: number;
 }
 
-export interface TrackingOutbox<TEvent extends TrackingQueuedEvent = TrackingQueuedEvent> {
+export interface TrackingOutbox<
+  TEvent extends TrackingQueuedEvent = TrackingQueuedEvent,
+> {
   /** Browser lineage — shared by every tab, survives reload and login. */
   streamId(): Promise<string>;
   /** Atomically reserve `count` consecutive sequence numbers. */

@@ -95,7 +95,10 @@ async function exercise(hrefPolicy) {
       delivered.push(structuredClone(batch));
       return {
         accepted: batch.events.length,
-        dispositions: batch.events.map(({ eventId }) => ({ eventId, status: 'accepted' })),
+        dispositions: batch.events.map(({ eventId }) => ({
+          eventId,
+          status: 'accepted',
+        })),
       };
     },
     unload: (batch) => {

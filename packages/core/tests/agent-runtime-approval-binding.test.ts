@@ -111,7 +111,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       },
       {
         role: 'tool',
-        content: [{ type: 'tool-approval-response', approvalId: 'apr-1', approved: true }],
+        content: [
+          { type: 'tool-approval-response', approvalId: 'apr-1', approved: true },
+        ],
       },
     ];
 
@@ -167,7 +169,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       parts: [{ type: 'text', text: 'Delete draft-1' }],
       context: {},
     }).result;
-    const req1 = turn1.message.parts.find((part) => part.type === 'tool-approval-request');
+    const req1 = turn1.message.parts.find(
+      (part) => part.type === 'tool-approval-request',
+    );
     expect(req1?.type).toBe('tool-approval-request');
     if (req1?.type !== 'tool-approval-request') return;
 
@@ -184,7 +188,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       conversationId: 'conv-collision-e2e',
       idempotencyKey: 'msg-3',
       role: 'tool',
-      parts: [{ type: 'tool-approval-response', approvalId: req1.approvalId, approved: true }],
+      parts: [
+        { type: 'tool-approval-response', approvalId: req1.approvalId, approved: true },
+      ],
       context: {},
     }).result;
 
@@ -319,7 +325,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       parts: [{ type: 'text', text: 'Run turn 2' }],
       context: {},
     }).result;
-    const req2 = turn2.message.parts.find((part) => part.type === 'tool-approval-request');
+    const req2 = turn2.message.parts.find(
+      (part) => part.type === 'tool-approval-request',
+    );
     expect(req2?.type).toBe('tool-approval-request');
     if (req2?.type !== 'tool-approval-request') return;
 
@@ -327,7 +335,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       conversationId: 'conv-reuse-settled-e2e',
       idempotencyKey: 'msg-3',
       role: 'tool',
-      parts: [{ type: 'tool-approval-response', approvalId: req2.approvalId, approved: true }],
+      parts: [
+        { type: 'tool-approval-response', approvalId: req2.approvalId, approved: true },
+      ],
       context: {},
     }).result;
 
@@ -533,7 +543,11 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       {
         role: 'assistant',
         content: [
-          { type: 'tool-approval-request', approvalId: 'apr-before', toolCallId: 'call-1' },
+          {
+            type: 'tool-approval-request',
+            approvalId: 'apr-before',
+            toolCallId: 'call-1',
+          },
           {
             type: 'tool-call',
             toolCallId: 'call-1',
@@ -592,7 +606,11 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       {
         role: 'assistant',
         content: [
-          { type: 'tool-approval-request', approvalId: 'apr-split', toolCallId: 'call-1' },
+          {
+            type: 'tool-approval-request',
+            approvalId: 'apr-split',
+            toolCallId: 'call-1',
+          },
         ],
       },
       {
@@ -608,7 +626,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       },
       {
         role: 'tool',
-        content: [{ type: 'tool-approval-response', approvalId: 'apr-split', approved: true }],
+        content: [
+          { type: 'tool-approval-response', approvalId: 'apr-split', approved: true },
+        ],
       },
     ];
     expect(
@@ -642,7 +662,11 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
             toolName: 'deleteItem',
             input: { id: 'original' },
           },
-          { type: 'tool-approval-request', approvalId: 'apr-fixed', toolCallId: 'call-1' },
+          {
+            type: 'tool-approval-request',
+            approvalId: 'apr-fixed',
+            toolCallId: 'call-1',
+          },
         ],
       },
       {
@@ -654,12 +678,18 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
             toolName: 'deleteItem',
             input: { id: 'hijacked' },
           },
-          { type: 'tool-approval-request', approvalId: 'apr-fixed', toolCallId: 'call-1' },
+          {
+            type: 'tool-approval-request',
+            approvalId: 'apr-fixed',
+            toolCallId: 'call-1',
+          },
         ],
       },
       {
         role: 'tool',
-        content: [{ type: 'tool-approval-response', approvalId: 'apr-fixed', approved: true }],
+        content: [
+          { type: 'tool-approval-response', approvalId: 'apr-fixed', approved: true },
+        ],
       },
     ];
     expect(
@@ -709,7 +739,11 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       },
     ];
     await expect(
-      collectApprovalContinuations({ messages: orphanMessages, tools, secret: undefined }),
+      collectApprovalContinuations({
+        messages: orphanMessages,
+        tools,
+        secret: undefined,
+      }),
     ).rejects.toBeInstanceOf(AgentToolCallNotFoundForApprovalError);
 
     // 3. toolApprovalSecret HMAC positive and negative controls under cross-step collision.
@@ -729,7 +763,9 @@ describe('collectApprovalContinuations: message-scoped tool-call binding', () =>
       toolInput: { id: 'PROD-DB' },
     });
 
-    const signedCollisionMessages = (signature: string | undefined): AgentModelMessage[] => [
+    const signedCollisionMessages = (
+      signature: string | undefined,
+    ): AgentModelMessage[] => [
       {
         role: 'assistant',
         content: [

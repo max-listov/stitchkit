@@ -107,7 +107,11 @@ describe('a streamed stdin', () => {
     exactInput.write('4567');
     exactInput.close();
     let echoed = '';
-    for (let next = await exactReader.read(); !next.done; next = await exactReader.read()) {
+    for (
+      let next = await exactReader.read();
+      !next.done;
+      next = await exactReader.read()
+    ) {
       echoed += decoder.decode(next.value, { stream: true });
     }
     expect(echoed).toBe('01234567');
@@ -297,7 +301,8 @@ describe('a streamed stdin', () => {
           trackGroupLeader(event);
         },
         onOutput(bytes, channel) {
-          if (channel === 'stdout' && decoder.decode(bytes).includes('ready')) ready.resolve();
+          if (channel === 'stdout' && decoder.decode(bytes).includes('ready'))
+            ready.resolve();
         },
       },
       (child) => {

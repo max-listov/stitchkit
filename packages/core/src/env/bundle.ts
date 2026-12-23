@@ -40,9 +40,12 @@ function parseBundled(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new TypeError(`${BUNDLED_EXPRESSION} is not the JSON loadEnvForBundler defines`, {
-      cause: error,
-    });
+    throw new TypeError(
+      `${BUNDLED_EXPRESSION} is not the JSON loadEnvForBundler defines`,
+      {
+        cause: error,
+      },
+    );
   }
 }
 

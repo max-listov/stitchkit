@@ -57,12 +57,12 @@ describe('checkOperationCoverage', () => {
   });
 
   test('a command line has what the contract exposes there', () => {
-    expect(checkOperationCoverage({ contracts, by: { surface: 'CLI' } }).missing).toEqual([
-      'home.default',
-      'home.settle',
-      'home.watch',
-    ]);
-    expect(checkOperationCoverage({ contracts, by: { surface: 'HTTP' } }).missing).toEqual([]);
+    expect(checkOperationCoverage({ contracts, by: { surface: 'CLI' } }).missing).toEqual(
+      ['home.default', 'home.settle', 'home.watch'],
+    );
+    expect(
+      checkOperationCoverage({ contracts, by: { surface: 'HTTP' } }).missing,
+    ).toEqual([]);
   });
 
   test('an exception that is not needed any more is stale', () => {
@@ -71,7 +71,9 @@ describe('checkOperationCoverage', () => {
       'home.set': 'was not there once',
       'home.gone': 'an operation that was removed',
     };
-    const by = { sources: ['client.home.set(', 'client.home.default(', 'client.home.watch('] };
+    const by = {
+      sources: ['client.home.set(', 'client.home.default(', 'client.home.watch('],
+    };
     expect(checkOperationCoverage({ contracts, by, exceptions })).toEqual({
       missing: [],
       stale: ['home.set', 'home.gone'],

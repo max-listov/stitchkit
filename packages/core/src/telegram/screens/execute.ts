@@ -28,7 +28,10 @@ import type {
   LinkPreviewOptions,
   ParseMode,
 } from 'grammy/types';
-import { classifyTelegramEditRefusal, classifyTelegramSendFailure } from '../send-failure';
+import {
+  classifyTelegramEditRefusal,
+  classifyTelegramSendFailure,
+} from '../send-failure';
 import type { PlanStep, ShownMessage, ViewPlan } from './reconcile';
 import type { OutgoingMessage } from './render';
 
@@ -80,9 +83,12 @@ export class PlanInterrupted extends Error {
     readonly sentIds: readonly number[],
     override readonly cause: unknown,
   ) {
-    super('[stitchkit] telegram screens: a view was left half-drawn by a Bot API failure.', {
-      cause,
-    });
+    super(
+      '[stitchkit] telegram screens: a view was left half-drawn by a Bot API failure.',
+      {
+        cause,
+      },
+    );
     this.name = 'PlanInterrupted';
   }
 }
@@ -101,7 +107,9 @@ function captionOption(message: OutgoingMessage) {
   return message.html === undefined ? {} : { caption: message.html, parse_mode: HTML };
 }
 
-function richPayload(message: OutgoingMessage): InputRichMessage | Promise<InputRichMessage> {
+function richPayload(
+  message: OutgoingMessage,
+): InputRichMessage | Promise<InputRichMessage> {
   return message.richBuild ? message.richBuild() : (message.rich ?? {});
 }
 

@@ -7,6 +7,7 @@ import {
   type MethodDef,
   type StitchLogger,
 } from '../src/entrypoints/server';
+import { realtimeContractViolation } from '../src/realtime/rejection';
 
 // A param route with a body schema — a validation failure happens BEFORE
 // `beforeHandle`, so it exercises the error path where the context used to be
@@ -34,7 +35,6 @@ describe('a realtime violation thrown inside an HTTP handler', () => {
   afterEach(() => server?.shutdown({ gracePeriodMs: 0 }));
 
   test('the HTTP response does not expose the event name or field paths', async () => {
-    const { realtimeContractViolation } = await import('../src/realtime/rejection');
     const throwing = defineContract(
       { prefix: 'orders' },
       {

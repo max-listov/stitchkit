@@ -46,7 +46,9 @@ export function createApplicationHealthHandler(
         : snapshot.lifecycle !== 'failed' && snapshot.lifecycle !== 'stopped';
     return jsonResponse(projectApplicationStatus(snapshot), {
       status: healthy ? 200 : 503,
-      ...(healthy ? {} : { headers: { 'Retry-After': String(parsed.retryAfterSeconds) } }),
+      ...(healthy
+        ? {}
+        : { headers: { 'Retry-After': String(parsed.retryAfterSeconds) } }),
     });
   };
 }

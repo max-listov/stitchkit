@@ -166,8 +166,10 @@ export async function parseMultipart(
       if (!policy) badRequest(`Unexpected multipart file field: ${part.name}`);
       const count = (counts.get(part.name) ?? 0) + 1;
       counts.set(part.name, count);
-      const maxFiles = policy.multiple === true ? (policy.maxFiles ?? DEFAULT_MAX_PARTS) : 1;
-      if (count > maxFiles) badRequest(`Too many files for multipart field: ${part.name}`);
+      const maxFiles =
+        policy.multiple === true ? (policy.maxFiles ?? DEFAULT_MAX_PARTS) : 1;
+      if (count > maxFiles)
+        badRequest(`Too many files for multipart field: ${part.name}`);
       const contentType = part.contentType ?? '';
       if (policy.contentTypes && !matchesContentType(contentType, policy.contentTypes)) {
         badRequest(`Unsupported content type for multipart field "${part.name}"`);

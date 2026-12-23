@@ -104,7 +104,9 @@ describe('contract HEAD endpoints', () => {
     );
     expect(head.status).toBe(200);
     expect(head.headers.get('content-length')).toBe('10');
-    expect(head.headers.get('access-control-allow-origin')).toBe('https://app.example.com');
+    expect(head.headers.get('access-control-allow-origin')).toBe(
+      'https://app.example.com',
+    );
     expect(await head.text()).toBe('');
 
     const get = await handler(new Request('http://local/assets/file.txt'));

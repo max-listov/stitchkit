@@ -152,7 +152,9 @@ export function defineOpaqueToken(config: OpaqueTokenConfig = {}): OpaqueTokenSp
 
   function hash(raw: string, context?: string): string {
     if (typeof raw !== 'string' || raw.length === 0) {
-      throw new TypeError('[stitchkit] opaque token raw value must be a non-empty string');
+      throw new TypeError(
+        '[stitchkit] opaque token raw value must be a non-empty string',
+      );
     }
     const effectiveContext = resolveContext(context);
     const input = effectiveContext !== undefined ? `${effectiveContext}\0${raw}` : raw;
@@ -161,7 +163,9 @@ export function defineOpaqueToken(config: OpaqueTokenConfig = {}): OpaqueTokenSp
 
   function preview(raw: string): string {
     if (!isWellFormed(raw)) {
-      throw new TypeError('[stitchkit] cannot compute preview for a malformed opaque token');
+      throw new TypeError(
+        '[stitchkit] cannot compute preview for a malformed opaque token',
+      );
     }
     return raw.slice(0, prefix.length + previewLength);
   }
@@ -179,7 +183,10 @@ export function defineOpaqueToken(config: OpaqueTokenConfig = {}): OpaqueTokenSp
 
   function verifyDigest(raw: string, expectedDigest: string, context?: string): boolean {
     if (!isWellFormed(raw)) return false;
-    if (typeof expectedDigest !== 'string' || expectedDigest.length !== expectedDigestLength) {
+    if (
+      typeof expectedDigest !== 'string' ||
+      expectedDigest.length !== expectedDigestLength
+    ) {
       return false;
     }
     const computed = hash(raw, context);

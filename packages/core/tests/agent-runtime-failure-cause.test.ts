@@ -30,7 +30,9 @@ import {
 
 const unmeasured = { provenance: 'unavailable' } as const;
 
-function composition(tools: AgentRuntimeConfig<object>['tools']): AgentRuntimeConfig<object> {
+function composition(
+  tools: AgentRuntimeConfig<object>['tools'],
+): AgentRuntimeConfig<object> {
   const models = defineModelRegistry({
     providers: { scripted: { create: () => createScriptedModelDriver({ steps: [] }) } },
     models: {
@@ -127,7 +129,8 @@ describe('the cause of a runtime_failure', () => {
   test('a composition without a required member is refused when it is made', () => {
     const { tools: _tools, prompt: _prompt, ...partial } = composition(failingTools);
     // Boundary cast: this stands in for a composition written in JavaScript, which no type check reaches.
-    const untyped = partial as unknown as AgentRuntimeConfig<object>;
+    // @ts-expect-error not what the type asks for: the test hands over exactly this
+    const untyped: AgentRuntimeConfig<object> = partial;
     expect(() => createAgentRuntime(untyped)).toThrow(
       new TypeError('createAgentRuntime: missing prompt, tools'),
     );
@@ -137,7 +140,10 @@ describe('the cause of a runtime_failure', () => {
     'the guide example of the operator sink compiles',
     () => {
       const example = snippetContaining(
-        guideSection('docs/guide/agent-runtime.md', '### When a run ends `runtime_failure`'),
+        guideSection(
+          'docs/guide/agent-runtime.md',
+          '### When a run ends `runtime_failure`',
+        ),
         'includeInternalCause: true',
       );
       const prelude = [

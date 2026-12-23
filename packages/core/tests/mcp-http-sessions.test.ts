@@ -147,7 +147,10 @@ async function connectHttpClient(
     resolveGetStream = resolve;
   });
 
-  const wrappedFetch = async (input: string | URL, init?: RequestInit): Promise<Response> => {
+  const wrappedFetch = async (
+    input: string | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
     const response = await fetch(input, init);
     const method = init?.method ?? 'GET';
     if (method.toUpperCase() === 'GET' && response.status === 200) {
@@ -254,7 +257,11 @@ describe('createMcpHandler opt-in bounded stateful HTTP sessions', () => {
           );
         }),
       ]);
-      expect(refreshedByNotification).toEqual(['health_ping', 'invoices_list', 'tool_search']);
+      expect(refreshedByNotification).toEqual([
+        'health_ping',
+        'invoices_list',
+        'tool_search',
+      ]);
 
       // Revealed tool is now callable and passes validation + hooks.
       const listedNames = (await client.listTools()).tools.map((t) => t.name).sort();
@@ -279,7 +286,12 @@ describe('createMcpHandler opt-in bounded stateful HTTP sessions', () => {
           'mcp-session-id': transport.sessionId ?? '',
           'mcp-protocol-version': '2025-11-25',
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 99, method: 'tools/list', params: {} }),
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 99,
+          method: 'tools/list',
+          params: {},
+        }),
       });
       expect(probe.status).toBe(200);
       expect(probe.headers.get(MCP_CATALOG_HEADER)).toBeNull();
@@ -570,7 +582,9 @@ describe('createMcpHandler opt-in bounded stateful HTTP sessions', () => {
       expect(oversized.status).toBe(413);
 
       // Invalid JSON → 400.
-      const badJson = await handler.fetch(mcpPostRequest('http://127.0.0.1/mcp', '{not-json'));
+      const badJson = await handler.fetch(
+        mcpPostRequest('http://127.0.0.1/mcp', '{not-json'),
+      );
       expect(badJson.status).toBe(400);
 
       // Batch array, initialize notification (missing id), and non-initialize without session ID → 400 without occupying any slot.
@@ -626,8 +640,12 @@ describe('createMcpHandler opt-in bounded stateful HTTP sessions', () => {
 
       // Concurrent initialize race with maxSessions: 1 → strictly one 200 and one 503.
       const [r1, r2] = await Promise.all([
-        handler.fetch(mcpPostRequest('http://127.0.0.1/mcp', JSON.stringify(initPayload(1)))),
-        handler.fetch(mcpPostRequest('http://127.0.0.1/mcp', JSON.stringify(initPayload(2)))),
+        handler.fetch(
+          mcpPostRequest('http://127.0.0.1/mcp', JSON.stringify(initPayload(1))),
+        ),
+        handler.fetch(
+          mcpPostRequest('http://127.0.0.1/mcp', JSON.stringify(initPayload(2))),
+        ),
       ]);
       expect([r1.status, r2.status].sort((a, b) => a - b)).toEqual([200, 503]);
       const winner = r1.status === 200 ? r1 : r2;
@@ -736,7 +754,12 @@ describe('createMcpHandler opt-in bounded stateful HTTP sessions', () => {
           'mcp-session-id': sessionId ?? '',
           'mcp-protocol-version': '2025-11-25',
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 77, method: 'tools/list', params: {} }),
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 77,
+          method: 'tools/list',
+          params: {},
+        }),
       });
       expect(expiredRes.status).toBe(404);
     } finally {

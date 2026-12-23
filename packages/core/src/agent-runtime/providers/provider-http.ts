@@ -1,4 +1,8 @@
-import { concatChunks, readBoundedChunks, readBoundedText } from '../../internal/bounded-body';
+import {
+  concatChunks,
+  readBoundedChunks,
+  readBoundedText,
+} from '../../internal/bounded-body';
 import { redactProviderFailureText } from '../../internal/provider-redaction';
 import { isRecord } from '../../internal/typed';
 import { AgentProviderError, type AgentProviderFailureReason } from './provider-failure';
@@ -27,7 +31,10 @@ export function detachProviderBodyAbortGuard(body: ReadableStream<Uint8Array>): 
 }
 
 /** Parse `retry-after-ms` or standard `Retry-After` (delta-seconds or HTTP-date) into ms. */
-export function parseRetryAfterMs(headers: Headers, nowMs = Date.now()): number | undefined {
+export function parseRetryAfterMs(
+  headers: Headers,
+  nowMs = Date.now(),
+): number | undefined {
   const rawMs = headers.get('retry-after-ms')?.trim();
   if (rawMs !== undefined && /^\d+(?:\.\d+)?$/u.test(rawMs)) {
     const parsed = Number(rawMs);
@@ -136,7 +143,10 @@ export interface PostProviderStreamInput {
   readonly requestHeaders?: Readonly<Record<string, string>>;
   readonly body: unknown;
   readonly signal: AbortSignal;
-  readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => Promise<Response>;
   readonly parseError: (
     payload: unknown,
     rawText: string,
@@ -172,7 +182,8 @@ async function readErrorBodyPrefix(
       keptBytes += slice.byteLength;
     },
   });
-  const text = keptBytes === 0 ? '' : new TextDecoder().decode(concatChunks(kept, keptBytes));
+  const text =
+    keptBytes === 0 ? '' : new TextDecoder().decode(concatChunks(kept, keptBytes));
   return { text, truncated: result.kind === 'over-limit' };
 }
 
@@ -212,7 +223,9 @@ export async function buildProviderHttpError(
   const retryableOverride = shouldRetryHeader === 'false' ? false : undefined;
   const maxErrorBytes = input.maxErrorBytes ?? DEFAULT_MAX_ERROR_BODY_BYTES;
   const prefix = await readErrorBodyPrefix(response, maxErrorBytes, signal);
-  const truncationNote = prefix.truncated ? ` [truncated after ${maxErrorBytes} bytes]` : '';
+  const truncationNote = prefix.truncated
+    ? ` [truncated after ${maxErrorBytes} bytes]`
+    : '';
   const rawText = prefix.truncated ? `${prefix.text}${truncationNote}` : prefix.text;
   let parsed: unknown;
   if (!prefix.truncated && prefix.text.length > 0) {
@@ -408,7 +421,10 @@ export function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Narrow helper to read a nested record cleanly without casts. */
-export function recordField(value: unknown, key: string): Record<string, unknown> | undefined {
+export function recordField(
+  value: unknown,
+  key: string,
+): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
   const nested = value[key];
   return isRecord(nested) ? nested : undefined;

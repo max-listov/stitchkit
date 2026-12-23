@@ -49,7 +49,14 @@ export function readCliTokens(
   config: CliConfigForParse,
 ): CliTokens {
   const fwState: FrameworkFlagState = {
-    fw: { json: false, wait: false, quiet: false, dryRun: false, help: false, schema: false },
+    fw: {
+      json: false,
+      wait: false,
+      quiet: false,
+      dryRun: false,
+      help: false,
+      schema: false,
+    },
     fwFlags: new Map(),
     viewFlags: new Map(),
     ascending: false,
@@ -90,7 +97,9 @@ export function readCliTokens(
       const info = fieldFor(field);
       if (info?.kind === 'boolean') {
         const separate =
-          inline === undefined && adjacent(i + 1) ? separateBoolValue(argv[i + 1]) : undefined;
+          inline === undefined && adjacent(i + 1)
+            ? separateBoolValue(argv[i + 1])
+            : undefined;
         if (separate !== undefined) i++;
         pushFlag(field, inline ?? String(separate ?? true));
         if (inline !== undefined && info.pureBoolean === true) {
@@ -118,7 +127,9 @@ export function readCliTokens(
     let { value } = option;
     if (name.length === 0) throw new CliArgumentError('Invalid empty option name');
     if (json && RESERVED_CLI_OPTIONS.has(name)) {
-      throw new CliArgumentError(`--${name} is a framework option and does not accept :=JSON`);
+      throw new CliArgumentError(
+        `--${name} is a framework option and does not accept :=JSON`,
+      );
     }
 
     if (option.globalKind !== undefined) {

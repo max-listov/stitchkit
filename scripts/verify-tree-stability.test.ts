@@ -72,12 +72,16 @@ test('the actual runner never certifies a mixed tree, including mutation then re
         return output;
       }
       await run();
-      expect(await readFile(join(root, '.runs'), 'utf8')).toBe(`${FAST_STEPS.join('\n')}\n`);
+      expect(await readFile(join(root, '.runs'), 'utf8')).toBe(
+        `${FAST_STEPS.join('\n')}\n`,
+      );
       const history = await readGreenGates('verify:fast', join(memo, 'green-gates.json'));
       expect(history.length).toBe(['stable', 'ignored-churn'].includes(mode) ? 1 : 0);
       if (['stable', 'ignored-churn'].includes(mode)) {
         expect(await run()).toContain('skipping');
-        expect(await readFile(join(root, '.runs'), 'utf8')).toBe(`${FAST_STEPS.join('\n')}\n`);
+        expect(await readFile(join(root, '.runs'), 'utf8')).toBe(
+          `${FAST_STEPS.join('\n')}\n`,
+        );
       } else if (mode === 'restore') {
         expect(await run()).not.toContain('skipping');
         expect(

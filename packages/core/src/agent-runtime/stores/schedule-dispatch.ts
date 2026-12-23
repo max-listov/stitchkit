@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { AgentCompanionHost } from './companion-host';
-import { type AgentSchedule, AgentScheduleDeliveryOutcomeSchema } from './schedule-contract';
+import {
+  type AgentSchedule,
+  AgentScheduleDeliveryOutcomeSchema,
+} from './schedule-contract';
 import { claimSchedule, recordDispatchFailure, settleFiring } from './schedule-records';
 
 export interface ScheduleDispatchRequest {
@@ -39,7 +42,10 @@ export async function dispatchSchedule(
   if (!(await claimSchedule(context.host, owner, schedule, context.now))) return;
   const observedAt = context.now();
   const occurrence = schedule.occurrence + 1;
-  const lateByMs = Math.max(0, observedAt.getTime() - new Date(schedule.nextAt).getTime());
+  const lateByMs = Math.max(
+    0,
+    observedAt.getTime() - new Date(schedule.nextAt).getTime(),
+  );
   const controller = new AbortController();
   const aborted = Promise.withResolvers<never>();
   const abort = () => {

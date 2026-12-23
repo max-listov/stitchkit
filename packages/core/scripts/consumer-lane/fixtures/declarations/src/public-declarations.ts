@@ -1,4 +1,9 @@
-import type { ClientConfig, ClientFetch, HttpClientConfig, SessionOperation } from 'stitchkit';
+import type {
+  ClientConfig,
+  ClientFetch,
+  HttpClientConfig,
+  SessionOperation,
+} from 'stitchkit';
 import type {
   ActivityProjection,
   ApplicationConfig,
@@ -58,7 +63,9 @@ type PublicDeclarationControls = [
       : false
   >,
   Assert<
-    ActivityProjection<ManagedSubprocessActivityStage | 'extra'> extends DefaultActivityField
+    ActivityProjection<
+      ManagedSubprocessActivityStage | 'extra'
+    > extends DefaultActivityField
       ? true
       : false
   >,
@@ -71,7 +78,9 @@ type PublicDeclarationControls = [
       : false
   >,
   Assert<
-    { projection: ActivityProjection<'boot' | 'live' | 'retry'> } extends CustomActivityField
+    {
+      projection: ActivityProjection<'boot' | 'live' | 'retry'>;
+    } extends CustomActivityField
       ? false
       : true
   >,

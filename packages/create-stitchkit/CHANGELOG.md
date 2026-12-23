@@ -20,6 +20,18 @@ Start a service on the owner's machine that other programs call over a private s
   - Programs connect with a key and a policy over one Unix socket; the owner decides over another.
   - It has an SDK, a command line, MCP tools, live state, commands that run once and a journal, on SQLite.
   - On a Mac, `bun run mac install` runs it under launchd as a signed app, and `bun run mac app` adds a menu bar app for the owner.
+- Every template starts on the strict profile of StitchDevKit: `bun run lint` checks the shared format and all of its rules from the first commit.
+  - `.passport.json` declares the profile and the boundaries, `biome.json` extends the preset, and `.devkit/plugins` holds the rules that depend on them.
+  - `devkit quality connect strict` does the same in a project generated earlier.
+
+### Changed
+
+- Generated projects target `stitchkit@^0.150.0` and format at 90 columns ([upgrading](../../docs/guide/upgrading.md)).
+- The table of the component catalogue selects, sorts, searches and pages through the helpers it shows.
+
+### Removed
+
+- Parts of the starter that nothing in it used: `useInfiniteScroll`, `useIsTouchDevice`, `formatPrice`, `formatRelativeTime`, `SidebarFooterLink`, the submenus of the dropdown and the footer of the table.
 
 ## [0.10.3] - 2026-12-23
 

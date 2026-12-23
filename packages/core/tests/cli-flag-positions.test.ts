@@ -133,7 +133,14 @@ const POSITIONAL_ATOMS: readonly PositionalAtom[] = [
   { id: 'sep-quiet', tokens: ['--', '--quiet'], text: '--quiet', hasSeparator: true },
 ];
 
-const FRAMEWORK_BOOL_FLAGS = ['json', 'quiet', 'dry-run', 'schema', 'help', 'wait'] as const;
+const FRAMEWORK_BOOL_FLAGS = [
+  'json',
+  'quiet',
+  'dry-run',
+  'schema',
+  'help',
+  'wait',
+] as const;
 
 function buildFrameworkBoolAtoms(): SemanticAtom[] {
   const atoms: SemanticAtom[] = [];
@@ -318,7 +325,12 @@ const APP_GLOBAL_ATOMS: readonly SemanticAtom[] = [
     tokens: ['--profile', 'prod'],
     appProfile: 'prod',
   },
-  { id: '--profile=prod', kind: 'app-global', tokens: ['--profile=prod'], appProfile: 'prod' },
+  {
+    id: '--profile=prod',
+    kind: 'app-global',
+    tokens: ['--profile=prod'],
+    appProfile: 'prod',
+  },
   { id: '--compress', kind: 'app-global', tokens: ['--compress'], appCompress: true },
   {
     id: '--compress false',
@@ -336,7 +348,12 @@ const CMD_BOOL_ATOMS: readonly SemanticAtom[] = [
     tokens: ['--verbose', 'false'],
     cmdVerbose: false,
   },
-  { id: '--verbose=false', kind: 'cmd-bool', tokens: ['--verbose=false'], cmdVerbose: false },
+  {
+    id: '--verbose=false',
+    kind: 'cmd-bool',
+    tokens: ['--verbose=false'],
+    cmdVerbose: false,
+  },
   { id: '-f false', kind: 'cmd-bool', tokens: ['-f', 'false'], cmdVerbose: false },
 ];
 
@@ -484,7 +501,9 @@ function computeOracle(
   // 4b. Adjacent bare framework boolean followed directly by `true`/`false` in `after-cmd`:
   //     `inspect --flag false` binds `false` as the boolean's value (no positional text!).
   const adjacentSwallowedBool =
-    slot === 'after-cmd' && atom.bareFrameworkBool === true && pos.isBareBoolWord === true;
+    slot === 'after-cmd' &&
+    atom.bareFrameworkBool === true &&
+    pos.isBareBoolWord === true;
   const effectiveBoolValue = adjacentSwallowedBool ? pos.text === 'true' : atom.boolValue;
   const effectivePosText = adjacentSwallowedBool ? undefined : pos.text;
 
@@ -591,7 +610,8 @@ function computeOracle(
   const json = atom.fwFlag === 'json' && effectiveBoolValue === true;
   const globals = {
     ...(atom.appProfile !== undefined && { profile: atom.appProfile }),
-    ...(profile === 'managed-profile' && atom.appProfile === undefined && { profile: 'prod' }),
+    ...(profile === 'managed-profile' &&
+      atom.appProfile === undefined && { profile: 'prod' }),
     ...(atom.appCompress !== undefined && { compress: atom.appCompress }),
   };
   const payload = makeInspectPayload(expectedInput, globals);

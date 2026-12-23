@@ -138,7 +138,10 @@ interface WebhookInfo {
 }
 
 async function webhookInfo(config: TelegramWebhookConfig): Promise<WebhookInfo> {
-  const result = await callTelegramBotApi({ ...botCall(config), method: 'getWebhookInfo' });
+  const result = await callTelegramBotApi({
+    ...botCall(config),
+    method: 'getWebhookInfo',
+  });
   const info = isRecord(result) ? result : {};
   const at = info.last_error_date;
   const message = info.last_error_message;
@@ -187,7 +190,9 @@ export async function claimTelegramWebhook(
       secret_token: config.secret,
       drop_pending_updates: config.dropPendingUpdates ?? false,
       ...(config.allowedUpdates && { allowed_updates: config.allowedUpdates }),
-      ...(config.maxConnections !== undefined && { max_connections: config.maxConnections }),
+      ...(config.maxConnections !== undefined && {
+        max_connections: config.maxConnections,
+      }),
     },
   });
   const confirmed = await webhookInfo(config);

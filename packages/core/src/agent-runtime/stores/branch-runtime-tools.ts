@@ -16,7 +16,12 @@ import { canonicalAgentJson } from './store-events';
 type Json = z.infer<ReturnType<typeof z.json>>;
 
 /** The coding tools read and write spills: their references follow the spills' copies. */
-function codingToolRecord(ids: BranchIdentities, name: string, value: Json, output: boolean) {
+function codingToolRecord(
+  ids: BranchIdentities,
+  name: string,
+  value: Json,
+  output: boolean,
+) {
   if (
     name === AGENT_CODING_TOOL_NAMES.readOutput ||
     name === AGENT_CODING_TOOL_NAMES.searchOutput
@@ -64,13 +69,13 @@ function selectionReceipt(ids: BranchIdentities, value: Json) {
 
 const PayloadEventSchema = z
   .object({ kind: z.literal('provider/payload'), payload: z.json() })
-  .passthrough();
+  .loose();
 const PayloadObservationSchema = z
   .object({
     kind: z.literal('runtime/branch-observation'),
     payload: z.object({ sourceKind: z.literal('provider/payload'), payload: z.json() }),
   })
-  .passthrough();
+  .loose();
 
 /**
  * An event the model read keeps everything but an encrypted invocation body:
@@ -90,13 +95,18 @@ function withoutPayloadBody(event: Json): Json {
   if (observed.success)
     return {
       ...observed.data,
-      payload: { ...observed.data.payload, payload: stripped(observed.data.payload.payload) },
+      payload: {
+        ...observed.data.payload,
+        payload: stripped(observed.data.payload.payload),
+      },
     };
   return event;
 }
 
 function eventSearchSchemas(name: string) {
-  return Object.entries(AGENT_EVENT_SEARCH_TOOL_SCHEMAS).find(([tool]) => tool === name)?.[1];
+  return Object.entries(AGENT_EVENT_SEARCH_TOOL_SCHEMAS).find(
+    ([tool]) => tool === name,
+  )?.[1];
 }
 
 /**

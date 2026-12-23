@@ -96,7 +96,8 @@ export class AgentProviderError extends Error {
     if (details.requestId !== undefined) this.requestId = details.requestId;
     if (details.retryAfterMs !== undefined) this.retryAfterMs = details.retryAfterMs;
     if (details.retryable !== undefined) this.retryable = details.retryable;
-    if (details.responseHeaders !== undefined) this.responseHeaders = details.responseHeaders;
+    if (details.responseHeaders !== undefined)
+      this.responseHeaders = details.responseHeaders;
     if (details.responseBody !== undefined) this.responseBody = details.responseBody;
     if (details.metadata !== undefined) this.metadata = details.metadata;
     if (details.failureReason !== undefined) {
@@ -211,7 +212,8 @@ function statusOf(value: unknown, depth = 0): number | undefined {
   if (depth > 5 || !isRecord(value)) return undefined;
   for (const key of ['statusCode', 'status', 'code']) {
     const candidate = value[key];
-    if (typeof candidate === 'number' && candidate >= 400 && candidate < 600) return candidate;
+    if (typeof candidate === 'number' && candidate >= 400 && candidate < 600)
+      return candidate;
   }
   for (const nested of [value.cause, value.response, value.error]) {
     if (nested !== undefined && nested !== value) {
@@ -302,7 +304,12 @@ function retryAfterOf(value: unknown, depth = 0): number | undefined {
 
 function fullMessageOf(value: unknown, depth = 0): string {
   const base = messageOf(value);
-  if (depth > 4 || !isRecord(value) || value.cause === undefined || value.cause === value) {
+  if (
+    depth > 4 ||
+    !isRecord(value) ||
+    value.cause === undefined ||
+    value.cause === value
+  ) {
     return base;
   }
   const causeMsg = fullMessageOf(value.cause, depth + 1);
@@ -346,7 +353,10 @@ export function classifyProviderFailure(error: unknown): AgentProviderFailure {
   const message = fullMessageOf(error);
   for (const [pattern, reason] of BY_MESSAGE) {
     if (!pattern.test(message)) continue;
-    if (reason === 'context-overflow' && OVERFLOW_EXCLUSIONS.some((ex) => ex.test(message))) {
+    if (
+      reason === 'context-overflow' &&
+      OVERFLOW_EXCLUSIONS.some((ex) => ex.test(message))
+    ) {
       continue;
     }
     return {

@@ -53,7 +53,9 @@ export interface OpenRouterModelFilter {
 }
 
 /** Return `min(contextLength, topProviderContextLength)` when both are defined, whichever is defined, or `undefined`. */
-export function effectiveContextLength(model: OpenRouterSnapshotModel): number | undefined {
+export function effectiveContextLength(
+  model: OpenRouterSnapshotModel,
+): number | undefined {
   if (model.contextLength !== undefined && model.topProviderContextLength !== undefined) {
     return Math.min(model.contextLength, model.topProviderContextLength);
   }
@@ -84,7 +86,9 @@ export function summarizeOpenRouterEndpoints(
     }
     if (endpoint.uptime1d !== undefined) {
       uptime1d =
-        uptime1d === undefined ? endpoint.uptime1d : Math.max(uptime1d, endpoint.uptime1d);
+        uptime1d === undefined
+          ? endpoint.uptime1d
+          : Math.max(uptime1d, endpoint.uptime1d);
     }
   }
   return {
@@ -179,7 +183,8 @@ export function resolveOpenRouterModelCeiling(
     let current = model.requestUsd;
     for (const tier of tiers) {
       if (tier.requestUsd !== undefined) {
-        current = current === undefined ? tier.requestUsd : Math.max(current, tier.requestUsd);
+        current =
+          current === undefined ? tier.requestUsd : Math.max(current, tier.requestUsd);
       }
     }
     if (conditionalCeiling?.requestUsd !== undefined) {
@@ -193,8 +198,12 @@ export function resolveOpenRouterModelCeiling(
 
   return {
     ...(promptCeiling !== undefined && { promptUsdPerMillion: promptCeiling }),
-    ...(completionCeiling !== undefined && { completionUsdPerMillion: completionCeiling }),
-    ...(cacheWriteCeiling !== undefined && { cacheWriteUsdPerMillion: cacheWriteCeiling }),
+    ...(completionCeiling !== undefined && {
+      completionUsdPerMillion: completionCeiling,
+    }),
+    ...(cacheWriteCeiling !== undefined && {
+      cacheWriteUsdPerMillion: cacheWriteCeiling,
+    }),
     ...(requestCeiling !== undefined && { requestUsd: requestCeiling }),
   };
 }
@@ -237,7 +246,10 @@ function highestObservedPrice(
       consider(tier.cacheWrite1hUsdPerMillion, 'cache-write-1h');
     }
     consider(model.conditionalPricingCeiling?.cacheWriteUsdPerMillion, 'cache-write');
-    consider(model.conditionalPricingCeiling?.cacheWrite1hUsdPerMillion, 'cache-write-1h');
+    consider(
+      model.conditionalPricingCeiling?.cacheWrite1hUsdPerMillion,
+      'cache-write-1h',
+    );
   }
   return best;
 }
@@ -356,7 +368,8 @@ function hasNonZeroRate(rates: {
 }
 
 function isFreeModel(model: OpenRouterSnapshotModel): boolean {
-  if (model.promptUsdPerMillion !== 0 || model.completionUsdPerMillion !== 0) return false;
+  if (model.promptUsdPerMillion !== 0 || model.completionUsdPerMillion !== 0)
+    return false;
   if ((model.unknownPricingFields?.length ?? 0) > 0) return false;
   if (hasNonZeroRate(model)) return false;
 
@@ -373,9 +386,11 @@ function isFreeModel(model: OpenRouterSnapshotModel): boolean {
   if (tiers.length === 0 && conditionalCeiling === undefined) return false;
 
   for (const tier of tiers) {
-    if ((tier.unknownPricingFields?.length ?? 0) > 0 || hasNonZeroRate(tier)) return false;
+    if ((tier.unknownPricingFields?.length ?? 0) > 0 || hasNonZeroRate(tier))
+      return false;
   }
-  if (conditionalCeiling !== undefined && hasNonZeroRate(conditionalCeiling)) return false;
+  if (conditionalCeiling !== undefined && hasNonZeroRate(conditionalCeiling))
+    return false;
 
   const ceiling = resolveOpenRouterModelCeiling(model);
   return (
@@ -433,7 +448,9 @@ function matchesFilter(
   if (filter.outputModalities !== undefined && filter.outputModalities.length > 0) {
     if (
       model.outputModalities === undefined ||
-      !filter.outputModalities.every((modality) => model.outputModalities?.includes(modality))
+      !filter.outputModalities.every((modality) =>
+        model.outputModalities?.includes(modality),
+      )
     ) {
       return false;
     }

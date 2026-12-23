@@ -54,6 +54,7 @@ export function contextFor(
       // signature's type is computed from the caller's own literal resource
       // type. There is no representation that is both, so the bridge is here
       // and nowhere else.
+      // biome-ignore lint/plugin/no-type-assertions: one untyped map holds the whole graph, see above.
       return state.published.get(dependencyId) as ManagedResourcePublished<TResource>;
     },
     reportHealth(health) {
@@ -91,7 +92,11 @@ export function markLateCompletion(
   record: ResourceRecord,
   failure?: { error: unknown },
 ): void {
-  if (state.shutdownRequested || record.state === 'stopping' || record.state === 'stopped') {
+  if (
+    state.shutdownRequested ||
+    record.state === 'stopping' ||
+    record.state === 'stopped'
+  ) {
     return;
   }
   if (failure) {

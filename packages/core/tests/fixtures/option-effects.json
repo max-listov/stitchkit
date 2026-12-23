@@ -7558,6 +7558,31 @@
       "test": "a target finds what was done with one thing, also when its name was cut"
     }
   },
+  "LoopbackConnection": {
+    "address": {
+      "test": "does not name a caller from elsewhere or a connection that is not there"
+    },
+    "port": {
+      "test": "tells two programs with a connection each apart"
+    },
+    "serverPort": {
+      "test": "does not name a caller from elsewhere or a connection that is not there"
+    }
+  },
+  "NotarizeMacosAppOptions": {
+    "path": {
+      "test": "a program without an app is sent too, and nothing is attached"
+    },
+    "credentials": {
+      "test": "signs in with a keychain profile or with an App Store Connect key"
+    },
+    "timeoutMs": {
+      "test": "waits as long as it is told and tells a late answer from a refusal"
+    },
+    "runner": {
+      "test": "sends an app, attaches the answer, checks it and forgets the build"
+    }
+  },
   "BuildMacosAppOptions": {
     "outputDirectory": {
       "test": "a name that leaves the app and a place that is no build place are refused"
@@ -7713,6 +7738,9 @@
     },
     "installation": {
       "test": "two checkouts with one app path are told apart by the installation they name"
+    },
+    "associatedApp": {
+      "test": "names an app that is not on this Mac, and an app of its own when it has one"
     }
   },
   "LocalServiceConfig": {

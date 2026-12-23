@@ -17,7 +17,9 @@ export function readOperationRefusal(
   if (!ApiError.is(error)) return undefined;
   const declared = endpoint.refuses?.find((refusal) => refusal.code === error.code);
   if (declared === undefined)
-    return isStitchErrorCode(error.code) || CLIENT_CODES.has(error.code) ? error : undefined;
+    return isStitchErrorCode(error.code) || CLIENT_CODES.has(error.code)
+      ? error
+      : undefined;
   const schema = declared.definition.details;
   if (schema === undefined) return error;
   return schema.safeParse(error.details).success ? error : undefined;

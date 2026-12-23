@@ -25,6 +25,7 @@ function buildSocket() {
   // `peers`, while current StitchKit consumes the literal loader.
   const options = {
     url,
+    // biome-ignore lint/plugin/no-unapproved-dynamic-import: the bundler puts the peer in a chunk of its own, loaded with the first socket.
     peers: { client: () => import('socket.io-client') },
   };
   return createRealtimeClient(repositoryRealtimeContract, options);

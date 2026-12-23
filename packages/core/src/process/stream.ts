@@ -31,7 +31,9 @@ export interface NativeCommandStream {
  * the bytes still queued are dropped. A stream nobody reads holds the child back
  * once it queued 1 MiB, so read large outputs concurrently or cancel the stream.
  */
-export function streamNativeCommand(input: NativeCommandStreamOptions): NativeCommandStream {
+export function streamNativeCommand(
+  input: NativeCommandStreamOptions,
+): NativeCommandStream {
   for (const owned of ['capture', 'onOutput', 'stdio'] as const)
     if (owned in input) throw new TypeError(`streamNativeCommand owns ${owned}`);
   const channels = { stdout: channel(), stderr: channel() };

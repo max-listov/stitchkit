@@ -100,7 +100,10 @@ export const AgentModelFileDataSchema = z.discriminatedUnion('type', [
     url: z.instanceof(URL),
     originalUrl: z.string().optional(),
   }),
-  z.strictObject({ type: z.literal('reference'), reference: ProviderFileReferenceSchema }),
+  z.strictObject({
+    type: z.literal('reference'),
+    reference: ProviderFileReferenceSchema,
+  }),
   z.strictObject({ type: z.literal('text'), text: z.string() }),
 ]);
 
@@ -178,7 +181,9 @@ export const AgentRecordedToolModelOutputSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-export type AgentRecordedToolModelOutput = z.infer<typeof AgentRecordedToolModelOutputSchema>;
+export type AgentRecordedToolModelOutput = z.infer<
+  typeof AgentRecordedToolModelOutputSchema
+>;
 
 /** One system instruction block, with optional provider-specific cache/routing options. */
 export const AgentModelSystemMessageSchema = z.object({
@@ -209,7 +214,9 @@ export function normalizeAgentInstructions(
     .map((entry) => ({
       role: 'system' as const,
       content: entry.content,
-      ...(entry.providerOptions !== undefined && { providerOptions: entry.providerOptions }),
+      ...(entry.providerOptions !== undefined && {
+        providerOptions: entry.providerOptions,
+      }),
       ...(entry.cacheControl !== undefined && { cacheControl: entry.cacheControl }),
     }));
 }

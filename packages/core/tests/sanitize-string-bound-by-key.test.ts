@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import {
   createBoundedLogger,
   redact,
   sanitizePayload,
 } from '../src/entrypoints/observability';
 import type { StitchLogger } from '../src/internal/logger';
+import { shaped } from './support/narrow';
 
 /*
  * One string bound for the whole record cuts an error's stack from the bottom — which is
@@ -22,12 +24,15 @@ const stack = [
 
 describe('a string bound can be raised for one key without touching the rest', () => {
   test('the keyed bound wins for that key, wherever it sits', () => {
-    const out = redact(
-      { stack, note: 'x'.repeat(200), errorDetail: { stack } },
-      { maxStringLength: 50, maxStringLengthByKey: { stack: 10_000 } },
-    ) as Record<string, unknown>;
+    const out = shaped(
+      redact(
+        { stack, note: 'x'.repeat(200), errorDetail: { stack } },
+        { maxStringLength: 50, maxStringLengthByKey: { stack: 10_000 } },
+      ),
+      z.record(z.string(), z.unknown()),
+    );
     expect(out.stack).toBe(stack);
-    expect((out.errorDetail as Record<string, unknown>).stack).toBe(stack);
+    expect(shaped(out.errorDetail, z.record(z.string(), z.unknown())).stack).toBe(stack);
     // Everything else keeps the record-wide bound.
     expect(out.note).toBe(`${'x'.repeat(50)}…[truncated]`);
   });
@@ -35,18 +40,19 @@ describe('a string bound can be raised for one key without touching the rest', (
   test('an Error value honours the keyed bound for its own stack', () => {
     const error = new Error('boom');
     error.stack = stack;
-    const out = redact(
-      { error },
-      { maxStringLength: 50, maxStringLengthByKey: { stack: 10_000 } },
-    ) as {
-      error: { stack: string; message: string };
-    };
+    const out = shaped(
+      redact({ error }, { maxStringLength: 50, maxStringLengthByKey: { stack: 10_000 } }),
+      z.looseObject({ error: z.looseObject({ stack: z.string(), message: z.string() }) }),
+    );
     expect(out.error.stack).toBe(stack);
     expect(out.error.message).toBe('boom');
   });
 
   test('without the option the record-wide bound applies exactly as before', () => {
-    const out = redact({ stack }, { maxStringLength: 50 }) as { stack: string };
+    const out = shaped(
+      redact({ stack }, { maxStringLength: 50 }),
+      z.looseObject({ stack: z.string() }),
+    );
     expect(out.stack).toBe(`${stack.slice(0, 50)}…[truncated]`);
   });
 
@@ -57,7 +63,11 @@ describe('a string bound can be raised for one key without touching the rest', (
     // short in advance.
     const out = sanitizePayload(
       { stack: 'y'.repeat(100_000) },
-      { maxStringLength: 50, maxStringLengthByKey: { stack: 1_000_000 }, maxBytes: 1_024 },
+      {
+        maxStringLength: 50,
+        maxStringLengthByKey: { stack: 1_000_000 },
+        maxBytes: 1_024,
+      },
     );
     expect(JSON.stringify(out).length).toBeLessThan(2_000);
   });

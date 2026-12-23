@@ -79,7 +79,10 @@ export async function writeSource(
     signal?.throwIfAborted();
     size += chunk.byteLength;
     if (size > maxBytes) {
-      throw new ManagedFileError('FILE_TOO_LARGE', `file exceeds the ${maxBytes}-byte cap`);
+      throw new ManagedFileError(
+        'FILE_TOO_LARGE',
+        `file exceeds the ${maxBytes}-byte cap`,
+      );
     }
     if (prefixSize < inspectionBytes) {
       const kept = chunk.subarray(0, inspectionBytes - prefixSize);

@@ -169,7 +169,12 @@ describe('Google OIDC client', () => {
     }
   });
 
-  for (const failure of ['bad signature', 'wrong issuer', 'wrong audience', 'expired token']) {
+  for (const failure of [
+    'bad signature',
+    'wrong issuer',
+    'wrong audience',
+    'expired token',
+  ]) {
     test(`maps ${failure} to a safe invalid-credential error`, async () => {
       const { client } = oidc({ verify: async () => Promise.reject(new Error(failure)) });
       const error = await capturedError(() => exchange(client));

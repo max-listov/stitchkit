@@ -2,7 +2,10 @@ import type { z } from 'zod';
 import { openPinnedDirectory } from '../../internal/contained-directory';
 import type { ContainedFileHandle } from '../../internal/contained-handle';
 import { withSignalDeadline } from '../../internal/deadline';
-import type { AgentCodingToolConfig, AgentCodingToolLimits } from './coding-tool-contract';
+import type {
+  AgentCodingToolConfig,
+  AgentCodingToolLimits,
+} from './coding-tool-contract';
 import { codingRefusal } from './coding-tool-refusals';
 import { ContainedScanBudget, ScanStopped } from './contained-scan-budget';
 import type { DiscoveryCoverageSchema } from './contained-scan-contract';
@@ -91,9 +94,13 @@ export function discoveryCollector(
 ) {
   const reserve = Buffer.byteLength(JSON.stringify(output)) + 512;
   if (reserve > maximum)
-    codingRefusal('BAD_REQUEST', 'Discovery output budget cannot hold its coverage envelope', {
-      hint: 'Increase maxSearchOutputBytes or shorten the path/pattern.',
-    });
+    codingRefusal(
+      'BAD_REQUEST',
+      'Discovery output budget cannot hold its coverage envelope',
+      {
+        hint: 'Increase maxSearchOutputBytes or shorten the path/pattern.',
+      },
+    );
   let bytes = reserve;
   return (item: unknown) => {
     budget.check();

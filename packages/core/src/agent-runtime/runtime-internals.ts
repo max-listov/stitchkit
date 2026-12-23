@@ -247,7 +247,12 @@ export function createIdleDeadline(
   };
   const touch = (): void => {
     clearIdle();
-    if (timeoutMs === undefined || !active || suspended > 0 || controller.signal.aborted) {
+    if (
+      timeoutMs === undefined ||
+      !active ||
+      suspended > 0 ||
+      controller.signal.aborted
+    ) {
       return;
     }
     idleTimer = setTimeout(() => controller.abort('timeout'), timeoutMs);

@@ -8,7 +8,13 @@ export interface VariantProperty {
   required: boolean;
 }
 
-const ANNOTATION_KEYS = new Set(['$schema', 'default', 'description', 'examples', 'title']);
+const ANNOTATION_KEYS = new Set([
+  '$schema',
+  'default',
+  'description',
+  'examples',
+  'title',
+]);
 
 const TYPE_KEYWORDS: Record<string, readonly string[]> = {
   array: [
@@ -80,7 +86,9 @@ function withoutAnnotations(schema: ToolPresentationSchema): ToolPresentationSch
 export function stringValues(schema: ToolPresentationSchema): string[] | null {
   if (typeof schema.const === 'string') return [schema.const];
   if (!Array.isArray(schema.enum)) return null;
-  const values = schema.enum.filter((value): value is string => typeof value === 'string');
+  const values = schema.enum.filter(
+    (value): value is string => typeof value === 'string',
+  );
   return values.length === schema.enum.length ? values : null;
 }
 

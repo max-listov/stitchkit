@@ -151,11 +151,15 @@ export async function resolveSigningIdentity(
       failIdentity('Empty or ad-hoc ("-") signing identity is forbidden');
     }
     if (trimmed.includes('CSSMERR_') || /[\0\r\n]/.test(trimmed)) {
-      failIdentity(`Rejected invalid or flagged signing identity: ${JSON.stringify(trimmed)}`);
+      failIdentity(
+        `Rejected invalid or flagged signing identity: ${JSON.stringify(trimmed)}`,
+      );
     }
     if (SHA1_PATTERN.test(trimmed)) {
       const upper = trimmed.toUpperCase();
-      const matched = (await findDeveloperIds(options)).find((entry) => entry.sha1 === upper);
+      const matched = (await findDeveloperIds(options)).find(
+        (entry) => entry.sha1 === upper,
+      );
       if (!matched) {
         failIdentity(
           `Signing certificate SHA-1 ${upper} is not a valid Developer ID Application identity`,
@@ -206,7 +210,9 @@ export async function resolveSigningIdentity(
     );
   }
   if (identities.length > 1) {
-    const names = identities.map((entry) => `${entry.commonName} (${entry.sha1})`).join(', ');
+    const names = identities
+      .map((entry) => `${entry.commonName} (${entry.sha1})`)
+      .join(', ');
     throw new MacosCodesignError(
       'AMBIGUOUS_IDENTITY',
       `Multiple Developer ID Application certificates found; specify identity explicitly: ${names}`,

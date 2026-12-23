@@ -89,7 +89,10 @@ describe('parent stop cascades to children', () => {
 
     const release = Promise.withResolvers<void>();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: durable.store,
       models: {
         resolve: () => ({
@@ -180,7 +183,10 @@ describe('parent stop cascades to children', () => {
     });
     const release = Promise.withResolvers<void>();
     const runtime = createAgentRuntime({
-      protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
+      protocol: defineAgentProtocol({
+        context: z.object({}),
+        inputMetadata: z.object({}),
+      }),
       store: durable.store,
       models: {
         resolve: () => ({
@@ -215,9 +221,9 @@ describe('parent stop cascades to children', () => {
     release.resolve();
     const result = await ticket.result;
     expect(result.reason).toBe('superseded');
-    expect((await children.listChildren('parent')).map((record) => record.state)).toEqual([
-      'running',
-    ]);
+    expect((await children.listChildren('parent')).map((record) => record.state)).toEqual(
+      ['running'],
+    );
     expect(stopped).toEqual([]);
     await runtime.close();
     await durable.close();

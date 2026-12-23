@@ -503,7 +503,10 @@ describe('the raw cause reaches afterToolCall too', () => {
     );
     // Output-schema mismatch.
     await executeToolMethod(
-      makeMethod({ outputSchema: z.object({ id: z.string() }), handler: () => ({ id: 1 }) }),
+      makeMethod({
+        outputSchema: z.object({ id: z.string() }),
+        handler: () => ({ id: 1 }),
+      }),
       { toolName: 'w', rawArgs: {}, context: { source: 'mcp' } },
       { hooks },
     );

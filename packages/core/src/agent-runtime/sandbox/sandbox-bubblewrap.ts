@@ -98,7 +98,8 @@ export async function createBubblewrapSandboxBackend(
         throw error;
       });
       const assertActive = () => {
-        if (!active) throw new SandboxError('SANDBOX_STOPPED', 'Sandbox session is stopped');
+        if (!active)
+          throw new SandboxError('SANDBOX_STOPPED', 'Sandbox session is stopped');
       };
       const processes = sandboxProcessOwner(assertActive, maximum);
       const coding = createSandboxCodingAdapter({
@@ -112,9 +113,14 @@ export async function createBubblewrapSandboxBackend(
       const driver: SandboxDriver = {
         async spawn(command, options) {
           processes.admit();
-          const process = spawnSandboxProcess(
+          return spawnSandboxProcess(
             executable,
-            bubblewrapArgs({ workspace: stored.workspace, socket, command, network: policy }),
+            bubblewrapArgs({
+              workspace: stored.workspace,
+              socket,
+              command,
+              network: policy,
+            }),
             {
               timeoutMs: command.timeoutMs ?? 30_000,
               maxOutputBytes: command.maxOutputBytes ?? 1_048_576,
@@ -122,7 +128,6 @@ export async function createBubblewrapSandboxBackend(
             options,
             processes.track,
           );
-          return process;
         },
         async read(path) {
           return (await execute('/usr/bin/cat', ['--', path])).stdout;
@@ -176,7 +181,8 @@ export async function createBubblewrapSandboxBackend(
           await runShutdownSteps([
             stop,
             async () => {
-              if (!input.state) await rm(stored.directory, { recursive: true, force: true });
+              if (!input.state)
+                await rm(stored.directory, { recursive: true, force: true });
             },
           ]);
         } catch (cleanupFailure) {
@@ -199,7 +205,8 @@ export async function createBubblewrapSandboxBackend(
           '/run/stitchkit-network.sock',
         ),
         captureState() {
-          if (deleted) throw new SandboxError('SANDBOX_STOPPED', 'Sandbox session is deleted');
+          if (deleted)
+            throw new SandboxError('SANDBOX_STOPPED', 'Sandbox session is deleted');
           return { ...stored.state };
         },
         stop,

@@ -46,7 +46,9 @@ describe('agent docs slices', () => {
     // Negative control: the pattern can see front matter, because some guide pages carry it.
     const withFrontMatter = readdirSync(GUIDE_DIR)
       .filter((file) => file.endsWith('.md'))
-      .filter((file) => frontMatterOpening.test(readFileSync(join(GUIDE_DIR, file), 'utf8')));
+      .filter((file) =>
+        frontMatterOpening.test(readFileSync(join(GUIDE_DIR, file), 'utf8')),
+      );
     expect(withFrontMatter.length).toBeGreaterThan(0);
     const leaking = slices.filter((slice) => frontMatterOpening.test(slice.content));
     expect(leaking.map((slice) => slice.file)).toEqual([]);
@@ -70,9 +72,9 @@ describe('agent docs slices', () => {
     const onDisk = readdirSync(GUIDE_DIR).filter((f) => f.endsWith('.md'));
     expect(checkGuideMap(onDisk, GUIDE_SLICES, packageExports())).toEqual([]);
     // Mutation control: a new page nobody mapped, and a map to a missing export.
-    expect(checkGuideMap([...onDisk, 'new-page.md'], GUIDE_SLICES, packageExports())).toEqual([
-      'new-page.md lands in no slice (add it to GUIDE_SLICES)',
-    ]);
+    expect(
+      checkGuideMap([...onDisk, 'new-page.md'], GUIDE_SLICES, packageExports()),
+    ).toEqual(['new-page.md lands in no slice (add it to GUIDE_SLICES)']);
     expect(
       checkGuideMap(
         ['cli.md'],
@@ -138,7 +140,9 @@ describe('agent docs slices', () => {
   });
 
   test('splitting keeps code fences whole and respects the limit', () => {
-    const fence = ['```md', '# not a heading', '## not a heading either', '```'].join('\n');
+    const fence = ['```md', '# not a heading', '## not a heading either', '```'].join(
+      '\n',
+    );
     const doc = ['## A', 'x'.repeat(60), fence, '## B', 'y'.repeat(60)].join('\n');
     const pieces = splitToFit(doc, 120);
     expect(pieces.every((piece) => Buffer.byteLength(piece) <= 120)).toBe(true);

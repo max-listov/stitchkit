@@ -33,7 +33,9 @@ export async function createDiagnosticJournal<SCHEMA extends z.ZodType>(
 ): Promise<DiagnosticJournal<z.input<SCHEMA>>> {
   const limits = DiagnosticJournalLimitsSchema.parse(config.limits);
   const lock = DiagnosticJournalLockPolicySchema.parse(config.lock ?? 'refuse');
-  const compression = DiagnosticJournalCompressionSchema.parse(config.compression ?? 'none');
+  const compression = DiagnosticJournalCompressionSchema.parse(
+    config.compression ?? 'none',
+  );
   if (compression !== 'none' && limits.maxFiles < 2)
     throw new TypeError(
       'Diagnostic journal compression needs maxFiles of at least 2: only closed generations are compressed',
@@ -53,7 +55,9 @@ export async function createDiagnosticJournal<SCHEMA extends z.ZodType>(
     onCompressionFailure: (error) =>
       reportJournalFailure(config.onFailure, { phase: 'compression', error }),
     epoch,
-    ...(config.machineIdentity !== undefined && { machineIdentity: config.machineIdentity }),
+    ...(config.machineIdentity !== undefined && {
+      machineIdentity: config.machineIdentity,
+    }),
   });
   return createDiagnosticJournalManager(
     {

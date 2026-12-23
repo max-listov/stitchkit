@@ -213,7 +213,8 @@ function builtBodyOf(
   init: RequestInit | undefined,
 ): XMLHttpRequestBodyInit | null | undefined {
   const body = init?.body;
-  if (body === undefined || body === null) return input instanceof Request ? undefined : null;
+  if (body === undefined || body === null)
+    return input instanceof Request ? undefined : null;
   return isReadableStream(body) ? undefined : body;
 }
 
@@ -350,14 +351,18 @@ function responseOf(xhr: XMLHttpRequest): Response {
     .trim()
     .split(/[\r\n]+/)) {
     const colon = line.indexOf(':');
-    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+    if (colon > 0)
+      headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
   }
   // React Native's whatwg-fetch reads an ArrayBuffer as one character per byte.
   // Give it the native string for parsed replies, the original bytes for raw ones.
   const body: unknown = NULL_BODY_STATUSES.has(xhr.status) ? null : xhr.response;
-  return new Response(typeof body === 'string' || body instanceof ArrayBuffer ? body : null, {
-    status: xhr.status,
-    statusText: xhr.statusText,
-    headers,
-  });
+  return new Response(
+    typeof body === 'string' || body instanceof ArrayBuffer ? body : null,
+    {
+      status: xhr.status,
+      statusText: xhr.statusText,
+      headers,
+    },
+  );
 }

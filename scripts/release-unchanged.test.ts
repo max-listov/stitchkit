@@ -113,7 +113,9 @@ describe('a package identical to its previous release is refused before the comm
     const root = await repository();
     await write(root, {
       ...BUMP,
-      'packages/core/package.json': manifest('0.9.1', { peerDependencies: { zod: '^4.0.0' } }),
+      'packages/core/package.json': manifest('0.9.1', {
+        peerDependencies: { zod: '^4.0.0' },
+      }),
     });
     await expect(verdict(root)).resolves.toBeUndefined();
   });
@@ -209,7 +211,9 @@ describe('the packed closure is declared against the real manifests', () => {
       const { files } = ManifestSchema.parse(
         JSON.parse(await readFile(join(root, info.directory, 'package.json'), 'utf8')),
       );
-      for (const unpacked of info.unpackedPaths.filter((path) => path !== 'CHANGELOG.md')) {
+      for (const unpacked of info.unpackedPaths.filter(
+        (path) => path !== 'CHANGELOG.md',
+      )) {
         const packed = files.filter(
           (entry) =>
             !entry.startsWith('!') &&

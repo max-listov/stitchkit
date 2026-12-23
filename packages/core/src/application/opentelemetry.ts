@@ -9,7 +9,10 @@ import type { ActivityProjection } from './activity';
 import { type ActivitySnapshot, ActivitySnapshotSchema } from './activity';
 import type { ApplicationHandle } from './kernel-contract';
 import type { ManagedSchedule } from './schedule-contract';
-import { type ManagedScheduleStatus, ManagedScheduleStatusSchema } from './schedule-contract';
+import {
+  type ManagedScheduleStatus,
+  ManagedScheduleStatusSchema,
+} from './schedule-contract';
 import {
   type ApplicationSnapshot,
   ApplicationSnapshotSchema,
@@ -21,7 +24,10 @@ const MAX_SCHEDULE_SOURCES = 64;
 const MAX_RESOURCE_SERIES = 128;
 
 export interface ApplicationTelemetryMeter {
-  createObservableGauge(name: string, options?: MetricOptions): ObservableGauge<Attributes>;
+  createObservableGauge(
+    name: string,
+    options?: MetricOptions,
+  ): ObservableGauge<Attributes>;
 }
 
 export interface ApplicationOpenTelemetryCollectionError {
@@ -34,7 +40,9 @@ export interface ApplicationOpenTelemetryConfig {
   readonly application: Pick<ApplicationHandle, 'getSnapshot'>;
   readonly activities?: readonly Pick<ActivityProjection<string>, 'getSnapshot'>[];
   readonly schedules?: readonly Pick<ManagedSchedule, 'status'>[];
-  onCollectionError?(failure: ApplicationOpenTelemetryCollectionError): void | Promise<void>;
+  onCollectionError?(
+    failure: ApplicationOpenTelemetryCollectionError,
+  ): void | Promise<void>;
 }
 
 export interface ApplicationOpenTelemetryBinding {
@@ -114,7 +122,10 @@ const applicationMetrics: readonly MetricDefinition<ApplicationSnapshot>[] = [
     description: 'Whether application admission is currently open.',
     unit: '1',
     observe: (result, snapshot) =>
-      result.observe(snapshot.admission.accepting ? 1 : 0, applicationAttributes(snapshot)),
+      result.observe(
+        snapshot.admission.accepting ? 1 : 0,
+        applicationAttributes(snapshot),
+      ),
   },
   {
     name: 'stitchkit.application.admission.accepted',
@@ -299,7 +310,9 @@ export function createApplicationOpenTelemetry(
     );
   }
 
-  const initialApplication = ApplicationSnapshotSchema.parse(config.application.getSnapshot());
+  const initialApplication = ApplicationSnapshotSchema.parse(
+    config.application.getSnapshot(),
+  );
   if (initialApplication.resources.length > MAX_RESOURCE_SERIES) {
     throw new Error(
       `[stitchkit] application OpenTelemetry supports at most ${MAX_RESOURCE_SERIES} resource series`,

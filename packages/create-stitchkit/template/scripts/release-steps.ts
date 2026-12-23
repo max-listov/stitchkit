@@ -79,10 +79,14 @@ export function migrationCommandFor(
  * failure names the missing path instead of surfacing as a module-not-found
  * inside a supervised process, where nobody reads it.
  */
-export function assertBuildArtifacts(declaration: ProjectDeclaration = appDeclaration): void {
+export function assertBuildArtifacts(
+  declaration: ProjectDeclaration = appDeclaration,
+): void {
   const build = declaration.build;
   if (!build) return;
-  const missing = build.artifacts.filter((artifact) => !existsSync(resolve(root, artifact)));
+  const missing = build.artifacts.filter(
+    (artifact) => !existsSync(resolve(root, artifact)),
+  );
   if (missing.length > 0) {
     throw new Error(
       `Missing build artifacts: ${missing.join(', ')} — run \`${formatCommand(build.command)}\` first.`,

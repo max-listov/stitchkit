@@ -3,10 +3,12 @@
  * the full authorization-code flow (DCR → authorize → token) with its negative
  * paths. Mirrors what an MCP client (Claude) drives against a remote server.
  */
+
 import { describe, expect, test } from 'bun:test';
 import { signJwt, verifyJwt } from '../src/server/middleware/jwt';
 import { deriveCodeChallenge, verifyPkce } from '../src/server/middleware/pkce';
 import type { CimdClientMetadataFetcher } from '../src/server/oauth/cimd';
+import { responseFreshness } from '../src/server/oauth/cimd';
 import {
   oauthProtectedResourceRoute,
   protectedResourceMetadataUrl,
@@ -62,7 +64,10 @@ describe('signJwt / verifyJwt round-trip', () => {
       subject: 'user-1',
       expiresInSec: 3600,
     });
-    const payload = await verifyJwt(token, SECRET, { audience: RESOURCE, issuer: ISSUER });
+    const payload = await verifyJwt(token, SECRET, {
+      audience: RESOURCE,
+      issuer: ISSUER,
+    });
     expect(payload.sub).toBe('user-1');
     expect(payload.aud).toBe(RESOURCE);
     expect(payload.scope).toBe('read');
@@ -698,7 +703,9 @@ describe('Client ID Metadata Documents', () => {
     };
   }
 
-  function cimdFetcher(fetch: CimdClientMetadataFetcher['fetch']): CimdClientMetadataFetcher {
+  function cimdFetcher(
+    fetch: CimdClientMetadataFetcher['fetch'],
+  ): CimdClientMetadataFetcher {
     return { fetch };
   }
 
@@ -761,7 +768,10 @@ describe('Client ID Metadata Documents', () => {
     const fetcher = cimdFetcher(async (_url, headers) => {
       observedHeaders.push(headers);
       if (observedHeaders.length === 2) {
-        return metadataResponse(304, null, { etag: '"v1"', 'cache-control': 'max-age=60' });
+        return metadataResponse(304, null, {
+          etag: '"v1"',
+          'cache-control': 'max-age=60',
+        });
       }
       return metadataResponse(
         200,
@@ -835,7 +845,9 @@ describe('Client ID Metadata Documents', () => {
 
     // A junk / list / negative Age must cost exactly what NO Age costs.
     const baseline = await countFetches({ 'cache-control': 'max-age=60' });
-    expect(await countFetches({ 'cache-control': 'max-age=60', age: 'junk' })).toBe(baseline);
+    expect(await countFetches({ 'cache-control': 'max-age=60', age: 'junk' })).toBe(
+      baseline,
+    );
     expect(await countFetches({ 'cache-control': 'max-age=60', age: '10, 20' })).toBe(
       baseline,
     );
@@ -855,7 +867,6 @@ describe('Client ID Metadata Documents', () => {
   });
 
   test('Age list arithmetic: the FIRST proxy value counts, not zero and not the sum', async () => {
-    const { responseFreshness } = await import('../src/server/oauth/cimd');
     const base = { 'content-type': 'application/json', 'cache-control': 'max-age=1800' };
     const plain = responseFreshness(new Headers(base), {}, 0);
     const single = responseFreshness(new Headers({ ...base, age: '600' }), {}, 0);
@@ -1247,7 +1258,8 @@ describe('RFC 9207 — iss on the authorization response (SEP-2468)', () => {
       code_challenge_method: 'S256',
       resource: RESOURCE,
     });
-    const code = new URL(header(authRes, 'Location') ?? '').searchParams.get('code') ?? '';
+    const code =
+      new URL(header(authRes, 'Location') ?? '').searchParams.get('code') ?? '';
 
     const tokenRes = await token(routes, {
       grant_type: 'authorization_code',
@@ -1325,7 +1337,10 @@ describe('application_type in DCR (SEP-837)', () => {
 
   test('register and token enforce maxRequestBodyBytes on streaming and body-less runtimes', async () => {
     const routes = buildProvider({ maxRequestBodyBytes: 64 });
-    const huge = JSON.stringify({ redirect_uris: [REDIRECT], client_name: 'x'.repeat(200) });
+    const huge = JSON.stringify({
+      redirect_uris: [REDIRECT],
+      client_name: 'x'.repeat(200),
+    });
     const streamRes = await callRoute(
       routes,
       '/oauth/register',
@@ -1337,14 +1352,15 @@ describe('application_type in DCR (SEP-837)', () => {
     );
     expect(streamRes.status).toBe(413);
 
-    const noStreamReq = {
+    const noStreamReq: Request = {
       method: 'POST',
       url: `${ISSUER}/oauth/register`,
       headers: new Headers({ 'content-type': 'application/json' }),
       signal: new AbortController().signal,
+      // @ts-expect-error not what the type asks for: the test hands over exactly this
       body: undefined,
       text: async () => huge,
-    } as unknown as Request;
+    };
     const fallbackRes = await callRoute(routes, '/oauth/register', noStreamReq);
     expect(fallbackRes.status).toBe(413);
   });

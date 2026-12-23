@@ -17,7 +17,11 @@
  * keeps being scrubbed. Default-deny: a cause with no case here is internal.
  */
 
-import { AppError, STITCH_ERROR_STATUS, type StitchErrorCode } from '../../contract/errors';
+import {
+  AppError,
+  STITCH_ERROR_STATUS,
+  type StitchErrorCode,
+} from '../../contract/errors';
 import { ContainedPathChangedError } from '../../internal/contained-files';
 import { errnoOf } from '../../internal/errno';
 
@@ -110,17 +114,27 @@ export function refuseMissingCodingPath(error: unknown, relative: string): never
     });
   }
   if (code === 'ENOTDIR') {
-    codingPathRefusal('BAD_REQUEST', 'A segment of this path is not a directory', relative, {
-      hint: 'Check the path with list_directory.',
-    });
+    codingPathRefusal(
+      'BAD_REQUEST',
+      'A segment of this path is not a directory',
+      relative,
+      {
+        hint: 'Check the path with list_directory.',
+      },
+    );
   }
   if (code === 'ELOOP') {
     // `O_NOFOLLOW` reports a symlink this way. Coding tools never follow one —
     // that is how the root stays a boundary — and a model that asked for one
     // needs to be told, not handed an empty fault.
-    codingPathRefusal('FORBIDDEN', 'This path is a symlink, which is not followed', relative, {
-      hint: 'Read or write the target directly, by its own workspace-relative path.',
-    });
+    codingPathRefusal(
+      'FORBIDDEN',
+      'This path is a symlink, which is not followed',
+      relative,
+      {
+        hint: 'Read or write the target directly, by its own workspace-relative path.',
+      },
+    );
   }
   // A socket cannot be opened at all: ENXIO on Linux, EOPNOTSUPP on Darwin.
   if (code === 'EISDIR' || code === 'ENXIO' || code === 'EOPNOTSUPP') {
@@ -183,10 +197,15 @@ export function refuseWriteConflict(
   refuseChangedPath(error, relative);
   const code = errnoOf(error);
   if (code === 'ENOENT') {
-    codingPathRefusal('CONFLICT', 'This path changed while it was being written', relative, {
-      details,
-      hint: 'Read it again and retry.',
-    });
+    codingPathRefusal(
+      'CONFLICT',
+      'This path changed while it was being written',
+      relative,
+      {
+        details,
+        hint: 'Read it again and retry.',
+      },
+    );
   }
   if (code === 'ENOTDIR') {
     codingPathRefusal('CONFLICT', 'A segment of this path is not a directory', relative, {
@@ -195,10 +214,15 @@ export function refuseWriteConflict(
     });
   }
   if (code === 'ELOOP') {
-    codingPathRefusal('FORBIDDEN', 'This path is a symlink, which is not followed', relative, {
-      details,
-      hint: 'Write to the target directly, by its own workspace-relative path.',
-    });
+    codingPathRefusal(
+      'FORBIDDEN',
+      'This path is a symlink, which is not followed',
+      relative,
+      {
+        details,
+        hint: 'Write to the target directly, by its own workspace-relative path.',
+      },
+    );
   }
   if (code === 'EISDIR') {
     codingPathRefusal('CONFLICT', 'This path is a directory', relative, {

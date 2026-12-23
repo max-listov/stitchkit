@@ -85,7 +85,9 @@ export function defineLocalKeyInitCommand<
   assertTimerMs('defineLocalKeyInitCommand timeoutMs', config.timeoutMs);
   const endpointPath = config.path ?? DEFAULT_INIT_KEY_PATH;
   if (typeof endpointPath !== 'string' || !endpointPath.startsWith('/')) {
-    throw new TypeError('[stitchkit] defineLocalKeyInitCommand: path must start with "/"');
+    throw new TypeError(
+      '[stitchkit] defineLocalKeyInitCommand: path must start with "/"',
+    );
   }
   const timeoutMs = config.timeoutMs ?? DEFAULT_CLIENT_TIMEOUT_MS;
   const defaultProfile = config.defaultProfileName ?? 'default';

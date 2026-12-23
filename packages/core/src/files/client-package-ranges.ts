@@ -101,7 +101,9 @@ export function hasPrereleaseComparatorForBase(range: string, base: string): boo
     .split('.')
     .map((part) => `0*${part}`)
     .join('\\.');
-  return new RegExp(`(?:^|[\\s,|<>=~^])[vV]?${escapedBase}-[0-9A-Za-z-]`).test(withoutBuild);
+  return new RegExp(`(?:^|[\\s,|<>=~^])[vV]?${escapedBase}-[0-9A-Za-z-]`).test(
+    withoutBuild,
+  );
 }
 
 interface PendingRangeEntry {
@@ -179,7 +181,8 @@ export async function proveRanges(
 
   for (const entry of entries) {
     if (results[entry.directIndex] === true) continue;
-    const baseMatches = entry.baseIndex !== undefined && results[entry.baseIndex] === true;
+    const baseMatches =
+      entry.baseIndex !== undefined && results[entry.baseIndex] === true;
     if (entry.allowed && baseMatches) continue;
     const hint = baseMatches
       ? `; add ${JSON.stringify(entry.package)} to proof.allowPrerelease to check its base release against the range`

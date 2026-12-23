@@ -20,7 +20,9 @@ export function codexThreadIdOf(params: unknown): string | undefined {
 
 export function codexTurnIdOf(params: unknown): string | undefined {
   if (!isRecord(params)) return undefined;
-  return field(params, 'turnId') ?? field(params.turn, 'id') ?? field(params.item, 'turnId');
+  return (
+    field(params, 'turnId') ?? field(params.turn, 'id') ?? field(params.item, 'turnId')
+  );
 }
 
 interface StartingEvent {
@@ -38,7 +40,9 @@ export class CodexStartingTurn {
   private flushing = false;
   private observed: string | undefined;
 
-  constructor(private readonly limits: { maxItems: number; maxBytes: number } = TURN_QUEUE) {}
+  constructor(
+    private readonly limits: { maxItems: number; maxBytes: number } = TURN_QUEUE,
+  ) {}
 
   get isBuffering(): boolean {
     return !this.discarded && !this.flushing;
@@ -62,8 +66,13 @@ export class CodexStartingTurn {
     if (!this.isBuffering) return undefined;
     if (this.failure !== undefined) return this.failure;
     this.bytes += utf8ByteLength(JSON.stringify(params ?? null));
-    if (this.waiting.length >= this.limits.maxItems || this.bytes > this.limits.maxBytes) {
-      this.failure = new Error('Codex events before turn/start exceeded the turn queue limit');
+    if (
+      this.waiting.length >= this.limits.maxItems ||
+      this.bytes > this.limits.maxBytes
+    ) {
+      this.failure = new Error(
+        'Codex events before turn/start exceeded the turn queue limit',
+      );
       return this.failure;
     }
     this.observed ??= codexTurnIdOf(params);

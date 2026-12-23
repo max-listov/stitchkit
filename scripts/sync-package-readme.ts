@@ -9,7 +9,8 @@ export async function syncPackageReadme(root = join(import.meta.dir, '..')) {
   try {
     current = await readFile(target);
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+      throw error;
   }
   if (!current?.equals(source)) await writeFile(target, source);
 }

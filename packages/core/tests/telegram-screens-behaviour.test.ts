@@ -45,7 +45,11 @@ function menu(config: Partial<TelegramScreensConfig<Context>> = {}) {
     })
     .view(({ data, params, act }) => ({
       text: html`<b>${data.name}</b>`,
-      keyboard: [[link('Parts', parts, params)], [act.explode('Explode')], [back('« Back')]],
+      keyboard: [
+        [link('Parts', parts, params)],
+        [act.explode('Explode')],
+        [back('« Back')],
+      ],
     }));
   const parts = tg
     .screen('/item/:itemId/parts')
@@ -65,7 +69,9 @@ function menu(config: Partial<TelegramScreensConfig<Context>> = {}) {
     });
     bot.use(screens);
     bot.command('start', (ctx) => screens.open(ctx, home));
-    bot.command('fresh', (ctx) => screens.open(ctx, home, undefined, { previous: 'delete' }));
+    bot.command('fresh', (ctx) =>
+      screens.open(ctx, home, undefined, { previous: 'delete' }),
+    );
     bot.catch((error) => {
       errors.push(error.error);
     });
@@ -85,7 +91,9 @@ function menu(config: Partial<TelegramScreensConfig<Context>> = {}) {
 }
 
 const botTexts = (chat: ReturnType<typeof createScreenTestChat>) =>
-  chat.messages.filter((message) => message.from === 'bot').map((message) => message.text);
+  chat.messages
+    .filter((message) => message.from === 'bot')
+    .map((message) => message.text);
 
 const methods = (chat: ReturnType<typeof createScreenTestChat>) =>
   chat.calls.map((call) => call.method);
@@ -181,7 +189,11 @@ describe('telegram screens: presses on messages the record does not know', () =>
     const data = button && 'callback_data' in button ? button.callback_data : '';
     chat.clearCalls();
     await chat.pressData(upper?.id ?? 0, data);
-    expect(methods(chat)).toEqual(['answerCallbackQuery', 'editMessageText', 'deleteMessage']);
+    expect(methods(chat)).toEqual([
+      'answerCallbackQuery',
+      'editMessageText',
+      'deleteMessage',
+    ]);
     const shown = chat.messages.filter((message) => message.from === 'bot');
     expect(shown.map((message) => [message.id, message.text])).toEqual([
       [upper?.id ?? -1, '<b>Item A</b>'],
@@ -426,7 +438,10 @@ describe('telegram screens: configuration', () => {
 
   test("chats: 'all' answers presses in a group", async () => {
     const { makeBot } = menu({ chats: 'all' });
-    const chat = createScreenTestChat(makeBot().bot, { chatType: 'supergroup', chatId: -100 });
+    const chat = createScreenTestChat(makeBot().bot, {
+      chatType: 'supergroup',
+      chatId: -100,
+    });
     await chat.send('/start');
     await chat.press('Item');
     expect(botTexts(chat)).toEqual(['<b>Item A</b>']);
@@ -472,12 +487,18 @@ describe('telegram screens: configuration', () => {
     const tg = telegramScreens<Context>();
     const loose = tg.screen('/user/:userId').view(() => ({ text: 'x' }));
     expect(() =>
-      tg.create({ screens: [loose], storage: new MemorySessionStorage<ScreenChatState>() }),
+      tg.create({
+        screens: [loose],
+        storage: new MemorySessionStorage<ScreenChatState>(),
+      }),
     ).toThrow(/load/);
     const one = tg.screen('/').view(() => ({ text: '1' }));
     const two = tg.screen('/').view(() => ({ text: '2' }));
     expect(() =>
-      tg.create({ screens: [one, two], storage: new MemorySessionStorage<ScreenChatState>() }),
+      tg.create({
+        screens: [one, two],
+        storage: new MemorySessionStorage<ScreenChatState>(),
+      }),
     ).toThrow();
   });
 

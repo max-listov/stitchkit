@@ -28,7 +28,10 @@ function exitSummary(exit: ObservedSubprocessExit): string {
   return 'unexpected termination';
 }
 
-function startupExitedError(id: string, exit: ObservedSubprocessExit): ManagedSubprocessError {
+function startupExitedError(
+  id: string,
+  exit: ObservedSubprocessExit,
+): ManagedSubprocessError {
   return new ManagedSubprocessError(
     'STARTUP_EXITED',
     `Managed subprocess "${id}" exited before becoming ready (${exitSummary(exit)})`,

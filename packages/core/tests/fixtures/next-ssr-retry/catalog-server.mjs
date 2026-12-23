@@ -67,7 +67,10 @@ export async function startCatalog() {
               await release.promise;
             }
             if (ctx.signal.aborted) {
-              throw new AppError('REQUEST_TIMEOUT', { status: 408, message: 'Read expired' });
+              throw new AppError('REQUEST_TIMEOUT', {
+                status: 408,
+                message: 'Read expired',
+              });
             }
             if (id === 'slow') nextStage++;
             return { locale, id, reader, trace: ctx.traceId };

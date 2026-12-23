@@ -13,9 +13,9 @@ import {
 
 const CI = readFileSync(join(import.meta.dir, '../.github/workflows/ci.yml'), 'utf8');
 const PLAN = readFileSync(join(import.meta.dir, 'release-plan.ts'), 'utf8');
-const PACKAGE = JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')) as {
-  scripts?: Record<string, string>;
-};
+const PACKAGE = z
+  .object({ scripts: z.record(z.string(), z.string()) })
+  .parse(JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')));
 
 test('ordinary Next smoke always runs the packed public profile', () => {
   const runner = readFileSync(
@@ -32,7 +32,9 @@ test('ordinary Next smoke always runs the packed public profile', () => {
   };
   check(runner);
   expect(() => check(runner.replace(required, ''))).toThrow('missing public SSR profile');
-  expect(() => check(runner.replace('--short', '--full'))).toThrow('missing short default');
+  expect(() => check(runner.replace('--short', '--full'))).toThrow(
+    'missing short default',
+  );
 });
 
 const StepSchema = z.looseObject({
@@ -66,7 +68,9 @@ function workflowCoverageProblems(source: string): string[] {
     starter: 'starter',
   };
   // A lane that proves a shared leaf waits for that leaf and for nothing else.
-  const leafConsumers: Record<string, string> = { 'darwin-contained-files': 'darwin-native' };
+  const leafConsumers: Record<string, string> = {
+    'darwin-contained-files': 'darwin-native',
+  };
   for (const [name, selector] of Object.entries(selectors)) {
     const job = jobs[name];
     if (job?.if !== `needs.plan.outputs.${selector} == 'true'`)
@@ -87,7 +91,8 @@ function workflowCoverageProblems(source: string): string[] {
     }
   }
   for (const name of ['plan', 'repository']) {
-    if (!jobs[name] || jobs[name].if !== undefined) problems.push(`${name}: mandatory job`);
+    if (!jobs[name] || jobs[name].if !== undefined)
+      problems.push(`${name}: mandatory job`);
   }
   for (const phase of ['artifacts', 'result']) {
     const job = jobs[phase];
@@ -105,21 +110,22 @@ function workflowCoverageProblems(source: string): string[] {
     }
     const command = `bun scripts/ci-evidence.ts ${phase === 'artifacts' ? 'assembly' : 'result'}`;
     const guard = job?.steps.find((step) => step.run === command);
-    if (!guard || guard.if !== undefined) problems.push(`${phase}: missing evidence guard`);
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal YAML evidence.
+    if (!guard || guard.if !== undefined)
+      problems.push(`${phase}: missing evidence guard`);
     if (guard?.env?.CI_NEEDS !== '${{ toJSON(needs) }}')
       problems.push(`${phase}: missing named results`);
     if (phase === 'artifacts') {
       const guardIndex = job?.steps.indexOf(guard ?? { run: command }) ?? -1;
       const packIndex =
-        job?.steps.findIndex((step) => step.run === 'bun scripts/pack-release-train.ts') ?? -1;
+        job?.steps.findIndex(
+          (step) => step.run === 'bun scripts/pack-release-train.ts',
+        ) ?? -1;
       if (guardIndex < 0 || packIndex <= guardIndex)
         problems.push('artifacts: assembly before proof');
     }
   }
   const starter = jobs.starter?.strategy?.matrix;
   if (
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal YAML evidence.
     starter?.mode !== '${{ fromJSON(needs.plan.outputs.starter-modes) }}' ||
     JSON.stringify(starter?.variant) !== JSON.stringify(['blank', 'repository']) ||
     JSON.stringify(starter?.browser) !== JSON.stringify(['chromium', 'webkit'])
@@ -136,12 +142,14 @@ function workflowCoverageProblems(source: string): string[] {
   ]) {
     if (!name || !dependency) throw new Error('Invalid universal evidence edge');
     const job = jobs[name];
-    if (job?.if !== "needs.plan.outputs.darwin == 'true'") problems.push(`${name}: selector`);
+    if (job?.if !== "needs.plan.outputs.darwin == 'true'")
+      problems.push(`${name}: selector`);
     if (JSON.stringify(job?.needs) !== JSON.stringify(['plan', dependency]))
       problems.push(`${name}: shared dependency`);
   }
   if (
-    JSON.stringify(jobs['universal-native-run']?.strategy?.matrix) !== JSON.stringify(darwin)
+    JSON.stringify(jobs['universal-native-run']?.strategy?.matrix) !==
+    JSON.stringify(darwin)
   )
     problems.push('universal: incomplete native matrix');
   // Every shard of the core suite runs, or some test files silently never do.
@@ -156,7 +164,8 @@ function workflowCoverageProblems(source: string): string[] {
   const total = Number(sharded?.[1]);
   if (
     !Number.isInteger(total) ||
-    JSON.stringify(shards) !== JSON.stringify(Array.from({ length: total }, (_, i) => i + 1))
+    JSON.stringify(shards) !==
+      JSON.stringify(Array.from({ length: total }, (_, i) => i + 1))
   )
     problems.push('portable: incomplete test shards');
   if (jobs.result?.if !== 'always()') problems.push('result: must always check');
@@ -168,8 +177,10 @@ function workflowCoverageProblems(source: string): string[] {
 describe('local gate vocabulary', () => {
   test('pre-push passes only accepted verify flags', () => {
     const accepted = new Set<string>(VERIFY_FLAGS);
-    const passed = [...PLAN.matchAll(/'bun',\s*'scripts\/verify\.ts'([^\]]*)\]/g)].flatMap(
-      (call) => [...(call[1] ?? '').matchAll(/'(--[\w-]+)'/g)].map((flag) => flag[1] ?? ''),
+    const passed = [
+      ...PLAN.matchAll(/'bun',\s*'scripts\/verify\.ts'([^\]]*)\]/g),
+    ].flatMap((call) =>
+      [...(call[1] ?? '').matchAll(/'(--[\w-]+)'/g)].map((flag) => flag[1] ?? ''),
     );
     expect(passed.length).toBeGreaterThan(0);
     expect(passed.filter((flag) => !accepted.has(flag))).toEqual([]);
@@ -217,9 +228,9 @@ describe('local gate vocabulary', () => {
       const tests = steps.findIndex((step) => step.startsWith('test'));
       expect(build).toBeLessThan(tests);
       // And the type check and tests behind it run in order, never beside the heavy lanes.
-      expect(splitProfile(steps).heavy.filter((step) => SEQUENTIAL_STEPS.has(step))).toEqual(
-        [],
-      );
+      expect(
+        splitProfile(steps).heavy.filter((step) => SEQUENTIAL_STEPS.has(step)),
+      ).toEqual([]);
     }
     expect(() => splitProfile(['lockfile', 'consumer-lane', 'check'])).toThrow(
       'Sequential steps listed after a heavy lane: check',
@@ -288,7 +299,6 @@ describe('CI evidence parity', () => {
   test('missing named results and matrix cells are refused', () => {
     expect(
       workflowCoverageProblems(
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: GitHub Actions expression is literal YAML evidence.
         CI.replace('CI_NEEDS: ${{ toJSON(needs) }}', 'CI_NEEDS: missing'),
       ),
     ).toContain('artifacts: missing named results');
@@ -385,9 +395,9 @@ describe('CI evidence parity', () => {
     ).toContain('artifacts: missing universal-native-run');
     const { jobs } = WorkflowSchema.parse(Bun.YAML.parse(CI));
     const consumer = jobs['universal-native-run'];
-    expect(consumer?.steps.some((step) => step.run?.includes('universal-native-run.ts'))).toBe(
-      true,
-    );
+    expect(
+      consumer?.steps.some((step) => step.run?.includes('universal-native-run.ts')),
+    ).toBe(true);
     expect(
       consumer?.steps.some((step) => step.run?.includes('universal-native-build.ts')),
     ).toBe(false);

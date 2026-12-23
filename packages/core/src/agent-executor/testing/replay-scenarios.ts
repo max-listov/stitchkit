@@ -25,7 +25,12 @@ export const REPLAY_SCENARIOS = {
     { kind: 'emit', block: 'text', text: 'Hello ', itemId: 'msg-1' },
     { kind: 'emit', block: 'text', text: 'from replay.', itemId: 'msg-1' },
     { kind: 'usage', inputTokens: 12, outputTokens: 4, totalTokens: 16 },
-    { kind: 'emit', block: 'turn-end', outcome: 'completed', threadDisposition: 'reusable' },
+    {
+      kind: 'emit',
+      block: 'turn-end',
+      outcome: 'completed',
+      threadDisposition: 'reusable',
+    },
   ]),
   approval: formatReplayTranscript([
     {
@@ -70,7 +75,12 @@ export const REPLAY_SCENARIOS = {
     { kind: 'emit', block: 'turn-end', outcome: 'completed' },
   ]),
   'tool-calls': formatReplayTranscript([
-    { kind: 'emit', block: 'reasoning', text: 'Inspecting workspace file.', itemId: 'r-1' },
+    {
+      kind: 'emit',
+      block: 'reasoning',
+      text: 'Inspecting workspace file.',
+      itemId: 'r-1',
+    },
     {
       kind: 'emit',
       block: 'tool-call',
@@ -120,7 +130,9 @@ function packReplayScenario(steps: readonly ExecutorReplayStep[]): FakeEngineSce
 }
 
 /** Extract an {@link ExecutorReplayTranscript} packed by {@link replayDialectScenarios}. */
-export function unpackReplayScenario(scenario: FakeEngineScenario): ExecutorReplayTranscript {
+export function unpackReplayScenario(
+  scenario: FakeEngineScenario,
+): ExecutorReplayTranscript {
   const steps: ExecutorReplayStep[] = [];
   for (const step of scenario.steps) {
     if (step.do === 'emit') {

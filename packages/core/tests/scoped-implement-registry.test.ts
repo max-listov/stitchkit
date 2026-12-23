@@ -13,7 +13,13 @@ const posts = defineContract(
   { prefix: 'posts', scope: 'user' },
   {
     list: { method: 'GET', path: '/', desc: 'List posts', output },
-    purge: { method: 'DELETE', path: '/all', desc: 'Purge posts', scope: 'admin', output },
+    purge: {
+      method: 'DELETE',
+      path: '/all',
+      desc: 'Purge posts',
+      scope: 'admin',
+      output,
+    },
   },
 );
 
@@ -47,7 +53,9 @@ describe('createScopedImplementRegistry', () => {
   });
 
   test('keeps the registry mismatch checks of implementRegistry', () => {
-    expect(() => Reflect.apply(implementAll, undefined, [registry, { posts: {} }])).toThrow(
+    expect(() =>
+      Reflect.apply(implementAll, undefined, [registry, { posts: {} }]),
+    ).toThrow(
       '[stitchkit] implementRegistry: registry mismatch (missing: health; extra: none)',
     );
   });
@@ -145,13 +153,19 @@ describe('keyed registry results', () => {
   });
 
   test('implementRegistry carries the same keyed shape', () => {
-    const plain = implementRegistry({ health }, { health: { read: () => ({ ok: true }) } });
+    const plain = implementRegistry(
+      { health },
+      { health: { read: () => ({ ok: true }) } },
+    );
     expect(plain.byKey.health?.prefix).toBe('health');
     expect(plain).toHaveLength(1);
   });
 
   test('byKey is invisible to array enumeration — a real consumer iterates with Object.values', () => {
-    const services = implementRegistry({ health }, { health: { read: () => ({ ok: true }) } });
+    const services = implementRegistry(
+      { health },
+      { health: { read: () => ({ ok: true }) } },
+    );
     // A consumer migrating from a hand-written record does exactly this; a
     // phantom extra entry here would be a silent tool-surface leak.
     const [only] = services;
