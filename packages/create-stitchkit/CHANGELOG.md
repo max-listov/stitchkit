@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-23
+
 Generate projects on StitchKit 0.149.0, written in English throughout, with German as the second interface language.
 
 ### Changed
