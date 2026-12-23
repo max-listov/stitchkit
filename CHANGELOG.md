@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.149.1] - 2026-12-23
+
 A product installs from a folder that holds only the files its machine needs.
 
 ### Fixed
