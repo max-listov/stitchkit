@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { placeFixtureSupport } from '../packages/core/scripts/consumer-lane/fixture-support/place.mjs';
+import { runBunInstall } from '../packages/core/scripts/consumer-lane/install.mjs';
 import {
   NativeAssetManifestSchema,
   nativeLoaderSource,
@@ -58,7 +59,7 @@ try {
   );
   fixtureManifest.dependencies.stitchkit = `file:${tarball}`;
   writeFileSync(join(fixture, 'package.json'), JSON.stringify(fixtureManifest));
-  run('bun', ['install', '--no-save', '--ignore-scripts'], fixture);
+  runBunInstall(fixture, ['install', '--no-save', '--ignore-scripts']);
   for (const file of [
     'darwin-artifact-controls.mjs',
     'contained-files.mjs',

@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runBunInstallAsync } from '../packages/core/scripts/consumer-lane/install.mjs';
 import { builtByVerify } from './lane-build';
 
 const root = join(import.meta.dir, '..');
@@ -189,8 +190,8 @@ export default defineAgentTui({
       `console.log('packed TUI widgets consumer: ok');\n`,
   );
 
-  await run(['bun', 'install', '--ignore-scripts'], consumer);
-  await run(['bun', 'install', '--ignore-scripts'], monitorConsumer);
+  await runBunInstallAsync(consumer, ['install', '--ignore-scripts']);
+  await runBunInstallAsync(monitorConsumer, ['install', '--ignore-scripts']);
   if (
     await Bun.file(join(monitorConsumer, 'node_modules/stitchkit/package.json')).exists()
   )

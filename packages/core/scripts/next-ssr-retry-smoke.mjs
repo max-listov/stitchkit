@@ -16,6 +16,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runBunInstall } from './consumer-lane/install.mjs';
 
 const coreRoot = fileURLToPath(new URL('..', import.meta.url));
 const fixtureRoot = join(coreRoot, 'tests/fixtures/next-ssr-retry');
@@ -136,7 +137,7 @@ try {
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.dependencies.stitchkit = `file:${tarball}`;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  run('bun', ['install', '--no-save'], appRoot);
+  runBunInstall(appRoot);
   run(
     'bun',
     [

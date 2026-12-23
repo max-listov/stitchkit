@@ -134,6 +134,30 @@ describe('consumer-lane bun install transient retry', () => {
     }
   });
 
+  test('leaves alone a release that is younger than an hour, on every attempt', async () => {
+    const asked: (readonly string[])[] = [];
+    const exec = (_cwd: string, args: readonly string[]) => {
+      asked.push(args);
+      if (asked.length === 1)
+        throw makeInstallFailure(
+          'error: GET https://registry.npmjs.org/ai/-/ai-7.1.20.tgz - 404',
+        );
+      return 'ok';
+    };
+    const quiet = { delaysMs: [0], onRetry: () => undefined, exec };
+    runBunInstall('/tmp/fixture', ['install', '--no-save'], quiet);
+    await runBunInstallAsync('/tmp/fixture', ['install'], {
+      ...quiet,
+      exec: async (cwd, args) => exec(cwd, args),
+    });
+    const settled = '--minimum-release-age=3600';
+    expect(asked).toEqual([
+      ['install', '--no-save', settled],
+      ['install', '--no-save', settled],
+      ['install', settled],
+    ]);
+  });
+
   test('default sleepSync waits cleanly without throwing and every consumer-lane script uses runBunInstall', () => {
     const started = Date.now();
     sleepSync(10);

@@ -3,6 +3,20 @@ import { execFile, execFileSync } from 'node:child_process';
 /** Bounded retry backoff schedule (ms) for transient npm registry install failures. */
 export const DEFAULT_NPM_INSTALL_BACKOFF_MS = Object.freeze([2_000, 5_000, 10_000]);
 
+/**
+ * The youngest release of another author these lanes install, one hour.
+ *
+ * The registry lists a version before it serves its archive, and a mirror that was asked too early
+ * keeps the 404 for five minutes, longer than any retry here waits. Two release candidates failed in
+ * one night on packages that had come out minutes before.
+ */
+export const SETTLED_RELEASE_SECONDS = 3_600;
+
+/** The arguments of an install that leaves releases younger than that alone. */
+export function settledInstallArgs(args) {
+  return [...args, `--minimum-release-age=${SETTLED_RELEASE_SECONDS}`];
+}
+
 const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
 
 const FATAL_INSTALL_PATTERNS = [
@@ -109,7 +123,7 @@ export function runBunInstall(cwd, args = ['install', '--no-save'], options = {}
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return exec(cwd, args);
+      return exec(cwd, settledInstallArgs(args));
     } catch (error) {
       const output = errorOutputText(error);
       const delayMs = delaysMs[attempt - 1];
@@ -167,7 +181,7 @@ export async function runBunInstallAsync(
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      return await exec(cwd, args);
+      return await exec(cwd, settledInstallArgs(args));
     } catch (error) {
       const output = errorOutputText(error);
       const delayMs = delaysMs[attempt - 1];
