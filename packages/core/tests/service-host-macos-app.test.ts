@@ -187,7 +187,10 @@ describe('buildMacosApp', () => {
       code: 'COMMAND_FAILED',
     });
     expect(readFileSync(outputPath, 'utf8')).toContain('print("one")');
-    expect(readdirSync(join(root, 'tools'))).toEqual(['HomeSnapshots']);
+    expect(readdirSync(join(root, 'tools')).sort()).toEqual([
+      '.swift-cache',
+      'HomeSnapshots',
+    ]);
     for (const wrong of [
       { ...program, outputPath: 'tools/Home' },
       { ...program, outputPath: join(root, 'home-snapshots') },

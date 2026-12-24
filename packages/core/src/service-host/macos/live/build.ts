@@ -1,11 +1,11 @@
 /** Compiles the live program: all of it once, then only what changed, or only new bodies. */
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { errnoOf } from '../../../internal/errno';
 import { computeSha256Hex } from '../../artifact-manifest';
 import { runOrRefuse, XCRUN_PATH } from '../app-command';
 import { MacosAppError } from '../app-error';
 import type { MacosCommandRunner } from '../runner';
+import { compilerJobs, keepObjects, writeFilesChanged } from '../swift-cache';
 import type { MacosSwiftProgram } from '../swift-program';
 import {
   type LiveMember,
@@ -18,6 +18,8 @@ import {
 const COMPILE_TIMEOUT_MS = 10 * 60_000;
 const PARSE_TIMEOUT_MS = 30_000;
 const PARSERS = 8;
+/** A live build does not wait for its turn in a queue, so it takes little. */
+const LIVE_JOBS = 4;
 /** The file of `stitchkit-macos` that takes the new code inside the running app. */
 export const LIVE_RUNTIME = 'StitchLiveReload.swift';
 /** Set in a live build, for the app's own lines about it. */
@@ -75,15 +77,6 @@ export function createLiveCompiler(options: {
   const conditions = flags.flatMap((flag, index) =>
     flag === '-D' ? [flag, flags[index + 1] ?? ''] : /^-D./.test(flag) ? [flag] : [],
   );
-
-  /** Writes a file only when it changed, because the compiler goes by the time of a file. */
-  async function keep(path: string, text: string): Promise<void> {
-    const standing = await readFile(path, 'utf8').catch((error: unknown) => {
-      if (errnoOf(error) === 'ENOENT') return undefined;
-      throw error;
-    });
-    if (standing !== text) await writeFile(path, text);
-  }
 
   /** What the compiler says about a copy is said about the file the person edits. */
   function aboutOriginals(error: unknown, files: readonly LiveFile[]): unknown {
@@ -159,34 +152,21 @@ export function createLiveCompiler(options: {
 
     async compile(files) {
       const live = await parse(files);
-      await mkdir(sources, { recursive: true });
-      await mkdir(objects, { recursive: true });
       if (!cleared) await rm(replacements, { recursive: true, force: true });
       cleared = true;
-      const names = new Set(files.map(({ name }) => name));
-      for (const name of await readdir(sources))
-        if (!names.has(name)) await rm(join(sources, name));
-      const map: Record<string, Record<string, string>> = {
-        '': { 'swift-dependencies': join(objects, 'module.swiftdeps') },
-      };
-      for (const file of files) {
-        const path = join(sources, file.name);
-        const source = live.get(file.name);
-        const isRuntime = file.name === LIVE_RUNTIME;
-        await keep(
-          path,
-          source && !isRuntime ? renderLiveSource(file.text, source) : file.text,
-        );
-        map[path] = {
-          object: join(objects, `${file.name}.o`),
-          'swift-dependencies': join(objects, `${file.name}.swiftdeps`),
-        };
-      }
-      const mapPath = join(directory, 'files.json');
-      await keep(mapPath, JSON.stringify(map));
+      const copies = await writeFilesChanged(
+        sources,
+        Object.fromEntries(
+          files.map(({ name, text }) => {
+            const source = name === LIVE_RUNTIME ? undefined : live.get(name);
+            return [name, source ? renderLiveSource(text, source) : text];
+          }),
+        ),
+      );
       const args = [
         ...common,
-        ...['-module-name', moduleName, '-incremental', '-output-file-map', mapPath],
+        ...['-module-name', moduleName, '-j', String(compilerJobs(LIVE_JOBS))],
+        ...(await keepObjects(directory, copies)),
         ...['-emit-module-path', join(objects, `${moduleName}.swiftmodule`)],
         ...['-emit-module', '-emit-executable'],
         // Every function can get another body, also a private one, from outside the module.
@@ -194,7 +174,7 @@ export function createLiveCompiler(options: {
         ...['-Xfrontend', '-enable-private-imports'],
         ...['-Xlinker', '-interposable'],
         ...flags,
-        ...files.map(({ name }) => join(sources, name)),
+        ...copies,
         ...['-o', program],
       ];
       try {

@@ -71,13 +71,21 @@ async function findQueue(
   return undefined;
 }
 
+/** The queue takes lower-case letters, digits and hyphens; a Swift module has others too. */
+const labelOf = (name: string) =>
+  `${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')}-swift`;
+
 /**
  * Runs a compiler in the queue of this machine, or answers `undefined` when there is none. The
  * queue gets the whole environment, by which it sees that the caller already holds a place; the
  * compiler gets the declared one, as without the queue.
  */
 export async function runInBuildQueue(input: {
-  readonly label: string;
+  /** The Swift module that is compiled, by which the queue shows the run. */
+  readonly moduleName: string;
   readonly executable: string;
   readonly args: readonly string[];
   readonly timeoutMs: number;
@@ -94,7 +102,7 @@ export async function runInBuildQueue(input: {
   const result = await runNativeCommand({
     executable: queue,
     args: [
-      ...['run', '--label', input.label, '--kind', 'build'],
+      ...['run', '--label', labelOf(input.moduleName), '--kind', 'build'],
       ...['--wait', String(WAIT_SECONDS), '--', '/usr/bin/env', '-i'],
       ...Object.entries(macosCommandEnv(undefined)).map(
         ([name, value]) => `${name}=${value}`,

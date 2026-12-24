@@ -35,6 +35,7 @@ import {
 import {
   assertSwiftProgram,
   assertSystemVersion,
+  compilerCacheIn,
   compileSwift,
   DEFAULT_MINIMUM_SYSTEM,
   type MacosSwiftProgram,
@@ -203,6 +204,7 @@ async function assemble(input: {
       moduleName: executableName,
       minimumSystem,
       work,
+      cache: compilerCacheIn(options.outputDirectory),
       output: executable,
       runner: options.runner,
     });

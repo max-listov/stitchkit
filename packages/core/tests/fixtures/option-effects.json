@@ -7653,7 +7653,7 @@
       "test": "two architectures give one universal program, debug compiles without optimising"
     },
     "configuration": {
-      "test": "two architectures give one universal program, debug compiles without optimising"
+      "test": "a build for this Mac compiles only what changed, and a release starts from nothing"
     },
     "flags": {
       "test": "compiles sources and generated files into a signed app"

@@ -25,7 +25,7 @@ function machineWith(help: string, run: string) {
   return (compiler: string) =>
     runInBuildQueue({
       directories: ['/nowhere', root],
-      label: 'Home-swift',
+      moduleName: '_StitchHome_Tools2',
       executable: '/bin/sh',
       args: ['-c', compiler],
       timeoutMs: 5_000,
@@ -41,7 +41,9 @@ test('the queue knows its caller, and the compiler gets the declared environment
   process.env.SK_CALLER = 'outer run';
   const result = await compile('echo "compiler [$SK_CALLER] $HOME"; exit 3');
   expect(result?.stdout).toBe(`queue outer run\ncompiler [] ${process.env.HOME}\n`);
-  expect(result?.stderr).toContain('run --label Home-swift --kind build --wait 7200 --');
+  expect(result?.stderr).toContain(
+    'run --label stitchhome-tools2-swift --kind build --wait 7200 --',
+  );
   expect(result?.exitCode).toBe(3);
 });
 

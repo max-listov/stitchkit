@@ -1,10 +1,17 @@
 /** One program from Swift files: the main one of an app, or a tool that never becomes an app. */
-import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { outputOf, runOrRefuse, XCRUN_PATH } from './app-command';
 import { MacosAppError } from './app-error';
 import { runInBuildQueue } from './build-queue';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from './runner';
+import {
+  compilerJobs,
+  keepObjects,
+  queuedCompilerJobs,
+  withCompilerCache,
+  writeFilesChanged,
+} from './swift-cache';
 
 const COMPILE_TIMEOUT_MS = 10 * 60_000;
 export const DEFAULT_MINIMUM_SYSTEM = '14.0';
@@ -27,11 +34,18 @@ export interface MacosSwiftProgram {
   readonly generated?: Readonly<Record<string, string>>;
   /** Default: the processor this build runs on. Two give one universal program. */
   readonly architectures?: readonly MacosArchitecture[];
-  /** `release` optimises, `debug` compiles faster. Default `release`. */
-  readonly configuration?: 'release' | 'debug';
+  /**
+   * `release` optimises the program as a whole and starts from nothing each time. `local` is for an
+   * app of this Mac: it optimises each file by itself and compiles only what changed. `debug` does
+   * the same without optimising. Default `release`.
+   */
+  readonly configuration?: 'release' | 'local' | 'debug';
   /** Further arguments of `swiftc`, for example `['-warnings-as-errors']`. */
   readonly flags?: readonly string[];
 }
+
+/** Where the compiler keeps what it made for the programs of a directory. */
+export const compilerCacheIn = (directory: string) => join(directory, '.swift-cache');
 
 function hostArchitecture(): MacosArchitecture {
   return process.arch === 'arm64' ? 'arm64' : 'x86_64';
@@ -65,72 +79,89 @@ export function assertSwiftProgram(
   }
 }
 
-/** Compiles the sources for each architecture and joins the results into one file. */
-export async function compileSwift(input: {
-  program: Omit<MacosSwiftProgram, 'kind'>;
-  moduleName: string;
-  minimumSystem: string;
-  work: string;
-  output: string;
+const OPTIMISATION = {
+  release: ['-O', '-whole-module-optimization'],
+  local: ['-O'],
+  debug: ['-Onone'],
+} as const;
+
+interface CompileSwiftInput {
+  readonly program: Omit<MacosSwiftProgram, 'kind'>;
+  readonly moduleName: string;
+  readonly minimumSystem: string;
+  /** An empty directory of this build. */
+  readonly work: string;
+  /** Where the compiler keeps what it made, from one build to the next. */
+  readonly cache: string;
+  readonly output: string;
   /** The caller's own. Without one the compiler waits for its turn where there is a queue. */
-  runner: MacosCommandRunner | undefined;
-}): Promise<void> {
-  const { program, moduleName, minimumSystem, work, output } = input;
+  readonly runner: MacosCommandRunner | undefined;
+}
+
+/** Compiles the sources for each architecture and joins the results into one file. */
+export async function compileSwift(input: CompileSwiftInput): Promise<void> {
+  const { program, work, output } = input;
   const runner = input.runner ?? createDefaultMacosCommandRunner();
-  const compile = async (args: readonly string[]) => {
-    const options = { timeoutMs: COMPILE_TIMEOUT_MS };
-    const queued =
-      input.runner === undefined &&
-      (await runInBuildQueue({
-        label: `${moduleName}-swift`,
-        executable: XCRUN_PATH,
-        args,
-        ...options,
-      }));
-    if (queued) outputOf(XCRUN_PATH, args, queued);
-    else await runOrRefuse(runner, XCRUN_PATH, args, options);
-  };
-  const generated = join(work, 'generated');
-  await mkdir(generated);
-  const sources = [...program.sources];
-  for (const [name, text] of Object.entries(program.generated ?? {})) {
-    const path = join(generated, name);
-    await writeFile(path, text);
-    sources.push(path);
-  }
-  const architectures = [...new Set(program.architectures ?? [hostArchitecture()])];
   const slices: string[] = [];
-  for (const architecture of architectures) {
+  for (const architecture of new Set(program.architectures ?? [hostArchitecture()])) {
     const slice = join(work, `program-${architecture}`);
-    await compile([
-      'swiftc',
-      '-swift-version',
-      '6',
-      '-parse-as-library',
-      '-target',
-      `${architecture}-apple-macosx${minimumSystem}`,
-      '-module-name',
-      moduleName,
-      ...(program.configuration === 'debug'
-        ? ['-Onone']
-        : ['-O', '-whole-module-optimization']),
-      ...(program.flags ?? []),
-      ...sources,
-      '-o',
-      slice,
-    ]);
+    await compileSlice(input, architecture, slice);
     slices.push(slice);
   }
   const [only, ...others] = slices;
   if (only !== undefined && others.length === 0) await copyFile(only, output);
   else
     await runOrRefuse(runner, XCRUN_PATH, [
-      'lipo',
-      '-create',
-      ...slices,
-      '-output',
-      output,
+      ...['lipo', '-create', ...slices, '-output', output],
     ]);
+}
+
+async function compileSlice(
+  input: CompileSwiftInput,
+  architecture: MacosArchitecture,
+  slice: string,
+): Promise<void> {
+  const { program, moduleName, minimumSystem, work } = input;
+  const { configuration = 'release', flags = [], generated = {} } = program;
+  const common = [
+    ...['swiftc', '-swift-version', '6', '-parse-as-library'],
+    ...['-target', `${architecture}-apple-macosx${minimumSystem}`],
+    ...['-module-name', moduleName, ...OPTIMISATION[configuration], ...flags],
+  ];
+  const own = join(work, architecture);
+  if (configuration === 'release') {
+    const made = await writeFilesChanged(join(own, 'generated'), generated);
+    await compile(input, [...common, ...program.sources, ...made, '-o', slice]);
+    return;
+  }
+  const directory = join(input.cache, `${moduleName}-${configuration}-${architecture}`);
+  await withCompilerCache({ directory, instead: own }, async (kept) => {
+    const made = await writeFilesChanged(join(kept, 'generated'), generated);
+    const sources = [...program.sources, ...made];
+    const objects = await keepObjects(kept, sources);
+    // Another output is another build to the compiler, so it is always the same one.
+    const linked = join(kept, 'program');
+    await compile(input, [...common, ...objects, ...sources, '-o', linked], true);
+    await copyFile(linked, slice);
+  });
+}
+
+async function compile(
+  input: CompileSwiftInput,
+  args: readonly string[],
+  byFile = false,
+): Promise<void> {
+  const options = { timeoutMs: COMPILE_TIMEOUT_MS };
+  const withJobs = (jobs: number) => (byFile ? [...args, '-j', String(jobs)] : [...args]);
+  if (input.runner === undefined) {
+    const queued = withJobs(queuedCompilerJobs());
+    const { moduleName } = input;
+    const command = { moduleName, executable: XCRUN_PATH, args: queued, ...options };
+    const result = await runInBuildQueue(command);
+    if (result) return void outputOf(XCRUN_PATH, queued, result);
+  }
+  const runner = input.runner ?? createDefaultMacosCommandRunner();
+  await runOrRefuse(runner, XCRUN_PATH, withJobs(compilerJobs()), options);
 }
 
 /** Options for {@link buildSwiftProgram}. */
@@ -168,6 +199,7 @@ export async function buildSwiftProgram(
       moduleName,
       minimumSystem: minimumSystemVersion ?? DEFAULT_MINIMUM_SYSTEM,
       work,
+      cache: compilerCacheIn(dirname(outputPath)),
       output,
       runner,
     });

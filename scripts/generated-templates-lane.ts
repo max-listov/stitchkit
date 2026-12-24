@@ -35,6 +35,21 @@ async function catalogRange(): Promise<string> {
     .catalog.stitchkit;
 }
 
+/**
+ * The starter is being released now. The train keeps naming its last release until the next one, so
+ * notes that wait for a release say that this one is over.
+ */
+async function isStarterRelease(): Promise<boolean> {
+  const { releases } = await readReleaseTrain(root);
+  if (!releases.some(({ target }) => target === 'create-stitchkit')) return false;
+  const changelog = await readFile(
+    join(root, 'packages/create-stitchkit/CHANGELOG.md'),
+    'utf8',
+  );
+  const waiting = /^## \[Unreleased\]\n([\s\S]*?)(?=^## \[)/m.exec(changelog)?.[1] ?? '';
+  return waiting.trim() === '';
+}
+
 async function run(command: string[], cwd: string): Promise<void> {
   const child = Bun.spawn(command, { cwd, stdout: 'inherit', stderr: 'inherit' });
   const code = await child.exited;
@@ -44,13 +59,12 @@ async function run(command: string[], cwd: string): Promise<void> {
 const parent = await mkdtemp(join(tmpdir(), 'stitchkit-generated-'));
 try {
   const range = await catalogRange();
-  const { releases } = await readReleaseTrain(root);
+  const isRelease = await isStarterRelease();
   for (const { name: template, needs } of TEMPLATES) {
     if (needs && Bun.semver.order(range.replace(/^[^\d]*/, ''), needs) < 0) {
       const why = `${template} needs StitchKit ${needs}, and the starter catalog names ${range}`;
       // Between trains this is the ordinary order: the framework first, the starter after it.
-      if (releases.some(({ target }) => target === 'create-stitchkit'))
-        throw new Error(why);
+      if (isRelease) throw new Error(why);
       console.log(
         `[generated-templates-lane] ${why}: not checked until the catalog moves`,
       );

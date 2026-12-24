@@ -135,7 +135,9 @@ export function fakeMac(options: { team?: string } = {}) {
       case 'xcrun': {
         const output =
           args[args.lastIndexOf(args[0] === 'lipo' ? '-output' : '-o') + 1] ?? '';
-        const inputs = args.filter((arg) => arg.startsWith('/') && arg !== output);
+        const inputs = args.filter(
+          (arg) => arg.startsWith('/') && arg !== output && !arg.endsWith('.json'),
+        );
         const text = inputs.map((path) => readFileSync(path, 'utf8')).join('');
         if (text.includes('SYNTAX ERROR'))
           return answer('', 'error: expected expression', 1);

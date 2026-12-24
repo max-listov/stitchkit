@@ -48,6 +48,7 @@ The app of a Mac service stands out of the person's list of apps, and install mo
 
 ### Changed
 
+- `buildMacosApp` and `buildSwiftProgram` of `stitchkit/service-host/macos` compile a `debug` program several files at once, and only what changed since the last time ([guide](docs/guide/local-service.md#build-an-app)). `configuration: 'local'` does the same with optimisation, for an app of your own Mac; `release` still starts from nothing.
 - `buildMacosApp` and `buildSwiftProgram` of `stitchkit/service-host/macos` wait for their turn on a machine whose heavy runs StitchDevKit puts in a queue ([guide](docs/guide/local-service.md#build-an-app)). Only the compiler holds a place, not signing. `MacosAppError` has the code `BUILD_NOT_STARTED` for a queue that gave none.
 - The launcher of `ensureSignedBundle` passes on every signal that can be, and ends by the same signal as its program, so launchd records a crash as one. A bundle is built again at the next call.
 

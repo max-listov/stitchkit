@@ -387,6 +387,16 @@ const service = await buildMacosApp({
 
 A program compiled by Bun runs JavaScript, so under the hardened runtime it needs the entitlements `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`.
 
+`program.configuration` says what the build is for:
+
+| Configuration | How it compiles | For |
+|---|---|---|
+| `release` | optimised as a whole, from nothing each time | what other people get; the default |
+| `local` | optimised file by file, only what changed | the app you install on your own Mac |
+| `debug` | not optimised, only what changed | checks and pictures |
+
+The last two compile several files at once and keep what they made in `.swift-cache` beside the result. Delete that directory to start from nothing.
+
 On a machine where [StitchDevKit](https://github.com/max-listov/stitchdevkit) gives heavy runs their turn, the Swift compiler waits for its own, for up to two hours; `BUILD_NOT_STARTED` says that it got none. `STITCHKIT_NODE_QUEUE=0` starts it at once, and so does a `runner` of your own.
 
 A build that fails leaves the previous app as it was. End the output directory in `.noindex`, or Spotlight shows the build as a second installed app.
