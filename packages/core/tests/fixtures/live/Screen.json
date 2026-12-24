@@ -1,0 +1,1171 @@
+{
+  "_kind": "source_file",
+  "filename": "Screen.swift.txt",
+  "compiler_version": {
+    "_kind": "compiler_version",
+    "major": "6",
+    "minor": "4",
+    "full": "Swift version 6.4.4 (swift-6.4.4-RELEASE)"
+  },
+  "items": [
+    {
+      "_kind": "import_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 0, "end": 7 },
+      "module_path": ["SwiftUI"]
+    },
+    {
+      "_kind": "struct_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 52, "end": 527 },
+      "name": {
+        "_kind": "decl_name",
+        "base_name": { "_kind": "base_name", "name": "Screen" }
+      },
+      "inherits": [{ "_kind": "inherited_entry", "type": "" }],
+      "attrs": [
+        {
+          "_kind": "custom_attr",
+          "range": { "start": 41, "end": 42 },
+          "init_context": "replaced-pointer-2"
+        }
+      ],
+      "members": [
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 91, "end": 100 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-4",
+              "pattern": {
+                "_kind": "pattern_named",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "on" }
+                }
+              },
+              "original_init": {
+                "_kind": "boolean_literal_expr",
+                "type": "",
+                "value": "false",
+                "builtin_initializer": "**NULL**",
+                "initializer": "**NULL**"
+              },
+              "processed_init": {
+                "_kind": "boolean_literal_expr",
+                "type": "",
+                "value": "false",
+                "builtin_initializer": "**NULL**",
+                "initializer": "**NULL**"
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 95, "end": 95 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "on" }
+          },
+          "attrs": [
+            {
+              "_kind": "access_control_attr",
+              "range": { "start": 83, "end": 83 },
+              "access_level": "private"
+            },
+            {
+              "_kind": "custom_attr",
+              "range": { "start": 76, "end": 77 },
+              "init_context": "replaced-pointer-2"
+            }
+          ]
+        },
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 108, "end": 119 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-5",
+              "pattern": {
+                "_kind": "pattern_typed",
+                "sub_pattern": {
+                  "_kind": "pattern_named",
+                  "name": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "title" }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 112, "end": 112 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "title" }
+          },
+          "let": true
+        },
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 128, "end": 162 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-6",
+              "pattern": {
+                "_kind": "pattern_typed",
+                "sub_pattern": {
+                  "_kind": "pattern_named",
+                  "name": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "body" }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 132, "end": 132 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "body" }
+          },
+          "accessors": [
+            {
+              "_kind": "accessor_decl",
+              "decl_context": "replaced-pointer-3",
+              "range": { "start": 148, "end": 162 },
+              "get": true,
+              "for": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "body" }
+              },
+              "implicit_self_decl": {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "self" }
+                },
+                "decl_context": "replaced-pointer-7"
+              },
+              "thrown_type": "",
+              "params": { "_kind": "parameter_list" },
+              "body": {
+                "_kind": "brace_stmt",
+                "range": { "start": 148, "end": 162 },
+                "elements": [
+                  {
+                    "_kind": "call_expr",
+                    "type": "",
+                    "isolation_crossing": "none",
+                    "fn": {
+                      "_kind": "unresolved_decl_ref_expr",
+                      "type": "",
+                      "name": "Text",
+                      "function_ref": {
+                        "_kind": "function_ref_info",
+                        "apply_level": "unapplied"
+                      }
+                    },
+                    "args": {
+                      "_kind": "argument_list",
+                      "args": [
+                        {
+                          "_kind": "argument",
+                          "expr": {
+                            "_kind": "string_literal_expr",
+                            "type": "",
+                            "encoding": "utf8",
+                            "value": "one",
+                            "builtin_initializer": "**NULL**",
+                            "initializer": "**NULL**"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "struct_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 174, "end": 245 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "Row" }
+          },
+          "generic_params": [
+            {
+              "_kind": "generic_type_param",
+              "decl_context": "replaced-pointer-8",
+              "range": { "start": 185, "end": 185 },
+              "name": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "T" }
+              },
+              "depth": "65535",
+              "index": "0",
+              "param_kind": "type"
+            }
+          ],
+          "inherits": [{ "_kind": "inherited_entry", "type": "" }],
+          "attrs": [
+            {
+              "_kind": "access_control_attr",
+              "range": { "start": 166, "end": 166 },
+              "access_level": "private"
+            }
+          ],
+          "members": [
+            {
+              "_kind": "pattern_binding_decl",
+              "decl_context": "replaced-pointer-8",
+              "range": { "start": 196, "end": 203 },
+              "pattern_entries": [
+                {
+                  "_kind": "pattern_entry",
+                  "init_context": "replaced-pointer-9",
+                  "pattern": {
+                    "_kind": "pattern_typed",
+                    "sub_pattern": {
+                      "_kind": "pattern_named",
+                      "name": {
+                        "_kind": "decl_name",
+                        "base_name": { "_kind": "base_name", "name": "t" }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "_kind": "var_decl",
+              "decl_context": "replaced-pointer-8",
+              "range": { "start": 200, "end": 200 },
+              "trailing_semi": true,
+              "name": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "t" }
+              },
+              "let": true
+            },
+            {
+              "_kind": "pattern_binding_decl",
+              "decl_context": "replaced-pointer-8",
+              "range": { "start": 206, "end": 243 },
+              "pattern_entries": [
+                {
+                  "_kind": "pattern_entry",
+                  "init_context": "replaced-pointer-10",
+                  "pattern": {
+                    "_kind": "pattern_typed",
+                    "sub_pattern": {
+                      "_kind": "pattern_named",
+                      "name": {
+                        "_kind": "decl_name",
+                        "base_name": { "_kind": "base_name", "name": "body" }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "_kind": "var_decl",
+              "decl_context": "replaced-pointer-8",
+              "range": { "start": 210, "end": 210 },
+              "name": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "body" }
+              },
+              "accessors": [
+                {
+                  "_kind": "accessor_decl",
+                  "decl_context": "replaced-pointer-8",
+                  "range": { "start": 226, "end": 243 },
+                  "get": true,
+                  "for": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "body" }
+                  },
+                  "implicit_self_decl": {
+                    "_kind": "parameter",
+                    "name": {
+                      "_kind": "decl_name",
+                      "base_name": { "_kind": "base_name", "name": "self" }
+                    },
+                    "decl_context": "replaced-pointer-11"
+                  },
+                  "thrown_type": "",
+                  "params": { "_kind": "parameter_list" },
+                  "body": {
+                    "_kind": "brace_stmt",
+                    "range": { "start": 226, "end": 243 },
+                    "elements": [
+                      {
+                        "_kind": "call_expr",
+                        "type": "",
+                        "isolation_crossing": "none",
+                        "fn": {
+                          "_kind": "unresolved_decl_ref_expr",
+                          "type": "",
+                          "name": "Text",
+                          "function_ref": {
+                            "_kind": "function_ref_info",
+                            "apply_level": "unapplied"
+                          }
+                        },
+                        "args": {
+                          "_kind": "argument_list",
+                          "args": [
+                            {
+                              "_kind": "argument",
+                              "expr": {
+                                "_kind": "string_literal_expr",
+                                "type": "",
+                                "encoding": "utf8",
+                                "value": "ü😀",
+                                "builtin_initializer": "**NULL**",
+                                "initializer": "**NULL**"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 270, "end": 367 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "row" },
+            "args": ["", "", "then"]
+          },
+          "attrs": [
+            {
+              "_kind": "access_control_attr",
+              "range": { "start": 262, "end": 262 },
+              "access_level": "private"
+            },
+            {
+              "_kind": "custom_attr",
+              "range": { "start": 249, "end": 250 },
+              "init_context": "replaced-pointer-2"
+            }
+          ],
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-12"
+          },
+          "result": {
+            "_kind": "type_opaque_return",
+            "constraint": {
+              "_kind": "type_unqualified_ident",
+              "id": "View",
+              "unbound": true
+            }
+          },
+          "thrown_type": "",
+          "params": {
+            "_kind": "parameter_list",
+            "range": { "start": 278, "end": 340 },
+            "params": [
+              {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "a" }
+                },
+                "decl_context": "replaced-pointer-12"
+              },
+              {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "b" }
+                },
+                "decl_context": "replaced-pointer-12",
+                "default_arg": "normal",
+                "expression": {
+                  "_kind": "array_expr",
+                  "type": "",
+                  "initializer": "**NULL**"
+                }
+              },
+              {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "c" }
+                },
+                "decl_context": "replaced-pointer-12",
+                "apiName": "then"
+              }
+            ]
+          },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 355, "end": 367 },
+            "elements": [
+              {
+                "_kind": "call_expr",
+                "type": "",
+                "isolation_crossing": "none",
+                "fn": {
+                  "_kind": "unresolved_decl_ref_expr",
+                  "type": "",
+                  "name": "Text",
+                  "function_ref": {
+                    "_kind": "function_ref_info",
+                    "apply_level": "unapplied"
+                  }
+                },
+                "args": {
+                  "_kind": "argument_list",
+                  "args": [
+                    {
+                      "_kind": "argument",
+                      "expr": {
+                        "_kind": "string_literal_expr",
+                        "type": "",
+                        "encoding": "utf8",
+                        "value": "x",
+                        "builtin_initializer": "**NULL**",
+                        "initializer": "**NULL**"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 371, "end": 421 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-13",
+              "pattern": {
+                "_kind": "pattern_typed",
+                "sub_pattern": {
+                  "_kind": "pattern_named",
+                  "name": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "both" }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 375, "end": 375 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "both" }
+          },
+          "accessors": [
+            {
+              "_kind": "accessor_decl",
+              "decl_context": "replaced-pointer-3",
+              "range": { "start": 387, "end": 395 },
+              "get": true,
+              "for": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "both" }
+              },
+              "implicit_self_decl": {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "self" }
+                },
+                "decl_context": "replaced-pointer-14"
+              },
+              "thrown_type": "",
+              "params": { "_kind": "parameter_list" },
+              "body": {
+                "_kind": "brace_stmt",
+                "range": { "start": 391, "end": 395 },
+                "elements": [
+                  {
+                    "_kind": "integer_literal_expr",
+                    "type": "",
+                    "value": "1",
+                    "builtin_initializer": "**NULL**",
+                    "initializer": "**NULL**"
+                  }
+                ]
+              }
+            },
+            {
+              "_kind": "accessor_decl",
+              "decl_context": "replaced-pointer-3",
+              "range": { "start": 397, "end": 419 },
+              "set": true,
+              "for": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "both" }
+              },
+              "implicit_self_decl": {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "self" }
+                },
+                "decl_context": "replaced-pointer-15"
+              },
+              "thrown_type": "",
+              "params": {
+                "_kind": "parameter_list",
+                "range": { "start": 397, "end": 397 },
+                "params": [
+                  {
+                    "_kind": "parameter",
+                    "name": {
+                      "_kind": "decl_name",
+                      "base_name": { "_kind": "base_name", "name": "newValue" }
+                    },
+                    "decl_context": "replaced-pointer-15"
+                  }
+                ]
+              },
+              "body": {
+                "_kind": "brace_stmt",
+                "range": { "start": 401, "end": 419 },
+                "elements": [
+                  {
+                    "_kind": "call_expr",
+                    "type": "",
+                    "isolation_crossing": "none",
+                    "fn": {
+                      "_kind": "unresolved_decl_ref_expr",
+                      "type": "",
+                      "name": "print",
+                      "function_ref": {
+                        "_kind": "function_ref_info",
+                        "apply_level": "unapplied"
+                      }
+                    },
+                    "args": {
+                      "_kind": "argument_list",
+                      "args": [
+                        {
+                          "_kind": "argument",
+                          "expr": {
+                            "_kind": "unresolved_decl_ref_expr",
+                            "type": "",
+                            "name": "newValue",
+                            "function_ref": {
+                              "_kind": "function_ref_info",
+                              "apply_level": "unapplied"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 434, "end": 460 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "change" }
+          },
+          "attrs": [{ "_kind": "mutating_attr", "range": { "start": 425, "end": 425 } }],
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-16"
+          },
+          "thrown_type": "",
+          "params": { "_kind": "parameter_list", "range": { "start": 445, "end": 446 } },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 448, "end": 460 },
+            "elements": [
+              {
+                "_kind": "sequence_expr",
+                "type": "",
+                "elements": [
+                  {
+                    "_kind": "unresolved_decl_ref_expr",
+                    "type": "",
+                    "name": "on",
+                    "function_ref": {
+                      "_kind": "function_ref_info",
+                      "apply_level": "unapplied"
+                    }
+                  },
+                  {
+                    "_kind": "assign_expr",
+                    "type": "",
+                    "dest": { "_kind": "<null expr>" },
+                    "src": { "_kind": "<null expr>" }
+                  },
+                  {
+                    "_kind": "boolean_literal_expr",
+                    "type": "",
+                    "value": "true",
+                    "builtin_initializer": "**NULL**",
+                    "initializer": "**NULL**"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "_kind": "constructor_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 464, "end": 494 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "special": "init" },
+            "args": ["a"]
+          },
+          "designated": true,
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-17"
+          },
+          "thrown_type": "",
+          "params": {
+            "_kind": "parameter_list",
+            "range": { "start": 468, "end": 475 },
+            "params": [
+              {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "a" }
+                },
+                "decl_context": "replaced-pointer-17",
+                "apiName": "a"
+              }
+            ]
+          },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 477, "end": 494 },
+            "elements": [
+              {
+                "_kind": "sequence_expr",
+                "type": "",
+                "elements": [
+                  {
+                    "_kind": "unresolved_decl_ref_expr",
+                    "type": "",
+                    "name": "title",
+                    "function_ref": {
+                      "_kind": "function_ref_info",
+                      "apply_level": "unapplied"
+                    }
+                  },
+                  {
+                    "_kind": "assign_expr",
+                    "type": "",
+                    "dest": { "_kind": "<null expr>" },
+                    "src": { "_kind": "<null expr>" }
+                  },
+                  {
+                    "_kind": "string_literal_expr",
+                    "type": "",
+                    "encoding": "utf8",
+                    "value": "init",
+                    "builtin_initializer": "**NULL**",
+                    "initializer": "**NULL**"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 503, "end": 525 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-18",
+              "pattern": {
+                "_kind": "pattern_typed",
+                "sub_pattern": {
+                  "_kind": "pattern_named",
+                  "name": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "late" }
+                  }
+                }
+              },
+              "original_init": {
+                "_kind": "call_expr",
+                "type": "",
+                "isolation_crossing": "none",
+                "fn": {
+                  "_kind": "closure_expr",
+                  "type": "",
+                  "discriminator": "65535",
+                  "unspecified_isolation": true,
+                  "single_expression": true,
+                  "params": {
+                    "_kind": "parameter_list",
+                    "range": { "start": 519, "end": 519 }
+                  },
+                  "body": {
+                    "_kind": "brace_stmt",
+                    "range": { "start": 519, "end": 523 },
+                    "elements": [
+                      {
+                        "_kind": "integer_literal_expr",
+                        "type": "",
+                        "value": "2",
+                        "builtin_initializer": "**NULL**",
+                        "initializer": "**NULL**"
+                      }
+                    ]
+                  }
+                },
+                "args": { "_kind": "argument_list" }
+              },
+              "processed_init": {
+                "_kind": "call_expr",
+                "type": "",
+                "isolation_crossing": "none",
+                "fn": {
+                  "_kind": "closure_expr",
+                  "type": "",
+                  "discriminator": "65535",
+                  "unspecified_isolation": true,
+                  "single_expression": true,
+                  "params": {
+                    "_kind": "parameter_list",
+                    "range": { "start": 519, "end": 519 }
+                  },
+                  "body": {
+                    "_kind": "brace_stmt",
+                    "range": { "start": 519, "end": 523 },
+                    "elements": [
+                      {
+                        "_kind": "integer_literal_expr",
+                        "type": "",
+                        "value": "2",
+                        "builtin_initializer": "**NULL**",
+                        "initializer": "**NULL**"
+                      }
+                    ]
+                  }
+                },
+                "args": { "_kind": "argument_list" }
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-3",
+          "range": { "start": 507, "end": 507 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "late" }
+          },
+          "lazy": true,
+          "attrs": [{ "_kind": "lazy_attr", "range": { "start": 498, "end": 498 } }]
+        }
+      ]
+    },
+    {
+      "_kind": "extension_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 530, "end": 598 },
+      "unbound": true,
+      "extended_type": "Screen",
+      "members": [
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-19",
+          "range": { "start": 558, "end": 596 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "name" }
+          },
+          "static": true,
+          "attrs": [{ "_kind": "override_attr", "range": { "start": 549, "end": 549 } }],
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-20"
+          },
+          "result": {
+            "_kind": "type_unqualified_ident",
+            "id": "String",
+            "unbound": true
+          },
+          "thrown_type": "",
+          "params": { "_kind": "parameter_list", "range": { "start": 574, "end": 575 } },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 587, "end": 596 },
+            "elements": [
+              {
+                "_kind": "string_literal_expr",
+                "type": "",
+                "encoding": "utf8",
+                "value": "name",
+                "builtin_initializer": "**NULL**",
+                "initializer": "**NULL**"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "_kind": "extension_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 600, "end": 663 },
+      "unbound": true,
+      "extended_type": "Array",
+      "where_requirements": [
+        {
+          "_kind": "requirement_repr",
+          "kind": "same_type",
+          "first_type": {
+            "_kind": "type_unqualified_ident",
+            "id": "Element",
+            "unbound": true
+          },
+          "second_type": {
+            "_kind": "type_unqualified_ident",
+            "id": "Int",
+            "unbound": true
+          }
+        }
+      ],
+      "members": [
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-21",
+          "range": { "start": 639, "end": 661 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "sum" }
+          },
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-22"
+          },
+          "result": { "_kind": "type_unqualified_ident", "id": "Int", "unbound": true },
+          "thrown_type": "",
+          "params": { "_kind": "parameter_list", "range": { "start": 647, "end": 648 } },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 657, "end": 661 },
+            "elements": [
+              {
+                "_kind": "integer_literal_expr",
+                "type": "",
+                "value": "0",
+                "builtin_initializer": "**NULL**",
+                "initializer": "**NULL**"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "_kind": "struct_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 665, "end": 747 },
+      "name": {
+        "_kind": "decl_name",
+        "base_name": { "_kind": "base_name", "name": "Frame" }
+      },
+      "inherits": [{ "_kind": "inherited_entry", "type": "" }],
+      "members": [
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-23",
+          "range": { "start": 694, "end": 745 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "body" },
+            "args": ["content"]
+          },
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-24"
+          },
+          "result": {
+            "_kind": "type_opaque_return",
+            "constraint": {
+              "_kind": "type_unqualified_ident",
+              "id": "View",
+              "unbound": true
+            }
+          },
+          "thrown_type": "",
+          "params": {
+            "_kind": "parameter_list",
+            "range": { "start": 703, "end": 720 },
+            "params": [
+              {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "content" }
+                },
+                "decl_context": "replaced-pointer-24",
+                "apiName": "content"
+              }
+            ]
+          },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 735, "end": 745 },
+            "elements": [
+              {
+                "_kind": "unresolved_decl_ref_expr",
+                "type": "",
+                "name": "content",
+                "function_ref": {
+                  "_kind": "function_ref_info",
+                  "apply_level": "unapplied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "_kind": "struct_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 749, "end": 795 },
+      "name": {
+        "_kind": "decl_name",
+        "base_name": { "_kind": "base_name", "name": "Plain" }
+      },
+      "members": [
+        {
+          "_kind": "pattern_binding_decl",
+          "decl_context": "replaced-pointer-25",
+          "range": { "start": 764, "end": 793 },
+          "pattern_entries": [
+            {
+              "_kind": "pattern_entry",
+              "init_context": "replaced-pointer-26",
+              "pattern": {
+                "_kind": "pattern_typed",
+                "sub_pattern": {
+                  "_kind": "pattern_named",
+                  "name": {
+                    "_kind": "decl_name",
+                    "base_name": { "_kind": "base_name", "name": "body" }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "_kind": "var_decl",
+          "decl_context": "replaced-pointer-25",
+          "range": { "start": 768, "end": 768 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "body" }
+          },
+          "accessors": [
+            {
+              "_kind": "accessor_decl",
+              "decl_context": "replaced-pointer-25",
+              "range": { "start": 789, "end": 793 },
+              "get": true,
+              "for": {
+                "_kind": "decl_name",
+                "base_name": { "_kind": "base_name", "name": "body" }
+              },
+              "implicit_self_decl": {
+                "_kind": "parameter",
+                "name": {
+                  "_kind": "decl_name",
+                  "base_name": { "_kind": "base_name", "name": "self" }
+                },
+                "decl_context": "replaced-pointer-27"
+              },
+              "thrown_type": "",
+              "params": { "_kind": "parameter_list" },
+              "body": {
+                "_kind": "brace_stmt",
+                "range": { "start": 789, "end": 793 },
+                "elements": [
+                  {
+                    "_kind": "integer_literal_expr",
+                    "type": "",
+                    "value": "1",
+                    "builtin_initializer": "**NULL**",
+                    "initializer": "**NULL**"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "_kind": "func_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 797, "end": 830 },
+      "name": {
+        "_kind": "decl_name",
+        "base_name": { "_kind": "base_name", "name": "helper" }
+      },
+      "result": { "_kind": "type_unqualified_ident", "id": "String", "unbound": true },
+      "thrown_type": "",
+      "params": { "_kind": "parameter_list", "range": { "start": 808, "end": 809 } },
+      "body": {
+        "_kind": "brace_stmt",
+        "range": { "start": 821, "end": 830 },
+        "elements": [
+          {
+            "_kind": "string_literal_expr",
+            "type": "",
+            "encoding": "utf8",
+            "value": "help",
+            "builtin_initializer": "**NULL**",
+            "initializer": "**NULL**"
+          }
+        ]
+      }
+    },
+    {
+      "_kind": "enum_decl",
+      "decl_context": "replaced-pointer-1",
+      "range": { "start": 838, "end": 886 },
+      "name": {
+        "_kind": "decl_name",
+        "base_name": { "_kind": "base_name", "name": "Main" }
+      },
+      "attrs": [{ "_kind": "main_type_attr", "range": { "start": 832, "end": 833 } }],
+      "members": [
+        {
+          "_kind": "func_decl",
+          "decl_context": "replaced-pointer-28",
+          "range": { "start": 850, "end": 884 },
+          "name": {
+            "_kind": "decl_name",
+            "base_name": { "_kind": "base_name", "name": "main" }
+          },
+          "static": true,
+          "implicit_self_decl": {
+            "_kind": "parameter",
+            "name": {
+              "_kind": "decl_name",
+              "base_name": { "_kind": "base_name", "name": "self" }
+            },
+            "decl_context": "replaced-pointer-29"
+          },
+          "thrown_type": "",
+          "params": { "_kind": "parameter_list", "range": { "start": 866, "end": 867 } },
+          "body": {
+            "_kind": "brace_stmt",
+            "range": { "start": 869, "end": 884 },
+            "elements": [
+              {
+                "_kind": "call_expr",
+                "type": "",
+                "isolation_crossing": "none",
+                "fn": {
+                  "_kind": "unresolved_decl_ref_expr",
+                  "type": "",
+                  "name": "print",
+                  "function_ref": {
+                    "_kind": "function_ref_info",
+                    "apply_level": "unapplied"
+                  }
+                },
+                "args": {
+                  "_kind": "argument_list",
+                  "args": [
+                    {
+                      "_kind": "argument",
+                      "expr": {
+                        "_kind": "string_literal_expr",
+                        "type": "",
+                        "encoding": "utf8",
+                        "value": "run",
+                        "builtin_initializer": "**NULL**",
+                        "initializer": "**NULL**"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

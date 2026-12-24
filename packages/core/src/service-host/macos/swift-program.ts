@@ -1,8 +1,9 @@
 /** One program from Swift files: the main one of an app, or a tool that never becomes an app. */
 import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { runOrRefuse, XCRUN_PATH } from './app-command';
+import { outputOf, runOrRefuse, XCRUN_PATH } from './app-command';
 import { MacosAppError } from './app-error';
+import { runInBuildQueue } from './build-queue';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from './runner';
 
 const COMPILE_TIMEOUT_MS = 10 * 60_000;
@@ -71,9 +72,24 @@ export async function compileSwift(input: {
   minimumSystem: string;
   work: string;
   output: string;
-  runner: MacosCommandRunner;
+  /** The caller's own. Without one the compiler waits for its turn where there is a queue. */
+  runner: MacosCommandRunner | undefined;
 }): Promise<void> {
-  const { program, moduleName, minimumSystem, work, output, runner } = input;
+  const { program, moduleName, minimumSystem, work, output } = input;
+  const runner = input.runner ?? createDefaultMacosCommandRunner();
+  const compile = async (args: readonly string[]) => {
+    const options = { timeoutMs: COMPILE_TIMEOUT_MS };
+    const queued =
+      input.runner === undefined &&
+      (await runInBuildQueue({
+        label: `${moduleName}-swift`,
+        executable: XCRUN_PATH,
+        args,
+        ...options,
+      }));
+    if (queued) outputOf(XCRUN_PATH, args, queued);
+    else await runOrRefuse(runner, XCRUN_PATH, args, options);
+  };
   const generated = join(work, 'generated');
   await mkdir(generated);
   const sources = [...program.sources];
@@ -86,28 +102,23 @@ export async function compileSwift(input: {
   const slices: string[] = [];
   for (const architecture of architectures) {
     const slice = join(work, `program-${architecture}`);
-    await runOrRefuse(
-      runner,
-      XCRUN_PATH,
-      [
-        'swiftc',
-        '-swift-version',
-        '6',
-        '-parse-as-library',
-        '-target',
-        `${architecture}-apple-macosx${minimumSystem}`,
-        '-module-name',
-        moduleName,
-        ...(program.configuration === 'debug'
-          ? ['-Onone']
-          : ['-O', '-whole-module-optimization']),
-        ...(program.flags ?? []),
-        ...sources,
-        '-o',
-        slice,
-      ],
-      { timeoutMs: COMPILE_TIMEOUT_MS },
-    );
+    await compile([
+      'swiftc',
+      '-swift-version',
+      '6',
+      '-parse-as-library',
+      '-target',
+      `${architecture}-apple-macosx${minimumSystem}`,
+      '-module-name',
+      moduleName,
+      ...(program.configuration === 'debug'
+        ? ['-Onone']
+        : ['-O', '-whole-module-optimization']),
+      ...(program.flags ?? []),
+      ...sources,
+      '-o',
+      slice,
+    ]);
     slices.push(slice);
   }
   const [only, ...others] = slices;
@@ -158,7 +169,7 @@ export async function buildSwiftProgram(
       minimumSystem: minimumSystemVersion ?? DEFAULT_MINIMUM_SYSTEM,
       work,
       output,
-      runner: runner ?? createDefaultMacosCommandRunner(),
+      runner,
     });
     await rename(output, outputPath);
   } finally {

@@ -1,5 +1,35 @@
 # Upgrading stitchkit
 
+## Unreleased migration: macos-service-app-place
+
+**Who must act:** projects that call `createMacosService` with `bundle`. A service that is a file of its own is not affected.
+
+StitchKit now decides where the app of a service stands: `~/.local/libexec/<name> Service.app`, out of the person's list of apps ([ADR 0380](../decisions/0380-the-app-of-a-service-is-not-in-the-list-of-apps.md)).
+
+1. Replace `bundle.path` with `name` and `teamIdentifier`, and install the app where `install` is told to:
+
+   ```ts
+   // Before
+   bundle: {
+     path: bundlePath,
+     identifier,
+     install: () => installMacosApp({ source, bundlePath, bundleIdentifier: identifier, teamIdentifier, running: 'leave' }),
+   },
+
+   // After
+   bundle: {
+     name: 'Home', // without "Service"
+     identifier,
+     teamIdentifier, // or a function that finds it
+     install: (bundlePath) =>
+       installMacosApp({ source, bundlePath, bundleIdentifier: identifier, teamIdentifier, running: 'leave' }),
+   },
+   ```
+
+2. Keep the bundle identifier, the Team ID and the label. `install` then recognizes the old app, moves the service and removes that app.
+3. If the service ran from the person's app or from a bare file, name that program in `movedFrom`.
+4. Take the path from `macosServiceAppPath({ name })` where you wrote it by hand.
+
 ## Released migration: 0.150.0
 
 ### local-service-error-codes

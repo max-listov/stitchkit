@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { ENVIRONMENT_VARIABLE_NAME } from '../../internal/environment-variable-name';
 import { computeSha256Hex } from '../artifact-manifest';
+import { CHECK_BEFORE_RUN, SUPERVISE_SOURCE, TRUST_SOURCE } from './launcher-source';
 import {
   CLANG_PATH,
   createDefaultMacosCommandRunner,
@@ -16,6 +17,8 @@ export const LAUNCHER_EXIT_NOT_LAUNCHD = 78;
 const MAX_FIXED_ARGS = 64;
 const MAX_ENV_OVERRIDES = 64;
 const MAX_STRING_BYTES = 4_096;
+const MAX_OTHER_TEAMS = 8;
+const TEAM_IDENTIFIER = /^[A-Z0-9]{10}$/;
 
 /** Failure classifications thrown by {@link MacosLauncherError}. */
 export type MacosLauncherErrorCode = 'INVALID_CONFIG' | 'COMPILE_FAILED';
@@ -38,25 +41,43 @@ function byteLengthOf(value: string): number {
 /**
  * Zod schema for generating a strict C11 macOS `.app` launcher binary.
  *
+ * With `targetExecutable` the launcher runs that one program. Without it the program is the first
+ * argument, so one signed launcher serves every Mac and several launchd jobs. It then runs only a
+ * program signed by the developer who signed the launcher, or by one of `otherTeams`; any other
+ * program would get what macOS allows the launcher. Variables that make Bun, Node or the loader run
+ * other code (`BUN_*`, `DYLD_*`, `NODE_OPTIONS`) do not reach the program.
+ *
  * Defaults are fail-closed against TCC Confused Deputy attacks:
  * - `forwardArgv` defaults to `false` (runtime CLI arguments are ignored unless opted in).
  * - `requireLaunchdParent` defaults to `true` (`getppid() != 1` exits with code 78).
  */
 export const MacosLauncherConfigSchema = z
   .strictObject({
-    targetExecutable: z.string().min(1),
+    targetExecutable: z.string().min(1).optional(),
     fixedArgs: z.array(z.string()).max(MAX_FIXED_ARGS).default([]),
     forwardArgv: z.boolean().default(false),
     requireLaunchdParent: z.boolean().default(true),
     envOverrides: z.record(z.string(), z.string()).optional(),
     workingDirectory: z.string().min(1).optional(),
+    otherTeams: z
+      .array(z.string().regex(TEAM_IDENTIFIER))
+      .max(MAX_OTHER_TEAMS)
+      .default([]),
   })
   .check((ctx) => {
     const value = ctx.value;
+    const refuse = (path: string, message: string) =>
+      ctx.issues.push({ code: 'custom', input: value, path: [path], message });
+    if (value.targetExecutable === undefined) {
+      if (value.fixedArgs.length > 0 || value.forwardArgv)
+        refuse('targetExecutable', 'without it every argument comes at the start');
+    } else if (value.otherTeams.length > 0)
+      refuse('otherTeams', 'is for a launcher without targetExecutable');
     if (
-      !value.targetExecutable.startsWith('/') ||
-      value.targetExecutable.includes('\0') ||
-      byteLengthOf(value.targetExecutable) > MAX_STRING_BYTES
+      value.targetExecutable !== undefined &&
+      (!value.targetExecutable.startsWith('/') ||
+        value.targetExecutable.includes('\0') ||
+        byteLengthOf(value.targetExecutable) > MAX_STRING_BYTES)
     ) {
       ctx.issues.push({
         code: 'custom',
@@ -139,6 +160,10 @@ export interface CompileMacosLauncherOptions {
   sourcePath?: string;
   /** Target CPU architecture passed via `-arch` (defaults to host architecture). */
   arch?: 'arm64' | 'x86_64';
+  /** Both give one universal launcher; instead of `arch`. */
+  architectures?: readonly ('arm64' | 'x86_64')[];
+  /** The oldest macOS it runs on. Default: the one of this Mac. */
+  minimumSystemVersion?: string;
   timeoutMs?: number;
   runner?: MacosCommandRunner;
 }
@@ -160,12 +185,11 @@ function encodeCByteArray(value: string): string {
 }
 
 /**
- * Render a hardened C11 launcher program that spawns the target executable via
- * `posix_spawn` (never `posix_spawnp`, never `POSIX_SPAWN_SETEXEC`, never
- * responsibility disclaim), encodes all strings as raw byte arrays so C source
- * injection is structurally impossible, checks `getppid() == 1` by default,
- * verifies every syscall return code, forwards termination signals without
- * races, and resets `g_child_pid = 0` once `waitpid` returns.
+ * Render a hardened C11 launcher program that spawns the program via `posix_spawn` (never
+ * `posix_spawnp`, never `POSIX_SPAWN_SETEXEC`, never responsibility disclaim), encodes all strings
+ * as raw byte arrays so C source injection is structurally impossible, checks `getppid() == 1` by
+ * default, forwards every signal that can be, and ends with the exit code or the signal of the
+ * program. Without `targetExecutable` it checks who signed the program before any of it runs.
  */
 export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
   const parsedResult = MacosLauncherConfigSchema.safeParse(config);
@@ -177,88 +201,75 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
     );
   }
   const parsed = parsedResult.data;
+  const target = parsed.targetExecutable;
 
-  const dataDecls: string[] = [
-    `static char k_target[] = ${encodeCByteArray(parsed.targetExecutable)};`,
-  ];
-  for (let index = 0; index < parsed.fixedArgs.length; index += 1) {
-    const arg = parsed.fixedArgs[index] ?? '';
+  const dataDecls: string[] = [];
+  if (target !== undefined)
+    dataDecls.push(`static char k_target[] = ${encodeCByteArray(target)};`);
+  else
+    dataDecls.push(
+      `static const char *const k_other_teams[] = { ${[...parsed.otherTeams.map((team) => JSON.stringify(team)), 'NULL'].join(', ')} };`,
+    );
+  for (const [index, arg] of parsed.fixedArgs.entries())
     dataDecls.push(`static char k_arg_${index}[] = ${encodeCByteArray(arg)};`);
-  }
-  if (parsed.workingDirectory !== undefined) {
+  if (parsed.workingDirectory !== undefined)
     dataDecls.push(
       `static char k_working_dir[] = ${encodeCByteArray(parsed.workingDirectory)};`,
     );
+  const envEntries = Object.entries(parsed.envOverrides ?? {}).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  for (const [index, [key, value]] of envEntries.entries()) {
+    dataDecls.push(`static char k_env_key_${index}[] = ${encodeCByteArray(key)};`);
+    dataDecls.push(`static char k_env_val_${index}[] = ${encodeCByteArray(value)};`);
   }
 
-  const envEntries =
-    parsed.envOverrides === undefined
-      ? []
-      : Object.entries(parsed.envOverrides).sort(([left], [right]) =>
-          left < right ? -1 : left > right ? 1 : 0,
-        );
-  for (let index = 0; index < envEntries.length; index += 1) {
-    const entry = envEntries[index];
-    if (!entry) continue;
-    dataDecls.push(`static char k_env_key_${index}[] = ${encodeCByteArray(entry[0])};`);
-    dataDecls.push(`static char k_env_val_${index}[] = ${encodeCByteArray(entry[1])};`);
-  }
-
-  const preSpawnLines: string[] = [];
-  if (parsed.requireLaunchdParent) {
-    preSpawnLines.push(
-      '  if (getppid() != 1) {',
-      `    _exit(${LAUNCHER_EXIT_NOT_LAUNCHD});`,
-      '  }',
+  const lines: string[] = [];
+  if (parsed.requireLaunchdParent)
+    lines.push(`  if (getppid() != 1) return ${LAUNCHER_EXIT_NOT_LAUNCHD};`);
+  if (parsed.workingDirectory !== undefined)
+    lines.push('  if (chdir(k_working_dir) != 0) return 126;');
+  for (const index of envEntries.keys())
+    lines.push(
+      `  if (setenv(k_env_key_${index}, k_env_val_${index}, 1) != 0) return 126;`,
     );
-  }
-  if (parsed.workingDirectory !== undefined) {
-    preSpawnLines.push('  if (chdir(k_working_dir) != 0) {', '    _exit(126);', '  }');
-  }
-  for (let index = 0; index < envEntries.length; index += 1) {
-    preSpawnLines.push(
-      `  if (setenv(k_env_key_${index}, k_env_val_${index}, 1) != 0) {`,
-      '    _exit(126);',
-      '  }',
-    );
-  }
 
-  const argvLines: string[] = [];
-  if (!parsed.forwardArgv) {
-    const items = [
-      'k_target',
-      ...parsed.fixedArgs.map((_, index) => `k_arg_${index}`),
-      'NULL',
-    ];
-    argvLines.push('  (void)argc;', '  (void)argv;');
-    argvLines.push(`  char *child_argv[] = { ${items.join(', ')} };`);
-  } else {
+  if (target === undefined)
+    lines.push(
+      "  if (argc < 2 || argv[1][0] != '/') {",
+      '    (void)fprintf(stderr, "launcher: the first argument is the absolute path of the program\\n");',
+      '    return 2;',
+      '  }',
+      '  drop_code_variables();',
+      '  return supervise(argv[1], &argv[1]);',
+    );
+  else if (parsed.forwardArgv) {
     const fixedCount = 1 + parsed.fixedArgs.length;
-    argvLines.push(
+    lines.push(
       '  size_t extra_argc = (argc > 1) ? (size_t)(argc - 1) : 0;',
-      '  if (extra_argc > 4096) {',
-      '    _exit(126);',
-      '  }',
-      `  size_t total_argc = ${fixedCount}u + extra_argc + 1u;`,
-      '  char **child_argv = (char **)calloc(total_argc, sizeof(char *));',
-      '  if (child_argv == NULL) {',
-      '    _exit(126);',
-      '  }',
+      '  if (extra_argc > 4096) return 126;',
+      `  char **child_argv = (char **)calloc(${fixedCount}u + extra_argc + 1u, sizeof(char *));`,
+      '  if (child_argv == NULL) return 126;',
       '  child_argv[0] = k_target;',
-    );
-    for (let index = 0; index < parsed.fixedArgs.length; index += 1) {
-      argvLines.push(`  child_argv[${index + 1}] = k_arg_${index};`);
-    }
-    argvLines.push(
+      ...parsed.fixedArgs.map(
+        (_, index) => `  child_argv[${index + 1}] = k_arg_${index};`,
+      ),
       '  for (size_t i = 0; i < extra_argc; i++) {',
       `    child_argv[${fixedCount}u + i] = argv[1 + (int)i];`,
       '  }',
-      `  child_argv[${fixedCount}u + extra_argc] = NULL;`,
+      '  return supervise(k_target, child_argv);',
+    );
+  } else {
+    const items = ['k_target', ...parsed.fixedArgs.map((_, index) => `k_arg_${index}`)];
+    lines.push(
+      '  (void)argc;',
+      '  (void)argv;',
+      `  char *child_argv[] = { ${[...items, 'NULL'].join(', ')} };`,
+      '  return supervise(k_target, child_argv);',
     );
   }
 
-  const freeArgvLine = parsed.forwardArgv ? '  free(child_argv);\n' : '';
-
+  const checked = target === undefined;
   return [
     '#define _DARWIN_C_SOURCE',
     '#define _POSIX_C_SOURCE 200809L',
@@ -267,81 +278,26 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
     '#include <signal.h>',
     '#include <spawn.h>',
     '#include <stddef.h>',
-    '#include <stdint.h>',
+    '#include <stdio.h>',
     '#include <stdlib.h>',
     '#include <string.h>',
     '#include <sys/wait.h>',
     '#include <unistd.h>',
+    ...(checked ? ['#include <Security/Security.h>'] : []),
     '',
     'extern char **environ;',
     '',
-    'static volatile sig_atomic_t g_child_pid = 0;',
-    '',
     ...dataDecls,
     '',
-    'static void forward_signal(int sig) {',
-    '  int saved_errno = errno;',
-    '  pid_t child = (pid_t)g_child_pid;',
-    '  if (child > 0) {',
-    '    (void)kill(child, sig);',
-    '  }',
-    '  errno = saved_errno;',
-    '}',
-    '',
+    ...(checked ? [TRUST_SOURCE] : []),
+    SUPERVISE_SOURCE.replace(
+      'SPAWN_FLAGS',
+      checked
+        ? 'POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_START_SUSPENDED'
+        : 'POSIX_SPAWN_SETSIGMASK',
+    ).replace('  BEFORE_RUN\n', checked ? `  ${CHECK_BEFORE_RUN}\n` : ''),
     'int main(int argc, char **argv) {',
-    ...preSpawnLines,
-    ...argvLines,
-    '  sigset_t blocked;',
-    '  sigset_t previous;',
-    '  if (sigemptyset(&blocked) != 0) _exit(126);',
-    '  if (sigaddset(&blocked, SIGTERM) != 0) _exit(126);',
-    '  if (sigaddset(&blocked, SIGINT) != 0) _exit(126);',
-    '  if (sigaddset(&blocked, SIGHUP) != 0) _exit(126);',
-    '  if (sigaddset(&blocked, SIGQUIT) != 0) _exit(126);',
-    '  if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) _exit(126);',
-    '',
-    '  struct sigaction action;',
-    '  memset(&action, 0, sizeof(action));',
-    '  action.sa_handler = forward_signal;',
-    '  if (sigemptyset(&action.sa_mask) != 0) _exit(126);',
-    '  action.sa_flags = 0;',
-    '  if (sigaction(SIGTERM, &action, NULL) != 0) _exit(126);',
-    '  if (sigaction(SIGINT, &action, NULL) != 0) _exit(126);',
-    '  if (sigaction(SIGHUP, &action, NULL) != 0) _exit(126);',
-    '  if (sigaction(SIGQUIT, &action, NULL) != 0) _exit(126);',
-    '',
-    '  posix_spawnattr_t attr;',
-    '  if (posix_spawnattr_init(&attr) != 0) _exit(126);',
-    '  if (posix_spawnattr_setsigmask(&attr, &previous) != 0) {',
-    '    (void)posix_spawnattr_destroy(&attr);',
-    '    _exit(126);',
-    '  }',
-    '  if (posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK) != 0) {',
-    '    (void)posix_spawnattr_destroy(&attr);',
-    '    _exit(126);',
-    '  }',
-    '',
-    '  pid_t child = 0;',
-    '  int spawn_rc = posix_spawn(&child, k_target, NULL, &attr, child_argv, environ);',
-    '  (void)posix_spawnattr_destroy(&attr);',
-    `${freeArgvLine}  if (spawn_rc != 0 || child <= 0) _exit(127);`,
-    '',
-    '  g_child_pid = (sig_atomic_t)child;',
-    '  if (sigprocmask(SIG_SETMASK, &previous, NULL) != 0) {',
-    '    (void)kill(child, SIGTERM);',
-    '    _exit(126);',
-    '  }',
-    '',
-    '  int status = 0;',
-    '  pid_t waited;',
-    '  do {',
-    '    waited = waitpid(child, &status, 0);',
-    '  } while (waited < 0 && errno == EINTR);',
-    '  g_child_pid = 0;',
-    '  if (waited < 0) _exit(126);',
-    '  if (WIFEXITED(status)) return WEXITSTATUS(status);',
-    '  if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);',
-    '  return 1;',
+    ...lines,
     '}',
     '',
   ].join('\n');
@@ -369,6 +325,8 @@ export async function compileMacosLauncher(
       `Invalid launcher sourcePath: ${JSON.stringify(options.sourcePath)}`,
     );
   }
+  const architectures =
+    options.architectures ?? (options.arch !== undefined ? [options.arch] : []);
   const source = renderMacosLauncherSource(options.config);
   const sourceDigest = computeSha256Hex(source);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
@@ -391,7 +349,13 @@ export async function compileMacosLauncher(
       '-Wextra',
       '-Werror',
       '-fstack-protector-strong',
-      ...(options.arch !== undefined ? ['-arch', options.arch] : []),
+      ...architectures.flatMap((arch) => ['-arch', arch]),
+      ...(options.minimumSystemVersion !== undefined
+        ? [`-mmacosx-version-min=${options.minimumSystemVersion}`]
+        : []),
+      ...(options.config.targetExecutable === undefined
+        ? ['-framework', 'Security', '-framework', 'CoreFoundation']
+        : []),
       '-o',
       options.outputPath,
       cSourcePath,

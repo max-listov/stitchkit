@@ -82,7 +82,8 @@ const MACOS_COMMAND_KEYS = [
   'TOOLCHAINS',
 ] as const;
 
-function macosCommandEnv(
+/** The declared environment of a macOS host command. */
+export function macosCommandEnv(
   extra: Record<string, string> | undefined,
 ): Record<string, string> {
   const env: Record<string, string> = { PATH: MACOS_COMMAND_PATH };

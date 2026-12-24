@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { macosAppSources } from '../src/index';
+import { macosAppSources, macosLiveSources } from '../src/index';
 
 async function run(command: readonly string[]): Promise<string> {
   const child = Bun.spawn([...command], {
@@ -32,6 +32,8 @@ test.skipIf(process.platform !== 'darwin')(
         join(import.meta.dir, '../Checks/ShellCheck.swift'),
       ];
       await run(['/usr/bin/xcrun', 'swiftc', ...strict, ...sources, '-o', program]);
+      const live = [...strict, '-D', 'STITCH_LIVE', '-typecheck', ...macosLiveSources()];
+      await run(['/usr/bin/xcrun', 'swiftc', ...live, ...sources]);
       expect(await run([program, '--menu-only'])).toBe('ok\n');
     } finally {
       await rm(directory, { recursive: true, force: true });

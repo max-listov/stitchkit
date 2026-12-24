@@ -1,5 +1,9 @@
 import { MacosAppError } from './app-error';
-import type { MacosCommandOptions, MacosCommandRunner } from './runner';
+import type {
+  MacosCommandOptions,
+  MacosCommandResult,
+  MacosCommandRunner,
+} from './runner';
 
 /** Absolute path to macOS `ditto`. */
 export const DITTO_PATH = '/usr/bin/ditto';
@@ -17,7 +21,15 @@ export async function runOrRefuse(
   args: readonly string[],
   options?: MacosCommandOptions,
 ): Promise<string> {
-  const { exitCode, stdout, stderr } = await runner.runCommand(executable, args, options);
+  return outputOf(executable, args, await runner.runCommand(executable, args, options));
+}
+
+/** The output of a command that has run, or a refusal in its own words. */
+export function outputOf(
+  executable: string,
+  args: readonly string[],
+  { exitCode, stdout, stderr }: MacosCommandResult,
+): string {
   if (exitCode !== 0) {
     throw new MacosAppError(
       'COMMAND_FAILED',

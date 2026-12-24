@@ -387,7 +387,40 @@ const service = await buildMacosApp({
 
 A program compiled by Bun runs JavaScript, so under the hardened runtime it needs the entitlements `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`.
 
+On a machine where [StitchDevKit](https://github.com/max-listov/stitchdevkit) gives heavy runs their turn, the Swift compiler waits for its own, for up to two hours; `BUILD_NOT_STARTED` says that it got none. `STITCHKIT_NODE_QUEUE=0` starts it at once, and so does a `runner` of your own.
+
 A build that fails leaves the previous app as it was. End the output directory in `.noindex`, or Spotlight shows the build as a second installed app.
+
+### See an edit at once
+
+While an agent or a person works on the app, `runMacosAppLive` shows each edit in the running window:
+
+```ts
+import { runMacosAppLive } from 'stitchkit/service-host/macos';
+import { macosAppSources, macosLiveSources } from 'stitchkit-macos';
+
+await runMacosAppLive({
+  workDirectory: '/path/to/project/macos/.live.noindex',
+  app: () => ({
+    name: 'Home Dev',
+    bundleIdentifier: 'com.example.home.dev', // not the one of the installed app
+    version: '1.0.0',
+    presence: 'menu-bar',
+    program: {
+      kind: 'swift',
+      sources: [...macosAppSources(), ...macosLiveSources(), ...swiftFiles()],
+      generated: generateSwiftSDK({ services, unixSocket: true }),
+    },
+  }),
+  onEvent: (event) => console.log(event),
+});
+```
+
+A new function body is compiled alone and put into the app, also of a private or generic type and of several files at once; the window, its fields and its scroll position stay. When the shape of the code changed, such as a stored property, an import or a new file, only what changed is compiled and the app starts again in the same place, without taking the keyboard from another app. A build that fails leaves the window as it is and shows the reason beside it.
+
+Views need no preparation: a live build adds the line that draws them again. `app` is asked again after every edit, so it sees new files and what is generated. An app that wants its open section back says so in the lines for a [live build](https://github.com/max-listov/stitchkit/tree/master/packages/macos#while-you-work-on-it).
+
+What an edit cannot change without a new start is what already ran: `init`, the start of the app, and menus that AppKit made once.
 
 ### Have Apple check it
 
@@ -434,21 +467,32 @@ await installMacosApp({ ...options, open: true, quietArgs: ['--menu-only'] });
 
 ### Run the service
 
+A product on a Mac has three parts, and the person sees only the last one:
+
+| Part | Place |
+|---|---|
+| The program: the command line and the code of the service | `~/.local/bin` |
+| The app of the service: its name, its icon and its rights in macOS | `~/.local/libexec/Home Service.app` |
+| The app of the person | `~/Applications/Home.app` |
+
+Everything in an Applications folder is shown to the person, also an app that is marked as a background one, so `createMacosService` keeps the app of the service out of it. macOS does not look for apps in a hidden directory, so `install` tells it about this one each time.
+
 ```ts
 import { createMacosService } from 'stitchkit/service-host/macos';
 
-const bundlePath = '/Users/example-user/Applications/Home Service.app';
+const teamIdentifier = service.signature.teamIdentifier;
 const home = createMacosService({
   label: 'com.example.home.service',
   bundle: {
-    path: bundlePath,
+    name: 'Home', // ~/.local/libexec/Home Service.app
     identifier: 'com.example.home.service',
-    install: () =>
+    teamIdentifier,
+    install: (bundlePath) =>
       installMacosApp({
         source: service.appPath,
         bundlePath,
         bundleIdentifier: 'com.example.home.service',
-        teamIdentifier: service.signature.teamIdentifier,
+        teamIdentifier,
         running: 'leave', // launchd would start it again
       }),
   },
@@ -465,16 +509,66 @@ await home.status(); // { installed, running, pid, lastExit, … }
 await home.restart();
 await home.stop(); // stays installed
 await home.uninstall({ app: 'remove' });
+await home.app(); // { path, installed, registered, copies }, for a check of the installation
 ```
+
+Several services can share one app: give each its own `label` and `program` and the same `bundle`. `uninstall({ app: 'remove' })` leaves the app while another one runs from it.
+
+### Move a service
+
+`install` moves a service that an earlier release put somewhere else. It starts the service at the new place, waits until it answers and removes the old app; when the new one does not answer, the old one is started again from the definition it had. `status().movePending` is `true` until then.
+
+An old app is recognized by its bundle identifier and its Team ID, wherever it stands. When the service was part of the person's app, or a file without an app, name that program; it stays where it is:
+
+```ts
+createMacosService({
+  // …
+  movedFrom: ['/Applications/Home.app/Contents/MacOS/Home'],
+});
+```
+
+Keep the bundle identifier and the Team ID of a service, or macOS asks the person again for what it had allowed.
+
+### An app around a program that updates itself
+
+When the program is one file in `~/.local/bin`, put a launcher into the app of the service. It is built, signed and notarized once, and works for every home directory:
+
+```ts
+const launcher = await buildMacosApp({
+  outputDirectory: '/path/to/project/macos/.build.noindex',
+  name: 'Home Service',
+  bundleIdentifier: 'com.example.home.service',
+  version: '1.0.0',
+  presence: 'background',
+  program: { kind: 'launcher' },
+});
+
+createMacosService({
+  // … with `bundle` as above
+  program: { path: '/Users/example-user/.local/bin/home', args: ['serve'] },
+});
+```
+
+`install` also restarts the service when the program was replaced at the same path. The launcher passes signals on and ends the way the program ended. It is the process launchd started, so the `pid` in `ready` is its own.
+
+macOS gives the rights of the app to whatever the launcher starts, so it starts only a program signed by the same developer, and checks the process before any of it runs. Another one ends with code 77 and a line in the log. Sign the program with your Developer ID, and compile it so that it reads no code from the directory it starts in:
+
+```bash
+bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv src/cli.ts --outfile home
+```
+
+`BUN_BE_BUN=1` turns every program compiled by Bun into Bun itself, and `BUN_OPTIONS` loads other files into it. The launcher therefore drops `BUN_*`, `DYLD_*` and `NODE_OPTIONS`, and `environment` with one of them is refused. `otherTeams` lets it start programs of other developers too. For an interpreter that means every script the account can write, so prefer a compiled program.
+
+### Keep it running
 
 launchd starts the service at login and again after a crash. After `stop` it starts with `restart`, `install` or the next login. `install` leaves a service alone that is up to date and answers; one that hangs is started again. It waits for `ready` and otherwise fails with `NOT_READY` and the path of the log; the service stays installed, so the log can be read. Set `processType: 'Interactive'` for a service that has to answer a person or a device in time; without it macOS puts light limits on its processor and disk use. 
 
 In a checkout, `bundle.install` can call `ensureSignedBundle`, which makes a small signed launcher around `bun`. Two things are then different:
 
 - **The code changes and the app does not.** Let `ready` compare builds and answer `outdated`; `install` then restarts the service.
-- **Every checkout has the same app path.** Name yours with `installation: '/path/to/checkout'`. The service of another one is refused with `FOREIGN_OWNER` and not replaced; `error.owner` says whose it is. If that checkout is gone, `uninstall({ owner: 'any' })` removes its service.
+- **Every checkout has the same app.** Name yours with `installation: '/path/to/checkout'`. The service of another one is refused with `FOREIGN_OWNER` and not replaced; `error.owner` says whose it is. If that checkout is gone, `uninstall({ owner: 'any' })` removes its service.
 
-**A command line program can be the service itself.** Leave `bundle` out and name the signed file with `program.path`:
+**A command line program can be the service itself.** macOS then shows it by its file name, or by the name of the developer. Leave `bundle` out and name the signed file with `program.path`:
 
 ```ts
 const browser = createMacosService({

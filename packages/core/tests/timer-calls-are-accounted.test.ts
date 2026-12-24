@@ -291,7 +291,19 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'a constant pause between reads',
   },
-  'service-host/macos/service.ts': {
+  'service-host/macos/live/link.ts': {
+    calls: 1,
+    delays: 'answerTimeoutMs, a constant 3 s of the live session',
+  },
+  'service-host/macos/live/process.ts': {
+    calls: 2,
+    delays: 'constants: 3 s for the app to leave, 50 ms between looks',
+  },
+  'service-host/macos/live/session.ts': {
+    calls: 1,
+    delays: 'constant SETTLE_MS (150 ms) after the last edit',
+  },
+  'service-host/macos/service-job.ts': {
     calls: 1,
     delays: 'a constant pause between questions',
   },

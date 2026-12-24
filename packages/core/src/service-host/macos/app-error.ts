@@ -4,6 +4,8 @@ export type MacosAppErrorCode =
   | 'INVALID_CONFIG'
   /** A system command failed; its own words are in the message. */
   | 'COMMAND_FAILED'
+  /** The compiler did not run: the queue for heavy runs on this machine gave it no place. */
+  | 'BUILD_NOT_STARTED'
   /** Another product's app or service stands in this place. Nothing was changed. */
   | 'FOREIGN_OWNER'
   /** The home directory is not the one of this account, so its launchd is not touched. */

@@ -13,6 +13,7 @@ export {
   buildMacosApp,
   type MacosAppHelper,
   type MacosBuiltProgram,
+  type MacosLauncherProgram,
 } from '../../service-host/macos/app-build';
 export {
   MacosAppError,
@@ -166,6 +167,13 @@ export {
   type MacosLauncherErrorCode,
   renderMacosLauncherSource,
 } from '../../service-host/macos/launcher';
+export { LAUNCHER_EXIT_FOREIGN_PROGRAM } from '../../service-host/macos/launcher-source';
+export {
+  type MacosLiveApp,
+  type MacosLiveEvent,
+  type RunMacosAppLiveOptions,
+  runMacosAppLive,
+} from '../../service-host/macos/live/session';
 export {
   type NotarizedMacosApp,
   type NotarizeMacosAppOptions,
@@ -210,12 +218,14 @@ export {
   SECURITY_PATH,
   SIPS_PATH,
 } from '../../service-host/macos/runner';
-export {
-  createMacosService,
-  type MacosService,
-  type MacosServiceOptions,
-  type MacosServiceStatus,
-} from '../../service-host/macos/service';
+export { createMacosService } from '../../service-host/macos/service';
+export type {
+  MacosService,
+  MacosServiceApp,
+  MacosServiceOptions,
+  MacosServiceStatus,
+} from '../../service-host/macos/service-options';
+export { macosServiceAppPath } from '../../service-host/macos/service-place';
 export {
   type BuildSwiftProgramOptions,
   buildSwiftProgram,

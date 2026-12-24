@@ -1,0 +1,22 @@
+import SwiftUI
+
+// How the screen looks.
+@MainActor
+struct Screen: View {
+  @State private var on = false
+  let title: String
+  var body: some View { Text("one") }
+  private struct Row<T>: View { let t: T; var body: some View { Text("ü😀") } }
+  @ViewBuilder private func row(_ a: Int, _ b: [String] = [], then c: @escaping (Int) -> Void) -> some View { Text("x") }
+  var both: Int { get { 1 } set { print(newValue) } }
+  mutating func change() { on = true }
+  init(a: Int) { title = "init" }
+  lazy var late: Int = { 2 }()
+}
+
+extension Screen { override static func name() -> String { "name" } }
+extension Array where Element == Int { func sum() -> Int { 0 } }
+struct Frame: ViewModifier { func body(content: Content) -> some View { content } }
+struct Plain { var body: some Equatable { 1 } }
+func helper() -> String { "help" }
+@main enum Main { static func main() { print("run") } }

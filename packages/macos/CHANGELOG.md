@@ -9,6 +9,7 @@ An app in the menu bar can come back after a restart without its window and Dock
 - `StitchLoginItem` starts the app at login ([README](README.md#after-a-restart)).
   - `startQuietly()` keeps the app in the menu bar after a restart, and turns the login item on at the first start. Without it macOS brings the app back as it was.
   - `state` and `set(_:)` are for a switch in the settings.
+- `macosLiveSources()` gives `runMacosAppLive` what a development build needs to show an edit in the running app ([README](README.md#while-you-work-on-it)).
 - `StitchApp` starts without its window with `--menu-only`, which an update by `installMacosApp` can use; `StitchApp.startedQuietly` tells that to an app with its own delegate.
 
 ## [0.1.0] - 2026-12-23

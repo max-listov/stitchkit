@@ -21,6 +21,7 @@
   "files": [
     "dist",
     "Sources",
+    "Live",
     "README.md",
     "LICENSE"
   ],

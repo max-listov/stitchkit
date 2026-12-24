@@ -225,6 +225,7 @@ const COVERED: Record<string, string> = {
   BuildMacosAppOptions: 'entrypoints/service-host/macos.ts',
   MacosSwiftProgram: 'entrypoints/service-host/macos.ts',
   InstallMacosAppOptions: 'entrypoints/service-host/macos.ts',
+  RunMacosAppLiveOptions: 'entrypoints/service-host/macos.ts',
   VerifyPeerAppOptions: 'entrypoints/service-host/macos.ts',
   MacosServiceOptions: 'entrypoints/service-host/macos.ts',
   NotarizeMacosAppOptions: 'entrypoints/service-host/macos.ts',

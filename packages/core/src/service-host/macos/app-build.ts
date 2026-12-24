@@ -26,6 +26,7 @@ import { signMultiComponentAppBundle } from './bundle-sign';
 import type { AppBundleSigningComponent } from './bundle-sign-plan';
 import type { VerifiedBundleSignature } from './codesign-verify';
 import { generateAppIconIcns, type MacosIconSource } from './icon';
+import { compileMacosLauncher } from './launcher';
 import {
   createDefaultMacosCommandRunner,
   isMacosForbiddenBuildRoot,
@@ -48,6 +49,21 @@ export interface MacosBuiltProgram {
   readonly path: string;
 }
 
+/**
+ * A small program that starts another one, for the app of a service whose program is a file outside
+ * it. The app is built once for every Mac: launchd gives it the path of the program, and it runs
+ * only one that is signed by the same developer. Until then macOS would lend the rights of the app
+ * to any program.
+ */
+export interface MacosLauncherProgram {
+  readonly kind: 'launcher';
+  /**
+   * Team IDs of other developers whose programs it may run too. For an interpreter, such as a Bun
+   * that is not signed again, this means every script this account can write.
+   */
+  readonly otherTeams?: readonly string[];
+}
+
 /** One more program inside the app, signed before the app itself. */
 export interface MacosAppHelper
   extends Omit<AppBundleSigningComponent, 'relativePath' | 'hardenedRuntime'> {
@@ -66,7 +82,7 @@ export interface BuildMacosAppOptions {
   readonly name: string;
   readonly bundleIdentifier: string;
   readonly version: string;
-  readonly program: MacosSwiftProgram | MacosBuiltProgram;
+  readonly program: MacosSwiftProgram | MacosBuiltProgram | MacosLauncherProgram;
   /** The program's file name in the app. Default: `name` without spaces and signs. */
   readonly executableName?: string;
   /** Further programs by file name. */
@@ -109,6 +125,10 @@ export interface BuiltMacosApp {
   readonly signature: VerifiedBundleSignature;
 }
 
+/** The file name of the main program when nobody names one. */
+export const defaultExecutableName = (appName: string) =>
+  appName.replace(/[^A-Za-z0-9_]/g, '');
+
 function invalid(message: string): never {
   throw new MacosAppError('INVALID_CONFIG', `buildMacosApp: ${message}`);
 }
@@ -146,6 +166,7 @@ function assertOptions(options: BuildMacosAppOptions, executableName: string): v
     assertAbsolute('program.path', program.path);
     return;
   }
+  if (program.kind === 'launcher') return;
   assertSwiftProgram(program, executableName, invalid);
 }
 
@@ -168,6 +189,14 @@ async function assemble(input: {
   const executable = join(programs, executableName);
   const { program } = options;
   if (program.kind === 'file') await copyFile(program.path, executable);
+  else if (program.kind === 'launcher')
+    await compileMacosLauncher({
+      config: { otherTeams: [...(program.otherTeams ?? [])] },
+      architectures: ['arm64', 'x86_64'],
+      minimumSystemVersion: minimumSystem,
+      outputPath: executable,
+      runner,
+    });
   else
     await compileSwift({
       program,
@@ -175,7 +204,7 @@ async function assemble(input: {
       minimumSystem,
       work,
       output: executable,
-      runner,
+      runner: options.runner,
     });
   await chmod(executable, 0o755);
   for (const [name, helper] of Object.entries(options.helpers ?? {})) {
@@ -240,8 +269,7 @@ async function assemble(input: {
 export async function buildMacosApp(
   options: BuildMacosAppOptions,
 ): Promise<BuiltMacosApp> {
-  const executableName =
-    options.executableName ?? options.name.replace(/[^A-Za-z0-9_]/g, '');
+  const executableName = options.executableName ?? defaultExecutableName(options.name);
   assertOptions(options, executableName);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const signing = options.signing ?? {};

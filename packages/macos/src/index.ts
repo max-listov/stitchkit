@@ -1,14 +1,26 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+function swiftFiles(directory: string): string[] {
+  const path = fileURLToPath(new URL(`../${directory}/`, import.meta.url));
+  return readdirSync(path)
+    .filter((name) => name.endsWith('.swift'))
+    .sort()
+    .map((name) => `${path}${name}`);
+}
+
 /**
  * Absolute paths of the Swift files, for `program.sources` of `buildMacosApp`. They compile into
  * the app's own module, and what the app does not use is not in the finished program.
  */
 export function macosAppSources(): string[] {
-  const directory = fileURLToPath(new URL('../Sources/', import.meta.url));
-  return readdirSync(directory)
-    .filter((name) => name.endsWith('.swift'))
-    .sort()
-    .map((name) => `${directory}${name}`);
+  return swiftFiles('Sources');
+}
+
+/**
+ * The Swift files a development build needs besides, for `program.sources` of `runMacosAppLive`.
+ * Never give them to a build that is released.
+ */
+export function macosLiveSources(): string[] {
+  return swiftFiles('Live');
 }

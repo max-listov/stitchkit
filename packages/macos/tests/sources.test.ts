@@ -5,7 +5,7 @@ import { defineContract } from 'stitchkit/contract';
 import { liveFeedStream } from 'stitchkit/live';
 import { generateSwiftSDK } from 'stitchkit/server';
 import { z } from 'zod';
-import { macosAppSources } from '../src/index';
+import { macosAppSources, macosLiveSources } from '../src/index';
 
 const files = macosAppSources();
 const TYPE =
@@ -22,6 +22,14 @@ describe('macosAppSources', () => {
       'StitchMenuPanel.swift',
     ]);
     for (const path of files) expect(existsSync(path)).toBe(true);
+  });
+
+  test('keeps the part of a live build apart from what a released app gets', () => {
+    expect(macosLiveSources().map((path) => basename(path))).toEqual([
+      'StitchLiveReload.swift',
+    ]);
+    for (const path of files)
+      expect(readFileSync(path, 'utf8')).not.toMatch(/StitchLiveReload|STITCH_LIVE/);
   });
 
   test('its types stand beside those of a generated client in one module', () => {
@@ -47,7 +55,9 @@ describe('macosAppSources', () => {
     );
     const taken = new Set(client.flatMap(([, source]) => typesOf(source)));
     expect(taken.size).toBeGreaterThan(5);
-    const own = files.flatMap((path) => typesOf(readFileSync(path, 'utf8')));
+    const own = [...files, ...macosLiveSources()].flatMap((path) =>
+      typesOf(readFileSync(path, 'utf8')),
+    );
     expect(own).toContain('StitchMenuBarItem');
     expect(own.filter((name) => taken.has(name))).toEqual([]);
     // A type of the app's own cannot meet one of these either.

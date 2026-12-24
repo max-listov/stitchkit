@@ -26,6 +26,7 @@ import {
   inspectMacosApp,
   installMacosApp,
   type MacosServiceOptions,
+  macosServiceAppPath,
   renderBundleInfoPlist,
   uninstallMacosApp,
   verifyPeerApp,
@@ -539,18 +540,27 @@ describe('verifyPeerApp', () => {
   });
 });
 
+const HOME_APP = { name: 'Home', identifier: BUNDLE, teamIdentifier: TEAM };
+
 describe('createMacosService', () => {
   function service(options: Partial<MacosServiceOptions> = {}) {
     const home = scratch();
     const launchd = fakeLaunchd();
-    const bundlePath = join(home, 'Applications', 'Home Service.app');
+    const homeDirectory = options.homeDirectory ?? home;
+    const bundlePath = macosServiceAppPath({ name: 'Home', homeDirectory });
     const app = { state: 'installed' };
     let asked = 0;
     const answers: ('current' | 'outdated')[] = [];
     const pids: (number | null)[] = [];
     const created = createMacosService({
       label: BUNDLE,
-      bundle: { path: bundlePath, identifier: BUNDLE, install: async () => ({ ...app }) },
+      bundle: {
+        ...HOME_APP,
+        install: async (path) => {
+          mkdirSync(join(path, 'Contents', 'MacOS'), { recursive: true });
+          return { ...app };
+        },
+      },
       program: { executable: 'home-service', args: ['serve'] },
       environment: { HOME_STATE: '/state' },
       logPath: join(home, 'Library', 'Logs', 'home.log'),
@@ -561,6 +571,7 @@ describe('createMacosService', () => {
       },
       homeDirectory: home,
       adapter: launchd.adapter,
+      runner: { runCommand: async () => ({ stdout: '[]', stderr: '', exitCode: 0 }) },
       ...options,
     });
     return {
@@ -629,8 +640,7 @@ describe('createMacosService', () => {
       homeDirectory: plain.home,
       adapter: plain.launchd.adapter,
       bundle: {
-        path: join(plain.home, 'Applications', 'Home Service.app'),
-        identifier: BUNDLE,
+        ...HOME_APP,
         install: async () => plain.app,
       },
       logPath: join(plain.home, 'Library', 'Logs', 'home.log'),
@@ -672,8 +682,7 @@ describe('createMacosService', () => {
         homeDirectory: mine.home,
         adapter: mine.launchd.adapter,
         bundle: {
-          path: join(mine.home, 'Applications', 'Home Service.app'),
-          identifier: BUNDLE,
+          ...HOME_APP,
           install: async () => ({ state: 'current' }),
         },
         ...(installation !== undefined && { installation }),
@@ -708,8 +717,7 @@ describe('createMacosService', () => {
       homeDirectory: old.home,
       adapter: old.launchd.adapter,
       bundle: {
-        path: join(old.home, 'Applications', 'Home Service.app'),
-        identifier: BUNDLE,
+        ...HOME_APP,
         install: async () => ({ state: 'current' }),
       },
       installation: '/work/one',
@@ -739,8 +747,7 @@ describe('createMacosService', () => {
     const created = createMacosService({
       label: BUNDLE,
       bundle: {
-        path: join(home, 'Home Service.app'),
-        identifier: BUNDLE,
+        ...HOME_APP,
         install: () => Promise.reject(new Error('nothing may be installed')),
       },
       program: { executable: 'home-service' },
@@ -809,6 +816,8 @@ describe('createMacosService', () => {
     const other = service({
       homeDirectory: mine.home,
       adapter: mine.launchd.adapter,
+      bundle: { ...HOME_APP, name: 'Other', install: async () => ({ state: 'current' }) },
+      runner: fakeMac().runner,
     });
     const foreign = {
       code: 'FOREIGN_OWNER',
@@ -916,12 +925,13 @@ describe('createMacosService', () => {
 
     test('is told apart from a program in an app when it is described', () => {
       const bundle = {
-        path: '/a/Home.app',
-        identifier: BUNDLE,
+        ...HOME_APP,
         install: async () => ({ state: '' }),
       };
       for (const wrong of [
-        { bundle, program: { path: '/bin/home' } },
+        { bundle: undefined, program: { path: '/bin/home' }, movedFrom: ['/a'] },
+        { bundle, movedFrom: ['a'] },
+        { bundle: { ...bundle, name: '../Home' } },
         { bundle: undefined, program: { executable: 'home' } },
         { bundle, program: { executable: '../home' } },
         { bundle: undefined, program: { path: 'bin/home' } },
@@ -930,43 +940,5 @@ describe('createMacosService', () => {
           expect.objectContaining({ code: 'INVALID_CONFIG' }),
         );
     });
-  });
-
-  test('removing takes the app away only when it is asked to', async () => {
-    const mac = fakeMac();
-    const root = scratch();
-    const bundlePath = join(root, 'Home.app');
-    const built = join(root, 'program');
-    writeFileSync(built, 'service');
-    const { appPath } = await buildMacosApp({
-      outputDirectory: join(root, 'build'),
-      name: 'Home',
-      bundleIdentifier: BUNDLE,
-      version: '1.0.0',
-      program: { kind: 'file', path: built },
-      presence: 'background',
-      runner: mac.runner,
-    });
-    const bundle = {
-      path: bundlePath,
-      identifier: BUNDLE,
-      install: () =>
-        installMacosApp({
-          source: appPath,
-          bundlePath,
-          bundleIdentifier: BUNDLE,
-          teamIdentifier: TEAM,
-          running: 'leave',
-          runner: mac.runner,
-          adapter: mac.swap,
-        }),
-    };
-    const { created } = service({ bundle, runner: mac.runner });
-    await created.install();
-    await created.uninstall();
-    expect(existsSync(bundlePath)).toBe(true);
-    await created.install();
-    await created.uninstall({ app: 'remove' });
-    expect(existsSync(bundlePath)).toBe(false);
   });
 });

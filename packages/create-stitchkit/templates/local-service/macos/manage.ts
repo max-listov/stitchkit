@@ -16,7 +16,9 @@ import {
   buildMacosApp,
   createMacosService,
   installMacosApp,
+  macosServiceAppPath,
   uninstallMacosApp,
+  verifySignedBundle,
 } from 'stitchkit/service-host/macos';
 import packageJson from '../package.json';
 import {
@@ -29,12 +31,10 @@ import {
 const root = resolve(import.meta.dir, '..');
 /** Spotlight skips a `.noindex` directory, so a build is not shown as a second installed app. */
 const outputDirectory = join(root, 'macos', '.build.noindex');
-const applications = join(homedir(), 'Applications');
 const paths = statePaths();
 const logPath = join(homedir(), 'Library', 'Logs', `${identity.slug}.log`);
-const serviceApp = join(applications, `${identity.name} Service.app`);
 const ownerApp = {
-  bundlePath: join(applications, `${identity.name}.app`),
+  bundlePath: join(homedir(), 'Applications', `${identity.name}.app`),
   bundleIdentifier: identity.appBundle,
 };
 
@@ -46,6 +46,9 @@ async function buildService() {
       process.execPath,
       'build',
       '--compile',
+      // The service reads no code and no variables from the directory it starts in.
+      '--no-compile-autoload-bunfig',
+      '--no-compile-autoload-dotenv',
       join(root, 'packages/core/src/cli.ts'),
       '--outfile',
       program,
@@ -100,18 +103,32 @@ const buildOwnerApp = () =>
     },
   });
 
-/** `team` is known only while installing: it is the developer who signed the service. */
+/** Who signed the service that is installed; asked only when it stands in an unexpected place. */
+async function installedTeam(): Promise<string> {
+  const bundlePath = macosServiceAppPath({ name: identity.name });
+  const { teamIdentifier } = await verifySignedBundle({
+    bundlePath,
+    expectedBundleId: identity.serviceBundle,
+  });
+  return teamIdentifier;
+}
+
+/**
+ * The app of the service stands in `~/.local/libexec`, out of the list of apps. `team` is known only
+ * while installing: it is the developer who signed the service.
+ */
 function service(team?: string, source?: string) {
   return createMacosService({
     label: identity.serviceBundle,
     bundle: {
-      path: serviceApp,
+      name: identity.name,
       identifier: identity.serviceBundle,
-      install: () => {
+      teamIdentifier: async () => team ?? (await installedTeam()),
+      install: (bundlePath) => {
         if (!team || !source) throw new Error('Run `bun run mac install`');
         return installMacosApp({
           source,
-          bundlePath: serviceApp,
+          bundlePath,
           bundleIdentifier: identity.serviceBundle,
           teamIdentifier: team,
           running: 'leave',

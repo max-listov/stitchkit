@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,21 +36,11 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
     expect(source).toContain('int saved_errno = errno;');
     expect(source).toContain('errno = saved_errno;');
     expect(source).toContain(
-      'posix_spawn(&child, k_target, NULL, &attr, child_argv, environ)',
+      'posix_spawn(&child, program, NULL, &attr, child_argv, environ)',
     );
-    expect(source).toContain(
-      `if (getppid() != 1) {\n    _exit(${LAUNCHER_EXIT_NOT_LAUNCHD});\n  }`,
-    );
+    expect(source).toContain(`if (getppid() != 1) return ${LAUNCHER_EXIT_NOT_LAUNCHD};`);
     expect(source).toContain('(void)argc;');
     expect(source).toContain('(void)argv;');
-    expect(source).toContain('if (sigemptyset(&blocked) != 0) _exit(126);');
-    expect(source).toContain(
-      'if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) _exit(126);',
-    );
-    expect(source).toContain('if (sigaction(SIGTERM, &action, NULL) != 0) _exit(126);');
-    expect(source).toContain('if (posix_spawnattr_init(&attr) != 0) _exit(126);');
-    expect(source).toContain('while (waited < 0 && errno == EINTR);');
-    expect(source).toContain('g_child_pid = 0;');
     expect(source).toContain('if (chdir(k_working_dir) != 0)');
     expect(source).toContain('if (setenv(k_env_key_0, k_env_val_0, 1) != 0)');
   });
@@ -63,9 +54,56 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
     });
 
     expect(source).not.toContain('getppid() != 1');
-    expect(source).toContain('calloc(total_argc, sizeof(char *))');
+    expect(source).toContain('calloc(2u + extra_argc + 1u, sizeof(char *))');
     expect(source).toContain('argv[1 + (int)i]');
-    expect(source).toContain('free(child_argv);');
+  });
+
+  test.skipIf(!Bun.which('cc'))(
+    'ends the way its program ended, and hands it the signals it gets',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'sk-launcher-'));
+      try {
+        const start = (script: string) => {
+          const file = join(root, 'launcher');
+          const source = renderMacosLauncherSource({
+            targetExecutable: '/bin/sh',
+            fixedArgs: ['-c', script, 'program'],
+            forwardArgv: true,
+            requireLaunchdParent: false,
+          });
+          writeFileSync(`${file}.c`, source);
+          const strict = ['-std=c11', '-D_GNU_SOURCE', '-Wall', '-Wextra', '-Werror'];
+          const built = Bun.spawnSync(['cc', ...strict, `${file}.c`, '-o', file]);
+          expect(built.stderr.toString()).toBe('');
+          return Bun.spawn([file, 'one', 'two words'], { stdout: 'pipe' });
+        };
+        const plain = start('echo "$1,$2"; exit 3');
+        expect(await new Response(plain.stdout).text()).toBe('one,two words\n');
+        expect(await plain.exited).toBe(3);
+        const killed = start('kill -KILL $$');
+        await killed.exited;
+        expect(killed.signalCode).toBe('SIGKILL');
+        const told = start('trap "exit 5" USR1; echo up; while :; do sleep 0.05; done');
+        await told.stdout.getReader().read();
+        told.kill('SIGUSR1');
+        expect(await told.exited).toBe(5);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('takes the program at the start only when nothing is written into it', () => {
+    for (const config of [
+      { fixedArgs: ['serve'] },
+      { forwardArgv: true },
+      { otherTeams: ['short'] },
+      { targetExecutable: '/bin/echo', otherTeams: ['A1B2C3D4E5'] },
+    ])
+      expect(() => renderMacosLauncherSource(config)).toThrow(MacosLauncherError);
+    expect(renderMacosLauncherSource({})).toContain(
+      'return supervise(argv[1], &argv[1]);',
+    );
   });
 
   test('enforces strict I10 validation limits on targetExecutable, fixedArgs, and envOverrides', () => {
@@ -95,6 +133,24 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
         ),
       }),
     ).toThrow(MacosLauncherError);
+  });
+
+  test('compileMacosLauncher makes one universal launcher for an older system', async () => {
+    const calls: string[][] = [];
+    const runCommand = async (executable: string, args: readonly string[]) => {
+      calls.push([executable, ...args]);
+      return { stdout: '', stderr: '', exitCode: 0 };
+    };
+    await compileMacosLauncher({
+      config: {},
+      architectures: ['arm64', 'x86_64'],
+      minimumSystemVersion: '14.0',
+      outputPath: join(tmpdir(), 'launcher'),
+      runner: { runCommand },
+    });
+    expect(calls[0]?.join(' ')).toContain(
+      '-arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Security',
+    );
   });
 
   test('compileMacosLauncher invokes /usr/bin/clang with strict C11 hardening flags and cleans up temp staging', async () => {

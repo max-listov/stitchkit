@@ -126,4 +126,28 @@ An app that has its own delegate can use it too. It opens its window at the star
 After an update the app stays without its window too, when `installMacosApp` gets
 `quietArgs: ['--menu-only']`.
 
+## While you work on it
+
+[`runMacosAppLive`](https://github.com/max-listov/stitchkit/blob/master/docs/guide/local-service.md#see-an-edit-at-once)
+shows an edit in the running app at once. It needs `macosLiveSources()` beside the other sources, and one
+line before the first window opens:
+
+```swift
+#if STITCH_LIVE
+StitchLiveReload.shared.start()
+#endif
+```
+
+Windows come back where they were. For what only the app knows, such as an open section, give it two
+functions; the value is `Codable`:
+
+```swift
+#if STITCH_LIVE
+StitchLiveReload.shared.start(save: { model.section }, restore: { model.section = $0 })
+#endif
+```
+
+The condition is set in a live build only, and the file is only in `macosLiveSources()`: never give that
+to `buildMacosApp`, and nothing of it is in a released app.
+
 You can take one half without the other: `StitchMenuBarItem` works in an app that has its own delegate.

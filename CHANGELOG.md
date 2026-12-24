@@ -15,11 +15,41 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-An update no longer has to bring up the window of a Mac app that stood in the menu bar only.
+The app of a Mac service stands out of the person's list of apps, and install moves a service there from its old place.
+
+### ⚠️ Breaking changes
+
+**Who must act:** projects that call `createMacosService` with `bundle`; the steps are in the [upgrade guide](docs/guide/upgrading.md#macos-service-app-place).
+
+- `stitchkit/service-host/macos`: `createMacosService` places the app of a service itself, at `~/.local/libexec/<name> Service.app` ([ADR 0380](docs/decisions/0380-the-app-of-a-service-is-not-in-the-list-of-apps.md)).
+  An app in an Applications folder is shown to the person beside the real one, whatever it is marked as. `install` moves the service, and goes back when the new one does not answer.
+
+  ```ts
+  // Before
+  bundle: { path, identifier, install: () => installMacosApp({ bundlePath: path, … }) }
+  // After
+  bundle: { name: 'Home', identifier, teamIdentifier, install: (bundlePath) => installMacosApp({ bundlePath, … }) }
+  ```
+
+  **Affects:** `stitchkit/service-host/macos` MacosServiceOptions(bundle)
 
 ### Added
 
+- `createMacosService` of `stitchkit/service-host/macos` moves a service from an earlier place ([guide](docs/guide/local-service.md#move-a-service)).
+  - An old app with the same bundle identifier and Team ID is recognized; `movedFrom` names a program that was not in the service's own app and stays.
+  - `status().movePending` says that a move is due, `app()` whether macOS knows the app, and several services may share one app.
+- `buildMacosApp` of `stitchkit/service-host/macos` takes `program: { kind: 'launcher' }`, one signed app for a service whose program is a file elsewhere ([guide](docs/guide/local-service.md#an-app-around-a-program-that-updates-itself)).
+  - It is built once for every Mac, and starts only a program of the same developer or of `otherTeams`.
+  - `BUN_*`, `DYLD_*` and `NODE_OPTIONS` do not reach the program, because they make it run other code.
+- `runMacosAppLive` of `stitchkit/service-host/macos` runs a Mac app during development and shows every edit of its Swift files in it ([guide](docs/guide/local-service.md#see-an-edit-at-once)).
+  - New function bodies go into the running window; another shape of the code starts the app again in the same place.
+  - A build that fails leaves the window as it is and shows the reason beside it.
 - `installMacosApp` of `stitchkit/service-host/macos` takes `quietArgs`, the arguments with which the app starts without its window ([guide](docs/guide/local-service.md#install-an-app)). An app that ran without a Dock icon is then started in the background after the update.
+
+### Changed
+
+- `buildMacosApp` and `buildSwiftProgram` of `stitchkit/service-host/macos` wait for their turn on a machine whose heavy runs StitchDevKit puts in a queue ([guide](docs/guide/local-service.md#build-an-app)). Only the compiler holds a place, not signing. `MacosAppError` has the code `BUILD_NOT_STARTED` for a queue that gave none.
+- The launcher of `ensureSignedBundle` passes on every signal that can be, and ends by the same signal as its program, so launchd records a crash as one. A bundle is built again at the next call.
 
 ## [0.150.1] - 2026-12-23
 

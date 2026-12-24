@@ -3530,6 +3530,9 @@
     }
   },
   "MacosLauncherConfig": {
+    "otherTeams": {
+      "test": "takes the program at the start only when nothing is written into it"
+    },
     "envOverrides": {
       "test": "encodes every string as C byte arrays (zero raw string injection), uses posix_spawn, enforces getppid()==1, and ignores runtime argv by default"
     },
@@ -4500,6 +4503,12 @@
     }
   },
   "CompileMacosLauncherOptions": {
+    "architectures": {
+      "test": "compileMacosLauncher makes one universal launcher for an older system"
+    },
+    "minimumSystemVersion": {
+      "test": "compileMacosLauncher makes one universal launcher for an older system"
+    },
     "arch": {
       "test": "compileMacosLauncher invokes /usr/bin/clang with strict C11 hardening flags and cleans up temp staging"
     },
@@ -7685,6 +7694,29 @@
       "test": "installs, leaves the same build alone and updates to another"
     }
   },
+  "RunMacosAppLiveOptions": {
+    "app": {
+      "test": "refuses what cannot work"
+    },
+    "workDirectory": {
+      "test": "refuses what cannot work"
+    },
+    "args": {
+      "test": "another shape starts the app again where it was, without taking the keyboard"
+    },
+    "environment": {
+      "test": "ends when the person quits the app, and with its signal"
+    },
+    "onEvent": {
+      "test": "refuses what cannot work"
+    },
+    "signal": {
+      "test": "refuses what cannot work"
+    },
+    "runner": {
+      "test": "refuses what cannot work"
+    }
+  },
   "VerifyPeerAppOptions": {
     "bundleIdentifier": {
       "test": "refuses a process with %s"
@@ -7704,7 +7736,10 @@
       "test": "one call installs, one restarts, one removes"
     },
     "bundle": {
-      "test": "removing takes the app away only when it is asked to"
+      "test": "is told apart from a program in an app when it is described"
+    },
+    "movedFrom": {
+      "test": "that is the app of the person is named, and the app stays"
     },
     "program": {
       "test": "one call installs, one restarts, one removes"
@@ -7734,7 +7769,7 @@
       "test": "one call installs, one restarts, one removes"
     },
     "runner": {
-      "test": "removing takes the app away only when it is asked to"
+      "test": "another home directory never reaches the launchd of the account"
     },
     "processType": {
       "test": "the process type is in the definition only when it is given, and a new one restarts"

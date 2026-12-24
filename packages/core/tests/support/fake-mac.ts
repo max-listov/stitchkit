@@ -34,8 +34,10 @@ export function fakeMac(options: { team?: string } = {}) {
   const calls: string[][] = [];
   const table = new Map<
     number,
-    { command: string; signature?: Signature; type?: string }
+    { command: string; signature?: Signature; type?: string; parent?: number }
   >();
+  /** Bundle identifiers by the path LaunchServices knows them at. */
+  const registered = new Map<string, string>();
   const team = options.team ?? TEAM;
   const answer = (stdout = '', stderr = '', exitCode = 0) => ({
     stdout,
@@ -95,6 +97,7 @@ export function fakeMac(options: { team?: string } = {}) {
     const found = signatureOf(target);
     if (!found) return answer('', `${target}: code object is not signed at all`, 1);
     const { signature, content } = found;
+    if (args[0] === '--verify' && args.length === 2) return answer();
     if (args.includes('--verify')) {
       const requirement = args.find((arg) => arg.startsWith('-R=')) ?? '';
       const holds =
@@ -142,6 +145,30 @@ export function fakeMac(options: { team?: string } = {}) {
         );
         return answer();
       }
+      case 'clang': {
+        const at = args.indexOf('-o') + 1;
+        writeFileSync(args[at] ?? '', readFileSync(args[at + 1] ?? '', 'utf8'));
+        return answer();
+      }
+      case 'osascript': {
+        const known = [...registered].filter(
+          ([path, id]) => id === args.at(-1) && existsSync(path),
+        );
+        return answer(JSON.stringify(known.map(([path]) => path)));
+      }
+      case 'lsregister': {
+        const app = args[1] ?? '';
+        if (args[0] === '-f')
+          registered.set(
+            app,
+            plistValue(
+              readFileSync(join(app, 'Contents', 'Info.plist'), 'utf8'),
+              'CFBundleIdentifier',
+            ) ?? '',
+          );
+        else registered.delete(app);
+        return answer();
+      }
       case 'ditto': {
         const [from = '', to = ''] = args.slice(-2);
         if (args.includes('-x')) cpSync(`${from}.contents`, to, { recursive: true });
@@ -163,7 +190,10 @@ export function fakeMac(options: { team?: string } = {}) {
       case 'ps':
         return answer(
           [...table]
-            .map(([pid, { command }]) => `${String(pid).padStart(6)} ${command}`)
+            .map(
+              ([pid, { command, parent = 1 }]) =>
+                `${String(pid).padStart(6)} ${args[1] === 'pid=,ppid=' ? parent : command}`,
+            )
             .join('\n'),
         );
       default:
@@ -177,6 +207,7 @@ export function fakeMac(options: { team?: string } = {}) {
   return {
     calls,
     runner,
+    registered,
     /** Processes by their ID. */
     processes: table,
     /** Skips LaunchServices and swaps directories without Apple's rename. */
@@ -199,7 +230,8 @@ export function fakeMac(options: { team?: string } = {}) {
 /** launchd as a table of one job, over real files. */
 export function fakeLaunchd() {
   let clock = 0;
-  let next = 100;
+  // Above every number a system gives out: the code under test sends real signals to processes.
+  let next = 9_000_000;
   const state: {
     job: { program: string; path: string; pid: number | null } | undefined;
     bootstraps: number;
@@ -236,6 +268,7 @@ export function fakeLaunchd() {
       }
       if (args[0] === 'bootstrap') {
         const path = args[2] ?? '';
+        if (state.job?.pid) launchd.stopped?.(state.job.pid);
         state.bootstraps += 1;
         next += 1;
         state.job = { program: programOf(path) ?? '', path, pid: next };
@@ -243,6 +276,7 @@ export function fakeLaunchd() {
         return answer();
       }
       if (args[0] === 'bootout') {
+        if (state.job?.pid) launchd.stopped?.(state.job.pid);
         state.job = undefined;
         return answer();
       }
@@ -282,6 +316,8 @@ export function fakeLaunchd() {
     readonly state: typeof state;
     /** Called when a process has been started. */
     started?: (() => void) | undefined;
+    /** Called when a process has ended. */
+    stopped?: ((pid: number) => void) | undefined;
   } = { adapter, state };
   return launchd;
 }

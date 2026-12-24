@@ -23,7 +23,7 @@ const cli = join(root, 'packages/create-stitchkit/src/cli.ts');
 const TEMPLATES: readonly { name: string; needs?: string }[] = [
   { name: 'agent' },
   { name: 'telegram-bot' },
-  { name: 'local-service', needs: '0.150.0' },
+  { name: 'local-service', needs: '0.151.0' },
 ];
 
 /** The range the scaffolder writes into a project, from the starter's catalog. */
