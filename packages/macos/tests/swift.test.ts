@@ -32,7 +32,7 @@ test.skipIf(process.platform !== 'darwin')(
         join(import.meta.dir, '../Checks/ShellCheck.swift'),
       ];
       await run(['/usr/bin/xcrun', 'swiftc', ...strict, ...sources, '-o', program]);
-      expect(await run([program])).toBe('ok\n');
+      expect(await run([program, '--menu-only'])).toBe('ok\n');
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

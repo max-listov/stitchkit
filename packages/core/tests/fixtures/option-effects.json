@@ -7666,6 +7666,9 @@
     "open": {
       "test": "the running app quits before the update, unless it is left to launchd"
     },
+    "quietArgs": {
+      "test": "an update leaves an app without a window where it stood, when it is told how"
+    },
     "force": {
       "test": "installs, leaves the same build alone and updates to another"
     },

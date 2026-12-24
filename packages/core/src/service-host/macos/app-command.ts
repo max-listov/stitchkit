@@ -5,6 +5,8 @@ import type { MacosCommandOptions, MacosCommandRunner } from './runner';
 export const DITTO_PATH = '/usr/bin/ditto';
 /** Absolute path to macOS `open`. */
 export const OPEN_PATH = '/usr/bin/open';
+/** Absolute path to macOS `lsappinfo`. */
+export const LSAPPINFO_PATH = '/usr/bin/lsappinfo';
 /** Absolute path to macOS `xcrun`. */
 export const XCRUN_PATH = '/usr/bin/xcrun';
 

@@ -56,10 +56,16 @@ final class StitchApp: NSObject, NSApplicationDelegate {
             == keyAELaunchedAsLogInItem
     }
 
+    /// The app was started by the login, or with `--menu-only` as after an update, so no window
+    /// should open. It is known only while the app launches.
+    static var startedQuietly: Bool {
+        startedAtLogin || CommandLine.arguments.contains("--menu-only")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let byLogin = Self.startedAtLogin
+        let quietly = Self.startedQuietly
         start(self)
-        if !byLogin { open?() }
+        if !quietly { open?() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

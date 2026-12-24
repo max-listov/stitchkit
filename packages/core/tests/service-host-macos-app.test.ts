@@ -388,6 +388,57 @@ describe('installMacosApp', () => {
     expect(mac.calls.at(-1)).toEqual(['/usr/bin/open', bundlePath]);
   });
 
+  test('an update leaves an app without a window where it stood, when it is told how', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    const quietArgs = ['--menu-only'];
+    const opened = () => mac.calls.filter(([command]) => command === '/usr/bin/open');
+    const asPerson = ['/usr/bin/open', bundlePath];
+    const quietly = ['/usr/bin/open', '-g', bundlePath, '--args', '--menu-only'];
+    await install(appPath, { open: true, quietArgs });
+    expect(opened()).toEqual([asPerson]);
+
+    /** Updates the app while processes of these types run its program. */
+    const update = async (
+      types: (string | undefined)[],
+      options: Partial<InstallMacosAppOptions>,
+    ) => {
+      const children = types.map((type) => {
+        const child = Bun.spawn(['/bin/sleep', '60']);
+        const command = join(bundlePath, 'Contents/MacOS/Home');
+        mac.processes.set(child.pid, { command, ...(type && { type }) });
+        void child.exited.then(() => mac.processes.delete(child.pid));
+        return child;
+      });
+      writeFileSync(source, `print("${crypto.randomUUID()}")`);
+      await build();
+      mac.calls.length = 0;
+      await install(appPath, { open: true, ...options });
+      for (const child of children) {
+        child.kill();
+        await child.exited;
+      }
+      return opened();
+    };
+    expect(await update(['UIElement'], { quietArgs })).toEqual([quietly]);
+    // The service of the app runs the same program and has no type.
+    expect(await update([undefined, 'UIElement'], { quietArgs })).toEqual([quietly]);
+    expect(await update([undefined], { quietArgs })).toEqual([asPerson]);
+    expect(await update(['Foreground'], { quietArgs })).toEqual([asPerson]);
+    expect(await update([], { quietArgs })).toEqual([asPerson]);
+    expect(await update(['UIElement'], {})).toEqual([asPerson]);
+    expect(await update(['UIElement'], { quietArgs, open: false })).toEqual([]);
+    expect(await update(['UIElement'], { quietArgs, running: 'leave' })).toEqual([]);
+
+    mac.processes.set(1, {
+      command: join(bundlePath, 'Contents/MacOS/Home'),
+      type: 'UIElement',
+    });
+    mac.calls.length = 0;
+    expect((await install(appPath, { open: true, quietArgs })).state).toBe('current');
+    expect(opened()).toEqual([]);
+  });
+
   test('an app that does not quit is not replaced', async () => {
     const { build, install, bundlePath, mac, source } = setup();
     const { appPath } = await build();

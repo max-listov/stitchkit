@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
 import { errnoOf } from '../../internal/errno';
 import { sleep } from '../../internal/timers';
-import { DITTO_PATH, OPEN_PATH, runOrRefuse } from './app-command';
+import { DITTO_PATH, LSAPPINFO_PATH, OPEN_PATH, runOrRefuse } from './app-command';
 import { MacosAppError } from './app-error';
 import { type MacosBundleSwapAdapter, replaceAppBundle } from './bundle-swap';
 import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
@@ -43,6 +43,12 @@ export interface InstallMacosAppOptions extends MacosAppPlace {
   readonly quitTimeoutMs?: number;
   /** Start the app when it is installed. Default `false`. */
   readonly open?: boolean;
+  /**
+   * Arguments with which the app starts without its window, for `open`. With them an app that ran
+   * without a Dock icon stays that way: it is started in the background with these arguments, and
+   * left alone when it did not have to quit. Without them it is opened as by a person.
+   */
+  readonly quietArgs?: readonly string[];
   /** Replace the app even when the same build is already there. */
   readonly force?: boolean;
   readonly adapter?: Partial<MacosBundleSwapAdapter>;
@@ -118,6 +124,23 @@ async function pidsOf(app: string, runner: MacosCommandRunner): Promise<number[]
   });
 }
 
+/**
+ * Whether the app runs without a Dock icon. A service inside the app has the same program but is no
+ * app to macOS, which then answers with nothing; so every process is asked.
+ */
+async function runsWithoutDockIcon(
+  app: string,
+  runner: MacosCommandRunner,
+): Promise<boolean> {
+  const types: (string | undefined)[] = [];
+  for (const pid of await pidsOf(app, runner)) {
+    const args = ['info', '-only', 'ApplicationType', String(pid)];
+    const { exitCode, stdout } = await runner.runCommand(LSAPPINFO_PATH, args);
+    if (exitCode === 0) types.push(/\btype="(\w+)"/.exec(stdout)?.[1]);
+  }
+  return types.includes('UIElement') && !types.includes('Foreground');
+}
+
 async function quit(
   app: string,
   timeoutMs: number,
@@ -181,6 +204,12 @@ export async function installMacosApp(
       requireHardenedRuntime: true,
       runner,
     });
+  const { open = false, quietArgs } = options;
+  const quiet =
+    open &&
+    quietArgs !== undefined &&
+    present &&
+    (await runsWithoutDockIcon(options.bundlePath, runner));
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-app-'));
   try {
     const source = options.source.endsWith('.zip')
@@ -191,8 +220,7 @@ export async function installMacosApp(
       // One that no longer verifies is not current, whatever its version says.
       const standing = await verify(options.bundlePath).catch(() => undefined);
       if (standing?.cdHash === offered.cdHash) {
-        if (options.open === true)
-          await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+        if (open && !quiet) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
         return { state: 'current', bundlePath: options.bundlePath, signature: standing };
       }
     }
@@ -214,7 +242,14 @@ export async function installMacosApp(
       },
       verify,
     });
-    if (options.open === true) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+    if (open && !quiet) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+    else if (quiet && options.running !== 'leave')
+      await runOrRefuse(runner, OPEN_PATH, [
+        '-g',
+        options.bundlePath,
+        '--args',
+        ...quietArgs,
+      ]);
     return {
       state: present ? 'updated' : 'installed',
       bundlePath: options.bundlePath,

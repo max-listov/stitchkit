@@ -15,6 +15,12 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+An update no longer has to bring up the window of a Mac app that stood in the menu bar only.
+
+### Added
+
+- `installMacosApp` of `stitchkit/service-host/macos` takes `quietArgs`, the arguments with which the app starts without its window ([guide](docs/guide/local-service.md#install-an-app)). An app that ran without a Dock icon is then started in the background after the update.
+
 ## [0.150.1] - 2026-12-23
 
 A signed command line program can be a Mac service without an app, Apple's check of an app is one call, and slow answers are no longer cut off.

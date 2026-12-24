@@ -72,7 +72,7 @@ distances and `fadeIn`.
 
 | Set | What it does |
 |---|---|
-| `app.open` | Shows the window: a start by the person, a click on the Dock icon or in the Finder. Not called when the login started the app. |
+| `app.open` | Shows the window: a start by the person, a click on the Dock icon or in the Finder. Not called when the login started the app, or when it was started with `--menu-only`. |
 | `app.leave` | Closes the window. With it, Quit closes the window and stays in the menu bar; Quit Completely ends the app. |
 | `app.willEnd` | The last call before the process ends. |
 | `app.dockItems` | Further items of the Dock menu. |
@@ -121,6 +121,9 @@ Toggle("Open at login", isOn: Binding(
 opens the place.
 
 An app that has its own delegate can use it too. It opens its window at the start only when
-`StitchApp.startedAtLogin` is false.
+`StitchApp.startedQuietly` is false.
+
+After an update the app stays without its window too, when `installMacosApp` gets
+`quietArgs: ['--menu-only']`.
 
 You can take one half without the other: `StitchMenuBarItem` works in an app that has its own delegate.

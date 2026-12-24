@@ -424,6 +424,14 @@ await installMacosApp({
 
 The signature is checked before the running app is asked to quit, so a damaged or foreign build changes nothing. An app of another product at that place is refused with `FOREIGN_OWNER`. `inspectMacosApp` reads what is installed; `uninstallMacosApp` quits and removes it.
 
+`open: true` opens the app as a person does, so a menu bar app shows its window after every update. Give the arguments with which it starts without one, and an app that ran without a Dock icon stays that way:
+
+```ts
+await installMacosApp({ ...options, open: true, quietArgs: ['--menu-only'] });
+```
+
+`StitchApp` of [`stitchkit-macos`](https://github.com/max-listov/stitchkit/tree/master/packages/macos#readme) understands `--menu-only`; another app has to read the argument itself.
+
 ### Run the service
 
 ```ts

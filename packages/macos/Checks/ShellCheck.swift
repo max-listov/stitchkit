@@ -14,6 +14,7 @@ enum ShellCheck {
         quitting()
         waysOut()
         loginItem()
+        start()
         print("ok")
     }
 
@@ -103,6 +104,13 @@ enum ShellCheck {
         expect(app.reply(to: .event(sender: "com.apple.loginwindow")) == .terminateNow, "a logout ends")
         expect(app.reply(to: .event(sender: nil)) == .terminateNow, "a script ends")
         expect(left == 2, "the window is closed only for the person")
+    }
+
+    /// This program was started with the argument, and not by the login.
+    static func start() {
+        expect(StitchApp.startedQuietly && !StitchApp.startedAtLogin, "started without a window")
+        let app = StitchApp { app in app.open = { expect(false, "the window stays closed") } }
+        app.applicationDidFinishLaunching(.init(name: NSApplication.didFinishLaunchingNotification))
     }
 
     static func waysOut() {

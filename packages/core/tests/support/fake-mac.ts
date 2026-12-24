@@ -32,7 +32,10 @@ const plistValue = (plist: string, key: string) =>
 
 export function fakeMac(options: { team?: string } = {}) {
   const calls: string[][] = [];
-  const table = new Map<number, { command: string; signature?: Signature }>();
+  const table = new Map<
+    number,
+    { command: string; signature?: Signature; type?: string }
+  >();
   const team = options.team ?? TEAM;
   const answer = (stdout = '', stderr = '', exitCode = 0) => ({
     stdout,
@@ -149,6 +152,13 @@ export function fakeMac(options: { team?: string } = {}) {
         if (args[0] !== '-extract') return answer();
         const plist = readFileSync(args.at(-1) ?? '', 'utf8');
         return answer(`${plistValue(plist, args[1] ?? '') ?? ''}\n`);
+      }
+      case 'lsappinfo': {
+        // A process that is no app gets an empty answer and code 0.
+        const type = table.get(Number(args.at(-1)))?.type;
+        return answer(
+          type ? `\n !cgsConnection !signalled type="${type}" flavor=[ NULL ]\n` : '',
+        );
       }
       case 'ps':
         return answer(
