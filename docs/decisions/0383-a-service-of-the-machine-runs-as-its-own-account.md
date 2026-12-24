@@ -28,5 +28,5 @@ On a Mac that takes another account, and launchd starts a job of another account
 ## Consequences
 
 - An update of such a service needs the password of an administrator. A service that updates itself without one would be a service that the person's programs can replace.
-- `homeDirectory` is required with `runAs`, and has to be the home the system knows for the account.
+- `homeDirectory` is required with `runAs`. macOS gives every such account `/var/empty` as its home, so `install` makes the directory of the service, closed and owned by the account, below directories only root can change.
 - LaunchServices keeps its list for each user, so the app is not registered there, and `app().registered` tells about root.

@@ -70,7 +70,8 @@ export interface MacosServiceOptions {
    * The account the service runs as, one of its own that nobody logs in with. Its files are then
    * closed to every program of the person. The service belongs to the machine: macOS starts it at
    * the start and not at a login, and only root may install, restart, stop or remove it. Needs
-   * `homeDirectory`, the home of that account.
+   * `homeDirectory`, where the service keeps its files: `install` makes it, closed to everybody
+   * else. What the system calls the home of such an account is `/var/empty`.
    *
    * The app stands in `/Library/PrivilegedHelperTools`. It and a program outside it have to belong
    * to root, with every directory above them, because whoever can replace the program has the rights

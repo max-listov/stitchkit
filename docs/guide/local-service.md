@@ -612,12 +612,14 @@ A changed `HOME` is refused with `FOREIGN_HOME`: launchd has one list of service
 
 ### Keep a secret from the programs of the person
 
-A service of the person's account hides nothing from the other programs of that account. Give the service an account of its own, and nobody but it reads its files. `sysadminctl -h` says which numbers such an account may have; on macOS 27 they are 450 to 499. With another number it makes no account and still ends with code 0, so ask `id _home` afterwards:
+A service of the person's account hides nothing from the other programs of that account. Give the service an account of its own, and nobody but it reads its files:
 
 ```bash
-sudo sysadminctl -addUser _home -UID 480 -roleAccount -home /private/var/home-service
-sudo mkdir -p /private/var/home-service && sudo chown _home /private/var/home-service
+sudo sysadminctl -addUser _home -UID 480 -roleAccount
+id _home
 ```
+
+`sysadminctl -h` says which numbers such an account may have; on macOS 27 they are 450 to 499. With another number it makes no account and still ends with code 0, so the second command asks for the account itself.
 
 ```ts
 const home = createMacosService({
@@ -637,6 +639,8 @@ const home = createMacosService({
   ready,
 });
 ```
+
+`install` makes `homeDirectory` closed to everybody else, gives it to the account and passes it to the program as `HOME`. The home the system keeps for such an account is always `/var/empty`.
 
 macOS starts it with the Mac, also when nobody logs in. The service belongs to the whole machine, so `install`, `restart`, `stop` and `uninstall` need root and otherwise answer `ROOT_REQUIRED`; `status` is for everybody. The program must not be one that the person's programs can replace: a file, or a directory above it, that somebody else than root can change is refused.
 

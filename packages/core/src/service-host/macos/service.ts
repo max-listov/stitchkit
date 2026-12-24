@@ -24,7 +24,7 @@ export function createServiceOn(
   machine: ServiceMachine,
   options: MacosServiceOptions,
 ): MacosService {
-  const { label, bundle, logPath } = options;
+  const { label, bundle } = options;
   const job = createServiceJob(options, machine);
   const { app, content, plistPath, scope, source, adapter, runner, places } = job;
 
@@ -78,7 +78,7 @@ export function createServiceOn(
         };
       }
       await mkdir(dirname(plistPath), { recursive: true });
-      await mkdir(dirname(logPath), { recursive: true });
+      await scope.prepare();
       const status = await (earlier
         ? job.move(earlier, before, hadApp)
         : job.start(content));

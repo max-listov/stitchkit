@@ -38,20 +38,24 @@ function setup(uid = process.getuid?.()) {
   const home = join(root, 'var', 'vault');
   const program = join(root, 'usr', 'local', 'bin', 'vault');
   mkdirSync(dirname(program), { recursive: true });
+  mkdirSync(dirname(home));
+  chmodSync(dirname(home), 0o755);
   for (const at of [join(root, 'usr'), join(root, 'usr/local'), dirname(program)])
     chmodSync(at, 0o755);
   writeFileSync(program, 'one');
   chmodSync(program, 0o755);
   const mac = fakeMac();
   const launchd = fakeLaunchd();
-  const known = { home };
+  /** What the system keeps of the account; its home is never the one of the service. */
+  const known = { uid: rootUid, gid: process.getgid?.() ?? 0, exitCode: 0 };
   const commands: string[][] = [];
   const runner = {
     async runCommand(executable: string, args: readonly string[]) {
       commands.push([executable, ...args]);
       if (executable !== '/usr/bin/id') return mac.runner.runCommand(executable, args);
-      const stdout = `${args[1]}:*:350:350::0:0::${known.home}:/usr/bin/false\n`;
-      return { stdout, stderr: '', exitCode: 0 };
+      const { uid: own, gid, exitCode } = known;
+      const stdout = `${args[1]}:*:${own}:${gid}::0:0::/var/empty:/usr/bin/false\n`;
+      return { stdout: exitCode === 0 ? stdout : '', stderr: '', exitCode };
     },
   };
   const service = (options: Partial<MacosServiceOptions> = {}) =>
@@ -93,6 +97,8 @@ describe('a service of the machine', () => {
     expect(plist).toContain('<key>RunAtLoad</key><true/>');
     expect(plist).toContain(`<key>HOME</key><string>${home}</string>`);
     expect(statSync(plistPath).mode & 0o777).toBe(0o644);
+    // Nobody had to make the directory, and nobody else looks into it.
+    expect(statSync(home).mode & 0o777).toBe(0o700);
     expect(launchd.state.job).toMatchObject({ program, path: plistPath });
     expect((await service().status()).running).toBe(true);
     expect(await service().uninstall()).toBe(true);
@@ -173,11 +179,20 @@ describe('a service of the machine', () => {
     );
   });
 
-  test('needs an account with the home it is given, and not root', async () => {
-    const { service, known } = setup();
-    known.home = '/var/empty';
-    await expect(service().install()).rejects.toMatchObject({ code: 'FOREIGN_HOME' });
+  test('needs an account that is known, a directory of it, and not root', async () => {
+    const { service, known, home, launchd } = setup();
+    known.exitCode = 1;
+    await expect(service().install()).rejects.toThrow('does not know _vault');
+    known.exitCode = 0;
     const invalid = { code: 'INVALID_CONFIG' };
+    chmodSync(dirname(home), 0o777);
+    await expect(service().install()).rejects.toThrow('somebody else than root');
+    expect(existsSync(home)).toBe(false);
+    chmodSync(dirname(home), 0o755);
+    mkdirSync(home);
+    known.uid += 1;
+    await expect(service().install()).rejects.toThrow('is not a directory of _vault');
+    expect(launchd.state.bootstraps).toBe(0);
     expect(() => service({ runAs: 'root' })).toThrow(expect.objectContaining(invalid));
     expect(() => service({ runAs: '-x' })).toThrow(expect.objectContaining(invalid));
     expect(() => service({ homeDirectory: undefined })).toThrow('needs homeDirectory');

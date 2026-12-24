@@ -87,8 +87,6 @@ describe.skipIf(process.platform !== 'darwin')('a service under launchd', () => 
         // It ends with code 0 also when it made nothing.
         if (spawnSync('id', ['-u', account]).status !== 0)
           throw new Error(`no account: ${added.stdout}${added.stderr}`);
-        must('mkdir', '-p', home);
-        must('chown', account, home);
         // This user could replace the shell there.
         const own = mkdtempSync('/tmp/stitchkit-own-');
         const copied = join(own, 'sh');
@@ -104,6 +102,7 @@ describe.skipIf(process.platform !== 'darwin')('a service under launchd', () => 
           running: true,
         });
         expect(must('cat', `${home}/started`).trim()).toBe(account);
+        expect(must('stat', '-f', '%Su %Lp', home).trim()).toBe(`${account} 700`);
         // Everybody may see that it runs, and nobody what it keeps.
         const { running, pid } = callOn('/bin/sh', 'status', mine);
         expect(running).toBe(true);
