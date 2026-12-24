@@ -61,6 +61,12 @@ The app of a Mac service stands out of the person's list of apps, and install mo
 - `verifyPeerApp` of `stitchkit/service-host/macos` refuses a process that has started another program since it connected. It needs the whole answer of `unixPeerOf`; a bare `pid` is checked as before.
 - The launcher of `ensureSignedBundle` passes on every signal that can be, and ends by the same signal as its program, so launchd records a crash as one. A bundle is built again at the next call.
 
+### Fixed
+
+- `stitchkit/service-host/macos` — `buildMacosApp` takes a resource of any file name, such as `MenuBar@2x.png`.
+  The name of a picture for a display of double density was refused.
+  **Affects:** `stitchkit/service-host/macos` buildMacosApp
+
 ## [0.150.1] - 2026-12-23
 
 A signed command line program can be a Mac service without an app, Apple's check of an app is one call, and slow answers are no longer cut off.

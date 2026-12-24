@@ -147,6 +147,15 @@ function assertAbsolute(what: string, path: string): void {
 const helperPlace = (name: string, { directory = 'MacOS' }: MacosAppHelper) =>
   `Contents/${directory}/${name}`;
 
+/**
+ * A resource may have any name that is one file: `MenuBar@2x.png` is how Apple names a picture for a
+ * display of double density.
+ */
+function assertResourceName(name: string): void {
+  if (name === '' || name === '.' || name === '..' || /[/\p{Cc}]/u.test(name))
+    invalid(`a resource must be a plain file name, got ${JSON.stringify(name)}`);
+}
+
 /** A file name that stays inside the directory it is joined to. */
 function assertFileName(what: string, name: string): void {
   if (!FILE_NAME.test(name) || name.endsWith(' '))
@@ -173,7 +182,7 @@ function assertOptions(options: BuildMacosAppOptions, executableName: string): v
     taken.set(place, `helper ${name}`);
   }
   for (const [name, path] of Object.entries(options.resources ?? {})) {
-    assertFileName('a resource', name);
+    assertResourceName(name);
     assertAbsolute(`resource ${name}`, path);
   }
   const { program } = options;

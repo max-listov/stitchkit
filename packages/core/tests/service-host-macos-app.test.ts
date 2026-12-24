@@ -233,16 +233,16 @@ describe('buildMacosApp', () => {
       executableName: 'home-service',
       program: { kind: 'file', path: service },
       helpers: { 'home-cli': { path: cli } },
-      resources: { 'cli.txt': cli },
+      // The second is how Apple names a picture of double density.
+      resources: { 'cli.txt': cli, 'MenuBar@2x.png': cli },
       presence: 'background',
     });
     expect(
       built.executablePath.endsWith('Home Service.app/Contents/MacOS/home-service'),
     ).toBe(true);
     expect(readFileSync(built.executablePath, 'utf8')).toBe('service');
-    expect(existsSync(join(built.appPath, 'Contents', 'Resources', 'cli.txt'))).toBe(
-      true,
-    );
+    for (const name of ['cli.txt', 'MenuBar@2x.png'])
+      expect(existsSync(join(built.appPath, 'Contents', 'Resources', name))).toBe(true);
     expect(plistOf(built.appPath)).toMatch(/<key>LSBackgroundOnly<\/key>\s*<true\/>/);
     const signed = mac.calls
       .filter((call) => call.includes('--sign'))
@@ -334,7 +334,10 @@ describe('buildMacosApp', () => {
     const { build, source } = setup();
     const refused = { code: 'INVALID_CONFIG' };
     await expect(build({ name: '../Home' })).rejects.toMatchObject(refused);
-    await expect(build({ resources: { '../x': source } })).rejects.toMatchObject(refused);
+    for (const name of ['../x', 'a/b', '..', '', 'a\nb'])
+      await expect(build({ resources: { [name]: source } })).rejects.toMatchObject(
+        refused,
+      );
     await expect(build({ helpers: { HOME: { path: source } } })).rejects.toMatchObject(
       refused,
     );
