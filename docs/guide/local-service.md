@@ -436,11 +436,49 @@ await runMacosAppLive({
 });
 ```
 
-A new function body is compiled alone and put into the app, also of a private or generic type and of several files at once; the window, its fields and its scroll position stay. When the shape of the code changed, such as a stored property, an import or a new file, only what changed is compiled and the app starts again in the same place, without taking the keyboard from another app. A build that fails leaves the window as it is and shows the reason beside it.
+A new function body is compiled alone and put into the app, also of a private or generic type and of several files at once; the window, its fields and its scroll position stay. When the shape of the code changed, such as a stored property, an import or a new file, only what changed is compiled and the app starts again in the same place, without taking the keyboard from another app. A build that fails leaves the window as it is and shows the reason beside it. The first build compiles everything and waits for its turn like every [build of an app](#build-an-app). The event `building` says so, because that can take minutes.
 
 Views need no preparation: a live build adds the line that draws them again. `app` is asked again after every edit, so it sees new files and what is generated. An app that wants its open section back says so in the lines for a [live build](https://github.com/max-listov/stitchkit/tree/master/packages/macos#while-you-work-on-it).
 
 What an edit cannot change without a new start is what already ran: `init`, the start of the app, and menus that AppKit made once.
+
+### See an edit in the installed app
+
+`runMacosAppLive` starts an app of its own, for made-up data. `keepMacosAppLive` puts every edit into the app the person has open, with their own data. The process, the window and the item in the menu bar stay:
+
+```ts
+import { keepMacosAppLive } from 'stitchkit/service-host/macos';
+import { macosAppSources, macosInstalledLiveSources } from 'stitchkit-macos';
+
+await keepMacosAppLive({
+  bundlePath: '/Users/example-user/Applications/Home.app',
+  workDirectory: '/path/to/project/macos/.live.noindex',
+  live: macosInstalledLiveSources(),
+  app: () => ({
+    name: 'Home',
+    bundleIdentifier: 'com.example.home', // the one of the installed app
+    version: '1.0.0',
+    presence: 'menu-bar',
+    program: {
+      kind: 'swift',
+      sources: [...macosAppSources(), ...swiftFiles(), '/path/to/project/macos/App/Live/Handover.swift'],
+      generated: generateSwiftSDK({ services, unixSocket: true }),
+    },
+  }),
+  quietArgs: ['--menu-only'],
+  behindArgs: ['--behind'],
+  onEvent: (event) => console.log(event),
+});
+```
+
+The installed app becomes a small program that holds a library with all of the app in it. An edit is compiled into another library, only what changed, and loaded beside the one that runs. The new build reads its data first, waits until no word is being typed and no sheet is open, and then takes the window. Any edit arrives this way, also a new file or a new property.
+
+- **A build that fails changes nothing.** So does one macOS refuses: the hardened runtime stays on, so the app loads only libraries with the signature of its developer, and `verifyPeerApp` accepts it as before.
+- **The first time starts the app once**, behind the app the person works in. So does another icon, `Info.plist` or helper. An app the person has closed is not opened.
+- **The checkout may go away.** The last build it was installed with is inside the app. An ordinary `installMacosApp` puts the ordinary app back.
+- **Edits do not wait in the queue** for heavy runs. The first build compiles everything and does.
+
+What one build hands to the next only the app knows; it says so in [one more file](https://github.com/max-listov/stitchkit/tree/master/packages/macos#in-the-installed-app) that a release does not have. `once: true` brings the app up to date and answers.
 
 ### Have Apple check it
 
@@ -477,7 +515,9 @@ await installMacosApp({
 
 The signature is checked before the running app is asked to quit, so a damaged or foreign build changes nothing. An app of another product at that place is refused with `FOREIGN_OWNER`. `inspectMacosApp` reads what is installed; `uninstallMacosApp` quits and removes it.
 
-`open: true` opens the app as a person does, so a menu bar app shows its window after every update. Give the arguments with which it starts without one, and an app that ran without a Dock icon stays that way:
+An app that ran with a window while the person worked in another one is started in the background after an update. `behindArgs` are the arguments with which its window opens without taking the keyboard, `['--behind']` for `StitchApp`.
+
+Otherwise `open: true` opens the app as a person does, so a menu bar app shows its window after every update. Give the arguments with which it starts without one, and an app that ran without a Dock icon stays that way:
 
 ```ts
 await installMacosApp({ ...options, open: true, quietArgs: ['--menu-only'] });
@@ -643,6 +683,8 @@ const home = createMacosService({
 `install` makes `homeDirectory` closed to everybody else, gives it to the account and passes it to the program as `HOME`. The home the system keeps for such an account is always `/var/empty`.
 
 macOS starts it with the Mac, also when nobody logs in. The service belongs to the whole machine, so `install`, `restart`, `stop` and `uninstall` need root and otherwise answer `ROOT_REQUIRED`; `status` is for everybody. The program must not be one that the person's programs can replace: a file, or a directory above it, that somebody else than root can change is refused.
+
+When a service of the person's account gives its TCP port to one with `runAs`, remove the old one first and let the new one try again for a while: macOS does not give the port to another user before the last client has closed its connection, and says `EADDRINUSE`. A test as root does not show that.
 
 Clients of the person reach it over a socket with [`allowedUids`](#know-the-program-that-calls), and `verifyPeerApp` tells the person's app from the rest.
 

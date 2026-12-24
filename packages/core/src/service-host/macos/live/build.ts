@@ -4,18 +4,29 @@ import { basename, join } from 'node:path';
 import { computeSha256Hex } from '../../artifact-manifest';
 import { runOrRefuse, XCRUN_PATH } from '../app-command';
 import { MacosAppError } from '../app-error';
-import type { MacosCommandRunner } from '../runner';
-import { compilerJobs, keepObjects, SMALL_JOBS, writeFilesChanged } from '../swift-cache';
-import type { MacosSwiftProgram } from '../swift-program';
+import { createDefaultMacosCommandRunner, type MacosCommandRunner } from '../runner';
+import {
+  describeBuild,
+  isSmallBuild,
+  keepObjects,
+  noteBuild,
+  writeFilesChanged,
+} from '../swift-cache';
+import {
+  COMPILE_TIMEOUT_MS,
+  type MacosSwiftProgram,
+  runSwiftCompiler,
+} from '../swift-program';
+import { readCompilerAnswer } from './answer';
 import {
   type LiveMember,
   type LiveSource,
   readLiveSource,
   renderLiveReplacement,
   renderLiveSource,
+  unreadLiveSource,
 } from './plan';
 
-const COMPILE_TIMEOUT_MS = 10 * 60_000;
 const PARSE_TIMEOUT_MS = 30_000;
 const PARSERS = 8;
 /** The file of `stitchkit-macos` that takes the new code inside the running app. */
@@ -52,9 +63,12 @@ export function createLiveCompiler(options: {
   readonly moduleName: string;
   readonly minimumSystem: string;
   readonly flags: readonly string[];
-  readonly runner: MacosCommandRunner;
+  /** The caller's own. Without one a build of many files waits for its turn where there is a queue. */
+  readonly runner: MacosCommandRunner | undefined;
+  readonly onLargeBuild: () => void;
 }): LiveCompiler {
-  const { directory, moduleName, minimumSystem, flags, runner } = options;
+  const { directory, moduleName, minimumSystem, flags } = options;
+  const runner = options.runner ?? createDefaultMacosCommandRunner();
   const sources = join(directory, 'sources');
   const objects = join(directory, 'objects');
   const parsing = join(directory, 'parse');
@@ -103,7 +117,11 @@ export function createLiveCompiler(options: {
         ],
         { timeoutMs: PARSE_TIMEOUT_MS },
       );
-      const live = readLiveSource(file.text, JSON.parse(answer));
+      const seen = readCompilerAnswer(answer);
+      const live =
+        seen === undefined
+          ? unreadLiveSource(file.text)
+          : readLiveSource(file.text, seen);
       parsed.set(digest, live);
       return live;
     } catch (error) {
@@ -161,10 +179,9 @@ export function createLiveCompiler(options: {
           }),
         ),
       );
-      const args = [
+      const settings = [
         ...common,
-        ...['-module-name', moduleName, '-j', String(compilerJobs(SMALL_JOBS))],
-        ...(await keepObjects(directory, copies)),
+        ...['-module-name', moduleName],
         ...['-emit-module-path', join(objects, `${moduleName}.swiftmodule`)],
         ...['-emit-module', '-emit-executable'],
         // Every function can get another body, also a private one, from outside the module.
@@ -172,11 +189,16 @@ export function createLiveCompiler(options: {
         ...['-Xfrontend', '-enable-private-imports'],
         ...['-Xlinker', '-interposable'],
         ...flags,
-        ...copies,
-        ...['-o', program],
       ];
+      const kept = await keepObjects(directory, copies);
+      const args = [...settings, ...kept, ...copies, '-o', program];
       try {
-        await runOrRefuse(runner, XCRUN_PATH, args, { timeoutMs: COMPILE_TIMEOUT_MS });
+        const build = await describeBuild(settings, copies);
+        const isSmall = await isSmallBuild(directory, build);
+        const { runner: own, onLargeBuild } = options;
+        const input = { moduleName, runner: own, isWatched: true, onLargeBuild };
+        await runSwiftCompiler(input, args, { byFile: true, isSmall });
+        await noteBuild(directory, build);
       } catch (error) {
         throw aboutOriginals(error, files);
       }

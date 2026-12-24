@@ -169,6 +169,12 @@ export {
 } from '../../service-host/macos/launcher';
 export { LAUNCHER_EXIT_FOREIGN_PROGRAM } from '../../service-host/macos/launcher-source';
 export {
+  type KeepMacosAppLiveOptions,
+  keepMacosAppLive,
+  type MacosInstalledApp,
+  type MacosInstalledLiveEvent,
+} from '../../service-host/macos/live/installed';
+export {
   type MacosLiveApp,
   type MacosLiveEvent,
   type RunMacosAppLiveOptions,

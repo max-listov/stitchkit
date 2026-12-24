@@ -1,9 +1,10 @@
 /** The compiler waits for its turn where StitchDevKit is, and starts at once everywhere else. */
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInBuildQueue } from '../src/service-host/macos/build-queue';
+import { runSwiftCompiler } from '../src/service-host/macos/swift-program';
 
 const before = process.env.STITCHKIT_NODE_QUEUE;
 const roots: string[] = [];
@@ -78,4 +79,25 @@ test('a queue that is too busy to answer is not taken for no queue', async () =>
     code: 'BUILD_NOT_STARTED',
     message: expect.stringContaining('STITCHKIT_NODE_QUEUE=0'),
   });
+});
+
+test('many files wait for a place and few do not, with the processors of each', async () => {
+  machineWith(HELP, 'echo "$*" > "$0.ran"');
+  const root = roots.at(-1) ?? '';
+  const path = process.env.PATH;
+  process.env.PATH = `${root}:/usr/bin:/bin`;
+  try {
+    const input = { moduleName: 'Home', runner: undefined };
+    const compile = (isSmall: boolean) =>
+      runSwiftCompiler(input, ['swiftc', 'Home.swift'], { byFile: true, isSmall });
+    await compile(false);
+    const ran = readFileSync(join(root, 'devkit.ran'), 'utf8');
+    expect(ran).toMatch(/--label home-swift .* swiftc Home\.swift -j \d+\n$/);
+    rmSync(join(root, 'devkit.ran'));
+    // There is no such compiler here, or no such file.
+    await expect(compile(true)).rejects.toThrow();
+    expect(existsSync(join(root, 'devkit.ran'))).toBe(false);
+  } finally {
+    process.env.PATH = path;
+  }
 });

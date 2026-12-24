@@ -25,7 +25,16 @@ export interface LiveSource {
   /** What needs a new start when it changes: all but the bodies of the members. */
   readonly skeleton: string;
   readonly members: readonly LiveMember[];
+  /** The compiler's answer about it cannot be read, so every edit of it needs a new start. */
+  readonly isUnread?: true;
 }
+
+/** A file nothing is known of but its text. */
+export const unreadLiveSource = (source: string): LiveSource => ({
+  skeleton: source,
+  members: [],
+  isUnread: true,
+});
 
 /** What has to be done after an edit. */
 export type LivePlan =
@@ -212,7 +221,12 @@ function skeletonOf(rest: string, answer: unknown, bodies: ReadonlySet<unknown>)
 /** Compares a file with the one the running program was made of. */
 export function planLiveEdit(before: LiveSource, after: LiveSource): LivePlan {
   if (before.skeleton !== after.skeleton)
-    return { kind: 'restart', reason: 'something outside a function body changed' };
+    return {
+      kind: 'restart',
+      reason: after.isUnread
+        ? 'the answer of the Swift compiler about it cannot be read'
+        : 'something outside a function body changed',
+    };
   const members = after.members.filter(
     (member, index) => member.body !== before.members[index]?.body,
   );

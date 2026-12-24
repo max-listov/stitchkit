@@ -5,7 +5,11 @@ import { defineContract } from 'stitchkit/contract';
 import { liveFeedStream } from 'stitchkit/live';
 import { generateSwiftSDK } from 'stitchkit/server';
 import { z } from 'zod';
-import { macosAppSources, macosLiveSources } from '../src/index';
+import {
+  macosAppSources,
+  macosInstalledLiveSources,
+  macosLiveSources,
+} from '../src/index';
 
 const files = macosAppSources();
 const TYPE =
@@ -29,8 +33,13 @@ describe('macosAppSources', () => {
     expect(macosLiveSources().map((path) => basename(path))).toEqual([
       'StitchLiveReload.swift',
     ]);
+    const { host, app } = macosInstalledLiveSources();
+    expect([...host, ...app].map((path) => basename(path))).toEqual([
+      'StitchLiveHost.swift',
+      'StitchLiveApp.swift',
+    ]);
     for (const path of files)
-      expect(readFileSync(path, 'utf8')).not.toMatch(/StitchLiveReload|STITCH_LIVE/);
+      expect(readFileSync(path, 'utf8')).not.toMatch(/StitchLive|STITCH_LIVE/);
   });
 
   test('its types stand beside those of a generated client in one module', () => {
@@ -56,7 +65,8 @@ describe('macosAppSources', () => {
     );
     const taken = new Set(client.flatMap(([, source]) => typesOf(source)));
     expect(taken.size).toBeGreaterThan(5);
-    const own = [...files, ...macosLiveSources()].flatMap((path) =>
+    const { host, app } = macosInstalledLiveSources();
+    const own = [...files, ...macosLiveSources(), ...host, ...app].flatMap((path) =>
       typesOf(readFileSync(path, 'utf8')),
     );
     expect(own).toContain('StitchMenuBarItem');

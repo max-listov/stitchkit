@@ -79,9 +79,16 @@ function setup(options: Partial<RunMacosAppLiveOptions> = {}) {
   };
   const opened: string[][] = [];
   const orders: Order[] = [];
-  const app: { refuses: boolean; windows: number; quit?: () => void } = {
+  const app: {
+    refuses: boolean;
+    windows: number;
+    /** How often the person was told that all of the app is compiled. */
+    largeBuilds: number;
+    quit?: () => void;
+  } = {
     refuses: false,
     windows: 1,
+    largeBuilds: 0,
   };
   /** The app calls back over the socket it was given. */
   function start(args: readonly string[]): void {
@@ -119,12 +126,15 @@ function setup(options: Partial<RunMacosAppLiveOptions> = {}) {
       const files = args.filter((arg) => arg.endsWith('.swift'));
       const texts = files.map((path) => readFileSync(path, 'utf8'));
       if (args.includes('-dump-parse'))
-        return { ...said, stdout: parsed(texts.join('')) };
+        return {
+          ...said,
+          stdout: texts[0]?.includes('UNREAD') ? '{"items":[' : parsed(texts.join('')),
+        };
       const wrong = files.find((_, index) => texts[index]?.includes('WRONG'));
       if (wrong) return { ...said, exitCode: 1, stderr: `${wrong}:2:3: error: WRONG` };
       const isReplacement = args.includes('-emit-library');
       compiled[isReplacement ? 'replacement' : 'program'].push(texts.join('\n'));
-      writeFileSync(args.at(-1) ?? '', 'compiled');
+      writeFileSync(args[args.indexOf('-o') + 1] ?? '', 'compiled');
       return said;
     },
   };
@@ -150,6 +160,10 @@ function setup(options: Partial<RunMacosAppLiveOptions> = {}) {
     runner,
     signal: stop.signal,
     onEvent(event) {
+      if (event.kind === 'building') {
+        app.largeBuilds += 1;
+        return;
+      }
       events.push(event);
       heard.resolve(event);
     },
@@ -192,7 +206,7 @@ test('new bodies go into the running app, also of several files at once', async 
 });
 
 test('another shape starts the app again where it was, without taking the keyboard', async () => {
-  const { next, edit, opened, orders } = setup({ args: ['--demo'] });
+  const { next, edit, opened, orders, app } = setup({ args: ['--demo'] });
   await next();
   const reason = 'Home.swift: something outside a function body changed';
   expect(await edit('Home.swift', 'let shape = 2\nfunc body() { one }\n')).toMatchObject({
@@ -208,6 +222,8 @@ test('another shape starts the app again where it was, without taking the keyboa
     kind: 'started',
     reason: 'the list of files changed',
   });
+  // Only the first build compiles all of it.
+  expect(app.largeBuilds).toBe(1);
 });
 
 test('an app that stood in the menu bar only comes back without a window', async () => {
@@ -246,6 +262,17 @@ test('what the running app does not take is started anew', async () => {
   expect(await edit('Home.swift', 'let shape = 1\nfunc body() { two }\n')).toMatchObject({
     kind: 'started',
     reason: 'the running app refused it: no such symbol',
+  });
+});
+
+test('a file whose answer cannot be read starts the app again and says which it is', async () => {
+  const { next, edit } = setup();
+  await next();
+  const unread = 'let odd = 1 // UNREAD\nfunc foot() { one }\n';
+  expect((await edit('Other.swift', unread)).kind).toBe('started');
+  expect(await edit('Other.swift', unread.replace('one', 'two'))).toMatchObject({
+    kind: 'started',
+    reason: 'Other.swift: the answer of the Swift compiler about it cannot be read',
   });
 });
 

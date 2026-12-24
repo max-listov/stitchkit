@@ -40,6 +40,8 @@ export function fakeMac(options: { team?: string } = {}) {
   /** Bundle identifiers by the path LaunchServices knows them at. */
   const registered = new Map<string, string>();
   const team = options.team ?? TEAM;
+  /** The app the person works in. */
+  const front: { pid: number | null } = { pid: null };
   const answer = (stdout = '', stderr = '', exitCode = 0) => ({
     stdout,
     stderr,
@@ -154,6 +156,8 @@ export function fakeMac(options: { team?: string } = {}) {
         return answer();
       }
       case 'osascript': {
+        if (args.at(-1)?.includes('frontmostApplication'))
+          return answer(`${front.pid}\n`);
         const known = [...registered].filter(
           ([path, id]) => id === args.at(-1) && existsSync(path),
         );
@@ -209,6 +213,7 @@ export function fakeMac(options: { team?: string } = {}) {
 
   return {
     calls,
+    front,
     runner,
     registered,
     /** Processes by their ID. */

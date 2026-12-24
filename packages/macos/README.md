@@ -103,7 +103,7 @@ picture of the panel, `.environment(\.stitchHoverShown, true)` shows every contr
 
 | Set | What it does |
 |---|---|
-| `app.open` | Shows the window: a start by the person, a click on the Dock icon or in the Finder. Not called when the login started the app, or when it was started with `--menu-only`. |
+| `app.open` | Shows the window: a start by the person, a click on the Dock icon or in the Finder. Not called when the login started the app, or when it was started with `--menu-only`. With `--behind` the app in front keeps the keyboard. |
 | `app.leave` | Closes the window. With it, Quit closes the window and stays in the menu bar; Quit Completely ends the app. |
 | `app.willEnd` | The last call before the process ends. |
 | `app.dockItems` | Further items of the Dock menu. |
@@ -180,5 +180,59 @@ StitchLiveReload.shared.start(save: { model.section }, restore: { model.section 
 
 The condition is set in a live build only, and the file is only in `macosLiveSources()`: never give that
 to `buildMacosApp`, and nothing of it is in a released app.
+
+### In the installed app
+
+[`keepMacosAppLive`](https://github.com/max-listov/stitchkit/blob/master/docs/guide/local-service.md#see-an-edit-in-the-installed-app)
+shows every edit in the installed app, in the same process and the same window. It takes
+`macosInstalledLiveSources()`, and the app needs two things.
+
+Its own start is left out, because another program holds the process:
+
+```swift
+#if !STITCH_LIVE_APP
+@main
+#endif
+enum Main { … }
+```
+
+And one more file, which a release does not compile, says what one build hands to the next. The two builds
+share no type, so only plain values and objects of macOS go across:
+
+```swift
+@_cdecl("stitch_live_app")
+public func stitchLiveApp() -> UnsafeMutableRawPointer { StitchLiveBuild.make { AppDelegate() } }
+
+extension AppDelegate: StitchLiveApp {
+    /// What the person looks at.
+    var place: [String: Any] { ["section": model.section.rawValue] }
+    /// Something only the app knows of. A word that is typed and an open sheet are waited for anyway.
+    var isBusy: Bool { bar?.isOpen == true }
+
+    /// Reads what will be shown, while the build before is still on screen. Announce nothing here.
+    func warm(for place: [String: Any]) async {
+        model.section = (place["section"] as? String).flatMap(Section.init) ?? .home
+        await model.load()
+    }
+
+    /// Ends connections and timers. The window keeps its content until the next build puts in its own.
+    func leave() -> [String: Any] {
+        model.stop()
+        return place.merging(["window": window as Any, "item": bar?.leave() as Any]) { $1 }
+    }
+
+    func begin(after left: [String: Any]) {
+        bar = makeBar(in: left["item"] as? NSStatusItem)
+        guard let window = left["window"] as? NSWindow else { return }
+        let frame = window.frame
+        window.contentViewController = makeContent()
+        window.setFrame(frame, display: true)
+        self.window = window
+    }
+}
+```
+
+`StitchMenuBarItem(name:panel:in:)` takes the item that the `leave()` of the one before gave away. An app
+that runs with `StitchApp` writes a small class for `StitchLiveApp` and answers with it as `delegate`.
 
 You can take one half without the other: `StitchMenuBarItem` works in an app that has its own delegate.

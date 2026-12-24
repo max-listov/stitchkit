@@ -22,6 +22,8 @@
     "dist",
     "Sources",
     "Live",
+    "LiveApp",
+    "LiveHost",
     "README.md",
     "LICENSE"
   ],

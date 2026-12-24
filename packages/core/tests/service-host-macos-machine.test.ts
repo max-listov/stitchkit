@@ -1,5 +1,6 @@
 /** A service of the machine, under an account of its own: a Mac made of files. */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -26,7 +27,11 @@ import { fakeLaunchd, fakeMac, TEAM } from './support/fake-mac';
 const LABEL = 'com.example.vault';
 const ACCOUNT = '_vault';
 const roots: string[] = [];
+// root on a Mac makes files everybody may read; the machine of this test may be stricter.
+const umask = process.umask();
+beforeEach(() => void process.umask(0o022));
 afterEach(() => {
+  process.umask(umask);
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -52,6 +57,7 @@ function setup(uid = process.getuid?.()) {
   const runner = {
     async runCommand(executable: string, args: readonly string[]) {
       commands.push([executable, ...args]);
+      if (executable === '/bin/chmod') spawnSync('chmod', args);
       if (executable !== '/usr/bin/id') return mac.runner.runCommand(executable, args);
       const { uid: own, gid, exitCode } = known;
       const stdout = `${args[1]}:*:${own}:${gid}::0:0::/var/empty:/usr/bin/false\n`;
@@ -128,6 +134,11 @@ describe('a service of the machine', () => {
     await service().install();
     expect(launchd.state.bootstraps).toBe(1);
     await service().uninstall();
+    // The account has to open it, whatever the umask of the build was.
+    await service().uninstall();
+    chmodSync(program, 0o700);
+    await expect(service().install()).rejects.toThrow(`${program} is closed to _vault`);
+    chmodSync(program, 0o755);
     // A link is as safe as the place it leads to.
     const open = join(root, 'open');
     mkdirSync(open);
@@ -142,6 +153,8 @@ describe('a service of the machine', () => {
 
   test('has its app where only root writes, and the installer gives it to root', async () => {
     const { service, root, mac, runner, commands, launchd } = setup();
+    // However strict the build was, the account can open the app afterwards.
+    process.umask(0o077);
     const { appPath } = await buildMacosApp({
       outputDirectory: join(root, 'build'),
       name: 'Vault Service',
@@ -163,6 +176,7 @@ describe('a service of the machine', () => {
         runner,
         adapter: mac.swap,
       });
+    process.umask(0o022);
     const vault = service({
       bundle: { name: 'Vault', identifier: LABEL, teamIdentifier: TEAM, install },
       program: { executable: 'VaultService' },
@@ -172,7 +186,7 @@ describe('a service of the machine', () => {
     const given = commands.filter(([command]) => /ch(own|mod)$/.test(command ?? ''));
     expect(given.map((command) => command.slice(0, 3))).toEqual([
       ['/usr/sbin/chown', '-Rh', 'root:wheel'],
-      ['/bin/chmod', '-R', 'go-w'],
+      ['/bin/chmod', '-R', 'go+rX,go-w'],
     ]);
     expect(macosServiceAppPath({ name: 'Vault', machine: true })).toBe(
       '/Library/PrivilegedHelperTools/Vault Service.app',

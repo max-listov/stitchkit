@@ -24,3 +24,11 @@ export function macosAppSources(): string[] {
 export function macosLiveSources(): string[] {
   return swiftFiles('Live');
 }
+
+/**
+ * The Swift files with which `keepMacosAppLive` shows edits in the installed app: `host` is a program of
+ * its own, `app` compiles with the app. Never give them to a build that is released.
+ */
+export function macosInstalledLiveSources(): { host: string[]; app: string[] } {
+  return { host: swiftFiles('LiveHost'), app: swiftFiles('LiveApp') };
+}

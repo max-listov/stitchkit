@@ -11,7 +11,7 @@ import SwiftUI
 ///     item.button?.image = icon
 @MainActor
 final class StitchMenuBarItem {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let item: NSStatusItem
     private var session: StitchMenuSession?
 
     /// How the item looks: its image, its title and their font are the app's.
@@ -24,11 +24,13 @@ final class StitchMenuBarItem {
     private(set) var isOpen = false
     var onOpenChange: ((Bool) -> Void)?
 
-    /// `name` is what VoiceOver reads and the first tool tip.
+    /// `name` is what VoiceOver reads and the first tool tip. `given` is the item of an earlier build of
+    /// the app in this process, from its `leave`.
     init<Panel: View>(
-        name: String, panel layout: StitchMenuPanelLayout,
+        name: String, panel layout: StitchMenuPanelLayout, in given: NSStatusItem? = nil,
         @ViewBuilder content: @escaping () -> Panel, menu: @escaping () -> [NSMenuItem] = { [] }
     ) {
+        item = given ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.setAccessibilityLabel(name)
         session = StitchMenuSession(
             item: item,
@@ -49,6 +51,13 @@ final class StitchMenuBarItem {
 
     /// Closes the panel, for example before a window opens from it.
     func dismiss() { session?.dismiss() }
+
+    /// Gives the place in the menu bar away, with its picture. This object does nothing any more.
+    func leave() -> NSStatusItem {
+        session?.shutdown()
+        session = nil
+        return item
+    }
 
     func remove() {
         session?.shutdown()

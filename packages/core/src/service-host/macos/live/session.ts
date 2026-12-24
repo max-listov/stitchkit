@@ -5,10 +5,9 @@
  * changed is compiled and the app starts again in the same place. A build that fails leaves the
  * window as it is and shows the reason in it.
  */
-import { type FSWatcher, watch } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { messageOf } from '../../../internal/error-message';
 import { type BuildMacosAppOptions, defaultExecutableName } from '../app-build';
 import { MacosAppError } from '../app-error';
@@ -19,9 +18,8 @@ import { createLiveCompiler, type LiveFile } from './build';
 import { openAppLink, type RunningApp } from './link';
 import { type LiveMember, type LiveSource, planLiveEdit } from './plan';
 import { createLiveProcess } from './process';
+import { watchSources } from './watch';
 
-/** An editor writes a file in several steps, and an agent writes several files. */
-const SETTLE_MS = 150;
 const ANSWER_TIMEOUT_MS = 3_000;
 
 /** The app that is worked on: what {@link buildMacosApp} takes, with Swift sources. */
@@ -44,6 +42,8 @@ export interface MacosLiveApp
 
 /** What happened to an edit. */
 export type MacosLiveEvent =
+  /** All of the app is compiled, which takes minutes where the build first waits for its turn. */
+  | { readonly kind: 'building' }
   /** The app runs: for the first time, or again after a change that needs a new start. */
   | { readonly kind: 'started'; readonly reason: string; readonly ms: number }
   /** The running app has new function bodies. */
@@ -99,7 +99,8 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     moduleName: executableName,
     minimumSystem: first.minimumSystemVersion ?? DEFAULT_MINIMUM_SYSTEM,
     flags: first.program.flags ?? [],
-    runner,
+    runner: options.runner,
+    onLargeBuild: () => onEvent({ kind: 'building' }),
   });
   const socketDirectory = await mkdtemp(join(tmpdir(), 'sk-live-'));
   await chmod(socketDirectory, 0o700);
@@ -113,7 +114,6 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     signal: options.signal,
   });
   const done = Promise.withResolvers<void>();
-  const watchers = new Map<string, FSWatcher>();
   let running: RunningApp | undefined;
   let standing: Standing | undefined;
   let closed = false;
@@ -187,11 +187,11 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     try {
       const app = await options.app();
       const files = await compiler.read(app.program);
-      watchDirectories(files);
+      watchFiles(files);
       const reason =
         running && standing
           ? await replace(running, standing, files, began)
-          : 'the first start';
+          : 'the session begins';
       if (reason !== undefined && !closed) await restart(app, files, reason, began);
     } catch (error) {
       if (closed) return;
@@ -203,7 +203,6 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
 
   let edited = false;
   let working: Promise<void> | undefined;
-  let settle: ReturnType<typeof setTimeout> | undefined;
   /** One build at a time; edits during it are one more. */
   function work(): Promise<void> {
     working ??= (async () => {
@@ -216,22 +215,12 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     return working;
   }
 
-  function watchDirectories(files: readonly LiveFile[]): void {
-    const directories = new Set(
-      files.flatMap(({ path }) => (path ? [dirname(path)] : [])),
-    );
-    for (const directory of directories) {
-      if (watchers.has(directory)) continue;
-      const watcher = watch(directory, () => {
-        clearTimeout(settle);
-        settle = setTimeout(() => {
-          edited = true;
-          void work();
-        }, SETTLE_MS);
-      });
-      watchers.set(directory, watcher);
-    }
-  }
+  const watch = watchSources(() => {
+    edited = true;
+    void work();
+  });
+  const watchFiles = (files: readonly LiveFile[]) =>
+    watch.add(files.flatMap(({ path }) => (path ? [path] : [])));
 
   const abort = () => done.resolve();
   options.signal?.addEventListener('abort', abort, { once: true });
@@ -239,13 +228,12 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     if (options.signal?.aborted) return;
     await work();
     // Without a first start there is no window that could show what is wrong.
-    if (!running) watchDirectories(await compiler.read(first.program));
+    if (!running) watchFiles(await compiler.read(first.program));
     await done.promise;
   } finally {
     closed = true;
     options.signal?.removeEventListener('abort', abort);
-    clearTimeout(settle);
-    for (const watcher of watchers.values()) watcher.close();
+    watch.close();
     await working;
     if (running) await host.leave(running);
     await link.close();

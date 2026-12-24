@@ -11,6 +11,7 @@ import {
   DITTO_PATH,
   LSAPPINFO_PATH,
   OPEN_PATH,
+  PLUTIL_PATH,
   runOrRefuse,
 } from './app-command';
 import { MacosAppError } from './app-error';
@@ -20,10 +21,10 @@ import { forgetRegistration, registerBundle } from './launch-services';
 import {
   createDefaultMacosCommandRunner,
   type MacosCommandRunner,
+  OSASCRIPT_PATH,
   PS_PATH,
 } from './runner';
 
-const PLUTIL = '/usr/bin/plutil';
 const DEFAULT_QUIT_TIMEOUT_MS = 10_000;
 const QUIT_POLL_MS = 100;
 
@@ -57,8 +58,14 @@ export interface InstallMacosAppOptions extends MacosAppPlace {
    */
   readonly quietArgs?: readonly string[];
   /**
-   * `root` gives the app to root, so that no program of the person can change it: for the app of a
-   * service with `runAs`. Only root can do that.
+   * Arguments with which the app opens its window without coming to the front, for `open`. An app that
+   * had a window while the person worked in another one is started in the background after the update,
+   * with these arguments; the same build is left alone. `StitchApp` understands `--behind`.
+   */
+  readonly behindArgs?: readonly string[];
+  /**
+   * `root` gives the app to root, so that no program of the person can change it and every account can
+   * run it: for the app of a service with `runAs`. Only root can do that.
    */
   readonly owner?: 'root';
   /** Replace the app even when the same build is already there. */
@@ -95,7 +102,7 @@ async function exists(path: string): Promise<boolean> {
 
 const plistText = async (runner: MacosCommandRunner, app: string, key: string) =>
   (
-    await runOrRefuse(runner, PLUTIL, [
+    await runOrRefuse(runner, PLUTIL_PATH, [
       '-extract',
       key,
       'raw',
@@ -137,20 +144,29 @@ async function pidsOf(app: string, runner: MacosCommandRunner): Promise<number[]
 }
 
 /**
- * Whether the app runs without a Dock icon. A service inside the app has the same program but is no
- * app to macOS, which then answers with nothing; so every process is asked.
+ * How the person has the app: only in the menu bar, with a Dock icon behind another app, or in front.
+ * A service inside the app has the same program but is no app to macOS, which then answers with
+ * nothing; so every process is asked.
  */
-async function runsWithoutDockIcon(
+async function presenceOf(
   app: string,
   runner: MacosCommandRunner,
-): Promise<boolean> {
+): Promise<'none' | 'menu-bar' | 'behind' | 'front'> {
+  const pids = await pidsOf(app, runner);
   const types: (string | undefined)[] = [];
-  for (const pid of await pidsOf(app, runner)) {
+  for (const pid of pids) {
     const args = ['info', '-only', 'ApplicationType', String(pid)];
     const { exitCode, stdout } = await runner.runCommand(LSAPPINFO_PATH, args);
     if (exitCode === 0) types.push(/\btype="(\w+)"/.exec(stdout)?.[1]);
   }
-  return types.includes('UIElement') && !types.includes('Foreground');
+  if (!types.includes('Foreground'))
+    return types.includes('UIElement') ? 'menu-bar' : 'none';
+  const ask =
+    "ObjC.import('AppKit');function run(){return $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier}";
+  const front = await runner.runCommand(OSASCRIPT_PATH, ['-l', 'JavaScript', '-e', ask]);
+  const pid = front.exitCode === 0 ? Number.parseInt(front.stdout, 10) : Number.NaN;
+  // Without an answer the app opens as it did before anybody asked.
+  return Number.isNaN(pid) || pids.includes(pid) ? 'front' : 'behind';
 }
 
 async function quit(
@@ -174,6 +190,19 @@ async function quit(
       );
     await sleep(QUIT_POLL_MS);
   }
+}
+
+/** Whether all of the app belongs to root, and everybody may read it and nobody else change it. */
+async function isGivenToRoot(path: string): Promise<boolean> {
+  const stats = await lstat(path);
+  if (stats.uid !== 0) return false;
+  if (stats.isSymbolicLink()) return true;
+  const isDirectory = stats.isDirectory();
+  const wanted = isDirectory ? 0o055 : 0o044;
+  if ((stats.mode & wanted) !== wanted || (stats.mode & 0o022) !== 0) return false;
+  for (const name of isDirectory ? await readdir(path) : [])
+    if (!(await isGivenToRoot(join(path, name)))) return false;
+  return true;
 }
 
 /** The app inside an archive, unpacked into `work`. */
@@ -216,12 +245,12 @@ export async function installMacosApp(
       requireHardenedRuntime: true,
       runner,
     });
-  const { open = false, quietArgs } = options;
-  const quiet =
-    open &&
-    quietArgs !== undefined &&
-    present &&
-    (await runsWithoutDockIcon(options.bundlePath, runner));
+  const { open = false, quietArgs, behindArgs = [] } = options;
+  const presence =
+    open && present ? await presenceOf(options.bundlePath, runner) : 'none';
+  /** With what the app starts again in the background; `undefined` opens it as by a person. */
+  const background =
+    presence === 'menu-bar' ? quietArgs : presence === 'behind' ? behindArgs : undefined;
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-app-'));
   try {
     const source = options.source.endsWith('.zip')
@@ -231,8 +260,11 @@ export async function installMacosApp(
     if (present && options.force !== true) {
       // One that no longer verifies is not current, whatever its version says.
       const standing = await verify(options.bundlePath).catch(() => undefined);
-      if (standing?.cdHash === offered.cdHash) {
-        if (open && !quiet) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+      const isInOrder =
+        options.owner !== 'root' || (await isGivenToRoot(options.bundlePath));
+      if (standing?.cdHash === offered.cdHash && isInOrder) {
+        if (open && !background)
+          await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
         return { state: 'current', bundlePath: options.bundlePath, signature: standing };
       }
     }
@@ -254,18 +286,16 @@ export async function installMacosApp(
         if (options.owner === 'root') {
           // ditto keeps the owner and the rights the files had.
           await runOrRefuse(runner, CHOWN_PATH, ['-Rh', 'root:wheel', target]);
-          await runOrRefuse(runner, CHMOD_PATH, ['-R', 'go-w', target]);
+          await runOrRefuse(runner, CHMOD_PATH, ['-R', 'go+rX,go-w', target]);
         }
       },
       verify,
     });
-    if (open && !quiet) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
-    else if (quiet && options.running !== 'leave')
+    if (open && !background) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+    else if (background && options.running !== 'leave')
       await runOrRefuse(runner, OPEN_PATH, [
-        '-g',
-        options.bundlePath,
-        '--args',
-        ...quietArgs,
+        ...['-g', options.bundlePath],
+        ...(background.length > 0 ? ['--args', ...background] : []),
       ]);
     return {
       state: present ? 'updated' : 'installed',

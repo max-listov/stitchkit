@@ -45,6 +45,9 @@ The app of a Mac service stands out of the person's list of apps, and install mo
 - `runMacosAppLive` of `stitchkit/service-host/macos` runs a Mac app during development and shows every edit of its Swift files in it ([guide](docs/guide/local-service.md#see-an-edit-at-once)).
   - New function bodies go into the running window; another shape of the code starts the app again in the same place.
   - A build that fails leaves the window as it is and shows the reason beside it.
+- `keepMacosAppLive` of `stitchkit/service-host/macos` puts every edit into the installed app, in the same process and the same window ([guide](docs/guide/local-service.md#see-an-edit-in-the-installed-app), [ADR 0384](docs/decisions/0384-an-edit-arrives-in-the-installed-app-as-a-new-build.md)).
+  - Any edit arrives, also a new file or a new property, and a build that fails or is not signed by the developer changes nothing.
+- `installMacosApp` of `stitchkit/service-host/macos` starts an app in the background after an update when the person works in another one, with `behindArgs` when the app has such arguments.
 - `installMacosApp` of `stitchkit/service-host/macos` takes `quietArgs`, the arguments with which the app starts without its window ([guide](docs/guide/local-service.md#install-an-app)). An app that ran without a Dock icon is then started in the background after the update.
 - `buildMacosApp` of `stitchkit/service-host/macos` puts a helper into `Contents/Helpers` with `directory: 'Helpers'`, so an app can hold a command of its own name ([guide](docs/guide/local-service.md#build-an-app)).
 - `createMacosService` of `stitchkit/service-host/macos` and `renderLaunchdPlist` of `stitchkit/service-host` take `umask`, in octal as for systemd ([guide](docs/guide/local-service.md#keep-it-running)).

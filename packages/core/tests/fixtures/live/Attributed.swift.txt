@@ -1,0 +1,11 @@
+import Foundation
+typealias Nested = @MainActor (@Sendable (@escaping @MainActor () -> Void) -> Void) -> @Sendable () -> Int
+final class Box {
+    var handler: (@MainActor (String) async -> Void)?
+    private let run: @Sendable () -> Void = {}
+    func make(_ a: @escaping @Sendable () -> Void, b: Int = 3) -> @Sendable () -> Void { a }
+    var action: @MainActor () -> Void { { } }
+    func after() -> Int { 1 }
+    init(run: @escaping @Sendable () -> Void) { }
+}
+func last(_ x: inout Int, y: [@Sendable () -> Void]) -> Int { 2 }

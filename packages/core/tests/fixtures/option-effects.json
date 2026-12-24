@@ -7701,6 +7701,9 @@
     },
     "owner": {
       "test": "has its app where only root writes, and the installer gives it to root"
+    },
+    "behindArgs": {
+      "test": "an update leaves an app without a window where it stood, when it is told how"
     }
   },
   "RunMacosAppLiveOptions": {

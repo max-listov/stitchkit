@@ -17,7 +17,7 @@ import {
   writeFilesChanged,
 } from './swift-cache';
 
-const COMPILE_TIMEOUT_MS = 10 * 60_000;
+export const COMPILE_TIMEOUT_MS = 10 * 60_000;
 export const DEFAULT_MINIMUM_SYSTEM = '14.0';
 const SYSTEM_VERSION = /^\d+(\.\d+){0,2}$/;
 const MODULE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -100,6 +100,10 @@ interface CompileSwiftInput {
   readonly output: string;
   /** The caller's own. Without one the compiler waits for its turn where there is a queue. */
   readonly runner: MacosCommandRunner | undefined;
+  /** Somebody waits for the result: a small build then takes all processors that are free. */
+  readonly isWatched?: boolean;
+  /** Called before a build of many files, which may wait for its turn for minutes. */
+  readonly onLargeBuild?: () => void;
 }
 
 /** Compiles the sources for each architecture and joins the results into one file. */
@@ -136,7 +140,7 @@ async function compileSlice(
   if (configuration === 'release') {
     const made = await writeFilesChanged(join(own, 'generated'), generated);
     const args = [...common, ...program.sources, ...made, '-o', slice];
-    await compile(input, args, { byFile: false });
+    await runSwiftCompiler(input, args, { byFile: false });
     return;
   }
   const directory = join(input.cache, `${moduleName}-${configuration}-${architecture}`);
@@ -149,17 +153,22 @@ async function compileSlice(
     const build = await describeBuild(common, sources);
     const isSmall = await isSmallBuild(kept, build);
     const args = [...common, ...objects, ...sources, '-o', linked];
-    await compile(input, args, { byFile: true, isSmall });
+    await runSwiftCompiler(input, args, { byFile: true, isSmall });
     await noteBuild(kept, build);
     await copyFile(linked, slice);
   });
 }
 
-async function compile(
-  input: CompileSwiftInput,
+/**
+ * Runs the compiler: with a place in the queue of this machine, or at once when there is no queue,
+ * when little has to be compiled, or with a runner of the caller.
+ */
+export async function runSwiftCompiler(
+  input: Pick<CompileSwiftInput, 'moduleName' | 'runner' | 'isWatched' | 'onLargeBuild'>,
   args: readonly string[],
   { byFile, isSmall = false }: { byFile: boolean; isSmall?: boolean },
 ): Promise<void> {
+  if (!isSmall) input.onLargeBuild?.();
   const options = { timeoutMs: COMPILE_TIMEOUT_MS };
   const withJobs = (jobs: number) => (byFile ? [...args, '-j', String(jobs)] : [...args]);
   if (input.runner === undefined && !isSmall) {
@@ -170,7 +179,7 @@ async function compile(
     if (result) return void outputOf(XCRUN_PATH, queued, result);
   }
   const runner = input.runner ?? createDefaultMacosCommandRunner();
-  const jobs = compilerJobs(isSmall ? SMALL_JOBS : undefined);
+  const jobs = compilerJobs(isSmall && !input.isWatched ? SMALL_JOBS : undefined);
   await runOrRefuse(runner, XCRUN_PATH, withJobs(jobs), options);
 }
 

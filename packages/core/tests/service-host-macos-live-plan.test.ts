@@ -3,6 +3,10 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  mendCompilerAnswer,
+  readCompilerAnswer,
+} from '../src/service-host/macos/live/answer';
+import {
   planLiveEdit,
   readLiveSource,
   renderLiveReplacement,
@@ -34,6 +38,24 @@ test('finds every function whose body can be replaced, and no other', () => {
     'Plain.body',
     '.helper()',
   ]);
+});
+
+test('reads the answer about types with an attribute, which Swift 6.4 leaves open', () => {
+  const text = fixture('Attributed.json.txt');
+  expect(() => JSON.parse(text)).toThrow();
+  const file = readLiveSource(fixture('Attributed.swift.txt'), readCompilerAnswer(text));
+  expect(file.members.map(({ owner, selector }) => `${owner}.${selector}`)).toEqual([
+    'Box.make(_:b:)',
+    'Box.action',
+    'Box.after()',
+    '.last(_:y:)',
+  ]);
+  // An answer that is whole stays as it is, also with brackets and quotes in a text.
+  const whole = fixture('Screen.json').trim();
+  expect(mendCompilerAnswer(whole)).toBe(whole);
+  const quoted = '{"a":["}\\"]",""],"b":"\\\\"}';
+  expect(mendCompilerAnswer(quoted)).toBe(quoted);
+  expect(readCompilerAnswer('{"items":[')).toBeUndefined();
 });
 
 test('a new body is put in, whatever else the file has', () => {

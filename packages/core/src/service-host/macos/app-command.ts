@@ -7,6 +7,8 @@ import type {
 
 /** Absolute path to macOS `ditto`. */
 export const DITTO_PATH = '/usr/bin/ditto';
+/** Absolute path to macOS `plutil`. */
+export const PLUTIL_PATH = '/usr/bin/plutil';
 /** Absolute path to macOS `chown`. */
 export const CHOWN_PATH = '/usr/sbin/chown';
 /** Absolute path to macOS `chmod`. */

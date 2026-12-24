@@ -94,13 +94,20 @@ export function createLiveProcess(options: {
     assemble,
     open,
     leave,
-    async signLibrary(path) {
-      await runOrRefuse(runner, CODESIGN_PATH, [
-        ...['--force', '--timestamp=none', '--options', 'runtime'],
-        ...['--sign', identity ?? '-', path],
-      ]);
-    },
+    signLibrary: (path) => signLibrary(runner, identity ?? '-', path),
   };
+}
+
+/** Signs a library so that an app with the hardened runtime of the same developer loads it. */
+export async function signLibrary(
+  runner: MacosCommandRunner,
+  identity: string,
+  path: string,
+): Promise<void> {
+  await runOrRefuse(runner, CODESIGN_PATH, [
+    ...['--force', '--timestamp=none', '--options', 'runtime'],
+    ...['--sign', identity, path],
+  ]);
 }
 
 function isAlive(pid: number): boolean {

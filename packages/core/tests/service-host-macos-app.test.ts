@@ -468,6 +468,16 @@ describe('installMacosApp', () => {
     expect(await update(['UIElement'], { quietArgs, open: false })).toEqual([]);
     expect(await update(['UIElement'], { quietArgs, running: 'leave' })).toEqual([]);
 
+    // With a window behind the app the person works in, it stays there.
+    const behindArgs = ['--behind'];
+    const behind = ['/usr/bin/open', '-g', bundlePath];
+    mac.front.pid = 1;
+    expect(await update(['Foreground'], { behindArgs })).toEqual([
+      [...behind, '--args', '--behind'],
+    ]);
+    expect(await update(['Foreground'], {})).toEqual([behind]);
+    mac.front.pid = null;
+
     mac.processes.set(1, {
       command: join(bundlePath, 'Contents/MacOS/Home'),
       type: 'UIElement',

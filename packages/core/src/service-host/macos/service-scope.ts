@@ -126,7 +126,10 @@ export function scopeOf(
         await give(logDirectory);
     },
     async assertClosed(paths) {
-      for (const path of paths) await assertOnlyRootWrites(path, machine);
+      for (const path of paths) {
+        await assertOnlyRootWrites(path, machine);
+        await assertReadable(path, runAs, machine);
+      }
     },
   };
 }
@@ -147,6 +150,35 @@ async function assertRootAlone(at: string, { rootUid }: ServiceMachine) {
       `${at} can be changed by somebody else than root, who would get the rights of the service`,
     );
   return stats;
+}
+
+/** Refuses a program its account cannot open: launchd would only say that it does not start. */
+async function assertReadable(
+  path: string,
+  account: string,
+  { root }: ServiceMachine,
+): Promise<void> {
+  const closed = (at: string) =>
+    new MacosAppError(
+      'INVALID_CONFIG',
+      `${at} is closed to ${account}, so the service could not start`,
+    );
+  const inside = async (at: string): Promise<void> => {
+    const stats = await lstat(at);
+    if (stats.isSymbolicLink()) return;
+    const isDirectory = stats.isDirectory();
+    if ((stats.mode & 0o005) === 0 || (isDirectory && (stats.mode & 0o001) === 0))
+      throw closed(at);
+    for (const name of isDirectory ? await readdir(at) : []) await inside(join(at, name));
+  };
+  const place = await realpath(path);
+  for (
+    let at = dirname(place);
+    at !== dirname(at) && at !== resolve(root);
+    at = dirname(at)
+  )
+    if (((await lstat(at)).mode & 0o001) === 0) throw closed(at);
+  await inside(place);
 }
 
 /** Every directory a path can be replaced through. */

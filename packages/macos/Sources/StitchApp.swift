@@ -62,7 +62,14 @@ final class StitchApp: NSObject, NSApplicationDelegate {
         startedAtLogin || CommandLine.arguments.contains("--menu-only")
     }
 
+    /// The app was started with `--behind`, as after an update while the person works in another app: its
+    /// window opens, and the other app keeps the keyboard.
+    static var startedBehind: Bool { CommandLine.arguments.contains("--behind") }
+    private static var isStarting = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.isStarting = true
+        defer { Self.isStarting = false }
         let quietly = Self.startedQuietly
         start(self)
         if !quietly { open?() }
@@ -121,7 +128,7 @@ final class StitchApp: NSObject, NSApplicationDelegate {
     /// The Dock icon stands for an open window.
     static func showInDock() {
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        if !(isStarting && startedBehind) { NSApp.activate() }
     }
 
     static func hideInDock() { NSApp.setActivationPolicy(.accessory) }

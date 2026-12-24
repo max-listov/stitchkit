@@ -11,6 +11,9 @@ An app in the menu bar can come back after a restart without its window and Dock
   - `state` and `set(_:)` are for a switch in the settings.
 - `StitchHoverButtonStyle` lights a button up under the pointer, and `.stitchHover` does it for a control that is no button ([README](README.md#buttons-under-the-pointer)). The shape and the colours are the app's.
 - `macosLiveSources()` gives `runMacosAppLive` what a development build needs to show an edit in the running app ([README](README.md#while-you-work-on-it)).
+- `macosInstalledLiveSources()` gives `keepMacosAppLive` what the installed app needs to take every edit in the same process and window ([README](README.md#in-the-installed-app)).
+  - `StitchLiveApp` is what the app says about itself, and `StitchMenuBarItem` hands its place in the menu bar over.
+- `StitchApp` opens its window with `--behind` and leaves the keyboard to the app in front.
 - `StitchApp` starts without its window with `--menu-only`, which an update by `installMacosApp` can use; `StitchApp.startedQuietly` tells that to an app with its own delegate.
 
 ### Fixed
