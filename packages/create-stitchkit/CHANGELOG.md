@@ -12,6 +12,11 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Mac app of the local service template builds with the Command Line Tools alone, without Xcode.
+  `OwnerApp.swift` used `@State`, which the macOS 27 SDK made a macro whose plugin only Xcode has.
+
 ## [0.11.1] - 2026-12-24
 
 The service of the local service template no longer shows up as a second app.

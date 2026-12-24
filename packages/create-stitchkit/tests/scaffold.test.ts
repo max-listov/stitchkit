@@ -805,6 +805,14 @@ describe('scaffoldProject', () => {
     expect(await readFile(join(destination, 'macos/App/Owner.swift'), 'utf8')).toContain(
       'followWatch',
     );
+    // A macro of SwiftUI has no plugin on a Mac with the Command Line Tools alone.
+    for (const name of ['Owner', 'OwnerApp', 'OwnerPanel'])
+      expect(
+        (await readFile(join(destination, `macos/App/${name}.swift`), 'utf8')).replace(
+          /^\s*\/\/.*$/gm,
+          '',
+        ),
+      ).not.toMatch(/@(?:State|Entry)\b|#Preview\b/);
     const files = (await readdir(destination, { recursive: true })).join('\n');
     expect(files).not.toMatch(/next|prisma|postgres|react/i);
   });
