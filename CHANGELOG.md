@@ -15,7 +15,7 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-The app of a Mac service stands out of the person's list of apps, and install moves a service there from its old place.
+A Mac app shows every edit while it stays open; its service leaves the list of apps, moves by itself and can run as its own account.
 
 ### ⚠️ Breaking changes
 

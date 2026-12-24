@@ -17,6 +17,7 @@ The service of the local service template no longer shows up as a second app.
 ### Changed
 
 - `--template local-service` keeps the app of the service in `~/.local/libexec`, and `bun run mac install` moves an installed one there.
+- The mascot of a new project is a sharper picture.
 
 ## [0.11.0] - 2026-12-23
 

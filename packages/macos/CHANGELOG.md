@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-An app in the menu bar can come back after a restart without its window and Dock icon.
+A menu bar app comes back quietly after a restart, lights up its buttons, and shows every edit while it stays open.
 
 ### Added
 
