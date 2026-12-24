@@ -15,6 +15,15 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A notarization that Apple has not answered in time names its submission, so it can be waited for.
+
+### Fixed
+
+- `stitchkit/service-host/macos`: `notarizeMacosApp` names the submission when Apple does not answer in time.
+  `notarytool` prints its ID to standard error then, and it was lost: `error.submissionId` was empty, and the text sent to the whole history. Now the text has `xcrun notarytool wait <id>`.
+
+  **Affects:** `stitchkit/service-host/macos` notarizeMacosApp
+
 ## [0.151.0] - 2026-12-24
 
 A Mac app shows every edit while it stays open; its service leaves the list of apps, moves by itself and can run as its own account.

@@ -494,7 +494,7 @@ await notarizeMacosApp({
 // { submissionId, stapled: true }
 ```
 
-It sends the app, waits up to `timeoutMs` (half an hour), attaches the answer and checks it. `notarytool` ends with code 0 also when Apple refuses; here a refusal is `MacosAppError` with `NOTARIZATION_REFUSED`, its text has the command that shows the reasons, and `error.submissionId` names the submission. No answer in time is `NOTARIZATION_PENDING`. The credentials are in neither.
+It sends the app, waits up to `timeoutMs` (half an hour), attaches the answer and checks it. `notarytool` ends with code 0 also when Apple refuses; here a refusal is `MacosAppError` with `NOTARIZATION_REFUSED`, its text has the command that shows the reasons, and `error.submissionId` names the submission. No answer in time is `NOTARIZATION_PENDING`: Apple goes on, `error.submissionId` names that submission too, and the text has the command that waits for it. The credentials are in neither.
 
 `path` may be a `.dmg` too, or a signed program without an app. Nothing can be attached to a bare program, so `stapled` is `false` and macOS asks Apple at the first start. Build with Apple's timestamp, which is the default of `buildMacosApp`.
 

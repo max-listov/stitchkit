@@ -68,10 +68,11 @@ const ARCHIVE_TIMEOUT_MS = 10 * 60_000;
 
 const AnswerSchema = z.object({ id: z.string().min(1), status: z.string().min(1) });
 /**
- * The exit code of `notarytool` when its `--timeout` ends. Its manual does not say what it prints
- * then; the code is from reports on Apple's developer forums.
+ * The exit code of `notarytool` when its `--timeout` ends. Seen with 1.1.4: standard output is
+ * empty, and standard error has the submission as JSON with `id` and `message`, without a status.
  */
 const WAIT_ENDED = 124;
+const WaitEndedSchema = z.object({ id: z.string().min(1) });
 /** The two answers of `notarytool` that end a submission without a ticket. */
 const REFUSED = new Set(['Invalid', 'Rejected']);
 
@@ -115,9 +116,9 @@ function assertOptions({ path, credentials }: NotarizeMacosAppOptions): void {
 }
 
 /** The answer in the output, or `undefined` when `notarytool` did not get that far. */
-function answerOf(stdout: string): z.infer<typeof AnswerSchema> | undefined {
+function answerOf<T>(schema: z.ZodType<T>, output: string): T | undefined {
   try {
-    return AnswerSchema.safeParse(JSON.parse(stdout)).data;
+    return schema.safeParse(JSON.parse(output)).data;
   } catch {
     return undefined;
   }
@@ -153,12 +154,19 @@ async function submit(
     ],
     { timeoutMs: timeoutMs + UPLOAD_TIMEOUT_MS },
   );
-  const answer = answerOf(stdout);
-  if (answer === undefined && exitCode === WAIT_ENDED)
+  const answer = answerOf(AnswerSchema, stdout);
+  if (answer === undefined && exitCode === WAIT_ENDED) {
+    const submissionId = answerOf(WaitEndedSchema, stderr)?.id;
+    const next =
+      submissionId === undefined
+        ? 'xcrun notarytool history with the same credentials lists it'
+        : `xcrun notarytool wait ${submissionId} with the same credentials`;
     throw new MacosAppError(
       'NOTARIZATION_PENDING',
-      `Apple has not answered about ${name} in time. It goes on: xcrun notarytool history with the same credentials lists it`,
+      `Apple has not answered about ${name} in time. It goes on: ${next}`,
+      { submissionId },
     );
+  }
   if (answer === undefined) {
     const said = withoutCredentials(stderr.trim() || stdout.trim(), credentials);
     throw new MacosAppError(

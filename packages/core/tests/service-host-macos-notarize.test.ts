@@ -147,12 +147,31 @@ describe('notarizeMacosApp', () => {
     expect(command[command.indexOf('--timeout') + 1]).toBe('91s');
     // The command outlives the wait, or its answer with the submission ID would be lost.
     expect(options?.timeoutMs).toBeGreaterThan(90_500);
+  });
 
-    const silent = setup('Home.app', {
-      notarytool: { exitCode: 124, stdout: '', stderr: 'Timeout' },
+  test('names the submission when the wait of notarytool ends', async () => {
+    // What notarytool 1.1.4 answered to `submit --wait --timeout 1s --output-format json`.
+    const ended = setup('Home.app', {
+      notarytool: {
+        exitCode: 124,
+        stdout: '',
+        stderr: `{"id":"${ID}","message":"Timeout of 1 second(s) was reached before processing completed."}`,
+      },
     });
-    await expect(silent.notarize()).rejects.toMatchObject({
+    await expect(ended.notarize({ timeoutMs: 1_000 })).rejects.toMatchObject({
       code: 'NOTARIZATION_PENDING',
+      submissionId: ID,
+      message: `Apple has not answered about Home.app in time. It goes on: xcrun notarytool wait ${ID} with the same credentials`,
+    });
+    expect(ended.ran().some((command) => command.includes('stapler'))).toBe(false);
+
+    // Without an ID the list of submissions is the only way back to it.
+    const unnamed = setup('Home.app', {
+      notarytool: { exitCode: 124, stdout: '', stderr: 'no JSON' },
+    });
+    await expect(unnamed.notarize()).rejects.toMatchObject({
+      code: 'NOTARIZATION_PENDING',
+      submissionId: undefined,
       message: expect.stringContaining('xcrun notarytool history'),
     });
   });
