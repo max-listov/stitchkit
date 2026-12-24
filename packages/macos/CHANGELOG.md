@@ -8,6 +8,7 @@ An app in the menu bar builds on a Mac without Xcode again.
 
 - The files build with the Command Line Tools alone again, without Xcode ([README](README.md)).
   `StitchHover.swift` used `@State`, which the macOS 27 SDK made a macro whose plugin only Xcode has, so an app that took `macosAppSources()` did not compile there, with or without the light under the pointer.
+- The first build of an installed app that shows its edits leaves memory when the next one takes over, as every later one did.
 
 ## [0.1.1] - 2026-12-24
 

@@ -6,7 +6,8 @@ import AppKit
 ///
 /// `keepMacosAppLive` of `stitchkit/service-host/macos` writes the path of a build into `next`, and the
 /// answer is in `shown`. macOS loads only what the developer of the app has signed, because the hardened
-/// runtime stays on. A build stays in memory until the app ends.
+/// runtime stays on. The code of a build stays in memory until the app ends; its objects go when the next
+/// one has taken over.
 @main
 enum StitchLiveHost {
     @MainActor static func main() {
@@ -14,7 +15,9 @@ enum StitchLiveHost {
         let isInMenuBar = Bundle.main.object(forInfoDictionaryKey: "LSUIElement") as? Bool ?? false
         app.setActivationPolicy(isInMenuBar ? .accessory : .regular)
         let builds = StitchLiveBuilds()
-        builds.begin()
+        // What macOS hands out before the app runs would otherwise stay until the process ends, and the
+        // whole first build with it.
+        autoreleasepool { builds.begin() }
         withExtendedLifetime(builds) { app.run() }
     }
 }

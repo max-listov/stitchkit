@@ -32,7 +32,7 @@ async function until(
 
 test.skipIf(process.platform !== 'darwin')(
   // That the hardened runtime refuses a library of somebody else needs a Developer ID to show.
-  'a new build takes the window over when a sheet is closed, and a refused one changes nothing',
+  'a new build takes the window over when a sheet is closed, the former one leaves memory, and a refused one changes nothing',
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'stitchkit-live-'));
     const folder = join(root, 'folder');
@@ -94,12 +94,18 @@ test.skipIf(process.platform !== 'darwin')(
         () => read('shown') === `${second}\nok\n`,
         state,
       );
+      await until(
+        'the first build is gone from memory',
+        () => read('log').includes('gone | build one'),
+        state,
+      );
       const log = read('log').trim().split('\n');
       expect(log.map((line) => line.split(' | ')[0])).toEqual([
         'first',
         'sheet closed',
         'left',
         'began',
+        'gone',
       ]);
       const [before = '', , , after = ''] = log;
       const parts = (line: string) => line.split(' | ');

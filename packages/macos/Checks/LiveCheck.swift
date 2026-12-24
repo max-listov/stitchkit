@@ -7,7 +7,7 @@ public func stitchLiveApp() -> UnsafeMutableRawPointer { StitchLiveBuild.make { 
 
 @MainActor
 final class LiveCheck: NSObject, NSApplicationDelegate, StitchLiveApp {
-    static let build = "BUILD"
+    nonisolated static let build = "BUILD"
     #if SECOND
         let added = [1, 2, 3]
     #else
@@ -67,12 +67,18 @@ final class LiveCheck: NSObject, NSApplicationDelegate, StitchLiveApp {
         item = bar
     }
 
+    deinit { Self.note("gone | build \(Self.build)\n") }
+
     /// One line for each thing that happened, for the test to read.
     private func say(_ what: String) {
-        let folder = Bundle.main.object(forInfoDictionaryKey: "StitchLiveFolder") as? String ?? "/"
         let text = (window?.contentView as? NSTextField)?.stringValue ?? "-"
         let line =
             "\(what) | build \(Self.build) \(added.count) | pid \(getpid()) | window \(window?.windowNumber ?? 0) \(window.map { NSStringFromRect($0.frame) } ?? "-") \(text) | bar \(item?.button?.title ?? "-") | \(section)\n"
+        Self.note(line)
+    }
+
+    nonisolated private static func note(_ line: String) {
+        let folder = Bundle.main.object(forInfoDictionaryKey: "StitchLiveFolder") as? String ?? "/"
         let url = URL(filePath: folder).appending(path: "log")
         let before = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         try? (before + line).write(to: url, atomically: false, encoding: .utf8)
