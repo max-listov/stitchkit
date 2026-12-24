@@ -2,12 +2,18 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { availableParallelism, loadavg } from 'node:os';
 import { basename, join } from 'node:path';
+import { z } from 'zod';
 import { errnoOf } from '../../internal/errno';
 import { attemptExclusiveLock } from '../../internal/exclusive-lock';
+import { computeSha256Hex } from '../artifact-manifest';
 
 /** More processes than this compile the same declarations again and again. */
 const MOST_JOBS = 8;
 const FEWEST_JOBS = 2;
+/** A build that does not wait for its turn in a queue takes no more than this. */
+export const SMALL_JOBS = 4;
+/** So many changed files are compiled at once, without a place in the queue. */
+const FEW_FILES = 8;
 
 /** How many files are compiled at once: what this machine has free, within reason. */
 export function compilerJobs(most = MOST_JOBS): number {
@@ -67,6 +73,48 @@ export async function keepObjects(
   return ['-incremental', '-output-file-map', mapPath];
 }
 
+const BuiltSchema = z.object({
+  /** The compiler's arguments that are the same for every file. */
+  settings: z.string(),
+  files: z.record(z.string(), z.string()),
+});
+
+/** The files as they are now, to be compared with the ones a program was built from. */
+export async function describeBuild(
+  settings: readonly string[],
+  sources: readonly string[],
+): Promise<z.infer<typeof BuiltSchema>> {
+  const files = await Promise.all(
+    sources.map(async (path) => [path, computeSha256Hex(await readFile(path))] as const),
+  );
+  return {
+    settings: computeSha256Hex(settings.join('\0')),
+    files: Object.fromEntries(files),
+  };
+}
+
+const builtPath = (directory: string) => join(directory, 'built.json');
+
+/** Notes what the program in this directory was built from, once it was. */
+export async function noteBuild(directory: string, build: unknown): Promise<void> {
+  await writeFile(builtPath(directory), JSON.stringify(build));
+}
+
+/** Whether little has to be compiled: the program is there, and few files differ from it. */
+export async function isSmallBuild(
+  directory: string,
+  now: z.infer<typeof BuiltSchema>,
+): Promise<boolean> {
+  const before = await readFile(builtPath(directory), 'utf8').then(
+    (text) => BuiltSchema.safeParse(parsed(text)).data,
+    () => undefined,
+  );
+  if (before?.settings !== now.settings) return false;
+  const paths = new Set([...Object.keys(before.files), ...Object.keys(now.files)]);
+  const changed = [...paths].filter((path) => before.files[path] !== now.files[path]);
+  return changed.length <= FEW_FILES;
+}
+
 /**
  * Takes a directory for one build at a time. A second build at the same moment gets a directory of
  * its own and compiles everything.
@@ -85,5 +133,14 @@ export async function withCompilerCache<T>(
     return await build(input.directory);
   } finally {
     await attempt.held.release();
+  }
+}
+
+/** A note that was cut off while it was written says nothing. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
   }
 }

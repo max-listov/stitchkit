@@ -5,7 +5,7 @@ import { computeSha256Hex } from '../../artifact-manifest';
 import { runOrRefuse, XCRUN_PATH } from '../app-command';
 import { MacosAppError } from '../app-error';
 import type { MacosCommandRunner } from '../runner';
-import { compilerJobs, keepObjects, writeFilesChanged } from '../swift-cache';
+import { compilerJobs, keepObjects, SMALL_JOBS, writeFilesChanged } from '../swift-cache';
 import type { MacosSwiftProgram } from '../swift-program';
 import {
   type LiveMember,
@@ -18,8 +18,6 @@ import {
 const COMPILE_TIMEOUT_MS = 10 * 60_000;
 const PARSE_TIMEOUT_MS = 30_000;
 const PARSERS = 8;
-/** A live build does not wait for its turn in a queue, so it takes little. */
-const LIVE_JOBS = 4;
 /** The file of `stitchkit-macos` that takes the new code inside the running app. */
 export const LIVE_RUNTIME = 'StitchLiveReload.swift';
 /** Set in a live build, for the app's own lines about it. */
@@ -165,7 +163,7 @@ export function createLiveCompiler(options: {
       );
       const args = [
         ...common,
-        ...['-module-name', moduleName, '-j', String(compilerJobs(LIVE_JOBS))],
+        ...['-module-name', moduleName, '-j', String(compilerJobs(SMALL_JOBS))],
         ...(await keepObjects(directory, copies)),
         ...['-emit-module-path', join(objects, `${moduleName}.swiftmodule`)],
         ...['-emit-module', '-emit-executable'],

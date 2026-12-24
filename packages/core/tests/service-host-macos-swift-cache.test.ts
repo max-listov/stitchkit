@@ -17,7 +17,12 @@ import {
   buildSwiftProgram,
   type MacosCommandRunner,
 } from '../src/entrypoints/service-host/macos';
-import { compilerJobs } from '../src/service-host/macos/swift-cache';
+import {
+  compilerJobs,
+  describeBuild,
+  isSmallBuild,
+  noteBuild,
+} from '../src/service-host/macos/swift-cache';
 import { fakeMac } from './support/fake-mac';
 
 const roots: string[] = [];
@@ -104,4 +109,29 @@ test('two builds at the same moment do not share what they keep', async () => {
 test('the compiler takes what is free, and never everything', () => {
   expect(compilerJobs()).toBeWithin(2, 9);
   expect(compilerJobs(4)).toBeWithin(2, 5);
+});
+
+test('few changed files are a small build, other settings and a first build are not', async () => {
+  const { root } = setup();
+  const paths = Array.from({ length: 12 }, (_, index) => join(root, `F${index}.swift`));
+  const write = (count: number, text: string) => {
+    for (const path of paths.slice(0, count)) writeFileSync(path, text);
+  };
+  write(12, 'one');
+  const settings = ['-O'];
+  const first = await describeBuild(settings, paths);
+  expect(await isSmallBuild(root, first)).toBe(false);
+  await noteBuild(root, first);
+  expect(await isSmallBuild(root, await describeBuild(settings, paths))).toBe(true);
+  writeFileSync(join(root, 'built.json'), '{"settings":');
+  expect(await isSmallBuild(root, first)).toBe(false);
+  await noteBuild(root, first);
+  write(8, 'two');
+  expect(await isSmallBuild(root, await describeBuild(settings, paths))).toBe(true);
+  write(9, 'three');
+  expect(await isSmallBuild(root, await describeBuild(settings, paths))).toBe(false);
+  // The first eight are gone, and the ninth differs.
+  const fewer = await describeBuild(settings, paths.slice(8));
+  expect(await isSmallBuild(root, fewer)).toBe(false);
+  expect(await isSmallBuild(root, { ...first, settings: 'other' })).toBe(false);
 });

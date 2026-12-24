@@ -136,8 +136,10 @@ final class StitchLiveReload {
         watches.append(
             center.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) {
                 [weak self] note in
+                // The notice is posted on the main thread, which the type of the block does not say.
+                nonisolated(unsafe) let object = note.object
                 MainActor.assumeIsolated {
-                    guard let self, let window = note.object as? NSWindow, window.isVisible,
+                    guard let self, let window = object as? NSWindow, window.isVisible,
                         let frame = self.frames.removeValue(forKey: window.title)
                     else { return }
                     window.setFrame(from: frame)

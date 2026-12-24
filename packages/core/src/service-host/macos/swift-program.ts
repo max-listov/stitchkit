@@ -7,8 +7,12 @@ import { runInBuildQueue } from './build-queue';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from './runner';
 import {
   compilerJobs,
+  describeBuild,
+  isSmallBuild,
   keepObjects,
+  noteBuild,
   queuedCompilerJobs,
+  SMALL_JOBS,
   withCompilerCache,
   writeFilesChanged,
 } from './swift-cache';
@@ -131,7 +135,8 @@ async function compileSlice(
   const own = join(work, architecture);
   if (configuration === 'release') {
     const made = await writeFilesChanged(join(own, 'generated'), generated);
-    await compile(input, [...common, ...program.sources, ...made, '-o', slice]);
+    const args = [...common, ...program.sources, ...made, '-o', slice];
+    await compile(input, args, { byFile: false });
     return;
   }
   const directory = join(input.cache, `${moduleName}-${configuration}-${architecture}`);
@@ -141,7 +146,11 @@ async function compileSlice(
     const objects = await keepObjects(kept, sources);
     // Another output is another build to the compiler, so it is always the same one.
     const linked = join(kept, 'program');
-    await compile(input, [...common, ...objects, ...sources, '-o', linked], true);
+    const build = await describeBuild(common, sources);
+    const isSmall = await isSmallBuild(kept, build);
+    const args = [...common, ...objects, ...sources, '-o', linked];
+    await compile(input, args, { byFile: true, isSmall });
+    await noteBuild(kept, build);
     await copyFile(linked, slice);
   });
 }
@@ -149,11 +158,11 @@ async function compileSlice(
 async function compile(
   input: CompileSwiftInput,
   args: readonly string[],
-  byFile = false,
+  { byFile, isSmall = false }: { byFile: boolean; isSmall?: boolean },
 ): Promise<void> {
   const options = { timeoutMs: COMPILE_TIMEOUT_MS };
   const withJobs = (jobs: number) => (byFile ? [...args, '-j', String(jobs)] : [...args]);
-  if (input.runner === undefined) {
+  if (input.runner === undefined && !isSmall) {
     const queued = withJobs(queuedCompilerJobs());
     const { moduleName } = input;
     const command = { moduleName, executable: XCRUN_PATH, args: queued, ...options };
@@ -161,7 +170,8 @@ async function compile(
     if (result) return void outputOf(XCRUN_PATH, queued, result);
   }
   const runner = input.runner ?? createDefaultMacosCommandRunner();
-  await runOrRefuse(runner, XCRUN_PATH, withJobs(compilerJobs()), options);
+  const jobs = compilerJobs(isSmall ? SMALL_JOBS : undefined);
+  await runOrRefuse(runner, XCRUN_PATH, withJobs(jobs), options);
 }
 
 /** Options for {@link buildSwiftProgram}. */

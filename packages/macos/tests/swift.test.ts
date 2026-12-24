@@ -32,8 +32,9 @@ test.skipIf(process.platform !== 'darwin')(
         join(import.meta.dir, '../Checks/ShellCheck.swift'),
       ];
       await run(['/usr/bin/xcrun', 'swiftc', ...strict, ...sources, '-o', program]);
-      const live = [...strict, '-D', 'STITCH_LIVE', '-typecheck', ...macosLiveSources()];
-      await run(['/usr/bin/xcrun', 'swiftc', ...live, ...sources]);
+      // Only a whole build looks for data races, `-typecheck` does not.
+      const live = [...strict, '-D', 'STITCH_LIVE', ...macosLiveSources(), ...sources];
+      await run(['/usr/bin/xcrun', 'swiftc', ...live, '-o', join(directory, 'Live')]);
       expect(await run([program, '--menu-only'])).toBe('ok\n');
     } finally {
       await rm(directory, { recursive: true, force: true });
