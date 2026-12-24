@@ -60,6 +60,7 @@ import SwiftUI
 ## The menu bar item
 
 - A click opens the panel. A second click, a click elsewhere, Escape and a change of app close it.
+- A press without a mouse, by VoiceOver or a script, opens and closes it too.
 - A right click or Control-click opens the menu. The drag that moves the item is left to the system.
 - The panel stands under its item and stays inside the screen. Content that is too tall gets a limit, so a `ScrollView` in it scrolls.
 - The content exists only while the panel is open. What has to survive belongs in a model.

@@ -83,6 +83,16 @@ enum ShellCheck {
         expect(item.button?.toolTip == "StitchKit Check — ready", "a new tool tip")
         item.dismiss()
         expect(!item.isOpen, "dismissing a closed panel leaves it closed")
+        // The press of VoiceOver and of a script. The item needs a moment to get its place.
+        settle()
+        for open in [true, false, true] {
+            expect(item.button?.accessibilityPerformPress() == true, "takes a press without a mouse")
+            settle()
+            expect(item.isOpen == open, "a press \(open ? "opens" : "closes") the panel")
+        }
+        item.dismiss()
+        settle()
+        expect(!item.isOpen, "an action of the app closes a panel that was opened so")
         item.remove()
 
         let (button, panel, sheet, other) = (NSWindow(), NSPanel(), NSPanel(), NSWindow())
@@ -124,6 +134,8 @@ enum ShellCheck {
             .stitchHover(Rectangle(), colors: colors, reach: .init(width: 6, height: 6))
         expect(isRed(middle(bare, shown: true)), "the light of a bare icon lies behind it")
     }
+
+    static func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
 
     static func quitting() {
         let app = StitchApp { _ in }

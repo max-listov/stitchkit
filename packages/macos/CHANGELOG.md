@@ -13,6 +13,10 @@ An app in the menu bar can come back after a restart without its window and Dock
 - `macosLiveSources()` gives `runMacosAppLive` what a development build needs to show an edit in the running app ([README](README.md#while-you-work-on-it)).
 - `StitchApp` starts without its window with `--menu-only`, which an update by `installMacosApp` can use; `StitchApp.startedQuietly` tells that to an app with its own delegate.
 
+### Fixed
+
+- `StitchMenuBarItem` opens and closes its panel on macOS 27 also for a press without a mouse, which VoiceOver and scripts send ([README](README.md#the-menu-bar-item)). It was accepted there and did nothing.
+
 ## [0.1.0] - 2026-12-23
 
 What every Mac app in the menu bar writes again: a panel that behaves, and a Quit that leaves the item in place.

@@ -56,8 +56,9 @@ final class StitchMenuBarItem {
     }
 }
 
-/// A panel belongs to the tracking session of its item. macOS 27 has such a session and tells this
-/// object about it; before that the session is made here.
+/// A panel belongs to the tracking session of its item. macOS 27 begins such a session for a click
+/// and tells this object about it. A press without a mouse, by VoiceOver or a script, begins none, so
+/// the session is made here then, as for every press before macOS 27.
 @MainActor
 final class StitchMenuSession: NSObject {
     private let item: NSStatusItem
@@ -67,7 +68,6 @@ final class StitchMenuSession: NSObject {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private let contextView = StitchContextClickView()
-    private var followsSystem = false
     var toolTip: String? {
         didSet { refreshButton() }
     }
@@ -86,22 +86,20 @@ final class StitchMenuSession: NSObject {
         contextView.autoresizingMask = [.width, .height]
         contextView.open = { [weak self] in self?.showContextMenu() }
         button.addSubview(contextView)
-        followsSystem = followSystemSession(true)
-        if !followsSystem {
-            button.target = self
-            button.action = #selector(toggle)
-            button.sendAction(on: .leftMouseDown)
-        }
+        followSystemSession(true)
+        // Where the system follows the mouse, a click does not call the action.
+        button.target = self
+        button.action = #selector(toggle)
+        button.sendAction(on: .leftMouseDown)
     }
 
     func shutdown() {
         dismiss()
         hidePanel()
         contextView.removeFromSuperview()
-        if !followSystemSession(false) {
-            item.button?.target = nil
-            item.button?.action = nil
-        }
+        followSystemSession(false)
+        item.button?.target = nil
+        item.button?.action = nil
     }
 
     /// An action of the app, Escape and a click elsewhere end the session as a second click does.
@@ -109,13 +107,18 @@ final class StitchMenuSession: NSObject {
         if !cancelSystemSession() { hidePanel() }
     }
 
-    /// `false` where the system has no such session, or the app is built with an SDK before it.
-    private func followSystemSession(_ follow: Bool) -> Bool {
+    /// Does nothing where the system has no such session, or the app is built with an SDK before it.
+    private func followSystemSession(_ follow: Bool) {
         #if compiler(>=6.4)
             if #available(macOS 27.0, *) {
                 item.expandedInterfaceDelegate = follow ? self : nil
-                return true
             }
+        #endif
+    }
+
+    private var hasSystemSession: Bool {
+        #if compiler(>=6.4)
+            if #available(macOS 27.0, *) { return item.expandedInterfaceSession != nil }
         #endif
         return false
     }
@@ -161,7 +164,7 @@ final class StitchMenuSession: NSObject {
     }
 
     @objc private func toggle() {
-        if panel.isShown { hidePanel() } else { begin() }
+        if panel.isShown { dismiss() } else { begin() }
         // The button resets its own highlight when tracking ends.
         DispatchQueue.main.async { [weak self] in self?.refreshButton() }
     }
@@ -170,7 +173,8 @@ final class StitchMenuSession: NSObject {
         // The tip of the item under the pointer would cover the head of the open panel.
         let tip = panel.isShown ? nil : toolTip
         if item.button?.toolTip != tip { item.button?.toolTip = tip }
-        if !followsSystem { item.button?.highlight(panel.isShown) }
+        // The system lights the item of its own session.
+        if !hasSystemSession { item.button?.highlight(panel.isShown) }
     }
 
     private func observeDismissal(openedAt: TimeInterval) {
@@ -191,7 +195,7 @@ final class StitchMenuSession: NSObject {
                 guard let self else { return }
                 let opensMenu = StitchContextClickView.handles(
                     event.type, modifiers: event.modifierFlags)
-                if self.followsSystem, !opensMenu {
+                if self.hasSystemSession, !opensMenu {
                     self.dismiss()
                 } else {
                     self.dismissUnlessOverButton()
@@ -250,7 +254,8 @@ extension StitchMenuSession: @MainActor NSStatusItemExpandedInterfaceDelegate {
     func statusItem(
         _ statusItem: NSStatusItem, didBegin session: NSStatusItemExpandedInterfaceSession
     ) {
-        begin()
+        // A click on the item of a panel that was opened without a mouse closes it.
+        if panel.isShown { session.cancel() } else { begin() }
     }
 
     func statusItemDidEndExpandedInterfaceSession(_ statusItem: NSStatusItem, animated: Bool) {
