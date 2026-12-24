@@ -120,6 +120,32 @@ describe('service-host/macos bundle Info.plist and ensureSignedBundle', () => {
     }
   });
 
+  test('the document types, the links and the languages of an app are its own', () => {
+    const base = {
+      bundleIdentifier: 'com.example.player',
+      bundleName: 'Player',
+      executableName: 'Player',
+      specDigest: 'a'.repeat(64),
+    };
+    const regions = (plist: string) =>
+      [...plist.matchAll(/CFBundleDevelopmentRegion<\/key>\s*<string>(\w+)</g)].map(
+        ([, region]) => region,
+      );
+    expect(regions(renderBundleInfoPlist(base))).toEqual(['en']);
+    const plist = renderBundleInfoPlist({
+      ...base,
+      extraEntries: {
+        CFBundleDevelopmentRegion: 'de',
+        CFBundleLocalizations: ['de', 'en'],
+        CFBundleDocumentTypes: [{ CFBundleTypeExtensions: ['torrent'] }],
+        CFBundleURLTypes: [{ CFBundleURLSchemes: ['magnet'] }],
+      },
+    });
+    expect(regions(plist)).toEqual(['de']);
+    for (const text of ['CFBundleLocalizations', 'torrent', 'magnet'])
+      expect(plist).toContain(text);
+  });
+
   test('renderBundleInfoPlist renders every MacosBundleInfoPlistConfig option including boolean toggles, versions, icon, digest, and extraEntries', () => {
     const digest = 'a'.repeat(64);
     const fullPlist = renderBundleInfoPlist({

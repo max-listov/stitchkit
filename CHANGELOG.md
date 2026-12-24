@@ -66,6 +66,9 @@ The app of a Mac service stands out of the person's list of apps, and install mo
 - `stitchkit/service-host/macos` — `buildMacosApp` takes a resource of any file name, such as `MenuBar@2x.png`.
   The name of a picture for a display of double density was refused.
   **Affects:** `stitchkit/service-host/macos` buildMacosApp
+- `stitchkit/service-host/macos` — `infoPlist` of `buildMacosApp` takes the document types, the links and the languages of an app.
+  Every key that begins with `CFBundle` was refused; now only those that are written from other options are. `CFBundleDevelopmentRegion` stays `en` unless the app names another.
+  **Affects:** `stitchkit/service-host/macos` buildMacosApp, renderBundleInfoPlist
 
 ## [0.150.1] - 2026-12-23
 

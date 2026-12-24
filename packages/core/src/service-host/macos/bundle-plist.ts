@@ -13,9 +13,21 @@ import type { MacosIconSource } from './icon';
 /** Custom `Info.plist` key storing the SHA-256 digest of the desired bundle specification. */
 export const BUNDLE_SPEC_DIGEST_PLIST_KEY = 'StitchkitBundleSpecDigest';
 
+/** The language of an app that does not say another one. */
+const DEVELOPMENT_REGION = 'CFBundleDevelopmentRegion';
 const SAFE_SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;
 const SAFE_BUNDLE_ID_PATTERN = /^[A-Za-z0-9.-]+$/;
+/** What is written here. Every other key is the app's: its document types, its links, its languages. */
 const MANAGED_INFO_PLIST_KEYS = new Set([
+  'CFBundleDisplayName',
+  'CFBundleExecutable',
+  'CFBundleIconFile',
+  'CFBundleIdentifier',
+  'CFBundleInfoDictionaryVersion',
+  'CFBundleName',
+  'CFBundlePackageType',
+  'CFBundleShortVersionString',
+  'CFBundleVersion',
   'LSBackgroundOnly',
   'LSUIElement',
   'LSMinimumSystemVersion',
@@ -76,7 +88,7 @@ export const MacosBundleInfoPlistConfigSchema = z
     }
     if (value.extraEntries !== undefined) {
       for (const key of Object.keys(value.extraEntries)) {
-        if (key.startsWith('CFBundle') || MANAGED_INFO_PLIST_KEYS.has(key)) {
+        if (MANAGED_INFO_PLIST_KEYS.has(key)) {
           ctx.issues.push({
             code: 'custom',
             input: value.extraEntries,
@@ -108,7 +120,6 @@ function plistEntry(key: string, value: PlistValue): string {
 export function renderBundleInfoPlist(config: MacosBundleInfoPlistConfig): string {
   const parsed = MacosBundleInfoPlistConfigSchema.parse(config);
   const entries: string[] = [
-    plistEntry('CFBundleDevelopmentRegion', 'en'),
     plistEntry('CFBundleExecutable', parsed.executableName),
     plistEntry('CFBundleIdentifier', parsed.bundleIdentifier),
     plistEntry('CFBundleInfoDictionaryVersion', '6.0'),
@@ -137,14 +148,9 @@ export function renderBundleInfoPlist(config: MacosBundleInfoPlistConfig): strin
     plistEntry(BUNDLE_SPEC_DIGEST_PLIST_KEY, parsed.specDigest),
   );
 
-  if (parsed.extraEntries !== undefined) {
-    const keys = Object.keys(parsed.extraEntries).sort();
-    for (const key of keys) {
-      const value = parsed.extraEntries[key];
-      if (value === undefined) continue;
-      entries.push(plistEntry(key, value));
-    }
-  }
+  const further = { [DEVELOPMENT_REGION]: 'en', ...parsed.extraEntries };
+  for (const [key, value] of Object.entries(further).sort(([a], [b]) => (a < b ? -1 : 1)))
+    entries.push(plistEntry(key, value));
 
   return renderPlistDocument(entries);
 }
