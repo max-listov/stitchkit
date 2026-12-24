@@ -116,7 +116,7 @@ describe('target-aware CI graph', () => {
   });
 
   test('Darwin proves and ships the one leaf its native job built', () => {
-    const leaf = section('darwin-native', 'darwin-contained-files');
+    const leaf = section('darwin-native', 'darwin-service');
     const lane = section('darwin-contained-files', 'universal-native-build');
     expect(leaf).toContain('node packages/core/scripts/build-contained-files-native.mjs');
     expect(leaf).not.toContain('bun install');

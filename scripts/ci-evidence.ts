@@ -26,6 +26,7 @@ export function expectedCiEvidence(plan: CiPlan, phase: CiEvidencePhase) {
     macos: plan.macos,
     'starter-package': plan.starter,
     'darwin-native': plan.darwin,
+    'darwin-service': plan.darwin,
     'darwin-contained-files': plan.darwin,
     'universal-native-build': plan.darwin,
     'universal-native-run': plan.darwin,

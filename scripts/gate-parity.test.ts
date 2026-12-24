@@ -63,6 +63,7 @@ function workflowCoverageProblems(source: string): string[] {
     macos: 'macos',
     'starter-package': 'starter',
     'darwin-native': 'darwin',
+    'darwin-service': 'darwin',
     'darwin-contained-files': 'darwin',
     supervised: 'supervised',
     starter: 'starter',

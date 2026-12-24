@@ -309,6 +309,28 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # They need no native leaf, so they do not wait for the two that build it.
+  darwin-service:
+    name: Darwin services and callers
+    if: needs.plan.outputs.darwin == 'true'
+    needs: plan
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: A service under launchd, also with an account of its own, and callers of another user
+        working-directory: packages/core
+        run: bun test --timeout 30000 tests/service-host-macos-launchd-darwin.test.ts tests/node-unix-peer.test.ts tests/unix-peer-other-user.test.ts
+
   darwin-contained-files:
     name: Packed contained files / ${{ matrix.arch }}
     if: needs.plan.outputs.darwin == 'true'
@@ -347,7 +369,7 @@ jobs:
       - run: bun --filter stitchkit build
       - name: Darwin service host, unix socket, Seatbelt sandbox and journal tests on APFS
         working-directory: packages/core
-        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/service-host-macos-launchd-darwin.test.ts tests/node-unix-peer.test.ts tests/unix-peer-other-user.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts tests/diagnostic-journal-compression.test.ts
+        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts tests/diagnostic-journal-compression.test.ts
       # The image's default is Swift 6.1, the oldest the client supports; a new project has 6.2 or later.
       - name: Generated Swift client on Darwin Foundation, oldest compiler
         working-directory: packages/core
@@ -542,6 +564,7 @@ jobs:
         macos,
         starter-package,
         darwin-native,
+        darwin-service,
         darwin-contained-files,
         universal-native-build,
         universal-native-run,
@@ -588,6 +611,7 @@ jobs:
         macos,
         starter-package,
         darwin-native,
+        darwin-service,
         darwin-contained-files,
         universal-native-build,
         universal-native-run,

@@ -323,6 +323,7 @@ describe('one full run per SHA', () => {
       macos: { result: 'skipped' },
       'starter-package': { result: 'skipped' },
       'darwin-native': { result: 'skipped' },
+      'darwin-service': { result: 'skipped' },
       'darwin-contained-files': { result: 'skipped' },
       'universal-native-build': { result: 'skipped' },
       'universal-native-run': { result: 'skipped' },

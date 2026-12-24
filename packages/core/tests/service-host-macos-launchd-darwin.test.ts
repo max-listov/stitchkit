@@ -78,16 +78,12 @@ describe.skipIf(process.platform !== 'darwin')('a service under launchd', () => 
           JSON.parse(as(process.execPath, fixture, call, account, home, program, script)),
         );
       try {
-        must(
-          'sysadminctl',
-          '-addUser',
-          account,
-          '-UID',
-          '399',
-          '-roleAccount',
-          '-home',
-          home,
-        );
+        // The numbers for such an account differ between versions of macOS, and the help names them.
+        const help = spawnSync('/usr/sbin/sysadminctl', ['-h'], { encoding: 'utf8' });
+        const [, uid] = /UID in \d+-(\d+) range/.exec(help.stderr + help.stdout) ?? [];
+        if (uid === undefined) throw new Error(`no range of numbers in ${help.stderr}`);
+        const named = ['-addUser', account, '-UID', String(Number(uid) - 1)];
+        must('sysadminctl', ...named, '-roleAccount', '-home', home);
         must('mkdir', '-p', home);
         must('chown', account, home);
         // This user could replace the shell there.

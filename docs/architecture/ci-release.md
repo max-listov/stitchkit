@@ -71,6 +71,7 @@ Darwin proof waiting for the native leaf it proves:
 | `tui` | TUI target/change | terminal package types/tests/build and packed host |
 | `starter-package` | starter compatibility is selected | scaffolder and authored template types |
 | `darwin-native` | core target/change | builds the arm64/x64 native leaf once on its own architecture and uploads it |
+| `darwin-service` | core target/change | a service under launchd, also with an account of its own, and callers of another user; it needs no leaf and waits for none |
 | `darwin-contained-files` | core target/change | the `darwin-native` leaf, packed: Bun/Node process/files proofs and relocated JS/standalone artifacts with asset integrity and missing/corrupt-backend controls |
 | `supervised` | core or starter | generated roles under the pinned PM2 supervisor |
 | `starter` | core or starter | two variants × two browsers on the compatibility edge that can differ |
