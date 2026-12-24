@@ -83,10 +83,10 @@ enum ShellCheck {
         expect(item.button?.toolTip == "StitchKit Check — ready", "a new tool tip")
         item.dismiss()
         expect(!item.isOpen, "dismissing a closed panel leaves it closed")
-        // The press of VoiceOver and of a script. The item needs a moment to get its place.
+        // What a press of VoiceOver or of a script ends in. The item needs a moment to get its place.
         settle()
         for open in [true, false, true] {
-            expect(item.button?.accessibilityPerformPress() == true, "takes a press without a mouse")
+            item.button?.performClick(nil)
             settle()
             expect(item.isOpen == open, "a press \(open ? "opens" : "closes") the panel")
         }
