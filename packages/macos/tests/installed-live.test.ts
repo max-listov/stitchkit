@@ -18,29 +18,36 @@ async function run(...command: string[]): Promise<void> {
 const strict = ['-swift-version', '6', '-warnings-as-errors', '-parse-as-library'];
 const swiftc = (...args: string[]) => run('/usr/bin/xcrun', 'swiftc', ...strict, ...args);
 
-async function until(what: string, isTrue: () => boolean): Promise<void> {
+async function until(
+  what: string,
+  isTrue: () => boolean,
+  state: () => string,
+): Promise<void> {
   const end = performance.now() + 20_000;
   while (!isTrue()) {
-    if (performance.now() > end) throw new Error(`never: ${what}`);
+    if (performance.now() > end) throw new Error(`never: ${what}\n${state()}`);
     await Bun.sleep(50);
   }
 }
 
 test.skipIf(process.platform !== 'darwin')(
-  'a new build takes the window over, a refused one changes nothing, and an unsigned one is not loaded',
+  // That the hardened runtime refuses a library of somebody else needs a Developer ID to show.
+  'a new build takes the window over when a sheet is closed, and a refused one changes nothing',
   async () => {
     const root = await mkdtemp(join(tmpdir(), 'stitchkit-live-'));
     const folder = join(root, 'folder');
     const contents = join(root, 'Check.app', 'Contents');
     const program = join(contents, 'MacOS', 'Check');
     const { host, app } = macosInstalledLiveSources();
+    let child: Bun.Subprocess | undefined;
     const read = (name: string) =>
       existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : '';
+    const state = () =>
+      `exit ${child?.exitCode} | shown: ${read('shown')}| log: ${read('log')}`;
     const offer = (library: string) => {
       writeFileSync(join(folder, 'next.new'), library);
       renameSync(join(folder, 'next.new'), join(folder, 'next'));
     };
-    let child: Bun.Subprocess | undefined;
     try {
       await mkdir(join(contents, 'MacOS'), { recursive: true });
       await mkdir(folder);
@@ -77,12 +84,16 @@ test.skipIf(process.platform !== 'darwin')(
       const bundle = join(root, 'Check.app');
       await run('/usr/bin/codesign', '--force', '--sign', '-', bundle);
       offer(first);
-      child = Bun.spawn([program], { stdout: 'ignore', stderr: 'pipe' });
-      await until('the first build runs', () => read('log').includes('first |'));
+      child = Bun.spawn([program], { stdout: 'ignore', stderr: 'inherit' });
+      await until('the first build runs', () => read('log').includes('first |'), state);
 
       // It has a sheet open now.
       offer(second);
-      await until('the second build runs', () => read('shown') === `${second}\nok\n`);
+      await until(
+        'the second build runs',
+        () => read('shown') === `${second}\nok\n`,
+        state,
+      );
       const log = read('log').trim().split('\n');
       expect(log.map((line) => line.split(' | ')[0])).toEqual([
         'first',
@@ -103,19 +114,9 @@ test.skipIf(process.platform !== 'darwin')(
       const broken = join(root, 'broken.dylib');
       writeFileSync(broken, 'no library');
       offer(broken);
-      await until('the answer about it', () => read('shown').startsWith(broken));
+      await until('the answer about it', () => read('shown').startsWith(broken), state);
       expect(read('shown').split('\n')[1]).not.toBe('ok');
       expect(child.exitCode).toBeNull();
-      child.kill();
-      await child.exited;
-
-      // Nobody but the developer of an app with the hardened runtime gives it code.
-      const hardened = ['--force', '--options', 'runtime', '--sign', '-'];
-      await run('/usr/bin/codesign', ...hardened, bundle);
-      offer(first);
-      child = Bun.spawn([program], { stdout: 'ignore', stderr: 'pipe' });
-      expect(await child.exited).toBe(1);
-      expect(read('log').trim().split('\n')).toHaveLength(log.length);
     } finally {
       child?.kill('SIGKILL');
       await rm(root, { recursive: true, force: true });

@@ -56,6 +56,7 @@ The app of a Mac service stands out of the person's list of apps, and install mo
   - `installMacosApp` gives the app to root with `owner: 'root'`, and `renderLaunchdPlist` of `stitchkit/service-host` takes `userName`.
 - `unixPeerOf` of `stitchkit/node` also names the user of the calling process, `uid`, and `serveNode({ unix: { path, mode, allowedUids } })` hangs up on every other user ([ADR 0382](docs/decisions/0382-the-socket-knows-the-user-and-the-program-that-connects.md)).
   - A service that runs as a user of its own can so know the app of the person ([guide](docs/guide/local-service.md#know-the-program-that-calls)).
+  - `UnixPeer` always has `uid` and `pidVersion`, so a test that makes one by hand has to give both.
 
 ### Changed
 
