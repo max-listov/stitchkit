@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
 The service of the local service template no longer shows up as a second app.
 
 ### Changed
