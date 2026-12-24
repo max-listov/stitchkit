@@ -5,7 +5,14 @@ import { dirname, join } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
 import { errnoOf } from '../../internal/errno';
 import { sleep } from '../../internal/timers';
-import { DITTO_PATH, LSAPPINFO_PATH, OPEN_PATH, runOrRefuse } from './app-command';
+import {
+  CHMOD_PATH,
+  CHOWN_PATH,
+  DITTO_PATH,
+  LSAPPINFO_PATH,
+  OPEN_PATH,
+  runOrRefuse,
+} from './app-command';
 import { MacosAppError } from './app-error';
 import { type MacosBundleSwapAdapter, replaceAppBundle } from './bundle-swap';
 import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
@@ -49,6 +56,11 @@ export interface InstallMacosAppOptions extends MacosAppPlace {
    * left alone when it did not have to quit. Without them it is opened as by a person.
    */
   readonly quietArgs?: readonly string[];
+  /**
+   * `root` gives the app to root, so that no program of the person can change it: for the app of a
+   * service with `runAs`. Only root can do that.
+   */
+  readonly owner?: 'root';
   /** Replace the app even when the same build is already there. */
   readonly force?: boolean;
   readonly adapter?: Partial<MacosBundleSwapAdapter>;
@@ -239,6 +251,11 @@ export async function installMacosApp(
       },
       stage: async (target) => {
         await runOrRefuse(runner, DITTO_PATH, [source, target]);
+        if (options.owner === 'root') {
+          // ditto keeps the owner and the rights the files had.
+          await runOrRefuse(runner, CHOWN_PATH, ['-Rh', 'root:wheel', target]);
+          await runOrRefuse(runner, CHMOD_PATH, ['-R', 'go-w', target]);
+        }
       },
       verify,
     });

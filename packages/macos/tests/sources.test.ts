@@ -17,6 +17,7 @@ describe('macosAppSources', () => {
   test('names every Swift file by its absolute path', () => {
     expect(files.map((path) => basename(path))).toEqual([
       'StitchApp.swift',
+      'StitchHover.swift',
       'StitchLoginItem.swift',
       'StitchMenuBarItem.swift',
       'StitchMenuPanel.swift',

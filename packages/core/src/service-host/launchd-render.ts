@@ -5,6 +5,7 @@ import {
   renderPlistDocument,
   renderPlistStringElement,
 } from './plist-xml';
+import { OCTAL_MODE_PATTERN } from './systemd-render-shared';
 
 /** Failure classifications thrown by {@link LaunchdJobError}. */
 export type LaunchdJobErrorCode =
@@ -104,6 +105,10 @@ export const LaunchdPlistConfigSchema = z
         z.array(LaunchdCalendarIntervalSchema).min(1).max(MAX_LAUNCHD_CALENDAR_INTERVALS),
       ])
       .optional(),
+    /** The account a job of the `system` domain runs as (`UserName`); default root. */
+    userName: z.string().min(1).optional(),
+    /** Octal, as in `UMask` of systemd: `0077` closes new files to other accounts. */
+    umask: z.string().regex(OCTAL_MODE_PATTERN).optional(),
     processType: z.enum(['Background', 'Standard', 'Adaptive', 'Interactive']).optional(),
     associatedBundleIdentifiers: z
       .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
@@ -347,6 +352,17 @@ export function renderLaunchdPlist(config: LaunchdPlistConfig): string {
         `    <key>StartCalendarInterval</key>\n${renderCalendarIntervalDict(parsed.startCalendarInterval, '    ')}`,
       );
     }
+  }
+  if (parsed.userName !== undefined) {
+    entries.push(
+      `    <key>UserName</key>\n    ${xmlString('userName', parsed.userName)}`,
+    );
+  }
+  if (parsed.umask !== undefined) {
+    // launchd reads a number as decimal, whatever it looks like.
+    entries.push(
+      `    <key>Umask</key>\n    <integer>${Number.parseInt(parsed.umask, 8)}</integer>`,
+    );
   }
   if (parsed.processType !== undefined) {
     entries.push(

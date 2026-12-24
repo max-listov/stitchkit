@@ -278,6 +278,30 @@ describe('a service from an earlier place', () => {
     expect(existsSync(interactive)).toBe(true);
   });
 
+  test('that is an interpreter is taken over when its developer is named', async () => {
+    const { home, service, installedBefore, launchd, placedAt, program } = await setup();
+    const bun = join(home, '.bun', 'bin', 'bun');
+    mkdirSync(dirname(bun), { recursive: true });
+    writeFileSync(bun, 'bun');
+    const team = 'Z9Y8X7W6V5';
+    writeFileSync(
+      `${bun}.signature`,
+      JSON.stringify({ identifier: 'bun', team, runtime: true }),
+    );
+    await installedBefore(bun);
+    const foreign = { code: 'FOREIGN_OWNER', owner: bun };
+    const refused = [bun, { path: bun, teamIdentifier: 'A9B8C7D6E5' }];
+    for (const from of refused)
+      await expect(service({ movedFrom: [from] }).install()).rejects.toMatchObject(
+        foreign,
+      );
+    const moved = service({ movedFrom: [{ path: bun, teamIdentifier: team }] });
+    expect(await moved.status()).toMatchObject({ running: true, movePending: true });
+    expect((await moved.install()).movePending).toBe(false);
+    expect(launchd.state.job?.program).toBe(program(placedAt));
+    expect(existsSync(bun)).toBe(true);
+  });
+
   test('of another developer is refused, also when it is named or has the same identifier', async () => {
     const { build, home, service, installedBefore, program, launchd } = await setup();
     const theirs = join(home, 'Applications', 'Home Service.app');

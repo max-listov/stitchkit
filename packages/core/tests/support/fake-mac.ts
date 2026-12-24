@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -300,7 +301,9 @@ export function fakeLaunchd() {
       existsSync(path) ? new Uint8Array(readFileSync(path)) : null,
     async writeFileAtomic(path, content, { mode = 0o644 } = {}) {
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, content, { mode });
+      writeFileSync(path, content);
+      // The real one sets the mode itself; here the umask would change it.
+      chmodSync(path, mode);
     },
     removeFile: async (path) => rmSync(path, { force: true }),
     canonicalPath: canonicalHostPath,

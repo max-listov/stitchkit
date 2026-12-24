@@ -27,6 +27,15 @@ import { withUnixSocketLockSync } from '../internal/unix-socket-lock';
  */
 export type UnixListenConfig = string | { path: string; mode?: number };
 
+/**
+ * The Unix socket of `serveNode`, which knows its callers. `allowedUids` names the users whose
+ * programs may connect; everybody else is hung up on before a byte is read. To let another user in,
+ * the rights of the file have to allow it too: `mode: 0o666` in a directory they may enter.
+ */
+export type NodeUnixListenConfig =
+  | string
+  | { path: string; mode?: number; allowedUids?: readonly number[] };
+
 /** Where the socket goes; without a `mode` it is born with the rights of the process umask. */
 export interface UnixListenTarget {
   readonly path: string;

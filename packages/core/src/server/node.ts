@@ -11,7 +11,7 @@ import {
 } from './shutdown';
 import type { FetchComposition, HandlerConfig } from './types';
 import { createUnixAcceptor } from './unix-accept';
-import { type UnixListenConfig, unixListenTarget } from './unix-listen';
+import { type NodeUnixListenConfig, unixListenTarget } from './unix-listen';
 
 export interface NodeSocketLifecycle {
   attach(server: HttpServer): void;
@@ -28,7 +28,7 @@ export interface NodeServerConfig extends HandlerConfig, FetchComposition {
    * `createServer({ unix })`. Mutually exclusive with `port`, `hostname` and `socket`. On Bun the
    * process behind each request is known: read it with `unixPeerOf(ctx)`.
    */
-  unix?: UnixListenConfig;
+  unix?: NodeUnixListenConfig;
   /** A full Socket.IO lifecycle from `createSocketIOServer`. */
   socket?: NodeSocketLifecycle;
 }
@@ -50,7 +50,8 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
     ...handlerConfig
   } = config;
   const unix = listenOn === undefined ? undefined : unixListenTarget('serveNode', config);
-  const acceptor = unix && createUnixAcceptor(unix);
+  const allowedUids = typeof listenOn === 'object' ? listenOn.allowedUids : undefined;
+  const acceptor = unix && createUnixAcceptor(unix, allowedUids);
   const handler = createHandler(handlerConfig);
 
   let runtime: NodeRuntimeServer | undefined;

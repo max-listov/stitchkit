@@ -1,6 +1,5 @@
 /** The launchd job of a service: whose it is, how it starts, and how it moves to a new place. */
-import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { raceAbort } from '../../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
@@ -9,11 +8,11 @@ import { sleep } from '../../internal/timers';
 import { bootoutLaunchdJob, inspectLaunchdJob, reloadLaunchdJob } from '../launchd';
 import type { LaunchdJobInspection } from '../launchd-inspect';
 import { createDefaultLaunchdHostAdapter, readLaunchdPlist } from '../launchd-plist';
-import { accountHome } from './account-home';
 import { MacosAppError } from './app-error';
 import { definitionOf, INSTALLATION_VARIABLE, programOf } from './service-definition';
 import type { MacosServiceOptions, MacosServiceStatus } from './service-options';
 import { createServicePlaces, type EarlierPlace } from './service-place';
+import { type ServiceMachine, scopeOf, thisMachine } from './service-scope';
 
 const DEFAULT_READY_TIMEOUT_MS = 90_000;
 const DEFAULT_EXIT_TIMEOUT_SECONDS = 25;
@@ -21,7 +20,6 @@ const DEFAULT_EXIT_TIMEOUT_SECONDS = 25;
 const UNLOAD_MARGIN_MS = 5_000;
 const STABLE_MS = 2_000;
 const START_TIMEOUT_MS = 15_000;
-const PLIST_MODE = 0o600;
 const OUTDATED_PAUSE_MS = 200;
 /** A service that has been running answers at once; one that does not in this time hangs. */
 const HEALTHY_WITHIN_MS = 10_000;
@@ -31,30 +29,29 @@ const DefinitionSchema = z.object({
   EnvironmentVariables: z.record(z.string(), z.string()).optional(),
 });
 
-function currentUid(): number {
-  const uid = process.getuid?.();
-  if (uid === undefined)
-    throw new MacosAppError('INVALID_CONFIG', 'A launchd service needs a POSIX user');
-  return uid;
-}
-
 /** The job of one service. Nothing happens until one of its calls. */
-export function createServiceJob(options: MacosServiceOptions) {
+export function createServiceJob(
+  options: MacosServiceOptions,
+  machine: ServiceMachine = thisMachine(),
+) {
   const { label, bundle, logPath, movedFrom = [] } = options;
-  const home = options.homeDirectory ?? homedir();
-  const source = programOf(options, home);
+  const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
+  const runner = options.runner ?? adapter;
+  const scope = scopeOf(options, runner, machine);
+  const { home, plistPath, isForeignHome } = scope;
+  const source = programOf(options, home, machine.root);
   const { path: program, app } = source;
   if (movedFrom.length > 0 && !bundle)
     throw new MacosAppError('INVALID_CONFIG', 'movedFrom is for a service with `bundle`');
-  if (!movedFrom.every(isAbsolute))
+  const earlierPrograms = movedFrom.map((from) =>
+    typeof from === 'string' ? { path: from } : from,
+  );
+  if (!earlierPrograms.every(({ path }) => isAbsolute(path)))
     throw new MacosAppError('INVALID_CONFIG', 'movedFrom holds absolute paths');
   const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
   assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
   const exitTimeoutSeconds = options.exitTimeoutSeconds ?? DEFAULT_EXIT_TIMEOUT_SECONDS;
-  const plistPath = join(home, 'Library', 'LaunchAgents', `${label}.plist`);
   const content = definitionOf(options, source, { home, exitTimeoutSeconds });
-  const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
-  const runner = options.runner ?? adapter;
   const places =
     bundle && app
       ? createServicePlaces({
@@ -64,7 +61,7 @@ export function createServiceJob(options: MacosServiceOptions) {
             typeof bundle.teamIdentifier === 'string'
               ? bundle.teamIdentifier
               : bundle.teamIdentifier(),
-          movedFrom,
+          movedFrom: earlierPrograms,
           home,
           plistPath,
           runner,
@@ -73,13 +70,7 @@ export function createServiceJob(options: MacosServiceOptions) {
   const unloadTimeoutMs = exitTimeoutSeconds * 1_000 + UNLOAD_MARGIN_MS;
   assertTimerMs('createMacosService exitTimeoutSeconds in milliseconds', unloadTimeoutMs);
 
-  const job = () => ({ label, uid: currentUid(), domain: 'auto' as const, adapter });
-
-  /** launchd has one list of jobs for an account, whatever `HOME` says. */
-  async function isForeignHome(): Promise<boolean> {
-    if (options.adapter) return false;
-    return resolve(await accountHome(runner)) !== resolve(home);
-  }
+  const job = () => ({ label, ...scope.target, adapter });
 
   function foreign(owner: string, mine: string): never {
     throw new MacosAppError(
@@ -168,7 +159,7 @@ export function createServiceJob(options: MacosServiceOptions) {
     }
   }
 
-  const load = (definition: string, expectedProgram: string, mode = PLIST_MODE) =>
+  const load = (definition: string, expectedProgram: string, mode = scope.plistMode) =>
     reloadLaunchdJob({
       ...job(),
       plistPath,
@@ -198,7 +189,7 @@ export function createServiceJob(options: MacosServiceOptions) {
   ): Promise<MacosServiceStatus> {
     const standing = await adapter.readFile(plistPath);
     const place = await adapter.inspectPath(plistPath);
-    const mode = place.kind === 'file' ? place.mode : PLIST_MODE;
+    const mode = place.kind === 'file' ? place.mode : scope.plistMode;
     try {
       return await start(content);
     } catch (cause) {
@@ -227,7 +218,7 @@ export function createServiceJob(options: MacosServiceOptions) {
   }
 
   return {
-    ...{ app, content, plistPath, source, adapter, runner, places },
+    ...{ app, content, plistPath, scope, source, adapter, runner, places },
     ...{ anyJob, isForeignHome, isHealthy, move, ownJob, start, statusFrom, unload },
     /** What launchd says now, when whose job it is has been asked. */
     current: async () => statusFrom(await inspectLaunchdJob(job())),

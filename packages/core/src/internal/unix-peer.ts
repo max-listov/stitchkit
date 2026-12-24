@@ -1,7 +1,7 @@
 /**
  * Who holds the other end of a Unix connection, as the kernel says it.
  *
- * The kernel keeps the process ID of the peer on the accepted socket: `LOCAL_PEERPID` on macOS,
+ * The kernel keeps the peer of the accepted socket, also one of another user: `LOCAL_PEERTOKEN` on macOS,
  * `SO_PEERCRED` on Linux. The program cannot set it, unlike anything it writes into a request.
  * Reading it takes one C call, so this works on Bun, which has `bun:ffi`; on Node there is no
  * reader and the answer is `undefined`.
@@ -17,7 +17,9 @@ export type UnixPeerReader = (socket: Socket) => UnixPeer | undefined;
 
 /** `<sys/un.h>` on macOS. */
 const SOL_LOCAL = 0;
-const LOCAL_PEERPID = 0x002;
+const LOCAL_PEERTOKEN = 0x006;
+/** `audit_token_t` of `<mach/message.h>`: eight words. */
+const TOKEN = { words: 8, effectiveUid: 1, pid: 5, pidVersion: 7 };
 /** `<asm-generic/socket.h>`, the values of x86-64 and arm64. */
 const SOL_SOCKET = 1;
 const SO_PEERCRED = 17;
@@ -52,16 +54,19 @@ function darwinReader(ffi: Ffi): UnixPeerReader {
   return (socket) => {
     const fd = descriptorOf(socket);
     if (fd === undefined) return undefined;
-    const value = new Int32Array(1);
-    const size = new Uint32Array([value.byteLength]);
-    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, ptr(value), ptr(size)) !== 0)
+    const token = new Uint32Array(TOKEN.words);
+    const size = new Uint32Array([token.byteLength]);
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, ptr(token), ptr(size)) !== 0)
       return undefined;
-    const pid = value[0] ?? 0;
-    if (pid <= 0) return undefined;
+    const pid = token[TOKEN.pid];
+    const uid = token[TOKEN.effectiveUid];
+    const pidVersion = token[TOKEN.pidVersion];
+    if (size[0] !== token.byteLength || !pid || uid === undefined) return undefined;
+    if (pidVersion === undefined) return undefined;
     const path = new Uint8Array(DARWIN_PATH_BYTES);
     const written = proc_pidpath(pid, ptr(path), path.byteLength);
     return {
-      pid,
+      ...{ pid, uid, pidVersion },
       executable:
         written > 0 ? new TextDecoder().decode(path.subarray(0, written)) : null,
     };
@@ -102,11 +107,12 @@ function linuxReader(ffi: Ffi): UnixPeerReader | undefined {
   return (socket) => {
     const fd = descriptorOf(socket);
     if (fd === undefined) return undefined;
-    const value = new Int32Array(UCRED_FIELDS);
+    const value = new Uint32Array(UCRED_FIELDS);
     const size = new Uint32Array([value.byteLength]);
     if (read(fd, SOL_SOCKET, SO_PEERCRED, ptr(value), ptr(size)) !== 0) return undefined;
-    const pid = value[0] ?? 0;
-    return pid > 0 ? { pid, executable: linuxExecutable(pid) } : undefined;
+    const [pid, uid] = value;
+    if (!pid || uid === undefined) return undefined;
+    return { pid, uid, pidVersion: null, executable: linuxExecutable(pid) };
   };
 }
 

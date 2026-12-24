@@ -284,7 +284,7 @@ export {
   type UnixClientTransportErrorCode,
   type UnixResponseBodyMode,
 } from '../server/unix-client';
-export type { UnixListenConfig } from '../server/unix-listen';
+export type { NodeUnixListenConfig, UnixListenConfig } from '../server/unix-listen';
 export {
   AppError,
   badRequest,

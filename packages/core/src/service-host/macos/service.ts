@@ -1,5 +1,5 @@
 /**
- * A service that launchd keeps running for one user, with its program inside a signed app, outside
+ * A service that launchd keeps running for one user or for the machine, with its program inside a signed app, outside
  * it, or alone: one call installs it, one restarts it, one stops it, one reads it and one removes
  * it.
  */
@@ -12,12 +12,21 @@ import { macosPathExists } from './runner';
 import { createServiceJob } from './service-job';
 import type { MacosService, MacosServiceOptions } from './service-options';
 import { childrenOf, findRegisteredApps, runsStandingBuild } from './service-place';
+import { type ServiceMachine, thisMachine } from './service-scope';
 
 /** Describes a service; nothing happens until one of its calls. */
 export function createMacosService(options: MacosServiceOptions): MacosService {
+  return createServiceOn(thisMachine(), options);
+}
+
+/** The same on another machine, for its test. */
+export function createServiceOn(
+  machine: ServiceMachine,
+  options: MacosServiceOptions,
+): MacosService {
   const { label, bundle, logPath } = options;
-  const job = createServiceJob(options);
-  const { app, content, plistPath, source, adapter, runner, places } = job;
+  const job = createServiceJob(options, machine);
+  const { app, content, plistPath, scope, source, adapter, runner, places } = job;
 
   const notInstalled = () =>
     new MacosAppError(
@@ -36,11 +45,18 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
 
   return {
     async install({ force = false } = {}) {
+      await scope.assertMayChange();
       const { loaded: before, earlier } = await job.ownJob();
       const hadApp = app !== undefined && (await macosPathExists(app));
       const placed = await source.install();
+      const { launched } = source;
+      await scope.assertClosed([
+        app ?? source.path,
+        ...(launched === undefined ? [] : [launched]),
+      ]);
       // Also when nothing changed: without it macOS does not know the app in a hidden directory.
-      if (app)
+      // What it knows is kept for each user, and root is nobody who looks at it.
+      if (app && options.runAs === undefined)
         await registerBundle({
           bundlePath: app,
           ...(options.runner && { runner }),
@@ -71,6 +87,7 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
     },
 
     async restart() {
+      await scope.assertMayChange();
       const { earlier } = await job.ownJob();
       const standing = await adapter.readFile(plistPath);
       if (standing === null) throw notInstalled();
@@ -78,6 +95,7 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
     },
 
     async stop() {
+      await scope.assertMayChange();
       const { loaded, earlier } = await job.ownJob();
       if (!(await job.statusFrom(loaded)).installed) throw notInstalled();
       if (loaded.loaded) await job.unload();
@@ -110,6 +128,7 @@ export function createMacosService(options: MacosServiceOptions): MacosService {
           'INVALID_CONFIG',
           `The service ${label} has no app to remove`,
         );
+      await scope.assertMayChange();
       // Another home without a definition never had a service here, so there is nothing to refuse.
       if ((await job.isForeignHome()) && (await adapter.readFile(plistPath)) === null)
         return false;

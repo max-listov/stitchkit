@@ -39,7 +39,12 @@ afterEach(async () => {
 });
 
 const PeerSchema = z
-  .object({ pid: z.number(), executable: z.string().nullable() })
+  .object({
+    pid: z.number(),
+    uid: z.number(),
+    pidVersion: z.number().nullable(),
+    executable: z.string().nullable(),
+  })
   .nullable();
 const contract = defineContract(
   { prefix: 'home' },
@@ -67,12 +72,15 @@ function directory(): string {
   return created;
 }
 
-async function serve(path = join(directory(), 'home.sock')) {
+async function serve(
+  path = join(directory(), 'home.sock'),
+  allowedUids?: readonly number[],
+) {
   const left: number[] = [];
   let gate = Promise.withResolvers<void>();
   gate.resolve();
   const server = await serveNode({
-    unix: { path, mode: 0o600 },
+    unix: { path, mode: 0o600, ...(allowedUids && { allowedUids }) },
     services: [
       implement(contract, {
         peer: async (ctx) => {
@@ -129,10 +137,14 @@ const curlTo = (path: string, ...more: string[]) => [
 ];
 
 describe('the process on the other end', () => {
-  test('is named by its ID and by the file it runs', async () => {
+  test('is named by its ID, its user and the file it runs', async () => {
     const { path } = await serve();
     const { pid, seen } = await askAs(curl, curlTo(path));
     expect(seen?.pid).toBe(pid);
+    expect(seen?.uid).toBe(process.getuid?.());
+    expect(typeof seen?.pidVersion).toBe(
+      process.platform === 'darwin' ? 'number' : 'object',
+    );
     expect(seen?.executable && statSync(seen.executable).ino).toBe(statSync(curl).ino);
   });
 
@@ -171,6 +183,16 @@ describe('the process on the other end', () => {
       expect(PeerSchema.parse(await answer.json())?.pid).toBe(process.pid);
     }
     await transport.close();
+  });
+
+  test('of a user who is not allowed is hung up on without an answer', async () => {
+    const me = process.getuid?.() ?? 0;
+    const open = await serve(undefined, [me + 1, me]);
+    expect((await askAs(curl, curlTo(open.path))).seen?.uid).toBe(me);
+    const closed = await serve(undefined, [me + 1]);
+    await expect(askAs(curl, curlTo(closed.path))).rejects.toThrow('curl: (');
+    expect(closed.server.status.pendingRequests).toBe(0);
+    await expect(serve(undefined, [-1])).rejects.toThrow('no user ID');
   });
 
   test('is unknown for a request that did not come over the socket', () => {

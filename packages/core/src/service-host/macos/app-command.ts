@@ -7,6 +7,10 @@ import type {
 
 /** Absolute path to macOS `ditto`. */
 export const DITTO_PATH = '/usr/bin/ditto';
+/** Absolute path to macOS `chown`. */
+export const CHOWN_PATH = '/usr/sbin/chown';
+/** Absolute path to macOS `chmod`. */
+export const CHMOD_PATH = '/bin/chmod';
 /** Absolute path to macOS `open`. */
 export const OPEN_PATH = '/usr/bin/open';
 /** Absolute path to macOS `lsappinfo`. */

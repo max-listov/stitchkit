@@ -1,11 +1,12 @@
 # stitchkit-macos
 
 What every Mac app in the menu bar writes again: a panel that opens and closes like the system's own,
-a Quit that closes the window and leaves the item in the menu bar, and, if the app wants it, a start
-at login without a window. It is Swift source for an app built with `buildMacosApp` from
+a Quit that closes the window and leaves the item in the menu bar, buttons that light up under the
+pointer, and, if the app wants it, a start at login without a window. It is Swift source for an app
+built with `buildMacosApp` from
 [`stitchkit/service-host/macos`](https://github.com/max-listov/stitchkit/blob/master/docs/guide/local-service.md#run-it-on-a-mac).
 
-It has no look. Colours, corners, fonts, icons and buttons are the app's.
+It has no look. Colours, corners, fonts, icons and shapes are the app's.
 
 ```bash
 bun add -d stitchkit-macos
@@ -67,6 +68,35 @@ import SwiftUI
 `item.button` is the system's button: set its image, title and font there. Set the tool tip through
 `item.toolTip`, which stays away from an open panel. `StitchMenuPanelLayout` holds the width, the
 distances and `fadeIn`.
+
+## Buttons under the pointer
+
+A plain SwiftUI button does not answer the pointer. `StitchHoverButtonStyle` lights it up under the
+pointer, more so while it is held down, and not while it is disabled. The shape and both colours are the
+app's, so name your kinds once:
+
+```swift
+extension StitchHoverColors {
+    static let home = Self(over: .primary.opacity(0.11), pressed: .primary.opacity(0.18))
+    /// On a bright button.
+    static let accent = Self(over: .white.opacity(0.13), pressed: .black.opacity(0.12))
+}
+
+extension ButtonStyle where Self == StitchHoverButtonStyle<Capsule> {
+    static var homeCapsule: Self { .init(shape: Capsule(), colors: .home) }
+    static var accentCapsule: Self { .init(shape: Capsule(), colors: .accent) }
+}
+
+extension ButtonStyle where Self == StitchHoverButtonStyle<Circle> {
+    /// A bare icon: the light goes a little past it.
+    static var homeIcon: Self {
+        .init(shape: Circle(), colors: .home, reach: CGSize(width: 4, height: 4))
+    }
+}
+```
+
+`.stitchHover(Capsule(), colors: .home)` does the same for what is not a `Button`, such as a menu. For a
+picture of the panel, `.environment(\.stitchHoverShown, true)` shows every control as it is under the pointer.
 
 ## Starting and quitting
 

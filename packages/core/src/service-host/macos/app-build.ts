@@ -15,7 +15,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { serializeCanonicalJson } from '../../internal/canonical-json';
 import { computeSha256Hex } from '../artifact-manifest';
 import { createDefaultLaunchdHostAdapter, lintLaunchdPlist } from '../launchd-plist';
@@ -68,8 +68,13 @@ export interface MacosLauncherProgram {
 /** One more program inside the app, signed before the app itself. */
 export interface MacosAppHelper
   extends Omit<AppBundleSigningComponent, 'relativePath' | 'hardenedRuntime'> {
-  /** Absolute path; the file is copied to `Contents/MacOS/<name>`. */
+  /** Absolute path; the file is copied to `Contents/<directory>/<name>`. */
   readonly path: string;
+  /**
+   * Default `MacOS`, beside the main program. `Helpers` is for a command with the name of the app:
+   * a Mac does not tell `Example` and `example` apart in one directory.
+   */
+  readonly directory?: 'MacOS' | 'Helpers';
 }
 
 /** Options for {@link buildMacosApp}. */
@@ -138,6 +143,10 @@ function assertAbsolute(what: string, path: string): void {
   if (!path.startsWith('/')) invalid(`${what} must be an absolute path, got ${path}`);
 }
 
+/** Where a helper stands in the app. */
+const helperPlace = (name: string, { directory = 'MacOS' }: MacosAppHelper) =>
+  `Contents/${directory}/${name}`;
+
 /** A file name that stays inside the directory it is joined to. */
 function assertFileName(what: string, name: string): void {
   if (!FILE_NAME.test(name) || name.endsWith(' '))
@@ -151,12 +160,17 @@ function assertOptions(options: BuildMacosAppOptions, executableName: string): v
   assertFileName('name', options.name);
   assertFileName('executableName', executableName);
   assertSystemVersion(options.minimumSystemVersion, invalid);
+  // The file system of a Mac does not tell the case of letters apart.
+  const taken = new Map([
+    [`Contents/MacOS/${executableName}`.toLowerCase(), 'main program'],
+  ]);
   for (const [name, helper] of Object.entries(options.helpers ?? {})) {
     assertFileName('a helper', name);
     assertAbsolute(`helper ${name}`, helper.path);
-    // The file system of a Mac does not tell the case of letters apart.
-    if (name.toLowerCase() === executableName.toLowerCase())
-      invalid(`helper ${name} has the name of the main program`);
+    const place = helperPlace(name, helper).toLowerCase();
+    const other = taken.get(place);
+    if (other !== undefined) invalid(`helper ${name} has the name of the ${other}`);
+    taken.set(place, `helper ${name}`);
   }
   for (const [name, path] of Object.entries(options.resources ?? {})) {
     assertFileName('a resource', name);
@@ -210,7 +224,8 @@ async function assemble(input: {
     });
   await chmod(executable, 0o755);
   for (const [name, helper] of Object.entries(options.helpers ?? {})) {
-    const path = join(programs, name);
+    const path = join(appPath, helperPlace(name, helper));
+    await mkdir(dirname(path), { recursive: true });
     await copyFile(helper.path, path);
     await chmod(path, 0o755);
   }
@@ -284,7 +299,7 @@ export async function buildMacosApp(
       bundlePath: built,
       expectedBundleId: options.bundleIdentifier,
       components: Object.entries(options.helpers ?? {}).map(([name, helper]) => ({
-        relativePath: `Contents/MacOS/${name}`,
+        relativePath: helperPlace(name, helper),
         ...(helper.entitlementsPath !== undefined && {
           entitlementsPath: helper.entitlementsPath,
         }),

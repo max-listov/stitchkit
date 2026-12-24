@@ -5,7 +5,7 @@ import { renderLaunchdPlist } from '../launchd-render';
 import { MacosAppError } from './app-error';
 import { isDroppedByLauncher } from './launcher-source';
 import type { MacosServiceOptions } from './service-options';
-import { launcherOf, macosServiceAppPath } from './service-place';
+import { launcherOf, serviceAppPath } from './service-place';
 
 const RESTART_PAUSE_SECONDS = 2;
 /** Where the definition keeps {@link MacosServiceOptions.installation}. */
@@ -22,12 +22,18 @@ export interface ServiceProgram {
 }
 
 export function programOf(
-  { bundle, program, environment = {} }: MacosServiceOptions,
+  { bundle, program, runAs, environment = {} }: MacosServiceOptions,
   home: string,
+  root?: string,
 ): ServiceProgram & { readonly app?: string } {
   const invalid = (message: string) => new MacosAppError('INVALID_CONFIG', message);
   const { args = [] } = program;
-  const app = bundle && macosServiceAppPath({ name: bundle.name, homeDirectory: home });
+  const app =
+    bundle &&
+    serviceAppPath(
+      { name: bundle.name, homeDirectory: home, machine: runAs !== undefined },
+      root,
+    );
   const inApp = (name: string) => join(app ?? '', 'Contents', 'MacOS', name);
   const placeApp = async () =>
     bundle && app ? bundle.install(app) : { state: 'current' };
@@ -91,6 +97,8 @@ export function definitionOf(
     standardErrorPath: logPath,
     throttleInterval: RESTART_PAUSE_SECONDS,
     exitTimeoutSec: exitTimeoutSeconds,
+    ...(options.runAs !== undefined && { userName: options.runAs }),
+    ...(options.umask !== undefined && { umask: options.umask }),
     ...(options.processType !== undefined && { processType: options.processType }),
     ...(associatedApp !== undefined && { associatedBundleIdentifiers: [associatedApp] }),
   });

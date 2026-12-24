@@ -270,6 +270,8 @@ describe('service-host launchd plist rendering and print parsing', () => {
       label: 'com.example.scheduled',
       programArguments: ['/usr/bin/true'],
       exitTimeoutSec: 30,
+      umask: '027',
+      userName: '_vault',
       startInterval: 60,
       startCalendarInterval: {
         month: 1,
@@ -280,6 +282,8 @@ describe('service-host launchd plist rendering and print parsing', () => {
       },
     });
     expect(scheduled).toContain('<key>ExitTimeOut</key>\n    <integer>30</integer>');
+    expect(scheduled).toContain('<key>UserName</key>\n    <string>_vault</string>');
+    expect(scheduled).toContain('<key>Umask</key>\n    <integer>23</integer>');
     expect(scheduled).toContain('<key>StartInterval</key>\n    <integer>60</integer>');
     expect(scheduled).toContain(
       [

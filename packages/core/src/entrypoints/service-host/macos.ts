@@ -220,6 +220,7 @@ export {
 } from '../../service-host/macos/runner';
 export { createMacosService } from '../../service-host/macos/service';
 export type {
+  MacosEarlierProgram,
   MacosService,
   MacosServiceApp,
   MacosServiceOptions,

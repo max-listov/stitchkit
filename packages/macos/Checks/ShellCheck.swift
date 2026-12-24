@@ -14,6 +14,7 @@ enum ShellCheck {
         quitting()
         waysOut()
         loginItem()
+        hover()
         start()
         print("ok")
     }
@@ -91,6 +92,37 @@ enum ShellCheck {
         }
         expect(StitchMenuSession.isOutside(other, panel: panel, button: button), "outside")
         panel.removeChildWindow(sheet)
+    }
+
+    /// The colours are ones that no system control has.
+    static func hover() {
+        let colors = StitchHoverColors(over: .red, pressed: .blue)
+        func middle(_ view: some View, shown: Bool) -> NSColor? {
+            let renderer = ImageRenderer(
+                content: view.frame(width: 20, height: 20).environment(\.stitchHoverShown, shown))
+            guard let image = renderer.cgImage else { return nil }
+            return NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2)
+        }
+        func isRed(_ color: NSColor?) -> Bool {
+            guard let color, color.alphaComponent > 0.9 else { return false }
+            return color.redComponent > 0.7 && color.blueComponent < 0.5
+        }
+        func isBlue(_ color: NSColor?) -> Bool {
+            guard let color, color.alphaComponent > 0.9 else { return false }
+            return color.blueComponent > 0.7 && color.redComponent < 0.5
+        }
+        func isClear(_ color: NSColor?) -> Bool { (color?.alphaComponent ?? 1) < 0.1 }
+        let label = Color.clear.frame(width: 20, height: 20)
+        let button = Button {} label: { label }
+            .buttonStyle(StitchHoverButtonStyle(shape: Capsule(), colors: colors))
+        expect(isClear(middle(button, shown: false)), "a button at rest has no light")
+        expect(isRed(middle(button, shown: true)), "a button under the pointer lights up")
+        expect(isClear(middle(button.disabled(true), shown: true)), "a disabled one does not")
+        let held = label.stitchHover(Circle(), colors: colors, pressed: true)
+        expect(isBlue(middle(held, shown: true)), "a control that is held has its own colour")
+        let bare = Color.clear.frame(width: 4, height: 4)
+            .stitchHover(Rectangle(), colors: colors, reach: .init(width: 6, height: 6))
+        expect(isRed(middle(bare, shown: true)), "the light of a bare icon lies behind it")
     }
 
     static func quitting() {

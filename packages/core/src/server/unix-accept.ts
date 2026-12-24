@@ -17,6 +17,7 @@ import {
   type UnixListenTarget,
 } from './unix-listen';
 
+const MAX_UID = 0xffff_ffff;
 const peers = defineRequestIngress<UnixPeer>('unix-peer');
 
 /**
@@ -39,7 +40,20 @@ export interface UnixAcceptor {
 }
 
 /** Binds nothing until `listen`. */
-export function createUnixAcceptor(target: UnixListenTarget): UnixAcceptor {
+export function createUnixAcceptor(
+  target: UnixListenTarget,
+  allowedUids?: readonly number[],
+): UnixAcceptor {
+  const allowed = allowedUids && new Set(allowedUids);
+  for (const uid of allowed ?? [])
+    if (!Number.isInteger(uid) || uid < 0 || uid > MAX_UID)
+      throw new Error(
+        `[stitchkit] serveNode: \`allowedUids\` holds ${uid}, which is no user ID`,
+      );
+  if (allowed && !unixPeerReader())
+    throw new Error(
+      '[stitchkit] serveNode: `allowedUids` needs a runtime that can ask the kernel who connects: Bun on macOS or Linux',
+    );
   const file = createUnixSocketCleanup();
   const known = new WeakMap<object, UnixPeer>();
   let acceptor: Server | undefined;
@@ -59,6 +73,10 @@ export function createUnixAcceptor(target: UnixListenTarget): UnixAcceptor {
           // An HTTP client may end its side and still read the answer.
           createServer({ allowHalfOpen: true }, (connection) => {
             const peer = readPeer?.(connection);
+            if (allowed && !(peer && allowed.has(peer.uid))) {
+              connection.destroy();
+              return;
+            }
             if (peer) known.set(connection, peer);
             http.emit('connection', connection);
           }).listen(path),

@@ -37,6 +37,7 @@ The app of a Mac service stands out of the person's list of apps, and install mo
 
 - `createMacosService` of `stitchkit/service-host/macos` moves a service from an earlier place ([guide](docs/guide/local-service.md#move-a-service)).
   - An old app with the same bundle identifier and Team ID is recognized; `movedFrom` names a program that was not in the service's own app and stays.
+  - `movedFrom` also takes `{ path, teamIdentifier }`, for a service that ran in a program of another developer, such as Bun.
   - `status().movePending` says that a move is due, `app()` whether macOS knows the app, and several services may share one app.
 - `buildMacosApp` of `stitchkit/service-host/macos` takes `program: { kind: 'launcher' }`, one signed app for a service whose program is a file elsewhere ([guide](docs/guide/local-service.md#an-app-around-a-program-that-updates-itself)).
   - It is built once for every Mac, and starts only a program of the same developer or of `otherTeams`.
@@ -45,11 +46,19 @@ The app of a Mac service stands out of the person's list of apps, and install mo
   - New function bodies go into the running window; another shape of the code starts the app again in the same place.
   - A build that fails leaves the window as it is and shows the reason beside it.
 - `installMacosApp` of `stitchkit/service-host/macos` takes `quietArgs`, the arguments with which the app starts without its window ([guide](docs/guide/local-service.md#install-an-app)). An app that ran without a Dock icon is then started in the background after the update.
+- `buildMacosApp` of `stitchkit/service-host/macos` puts a helper into `Contents/Helpers` with `directory: 'Helpers'`, so an app can hold a command of its own name ([guide](docs/guide/local-service.md#build-an-app)).
+- `createMacosService` of `stitchkit/service-host/macos` and `renderLaunchdPlist` of `stitchkit/service-host` take `umask`, in octal as for systemd ([guide](docs/guide/local-service.md#keep-it-running)).
+- `createMacosService` of `stitchkit/service-host/macos` takes `runAs`, an account of its own for a service whose files the person's programs must not read ([guide](docs/guide/local-service.md#keep-a-secret-from-the-programs-of-the-person), [ADR 0383](docs/decisions/0383-a-service-of-the-machine-runs-as-its-own-account.md)).
+  - macOS starts it with the Mac, and only root changes it. A program that somebody else could replace is refused.
+  - `installMacosApp` gives the app to root with `owner: 'root'`, and `renderLaunchdPlist` of `stitchkit/service-host` takes `userName`.
+- `unixPeerOf` of `stitchkit/node` also names the user of the calling process, `uid`, and `serveNode({ unix: { path, mode, allowedUids } })` hangs up on every other user ([ADR 0382](docs/decisions/0382-the-socket-knows-the-user-and-the-program-that-connects.md)).
+  - A service that runs as a user of its own can so know the app of the person ([guide](docs/guide/local-service.md#know-the-program-that-calls)).
 
 ### Changed
 
 - `buildMacosApp` and `buildSwiftProgram` of `stitchkit/service-host/macos` compile a `debug` program several files at once, and only what changed since the last time ([guide](docs/guide/local-service.md#build-an-app)). `configuration: 'local'` does the same with optimisation, for an app of your own Mac; `release` still starts from nothing.
 - `buildMacosApp` and `buildSwiftProgram` of `stitchkit/service-host/macos` wait for their turn on a machine whose heavy runs StitchDevKit puts in a queue ([guide](docs/guide/local-service.md#build-an-app)). Only the compiler holds a place, not signing. `MacosAppError` has the code `BUILD_NOT_STARTED` for a queue that gave none.
+- `verifyPeerApp` of `stitchkit/service-host/macos` refuses a process that has started another program since it connected. It needs the whole answer of `unixPeerOf`; a bare `pid` is checked as before.
 - The launcher of `ensureSignedBundle` passes on every signal that can be, and ends by the same signal as its program, so launchd records a crash as one. A bundle is built again at the next call.
 
 ## [0.150.1] - 2026-12-23

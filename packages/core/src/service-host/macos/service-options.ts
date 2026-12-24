@@ -3,6 +3,14 @@ import type { LaunchdHostAdapter } from '../launchd-plist';
 import type { LaunchdPlistConfig } from '../launchd-render';
 import type { MacosCommandRunner } from './runner';
 
+/** A program of another developer that a service ran as before. */
+export interface MacosEarlierProgram {
+  /** Absolute path, as launchd has it. */
+  readonly path: string;
+  /** The Team ID the program is signed with. */
+  readonly teamIdentifier: string;
+}
+
 /** Options for `createMacosService`. */
 export interface MacosServiceOptions {
   /** The launchd label, for example `com.example.home`. */
@@ -53,10 +61,22 @@ export interface MacosServiceOptions {
   /**
    * Absolute paths of programs this service ran as before it had `bundle`: the person's app that
    * was the service too, or a file. `install` takes over from them when they are signed by the same
-   * developer, and leaves them where they are. An app with the identifier of `bundle` in another
+   * developer, and leaves them where they are. For a program of another developer, such as the Bun
+   * that ran a script, name whose it is with `teamIdentifier`. An app with the identifier of `bundle` in another
    * place needs no mention: it is recognized, and removed after the move.
    */
-  readonly movedFrom?: readonly string[];
+  readonly movedFrom?: readonly (string | MacosEarlierProgram)[];
+  /**
+   * The account the service runs as, one of its own that nobody logs in with. Its files are then
+   * closed to every program of the person. The service belongs to the machine: macOS starts it at
+   * the start and not at a login, and only root may install, restart, stop or remove it. Needs
+   * `homeDirectory`, the home of that account.
+   *
+   * The app stands in `/Library/PrivilegedHelperTools`. It and a program outside it have to belong
+   * to root, with every directory above them, because whoever can replace the program has the rights
+   * of the account; `installMacosApp` does that with `owner: 'root'`.
+   */
+  readonly runAs?: string;
   readonly environment?: Readonly<Record<string, string>>;
   /**
    * Which installation this is, when several could have the same app path: two checkouts behind one
@@ -70,6 +90,11 @@ export interface MacosServiceOptions {
    * time.
    */
   readonly processType?: NonNullable<LaunchdPlistConfig['processType']>;
+  /**
+   * The rights a file of the service does not get, in octal: `0077` keeps what the program and its
+   * own commands write to this account. Default: the one of the login, usually `0022`.
+   */
+  readonly umask?: string;
   /** Absolute path. Default: the home directory. */
   readonly workingDirectory?: string;
   /** Absolute path of the file that gets the output of the program. */

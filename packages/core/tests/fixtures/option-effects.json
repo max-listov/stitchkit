@@ -3363,6 +3363,12 @@
     },
     "workingDirectory": {
       "test": "renders XML-escaped LaunchAgent plist including &#13;, AssociatedBundleIdentifiers, LimitLoadToSessionType, and sorted EnvironmentVariables"
+    },
+    "umask": {
+      "test": "renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds"
+    },
+    "userName": {
+      "test": "renders ExitTimeOut, StartInterval, and StartCalendarInterval (single dict, empty dict, and array) and rejects invalid bounds"
     }
   },
   "ReloadLaunchdJobOptions": {
@@ -7692,6 +7698,9 @@
     },
     "runner": {
       "test": "installs, leaves the same build alone and updates to another"
+    },
+    "owner": {
+      "test": "has its app where only root writes, and the installer gives it to root"
     }
   },
   "RunMacosAppLiveOptions": {
@@ -7779,6 +7788,12 @@
     },
     "associatedApp": {
       "test": "names an app that is not on this Mac, and an app of its own when it has one"
+    },
+    "umask": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "runAs": {
+      "test": "starts with the Mac under its account, from a definition only root writes"
     }
   },
   "LocalServiceConfig": {

@@ -22,6 +22,7 @@ import {
   OSASCRIPT_PATH,
   PS_PATH,
 } from './runner';
+import { machineAppDirectory } from './service-scope';
 
 const APP_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
 
@@ -34,14 +35,26 @@ export function macosServiceAppPath(options: {
   readonly name: string;
   /** Absolute path of the home directory. Default: the one of the current user. */
   readonly homeDirectory?: string;
+  /** For a service with `runAs`: the place only root can write, instead of a home directory. */
+  readonly machine?: boolean;
 }): string {
-  const { name, homeDirectory = homedir() } = options;
+  return serviceAppPath(options);
+}
+
+export function serviceAppPath(
+  options: Parameters<typeof macosServiceAppPath>[0],
+  root?: string,
+): string {
+  const { name, homeDirectory = homedir(), machine = false } = options;
   if (!APP_NAME.test(name) || name.endsWith(' '))
     throw new MacosAppError(
       'INVALID_CONFIG',
       `the name of a service must be a plain file name, got ${JSON.stringify(name)}`,
     );
-  return join(homeDirectory, '.local', 'libexec', `${macosServiceAppName(name)}.app`);
+  const app = `${macosServiceAppName(name)}.app`;
+  return machine
+    ? join(machineAppDirectory(root), app)
+    : join(homeDirectory, '.local', 'libexec', app);
 }
 
 /** The launcher in the app of a service, as `buildMacosApp` names it. */
@@ -134,7 +147,11 @@ export function createServicePlaces(options: {
   readonly app: string;
   readonly identifier: string;
   readonly teamIdentifier: () => Promise<string>;
-  readonly movedFrom: readonly string[];
+  /** Without a `teamIdentifier` the program is of the developer of the service. */
+  readonly movedFrom: readonly {
+    readonly path: string;
+    readonly teamIdentifier?: string;
+  }[];
   readonly home: string;
   /** The definition of this service; the others beside it are of other jobs. */
   readonly plistPath: string;
@@ -194,14 +211,15 @@ export function createServicePlaces(options: {
       const around = appAround(program);
       if (around !== undefined && (await isOwnApp(around)))
         return { program, app: around };
-      if (!movedFrom.includes(program)) return undefined;
+      const named = movedFrom.find(({ path }) => path === program);
+      if (!named) return undefined;
       // The app of the person, or a file: named by the caller, and it stays. A program that is gone
       // has nothing to show, and nothing to lose either.
       if (await macosPathExists(program)) {
         try {
           await verifyDeveloperIdArtifact({
             targetPath: around ?? program,
-            expectedTeamId: await options.teamIdentifier(),
+            expectedTeamId: named.teamIdentifier ?? (await options.teamIdentifier()),
             requireHardenedRuntime: false,
             deep: false,
             runner,

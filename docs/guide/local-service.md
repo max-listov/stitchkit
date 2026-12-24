@@ -273,7 +273,7 @@ const server = await serveNode({
   services: [
     implement(ownerContract, {
       whoami: (ctx) => {
-        const peer = unixPeerOf(ctx); // { pid: 4711, executable: '/Applications/Home.app/…' }
+        const peer = unixPeerOf(ctx); // { pid: 4711, uid: 501, executable: '/Applications/Home.app/…', … }
         return { program: peer?.executable ?? null };
       },
     }),
@@ -284,6 +284,14 @@ const server = await serveNode({
 `serveNode` needs the `srvx` package. The peer is read once per connection, when it is accepted. A caller cannot set it: nothing in the request reaches `unixPeerOf`.
 
 It is `undefined` for a request that did not come over the socket, and always on Node, which cannot ask the kernel. Treat `undefined` as a caller nobody knows, and refuse.
+
+**A service of its own user** keeps its secrets from every program of the person. Its callers then belong to somebody else, and the socket has to let them in: put it into a directory they may enter, and name who may connect:
+
+```ts
+unix: { path: '/path/to/service/run/owner.sock', mode: 0o666, allowedUids: [501] },
+```
+
+The directory stays writable by the service alone. A connection of any other user is closed before a byte of it is read. `unixPeerOf` and `verifyPeerApp` know a caller of another user as they know one of their own; `loopbackPeerOf` does not, because macOS hides the sockets of other users.
 
 **A caller over TCP** has no such mark on its connection. `loopbackPeerOf` searches for the process that holds the other end, among the processes of this account, on Bun and, on Linux, on Node too:
 
@@ -330,7 +338,7 @@ async function requireOwnerApp(ctx: { req?: Request }): Promise<void> {
 }
 ```
 
-`verifyPeerApp` asks the system about the running process, not about its file. A program with the same name, the same path or a copied bundle does not pass: the signature has to come from your Developer ID, and the hardened runtime has to be on, so no other code can be loaded into the app.
+`verifyPeerApp` asks the system about the running process, not about its file. A program with the same name, the same path or a copied bundle does not pass: the signature has to come from your Developer ID, and the hardened runtime has to be on, so no other code can be loaded into the app. A process that has started another program since it connected is refused too.
 
 It starts `codesign` twice, so keep the answer for the connection when the owner's app calls often: `unixPeerOf` returns the same object for every request of one connection.
 
@@ -386,6 +394,8 @@ const service = await buildMacosApp({
 ```
 
 A program compiled by Bun runs JavaScript, so under the hardened runtime it needs the entitlements `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`.
+
+`helpers` puts further programs beside the main one, in `Contents/MacOS`. A command with the name of the app, `home` in `Home.app`, is the same file there for a Mac: put it into a directory of its own with `helpers: { home: { path, directory: 'Helpers' } }`.
 
 `program.configuration` says what the build is for:
 
@@ -537,6 +547,12 @@ createMacosService({
 });
 ```
 
+A service may also have run in a program of another developer, such as a script that launchd started with Bun. Say whose program it was:
+
+```ts
+movedFrom: [{ path: '/Users/example-user/.bun/bin/bun', teamIdentifier: '7FRXF46ZSN' }],
+```
+
 Keep the bundle identifier and the Team ID of a service, or macOS asks the person again for what it had allowed.
 
 ### An app around a program that updates itself
@@ -571,7 +587,7 @@ bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv sr
 
 ### Keep it running
 
-launchd starts the service at login and again after a crash. After `stop` it starts with `restart`, `install` or the next login. `install` leaves a service alone that is up to date and answers; one that hangs is started again. It waits for `ready` and otherwise fails with `NOT_READY` and the path of the log; the service stays installed, so the log can be read. Set `processType: 'Interactive'` for a service that has to answer a person or a device in time; without it macOS puts light limits on its processor and disk use. 
+launchd starts the service at login and again after a crash. After `stop` it starts with `restart`, `install` or the next login. `install` leaves a service alone that is up to date and answers; one that hangs is started again. It waits for `ready` and otherwise fails with `NOT_READY` and the path of the log; the service stays installed, so the log can be read. Set `processType: 'Interactive'` for a service that has to answer a person or a device in time; without it macOS puts light limits on its processor and disk use. `umask: '0077'` closes the files that the service and its commands write to every other account.
 
 In a checkout, `bundle.install` can call `ensureSignedBundle`, which makes a small signed launcher around `bun`. Two things are then different:
 
@@ -593,6 +609,38 @@ const browser = createMacosService({
 There is no second app to sign and no process around the program. When its own updater replaces the file, let `ready` answer `outdated` and call `install`; or give `program.install`, which puts the file there. `associatedApp` may name an app that is not installed yet, signed by the same developer. `uninstall` leaves the file.
 
 A changed `HOME` is refused with `FOREIGN_HOME`: launchd has one list of services for an account, and a test in another home directory would replace the real one.
+
+### Keep a secret from the programs of the person
+
+A service of the person's account hides nothing from the other programs of that account. Give the service an account of its own, and nobody but it reads its files:
+
+```bash
+sudo sysadminctl -addUser _home -UID 399 -roleAccount -home /private/var/home-service
+sudo mkdir -p /private/var/home-service && sudo chown _home /private/var/home-service
+```
+
+```ts
+const home = createMacosService({
+  label: 'com.example.home.service',
+  runAs: '_home',
+  homeDirectory: '/private/var/home-service',
+  umask: '0077',
+  bundle: {
+    name: 'Home', // /Library/PrivilegedHelperTools/Home Service.app
+    identifier: 'com.example.home.service',
+    teamIdentifier,
+    install: (bundlePath) =>
+      installMacosApp({ ...app, bundlePath, running: 'leave', owner: 'root' }),
+  },
+  program: { executable: 'home-service', args: ['serve'] },
+  logPath: '/private/var/home-service/service.log',
+  ready,
+});
+```
+
+macOS starts it with the Mac, also when nobody logs in. The service belongs to the whole machine, so `install`, `restart`, `stop` and `uninstall` need root and otherwise answer `ROOT_REQUIRED`; `status` is for everybody. The program must not be one that the person's programs can replace: a file, or a directory above it, that somebody else than root can change is refused.
+
+Clients of the person reach it over a socket with [`allowedUids`](#know-the-program-that-calls), and `verifyPeerApp` tells the person's app from the rest.
 
 ### Look after it while it runs
 

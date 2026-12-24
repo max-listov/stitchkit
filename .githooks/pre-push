@@ -4,4 +4,7 @@
 # complete exact-SHA CI before master/tag; unproven master releases get the
 # full local gate. Mixed pushes retain the strongest applicable gate.
 set -e
+# From a linked worktree git names this repository to its hooks in GIT_DIR. The tests make
+# repositories of their own, and with it every one of their commands would land in this one.
+unset $(git rev-parse --local-env-vars)
 exec bun scripts/release-plan.ts pre-push

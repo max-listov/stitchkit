@@ -10,6 +10,8 @@ export type MacosAppErrorCode =
   | 'FOREIGN_OWNER'
   /** The home directory is not the one of this account, so its launchd is not touched. */
   | 'FOREIGN_HOME'
+  /** Only root may do this: the service or the app belongs to the whole machine. Nothing was changed. */
+  | 'ROOT_REQUIRED'
   /** The running app did not quit in time. Nothing was replaced. */
   | 'STILL_RUNNING'
   | 'NOT_INSTALLED'

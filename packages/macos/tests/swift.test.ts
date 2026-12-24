@@ -21,7 +21,7 @@ async function run(command: readonly string[]): Promise<string> {
 }
 
 test.skipIf(process.platform !== 'darwin')(
-  'the panel, the ways out, the login item and the start work against AppKit',
+  'the panel, the ways out, the login item, the light of a button and the start work against AppKit',
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stitchkit-macos-'));
     try {

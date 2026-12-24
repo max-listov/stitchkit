@@ -27,7 +27,7 @@ StitchKit now decides where the app of a service stands: `~/.local/libexec/<name
    ```
 
 2. Keep the bundle identifier, the Team ID and the label. `install` then recognizes the old app, moves the service and removes that app.
-3. If the service ran from the person's app or from a bare file, name that program in `movedFrom`.
+3. If the service ran from the person's app or from a bare file, name that program in `movedFrom`; for Bun or another program that is not yours, as `{ path, teamIdentifier }`.
 4. Take the path from `macosServiceAppPath({ name })` where you wrote it by hand.
 
 ## Released migration: 0.150.0

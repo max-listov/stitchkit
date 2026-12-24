@@ -347,7 +347,7 @@ jobs:
       - run: bun --filter stitchkit build
       - name: Darwin service host, unix socket, Seatbelt sandbox and journal tests on APFS
         working-directory: packages/core
-        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts tests/diagnostic-journal-compression.test.ts
+        run: bun test --timeout 30000 tests/service-host-macos-darwin.test.ts tests/service-host-macos-launchd-darwin.test.ts tests/node-unix-peer.test.ts tests/unix-peer-other-user.test.ts tests/unix-socket-ownership.test.ts tests/unix-socket-lock.test.ts tests/unix-socket-lock-owner.test.ts tests/unix-client-transport.test.ts tests/unix-socket-birth.test.ts tests/directory-appearance.test.ts tests/host-unix-channel.test.ts tests/cli-local-app.test.ts tests/long-lived-process-sandbox.test.ts tests/diagnostic-journal-compression.test.ts
       # The image's default is Swift 6.1, the oldest the client supports; a new project has 6.2 or later.
       - name: Generated Swift client on Darwin Foundation, oldest compiler
         working-directory: packages/core

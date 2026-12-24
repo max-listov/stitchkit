@@ -31,6 +31,7 @@ import {
   uninstallMacosApp,
   verifyPeerApp,
 } from '../src/entrypoints/service-host/macos';
+import { verifyPeerWith } from '../src/service-host/macos/peer-app';
 import { fakeLaunchd, fakeMac, TEAM } from './support/fake-mac';
 
 const BUNDLE = 'com.example.home';
@@ -247,6 +248,36 @@ describe('buildMacosApp', () => {
       .filter((call) => call.includes('--sign'))
       .map((call) => call.at(-1)?.split('/').at(-1));
     expect(signed).toEqual(['home-cli', 'Home Service.app']);
+  });
+
+  test('a command with the name of the app stands in a directory of its own', async () => {
+    const { build, mac, root } = setup();
+    const cli = join(root, 'cli');
+    writeFileSync(cli, 'cli');
+    const named = {
+      name: 'Example',
+      program: { kind: 'file', path: cli },
+    } satisfies Partial<BuildMacosAppOptions>;
+    const taken = 'helper example has the name of the main program';
+    await expect(
+      build({ ...named, helpers: { example: { path: cli } } }),
+    ).rejects.toThrow(taken);
+    const built = await build({
+      ...named,
+      helpers: { example: { path: cli, directory: 'Helpers' } },
+    });
+    const helper = join(built.appPath, 'Contents', 'Helpers', 'example');
+    expect(readFileSync(helper, 'utf8')).toBe('cli');
+    expect(statSync(helper).mode & 0o777).toBe(0o755);
+    const signed = mac.calls
+      .filter((call) => call.includes('--sign'))
+      .map((call) => call.at(-1)?.split('Example.app').at(-1));
+    expect(signed).toEqual(['/Contents/Helpers/example', '']);
+    // Two of them are one file there as well.
+    const twice = { path: cli, directory: 'Helpers' } as const;
+    await expect(
+      build({ ...named, helpers: { tool: twice, Tool: twice } }),
+    ).rejects.toThrow('helper Tool has the name of the helper tool');
   });
 
   test('an icon is drawn for the app and signed with it', async () => {
@@ -515,6 +546,30 @@ describe('verifyPeerApp', () => {
     ).rejects.toMatchObject({ code: 'VERIFICATION_FAILED' });
   });
 
+  test('refuses a process that has started another program since it connected', async () => {
+    const mac = fakeMac();
+    mac.processes.set(700, { command: '/x', signature: signed });
+    const peer = { pid: 700, pidVersion: 41 };
+    const options = { ...app, runner: mac.runner };
+    const asked: number[] = [];
+    const versionOf = (version: number | undefined) => (pid: number) => {
+      // codesign has looked at the process before.
+      expect(mac.calls.at(-1)).toContain('--verify');
+      asked.push(pid);
+      return version;
+    };
+    expect((await verifyPeerWith(versionOf(41), peer, options)).pid).toBe(700);
+    const refused = { code: 'VERIFICATION_FAILED' };
+    for (const version of [42, undefined])
+      await expect(
+        verifyPeerWith(versionOf(version), peer, options),
+      ).rejects.toMatchObject(refused);
+    expect(asked).toEqual([700, 700, 700]);
+    // Linux has no such number, and a bare process ID says nothing of it.
+    await verifyPeerWith(versionOf(42), { ...peer, pidVersion: null }, options);
+    expect(asked).toHaveLength(3);
+  });
+
   test('gives codesign the time it is given', async () => {
     const mac = fakeMac();
     mac.processes.set(700, { command: '/x', signature: signed });
@@ -625,6 +680,7 @@ describe('createMacosService', () => {
       environment: { HOME_STATE: '/state' },
       workingDirectory: '/work',
       exitTimeoutSeconds: 7,
+      umask: '0077',
     });
     await created.install();
     const plist = readFileSync(plistPath, 'utf8').replace(/\s+/g, '');
@@ -632,6 +688,8 @@ describe('createMacosService', () => {
     expect(plist).toContain('<key>HOME_STATE</key><string>/state</string>');
     expect(plist).toContain('<key>WorkingDirectory</key><string>/work</string>');
     expect(plist).toContain('<key>ExitTimeOut</key><integer>7</integer>');
+    // launchd reads the number as decimal.
+    expect(plist).toContain('<key>Umask</key><integer>63</integer>');
   });
 
   test('the process type is in the definition only when it is given, and a new one restarts', async () => {
