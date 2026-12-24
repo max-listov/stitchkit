@@ -1,8 +1,8 @@
 # stitchkit-macos
 
 What every Mac app in the menu bar writes again: a panel that opens and closes like the system's own,
-and a Quit that closes the window and leaves the item in the menu bar. It is Swift source for an app
-built with `buildMacosApp` from
+a Quit that closes the window and leaves the item in the menu bar, and, if the app wants it, a start
+at login without a window. It is Swift source for an app built with `buildMacosApp` from
 [`stitchkit/service-host/macos`](https://github.com/max-listov/stitchkit/blob/master/docs/guide/local-service.md#run-it-on-a-mac).
 
 It has no look. Colours, corners, fonts, icons and buttons are the app's.
@@ -81,5 +81,46 @@ distances and `fadeIn`.
 A logout, a restart, an update and a script always end the app. Call `StitchApp.showInDock()` when a
 window opens; Quit takes the icon away again. Put `app.quitItems(windowIsOpen: true)` into the app's
 own main menu too.
+
+## After a restart
+
+macOS brings back every app that was open at the logout as it was, with its window and Dock icon. That
+stays so unless the app asks for a quiet start:
+
+```swift
+@MainActor final class HomeApp {
+    private let login = StitchLoginItem()
+
+    init(_ app: StitchApp) {
+        // …
+        login.startQuietly()
+    }
+}
+```
+
+After a login the app then stands in the menu bar only, also when its window was open before. macOS no
+longer opens it again by itself; instead `startQuietly` makes it a login item at the first start of the
+installed app. It does not turn the item on again after the person turned it off, also not after an
+update. An app outside `/Applications` and `~/Applications` does not become a login item. macOS does not
+tell whether the person turned an app off or never decided, so an app that has had its own switch until
+now is turned on once more.
+
+A switch for the settings shows `login.state` and calls `login.set`, which throws what macOS answers:
+
+```swift
+Toggle("Open at login", isOn: Binding(
+    get: { login.state == .on },
+    set: { on in
+        do { try login.set(on) } catch { problem = error.localizedDescription }
+    }))
+    .disabled(login.state == .notInstalled)
+    .onAppear { login.refresh() }
+```
+
+`.needsApproval` means that the person has to allow it in System Settings; `StitchLoginItem.openSettings()`
+opens the place.
+
+An app that has its own delegate can use it too. It opens its window at the start only when
+`StitchApp.startedAtLogin` is false.
 
 You can take one half without the other: `StitchMenuBarItem` works in an app that has its own delegate.

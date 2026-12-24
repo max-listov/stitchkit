@@ -21,7 +21,7 @@ async function run(command: readonly string[]): Promise<string> {
 }
 
 test.skipIf(process.platform !== 'darwin')(
-  'the panel opens, closes and stays on the screen, and Quit leaves the app in the menu bar',
+  'the panel, the ways out, the login item and the start work against AppKit',
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stitchkit-macos-'));
     try {

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 /// Runs the parts that need AppKit, on a Mac with a signed-in person. It puts an item into the menu
@@ -12,6 +13,7 @@ enum ShellCheck {
         session()
         quitting()
         waysOut()
+        loginItem()
         print("ok")
     }
 
@@ -112,6 +114,71 @@ enum ShellCheck {
         expect(app.quitItems(windowIsOpen: true).count == 2, "both ways out")
         let options = app.quitItems(windowIsOpen: false)[0].submenu?.items.map(\.title)
         expect(options == ["Ganz beenden"], "the app's own words")
+    }
+
+    static func loginItem() {
+        let name = "com.stitchkit.check.login-item"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        struct Refused: Error {}
+        var (status, calls, refuses) = (SMAppService.Status.notFound, [String](), false)
+        var relaunchDisabled = 0
+        func item(at path: String) -> StitchLoginItem {
+            StitchLoginItem(
+                system: .init(
+                    status: { status },
+                    register: {
+                        calls.append("on")
+                        if refuses { throw Refused() }
+                        status = .enabled
+                    },
+                    unregister: {
+                        calls.append("off")
+                        status = .notRegistered
+                    },
+                    disableRelaunch: { relaunchDisabled += 1 },
+                    bundle: URL(filePath: path), defaults: defaults))
+        }
+        let installed = "/Applications/StitchKit Check.app"
+
+        let build = item(at: "/tmp/checkout/build/StitchKit Check.app")
+        build.startQuietly()
+        expect(build.state == .notInstalled && calls.isEmpty, "a build in a checkout stays out")
+        expect((try? build.set(true)) == nil && calls.isEmpty, "and says so to the person")
+        expect(!StitchLoginItem.isInstalled(URL(filePath: "/ApplicationsOld/A.app")), "another folder")
+        let own = FileManager.default.homeDirectoryForCurrentUser.path + "/Applications/A.app"
+        expect(StitchLoginItem.isInstalled(URL(filePath: own)), "the person's own Applications")
+
+        refuses = true
+        item(at: installed).startQuietly()
+        expect(calls == ["on"] && status == .notFound, "a refusal of macOS is not a decision")
+        (refuses, calls) = (false, [])
+        relaunchDisabled = 0
+        let first = item(at: installed)
+        expect(relaunchDisabled == 0 && calls.isEmpty, "nothing changes for an app that does not ask")
+        first.startQuietly()
+        expect(relaunchDisabled == 1, "macOS does not bring the window back")
+        expect(first.state == .on && calls == ["on"], "on at the first start")
+        try? first.set(false)
+        expect(first.state == .off && calls == ["on", "off"], "the person turns it off")
+        let updated = item(at: installed)
+        updated.startQuietly()
+        expect(updated.state == .off && calls == ["on", "off"], "an update leaves it off")
+        try? updated.set(true)
+        expect(updated.state == .on, "the person turns it on again")
+
+        defaults.removePersistentDomain(forName: name)
+        (status, calls) = (.notRegistered, [])
+        item(at: installed).startQuietly()
+        expect(calls == ["on"], "on at the first start of an app that macOS knows by its service")
+
+        (status, calls) = (.requiresApproval, [])
+        updated.refresh()
+        expect(updated.state == .needsApproval, "forbidden in System Settings")
+        updated.startQuietly()
+        expect(calls.isEmpty, "which a start does not touch")
     }
 
     static func expect(_ passed: Bool, _ what: String) {

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+An app in the menu bar can come back after a restart without its window and Dock icon.
+
+### Added
+
+- `StitchLoginItem` starts the app at login ([README](README.md#after-a-restart)).
+  - `startQuietly()` keeps the app in the menu bar after a restart, and turns the login item on at the first start. Without it macOS brings the app back as it was.
+  - `state` and `set(_:)` are for a switch in the settings.
+
 ## [0.1.0] - 2026-12-23
 
 What every Mac app in the menu bar writes again: a panel that behaves, and a Quit that leaves the item in place.
