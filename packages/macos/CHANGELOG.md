@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
 A menu bar app comes back quietly after a restart, lights up its buttons, and shows every edit while it stays open.
 
 ### Added

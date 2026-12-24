@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: macos-service-app-place
+## Released migration: 0.151.0
+
+### macos-service-app-place
 
 **Who must act:** projects that call `createMacosService` with `bundle`. A service that is a file of its own is not affected.
 
