@@ -232,6 +232,10 @@ extension AppDelegate: StitchLiveApp {
 }
 ```
 
+A SwiftUI list finds its rows only when it is drawn, so one that is made in `begin` comes up at its top. To
+keep the place, make the content in `warm`: put it into a window that is never shown, at the size of the
+real one, scroll it there, and move its `contentViewController` over in `begin`.
+
 `StitchMenuBarItem(name:panel:in:)` takes the item that the `leave()` of the one before gave away. An app
 that runs with `StitchApp` writes a small class for `StitchLiveApp` and answers with it as `delegate`.
 
