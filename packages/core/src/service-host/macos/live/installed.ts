@@ -68,7 +68,7 @@ export type MacosInstalledLiveEvent =
   | { readonly kind: 'started'; readonly reason: string; readonly ms: number }
   /** The running app shows the edit. `ms` is all of it, `compileMs` the part of the compiler. */
   | { readonly kind: 'shown'; readonly compileMs: number; readonly ms: number }
-  /** The build is ready, and the app takes it later: at its next start, or when the person is done. */
+  /** The build is ready, and the app takes it later, or the one after it; `reason` says why. */
   | { readonly kind: 'waiting'; readonly reason: string }
   /** The build failed or was refused. The app goes on with the one before. */
   | { readonly kind: 'failed'; readonly message: string };
@@ -222,11 +222,11 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
   const runs = async (app: MacosInstalledApp) =>
     (await inspectMacosApp(place(app))).pids.length > 0;
 
-  /** What the running app says of the build; nothing while it waits for the person. */
+  /** What the running app says of the build, or why nobody waits for that any more. */
   async function answer(
     app: MacosInstalledApp,
     library: string,
-  ): Promise<string | undefined> {
+  ): Promise<{ readonly words: string } | { readonly reason: string }> {
     const end = performance.now() + PATIENCE_MS;
     let edited = false;
     void wanted.promise.then(() => {
@@ -234,7 +234,7 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
     });
     while (performance.now() < end && !edited && !signal?.aborted) {
       const [path, words] = (await textOf(join(folder, 'shown'))).split('\n');
-      if (path === library) return words ?? '';
+      if (path === library) return { words: words ?? '' };
       await sleep(ANSWER_POLL_MS);
       if (!(await runs(app))) {
         hasEnded = true;
@@ -243,7 +243,9 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
         );
       }
     }
-    return undefined;
+    if (edited) return { reason: 'a newer edit is on its way' };
+    if (signal?.aborted) return { reason: 'nobody follows the edits any more' };
+    return { reason: 'the person is in the middle of something' };
   }
 
   async function bring(app: MacosInstalledApp): Promise<MacosInstalledLiveEvent> {
@@ -263,9 +265,9 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
     }
     if (!isRunning)
       return { kind: 'waiting', reason: 'the app does not run; its next start has it' };
-    const words = await answer(app, library);
-    if (words === undefined)
-      return { kind: 'waiting', reason: 'the person is in the middle of something' };
+    const answered = await answer(app, library);
+    if ('reason' in answered) return { kind: 'waiting', reason: answered.reason };
+    const { words } = answered;
     return words === 'ok'
       ? { kind: 'shown', compileMs, ms: since() }
       : { kind: 'failed', message: `The app keeps the build it has: ${words}` };

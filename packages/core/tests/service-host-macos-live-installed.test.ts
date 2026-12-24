@@ -258,7 +258,7 @@ test('an edit does not wait behind one the person keeps waiting', async () => {
   const second = edit('Home.swift', 'three');
   expect(await first).toEqual({
     kind: 'waiting',
-    reason: 'the person is in the middle of something',
+    reason: 'a newer edit is on its way',
   });
   app.answer = 'ok';
   expect((await second).kind).toBe('shown');
