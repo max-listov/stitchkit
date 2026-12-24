@@ -77,6 +77,23 @@ describe('macosAppSources', () => {
     expect(files.filter((path) => names.has(basename(path)))).toEqual([]);
   });
 
+  test('needs no Xcode: every attribute works with the Command Line Tools alone', () => {
+    // `@State` is a macro since the macOS 27 SDK, and its plugin comes only with Xcode. A new name
+    // belongs here once a Mac without Xcode has compiled it: CI does on macOS 27.
+    const known = new Set(
+      `@main @MainActor @Observable @ObservationIgnored @Environment @ViewBuilder @StitchHoverState
+       @available @convention @escaping @objc @unknown
+       #available #selector #if #endif`.split(/\s+/),
+    );
+    const { host, app } = macosInstalledLiveSources();
+    const used = [...files, ...macosLiveSources(), ...host, ...app].flatMap((path) => {
+      const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
+      return code.match(/(?<![\w"])[@#][A-Za-z]\w*/g) ?? [];
+    });
+    expect([...new Set(used)].filter((name) => !known.has(name))).toEqual([]);
+    expect(used).toContain('@StitchHoverState');
+  });
+
   test('has no look: no colour, font, corner or material of its own', () => {
     for (const path of files) {
       const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');

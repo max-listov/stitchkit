@@ -29,6 +29,19 @@ await buildMacosApp({
 The files compile into the app's own module, so there is nothing to import in Swift. All names begin
 with `Stitch`. macOS 14 or later.
 
+Xcode is not needed: the Command Line Tools build these files. In your own views `@State` does need it
+since the macOS 27 SDK, where it became a macro with a plugin that only Xcode has. The type behind it
+works without:
+
+```swift
+typealias ViewState = SwiftUI.State
+
+struct Row: View {
+    @ViewState private var isOpen = false
+    // …
+}
+```
+
 ## An app
 
 ```swift

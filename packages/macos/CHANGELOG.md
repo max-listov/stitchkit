@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The files build with the Command Line Tools alone again, without Xcode ([README](README.md)).
+  `StitchHover.swift` used `@State`, which the macOS 27 SDK made a macro whose plugin only Xcode has, so an app that took `macosAppSources()` did not compile there, with or without the light under the pointer.
+
 ## [0.1.1] - 2026-12-24
 
 A menu bar app comes back quietly after a restart, lights up its buttons, and shows every edit while it stays open.

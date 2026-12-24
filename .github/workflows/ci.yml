@@ -228,11 +228,22 @@ jobs:
 
   # The Swift files are compiled and run here and nowhere else: AppKit exists only on a Mac.
   macos:
-    name: Mac app package
+    name: Mac app package / ${{ matrix.tools }}
     if: needs.plan.outputs.macos == 'true'
     needs: plan
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tools: Xcode 26
+            runner: macos-15
+            developer: /Applications/Xcode_26.3.app/Contents/Developer
+          # Apps are also built on Macs without Xcode, where a macro of SwiftUI has no plugin.
+          - tools: Command Line Tools 27
+            runner: xcode-27
+            developer: /Library/Developer/CommandLineTools
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -248,7 +259,7 @@ jobs:
       - run: bun --filter stitchkit-macos check
       - run: bun --filter stitchkit-macos test
         env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+          DEVELOPER_DIR: ${{ matrix.developer }}
       - run: bun --filter stitchkit-macos build
 
   starter-package:

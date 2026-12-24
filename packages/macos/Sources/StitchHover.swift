@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// `@State` is a macro since the macOS 27 SDK, and the plugin it needs comes only with Xcode. The type
+/// behind it builds with the Command Line Tools alone.
+private typealias StitchHoverState = SwiftUI.State
+
 /// What lies over a control while the pointer is on it and while it is held down. The colours are
 /// the app's; a clear one shows nothing.
 nonisolated struct StitchHoverColors: Sendable {
@@ -42,7 +46,7 @@ struct StitchHover<S: Shape>: ViewModifier {
     let colors: StitchHoverColors
     let reach: CGSize
     let pressed: Bool
-    @State private var over = false
+    @StitchHoverState private var over = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.stitchHoverShown) private var shown
 
