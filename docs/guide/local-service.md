@@ -612,7 +612,7 @@ A changed `HOME` is refused with `FOREIGN_HOME`: launchd has one list of service
 
 ### Keep a secret from the programs of the person
 
-A service of the person's account hides nothing from the other programs of that account. Give the service an account of its own, and nobody but it reads its files. `sysadminctl -h` says which numbers such an account may have; on macOS 27 they are 450 to 499:
+A service of the person's account hides nothing from the other programs of that account. Give the service an account of its own, and nobody but it reads its files. `sysadminctl -h` says which numbers such an account may have; on macOS 27 they are 450 to 499. With another number it makes no account and still ends with code 0, so ask `id _home` afterwards:
 
 ```bash
 sudo sysadminctl -addUser _home -UID 480 -roleAccount -home /private/var/home-service

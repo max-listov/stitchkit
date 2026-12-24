@@ -8,6 +8,7 @@ import {
   copyFileSync,
   existsSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   statSync,
 } from 'node:fs';
@@ -163,7 +164,8 @@ describe('the process on the other end', () => {
     copyFileSync(curl, copy);
     chmodSync(copy, 0o755);
     const { seen } = await askAs(copy, curlTo(path));
-    expect(seen?.executable).toBe(copy);
+    // The kernel names the place, and the temporary directory of a Mac is behind a link.
+    expect(seen?.executable).toBe(realpathSync(copy));
   });
 
   test('programs that call at once are each named', async () => {

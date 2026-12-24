@@ -83,7 +83,10 @@ describe.skipIf(process.platform !== 'darwin')('a service under launchd', () => 
         const [, uid] = /UID in \d+-(\d+) range/.exec(help.stderr + help.stdout) ?? [];
         if (uid === undefined) throw new Error(`no range of numbers in ${help.stderr}`);
         const named = ['-addUser', account, '-UID', String(Number(uid) - 1)];
-        must('sysadminctl', ...named, '-roleAccount', '-home', home);
+        const added = sudo('sysadminctl', ...named, '-roleAccount', '-home', home);
+        // It ends with code 0 also when it made nothing.
+        if (spawnSync('id', ['-u', account]).status !== 0)
+          throw new Error(`no account: ${added.stdout}${added.stderr}`);
         must('mkdir', '-p', home);
         must('chown', account, home);
         // This user could replace the shell there.
