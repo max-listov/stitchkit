@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+An app in the menu bar builds on a Mac without Xcode again.
+
 ### Fixed
 
 - The files build with the Command Line Tools alone again, without Xcode ([README](README.md)).

@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+The Mac app of a new local service builds on a Mac without Xcode.
+
 ### Fixed
 
 - The Mac app of the local service template builds with the Command Line Tools alone, without Xcode.
