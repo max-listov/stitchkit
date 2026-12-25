@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-25
+
 The Mac app of a new local service builds on a Mac without Xcode.
 
 ### Changed
