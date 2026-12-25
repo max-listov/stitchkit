@@ -21,7 +21,7 @@
     },
     "packages/core": {
       "name": "stitchkit",
-      "version": "0.151.0",
+      "version": "0.151.1",
       "bin": {
         "stitchkit": "./dist/entrypoints/bin/upgrade-cli.js",
       },
@@ -129,7 +129,7 @@
     },
     "packages/macos": {
       "name": "stitchkit-macos",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "stitchkit": "workspace:^",

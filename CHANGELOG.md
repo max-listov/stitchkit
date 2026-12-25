@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.151.1] - 2026-12-25
+
 A notarization that Apple has not answered in time names its submission, so it can be waited for.
 
 ### Fixed

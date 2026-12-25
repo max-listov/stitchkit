@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-25
+
 An app in the menu bar builds on a Mac without Xcode again.
 
 ### Fixed
