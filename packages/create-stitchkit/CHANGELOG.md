@@ -14,6 +14,10 @@ step is overwritten by the next release.
 
 The Mac app of a new local service builds on a Mac without Xcode.
 
+### Changed
+
+- A new project starts on StitchKit 0.151.1.
+
 ### Fixed
 
 - The Mac app of the local service template builds with the Command Line Tools alone, without Xcode.
