@@ -6,8 +6,10 @@ import type { AgentRuntimeResult } from '../runtime-result';
  * Live submissions are the one executing (`head`) and one successor per conversation
  * (`pending`): conversations may share a key, and a run answers only its own. A further
  * submission of a conversation coalesces onto its successor instead of queueing, so it
- * cannot accumulate work faster than the key retires it. `acceptanceTail` serialises acceptance so a caller never observes its
- * ticket before the durable record it refers to exists.
+ * cannot accumulate work faster than the key retires it. Per-key acceptance barriers
+ * serialise the durable write → publish → coordinator handoff chain regardless of
+ * `coalescePending`, so the coordinator always receives runs in the exact order
+ * `orderRuns` / `reduceAcquire` expects.
  */
 export interface RuntimeAdmission {
   runId: string;
@@ -18,11 +20,15 @@ export interface RuntimeAdmission {
   };
 }
 
+export interface RuntimeAcceptanceBarrier {
+  readonly previous: Promise<void>;
+  release(): void;
+}
+
 export interface RuntimeAdmissionLane {
   head?: RuntimeAdmission;
   /** By conversation, in the order they run. */
   readonly pending: Map<string, RuntimeAdmission>;
-  acceptanceTail: Promise<void>;
 }
 
 export interface RuntimeAdmissionReservation {
@@ -38,11 +44,13 @@ export interface RuntimeAdmissionLanes {
     runId: string,
   ): RuntimeAdmissionReservation;
   settle(key: string, admission: RuntimeAdmission): void;
-  waitForAcceptances(lane: RuntimeAdmissionLane): Promise<void>;
+  enqueueAcceptance(key: string): RuntimeAcceptanceBarrier;
+  waitForAcceptances(key: string): Promise<void>;
 }
 
 export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
   const lanes = new Map<string, RuntimeAdmissionLane>();
+  const acceptanceTails = new Map<string, Promise<void>>();
 
   const admit = (runId: string): RuntimeAdmission => {
     const admission = { runId, completion: Promise.withResolvers<AgentRuntimeResult>() };
@@ -57,7 +65,6 @@ export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
       const existing = lanes.get(key);
       const lane: RuntimeAdmissionLane = existing ?? {
         pending: new Map(),
-        acceptanceTail: Promise.resolve(),
       };
       if (!existing) lanes.set(key, lane);
       if (!lane.head) {
@@ -86,13 +93,33 @@ export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
       if (!lane.head) lanes.delete(key);
     },
 
-    async waitForAcceptances(lane) {
+    enqueueAcceptance(key) {
+      const previous = acceptanceTails.get(key) ?? Promise.resolve();
+      const done = Promise.withResolvers<void>();
+      const next = previous.catch(() => undefined).then(() => done.promise);
+      acceptanceTails.set(key, next);
+      let released = false;
+      return {
+        previous,
+        release() {
+          if (released) return;
+          released = true;
+          done.resolve();
+          if (acceptanceTails.get(key) === next) {
+            acceptanceTails.delete(key);
+          }
+        },
+      };
+    },
+
+    async waitForAcceptances(key) {
       // The tail is replaced by each acceptance, so settling on a stale tail
       // would return before a submission accepted in the meantime.
       while (true) {
-        const tail = lane.acceptanceTail;
+        const tail = acceptanceTails.get(key);
+        if (!tail) return;
         await tail.catch(() => undefined);
-        if (tail === lane.acceptanceTail) return;
+        if (acceptanceTails.get(key) === tail) return;
       }
     },
   };

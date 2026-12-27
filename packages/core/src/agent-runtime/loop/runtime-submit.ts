@@ -14,7 +14,10 @@ import {
 } from '../schemas';
 import type { AgentStoreMutationResult } from '../stores/store';
 import { AgentRuntimeConflictError, appliedSnapshot } from '../terminal-commit';
-import type { RuntimeAdmissionReservation } from './admission-lanes';
+import type {
+  RuntimeAcceptanceBarrier,
+  RuntimeAdmissionReservation,
+} from './admission-lanes';
 import type { AgentInputPolicy } from './coordinator';
 import {
   assertAgentQuietWindow,
@@ -59,8 +62,7 @@ interface Submission<CONTEXT> {
   openedWindow?: QuietWindowHandle;
   joinedWindow?: QuietWindowHandle;
   coalesceIntoRunId?: string;
-  previousAcceptance: Promise<void>;
-  acceptanceDone: PromiseWithResolvers<void>;
+  acceptance: RuntimeAcceptanceBarrier;
   previousWindowWrite?: Promise<void>;
   windowWriteDone?: QuietWindowWrite;
   outerAccepted: PromiseWithResolvers<void>;
@@ -201,14 +203,7 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     admissionLanes: state.admissionLanes,
     nowMs: performance.now(),
   });
-  const { reservation } = lanes;
-  const previousAcceptance = reservation?.lane.acceptanceTail ?? Promise.resolve();
-  const acceptanceDone = Promise.withResolvers<void>();
-  if (reservation) {
-    reservation.lane.acceptanceTail = previousAcceptance
-      .catch(() => undefined)
-      .then(() => acceptanceDone.promise);
-  }
+  const acceptance = state.admissionLanes.enqueueAcceptance(key);
   return {
     input,
     context,
@@ -218,8 +213,7 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     userMessage,
     queuedRun,
     ...lanes,
-    previousAcceptance,
-    acceptanceDone,
+    acceptance,
     outerAccepted,
     outerAdmission,
     outerResult,
@@ -267,7 +261,7 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
   const { config } = state;
   const { input, reservation, openedWindow, joinedWindow, key } = submission;
   try {
-    await submission.previousAcceptance.catch(() => undefined);
+    await submission.acceptance.previous.catch(() => undefined);
     await submission.previousWindowWrite?.catch(() => undefined);
     await config.models.preflight?.({
       context: submission.context,
@@ -336,7 +330,7 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     }
   } finally {
     submission.windowWriteDone?.resolve();
-    submission.acceptanceDone.resolve();
+    submission.acceptance.release();
     handedOff();
   }
 }
@@ -478,7 +472,7 @@ function handOffToCoordinator<CONTEXT, TOOLS extends AgentToolSet>(
       const closed = () => state.gate.closed;
       if (openedWindow && !(await settleQuietWindow(openedWindow, signal, closed)))
         throw closedError();
-      if (reservation) await state.admissionLanes.waitForAcceptances(reservation.lane);
+      if (reservation) await state.admissionLanes.waitForAcceptances(key);
       return {
         runId: acceptedRun.id,
         execute: () => state.executeRun({ acceptedRun, context, signal, key }),

@@ -15,6 +15,14 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Parallel agent submissions to the same conversation without coalescing now reach the coordinator in storage order instead of conflicting on run acquisition.
+
+### Fixed
+
+- `stitchkit/agent-runtime`: `createAgentRuntime().submit()` now serializes durable write, admission publication and coordinator handoff per key even when `coalescePending` is `false`.
+  Prevents parallel submissions to the same conversation from overtaking each other and failing with `AgentRunUnsettledError` during run acquisition.
+  **Affects:** `stitchkit/agent-runtime` createAgentRuntime
+
 ## [0.152.1] - 2026-12-27
 
 Standalone builds keep temporary files out of the working directory, and tests can verify package process bootstrap without internal protocol details.
