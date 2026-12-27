@@ -73,7 +73,6 @@ export interface PreparedTelegramVideo {
   readonly startTimestamp?: number;
   /** Remove the private temporary directory (never deletes the original `source` file). */
   dispose(): Promise<void>;
-  [Symbol.asyncDispose](): Promise<void>;
 }
 
 /** Options for {@link prepareTelegramVoice}. */
@@ -322,7 +321,6 @@ export async function prepareTelegramVideo(
         startTimestamp: Math.floor(options.startTimestamp),
       }),
       dispose,
-      [Symbol.asyncDispose]: dispose,
     };
   } catch (error) {
     await dispose();

@@ -422,26 +422,26 @@ while not line.endswith(b'\\n'):
     line += chunk
 msg = json.loads(line.decode('utf8').strip())
 child_pid = msg['pid']
+def is_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        stat = open(f'/proc/{pid}/stat').read()
+        return stat.rsplit(')', 1)[1].split()[0] != 'Z'
+    except FileNotFoundError:
+        return False
 time.sleep(0.25)
-alive_after_thread_exit = True
-try:
-    os.kill(child_pid, 0)
-except ProcessLookupError:
-    alive_after_thread_exit = False
+alive_after_thread_exit = is_alive(child_pid)
 s1.close()  # Closing fd 3 triggers owner-loss cleanup!
+os.waitpid(holder['guard_pid'], 0)
 deadline = time.time() + 5.0
 while time.time() < deadline:
-    try:
-        os.kill(child_pid, 0)
-        time.sleep(0.02)
-    except ProcessLookupError:
+    if not is_alive(child_pid):
         break
-alive_after_close = True
-try:
-    os.kill(child_pid, 0)
-except ProcessLookupError:
-    alive_after_close = False
-os.waitpid(holder['guard_pid'], 0)
+    time.sleep(0.02)
+alive_after_close = is_alive(child_pid)
 print(json.dumps({'afterThreadExit': alive_after_thread_exit, 'afterClose': alive_after_close}))
 `,
       );

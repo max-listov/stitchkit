@@ -75,8 +75,8 @@ function createSpawningProbeQuery(
   const seenOptions: Array<Options | undefined> = [];
   const childScript = `
     const fs = require('node:fs');
-    fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
     process.on('SIGTERM', () => setTimeout(() => process.exit(0), ${trapDelayMs}));
+    fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
     setInterval(() => {}, 1000);
   `;
   const query: ClaudeSdkDriverConfig['query'] = ({ prompt, options }) => {

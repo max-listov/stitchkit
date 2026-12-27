@@ -81,7 +81,7 @@ function packageGuardCandidates(relativePath: string): string[] {
  * or `undefined` when none is built for that target.
  */
 export function nativeOwnerLossGuardBinaryPath(
-  platform: NodeJS.Platform = process.platform,
+  platform: string = process.platform,
   arch: string = process.arch,
 ): string | undefined {
   const relativePath = `native-guard/bin/owner-loss-guard-${platform}-${arch}`;
@@ -113,8 +113,8 @@ function resolveRealPath(path: string): string | undefined {
 
 export interface ResolveNativeOwnerLossGuardOptions {
   readonly execPath?: string;
-  readonly env?: NodeJS.ProcessEnv;
-  readonly platform?: NodeJS.Platform;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly platform?: string;
   readonly arch?: string;
   readonly entry?: string;
 }
