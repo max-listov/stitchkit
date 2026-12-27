@@ -124,6 +124,8 @@ const COVERED: Record<string, string> = {
   TelegramBotApiCall: 'entrypoints/telegram.ts',
   CreateTelegramForumTopicInput: 'entrypoints/telegram.ts',
   EnsureTelegramForumTopicInput: 'entrypoints/telegram.ts',
+  TelegramApiRouteConfig: 'entrypoints/telegram.ts',
+  DownloadTelegramBotFileOptions: 'entrypoints/telegram.ts',
   TelegramMediaGroupBatchOptions: 'entrypoints/telegram.ts',
   SendTelegramMediaGroupsInput: 'entrypoints/telegram.ts',
   TelegramSendLedgerConfig: 'entrypoints/telegram.ts',

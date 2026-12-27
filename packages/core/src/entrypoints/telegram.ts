@@ -11,6 +11,20 @@ export type {
   TelegramAnswerMessage,
 } from '../telegram/answer-delivery';
 export {
+  createTelegramApiRoute,
+  TELEGRAM_CLOUD_API_ROOT,
+  TELEGRAM_CLOUD_FILE_LIMIT_BYTES,
+  TELEGRAM_LOCAL_FILE_LIMIT_BYTES,
+  TELEGRAM_UPDATE_BOUND_METHODS,
+  type TelegramApiRoute,
+  type TelegramApiRouteCallOptions,
+  type TelegramApiRouteCallResult,
+  type TelegramApiRouteConfig,
+  type TelegramApiRouteState,
+  type TelegramApiRouteTarget,
+  type TelegramUpdateBoundMethod,
+} from '../telegram/api-route';
+export {
   callTelegramBotApi,
   redactTelegramBotToken,
   TELEGRAM_BOT_TOKEN_PATTERN,
@@ -34,6 +48,14 @@ export {
   type TelegramBroadcastFailure,
   TelegramBroadcastFailureSchema,
 } from '../telegram/broadcast-failure';
+export {
+  DEFAULT_TELEGRAM_FILE_DOWNLOAD_MAX_BYTES,
+  type DownloadedTelegramBotFile,
+  type DownloadTelegramBotFileOptions,
+  downloadTelegramBotFile,
+  TelegramFileDownloadError,
+  type TelegramFileDownloadRefusal,
+} from '../telegram/file-download';
 export {
   type CreateTelegramForumTopicInput,
   createTelegramForumTopic,

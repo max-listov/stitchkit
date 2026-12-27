@@ -19,6 +19,8 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | the operator's chat: product events, apart from the journal | `createTelegramOperatorChannel` |
 | a broadcast that survives crashes, deploys and Ctrl-C | `runTelegramBroadcast` |
 | a file the local Bot API server wrote to disk | `createTelegramLocalFiles` |
+| local-first Bot API route (`local -> cloud`) with safe pre-dispatch failover and pinned update methods | `createTelegramApiRoute` — [below](#local-first-bot-api-route-and-file-downloads) |
+| bounded incoming file download (`getFile` -> local disk or HTTPS, token-redacted) | `downloadTelegramBotFile` — [below](#local-first-bot-api-route-and-file-downloads) |
 | the waveform of a voice message: packed for `sendVoice`, drawn in a page | `readTelegramVoiceWaveform`, `stitchkit/telegram/voice` — [below](#voice-waveforms) |
 | why a send was refused | `classifyTelegramSendFailure` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | Mini App `initData` | `verifyTelegramInitData` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
@@ -1130,3 +1132,60 @@ const result = await ledger.execute({
   (retryable with the same `fingerprint`), whereas ambiguous network drops, 5xx responses, and
   `recover()` after a process crash transition to `unknown` and refuse blind retries with
   `reason: 'outcome-unknown'` (or `'in-flight'` while another worker is sending).
+
+## Local-first Bot API route and file downloads
+
+Bots running beside a local `--local` `telegram-bot-api` server gain a 2000 MiB upload ceiling
+and optional `sendVoice` waveform support, while still wanting graceful fallback to the cloud
+Bot API if the local server restarts or is offline. `createTelegramApiRoute` owns that decision:
+
+```ts
+import {
+  createTelegramApiRoute,
+  createTelegramBotTransport,
+  downloadTelegramBotFile,
+} from 'stitchkit/telegram'
+
+const route = createTelegramApiRoute({
+  token: env.BOT_TOKEN,
+  localRoot: env.LOCAL_BOT_API_ROOT ?? null,
+  fetch: createTelegramBotTransport(),
+  onStateChange: (next, previous) => logger.warn('Bot API route changed', { next, previous }),
+})
+
+const { result, route: used } = await route.call('sendMessage', {
+  params: { chat_id: chatId, text: 'Ready' },
+})
+```
+
+- **Failover only when nothing left.** `resolve()` probes `getMe` on `localRoot` within
+  `probeTimeoutMs`, caches healthy responses for `aliveMs` (reading `supportsVoiceWaveform` and
+  `voiceWaveformVersion` via `readTelegramVoiceWaveformSupport`), and backs off for `retryMs`
+  when degraded. During `call()`, a `TelegramNotDispatchedError` triggers one failover to cloud;
+  a connection drop or timeout after request bytes were written never fails over, preventing
+  duplicate messages.
+- **Update-bound methods stay pinned.** `call()` refuses `TELEGRAM_UPDATE_BOUND_METHODS`
+  (`getUpdates`, `deleteWebhook`, `getWebhookInfo`, `getFile`, `answerCallbackQuery`) with
+  `TypeError` so `file_id`s and callback IDs never cross servers; call them explicitly with
+  `route.callUpdateBound('local' | 'cloud', method, options)`.
+
+To fetch an incoming file safely from either a local Bot API server or the public cloud API,
+use `downloadTelegramBotFile`:
+
+```ts
+const file = await downloadTelegramBotFile({
+  token: env.BOT_TOKEN,
+  fileId,
+  apiRoot: owningRoute.root,
+  localFiles, // optional createTelegramLocalFiles handle
+  removeAfterRead: true,
+  maxBytes: 20 * 1024 * 1024,
+  signal,
+})
+```
+
+`downloadTelegramBotFile` calls `getFile` through `callTelegramBotApi`, reads straight from disk
+within `localFiles` when configured (refusing oversized files before loading them into memory),
+or streams `<apiRoot>/file/bot<token>/<file_path>` with `redirect: 'manual'`, checking
+`file_size`, `Content-Length`, and streamed bytes against `maxBytes` while redacting the bot
+token on every error.

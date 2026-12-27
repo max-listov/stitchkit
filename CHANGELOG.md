@@ -37,6 +37,11 @@ Telegram gets forum topic primitives and thread failure classification alongside
 
 ### Added
 
+- `stitchkit/telegram`: added `createTelegramApiRoute` for local-first Bot API routing (`local -> cloud`) with TTL-cached `getMe` probes and safe failover.
+  - Exposes `state`, `resolve`, `markLocalDegraded`, `call`, and pinned `callUpdateBound` for `TELEGRAM_UPDATE_BOUND_METHODS` (`getUpdates`, `deleteWebhook`, `getWebhookInfo`, `getFile`, `answerCallbackQuery`).
+  - Fails over to cloud only before dispatch or on `TelegramNotDispatchedError` (never after uncertain mid-request drops), tracks `fileLimitBytes`, `degraded`, and `readTelegramVoiceWaveformSupport`, and reports changes via `onStateChange`.
+- `stitchkit/telegram`: added `downloadTelegramBotFile` (`TelegramFileDownloadError`) for unified, size-bounded incoming file downloads over `getFile`.
+  - Reads through `createTelegramLocalFiles` (with optional `removeAfterRead`) when configured or streams `<apiRoot>/file/bot<token>/<file_path>` with `redirect: 'manual'`, enforcing `maxBytes` on metadata, `Content-Length`, and streamed bytes while redacting bot tokens from every error.
 - `stitchkit/telegram/html`: added `splitTelegramText` (`TelegramPlainTextSplitOptions`) to split plain text within `TELEGRAM_TEXT_LIMIT` or a custom limit.
   - Prefers newline then whitespace boundaries, preserves UTF-16 surrogate pairs, and emits zero empty chunks.
 - `stitchkit/telegram`: added `buildTelegramMediaGroupBatches` and `sendTelegramMediaGroups` for chunked album and single-item media delivery.

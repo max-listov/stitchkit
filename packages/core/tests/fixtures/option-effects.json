@@ -9088,6 +9088,67 @@
       "test": "sqliteTelegramSendLedgerStore accepts a custom table name, prunes old rows, and refuses invalid table names"
     }
   },
+  "TelegramApiRouteConfig": {
+    "token": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "localRoot": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "cloudRoot": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "localFileLimitBytes": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "cloudFileLimitBytes": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "probeTimeoutMs": {
+      "test": "degrades to cloud when local probe times out at probeTimeoutMs"
+    },
+    "aliveMs": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "retryMs": {
+      "test": "falls back local -> cloud on ECONNREFUSED / TelegramNotDispatchedError and recovers after retryMs"
+    },
+    "fetch": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "now": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    },
+    "onStateChange": {
+      "test": "probes healthy local Bot API, caches for aliveMs, reads waveform support, and supports cloud-only mode"
+    }
+  },
+  "DownloadTelegramBotFileOptions": {
+    "token": {
+      "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    },
+    "fileId": {
+      "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    },
+    "apiRoot": {
+      "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    },
+    "maxBytes": {
+      "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    },
+    "localFiles": {
+      "test": "reads from createTelegramLocalFiles when configured, supports removeAfterRead, and enforces maxBytes on disk"
+    },
+    "removeAfterRead": {
+      "test": "reads from createTelegramLocalFiles when configured, supports removeAfterRead, and enforces maxBytes on disk"
+    },
+    "fetch": {
+      "test": "reads from createTelegramLocalFiles when configured, supports removeAfterRead, and enforces maxBytes on disk"
+    },
+    "signal": {
+      "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    }
+  },
   "AgentCodingWriteHooks": {
     "beforeWrite": {
       "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"
