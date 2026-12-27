@@ -4,7 +4,8 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { probeBootstrapPackageProcess } from '../src/entrypoints/testing';
-import { errnoOf } from '../src/internal/errno';
+import { reapAfterEachTest, trackPidFile } from './support/process-reaper';
+import { processAlive } from './support/process-state';
 
 const SRC = resolve(import.meta.dir, '../src');
 const POSIX = process.platform === 'linux' || process.platform === 'darwin';
@@ -39,6 +40,7 @@ async function compileBinary(dir: string, name: string, source: string): Promise
 }
 
 describe.skipIf(!POSIX)('probeBootstrapPackageProcess (stitchkit/testing)', () => {
+  reapAfterEachTest();
   let root = '';
   let workDir = '';
   let bootstrappedBundle = '';
@@ -202,6 +204,7 @@ if (!bootstrapPackageProcess()) {
 
   test('enforces timeoutMs and kills the guarded process group without survivors', async () => {
     const pidFile = join(root, 'timed-out.pid');
+    trackPidFile(pidFile);
     await expect(
       probeBootstrapPackageProcess({
         entry: bootstrappedBundle,
@@ -215,13 +218,7 @@ if (!bootstrapPackageProcess()) {
     if (existsSync(pidFile)) {
       const pid = Number(readFileSync(pidFile, 'utf8').trim());
       expect(Number.isInteger(pid) && pid > 0).toBe(true);
-      let alive = true;
-      try {
-        process.kill(pid, 0);
-      } catch (error) {
-        if (errnoOf(error) === 'ESRCH') alive = false;
-      }
-      expect(alive).toBe(false);
+      expect(processAlive(pid)).toBe(false);
     }
   });
 

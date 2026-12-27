@@ -1,7 +1,9 @@
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { abortReason } from '../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../internal/deadline';
 import { NativeCommandError } from '../process/contract';
+import { waitForProcessGroupExit } from '../process/group-settlement';
 import { spawnOwnedCommand } from '../process/owned-child';
 import {
   abortOwnerLossLaunch,
@@ -11,6 +13,7 @@ import {
 import { ownerLossAvailable } from '../process/owner-loss-protocol';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+const GROUP_CLEANUP_MS = 5_000;
 
 /** Configuration for verifying that a built entry handles `bootstrapPackageProcess()`. */
 export interface BootstrapPackageProcessProbeOptions {
@@ -159,7 +162,17 @@ export async function probeBootstrapPackageProcess(
           awaitOwnerLossHandshake(child),
           closed,
         ]);
-        if (aborted) throw signal.reason;
+        if (aborted) {
+          await waitForProcessGroupExit(
+            child.pid,
+            performance.now() + GROUP_CLEANUP_MS,
+            async () => {
+              abortOwnerLossLaunch(child.pid);
+              return true;
+            },
+          );
+          throw abortReason(signal);
+        }
         const stdout = Buffer.concat(stdoutChunks).toString('utf8');
         const stderr = Buffer.concat(stderrChunks).toString('utf8');
         if (handshake?.kind === 'started') {
