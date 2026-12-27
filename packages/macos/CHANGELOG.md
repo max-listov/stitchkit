@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 The window, its menu, hints and notifications of a menu bar app no longer have to be written again.
 
 ### ⚠️ Breaking changes

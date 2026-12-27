@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: launcher-commands
+## Released migration: 0.152.0
+
+### launcher-commands
 
 **Who must act:** projects that build the app of a service with `program: { kind: 'launcher' }`, or call `ensureSignedBundle`, `compileMacosLauncher` or `renderMacosLauncherSource`. Every such app has to be built and installed again.
 
@@ -26,7 +28,7 @@ A launcher took every command from launchd, and any program of the person can wr
 5. In the configuration of `ensureSignedBundle`, `compileMacosLauncher` and `renderMacosLauncherSource`, replace `forwardArgv: true` with `commands`, and add `programIdentifiers` where there is no `targetExecutable`. Name the variables your program needs there too: it no longer gets the others.
 6. An app that runs commands of others by its purpose says `commands: 'any'`. Allow it nothing in macOS.
 
-## Unreleased migration: service-not-ready
+### service-not-ready
 
 **Who must act:** projects that catch `LaunchdJobError` around `install` or `restart` of `createMacosService`, those whose `ready` rejects to stop an installation at once, and those whose `ready` reads `pid`.
 
@@ -39,13 +41,13 @@ A program that ends as soon as it starts and one that never answers are the same
 
 `reloadLaunchdJob` throws `LaunchdJobError` as before.
 
-## Unreleased migration: product-command
+### product-command
 
 **Who must act:** projects that read `command` of a `ProductDescription` themselves. A description with one name stays as it is, and so does `createProductInstaller`.
 
 `command` may be one name for every system or `{ darwin, linux }`. Replace `product.command` with `productCommand(product, 'darwin')` or `productCommand(product, 'linux')`, for the system the command runs on.
 
-## Unreleased migration: stdio-close-reason
+### stdio-close-reason
 
 **Who must act:** projects that give `onClose` of `bindStdioProcessSignals` a function with a typed parameter, or that watch `process.stdin` beside the binding.
 
@@ -67,7 +69,7 @@ A stdio MCP server now ends when its client closes the input ([ADR 0387](../deci
    await binding.promise
    ```
 
-## Unreleased migration: harness-instructions
+### harness-instructions
 
 **Who must act:** projects that call `createHeadlessAgentHarness` or `createAgentHarnessFileResources` from `stitchkit/agent-runtime/harness`, or reference the `read_resource` tool in tool approvals or UI hints.
 
@@ -115,7 +117,7 @@ A stdio MCP server now ends when its client closes the input ([ADR 0387](../deci
 
 2. Update `onProfile` consumers to read `event.instructions` (`revision`, `rules`, `catalog`, `skipped`, `opened`, `missing`) instead of `event.resources` and `event.diagnostics`.
 
-## Unreleased migration: mount-connections-close
+### mount-connections-close
 
 **Who must act:** projects that call `mountConnections` from `stitchkit/tools/connections`.
 
@@ -130,7 +132,7 @@ const { tools, close } = await mountConnections(connections)
 // Call `await close()` on shutdown (idempotent; safe for HTTP and OpenAPI too).
 ```
 
-## Unreleased migration: refused-line-record
+### refused-line-record
 
 **Who must act:** scripts and agents that run a StitchKit CLI with `--json` and read the text of a refused line, such as `Unknown option "--topic"`.
 

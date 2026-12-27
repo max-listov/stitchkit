@@ -1,6 +1,8 @@
 # Upgrading stitchkit-macos
 
-## Unreleased migration: open-for-whom
+## Released migration: 0.2.0
+
+### open-for-whom
 
 **Who must act:** apps that set `open` of `StitchApp`, or that call `StitchApp.showInDock()` while they start.
 

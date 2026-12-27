@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-27
+
 The launcher of a Mac service starts only its own program with its own commands, and each process of the service has a name.
 
 ### ⚠️ Breaking changes
