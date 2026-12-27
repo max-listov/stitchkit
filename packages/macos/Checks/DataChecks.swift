@@ -160,19 +160,17 @@ extension ShellCheck {
 
     private static func feed() {
         let system = NotificationCenter()
-        var (opened, losses, isDown) = (0, [String](), true)
+        var (opened, losses) = (0, [String]())
         let feed = StitchFeed(
             lost: { losses.append($0.localizedDescription) }, system: system, first: .milliseconds(40)
         ) {
             opened += 1
-            if isDown { throw StitchProgram.Refusal(reason: "down") }
+            if opened == 1 { throw StitchProgram.Refusal(reason: "down") }
             try await Task.sleep(for: .seconds(60))
         }
         complete {
             expect(!feed.isFollowing && opened == 0, "nothing before the start")
             feed.start()
-            await stitchSettle { losses.count == 1 }
-            isDown = false
             await stitchSettle { opened == 2 }
             expect(losses == ["down"] && opened == 2, "again by itself: \(losses) \(opened)")
             system.post(name: NSWorkspace.didWakeNotification, object: nil)

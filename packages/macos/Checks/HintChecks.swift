@@ -43,10 +43,11 @@ extension ShellCheck {
         window.orderBack(nil)
         let hints = StitchHints.shared
         let root = window.contentView?.superview
-        let areas = root?.trackingAreas.count ?? 0
+        let owned = { root?.trackingAreas.filter { $0.owner === hints }.count ?? 0 }
+        expect(owned() == 0, "nothing listens before attach")
         hints.attach(to: window)
         hints.attach(to: window)
-        expect(root?.trackingAreas.count == areas + 1, "a second call changes nothing")
+        expect(owned() == 1, "a second call changes nothing")
 
         hints.point(at: NSPoint(x: 60, y: 115), in: window)
         expect(button.toolTip == nil && hints.panel == nil, "macOS stays silent, and nothing comes at once")
@@ -62,7 +63,7 @@ extension ShellCheck {
         hints.point(at: NSPoint(x: 60, y: 115), in: window)
         hints.detach(from: window)
         expect(button.toolTip == "Send (⌘⏎)", "a window that is left has its words back")
-        expect(root?.trackingAreas.count == areas, "and nothing listens there")
+        expect(owned() == 0, "and nothing listens there")
         window.close()
     }
 

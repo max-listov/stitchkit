@@ -8,9 +8,9 @@ The window, its menu, hints and notifications of a menu bar app no longer have t
 
 ### ⚠️ Breaking changes
 
-**Who must act:** apps that set `open` of `StitchApp`, or that call `StitchApp.showInDock()` while they start ([migration](UPGRADING.md#unreleased-migration-open-for-whom)).
+**Who must act:** apps that set `open` of `StitchApp`, or that call `StitchApp.showInDock()` while they start ([migration](UPGRADING.md#open-for-whom)).
 
-- `stitchkit-macos`: `StitchApp.open` is told for whom the window comes ([migration](UPGRADING.md#unreleased-migration-open-for-whom)). An app whose window opened only after the first answer of its service took the keyboard after a start with `--behind`, because that start counted only while macOS launched the app.
+- `stitchkit-macos`: `StitchApp.open` is told for whom the window comes ([migration](UPGRADING.md#open-for-whom)). An app whose window opened only after the first answer of its service took the keyboard after a start with `--behind`, because that start counted only while macOS launched the app.
   - Before: `app.open = { window.show() }`. After: `app.open = { window.show(as: $0) }`.
   - `StitchApp.showInDock()` no longer looks at `--behind` itself: say `showInDock(as: .behind)`.
   - **Affects:** `stitchkit-macos` `StitchApp`

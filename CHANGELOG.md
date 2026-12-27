@@ -100,7 +100,7 @@ The launcher of a Mac service starts only its own program with its own commands,
 
   **Affects:** `stitchkit/cli` createCli(behaviour)
 - `stitchkit/tools/connections`: `mountConnections` returns `{ tools, close }` (`MountedConnections`) instead of a bare array so local stdio MCP processes can be stopped cleanly.
-  Destructure `{ tools, close }` and call `await close()` on shutdown (idempotent and safe for HTTP and OpenAPI connections too). See the [migration](docs/guide/upgrading.md#unreleased-migration-mount-connections-close).
+  Destructure `{ tools, close }` and call `await close()` on shutdown (idempotent and safe for HTTP and OpenAPI connections too). See the [migration](docs/guide/upgrading.md#mount-connections-close).
 
   ```ts
   // Before
@@ -112,7 +112,7 @@ The launcher of a Mac service starts only its own program with its own commands,
   **Affects:** `stitchkit/tools/connections` mountConnections
 
 - `stitchkit/agent-runtime/harness`: `loadAgentInstructions` and `read_skill` replace `createAgentHarnessFileResources`, `read_resource`, and `HeadlessAgentHarnessConfig.resources` so rules reload once per run and opened skills survive compaction without breaking prompt caching.
-  `createHeadlessAgentHarness` now takes optional `instructions` (`load`, `preamble`, `stepInstructions`, `cacheControl`, `estimateTokens`), passes the run's `instructions` snapshot into `tools(context)`, updates the step system message after the cache breakpoint when `read_skill` runs, persists opened skills across compaction via a conversation state slot, and reports audit-safe metadata (`revision`, `rules`, `catalog`, `skipped`, `opened`, `missing`) on `AgentHarnessProfileEvent.instructions`. Missing required rules or escaping symlinks fail loudly with `AgentInstructionError` before any model call. See the [agent runtime guide](docs/guide/agent-runtime.md#published-headless-harness-and-structured-runner), [ADR 0412](docs/decisions/0412-agent-instructions-load-per-run-and-survive-compaction.md) and the [migration](docs/guide/upgrading.md#unreleased-migration-harness-instructions).
+  `createHeadlessAgentHarness` now takes optional `instructions` (`load`, `preamble`, `stepInstructions`, `cacheControl`, `estimateTokens`), passes the run's `instructions` snapshot into `tools(context)`, updates the step system message after the cache breakpoint when `read_skill` runs, persists opened skills across compaction via a conversation state slot, and reports audit-safe metadata (`revision`, `rules`, `catalog`, `skipped`, `opened`, `missing`) on `AgentHarnessProfileEvent.instructions`. Missing required rules or escaping symlinks fail loudly with `AgentInstructionError` before any model call. See the [agent runtime guide](docs/guide/agent-runtime.md#published-headless-harness-and-structured-runner), [ADR 0412](docs/decisions/0412-agent-instructions-load-per-run-and-survive-compaction.md) and the [migration](docs/guide/upgrading.md#harness-instructions).
 
   ```ts
   // Before
