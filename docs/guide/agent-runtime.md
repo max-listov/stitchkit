@@ -526,7 +526,9 @@ discovering models, checking pricing ceilings, and keeping a cached catalog in s
   unauthenticated public access or a static/dynamic `apiKey`, extracting `canonicalSlug`,
   `description`, `createdAt`, `aliasTarget`, `inputModalities`, `outputModalities`, `tokenizer`,
   `topProviderContextLength`, `maxCompletionTokens`, `reasoning`, per-unit/cache/conditional
-  `pricingTiers`, and endpoint telemetry (`latencyP50Ms`, `throughputP50`, `uptime1d`, `tag`).
+  `pricingTiers`, and endpoint details (`maxPromptTokens`, `supportsToolChoice`, `latencyP50Ms`,
+  `throughputP50`, `uptime1d`, `tag` — omitted when the upstream does not report them, never
+  coerced to `0` or `false`).
 - `resolveOpenRouterModelCeiling` returns the worst-case per-unit rates across base pricing and
   conditional tiers without understating unknown tiers; `summarizeOpenRouterEndpoints` aggregates
   distinct provider counts, median latency/throughput, and 1-day uptime.
@@ -628,6 +630,46 @@ extraction, classification, a bounded tool loop, or standalone streaming — cal
   bounds the total with `maxRetryDurationMs` — a retry whose wait would cross it is not scheduled.
   The same policy serves `loop.retry`. Example:
   [`packages/core/examples/agent-runtime/retry-after-policy.ts`](../../packages/core/examples/agent-runtime/retry-after-policy.ts).
+- Pass `fallback` (`AgentCompleteFallbackPolicy`: `{ drivers?, firstPartTimeoutMs? }`) on
+  `completeText` / `streamComplete` / `completeObject` to go on with a spare `AgentModelDriver`
+  when a model fails. How long that is possible depends on who has seen the answer:
+  - **Nobody reads the parts** (`completeText` and `completeObject` without `onPart`): a spare takes
+    over at any failure before the result, on any step, a stream that breaks in mid-answer
+    included. `completeObject` also asks it when the object is cut short, filtered, empty, not JSON
+    or does not fit the schema: `onAttemptDiscarded` then gets an `AgentStructuredOutputError` as
+    `error` and `'unknown'` as `reason`. When the last model gives such an object, that error ends
+    the call, with the `usage` of every attempt.
+  - **Somebody reads them** (`streamComplete`, or `onPart`): only the first step, and only before the
+    first substantive part (non-empty text/reasoning, tool call, file). Later failures stay with the
+    model that spoke. `ping`, `response-metadata`, `text-start`, `reasoning-start` and empty deltas
+    do not count. A `ping` reaches you at once, an empty delta is dropped, the rest is held until the
+    answer starts, up to 64 parts: a model that sends more is taken as the one that answers.
+
+  The spare goes on from the step that failed. Finished steps and the tools they ran stand, and a
+  call whose provider-executed tool already acted is not repeated by any model. A model that failed
+  is not asked again, later steps stay on the spare that answered, and `prepareStep` receives it as
+  `driver`. `firstPartTimeoutMs` bounds every model including the last, on each step a spare could
+  take over. Caller aborts and `SpendGatewayError` refusals never fail
+  over. When combined with `retry`, each model exhausts its own retries before switching; an unusable
+  object is not retried on the same model.
+  Transitions emit `attempt-reset` with `model`, and `onAttemptDiscarded` gets the `error` too, for
+  your log. An `AgentProviderError` that one of your deadlines caused names it in `deadline`:
+  `'first-part'` or `'idle'`. `steps[n].model` of the result is the model that answered, by the
+  `modelId` you gave its driver. Exhausting all candidates throws `AgentRetryExhaustedError` whose
+  `attempts` record each failed `model`.
+- Pass `switchOffTool` (`AgentToolSwitchOffPolicy`: `{ afterFailures, failureOf? }`) on
+  `completeText` / `streamComplete` / `completeObject` or `loop.switchOffTool` on
+  `createAgentRuntime` to switch off one repeatedly failing tool for the rest of the answer while
+  letting all other tools continue. Consecutive identical failures are counted per tool: by default
+  `AppError` / `AgentToolError` codes, invalid arguments and unknown tools grouped as
+  `'invalid-tool-call'`, and `error.name` for other errors; `failureOf(part)` lets tools that
+  return failures as normal results supply a failure key (returning `undefined` resets the streak
+  on a `tool-result`). A tool's own success resets its counter; calls to other tools have no
+  effect; a different error restarts the counter at 1. On the N-th failure a notice is appended to
+  that tool result so the model learns immediately. The switched-off tool stays in the tool list
+  sent to the model (preserving provider prompt cache), does not execute, and any later call returns
+  `AgentToolSwitchedOffError` carrying `reason` and `failures`, which `stopPolicies` can inspect if
+  the model keeps calling it.
 - Pass `stopPolicies` (`AgentCompleteStopPolicy[]`) and `idleTimeoutMs` to bound multi-step loops
   and stalled streams (suspending the idle timer during local tool execution). A deadline that
   fires while your consumer holds a part — a full `streamComplete().parts` buffer nobody reads, a
@@ -690,7 +732,7 @@ For durable runs, the native loop also exposes:
   bounded continuation step capped by `loop.maxContinuations` (default 3); use `carriedToolWork`
   to inspect whether earlier steps executed tools.
 - `loop.onAttemptDiscarded` and `loop.onToolInputStart` — observe discarded retry attempts (with
-  failure reason and billed usage) and streamed tool-input starts.
+  failure reason, `error` and billed usage) and streamed tool-input starts.
 
 ## Bounded deferred tool catalogs
 
@@ -789,18 +831,31 @@ and selected counts. → ADR 0129, ADR 0360, ADR 0361.
 
 ### Published headless harness and structured runner
 
-`stitchkit/agent-runtime/harness` publishes the resource-aware composition over
+`stitchkit/agent-runtime/harness` publishes the instruction-aware composition over
 `createAgentRuntime`. `createHeadlessAgentHarness` accepts the existing protocol and store,
-caller-provided model resolution, bounded instruction/skill/resource loading, direct tools and a
-prompt-budget callback. Resource names are unique; count, UTF-8 bytes and diagnostics are bounded.
-Invalid resources fail before a provider request. Diagnostics are evidence for the caller: their
-observer is isolated, and the loader decides whether a reported condition is fatal.
+caller-provided model resolution, optional per-run rules and skills loading (`instructions`),
+direct tools, and a prompt-budget callback. Missing required rules or invalid files fail with
+`AgentInstructionError` (naming the path and reason) before any model request is issued.
 
-`createAgentHarnessFileResources` is the optional filesystem implementation. It reads only
-caller-declared absolute roots, refuses symlinks and reports provenance as
-`rootId:relative/path`. Instructions enter the prompt immediately. Skills and ordinary resources
-enter as bounded name/description summaries; `read_resource` loads one exact body later as
-a normal direct typed tool. Custom loaders remain supported unchanged.
+`loadAgentInstructions` reads caller-declared absolute rule files and skill directories fresh
+once per run (`rules` and `skills`, each `{ path, optional? }`, plus `limits`). Within a run the
+loaded snapshot is fixed: `revision` digests the rules and catalog, while `rules`, `catalog`,
+`skipped` (non-skill folders without `SKILL.md`), and `opened()` expose audit-safe metadata
+without body text. Skills enter the prompt as name/description catalog entries; the `read_skill`
+runtime tool opens `SKILL.md` first and then relative files inside that skill folder, returning
+only a receipt (`path`, `sha256`, `bytes`, `revision`, `files`) while injecting the body into the
+second (`step`) system message on the next step. `systemMessages()` places the cache breakpoint
+(`cacheControl: { type: 'ephemeral' }` by default) between the stable rules/catalog block and the
+step block so opening a skill never invalidates the cached prefix. `createHeadlessAgentHarness`
+also persists opened skills in a durable conversation state slot and restores them through
+`restore()` on subsequent runs—even after compaction removes the original `read_skill` tool call—
+while reporting any deleted skills in `AgentHarnessProfileEvent.instructions.missing`. When
+`instructions` is configured, the harness rebuilds the two system blocks before each subsequent
+step so newly opened skills take effect immediately; as a result, an `instructions` override
+returned by the application's `loop.prepareStep` applies to that single step rather than carrying
+forward to later steps as it does on a bare `createAgentRuntime`. Continuation instructions
+returned by `protocol.acceptTerminal` (`{ action: 'continue', instructions }`) are passed through
+untouched on their step. See [ADR 0412](../decisions/0412-agent-instructions-load-per-run-and-survive-compaction.md).
 
 Each run may resolve a different provider adapter without changing the harness. The
 `profile-applied` observation records the actual `AgentModelDescriptor`, resource kind/name/
@@ -901,6 +956,17 @@ root and cwd are path boundaries, not a security sandbox: isolate the process wh
 must not access the rest of the machine. Path admission does not constrain `run_command`; an
 executable requires process isolation for that guarantee. → ADR 0172
 
+`createAgentCodingTools` also accepts `writeHooks` (`beforeWrite` / `afterWrite`, one hook or an
+array) that run under the per-path lock around `write_file` and non-dry-run `edit_file`. Throwing
+from `beforeWrite` aborts the write before disk changes; returning `{ diagnostics }` from
+`afterWrite` attaches plain-text feedback directly to the tool output. Compose
+`createAgentFileCheckpoints({ store, recoveryRoot })` (via `checkpoints.writeHooks(identity, root)`)
+for durable, crash-safe file undo over an application-owned `AgentFileCheckpointStore`, alongside
+`createTypeScriptDiagnosticsHook()` for immediate post-write compiler diagnostics on `.ts`/`.tsx`
+edits. File checkpoints explicitly disclose `coverage: 'write_file/edit_file'` (shell commands are
+not tracked or reverted), refuse reverting files edited after the agent or staged in the Git index
+by name, remove newly created files, and restore deleted files with their original permission bits.
+
 An absolute path is still refused. When it is inside the canonical workspace root, the refusal
 includes the exact workspace-relative `recoveryPath`; an absolute path outside the root has no
 suggested replacement. Applying the suggestion still passes the same descriptor-relative
@@ -998,10 +1064,11 @@ group members before draining. A structural sandbox launcher uses the same settl
 with a finite output queue. Sandbox shutdown waits for actual owned completion and surfaces
 cleanup refusal rather than treating it as successful teardown.
 
-One `createAgentHarnessFileResources` instance represents one immutable discovery generation:
-concurrent and repeated `load()` calls share it, so a direct resource read cannot cross into a
-new catalog unexpectedly. Discovery uses the same descriptor-anchored traversal as coding search;
-construct a new loader to refresh after filesystem changes.
+One `loadAgentInstructions` call produces one immutable snapshot for its run: `SKILL.md` reads
+always serve the snapshot's text and digest, while relative files inside a skill folder are read
+fresh from disk with their exact `sha256` and cached for the rest of the run. Symlinks staying
+inside the skill folder are permitted; symlinks escaping the folder, `..` traversal, and hidden
+files are refused loudly with `AgentInstructionError` naming the offending path.
 
 Runtime events preserve reasoning/text/tool lifecycle order. Durable admission,
 checkpoint, run-state and terminal events carry stable identities; transient
@@ -1221,6 +1288,40 @@ open a fresh transaction on every call, and the store's isolation statement is
 the first in it; a transaction the application already used is refused in
 words. Retrying is the driver's duty: `withStoreRetries` around a store call
 does not replace it.
+
+### In application-owned tables
+
+When an application already stores conversations in its own message table
+(with foreign keys, UI projections or triggers) and cannot switch to the
+framework-owned Postgres tables without migrating data, build the driver over
+the application's own tables with `createTableAgentRuntimeStore`,
+`createTableAgentHistory` and `createAgentStoreTransactionRunner` from
+`stitchkit/agent-runtime` (plus `isRetryablePostgresConflict` from
+`stitchkit/agent-runtime/postgres`):
+
+- **`createAgentStoreTransactionRunner`** wraps any client's transaction opener
+  (`prisma.$transaction`, `sql.begin`, Drizzle) with bounded jittered conflict
+  retries (`maxAttempts`, `firstPauseMs`, `lastPauseMs`, `isRetryable`,
+  `onRetriesExhausted`) and an optional per-conversation write lock
+  (`lockConversation`, such as `pg_advisory_xact_lock` under `READ COMMITTED`)
+  deduplicated once per `(transaction, conversationId)` and skipped on
+  `{ access: 'read' }` snapshots.
+- **`createTableAgentHistory`** owns mutation validation, reverse-order seed
+  prepending, idempotent settled inserts ahead of an anchor (`'shift-prefix-down'`
+  for autoincrement `seq` columns or `'shift-suffix-up'` for nullable position
+  columns), compaction range verification and optional compacted-row lookup
+  (`hasCompactedMessage`) for tables that delete compacted rows.
+- **`createTableAgentRuntimeStore` / `createTableAgentRuntimeStoreDriver`**
+  wire `head`, `runs`, `admissions`, `seeds`, `events`, `history` and cursor
+  recovery with schema validation, duplicate event detection, automatic
+  conversion of concurrent sequence collisions into retryable
+  `AgentStoreSeqConflictError`, optional text-column codecs
+  (`base64UrlAgentRecordIdCodec`, `base64UrlAgentPayloadCodec`,
+  `jsonStringAgentPayloadCodec`) and `deriveAgentMessageStatus`.
+- **`runAgentStoreConformance`** in `stitchkit/agent-runtime/testing` now also
+  verifies concurrent writers targeting the same conversation (zero lost
+  inputs, aligned run/history order and contiguous event sequences) alongside
+  commit-conflict retry, fencing, compaction and recovery.
 
 The schema is versioned and created on first use under an advisory lock, so
 processes starting at once agree on it; a schema of another version or with
@@ -1812,10 +1913,28 @@ answer, never a missing one.
 boundary, before the answer existed, and it was withdrawn in 0.65.0. ADR 0113
 records what that ordering broke.)
 
-With `runs.coalescePending: true`, an active lane has at most one queued
+With `runs.coalescePending: true`, a conversation has at most one queued
 successor. Every later accepted input is atomically appended to that successor;
 its `AgentRun.inputMessageIds` records the whole batch and every input ticket
 resolves to the same terminal run. Coalescing never mutates the active run.
+
+Conversations that `runs.key` puts on one key run one after another and share
+nothing else: coalescing, injection and the quiet window join only messages of the
+same conversation.
+
+With `runs.quietWindow(input)` returning `{ quietMs, maxMs }` (`AgentQuietWindow`),
+each incoming message is still written durably to the store immediately (`queued`),
+so a process restart while the window is open never loses input and `recover()`
+runs without waiting. Only execution start waits until `min(firstAt + maxMs, now + quietMs)`
+measured from `submit()` entry (a run that waited out its window in queue starts
+immediately). Any follow-up human message for the same conversation joins that run
+through `coalesceIntoRunId` independently of `coalescePending` and `inputPolicy`
+(including `interrupt`, `interrupt-next`, `supersede`, and `inject`, without
+self-absorbing via injection); returning `undefined` on a follow-up message joins
+and closes the window immediately. A `role: 'tool'` message never joins and closes
+the window. `stop()` ends a waiting run at once as interrupted. `close()` does not
+start it and rejects its ticket: the run stays `queued`, and `recover()` of the next
+process answers it.
 
 `AbortSignal.aborted` is only a cooperation request. A successor does not begin
 while the predecessor still owns managed callbacks. A hung predecessor blocks
@@ -2377,6 +2496,34 @@ eligible range and recomputes the summary; the stale summary is never retried. I
 `structuredCompaction` accumulates `usage` across `maxAttempts` CAS retries and hands it directly to
 run totals and `onStepSpend`.
 
+### Shared compaction policy (`createCompactionPolicy`)
+
+When an application needs both automatic threshold compaction inside `createAgentRuntime` and
+explicit manual or idle compaction on the same rules, use `createCompactionPolicy` (built directly
+on top of `structuredCompaction`):
+
+- **One cascade across modes:** `mode: 'threshold'` (default, assignable directly to
+  `history.compact`) walks `keepRecentTurns` (default `[2, 1, 0]`) until the measured size fits
+  below `threshold`, so a single huge finished turn that fills the window still compacts while an
+  unanswered question stays verbatim; `mode: 'manual'` and `mode: 'idle'` walk
+  `manualKeepRecentTurns` (default `[1, 0]`) after checking `minNonSummaryMessages` (default `2`).
+- **Application-owned estimator and limits:** `measure(messages, ctx)` and
+  `threshold(snapshot, ctx)` stay in the application (tokenizer, prompt overhead, model window).
+  When `enabled` resolves to `false`, `threshold` mode never compacts and throws
+  `AgentContextOverflowError` only past `overflowThreshold`, `manual` mode refuses immediately,
+  and `idle` mode skips quietly. In `idle` mode, active runs (`queued`, `running`,
+  `interrupt_requested`) and eligible slices below `minGain` are skipped without calling the model.
+- **Disclosed tool-result bounding:** `boundCompactionToolResults(messages, { maxChars, previewChars })`
+  (applied automatically into `boundedMessages` unless `toolResultBounds: false`) replaces huge
+  `tool-result` outputs with `{ omitted: true, totalChars, preview }` so the summarizer sees both
+  the call fact and the omitted length without overflowing its window.
+- **Incomplete summaries and per-call spend:** returning `{ summary, usage, finishReason }` with
+  `finishReason !== 'stop'` delivers the call's spend to `onUsage` and throws
+  `AgentCompactionIncompleteError` before writing, leaving canonical history untouched. Every
+  summarization call across cascade steps and CAS retries is reported to `onUsage`, collected in
+  `result.calls`, and summed in `result.usage` (preserving `unavailable` cost whenever any call
+  lacked a measured cost).
+
 ### Recovering a prefix after a failed turn
 
 The default evidence policy omits failed assistants. A failed turn therefore stops the
@@ -2457,6 +2604,9 @@ everything the model must still hear; together they are the input, in order. A
 turn holding a tool call whose result never arrived is never eligible, and
 neither is anything after it: half a turn hands the provider a call with no
 result, which most of them refuse outright.
+
+`keepRecentTurns: 0` keeps no complete turn, for a conversation whose last turn
+alone fills the window. An unanswered question stays in any case.
 
 `structuredCompaction` calls this same function, so the published selection and
 the runtime's cannot drift into two behaviours. What it adds is the part that

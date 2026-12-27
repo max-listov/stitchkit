@@ -110,7 +110,6 @@ describe('durable approval continuations', () => {
               driver: fromAiSdkModel(model),
             }),
           },
-          resources: { load: () => ({ resources: [], diagnostics: [] }) },
           promptBudget: ({ contextWindow }) => ({
             contextWindow,
             reservedOutput: 1_000,
@@ -291,7 +290,6 @@ describe('durable approval continuations', () => {
             driver: fromAiSdkModel(model),
           }),
         },
-        resources: { load: () => ({ resources: [], diagnostics: [] }) },
         promptBudget: ({ contextWindow }) => ({
           contextWindow,
           reservedOutput: 1_000,

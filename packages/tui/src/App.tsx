@@ -747,7 +747,7 @@ export function AgentTuiApp<CONTEXT>({
                 Skills and resources are discovered lazily by the harness.
               </text>
               <text fg={theme.muted}>
-                The model reads exact content through the direct read_resource tool.
+                The model reads exact content through the direct read_skill tool.
               </text>
             </box>
           )}

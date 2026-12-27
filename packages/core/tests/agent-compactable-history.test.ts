@@ -11,11 +11,16 @@
  * tool call with no result, which most of them refuse outright.
  */
 import { describe, expect, test } from 'bun:test';
+import { z } from 'zod';
 import {
   type AgentMessage,
   AgentMessageSchema,
+  createMemoryAgentRuntimeStore,
+  selectAgentHistory,
   selectCompactableHistory,
+  structuredCompaction,
 } from '../src/entrypoints/agent-runtime';
+import { appendCompletedTurn } from './support/completed-turn';
 
 const timestamp = '2026-09-01T00:00:00.000Z';
 let sequence = 0;
@@ -45,6 +50,14 @@ function completeTurn(index: number): AgentMessage[] {
     message('assistant', [{ type: 'text', text: `answer ${index}` }], 'completed'),
   ];
 }
+
+const compactAll = (keepRecentTurns: number) =>
+  structuredCompaction({
+    ...{ schema: z.string(), keepRecentTurns, threshold: () => true },
+    summarize: () => 'what was said',
+    createSummaryMessage: ({ summary }) =>
+      message('summary', [{ type: 'text', text: summary }]),
+  });
 
 /** A question whose tool call never came back. */
 function danglingToolTurn(index: number): AgentMessage[] {
@@ -130,6 +143,38 @@ describe('selecting compactable history without a store', () => {
       expect(() => selectCompactableHistory({ messages: [], keepRecentTurns })).toThrow(
         TypeError,
       );
+      expect(() => compactAll(keepRecentTurns)).toThrow('keepRecentTurns must be a non-');
     }
+  });
+
+  test('with no turn to keep, a conversation of one turn becomes its summary', async () => {
+    const compactWith = async (keepRecentTurns: number) => {
+      const store = createMemoryAgentRuntimeStore();
+      await appendCompletedTurn(store, 1);
+      const { outcome, snapshot } = await compactAll(keepRecentTurns)({
+        ...{ conversationId: 'conversation-1', store },
+        signal: new AbortController().signal,
+      });
+      return [outcome, snapshot.messages.map(({ role }) => role)];
+    };
+    expect(await compactWith(1)).toEqual(['nothing_eligible', ['user', 'assistant']]);
+    expect(await compactWith(0)).toEqual(['applied', ['summary']]);
+  });
+
+  test('with no turn to keep, the budget may remove the newest answer too', async () => {
+    const messages = [...completeTurn(1), ...completeTurn(2)];
+    const select = async (keepRecentTurns: number, availableTokens: number) => {
+      const { outcome, messages: kept } = await selectAgentHistory({
+        ...{ messages, keepRecentTurns, availableTokens },
+        estimateMessage: () => ({ value: 1, provenance: 'measured' }),
+      });
+      return [outcome, kept.length];
+    };
+    expect(await select(1, 0)).toEqual(['oversized', 2]);
+    expect(await select(0, 0)).toEqual(['truncated', 0]);
+    // The oldest goes first, and nothing goes without need.
+    expect(await select(0, 2)).toEqual(['truncated', 2]);
+    // More turns to keep than there are protects all of them.
+    expect(await select(5, 0)).toEqual(['oversized', 4]);
   });
 });

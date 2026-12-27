@@ -1,0 +1,67 @@
+{
+  "operations": [
+    {
+      "kind": "contract",
+      "service": "owner",
+      "action": "session",
+      "method": "GET",
+      "scope": "public",
+      "description": "Say whether this browser belongs to the owner",
+      "schemas": {
+        "params": null,
+        "input": null,
+        "output": "e6dc445a2c81a05f",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/owner/session"
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "service": "owner",
+      "action": "signIn",
+      "method": "POST",
+      "scope": "public",
+      "description": "Sign the owner in with the password",
+      "schemas": {
+        "params": null,
+        "input": "f29779ebe75a7773",
+        "output": "e6dc445a2c81a05f",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "POST",
+          "path": "/api/owner/session"
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "service": "owner",
+      "action": "signOut",
+      "method": "DELETE",
+      "scope": "public",
+      "description": "Sign the owner out of this browser",
+      "schemas": {
+        "params": null,
+        "input": null,
+        "output": "e6dc445a2c81a05f",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "DELETE",
+          "path": "/api/owner/session"
+        }
+      ]
+    }
+  ]
+}

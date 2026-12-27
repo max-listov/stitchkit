@@ -294,7 +294,7 @@ describe('CLI help exposes the schema limits before execution', () => {
       },
     );
     try {
-      const runtimeTools = await mountConnections([
+      const { tools: runtimeTools } = await mountConnections([
         defineMcpClientConnection({
           name: 'limits',
           transport: { url: server.url },
@@ -392,7 +392,7 @@ describe('CLI help exposes the schema limits before execution', () => {
         { name: 'foreign', description: 'Foreign formats', inputSchema: foreign },
       ]);
       try {
-        const runtimeTools = await mountConnections([
+        const { tools: runtimeTools } = await mountConnections([
           defineMcpClientConnection({
             name: 'formats',
             transport: { url: server.url },

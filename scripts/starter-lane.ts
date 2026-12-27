@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ephemeralPort } from '../packages/create-stitchkit/template/scripts/free-ports';
 import { builtByVerify } from './lane-build';
 import {
   assertNothingSurvives,
@@ -15,14 +16,25 @@ import {
 import { findNeutralIdentity } from './neutral-identity';
 import { runStarterAcceptance } from './starter-acceptance';
 import { runLibraryBrowserSmokes, runStarterBrowserSuite } from './starter-browser-smoke';
-import { buildStarter, freePort, spawnTee } from './starter-build';
+import { buildStarter, spawnTee } from './starter-build';
 import { createStarterLaneDatabase } from './starter-database';
-import { parseStarterLaneOptions } from './starter-lane-options';
+import { proveDatabaseRefusals } from './starter-database-refusals';
+import { startGitHubFixture } from './starter-github-fixture';
+import { type LaneRole, proveStarterGuide } from './starter-guide';
+import {
+  type ApplicationVariant,
+  browserProjects,
+  parseStarterLaneOptions,
+  SITE,
+  variantLayers,
+} from './starter-lane-options';
 import {
   assertCatalogIsTheOnlyStitchkitRange,
   readCatalogTarget,
   writeCatalogTarget,
 } from './starter-manifest';
+import { partsRunOn, provePartsAdded } from './starter-parts';
+import { runSiteLane } from './starter-site-browsers';
 
 function parseIdentityAllowlist(value: unknown): string[] {
   if (typeof value !== 'object' || value === null) {
@@ -43,6 +55,43 @@ const {
   browser,
   evidenceDir,
 } = parseStarterLaneOptions(Bun.argv.slice(2));
+
+/** What the generated project is told about this run, in its `.env` and by the lane itself. */
+function laneSettings(lane: {
+  databaseEnv: Record<string, string>;
+  apiPort: number;
+  webPort: number;
+  apiOrigin: string;
+  webOrigin: string;
+  githubApiUrl: string | undefined;
+}): Record<string, string> {
+  return {
+    NODE_ENV: 'production',
+    // The smoke reads the OpenAPI document and the browser gates the catalogue of
+    // the showcase; the closed default is proved after them, on this artifact.
+    SERVICE_SURFACES: 'open',
+    ...lane.databaseEnv,
+    API_PORT: String(lane.apiPort),
+    WEB_PORT: String(lane.webPort),
+    // The hosts this deployment answers for. The portability smoke proves one
+    // artifact serves several — within the policy, not for any header. It
+    // READS this list rather than carrying hosts of its own, so these two
+    // names are the deployment's choice and nothing has to agree with them.
+    PUBLIC_WEB_HOSTS: `127.0.0.1:${lane.webPort},alpha.example,beta.example:8443`,
+    LOG_FORMAT: 'json',
+    // HTTP is already same-origin here — the web role forwards `/api`.
+    // The SOCKET cannot be forwarded by a route handler, so this lane,
+    // which runs the two roles on two ports with nothing in front of
+    // them, names the socket's origin and admits the browser for it.
+    API_PUBLIC_URL: lane.apiOrigin,
+    WEB_PUBLIC_URL: lane.webOrigin,
+    ...(lane.githubApiUrl && {
+      GITHUB_API_URL: lane.githubApiUrl,
+      GITHUB_REPOSITORY: 'max-listov/stitchkit',
+      GITHUB_CACHE_TTL_SECONDS: '900',
+    }),
+  };
+}
 
 interface CommandOptions {
   env?: Record<string, string | undefined>;
@@ -138,53 +187,6 @@ async function assertGeneratedStarterSupportsHead(generatedRoot: string): Promis
   }
 }
 
-function startGitHubFixture(): ReturnType<typeof Bun.serve> {
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(request) {
-      const url = new URL(request.url);
-      if (request.method !== 'GET') return new Response(null, { status: 405 });
-
-      if (url.pathname === '/repos/max-listov/stitchkit') {
-        return Response.json({
-          full_name: 'max-listov/stitchkit',
-          description: 'Contract-first backend framework for Bun and Node',
-          html_url: 'https://github.com/max-listov/stitchkit',
-          language: 'TypeScript',
-          visibility: 'public',
-          stargazers_count: 2,
-          forks_count: 0,
-          open_issues_count: 0,
-        });
-      }
-
-      if (url.pathname === '/repos/max-listov/stitchkit/commits') {
-        const lastPage = new URL(
-          '/repos/max-listov/stitchkit/commits?per_page=1&page=57',
-          server.url,
-        );
-        return Response.json(
-          [
-            {
-              sha: '4fb99240c34b28da95ea3ac2f43f7132244a97c0',
-              commit: {
-                message: 'release(core): ship operational APIs and Bun retry in 0.48.1',
-                author: { date: '2026-08-14T12:00:00.000Z' },
-                committer: { date: '2026-08-14T12:00:00.000Z' },
-              },
-            },
-          ],
-          { headers: { Link: `<${lastPage}>; rel="last"` } },
-        );
-      }
-
-      return new Response(null, { status: 404 });
-    },
-  });
-  return server;
-}
-
 async function waitFor(
   url: string,
   processName: string,
@@ -231,7 +233,11 @@ if (reclaimed.length > 0) {
 const workspace = await mkdtemp(join(tmpdir(), 'stitchkit-starter-lane-'));
 await claimLaneDirectory(workspace);
 
-let roles: Array<{ pid: number; exited: Promise<number> }> = [];
+let roles: LaneRole[] = [];
+/** Names what a signal has to stop. */
+const track = (...running: LaneRole[]): void => {
+  roles = running;
+};
 const reapEverything = async (): Promise<void> => {
   await Promise.allSettled(roles.map((role) => stopProcessGroup(role)));
   roles = [];
@@ -313,15 +319,15 @@ try {
     );
   }
 
-  async function runVariant(example?: 'repository'): Promise<void> {
-    const variant = example ?? 'blank';
+  async function runVariant(variant: ApplicationVariant): Promise<void> {
+    const { database, example, flags } = variantLayers(variant);
     const generated = join(workspace, `generated-${variant}`);
     const scaffoldCommand = [
       join(runner, 'node_modules/.bin/create-stitchkit'),
       generated,
       '--no-install',
+      ...flags,
     ];
-    if (example) scaffoldCommand.push('--example', example);
     await run(scaffoldCommand, runner);
 
     const generatedTarget = await readCatalogTarget(generated, 'stitchkit');
@@ -365,7 +371,14 @@ try {
       await assertGeneratedStarterSupportsHead(generated);
     }
 
-    const database = await createStarterLaneDatabase(mode);
+    // The two that need no server get none: they would fail here if they asked for one.
+    const server =
+      database === 'postgres' ? await createStarterLaneDatabase(mode) : undefined;
+    const databaseEnv: Record<string, string> = server
+      ? { DATABASE_URL: server.url }
+      : database === 'sqlite'
+        ? { DATABASE_PATH: join(workspace, `data-${variant}`, 'app.sqlite') }
+        : {};
     const githubFixture = example === 'repository' ? startGitHubFixture() : undefined;
     const githubApiUrl = githubFixture?.url.origin;
     if (example === 'repository' && !githubApiUrl) {
@@ -374,70 +387,23 @@ try {
     // Boxed, so a thrown `undefined` is still recorded as a failure.
     let laneFailure: { error: unknown } | undefined;
     try {
-      const webPort = freePort();
-      const apiPort = freePort(webPort);
+      const webPort = ephemeralPort();
+      const apiPort = ephemeralPort([webPort]);
       const webOrigin = `http://127.0.0.1:${webPort}`;
       const apiOrigin = `http://127.0.0.1:${apiPort}`;
-      const environmentLines = [
-        'NODE_ENV=production',
-        // The smoke and the browser gates read the catalogue and the OpenAPI
-        // document; the closed default is proved after them, on this artifact.
-        'SERVICE_SURFACES=open',
-        `DATABASE_URL=${database.url}`,
-        `API_PORT=${apiPort}`,
-        `WEB_PORT=${webPort}`,
-        `INTERNAL_API_URL=${apiOrigin}`,
-        // The deployment the smoke dials. Bound to a place on purpose — and named
-        // so that no build substitutes it into an artifact.
-        `SMOKE_API_ORIGIN=${apiOrigin}`,
-        `SMOKE_WEB_ORIGIN=${webOrigin}`,
-        // The hosts this deployment answers for. The portability smoke proves one
-        // artifact serves several — within the policy, not for any header. It
-        // READS this list rather than carrying hosts of its own, so these two
-        // names are the deployment's choice and nothing has to agree with them.
-        `PUBLIC_WEB_HOSTS=127.0.0.1:${webPort},alpha.example,beta.example:8443`,
-        'LOG_FORMAT=json',
-        // HTTP is already same-origin here — the web role forwards `/api`.
-        // The SOCKET cannot be forwarded by a route handler, so this lane,
-        // which runs the two roles on two ports with nothing in front of
-        // them, names the socket's origin and admits the browser for it.
-        `PUBLIC_REALTIME_ORIGIN=${apiOrigin}`,
-        `CORS_ORIGIN=${webOrigin}`,
-      ];
-      if (example === 'repository') {
-        environmentLines.push(
-          `GITHUB_API_URL=${githubApiUrl}`,
-          'GITHUB_REPOSITORY=max-listov/stitchkit',
-          'GITHUB_CACHE_TTL_SECONDS=900',
-        );
-      }
-      environmentLines.push('');
-      await writeFile(join(generated, '.env'), environmentLines.join('\n'));
-
-      const env = {
-        ...Bun.env,
-        NODE_ENV: 'production',
-        SERVICE_SURFACES: 'open',
-        DATABASE_URL: database.url,
-        API_PORT: String(apiPort),
-        WEB_PORT: String(webPort),
-        INTERNAL_API_URL: apiOrigin,
-        SMOKE_API_ORIGIN: apiOrigin,
-        SMOKE_WEB_ORIGIN: webOrigin,
-        PUBLIC_WEB_HOSTS: `127.0.0.1:${webPort},alpha.example,beta.example:8443`,
-        PLAYWRIGHT_BASE_URL: webOrigin,
-        LOG_FORMAT: 'json',
-        PUBLIC_REALTIME_ORIGIN: apiOrigin,
-        CORS_ORIGIN: webOrigin,
-        // Outside the tree: a role's default store would make the artifact stale for
-        // the acceptance run below.
-        BOARD_STORE_PATH: join(workspace, `board-${variant}`, 'board.sqlite'),
-        ...(example === 'repository' && {
-          GITHUB_API_URL: githubApiUrl,
-          GITHUB_REPOSITORY: 'max-listov/stitchkit',
-          GITHUB_CACHE_TTL_SECONDS: '900',
-        }),
-      };
+      const settings = laneSettings({
+        databaseEnv,
+        apiPort,
+        webPort,
+        apiOrigin,
+        webOrigin,
+        githubApiUrl,
+      });
+      const environmentFile = Object.entries(settings)
+        .map(([name, value]) => `${name}=${value}\n`)
+        .join('');
+      await writeFile(join(generated, '.env'), environmentFile);
+      const env = { ...Bun.env, ...settings, PLAYWRIGHT_BASE_URL: webOrigin };
 
       await run(
         mode === 'target' ? ['bun', 'install', '--frozen-lockfile'] : ['bun', 'install'],
@@ -471,18 +437,21 @@ try {
       }
       await run(['bun', 'run', 'check'], generated, { env });
       await run(['bun', 'run', 'test'], generated, { env });
-      // The build runs against a database address that ACCEPTS NOTHING.
+      // The build runs against a database that ACCEPTS NOTHING.
       //
       // Data read while building is the third kind of input — neither code nor
       // a binding — and a build that reads it is a function of whichever
       // machine happened to have the database. Reading the routes proves
       // nothing here: the dependency arrives transitively, through a helper
       // imported by a component imported by a page. Pointing the build at a
-      // closed port is the only check that covers every path at once, and it
+      // closed port, or at a file that cannot be made, is the only check that covers every path at once, and it
       // fails loudly the moment a prerender starts dialling.
       const buildEnv = {
         ...env,
-        DATABASE_URL: `postgresql://nobody@127.0.0.1:${freePort()}/absent`,
+        ...(server && {
+          DATABASE_URL: `postgresql://nobody@127.0.0.1:${ephemeralPort()}/absent`,
+        }),
+        ...(database === 'sqlite' && { DATABASE_PATH: '/dev/null/absent.sqlite' }),
       };
       const build = await buildStarter(
         () => spawnTee(['bun', 'run', 'build'], generated, buildEnv),
@@ -520,12 +489,15 @@ try {
           'the tooling entry healed a different environment than env:ensure',
         );
       }
-      await writeFile(join(generated, '.env'), environmentLines.join('\n'));
+      await writeFile(join(generated, '.env'), environmentFile);
 
       let api: ReturnType<typeof Bun.spawn> | undefined;
       let web: ReturnType<typeof Bun.spawn> | undefined;
       try {
-        await run(['bun', 'run', 'db:setup'], generated, { env });
+        if (server) {
+          await proveDatabaseRefusals({ generated, env, address: server.url });
+          await run(['bun', 'run', 'db:setup'], generated, { env });
+        }
         // `detached` makes each role a process-group LEADER, so one signal
         // reaches the role and the `bun run` launcher in front of it. Killing
         // the child alone leaves the role running with a deleted working
@@ -569,7 +541,7 @@ try {
           JSON.parse(cli);
         } else if (tools.names.length !== 0) {
           throw new Error(
-            `Blank starter unexpectedly exposes tools: ${tools.names.join(', ')}`,
+            `The ${variant} starter unexpectedly exposes tools: ${tools.names.join(', ')}`,
           );
         }
 
@@ -598,15 +570,38 @@ try {
         ]);
       }
 
-      if (variant === 'blank') {
-        await runStarterAcceptance({ generated, workspace, mode, browser, env });
+      // The repository example is left out: its acceptance would call GitHub.
+      if (variant !== 'repository') {
+        await runStarterAcceptance({
+          generated,
+          workspace,
+          mode,
+          browser,
+          env,
+          database,
+        });
       }
-      if (mode === 'head' && variant === 'blank') {
+      if (!example) {
+        await proveStarterGuide({ generated, env, apiOrigin, run, waitFor, track });
+      }
+      // Both parts keep what they receive, so a project without a database has no place for them.
+      if (
+        !example &&
+        database !== 'none' &&
+        (mode === 'head' || partsRunOn(templateTarget))
+      )
+        await provePartsAdded({
+          generated,
+          generator: join(runner, 'node_modules/.bin/create-stitchkit'),
+          env,
+          browser: browserProjects(browser),
+        });
+      if (mode === 'head' && variant === 'sqlite') {
         await runLibraryBrowserSmokes({ repositoryRoot, generated, browser, env });
       }
 
       console.log(
-        `Packed ${variant} starter ${mode}/${browser} lane passed with stitchkit ${installedVersion} (${mode === 'target' ? templateTarget : 'local HEAD'}) across DB, HTTP, OpenAPI, Socket.IO, MCP, CLI and its selected browser surface`,
+        `Packed ${variant} starter ${mode}/${browser} lane passed with stitchkit ${installedVersion} (${mode === 'target' ? templateTarget : 'local HEAD'}) across its database, HTTP, OpenAPI, Socket.IO, MCP, CLI and its selected browser surface`,
       );
     } catch (error) {
       laneFailure = { error };
@@ -619,7 +614,7 @@ try {
     // does that is a fact worth reporting, not one worth reporting INSTEAD of
     // the check that actually broke.
     const cleanupFailures: unknown[] = [];
-    for (const step of [() => githubFixture?.stop(true), () => database.dispose()]) {
+    for (const step of [() => githubFixture?.stop(true), () => server?.dispose()]) {
       try {
         await step();
       } catch (error) {
@@ -637,8 +632,11 @@ try {
     }
   }
 
-  if (selectedVariant === 'blank') await runVariant();
-  else await runVariant('repository');
+  if (selectedVariant === SITE) {
+    await runSiteLane({ runner, workspace, mode, browser, stitchkit: coreTarball });
+  } else {
+    await runVariant(selectedVariant);
+  }
 } finally {
   await reapEverything();
   // Then everything else still living in this tree: a Prisma engine, a browser

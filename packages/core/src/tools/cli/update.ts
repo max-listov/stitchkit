@@ -15,6 +15,7 @@ import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import { isSafeFetchPrivacyRefusal } from '../../internal/safe-fetch-error';
 import { fetchGuarded, readCapped } from '../../internal/secure-fetch';
 import { compareCliVersions } from '../../internal/version-order';
+import { runTextCommand } from '../../process/text-command';
 import {
   type CliBuildAsset,
   type CliBuildManifest,
@@ -33,6 +34,7 @@ import {
   isUnenforcedEmptyTrustRoot,
   verifyCliManifest,
 } from './signature';
+import { CLI_STEPS_ENV } from './steps-env';
 import {
   decodeCliAssetFile,
   keepReplacedBinary,
@@ -54,6 +56,8 @@ const DEFAULT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1_000;
 /** A build is tens of megabytes; on a slow link that is minutes, and silence is what ends it. */
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1_000;
 const DEFAULT_DOWNLOAD_IDLE_TIMEOUT_MS = 30_000;
+/** A program that tells the machine it is here answers at once. */
+const AFTER_INSTALL_TIMEOUT_MS = 30_000;
 const MANIFEST_MAX_BYTES = 256 * 1_024;
 /** A compiled single-platform CLI is tens of megabytes; this is the ceiling. */
 const DEFAULT_MAX_ASSET_BYTES = 256 * 1_024 * 1_024;
@@ -213,6 +217,11 @@ export interface CliUpdateApplyConfig {
   verifyTimeoutMs?: number;
   /** Opt-in `zstd --patch-from` delta delivery with transparent fallback to the full asset. */
   delta?: boolean | CliUpdateDeltaConfig;
+  /**
+   * What the new program is started with once it is in its place, as `afterInstall` of
+   * `renderCliInstaller`. It has 30 seconds. The update stands whatever it answers.
+   */
+  afterInstall?: readonly string[];
 }
 
 export interface AppliedCliUpdate {
@@ -225,6 +234,29 @@ export interface AppliedCliUpdate {
   backupSha256?: string;
   /** Whether the installed binary arrived as a binary delta or a full asset download. */
   delivery?: 'full' | 'delta';
+  /** Why the new program did not do what `afterInstall` asked; absent when it did. */
+  afterInstallProblem?: string;
+}
+
+/** The new program, started once. What it says to the environment of an agent is not told: it is one update. */
+async function startUpdated(
+  executable: string,
+  args: readonly string[] | undefined,
+): Promise<string | undefined> {
+  if (args === undefined || args.length === 0) return undefined;
+  try {
+    await runTextCommand({
+      executable,
+      args,
+      timeoutMs: AFTER_INSTALL_TIMEOUT_MS,
+      envPolicy: 'ambient',
+      env: { [CLI_STEPS_ENV]: '' },
+      stdin: '',
+    });
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 function assertTrustedManifest(config: CliUpdateApplyConfig): void {
@@ -341,12 +373,14 @@ export async function applyCliUpdate(
       : undefined;
     await publishStagedBinary(staged.stagedPath, target);
     published = true;
+    const afterInstallProblem = await startUpdated(target, config.afterInstall);
     return {
       path: target,
       bytes: staged.bytes,
       sha256: staged.sha256,
       delivery,
       ...(backup && { backupPath: backup.path, backupSha256: backup.sha256 }),
+      ...(afterInstallProblem !== undefined && { afterInstallProblem }),
     };
   } finally {
     if (!published) {

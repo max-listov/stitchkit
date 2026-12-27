@@ -45,11 +45,11 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
     expect(source).toContain('if (setenv(k_env_key_0, k_env_val_0, 1) != 0)');
   });
 
-  test('supports opt-in forwardArgv and requireLaunchdParent: false', () => {
+  test('gives the program the arguments of its commands, and runs without launchd when told so', () => {
     const source = renderMacosLauncherSource({
       targetExecutable: '/bin/echo',
       fixedArgs: ['hello'],
-      forwardArgv: true,
+      commands: [[{ any: 'word' }]],
       requireLaunchdParent: false,
     });
 
@@ -68,7 +68,7 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
           const source = renderMacosLauncherSource({
             targetExecutable: '/bin/sh',
             fixedArgs: ['-c', script, 'program'],
-            forwardArgv: true,
+            commands: [['one', 'two words']],
             requireLaunchdParent: false,
           });
           writeFileSync(`${file}.c`, source);
@@ -94,14 +94,21 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
   );
 
   test('takes the program at the start only when nothing is written into it', () => {
+    const own = { commands: 'any' as const, programIdentifiers: ['com.example.program'] };
     for (const config of [
-      { fixedArgs: ['serve'] },
-      { forwardArgv: true },
-      { otherTeams: ['short'] },
+      {},
+      { fixedArgs: ['serve'], commands: 'any' as const },
+      { commands: 'any' as const },
+      { ...own, programIdentifiers: [] },
+      { ...own, programIdentifiers: ['com.example" or anchor apple'] },
+      // macOS would take such a program for the app.
+      { ...own, appIdentifier: 'com.example.program' },
+      { ...own, otherTeams: ['short'] },
       { targetExecutable: '/bin/echo', otherTeams: ['A1B2C3D4E5'] },
+      { targetExecutable: '/bin/echo', programIdentifiers: own.programIdentifiers },
     ])
       expect(() => renderMacosLauncherSource(config)).toThrow(MacosLauncherError);
-    expect(renderMacosLauncherSource({})).toContain(
+    expect(renderMacosLauncherSource(own)).toContain(
       'return supervise(argv[1], &argv[1]);',
     );
   });
@@ -142,7 +149,7 @@ describe('service-host/macos C11 launcher generation and compilation', () => {
       return { stdout: '', stderr: '', exitCode: 0 };
     };
     await compileMacosLauncher({
-      config: {},
+      config: { commands: [['serve']], programIdentifiers: ['com.example.program'] },
       architectures: ['arm64', 'x86_64'],
       minimumSystemVersion: '14.0',
       outputPath: join(tmpdir(), 'launcher'),

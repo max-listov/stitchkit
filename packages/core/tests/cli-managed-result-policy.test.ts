@@ -9,6 +9,7 @@ import { implement } from '../src/entrypoints/server';
 import { defineCliCommand, defineCliResult } from '../src/tools/cli/command';
 import { type CliConfig, createCli, createCliInvoker } from '../src/tools/cli/create-cli';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
+import { listenToSteps } from './support/steps-listener';
 
 reapAfterEachTest();
 
@@ -131,6 +132,36 @@ describe('a managed command prints and exit-codes its own result', () => {
       address: 'node-a/main',
     });
     expect(json.code).toBe(0);
+  });
+
+  test('the step of a command is a success only when it exits with 0', async () => {
+    const { service, commandSettings } = fixture();
+    const directory = await mkdtemp(join(tmpdir(), 'policy-steps-'));
+    const steps = join(directory, 'steps.jsonl');
+    const restore = listenToSteps(steps);
+    try {
+      const succeeded: boolean[] = [];
+      for (const line of [
+        ['lookup', 'main'],
+        ['lookup', 'nobody'],
+        ['lookup', 'far'],
+        ['watch_record'],
+        ['watch_record', '--bad'],
+      ]) {
+        const { code } = await run(line, { services: [service], commandSettings });
+        succeeded.push(code === 0);
+      }
+      expect(succeeded).toEqual([true, false, false, true, false]);
+      const ends = (await Bun.file(steps).text())
+        .trimEnd()
+        .split('\n')
+        .map((line) => z.looseObject({ state: z.string() }).parse(JSON.parse(line)).state)
+        .filter((state) => state !== 'running');
+      expect(ends).toEqual(['succeeded', 'failed', 'failed', 'succeeded', 'failed']);
+    } finally {
+      restore();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   test('without a policy the canonical JSON and exit 0 are unchanged', async () => {

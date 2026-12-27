@@ -1,13 +1,12 @@
 import type { ZodObject } from 'zod';
-import { type CliCommandDefinition, executeNativeCommand } from './command';
+import type { CliCommandDefinition } from './command';
+import { emitOptionsFor } from './format';
 import { renderCommandHelp } from './help';
+import { executeNativeCommand } from './native-execution';
 import { prepareInvocation } from './prepare';
-import {
-  type CliRoute,
-  type CliSession,
-  emitOptionsFor,
-  renderCommandSchema,
-} from './session';
+import { argumentRefusal, type CliLineRefusal, refuseCommandLine } from './refusal';
+import { type CliRoute, type CliSession, renderCommandSchema } from './session';
+import { openCliStep } from './steps';
 
 /**
  * A command the application wrote itself. It never waits, downloads or needs the
@@ -29,13 +28,30 @@ export async function runNativeCommand<
   const descriptor = nativeHelp.get(command);
   if (!descriptor) throw new Error('[stitchkit] native CLI descriptor invariant failed');
   if (helpRequested) {
-    stdout(renderCommandHelp(config.name, command, descriptor, applicationOptions));
+    stdout(renderCommandHelp(config, command, descriptor, applicationOptions));
     return exit(0);
   }
   if (route.schemaRequested) {
     stdout(renderCommandSchema(command, descriptor));
     return exit(0);
   }
+  const step = openCliStep(config, {
+    operation: command,
+    shown: native.shown,
+    reads: native.effect && native.effect === 'read',
+    isAct: !framework.dryRun && native.serves !== true,
+  });
+  const refuse = (refusal: CliLineRefusal): void => {
+    step.refuse();
+    exit(
+      refuseCommandLine(
+        config,
+        { stdout, stderr },
+        { command, json: framework.json },
+        refusal,
+      ),
+    );
+  };
   const prepared = await prepareInvocation(
     command,
     commandTokens,
@@ -46,23 +62,28 @@ export async function runNativeCommand<
     readStdin,
   );
   if (!prepared.ok) {
-    stderr(`${prepared.message}\n`);
-    return exit(2);
+    return refuse(
+      argumentRefusal(prepared.error, {
+        app: config.name,
+        applicationOptions,
+        command,
+        descriptor,
+      }),
+    );
   }
   const { toolArgs, options } = prepared;
   if (options.wait) {
-    stderr(`--wait is not configured for native command "${command}"\n`);
-    return exit(2);
+    return refuse({
+      message: `--wait is not configured for native command "${command}"`,
+    });
   }
   if (options.waitTimeout !== undefined) {
-    stderr('--wait-timeout requires --wait\n');
-    return exit(2);
+    return refuse({ message: '--wait-timeout requires --wait' });
   }
   if (options.outputDir !== undefined) {
-    stderr('--output-dir is not configured for native commands\n');
-    return exit(2);
+    return refuse({ message: '--output-dir is not configured for native commands' });
   }
-  if (options.dryRun) {
+  if (options.dryRun && native.dryRun === undefined) {
     stdout(`${JSON.stringify({ command, args: toolArgs }, null, 2)}\n`);
     return exit(0);
   }
@@ -71,8 +92,11 @@ export async function runNativeCommand<
       mode: 'terminal',
       options,
       writers: { stdout, stderr },
-      // A native command declares no read-only fact, so its result is never withheld.
-      emit: { ...emitOptionsFor(config, options.json, command), repeatable: false },
+      emit: {
+        ...emitOptionsFor(config, options.json, command),
+        repeatable: native.effect === 'read',
+      },
+      step,
     }),
   );
 }

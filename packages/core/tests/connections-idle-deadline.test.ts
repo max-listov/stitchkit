@@ -104,11 +104,11 @@ function serve(behaviour: Behaviour = {}): string {
   return `http://127.0.0.1:${server.port}/mcp`;
 }
 
-function mount(
+async function mount(
   url: string,
   limits?: McpConnectionLimits,
 ): Promise<readonly RuntimeToolDefinition[]> {
-  return mountConnections(
+  const { tools } = await mountConnections(
     [
       defineMcpClientConnection({
         name: 'slow',
@@ -118,6 +118,7 @@ function mount(
     ],
     { budget: { maxTools: 1000, maxSchemaBytes: 8_000_000 } },
   );
+  return tools;
 }
 
 async function failure(pending: Promise<unknown>): Promise<ConnectionTimeoutError> {

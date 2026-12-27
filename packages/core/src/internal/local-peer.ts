@@ -15,9 +15,12 @@ export interface UnixPeer {
   readonly pidVersion: number | null;
   /**
    * The absolute path of the file it runs. `null` when the process had already ended, or when the
-   * system does not show it to this user.
+   * system does not show it to this user. A file with several names, such as the program of a
+   * service with helpers, may be shown under any of them: `name` says which one was started.
    */
   readonly executable: string | null;
+  /** The name of the process, as a list of processes shows it. `null` as for `executable`. */
+  readonly name: string | null;
 }
 
 /** The process on the other end of a loopback connection, read when it was asked for. */

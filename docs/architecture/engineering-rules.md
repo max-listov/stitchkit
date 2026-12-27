@@ -1,10 +1,10 @@
 ---
 title: Engineering rules — the reasoning behind the review rules
-description: Why casts are a counted review rule, why every declared option must prove its effect, why runtime globals are verified against real packages, when a runtime internal is published and why an ADR may record a practice.
+description: Why casts are a counted review rule, why every declared option must prove its effect, why runtime globals are verified against real packages, how a test reads the refusal of code that starts processes, when a runtime internal is published and why an ADR may record a practice.
 type: architecture
 status: active
 created: 2026-09-23
-updated: 2026-12-17
+updated: 2026-12-25
 ---
 
 # Engineering rules — the reasoning behind the review rules
@@ -119,6 +119,17 @@ practice). A rule that cannot refuse is not a rule: the two named refusals are a
 ratio and a model → context-window catalog, both of which consuming applications hand-write and
 neither of which we will own. The full judgement table is
 [ADR 0142](../decisions/0142-a-primitive-leaves-the-runtime-when-nothing-in-it-needs-the-runtime.md).
+
+## A refusal of code that starts processes is settled first
+
+`await expect(promise).rejects` of a promise that is still pending makes `bun test` 1.4 run its event loop
+from inside itself. The output of a child that arrives at that moment can be lost for good: the child has
+ended with 0, its bytes wait in the socket, and the read stays open until a deadline of 30 seconds.
+Measured on 1.4.5 with a test of `Bun.spawn` alone: 35 of 4778 answers lost beside a pending `rejects`,
+none of 10434 without it, none of 14808 in a program outside `bun test`, none of 14604 on 1.5.0.
+
+So a test that expects such code to refuse writes `expect(await refusalOf(promise)).toMatchObject(…)`,
+from `packages/core/tests/support/refusal.ts`.
 
 ## The bar for an ADR is lower than "architecture"
 

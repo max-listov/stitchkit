@@ -72,26 +72,11 @@
     },
     "artifacts": [
       "packages/backend/dist",
-      "packages/frontend/.next",
-      "packages/db/src/generated"
+      "packages/frontend/.next"
     ]
   },
-  "requires": [
-    {
-      "name": "postgres",
-      "phases": [
-        "release",
-        "start"
-      ]
-    }
-  ],
-  "release": {
-    "migrations": {
-      "engine": "prisma",
-      "root": "packages/db/migrations",
-      "lockfile": "packages/db/migrations/migration_lock.toml"
-    }
-  },
+  "requires": [],
+  "release": {},
   "env": {
     "variables": [
       {
@@ -101,32 +86,20 @@
         "secret": false
       },
       {
+        "name": "API_PUBLIC_URL",
+        "shape": "url",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "API_URL",
+        "shape": "url",
+        "required": false,
+        "secret": false
+      },
+      {
         "name": "BIND_HOST",
         "shape": "string",
-        "required": false,
-        "secret": false
-      },
-      {
-        "name": "BOARD_STORE_PATH",
-        "shape": "string",
-        "required": false,
-        "secret": false
-      },
-      {
-        "name": "CORS_ORIGIN",
-        "shape": "url",
-        "required": false,
-        "secret": false
-      },
-      {
-        "name": "DATABASE_URL",
-        "shape": "url",
-        "required": true,
-        "secret": true
-      },
-      {
-        "name": "INTERNAL_API_URL",
-        "shape": "url",
         "required": false,
         "secret": false
       },
@@ -158,26 +131,8 @@
         "secret": false
       },
       {
-        "name": "PUBLIC_API_ORIGIN",
-        "shape": "url",
-        "required": false,
-        "secret": false
-      },
-      {
-        "name": "PUBLIC_REALTIME_ORIGIN",
-        "shape": "url",
-        "required": false,
-        "secret": false
-      },
-      {
         "name": "PUBLIC_WEB_HOSTS",
         "shape": "string",
-        "required": false,
-        "secret": false
-      },
-      {
-        "name": "PUBLIC_WEB_ORIGIN",
-        "shape": "url",
         "required": false,
         "secret": false
       },
@@ -200,6 +155,12 @@
       {
         "name": "WEB_PORT",
         "shape": "integer",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "WEB_PUBLIC_URL",
+        "shape": "url",
         "required": false,
         "secret": false
       }

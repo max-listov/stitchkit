@@ -186,7 +186,7 @@ describe('the starter lockfile gate is attached to the starter channel', () => {
     // fails on the day the next patch publishes — this fixture's range would
     // then allow a version its lockfile does not pin, which is exactly what the
     // gate refuses. `bun run test` sits inside the fast profile and inside CI,
-    // so that failure would turn master red for a reason unrelated to the
+    // so that failure would turn main red for a reason unrelated to the
     // change being pushed, and would do it first on a release commit.
     const original = globalThis.fetch;
     let asked = '';

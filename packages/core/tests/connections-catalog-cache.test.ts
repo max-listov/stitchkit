@@ -125,7 +125,7 @@ function memoryStore(): McpConnectionCatalogStore & {
 }
 
 async function mount(url: string, store: McpConnectionCatalogStore, token = 'member') {
-  const tools = await mountConnections(
+  const { tools } = await mountConnections(
     [
       defineMcpClientConnection({
         name: 'catalog',

@@ -65,6 +65,8 @@ export interface AgentProviderErrorDetails {
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly failureReason?: AgentProviderFailureReason;
   readonly cause?: unknown;
+  /** Which of the caller's own deadlines ended the call. */
+  readonly deadline?: 'first-part' | 'idle';
 }
 
 const EXPLICIT_FAILURE_REASON = new WeakSet<AgentProviderError>();
@@ -85,6 +87,8 @@ export class AgentProviderError extends Error {
   readonly responseBody?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
   readonly failureReason: AgentProviderFailureReason;
+  /** Which of your own deadlines ended the call; absent when the provider itself reported a timeout. */
+  readonly deadline?: 'first-part' | 'idle';
 
   constructor(message: string, details: AgentProviderErrorDetails) {
     super(message, details.cause !== undefined ? { cause: details.cause } : undefined);
@@ -100,6 +104,7 @@ export class AgentProviderError extends Error {
       this.responseHeaders = details.responseHeaders;
     if (details.responseBody !== undefined) this.responseBody = details.responseBody;
     if (details.metadata !== undefined) this.metadata = details.metadata;
+    if (details.deadline !== undefined) this.deadline = details.deadline;
     if (details.failureReason !== undefined) {
       EXPLICIT_FAILURE_REASON.add(this);
       this.failureReason = details.failureReason;

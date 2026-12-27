@@ -441,6 +441,7 @@ export function createCliDistributionRoutes(
             manifest: current.manifest,
             binaryName: config.binaryName,
             installDir: config.installDir,
+            afterInstall: config.afterInstall,
           }),
           {
             status: 200,

@@ -44,13 +44,12 @@ export function spooledRecord<T>(value: unknown): T {
 }
 
 /**
- * A loaded environment typed as its definition declares it, where the object
- * holds less: in the browser the server variables are absent and a guard
- * refuses them on read; with validation skipped the values are the raw
- * strings. Typing the browser's part separately would give the one module a
- * second type on each side; this is the one place the declared type is given.
+ * Values typed as their definition declares them, where the object holds less and a
+ * guard refuses the rest on read: an environment without its server variables in the
+ * browser, or with the raw strings when validation is skipped; settings whose getters
+ * parse a value when it is asked for. This is the one place the declared type is given.
  */
-export function envValuesAsDeclared<T>(values: object): T {
+export function valuesAsDeclared<T>(values: object): T {
   return values as T;
 }
 

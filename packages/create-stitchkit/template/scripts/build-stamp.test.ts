@@ -75,6 +75,21 @@ describe('a release starts this source, not a previous one', () => {
     expect(() => assertArtifactMatchesSource(root, [])).not.toThrow();
   });
 
+  test('what a running role writes does not make its own artifact stale', async () => {
+    // Otherwise the first `start` creates a store and the second one is refused.
+    const root = await tree({
+      'src/index.ts': 'export const a = 1;\n',
+      'src/data/table.ts': 'export const rows = 1;\n',
+    });
+    writeBuildStamp(root, []);
+    await mkdir(join(root, 'packages/backend/.data'), { recursive: true });
+    await writeFile(join(root, 'packages/backend/.data/app.sqlite'), 'rows');
+    expect(() => assertArtifactMatchesSource(root, [])).not.toThrow();
+    // Falsification: authored files in a directory of a similar name still count.
+    await writeFile(join(root, 'src/data/table.ts'), 'export const rows = 2;\n');
+    expect(() => assertArtifactMatchesSource(root, [])).toThrow(/not this source's/);
+  });
+
   test('a Markdown file counts, because a project may import one', async () => {
     // Markdown, tests and directories named `generated` can all be source:
     // MDX is an import, and a checked-in directory may be called anything.
@@ -151,7 +166,7 @@ describe('a release starts this source, not a previous one', () => {
   });
 
   test('this project declares its outputs, so the default skips them', async () => {
-    expect(appDeclaration.build?.artifacts).toContain('packages/db/src/generated');
+    expect(appDeclaration.build?.artifacts).toContain('packages/frontend/.next');
   });
 
   test('no stamp at all is refused, not assumed fresh', async () => {

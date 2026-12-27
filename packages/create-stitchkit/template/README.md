@@ -18,161 +18,117 @@ names, process names, MCP/OpenAPI identity, UI copy and SEO follow.
 Two things are **generated** from it — `packages/config/src/app-identity.generated.ts`
 and the `env.variables` block of the declaration itself. Run
 `bun run gen:declaration` after changing a role or environment variable; the
-test suite refuses a stale copy. Local development stands and production
-releases are declared in [`devkit.config.ts`](devkit.config.ts) with
-`defineApp` (`stitchdevkit/app`) — no ports, host paths or machine facts.
+test suite refuses a stale copy.
 
 ## Start
-
-Point `DATABASE_URL` in `.env` at an existing PostgreSQL database, then run:
 
 ```bash
 bun run dev
 ```
 
-`.env` is generated on first run with the database name filled in and the
-credentials left as `USER:PASSWORD`. Replace them: `dev` refuses to start while
-the placeholder is there, naming the file and the line, rather than letting the
-driver fail on the first request.
+Bun is all it needs. `dev` runs both roles in this terminal, starts one again when it
+dies, prints the address to open once both answer, and stops them on Ctrl-C.
 
-**The role that runs `bun run db:migrate` needs `CREATEDB`.** `prisma migrate
-dev` creates a throwaway shadow database to diff against, so a least-privilege
-role — the sensible default for a shared server — fails with `P3014: could not
-create the shadow database`. Grant `CREATEDB` to the development role, or point
-Prisma at a shadow database you create yourself.
+## Database
 
-The command drives the local development stand declared in `devkit.config.ts`
-through the unified `devkit` CLI (`devkit dev up`), isolating this project's
-processes and ports without touching any other application on the machine:
+This project has none. [`docs/DATABASE.md`](docs/DATABASE.md) says which one to choose and
+how to add it.
+
+## Addresses
+
+The addresses are `http://127.0.0.1:3210` and `http://127.0.0.1:3211`, or the next
+free pair when another program had those ports as `.env` was written. If a program
+takes them later, `dev` says so, and `bun run env:ports` moves this project to
+another pair. The two ports are the only thing in `.env` about addresses: on one
+machine everything else follows from them.
+
+| Where | What |
+|---|---|
+| web `/` | the application |
+| api `/openapi.json` | OpenAPI |
+| api `/mcp` | MCP |
+
+The project is empty: one page with its name, and a line that says whether the server
+answers. That line comes over the socket, so the socket is checked from the first day.
+[`docs/ADDING_A_FEATURE.md`](docs/ADDING_A_FEATURE.md) says what each part is for and
+builds the first page, table and form; root [`AGENTS.md`](AGENTS.md) gives coding
+agents the boundaries of the application.
+
+A contact form with a list for you, and a page only you open, are ready parts:
+`bunx create-stitchkit add inquiries` brings both, `add owner` the page alone.
+
+To look at a finished one, create an example beside this project:
 
 ```bash
-bun run dev:status  # inspect stand status and ports
-bun run dev:logs    # follow both roles' output
-bun run dev:restart # restart the stand
-bun run dev:down    # stop the stand
-bun run dev:explain # inspect the resolved dev plan
+bunx create-stitchkit example-app --example showcase
 ```
 
-`dev` reads only the variables the application declares: the
-`ACCEPTANCE_DATABASE_URL` placeholder belongs to `acceptance:local` and can stay
-until you run that gate.
-
-Once running:
-
-- Web: <http://localhost:3210>
-- UI catalogue: <http://localhost:3210/en/ui>
-- Admin panel on fixture, development only: <http://localhost:3210/en/admin>
-  ([how to take it off fixture](docs/ADMIN_MOCK.md))
-- API: <http://localhost:3211>
-- OpenAPI: <http://localhost:3211/openapi.json>
-- MCP: <http://localhost:3211/mcp>
-
-The home page carries one reference vertical feature, a notes board, and no
-product of yours. The board is the slice you replace with your first feature:
-`packages/shared/src/{schemas,contracts}/board.ts`, `packages/backend/src/lib/board.ts`,
-`packages/backend/src/transport/board-service.ts`, the live channel in
-`packages/backend/src/lib/live.ts` and `packages/shared/src/contracts/live.ts`,
-`packages/frontend/src/features/board/`, and `BOARD_STORE_PATH` in
-`packages/config/src/variables.ts`. Two checks lean on it: the end-to-end test in
-`e2e/starter.spec.ts` proves the socket by posting a note from one tab to another,
-and `packages/backend/src/surface.snapshot.json` records the board's operations
-(with tool-surface hygiene and schema ratchet checked in
-`packages/backend/src/tool-surface.test.ts` against
-`packages/backend/src/tool-surface.baseline.json`, refreshed with
-`bun run surface:ratchet`).
-Removing the board without giving the socket another probe leaves the socket
-unproven.
-Add application features as vertical schema → contract → service → client slices.
-The exact workflow is in [`docs/ADDING_A_FEATURE.md`](docs/ADDING_A_FEATURE.md),
-and root [`AGENTS.md`](AGENTS.md) gives coding agents the application boundaries.
-
-When generated with `--example repository`, one configured GitHub repository
-exercises the PostgreSQL cache → contract → typed client →
-mutation invalidation → realtime path without adding a demo product domain.
-Configure it with `GITHUB_REPOSITORY`; `GITHUB_TOKEN` is optional.
-Repository visibility then demonstrates the canonical Prisma enum → shared Zod schema
-→ HTTP/UI path without duplicating its allowed values.
+| Example | What it shows |
+|---|---|
+| `showcase` | a small product to look at: notes that every open tab sees at once, and every component with its variants |
+| `repository` | a GitHub repository kept in PostgreSQL, read through a query cache and updated by an event |
 
 **How the browser reaches the API, and what each shape costs.** By default it
 does not reach it at all: the browser calls its own origin (`/api/…`), the web
 role forwards to the API role (`packages/frontend/src/app/api/[...path]/route.ts`),
 and the client is a plain module constant — no address to wait for, no lazy
-accessor, nothing to order relative to `<Providers>`. A single-origin deployment
-supplies only `INTERNAL_API_URL`.
+accessor, nothing to order relative to `<Providers>`.
 
-Two things can pull a deployment out of that, and they are separate questions,
-so they have separate variables. **`PUBLIC_REALTIME_ORIGIN`** is the socket: a
-WebSocket upgrade does not survive the route handler that forwards `/api`, so
-two roles on two ports with nothing in front of them must name the socket's
-origin even though their HTTP is already same-origin — `.env.example` sets it,
-with `CORS_ORIGIN` admitting the web origin, for the two local ports. Behind one
-routing layer that forwards `/socket.io`, leave both unset.
-**`PUBLIC_API_ORIGIN`** is HTTP, for a frontend that genuinely dials the API
-role itself — and setting it changes nothing on its own: with
-`--example repository`, switching is one import in
-`packages/frontend/src/lib/api/queries.ts`, documented in
-`packages/frontend/src/lib/api/cross-origin.ts`. That variant costs a
-server-delivered address, a client built on first use (hence the parentheses),
-an ordering requirement relative to `<Providers>`, and `CORS_ORIGIN` on the API
-role.
+**What a deployment says about addresses** is three variables, read in one place,
+`packages/config/src/addresses.ts`. On one machine none of them is set.
 
-In production the catalogue and `/openapi.json` answer 404 unless the deployment
-sets `SERVICE_SURFACES=open`; `bun run acceptance:local` proves both answers.
+| Variable | What it says | When it is needed |
+|---|---|---|
+| `API_URL` | where the web role reaches the API role | the roles do not share a machine and `API_PORT` |
+| `WEB_PUBLIC_URL` | where a browser opens the web role | always in a deployment |
+| `API_PUBLIC_URL` | where a browser reaches the API role itself | nothing in front of the roles forwards `/socket.io` |
 
-The `/en/ui` catalogue is isolated under
-`packages/frontend/src/app/[locale]/ui` and can be removed as one directory;
-reusable primitives remain in `components/ui`. It renders the complete
-foundation, overlay, data, motion, theme and composition system with generic
-fixtures. The root theme uses
-`@wrksz/themes/next` with hybrid cookie/localStorage persistence: the server can
-read the selected theme, while browser tabs remain synchronized. Client code
+A WebSocket upgrade does not survive the route handler that forwards `/api`, which
+is why the socket may need an address of its own while HTTP does not. One artifact
+that answers for several addresses lists them in `PUBLIC_WEB_HOSTS`.
+
+A frontend can also dial the API role for HTTP. With `--example repository` that is
+one import in `packages/frontend/src/lib/api/queries.ts`, described in
+`packages/frontend/src/lib/api/cross-origin.ts`. It costs a server-delivered
+address, a client built on first use (hence the parentheses) and an ordering
+requirement relative to `<Providers>`.
+
+In production `/openapi.json` answers 404 unless the deployment sets
+`SERVICE_SURFACES=open`; `bun run acceptance:local` proves both answers.
+
+The theme uses `@wrksz/themes/next` with hybrid cookie/localStorage persistence: the
+server can read the selected theme, while browser tabs remain synchronized. Client code
 imports typed hooks from `@wrksz/themes/client/*`; global theme ownership stays
 in the server layout. Interactive changes use a presentation-only runner around
-the native View Transition API. Its default is a 250 ms crossfade; the theme
-catalogue demonstrates configurable crossfade/radial effects and speeds.
+the native View Transition API. Its default is a 250 ms crossfade.
 Unsupported browsers and users requesting reduced motion switch immediately.
 
 ## Gates
 
 ```bash
 bun run check
+bun run lint
 bun run test
 bun run build
 bun run acceptance:local
 ```
 
-Top to bottom, in one terminal, and none of it touches a deployment. They
-assume your development database is already set up — see [Start](#start).
+Top to bottom, in one terminal, and none of it touches a deployment.
 
 `acceptance:local` is the last one because `runtime:smoke` and `e2e` check a
 **running** deployment rather than a source tree — so it creates one and
 destroys it: isolated process groups for the declared roles, ephemeral ports,
 and its own public-host allowlist. It touches nothing you are running.
 
-It also brings its own database, `ACCEPTANCE_DATABASE_URL`, and applies this
-project's migrations to that — not to yours. The gates WRITE (the repository
-example's smoke posts a refresh, and that upserts), so borrowing `DATABASE_URL`
-would make a gate a writer in whatever database your `.env` names. It refuses to
-start when the variable is unset or names the same database, and says what to
-add.
+The gates may write, so they never get your database: a database server gives them one of
+their own ([`docs/DATABASE.md`](docs/DATABASE.md)), and a file is a temporary one.
 
-What a role keeps in a file goes to a temporary directory of the run —
-`BOARD_STORE_PATH` is replaced like the addresses are — and is removed when the
-roles stop, after a failure or an interruption too. Give a file-backed variable
-of your own its line in `scripts/acceptance-environment.ts`. Arguments go to
+The directory of those files is removed when the roles stop, after a failure or an
+interruption too. A variable of yours that names a file belongs in `featureFiles` of `packages/config/src/features.ts`. Arguments go to
 `e2e`: `bun run acceptance:local --project=chromium`.
 
-For DevKit quality, doctor, and release preflight verification:
-
-```bash
-bun run quality:check
-bun run devkit:verify
-bun run devkit:doctor
-bun run release:check
-```
-
-Deploying is a separate, deliberate command — `bun run deploy` under
-[Production](#production) — and it is not a gate.
+`lint` applies the recommended rules of Biome and the layout in
+[`biome.json`](biome.json).
 
 To run the two runtime gates against a deployment that already exists somewhere,
 point `SMOKE_API_ORIGIN` / `SMOKE_WEB_ORIGIN` at it and call `bun run
@@ -180,44 +136,52 @@ runtime:smoke` / `bun run e2e` directly. `runtime:smoke` asks the web role to
 answer as two of the addresses `PUBLIC_WEB_HOSTS` claims, to prove one artifact
 serves many; a deployment claiming fewer than two addresses besides the one
 being dialled is told exactly what to add rather than failing on a refused host.
-Both read the catalogue or `/openapi.json`, so that deployment needs
-`SERVICE_SURFACES=open` while they run.
+`runtime:smoke` reads `/openapi.json`, so that deployment needs
+`SERVICE_SURFACES=open` while it runs.
 
 ## Requirements
 
 - **Bun ≥ 1.4** and **Node ≥ 22.3**.
-- **PostgreSQL** — external infrastructure, in development and production
-  alike. This project owns its schema and migrations, never the database
-  process.
 - **Playwright browsers** (`bunx playwright install`) for `bun run e2e`.
 
 ## Production
 
-Provide a production environment and declare your target sites in
-`.passport.json`, then inspect and deploy through `devkit`:
-
 ```bash
-bun run release:explain
-bun run release:check
-bun run deploy
+bun run build
+bun run start
 ```
 
-`deploy` (`devkit deploy`) builds from committed source, checks every declared
-gate, applies the Prisma migrations declared in `devkit.config.ts`, verifies
-readiness on the node-allocated `PORT` for each role, and activates the
-release. Use `bun run releases` and `bun run rollback` to inspect or roll back
-releases.
+`start` runs the build the way `dev` runs the source: both roles in one process
+tree, checked against the declaration first. It refuses a build that is older than
+the source.
 
-The roles are separate processes and can also be deployed independently.
-
-PostgreSQL is external infrastructure in development and production. The
-application owns its schema and migrations; the environment owns the database
-process and supplies its connection through `DATABASE_URL`.
+The roles are separate processes and can also be deployed independently. A host that
+supervises them itself starts what `roles[].commands.production` in `project.json`
+says, in the directory it names, and passes `PORT` and the
+[addresses](#addresses). Give each role at least the time its shutdown is declared to
+need: `terminationBudgetMs` in `packages/config/src/shutdown.ts`.
 
 Both processes bind `BIND_HOST` (default `127.0.0.1`, loopback only). Set
 `BIND_HOST=0.0.0.0` in `.env` to expose the app on every network interface —
 that is a conscious opt-in, typically behind a reverse proxy or firewall.
 
-Always drive Prisma through the root `bun run db:*` scripts — invoking the
-`prisma` CLI directly fails because the datasource URL is wired through the
-`@app/db` package environment, not a static config.
+## With StitchDevKit
+
+The project is complete as it is. [StitchDevKit](https://github.com/max-listov/stitchdevkit)
+adds what a team wants around it, and one command adds or removes it:
+
+```bash
+bunx create-stitchkit devkit add
+bunx create-stitchkit devkit remove
+```
+
+| | Without it | With it |
+|---|---|---|
+| `bun run lint` | recommended rules of Biome | strict rules, and checks of types, imports and dependencies |
+| development | `bun run dev`, in the terminal | also `devkit dev up`, services that stay up |
+| release | your host starts `commands.production` | `devkit check`, `devkit deploy`, `devkit rollback` |
+
+`add` writes `devkit.config.ts`, `.passport.json` and the rules in `biome.json`;
+`remove` takes them out and says that the strict rules are off. Neither touches the
+code or `.env`: the stand gives a role its port and addresses in the variables
+above.

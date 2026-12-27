@@ -1,24 +1,24 @@
 {
   "$comment": "Ceilings on the public surface. Raising a limit or adding a shared name is a reviewed change with its reason, not a regenerated snapshot; the reason for each raise lives in its commit and the CHANGELOG. → ADR 0198, docs/PRINCIPLES.md I8.",
   "limits": {
-    "stitchkit": 276,
+    "stitchkit": 279,
     "stitchkit/agent-executor": 122,
     "stitchkit/agent-executor/acp": 55,
     "stitchkit/agent-executor/claude": 8,
-    "stitchkit/agent-executor/claude-sdk": 44,
+    "stitchkit/agent-executor/claude-sdk": 50,
     "stitchkit/agent-executor/codex": 134,
     "stitchkit/agent-executor/testing": 45,
     "stitchkit/agent-executor/testing/claude-sdk": 7,
-    "stitchkit/agent-runtime": 516,
+    "stitchkit/agent-runtime": 564,
     "stitchkit/agent-runtime/ai-sdk": 3,
     "stitchkit/agent-runtime/anthropic": 8,
     "stitchkit/agent-runtime/browser": 131,
-    "stitchkit/agent-runtime/coding-tools": 10,
-    "stitchkit/agent-runtime/harness": 37,
+    "stitchkit/agent-runtime/coding-tools": 48,
+    "stitchkit/agent-runtime/harness": 48,
     "stitchkit/agent-runtime/openai": 8,
     "stitchkit/agent-runtime/openrouter": 125,
-    "stitchkit/agent-runtime/postgres": 7,
-    "stitchkit/agent-runtime/sandbox": 45,
+    "stitchkit/agent-runtime/postgres": 9,
+    "stitchkit/agent-runtime/sandbox": 66,
     "stitchkit/agent-runtime/sqlite/bun": 10,
     "stitchkit/agent-runtime/sqlite/node": 10,
     "stitchkit/agent-runtime/react": 1,
@@ -29,13 +29,13 @@
     "stitchkit/application/directory-inbox": 1,
     "stitchkit/application/grammy": 13,
     "stitchkit/application/opentelemetry": 5,
-    "stitchkit/cli": 112,
+    "stitchkit/cli": 128,
     "stitchkit/cli/publish": 17,
-    "stitchkit/contract": 131,
+    "stitchkit/contract": 134,
     "stitchkit/declaration": 31,
-    "stitchkit/files": 67,
-    "stitchkit/files/packaging": 20,
-    "stitchkit/spend": 34,
+    "stitchkit/files": 69,
+    "stitchkit/files/packaging": 21,
+    "stitchkit/spend": 55,
     "stitchkit/spend/testing": 8,
     "stitchkit/geo": 12,
     "stitchkit/geo/contract": 2,
@@ -44,33 +44,37 @@
     "stitchkit/live": 63,
     "stitchkit/node": 229,
     "stitchkit/oauth": 12,
-    "stitchkit/voice": 6,
+    "stitchkit/voice": 113,
+    "stitchkit/voice/deepgram": 8,
+    "stitchkit/voice/elevenlabs": 34,
     "stitchkit/observability": 81,
-    "stitchkit/primitives": 95,
+    "stitchkit/primitives": 97,
     "stitchkit/react": 31,
     "stitchkit/react/keyboard": 23,
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
     "stitchkit/server": 373,
-    "stitchkit/telegram": 120,
-    "stitchkit/telegram/grammy": 12,
+    "stitchkit/telegram": 128,
+    "stitchkit/telegram/grammy": 13,
     "stitchkit/telegram/html": 24,
     "stitchkit/telegram/voice": 9,
     "stitchkit/telegram/screens": 77,
     "stitchkit/testing": 120,
-    "stitchkit/tools": 191,
-    "stitchkit/tools/connections": 30,
-    "stitchkit/tools/contract": 16,
+    "stitchkit/testing/macos": 6,
+    "stitchkit/testing/systemd": 3,
+    "stitchkit/tools": 197,
+    "stitchkit/tools/connections": 38,
+    "stitchkit/tools/contract": 22,
     "stitchkit/tools/invoker": 4,
     "stitchkit/tracking": 51,
     "stitchkit/tracking/server": 29,
     "stitchkit/tracking/contract": 32,
     "stitchkit/tracking/performance": 8,
     "stitchkit/tracking/user-agent": 5,
-    "stitchkit/process": 48,
+    "stitchkit/process": 57,
     "stitchkit/process/bootstrap": 1,
-    "stitchkit/tools/mcp": 49,
+    "stitchkit/tools/mcp": 51,
     "stitchkit/tools/agent": 3,
     "stitchkit/tools/toolkit": 3,
     "stitchkit/handler": 41,
@@ -82,13 +86,15 @@
     "stitchkit/postgres": 12,
     "stitchkit/env": 17,
     "stitchkit/env/file": 7,
-    "stitchkit/service-host": 123,
-    "stitchkit/service-host/macos": 183,
-    "stitchkit/service-host/work": 31,
+    "stitchkit/service-host": 154,
+    "stitchkit/service-host/macos": 206,
+    "stitchkit/service-host/macos/contract": 11,
+    "stitchkit/service-host/work": 33,
     "stitchkit/apple": 14,
-    "stitchkit/products": 42,
-    "stitchkit/products/install": 13,
-    "stitchkit/local-service": 47
+    "stitchkit/products": 53,
+    "stitchkit/products/install": 25,
+    "stitchkit/local-service": 48,
+    "stitchkit/program": 25
   },
   "overlaps": [
     {
@@ -196,6 +202,8 @@
         "StitchErrorCode",
         "StreamFinalLinePolicy",
         "TOOL_TRANSPORTS",
+        "ToolShown",
+        "ToolShownWords",
         "ToolTransport",
         "ToolViewCall",
         "ToolViewNeedsToolTransport",
@@ -222,6 +230,7 @@
         "defineErrors",
         "encodeCursor",
         "forbidden",
+        "forgivingSchema",
         "isReadOnlyOperation",
         "isRetryableStatus",
         "isStitchErrorCode",
@@ -744,12 +753,18 @@
         "McpAnnotationsSchema",
         "McpMediaContent",
         "McpMediaContentSchema",
+        "ToolCallResult",
+        "ToolCallValue",
+        "ToolCallView",
+        "ToolDescriptions",
+        "ToolDescriptionsSchema",
         "ViewFileErrorSchema",
         "ViewFileInputSchema",
         "ViewFileOutput",
         "ViewFileOutputSchema",
         "coerceJsonArgs",
-        "createAsyncOperationSnapshotSchema"
+        "createAsyncOperationSnapshotSchema",
+        "describeToolCall"
       ]
     },
     {
@@ -1032,8 +1047,12 @@
     },
     {
       "entrypoint": "stitchkit/tools/mcp",
-      "names": ["EXT_APPS_BUNDLE_PLACEHOLDER", "MCP_CATALOG_META_KEY"],
-      "reason": "Documented constants of the MCP surface: the token inlineMcpAppBundle replaces and the namespaced _meta key a client reads the catalog stamp under."
+      "names": [
+        "EXT_APPS_BUNDLE_PLACEHOLDER",
+        "MCP_CATALOG_META_KEY",
+        "MCP_SHOWN_META_KEY"
+      ],
+      "reason": "Documented constants of the MCP surface: the token inlineMcpAppBundle replaces and the namespaced _meta keys a client reads the catalog stamp and the description of a tool under."
     },
     {
       "entrypoint": "stitchkit/tools",
@@ -1847,6 +1866,48 @@
         "ClaudeSdkSteerTurnResult"
       ],
       "reason": "Typed mid-turn steering input, result, and priority schema extend ClaudeSdkSession on the existing stitchkit/agent-executor/claude-sdk leaf without adding a new entrypoint (I3, I7, I8)."
+    },
+    {
+      "entrypoint": "stitchkit/tools/connections",
+      "names": [
+        "ConnectionProcessError",
+        "ConnectionProcessErrorContext",
+        "ConnectionProcessFailureReason",
+        "McpHttpClientConnectionConfig",
+        "McpHttpConnectionTransport",
+        "McpStdioClientConnectionConfig",
+        "McpStdioConnectionTransport",
+        "MountedConnections"
+      ],
+      "reason": "Local stdio MCP client transport over spawnOwnedCommand and the { tools, close } handle from mountConnections extend the existing stitchkit/tools/connections entrypoint without adding a new subpath."
+    },
+    {
+      "entrypoint": "stitchkit/agent-runtime",
+      "names": [
+        "AgentQuietWindow",
+        "AgentToolSwitchOffPart",
+        "AgentToolSwitchOffPolicy",
+        "AgentToolSwitchedOffError"
+      ],
+      "reason": "Per-tool consecutive identical failure switch-off policy/error and runs.quietWindow bounds extend completeText and createAgentRuntime on the existing stitchkit/agent-runtime entrypoint without adding a new subpath."
+    },
+    {
+      "entrypoint": "stitchkit/agent-executor/claude-sdk",
+      "names": [
+        "ClaudeSdkTurnStartReason",
+        "ClaudeSdkTurnStartReasonSchema",
+        "ClaudeSdkTurnStarted"
+      ],
+      "reason": "Typed autonomous turn start payload and reason schema extend createClaudeSdkDriver({ onTurnStarted }) on the existing stitchkit/agent-executor/claude-sdk leaf without adding a new entrypoint (I3, I7, I8)."
+    },
+    {
+      "entrypoint": "stitchkit/agent-executor/claude-sdk",
+      "names": [
+        "ClaudeSdkRemoteControlOptions",
+        "ClaudeSdkRemoteControlResult",
+        "ClaudeSdkRemoteControlUnsupportedError"
+      ],
+      "reason": "Typed host-triggered Remote Control options, result, and unsupported-SDK error extend ClaudeSdkSession on the existing stitchkit/agent-executor/claude-sdk leaf without adding a new entrypoint (I3, I7, I8)."
     }
   ]
 }

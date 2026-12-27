@@ -17,6 +17,7 @@ import { messageOf } from '../../internal/error-message';
 import { hasAsciiControlChar } from './bundle-staging';
 import { resolveSigningIdentity, signBundle } from './codesign';
 import { verifyDeveloperIdArtifact } from './codesign-verify';
+import { dmgWindowProblem, type MacosDmgWindow, stageDmgWindow } from './dmg-window';
 import {
   canonicalizeMacosPath,
   createDefaultMacosCommandRunner,
@@ -91,6 +92,8 @@ export interface BuildSignedDmgOptions {
   keychain?: string;
   /** Create an `Applications -> /Applications` symlink at the DMG root (default: `true`). */
   includeApplicationsSymlink?: boolean;
+  /** How Finder shows the image when a person opens it. Without it Finder decides. */
+  window?: MacosDmgWindow;
   /** Read-only disk image compression format for `hdiutil create -format` (default: `'UDZO'`). */
   format?: MacosDmgFormat;
   /** Include Apple secure timestamp (`--timestamp`, default: `true`; `false` passes `--timestamp=none`) when signing the `.dmg`. */
@@ -289,6 +292,10 @@ export async function buildSignedDmg(
   await assertOutputPathSafeToOverwrite(outputPath);
 
   const volumeName = validateVolumeName(options.volumeName, appPath);
+  const hasApplications = options.includeApplicationsSymlink ?? true;
+  const { window } = options;
+  const problem = window && dmgWindowProblem(window, hasApplications);
+  if (problem) throw new MacosDmgError('INVALID_CONFIG', problem);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const identity = await resolveSigningIdentity({
     identity: options.signingIdentity,
@@ -315,8 +322,11 @@ export async function buildSignedDmg(
         verbatimSymlinks: true,
         preserveTimestamps: true,
       });
-      if (options.includeApplicationsSymlink ?? true) {
+      if (hasApplications) {
         await symlink('/Applications', join(stageDir, 'Applications'));
+      }
+      if (window) {
+        await stageDmgWindow({ window, stageDir, volumeName, app: basename(appPath) });
       }
     } catch (cause) {
       throw new MacosDmgError(

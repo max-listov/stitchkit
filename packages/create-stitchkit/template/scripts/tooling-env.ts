@@ -10,31 +10,39 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 // check is dialling. They must not be named `NEXT_PUBLIC_*`, because that
 // prefix makes Next substitute the value into the build output.
 const toolingVariables = defineEnv({
-  SMOKE_API_ORIGIN: z.url(),
-  SMOKE_WEB_ORIGIN: z.url(),
+  API_PORT: z.coerce.number().int().positive().optional(),
+  WEB_PORT: z.coerce.number().int().positive().optional(),
+  SMOKE_API_ORIGIN: z.url().optional(),
+  SMOKE_WEB_ORIGIN: z.url().optional(),
   PLAYWRIGHT_BASE_URL: z.url().optional(),
   // What the deployment says about the addresses it serves. A check that proves
   // one artifact answers on many can only dial an address the deployment
   // claims — every other one is refused, by design — so it has to read the
   // claim rather than carry two fixture hosts of its own and require the
   // deployment to have been told the same two names.
-  PUBLIC_WEB_ORIGIN: z.url().optional(),
+  WEB_PUBLIC_URL: z.url().optional(),
   PUBLIC_WEB_HOSTS: z.string().min(1).optional(),
-  // The acceptance gate's own database. Optional here because only that gate
-  // needs it and `runtime:smoke` must still run against a deployment someone
-  // else brought up; `resolveAcceptanceDatabase` is what makes it mandatory
-  // where it matters, with a refusal that names the line to add.
-  ACCEPTANCE_DATABASE_URL: z.url().optional(),
 });
+
+/** The deployment a check dials is this checkout's own, unless `SMOKE_*` names another. */
+function localOrigin(name: string, port: number | undefined): string {
+  if (port === undefined) throw new Error(`Set ${name} in .env, or name the deployment.`);
+  return `http://127.0.0.1:${port}`;
+}
 
 export function loadToolingEnv(root = path.resolve(scriptDirectory, '..')) {
   // Self-heal FIRST — a fresh clone has no `.env`, and validation must not
   // fire before the environment can be created (the second-developer path:
   // `runtime:smoke` and `e2e` both start here).
   ensureLocalEnvironment(root);
-  return toolingVariables.load({
+  const env = toolingVariables.load({
     file: readEnvFile(path.resolve(root, '.env'), { required: true }),
   });
+  return {
+    ...env,
+    SMOKE_API_ORIGIN: env.SMOKE_API_ORIGIN ?? localOrigin('API_PORT', env.API_PORT),
+    SMOKE_WEB_ORIGIN: env.SMOKE_WEB_ORIGIN ?? localOrigin('WEB_PORT', env.WEB_PORT),
+  };
 }
 
 /**

@@ -557,6 +557,11 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
       "service-host/systemd.ts: assertSystemdWaitMs('startupTimeoutMs', startupTimeoutMs, false);",
     ].map((line) => [line, 'a domain range of at most 86 400 000 ms']),
   ),
+  // The age of a moment in a record, compared with the clock: no timer takes it, so a month is allowed.
+  "products/updates.ts: assertPositiveSafeInteger('lookEveryMs', lookEveryMs);":
+    'the age of the last look',
+  "products/updates.ts: assertPositiveSafeInteger('retryMs', retryMs);":
+    'the age of the last attempt',
   // Manual time: a fake clock that never reaches a platform timer.
   "testing/manual-clock.ts: if (!Number.isFinite(startMs)) throw new RangeError('startMs must be a finite number');":
     'manual time',

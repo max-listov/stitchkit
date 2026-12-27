@@ -17,9 +17,10 @@ import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import { AgentControlErrorCodeSchema } from '../src/entrypoints/agent-runtime/browser';
 import {
   type AgentHarnessProfileEvent,
+  AgentInstructionError,
   createAgentHarnessControlServer,
-  createAgentHarnessFileResources,
   createHeadlessAgentHarness,
+  loadAgentInstructions,
 } from '../src/entrypoints/agent-runtime/harness';
 import {
   defineAgentTool,
@@ -87,7 +88,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: () => ({}),
     });
@@ -271,7 +271,6 @@ describe('published headless Agent harness', () => {
           ),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: () => ({}),
     });
@@ -417,7 +416,7 @@ describe('published headless Agent harness', () => {
     await harness.close();
   });
 
-  test('discovers explicit roots with lazy exact skill reads and opaque provenance', async () => {
+  test('discovers skills with lazy read_skill receipt and snapshot stability across reloads', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-resources-'));
     roots.push(root);
     const skills = path.join(root, 'skills');
@@ -426,57 +425,58 @@ describe('published headless Agent harness', () => {
       path.join(skills, 'review', 'SKILL.md'),
       '---\nname: "review"\ndescription: >\n  Review a change\n  carefully.\n---\n\nSecret body.',
     );
-    const discovered = createAgentHarnessFileResources({
-      roots: [{ id: 'skills', path: skills, kind: 'skill' }],
+    const loaded = await loadAgentInstructions({
+      skills: [{ path: skills }],
     });
-    const loaded = await discovered.load();
-    expect(loaded.resources).toEqual([
+    expect(loaded.catalog).toEqual([
       expect.objectContaining({
-        kind: 'skill',
         name: 'review',
-        provenance: 'skills:review/SKILL.md',
+        description: 'Review a change carefully.',
       }),
     ]);
-    expect(loaded.resources[0]?.text).not.toContain('Secret body.');
+    expect(loaded.systemMessages()[0]?.content).not.toContain('Secret body.');
     await writeFile(
       path.join(skills, 'review', 'SKILL.md'),
-      "---\nname: 'changed'\ndescription: changed\n---\n\nChanged body.",
+      "---\nname: 'review'\ndescription: changed\n---\n\nChanged body.",
     );
-    expect(await discovered.load()).toBe(loaded);
     const tools = mountAgentTools([], {
       access: { open: 'local-operator' },
-      runtimeTools: discovered.runtimeTools,
+      runtimeTools: loaded.runtimeTools,
     });
-    const execute = tools.read_resource?.execute;
-    if (!execute) throw new Error('expected read_resource');
+    const execute = tools.read_skill?.execute;
+    if (!execute) throw new Error('expected read_skill');
     expect(
-      await execute({ name: 'review' }, { toolCallId: 'resource', messages: [] }),
+      await execute({ name: 'review' }, { toolCallId: 'skill', messages: [] }),
     ).toEqual(
       expect.objectContaining({
-        name: 'review',
-        text: expect.stringContaining('Secret body.'),
+        skill: 'review',
+        file: 'SKILL.md',
+        revision: loaded.revision,
       }),
     );
-    const refreshed = createAgentHarnessFileResources({
-      roots: [{ id: 'skills', path: skills, kind: 'skill' }],
+    expect(loaded.systemMessages()[1]?.content).toContain('Secret body.');
+    const refreshed = await loadAgentInstructions({
+      skills: [{ path: skills }],
     });
-    expect((await refreshed.load()).resources[0]?.name).toBe('changed');
+    expect(refreshed.catalog[0]?.description).toBe('changed');
   });
 
   if (process.platform !== 'win32') {
-    test('resource discovery refuses a symlinked ancestor instead of reading outside its root', async () => {
+    test('skill discovery refuses a symlinked skill directory pointing outside its root', async () => {
       const root = await mkdtemp(path.join(tmpdir(), 'stitchkit-resource-containment-'));
       roots.push(root);
-      const resources = path.join(root, 'resources');
+      const skills = path.join(root, 'skills');
       const outside = path.join(root, 'outside');
-      await mkdir(resources);
+      await mkdir(skills);
       await mkdir(outside);
-      await writeFile(path.join(outside, 'secret.md'), 'outside secret');
-      await symlink(outside, path.join(resources, 'escaped'), 'dir');
-      const discovered = createAgentHarnessFileResources({
-        roots: [{ id: 'resources', path: resources, kind: 'resource' }],
-      });
-      await expect(discovered.load()).rejects.toThrow('refuses symlink');
+      await writeFile(
+        path.join(outside, 'SKILL.md'),
+        '---\nname: escaped\ndescription: Outside.\n---\n\noutside secret',
+      );
+      await symlink(outside, path.join(skills, 'escaped'), 'dir');
+      await expect(loadAgentInstructions({ skills: [{ path: skills }] })).rejects.toThrow(
+        AgentInstructionError,
+      );
     });
   }
 
@@ -501,7 +501,6 @@ describe('published headless Agent harness', () => {
           ),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: () => ({}),
     });
@@ -600,7 +599,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: (context) =>
         mountAgentTools([], {
@@ -748,7 +746,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(firstModel),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: (context) =>
         mountAgentTools([], {
@@ -787,7 +784,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(secondModel),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: (context) =>
         mountAgentTools([], {
@@ -867,7 +863,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: (context) =>
         mountAgentTools([], {
@@ -962,21 +957,12 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(context.model === 'a' ? modelA : modelB),
         }),
       },
-      resources: {
-        load: () => ({
-          resources: [
-            {
-              kind: 'skill',
-              name: 'workspace-policy',
-              text: 'Use direct workspace tools.',
-              provenance: 'fixture:skill',
-            },
-          ],
-          diagnostics: [],
-        }),
+      instructions: {
+        load: () => loadAgentInstructions({}),
+        preamble: () => 'Use direct workspace tools.',
+        estimateTokens: () => ({ value: 4, provenance: 'measured' }),
       },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
-      estimateResourceTokens: () => ({ value: 4, provenance: 'measured' }),
       tools: (context) =>
         mountAgentTools([], {
           runtimeTools: [echo],
@@ -1018,9 +1004,8 @@ describe('published headless Agent harness', () => {
     ]);
     expect(
       profiles.every(
-        ({ resources, toolNames }) =>
-          resources[0]?.provenance === 'fixture:skill' &&
-          toolNames.includes('workspace_echo'),
+        ({ instructions, toolNames }) =>
+          instructions.revision.length === 64 && toolNames.includes('workspace_echo'),
       ),
     ).toBe(true);
     expect((await harness.snapshot('conversation-a')).messages.length).toBeGreaterThan(1);
@@ -1086,7 +1071,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: (context) =>
         mountAgentTools([], {
@@ -1122,7 +1106,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(replacementModel),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: () => ({}),
     });
@@ -1157,7 +1140,6 @@ describe('published headless Agent harness', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       tools: () => ({}),
       onProfile: () => {
@@ -1292,7 +1274,6 @@ describe('published headless Agent harness', () => {
           },
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => budget(contextWindow),
       authorizeApprovalResponse: ({ responder }) =>
         actorContext.parse(responder).actor === 'bob'

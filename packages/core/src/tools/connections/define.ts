@@ -1,21 +1,50 @@
 import { assertNoLegacyTransports } from '../internal/expose';
 import { connectionMaxResponseBytes, connectionTimeoutMs } from './limits';
+import { assertMcpStdioTransport, isMcpStdioTransport } from './mcp-stdio-process';
 import { resolveMcpLimits } from './operation-limits';
 import { assertConnectionUrl } from './ssrf';
 import type {
   McpClientConnection,
   McpClientConnectionConfig,
+  McpStdioClientConnectionConfig,
   OpenApiConnection,
   OpenApiConnectionConfig,
 } from './types';
 
-/** Define one external MCP server connection. */
+function isStdioConfig(
+  config: McpClientConnectionConfig,
+): config is McpStdioClientConnectionConfig {
+  return isMcpStdioTransport(config.transport);
+}
+
+/** Define one external MCP server connection (HTTP or local stdio). */
 export function defineMcpClientConnection(
   config: McpClientConnectionConfig,
 ): McpClientConnection {
-  assertNoLegacyTransports(config, `defineMcpClientConnection("${config.name}")`);
-  if (!config.name.trim()) throw new Error('MCP connection requires a name');
-  assertConnectionUrl(config.transport.url, config.name);
+  const name = config.name;
+  assertNoLegacyTransports(config, `defineMcpClientConnection("${name}")`);
+  if (!name.trim()) throw new Error('MCP connection requires a name');
+  if (isStdioConfig(config)) {
+    if (config.token !== undefined) {
+      throw new TypeError(
+        `MCP stdio connection "${name}" does not accept HTTP option "token"`,
+      );
+    }
+    if (config.allowHosts !== undefined) {
+      throw new TypeError(
+        `MCP stdio connection "${name}" does not accept HTTP option "allowHosts"`,
+      );
+    }
+    if (config.catalog !== undefined) {
+      throw new TypeError(
+        `MCP stdio connection "${name}" does not accept HTTP option "catalog"`,
+      );
+    }
+    assertMcpStdioTransport(config.transport, name);
+    resolveMcpLimits(config);
+    return { ...config, kind: 'mcp' };
+  }
+  assertConnectionUrl(config.transport.url, name);
   resolveMcpLimits(config);
   return { ...config, kind: 'mcp' };
 }

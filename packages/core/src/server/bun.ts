@@ -110,14 +110,14 @@ function serveOnUnixSocket(
       websocket
         ? Bun.serve({
             ...unixExtra,
-            ...(development && { development }),
+            ...(development !== undefined && { development }),
             unix: path,
             websocket,
             fetch,
           })
         : Bun.serve({
             ...unixExtra,
-            ...(development && { development }),
+            ...(development !== undefined && { development }),
             unix: path,
             fetch,
           }),
@@ -130,12 +130,12 @@ function serveOnUnixSocket(
 /**
  * Wait until Bun reports no request in flight.
  *
- * Reporting that is exactly what `stop(false)` is for, and after an upgraded connection its
- * Promise never settles — the same behaviour `forceStop` already records for `stop(true)`. A
- * socket close callback gives `waitForSocketDrain` a real edge to wait on; requests have no
- * such callback here, so the count is polled. The wait is bounded from outside: the shutdown
- * orchestrator races `stopGracefully` against the caller's grace deadline, so work that never
- * finishes ends as a force with a truthful reason rather than as a hang.
+ * The Promise of `stop(false)` does not say that: it waits for connections that have asked nothing
+ * as well, and after an upgraded connection it never settles. A socket close callback gives
+ * `waitForSocketDrain` a real edge to wait on; requests have no such callback here, so the count is
+ * polled. The wait is bounded from outside: the shutdown orchestrator races `stopGracefully` against
+ * the caller's grace deadline, so work that never finishes ends as a force with a truthful reason
+ * rather than as a hang.
  */
 async function waitForRequestDrain(server: BunServer): Promise<void> {
   while (server.pendingRequests > 0) {
@@ -154,7 +154,7 @@ function listenOnTcpPort({
   return websocket
     ? Bun.serve({
         ...bunExtra,
-        ...(development && { development }),
+        ...(development !== undefined && { development }),
         port,
         hostname,
         websocket,
@@ -162,7 +162,7 @@ function listenOnTcpPort({
       })
     : Bun.serve({
         ...bunExtra,
-        ...(development && { development }),
+        ...(development !== undefined && { development }),
         port,
         hostname,
         fetch,
@@ -244,36 +244,21 @@ export function createServer(config: BunServerConfig): BunServerHandle {
       return count;
     },
     async stopGracefully() {
-      // After all accepted work and tracked WebSockets are physically gone,
-      // stop(true) only closes idle keep-alive transports; it cannot abort
-      // application work. Bun's stop(false) otherwise remains pending after an
-      // upgraded socket even when pendingWebSockets has already reached zero.
       await new Promise((resolve) => setTimeout(resolve, 0));
       const server = requireRuntime();
-      if (server.pendingRequests === 0 && openSockets.size === 0) {
-        try {
-          const stopping = server.stop(true);
-          if (!hadWebSockets) await stopping;
-          else void stopping.catch(() => undefined);
-        } finally {
-          unixCleanup.clean();
-        }
-        return;
-      }
-      // Pending work at entry. `stop(false)` still performs the graceful stop — it refuses new
-      // connections and lets in-flight requests finish — but its Promise cannot be the
-      // completion signal here for the same reason the branch above refuses to await
-      // `stop(true)`: one upgrade in this server's lifetime leaves it pending for good, and a
-      // finite response in flight beside a WebSocket would turn a clean shutdown into a
-      // deadline force.
       try {
-        const stopping = server.stop(false);
-        if (!hadWebSockets) {
-          await stopping;
-          return;
+        if (server.pendingRequests > 0) {
+          // Refuses new connections and lets the answers on their way finish. Its Promise is no sign
+          // of that: it also waits for connections that have asked nothing, and after an upgraded
+          // connection it stays pending for good.
+          void server.stop(false).catch(() => undefined);
+          await waitForRequestDrain(server);
         }
-        void stopping.catch(() => undefined);
-        await waitForRequestDrain(server);
+        // Every answer is out and every tracked WebSocket is gone, so this closes idle and silent
+        // connections only. After an upgraded one its Promise stays pending too.
+        const stopping = server.stop(true);
+        if (!hadWebSockets) await stopping;
+        else void stopping.catch(() => undefined);
       } finally {
         unixCleanup.clean();
       }

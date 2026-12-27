@@ -1,0 +1,8 @@
+@@ the variables
+ export const featureServerSchema = {
++  ...ownerVariables,
+@@ the import
+-/** The variables your features add. They join the common ones in `variables.ts`. */
++import { ownerVariables } from './owner';
++
++/** The variables your features add. They join the common ones in `variables.ts`. */

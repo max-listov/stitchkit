@@ -1,4 +1,6 @@
 import { z } from 'zod';
+// Not through `z.core`: a bundler keeps a nested namespace whole, with every locale of Zod.
+import { $ZodCheckRegex, clone } from 'zod/v4/core';
 import { mapSubschemas } from './keywords';
 
 /** The string formats of the JSON Schema validation vocabulary (2020-12, §7.3). */
@@ -66,9 +68,9 @@ function beforePatterns(
   const def = schema._zod.def;
   if (def.type !== 'string') return undefined;
   const checks = def.checks ?? [];
-  const named = checks.filter((check) => !(check instanceof z.core.$ZodCheckRegex));
+  const named = checks.filter((check) => !(check instanceof $ZodCheckRegex));
   if (named.length === checks.length) return undefined;
-  return z.toJSONSchema(z.core.clone(schema, { ...def, checks: named }));
+  return z.toJSONSchema(clone(schema, { ...def, checks: named }));
 }
 
 function isPatternOnly(member: z.core.JSONSchema.BaseSchema): boolean {

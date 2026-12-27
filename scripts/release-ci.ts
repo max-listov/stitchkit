@@ -22,7 +22,7 @@ export function selectSuccessfulCiRun(
 ): number {
   const matching = runs.filter((run) => run.head_sha === sha && run.event === 'push');
   // The oldest successful run holds the packed artifacts: a later push of the
-  // same SHA (the master fast-forward) answers with an empty plan and no artifact.
+  // same SHA (the main fast-forward) answers with an empty plan and no artifact.
   const successful = matching
     .filter((run) => run.conclusion === 'success')
     .sort((left, right) => left.id - right.id)[0];

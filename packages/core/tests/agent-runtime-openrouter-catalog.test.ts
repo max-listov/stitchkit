@@ -646,6 +646,62 @@ describe('OpenRouter snapshot metadata, endpoints, completeness and authenticati
     ).toBe('legacy/model');
   });
 
+  test('fetchOpenRouterModelEndpoints preserves maxPromptTokens and supportsToolChoice and leaves absent or null fields undefined', async () => {
+    const endpoints = await fetchOpenRouterModelEndpoints('vendor/model-a', {
+      fetch: async () =>
+        response({
+          data: {
+            endpoints: [
+              {
+                provider_name: 'Primary',
+                context_length: 128_000,
+                max_prompt_tokens: 96_000,
+                max_completion_tokens: 16_384,
+                supported_parameters: ['tools', 'tool_choice'],
+                supports_tool_choice: {
+                  none: true,
+                  auto: true,
+                  required: true,
+                  function: false,
+                },
+              },
+              {
+                provider_name: 'NullFields',
+                context_length: 64_000,
+                max_prompt_tokens: null,
+                supports_tool_choice: null,
+                supported_parameters: ['tools'],
+              },
+              {
+                provider_name: 'AbsentFields',
+                context_length: 64_000,
+                supported_parameters: [],
+              },
+            ],
+          },
+        }),
+    });
+
+    expect(endpoints).toHaveLength(3);
+    expect(endpoints[0]).toMatchObject({
+      provider: 'Primary',
+      maxPromptTokens: 96_000,
+      supportsToolChoice: {
+        none: true,
+        auto: true,
+        required: true,
+        function: false,
+      },
+    });
+    // Absent or null fields stay omitted (undefined), never coerced to 0 or false.
+    expect(endpoints[1]?.maxPromptTokens).toBeUndefined();
+    expect('maxPromptTokens' in (endpoints[1] ?? {})).toBe(false);
+    expect(endpoints[1]?.supportsToolChoice).toBeUndefined();
+    expect('supportsToolChoice' in (endpoints[1] ?? {})).toBe(false);
+    expect(endpoints[2]?.maxPromptTokens).toBeUndefined();
+    expect(endpoints[2]?.supportsToolChoice).toBeUndefined();
+  });
+
   test('rejects paginated truncation (links.next) and duplicate model ids', async () => {
     const truncatedFetcher = async () =>
       response({

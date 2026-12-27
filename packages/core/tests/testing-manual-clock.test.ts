@@ -227,9 +227,9 @@ describe('createManualClock', () => {
     expect(clock.now()).toBe(1_000);
   });
 
-  test('invalid moves and options are refused', () => {
+  test('invalid moves and options are refused', async () => {
     const clock = createManualClock();
-    expect(clock.advance(-1)).rejects.toThrow(RangeError);
+    await expect(clock.advance(-1)).rejects.toThrow(RangeError);
     expect(() => clock.schedule(() => undefined, Number.NaN)).toThrow(RangeError);
     expect(() => createManualClock({ holdLimitMs: 0 })).toThrow();
   });

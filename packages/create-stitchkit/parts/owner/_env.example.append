@@ -1,0 +1,6 @@
+
+# Who may open /en/owner. `bun run owner:password` makes the password and writes this line.
+# OWNER_PASSWORD_HASH=
+# How many proxies stand between a visitor and the web role: 1 behind one nginx or load
+# balancer, unset when nothing does. With it the API sees the address of the visitor.
+# TRUSTED_PROXIES=1

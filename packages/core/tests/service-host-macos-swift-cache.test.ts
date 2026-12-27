@@ -17,13 +17,13 @@ import {
   buildSwiftProgram,
   type MacosCommandRunner,
 } from '../src/entrypoints/service-host/macos';
+import { createTestMac } from '../src/entrypoints/testing/macos';
 import {
   compilerJobs,
   describeBuild,
   isSmallBuild,
   noteBuild,
 } from '../src/service-host/macos/swift-cache';
-import { fakeMac } from './support/fake-mac';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -35,7 +35,7 @@ function setup() {
   roots.push(root);
   const source = join(root, 'Main.swift');
   writeFileSync(source, 'one');
-  const mac = fakeMac();
+  const mac = createTestMac();
   const build = (options: Partial<BuildSwiftProgramOptions> = {}) =>
     buildSwiftProgram({
       outputPath: join(root, 'out', 'Home'),

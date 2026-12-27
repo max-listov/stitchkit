@@ -20,3 +20,19 @@ export {
   type ProductMachineCommand,
 } from '../../products/machine';
 export type { InstallableProduct, ProductInstallRequest } from '../../products/planner';
+export {
+  type ProgramPlace,
+  type ProgramRegistered,
+  type ProgramUnregistered,
+  registerProgram,
+  unregisterProgram,
+} from '../../products/registry';
+export {
+  createProductUpdates,
+  type ProductUpdateEvent,
+  type ProductUpdateRecordFile,
+  type ProductUpdates,
+  type ProductUpdatesOptions,
+  productUpdateRecordFile,
+  type WaitingProductUpdate,
+} from '../../products/updates';

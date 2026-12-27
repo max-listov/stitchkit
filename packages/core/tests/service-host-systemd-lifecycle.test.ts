@@ -190,6 +190,52 @@ describe('service-host systemd unit inspection, reload, and rollback', () => {
     expect(state.files.has(unitPath)).toBe(false);
   });
 
+  test('acceptDropIns accepts what the owner set beside a unit, and refuses another program', async () => {
+    const unitPath = '/etc/systemd/system/example.service';
+    const beside = `${unitPath}.d`;
+    const content = renderSystemdServiceUnit({
+      description: 'Example',
+      scope: 'system',
+      execStart: ['/usr/bin/example'],
+    });
+    const { adapter, state } = createFakeSystemdAdapter((_exe, args) => {
+      if (args.includes('--property=UnitPath'))
+        return { exitCode: 0, stdout: '/etc/systemd/system\n', stderr: '' };
+      if (args.includes('is-active'))
+        return { exitCode: 0, stdout: 'active\n', stderr: '' };
+      if (args.includes('--property=MainPID'))
+        return { exitCode: 0, stdout: '42\n', stderr: '' };
+      if (!args.includes('show')) return { exitCode: 0, stdout: '', stderr: '' };
+      const properties = [
+        ...['LoadState=loaded', `FragmentPath=${unitPath}`, 'MainPID=42'],
+        `DropInPaths=${beside}/50-limits.conf`,
+      ];
+      return { exitCode: 0, stdout: properties.join('\n'), stderr: '' };
+    });
+    state.dirs.set(beside, ['50-limits.conf']);
+    state.files.set(`${beside}/50-limits.conf`, '[Service]\nMemoryMax=1G\n');
+    const unit = {
+      ...{ unitName: 'example.service', unitPath, adapter },
+      scope: 'system',
+      ...{ stabilityMs: 1, acceptDropIns: true },
+    } as const;
+    await installAndStartSystemdUnit({ ...unit, content });
+    const check = (acceptDropIns: boolean) =>
+      checkSystemdUnit({ ...unit, expectedContent: content, acceptDropIns });
+    expect(await check(true)).toMatchObject({ status: 'matches', foreignDropIns: [] });
+    expect((await check(false)).status).toBe('foreign-drop-in');
+
+    const other = `${beside}/60-other.conf`;
+    state.dirs.set(beside, ['50-limits.conf', '60-other.conf']);
+    state.files.set(other, '[Service]\nExecStart=\nExecStart=/usr/bin/other\n');
+    expect(await check(true)).toMatchObject({
+      ...{ status: 'foreign-drop-in', foreignDropIns: [other] },
+    });
+    await expect(installAndStartSystemdUnit({ ...unit, content })).rejects.toMatchObject({
+      code: 'FOREIGN_DROP_IN',
+    });
+  });
+
   test('reloadSystemdUnit rolls back on crash-looping MainPID change and reports rollback failure when rollback also fails', async () => {
     const unitPath = '/etc/systemd/system/example.service';
     const oldUnit = renderSystemdServiceUnit({

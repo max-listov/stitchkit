@@ -92,13 +92,14 @@ export async function runMacosAppLive(options: RunMacosAppLiveOptions): Promise<
     throw new MacosAppError('INVALID_CONFIG', 'workDirectory must be an absolute path');
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const first = await options.app();
-  const executableName = first.executableName ?? defaultExecutableName(first.name);
+  const executableName = first.executableName ?? defaultExecutableName(first);
   await mkdir(workDirectory, { recursive: true });
   const compiler = createLiveCompiler({
     directory: join(workDirectory, 'live'),
     moduleName: executableName,
     minimumSystem: first.minimumSystemVersion ?? DEFAULT_MINIMUM_SYSTEM,
     flags: first.program.flags ?? [],
+    turn: first.program,
     runner: options.runner,
     onLargeBuild: () => onEvent({ kind: 'building' }),
   });

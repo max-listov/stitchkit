@@ -355,7 +355,7 @@ async function mountMcpSchema(
 ) {
   const url = startMcpWithSchema(inputSchema, outputSchema);
   const skipped: SkippedConnectionTool[] = [];
-  const tools = await mountConnections(
+  const { tools } = await mountConnections(
     [
       defineMcpClientConnection({
         name: 'mcp',
@@ -400,7 +400,7 @@ async function mountOpenApi30Schema(
   openapi = '3.0.3',
 ) {
   const skipped: SkippedConnectionTool[] = [];
-  const tools = await mountConnections(
+  const { tools } = await mountConnections(
     [
       defineOpenApiConnection({
         name: 'api',

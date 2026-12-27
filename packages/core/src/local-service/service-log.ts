@@ -14,6 +14,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { assertTimerMs } from '../internal/deadline';
+import { messageOf } from '../internal/error-message';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
@@ -32,6 +33,11 @@ export interface ServiceLogOptions {
   readonly keepBytes?: number;
   /** Default one minute. */
   readonly checkEveryMs?: number;
+  /**
+   * Gets why the log could not be cut, once until it can be again. The service runs on: a full disk
+   * must not end it. Default: a line of `console.error`.
+   */
+  readonly onError?: (error: unknown) => void;
 }
 
 const sameFile = (one: Stats, other: Stats | undefined) =>
@@ -71,14 +77,25 @@ export function keepServiceLogShort(options: ServiceLogOptions): () => void {
     maxBytes = DEFAULT_MAX_BYTES,
     keepBytes = DEFAULT_KEEP_BYTES,
     checkEveryMs = DEFAULT_CHECK_EVERY_MS,
+    onError = (error) => console.error(`${path} could not be cut: ${messageOf(error)}`),
   } = options;
   assertPositiveSafeInteger('keepServiceLogShort maxBytes', maxBytes);
   assertPositiveSafeInteger('keepServiceLogShort keepBytes', keepBytes);
   assertTimerMs('keepServiceLogShort checkEveryMs', checkEveryMs);
   if (keepBytes > maxBytes)
     throw new RangeError('keepServiceLogShort keepBytes must not be more than maxBytes');
-  cut(path, maxBytes, keepBytes);
-  const timer = setInterval(() => cut(path, maxBytes, keepBytes), checkEveryMs);
+  let isFailing = false;
+  const check = () => {
+    try {
+      cut(path, maxBytes, keepBytes);
+      isFailing = false;
+    } catch (error) {
+      if (!isFailing) onError(error);
+      isFailing = true;
+    }
+  };
+  check();
+  const timer = setInterval(check, checkEveryMs);
   timer.unref();
   return () => clearInterval(timer);
 }

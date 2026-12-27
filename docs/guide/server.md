@@ -730,6 +730,24 @@ every visitor, so a rule like `isLoopbackAddress(ctx.ipAddress)` admits the whol
 internet. Either configure `trustProxy` so the visitor's address is resolved, or
 listen where the proxy cannot forward the privileged operation.
 
+### The visitor behind a web role
+
+When a web role passes `/api` on with `forwardToApi`, the API sees the web role as the
+peer of every request. Say how many proxies you run in front of the web role, and the
+address of the visitor arrives with the request:
+
+```ts
+import { forwardToApi } from 'stitchkit/http'
+
+// nginx in front of the web role, nothing else
+await forwardToApi(request, apiUrl, { trustedProxies: 1 })
+```
+
+The API reads it with `trustProxy`, where `trustedPeer` accepts the web role. What a
+visitor writes into `x-forwarded-for` is never passed on, and without `trustedProxies` no
+address is sent at all: Next.js gives a route handler the header as the visitor wrote it.
+The web role must not be reachable around those proxies.
+
 ### External origin behind a trusted proxy
 
 An HTTPS ingress often forwards plain HTTP to Bun. `trustProxy` trusts client-IP

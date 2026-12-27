@@ -6,10 +6,14 @@ import { parseStarterLaneOptions } from './starter-lane-options';
 describe('starter lane options', () => {
   test('parses explicit mode, variant and browser combinations', () => {
     expect(
-      parseStarterLaneOptions(['--mode=target', '--variant=blank', '--browser=chromium']),
+      parseStarterLaneOptions([
+        '--mode=target',
+        '--variant=sqlite',
+        '--browser=chromium',
+      ]),
     ).toEqual({
       mode: 'target',
-      variant: 'blank',
+      variant: 'sqlite',
       browser: 'chromium',
     });
     expect(
@@ -29,26 +33,26 @@ describe('starter lane options', () => {
       parseStarterLaneOptions([
         '--mode=target',
         '--mode=head',
-        '--variant=blank',
+        '--variant=sqlite',
         '--browser=all',
       ]),
     ).toThrow('Expected exactly one --mode=<value> argument');
     expect(() =>
-      parseStarterLaneOptions(['--mode=', '--variant=blank', '--browser=all']),
+      parseStarterLaneOptions(['--mode=', '--variant=sqlite', '--browser=all']),
     ).toThrow('--mode=<value> cannot be empty');
     expect(() =>
-      parseStarterLaneOptions(['--mode=other', '--variant=blank', '--browser=all']),
+      parseStarterLaneOptions(['--mode=other', '--variant=sqlite', '--browser=all']),
     ).toThrow('Unknown starter lane mode: other');
     expect(() =>
       parseStarterLaneOptions(['--mode=head', '--variant=other', '--browser=all']),
     ).toThrow('Unknown starter lane variant: other');
     expect(() =>
-      parseStarterLaneOptions(['--mode=head', '--variant=blank', '--browser=other']),
+      parseStarterLaneOptions(['--mode=head', '--variant=sqlite', '--browser=other']),
     ).toThrow('Unknown starter lane browser: other');
     expect(() =>
       parseStarterLaneOptions([
         '--mode=head',
-        '--variant=blank',
+        '--variant=sqlite',
         '--browser=all',
         '--head',
       ]),
@@ -72,7 +76,7 @@ describe('starter lane options', () => {
     expect(() =>
       parseStarterLaneOptions([
         '--mode=head',
-        '--variant=blank',
+        '--variant=sqlite',
         '--browser=all',
         '--evidence-dir=evidence',
       ]),
@@ -80,7 +84,7 @@ describe('starter lane options', () => {
     expect(() =>
       parseStarterLaneOptions([
         '--mode=head',
-        '--variant=blank',
+        '--variant=sqlite',
         '--browser=all',
         '--evidence-dir=/a',
         '--evidence-dir=/b',
@@ -88,21 +92,21 @@ describe('starter lane options', () => {
     ).toThrow('Expected exactly one --evidence-dir=<value> argument');
   });
 
-  test('head blank lane wires the real-browser HTTP/1.1 retry smoke', () => {
+  test('head sqlite lane wires the real-browser HTTP/1.1 retry smoke', () => {
     expect(librarySmokes()).toContain('browser-http-retry-smoke.ts');
   });
 
-  test('head blank lane wires the two-page client update smoke', () => {
+  test('head sqlite lane wires the two-page client update smoke', () => {
     expect(librarySmokes()).toContain('browser-client-update-smoke.ts');
   });
 });
 
-/** The scripts the head blank lane runs in a real browser, each one present on disk. */
+/** The scripts the head sqlite lane runs in a real browser, each one present on disk. */
 function librarySmokes(): string[] {
   const lane = readFileSync(join(import.meta.dir, 'starter-lane.ts'), 'utf8');
   const helper = readFileSync(join(import.meta.dir, 'starter-browser-smoke.ts'), 'utf8');
   expect(lane).toMatch(
-    /if\s*\(\s*mode === 'head'\s*&&\s*variant === 'blank'\s*\)\s*\{\s*await runLibraryBrowserSmokes\(/,
+    /if\s*\(\s*mode === 'head'\s*&&\s*variant === 'sqlite'\s*\)\s*\{\s*await runLibraryBrowserSmokes\(/,
   );
   return [...helper.matchAll(/'(browser-[a-z-]+\.ts)'/g)]
     .map(([, name = '']) => name)

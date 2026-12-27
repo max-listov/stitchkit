@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { serializeCanonicalJson } from '../internal/canonical-json';
 import type { SafeFetch } from '../internal/safe-fetch';
-import { compareCliVersions } from '../internal/version-order';
+import { versionOrder } from '../internal/version-order';
 import { type BunRelease, newestBunVersion, readBunRelease } from './bun-release';
 import {
   BUN_PRODUCT_ID,
@@ -18,18 +18,14 @@ import type { ProductMachine } from './machine';
 import type { MachineReading } from './machine-reading';
 import { oneLine } from './reason';
 import type { ProductUpdateLimit } from './release';
+import { ProductReleaseError } from './release-download';
 import type {
   PlannedProduct,
   ProductPlan,
   ProductPlanStep,
   ProductRefusalCode,
 } from './result';
-import {
-  newestVersion,
-  ProductReleaseError,
-  readSealedRelease,
-  type SealedRelease,
-} from './sealed-release';
+import { newestVersion, readSealedRelease, type SealedRelease } from './sealed-release';
 
 /** A product an application installs, and where its releases are read from. */
 export interface InstallableProduct {
@@ -57,6 +53,7 @@ export interface PlannerContext {
   readonly machine: ProductMachine;
   readonly products: ReadonlyMap<string, InstallableProduct>;
   readonly fetch: SafeFetch;
+  readonly gh: string | false;
 }
 
 /** A step with what it installs, already verified. */
@@ -110,19 +107,13 @@ interface Node {
 }
 
 /** Versions reaching the planner are exact by schema, so they always compare. */
-function order(left: string, right: string): number {
-  const result = compareCliVersions(left, right);
-  if (result === undefined) throw new Error(`cannot compare ${left} with ${right}`);
-  return result;
-}
-
 /** The lower of the product's own limit and the application's. */
 export function lowerLimit(
   own: ProductUpdateLimit | null | undefined,
   given: ProductUpdateLimit | undefined,
 ): ProductUpdateLimit | null {
   if (!own || !given) return own ?? given ?? null;
-  return order(given.maxVersion, own.maxVersion) < 0 ? given : own;
+  return versionOrder(given.maxVersion, own.maxVersion) < 0 ? given : own;
 }
 
 /** Plan one request over one reading of the machine. Refusals are answers; an abort throws. */
@@ -179,7 +170,7 @@ class PlanGraph {
       const version = await this.#version(id, installed, limit, atLeast);
       decided.version = version;
       if (installed !== null) {
-        const direction = order(version, installed);
+        const direction = versionOrder(version, installed);
         if (direction === 0) return { ...idle, version };
         if (direction < 0)
           throw new PlanRefusal(
@@ -255,7 +246,7 @@ class PlanGraph {
           `${tool} requires ${id}, and this application does not install ${id}`,
         );
       const { version: installed } = this.reading.product(id);
-      const enough = installed !== null && order(installed, version) >= 0;
+      const enough = installed !== null && versionOrder(installed, version) >= 0;
       if (enough) {
         after.push(id);
         continue;
@@ -264,13 +255,13 @@ class PlanGraph {
         throw refuse(`${[...trail, id].join(' → ')} require each other`);
       // Bun goes to what is required of it. Too much of it is a refusal of this product alone.
       const given = this.request.limits?.[id];
-      if (this.#bunFollows(id) && given && order(version, given.maxVersion) > 0)
+      if (this.#bunFollows(id) && given && versionOrder(version, given.maxVersion) > 0)
         throw refuse(
           `${given.maxVersion} is the newest it may have, because ${given.reason}`,
         );
       const node = await this.node(id, trail, version);
       if (node.refusal) throw refuse(node.refusal.reason);
-      if (node.version === null || order(node.version, version) < 0) {
+      if (node.version === null || versionOrder(node.version, version) < 0) {
         if (this.#bunFollows(id)) throw new HigherBunNeeded(version);
         const why = node.limit ? `, because ${node.limit.reason}` : '';
         throw refuse(`${node.version} is the newest it may have${why}`);
@@ -307,23 +298,24 @@ class PlanGraph {
       this.request.versions?.[id] ??
       (this.#bunFollows(id) ? (this.bunAtLeast ?? atLeast) : undefined);
     if (exact !== undefined) {
-      if (limit && order(exact, limit.maxVersion) > 0) throw held(exact);
+      if (limit && versionOrder(exact, limit.maxVersion) > 0) throw held(exact);
       return exact;
     }
-    const { fetch } = this.context;
+    const { fetch, gh } = this.context;
     const newest = entry
-      ? await newestVersion({ ...entry, fetch, signal: this.signal })
+      ? await newestVersion({ ...entry, fetch, gh, signal: this.signal })
       : await newestBunVersion(fetch, this.signal);
-    if (!limit || order(newest, limit.maxVersion) <= 0) return newest;
+    if (!limit || versionOrder(newest, limit.maxVersion) <= 0) return newest;
     // Already as far as the limit lets it, or further: there is nothing to do, not a downgrade.
-    if (installed !== null && order(installed, limit.maxVersion) >= 0) return installed;
+    if (installed !== null && versionOrder(installed, limit.maxVersion) >= 0)
+      return installed;
     // A folder holds one release, so there is no other version to take from it.
     if (entry?.source.kind === 'folder') throw held(newest);
     return limit.maxVersion;
   }
 
   #release(entry: InstallableProduct, version: string): Promise<SealedRelease> {
-    const { fetch, machine } = this.context;
+    const { fetch, gh, machine } = this.context;
     if (entry.source.kind === 'folder' && !machine.shareFolder)
       throw new PlanRefusal(
         'release-unavailable',
@@ -336,6 +328,7 @@ class PlanGraph {
         ...entry,
         machine: this.reading.facts,
         fetch,
+        gh,
         signal: this.signal,
         version,
       });

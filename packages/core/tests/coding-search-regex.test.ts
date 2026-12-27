@@ -457,7 +457,8 @@ test('thousands of literals or overlapping ranges cost their endpoints, not atom
       matcher.test('zz') || process.memoryUsage().heapUsed - before < 96 * 2 ** 20,
     ).toBe(true);
   }
-});
+  // Each of the eight patterns has two seconds, so the whole has more than the default five.
+}, 20_000);
 
 test('patterns without repetition run natively within their backtracking bound', () => {
   let seed = 3;

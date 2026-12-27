@@ -7,6 +7,12 @@ export interface JsonRpcRequest {
   params?: unknown;
 }
 
+/** What this side answers to a request of the server. */
+export type JsonRpcAnswer = { jsonrpc: '2.0'; id: number | string } & (
+  | { result: Record<string, unknown> }
+  | { error: { code: number; message: string } }
+);
+
 export function unwrap(payload: unknown, id: number, connectionName: string): unknown {
   if (!isRecord(payload) || payload.id !== id)
     throw new Error(`MCP response id mismatch from "${connectionName}"`);

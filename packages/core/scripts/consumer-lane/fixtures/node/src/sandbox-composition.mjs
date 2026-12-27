@@ -125,7 +125,6 @@ if (probe.status === 0) {
           driver,
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => ({
         contextWindow,
         reservedOutput: 1000,

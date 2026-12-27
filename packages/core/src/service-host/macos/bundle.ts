@@ -29,11 +29,11 @@ import {
   type ResolveMacosBundleStagingRootOptions,
   resolveMacosBundleStagingRoot,
 } from './bundle-staging';
+import { replaceAppBundle } from './bundle-swap';
 import {
   createDefaultMacosBundleSwapAdapter,
   type MacosBundleSwapAdapter,
-  replaceAppBundle,
-} from './bundle-swap';
+} from './bundle-swap-adapter';
 import { MacosCodesignError, resolveSigningIdentity, signBundle } from './codesign';
 import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
 import { generateAppIconIcns } from './icon';
@@ -116,6 +116,12 @@ export function createDefaultMacosBundleHostAdapter(
   };
 }
 
+/** The launcher of this very app: see `appIdentifier` of the launcher. */
+const launcherOf = ({ launcher, bundleIdentifier }: EnsureSignedBundleOptions) => ({
+  appIdentifier: bundleIdentifier,
+  ...launcher,
+});
+
 function assertValidEntitlementsPath(entitlementsPath: string): void {
   if (
     !entitlementsPath.startsWith('/') ||
@@ -185,7 +191,7 @@ async function buildAndSignStagedBundle(
   }
 
   await compileMacosLauncher({
-    config: options.launcher,
+    config: launcherOf(options),
     outputPath: launcherOutputPath,
     arch: options.arch,
     runner: adapter.runner,
@@ -310,7 +316,7 @@ export async function ensureSignedBundle(
       entitlementsSha256,
       signingIdentity: resolvedExplicitIdentity ?? options.signingIdentity,
     },
-    renderMacosLauncherSource(options.launcher),
+    renderMacosLauncherSource(launcherOf(options)),
   );
 
   // Validate Info.plist fields (including executableName segment safety) BEFORE state: 'current' or clang compilation.

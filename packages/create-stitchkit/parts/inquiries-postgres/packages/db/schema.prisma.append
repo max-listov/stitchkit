@@ -1,0 +1,21 @@
+
+/// Whether the owner was told about an inquiry.
+enum InquiryNotice {
+  none
+  waiting
+  failing
+  sent
+}
+
+model Inquiry {
+  id          String        @id @default(uuid(7))
+  key         String        @unique
+  name        String
+  contact     String
+  message     String
+  createdAt   DateTime      @default(now())
+  notice      InquiryNotice
+  noticeError String?
+
+  @@index([notice])
+}

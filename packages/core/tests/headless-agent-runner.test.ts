@@ -59,7 +59,6 @@ describe('structured headless Agent runner example', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => ({
         contextWindow,
         reservedOutput: 1_000,

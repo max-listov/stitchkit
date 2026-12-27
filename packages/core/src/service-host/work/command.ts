@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { commandWithRights } from '../../process/command-rights';
 import { prepareWorkRootLaunch } from '../../process/work-root';
 import type { SystemdScope } from '../systemd-render-shared';
 import { WorkLaunchError } from './errors';
@@ -22,10 +23,12 @@ const WorkCommandInputSchema = z.strictObject({
   executable: z.string().min(1),
   args: z.array(z.string()).default([]),
   env: z.record(z.string(), z.string()),
+  /** `own`: without what macOS allowed the service that starts it, as in `runNativeCommand`. */
+  rights: z.enum(['own']).optional(),
 });
 /**
  * Input to `workCommand`: who owns the work, where it goes, and the command with the
- * environment it is given. `env` is written out — `{}` for none — because the result extends it.
+ * environment it is given. `env` is written out — `{}` for none — because the result holds it.
  */
 export type WorkCommandInput = z.input<typeof WorkCommandInputSchema>;
 
@@ -46,7 +49,8 @@ export async function workCommandWith(
   host: WorkHost,
   input: WorkCommandInput,
 ): Promise<WorkCommand> {
-  const { owner, placement, executable, args, env } = WorkCommandInputSchema.parse(input);
+  const { owner, placement, env, ...command } = WorkCommandInputSchema.parse(input);
+  const { executable, args } = commandWithRights({ ...command, env });
   const work: WorkRef = { launcher: owner.launcher, id: owner.id };
   if (placement.kind === 'process-root') {
     if (host.platform !== 'linux' && host.platform !== 'darwin')
@@ -69,7 +73,7 @@ export async function workCommandWith(
     const [root, ...rootArgs] = launch.command;
     return { executable: root, args: rootArgs, env: launch.env, work, unit: null };
   }
-  await assertSystemdRunVersion(host);
+  const version = await assertSystemdRunVersion(host);
   assertManagerAuthorized(host, placement.manager);
   const unit = workUnitName(work);
   const slice =
@@ -79,6 +83,7 @@ export async function workCommandWith(
   return {
     executable: SYSTEMD_RUN_PATH,
     args: scopeCommandArgs({
+      version,
       manager: placement.manager,
       unit,
       description: owner.label,
@@ -106,7 +111,9 @@ export async function workCommandWith(
  * supervisor — starts it inside its boundary. On Linux the result is a `systemd-run --scope`
  * line; for a process root it is the package's own root entry, which replaces itself with the
  * command. The returned `env` carries `STITCHKIT_WORK_ORIGIN` for a scope; a process root writes
- * the variable itself, once it knows its own process instance.
+ * the variable itself, once it knows its own process instance. That entry is this program, so in its
+ * `env` the variables of the command have other names: change them in the input and not in the result.
+ * What the spawner adds, such as the name of its terminal, reaches the command as it is.
  */
 export function workCommand(input: WorkCommandInput): Promise<WorkCommand> {
   return workCommandWith(createDefaultWorkHost(), input);

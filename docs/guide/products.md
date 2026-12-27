@@ -72,9 +72,13 @@ await installer.plan({
 
 A product states the same limit about itself in its brief status, and the lower one counts. Limits apply to requirements too. An older version than the installed one is always refused.
 
+### Read a private repository
+
+Nothing has to be set. GitHub is asked without an account first; where it refuses, `gh` is asked, with the account the person signed in with (`gh auth login`). The signature is checked either way. When `gh` is missing or has no account, `latestReason` and the refusal of a plan say so. A release from before the product had these files is named as one that was made for another installer. `gh: false` never asks it, and `gh: '/path/to/gh'` names another one.
+
 ### Take a release from a folder
 
-`source: { kind: 'folder', path: '/absolute/path' }` reads the same files from a folder: a build that is not published yet, or a product whose repository is private. Signature, checksums and names are checked the same way, and nothing of the product is downloaded.
+`source: { kind: 'folder', path: '/absolute/path' }` reads the same files from a folder: a build that is not published yet, or a release that this machine cannot read from GitHub. Signature, checksums and names are checked the same way, and nothing of the product is downloaded.
 
 The folder may leave out files for other machines: those whose `platform` or `arch` in the manifest is neither the machine's own nor `any`. Everything that is in the folder is checked, for this machine or not. The architecture is that of the processor, so a Mac with Apple silicon needs `arm64` under Rosetta too.
 
@@ -109,6 +113,46 @@ The verified `install.sh` of the product runs as the user of the process, with t
 
 `bun` is installed the same way when a release requires it, or on its own with `products: ['bun']`. When two releases require different versions of it, the higher one is taken. It goes to `~/.bun`; `bunLocation: 'system'` puts it in `/usr/local` for services. Bun signs its releases with no key an application could pin, so its archive is checked against the checksums published over HTTPS.
 
+## Let a product update itself
+
+An installed service can look for its own releases. `createProductUpdates` is one turn of that work: it looks when it is time, remembers what it learned and installs what is newer when the product says that nobody is disturbed. The schedule is the one of your service:
+
+```ts
+import { createManagedSchedule } from 'stitchkit/application';
+import { createProductUpdates, productUpdateRecordFile } from 'stitchkit/products/install';
+import { startDetachedCommand } from 'stitchkit/service-host/work';
+
+const updates = createProductUpdates({
+  record: productUpdateRecordFile(join(state, 'update.json')),
+  installed: () => version,
+  async latest() {
+    const [demo] = await installer.status({ products: ['demo'] });
+    if (!demo?.latestVersion) throw new Error(demo?.latestReason ?? 'The releases cannot be read');
+    return { version: demo.latestVersion };
+  },
+  // Nobody has used the service for a minute. After a day a moment without work is enough.
+  mayInstall: ({ waitedMs }) =>
+    !isBusy() && (idleMs() >= 60_000 || waitedMs >= 24 * 3_600_000),
+  async install() {
+    await startDetachedCommand({
+      ...{ executable: process.execPath, args: ['update', '--json'], envPolicy: 'ambient' },
+      ...{ rights: 'own', outputPath: join(logs, 'update.log') },
+    });
+  },
+  onEvent: ({ type, ...details }) => log.info(`update ${type}`, details),
+});
+
+createManagedSchedule({ id: 'updates', everyMs: 60_000, run: ({ signal }) => updates.run(signal) });
+```
+
+- **It looks every 15 minutes**, or every `lookEveryMs`, also across restarts: the time stands in the record. `look()` looks now, for example when the person has chosen another source.
+- **`mayInstall` is asked at every turn** and gets `waitedMs`, how long this installation has known the release. A fleet that watches a release on one machine first lets the others wait with it.
+- **An installation is written down before it starts**, because it usually ends the service. When the previous version comes back, it does not try the same release again for 6 hours, or `retryMs`. A newer one is not held back by that.
+- **`install` may finish later**, as here, in a process that outlives the service. Then your `update` command writes why it failed: `record.write({ attempt: { version, at, problem } })`.
+- **`installed` answers `null`** when the file of the program is gone. The service still runs from memory and could not start again, so any release is installed.
+
+`record.read()` is what a status or a settings page shows: `latest`, `seenAt`, `checkedAt`, `problem` and `attempt`. A look that fails keeps the version from before and names the problem. The shape is `ProductUpdateRecordSchema` of `stitchkit/products`, which is safe in a browser.
+
 ## Release a product by the contract
 
 ### Describe it
@@ -127,9 +171,13 @@ export const product = {
 } satisfies ProductDescription;
 ```
 
+`command` is one name, or one for each system where they differ: `{ darwin: 'democtl', linux: 'demo-agent' }`. `productCommand(product, 'linux')` gives the name for one of them.
+
+Two products in one repository need different tags. The second one names what its tags start with, `tagPrefix: 'agent-v'` for `agent-v1.2.0`, and is not published as the latest release. Its newest version is that of its highest tag that has a release: a tag is sent first and the release is opened last, so the five newest tags are looked at.
+
 ### Publish these files
 
-A GitHub Release tagged `v<version>` holds this set, and a folder holds the same without the files its machine does not need:
+A GitHub Release tagged `v<version>`, or `<tagPrefix><version>`, holds this set, and a folder holds the same without the files its machine does not need:
 
 | File | Content |
 |---|---|
@@ -148,9 +196,102 @@ A GitHub Release tagged `v<version>` holds this set, and a folder holds the same
 - It verifies the signature against `--pubkey`, trying each 64 bytes of `SHA256SUMS.sig`, and then every checksum. With `--from`, a file for another machine may be missing; one that is there has to match.
 - It installs and updates alike, never to an older version, one at a time, and an interruption leaves the previous version working.
 - If the product's service was running, it restarts it.
-- With `--json` its last line of stdout is `ProductInstallReportSchema`. The last line of stderr is the reason of a failure: a person reads it as it is, so write a sentence without the name of the script before it.
+- With `--json` its last line of stdout is `ProductInstallReportSchema`. An installer that can put the version from before back says `returned`, not `updated`: an update never goes to an older version, and whoever reads the report tells the two apart by this word. The last line of stderr is the reason of a failure: a person reads it as it is, so write a sentence without the name of the script before it.
 - It exits with `0` done, `1` failed, `2` refused by a rule, `3` network, signature or checksum (`PRODUCT_INSTALLER_EXIT`).
 
 ### Answer `status --brief --json`
 
 One line, exit code `0` in every state, no sign-in: `ProductBriefStatusSchema`. Fields of your own may stand beside the common ones. A product that does not answer it yet is still found through `--version`, with `status: null`.
+
+A program without a background process takes the ready command:
+
+```ts
+import { createCli, defineStatusCommand, profileServers } from 'stitchkit/cli'
+
+defineStatusCommand({
+  tool: 'demo-tool',
+  version: '1.4.0',
+  build: { kind: 'release', commit: '0f3a9c1', at: '2026-12-26T10:00:00.000Z' },
+  servers: () => profileServers(profiles, { url: (one) => one.url, key: (one) => one.apiKey }),
+  mcp: (servers) =>
+    servers.flatMap(({ name, url }) =>
+      url ? [{ name: 'demo-tool', server: name, at: { url: `${url}/mcp` } }] : [],
+    ),
+})
+```
+
+```json
+{
+  "tool": "demo-tool", "version": "1.4.0", "configured": true,
+  "daemonState": "not-applicable", "update": null,
+  "build": { "kind": "release", "commit": "0f3a9c1", "at": "2026-12-26T10:00:00.000Z" },
+  "servers": [
+    { "name": "dev", "url": "https://dev.example.com", "key": "absent", "selected": false },
+    { "name": "prod", "url": "https://example.com", "key": "kept", "selected": true }
+  ],
+  "mcp": [{ "name": "demo-tool", "server": "prod", "at": { "url": "https://example.com/mcp" } }]
+}
+```
+
+- A program with a service has a `status` of its own. It puts `build`, `servers` and `mcp` into it, and `profileServers` reads the servers for it too.
+- `build.kind` is `development` for one made from a working tree, whatever the version says.
+- `key` says whether one is kept here: `kept`, `absent`, or `unknown` when the profile cannot be read. The key goes nowhere. Whether the server accepts it is not known, so do not write that it works.
+- No profile, several without a chosen one and a broken one are answers. `problem` says why in one sentence, without the path and without the words of the file. Do not put the text of an error into it.
+- The program must not resolve a profile or ask a server before this command, as it does not for `login`.
+
+### Say that the program is here
+
+A program that shows what is installed on a machine reads a folder with one file for each. A program puts its own file there, and `uninstall` takes it away:
+
+```ts
+import { createCli, defineRegisterCommand, defineUninstallCommand } from 'stitchkit/cli'
+
+const installed = {
+  directory: programsFolder,
+  id: 'demo-tool',
+  name: 'Demo Tool',
+  program: isCompiled ? process.execPath : null,
+}
+const commands = [
+  defineRegisterCommand(installed),                               // demo-tool register-program
+  defineUninstallCommand({                                        // demo-tool uninstall
+    ...installed,
+    links: ['demo'],
+    update: { backupPath: `${process.execPath}.previous`, partialPath, statePath },
+    keeps: [configFolder],
+  }),
+]
+```
+
+The person starts neither the first command nor a wrapper of it: the installer and the update do.
+
+```ts
+createCliDistributionRoutes({ root, name: 'demo-tool', trust, afterInstall: ['register-program'] })
+renderCliInstaller({ manifest, afterInstall: ['register-program'] })  // a route of your own
+await applyCliUpdate({ asset, manifest, trust, afterInstall: ['register-program'] })
+```
+
+- The installed program is started once its file is in place, with a closed input and without steps. If it refuses, the installation stands: the script writes a note, and an update answers with `afterInstallProblem`. A build from before this command refuses it, and nothing breaks.
+- The command must not resolve a profile or ask a server, as `login` does not.
+- `program` is `null` for a program that runs from source. Then nothing is registered and nothing can be removed.
+- `uninstall` takes the entry away, removes the file of the program and names the folders in `keeps` that stay. Profiles with their keys are among them.
+- `links` are its other names, beside the program or by a whole path. Only a link that leads to this program is removed.
+- `update` is what the updates leave: the `backupPath` and `partialPath` you give to `applyCliUpdate`, and the file where the program remembers when it looked. `removed` in the answer lists what is gone.
+- The folder belongs to the program that reads it, so its path comes from there. It need not be there yet: `registerProgram` makes the folder, and whoever is installed later finds the programs that were first. `unregisterProgram` removes the folder, and the one around it, when nothing else is in them.
+
+An installer of your own calls the functions:
+
+```ts
+import { registerProgram, unregisterProgram } from 'stitchkit/products/install'
+
+const place = { directory: programsFolder, id: 'demo-tool' }
+const entry = registerProgram(place, { name: 'Demo Tool', command: [installedPath] })
+if (entry.status === 'failed') console.error(`note: ${entry.reason}`)
+
+unregisterProgram(place, installedPath) // { status: 'removed' }
+```
+
+- A list that cannot be read or written is the answer `{ status: 'failed', reason }`, so an installation does not stop in the middle because of it. Print the reason and go on. Only a mistake in the arguments throws: a path that is not whole, or an id that is none.
+- `command` is the program by its whole path. Whoever reads the list adds `status --brief --json` or `shown` to it. The version and the servers are not in the file: they change, and the program knows them.
+- `socket` and `icon` are for a program that has them. The file is replaced whole, so give them every time.
+- A second call renews the file and never makes another. `unregisterProgram` leaves a file that names another program.

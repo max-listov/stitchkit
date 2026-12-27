@@ -23,7 +23,7 @@ if (command === 'unknown') {
     ],
   });
 } else {
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: marker,
       transport: { url: `${url}?token=${marker}` },

@@ -28,6 +28,7 @@ function toolFingerprint(descriptor: PreparedMcpTool): unknown {
     // A client keeps a listed catalog by this digest, so everything `tools/list` publishes
     // about the tool is in it — the MCP Apps resource included.
     ui: mountable.method.ui ?? null,
+    ...(mountable.method.shown && { shown: mountable.method.shown }),
   };
 }
 

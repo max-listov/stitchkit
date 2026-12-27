@@ -1,9 +1,9 @@
 /**
  * One room's wire contract in two generations, and the check that keeps them apart.
  *
- * Generation 2 added `angle` to an item. The field is optional, and still breaks a strict reader
- * of generation 1 the first time the server sends it: an empty room hides that, a used one does
- * not. So the protocol number moves with the schema, and the server compares it before it spends
+ * Generation 2 added the value `side` to the face of an item. A client of generation 1 drops a field
+ * it does not know, but it cannot read a value it does not know, and that breaks it the first time
+ * the server sends one: an empty room hides that, a used one does not. So the protocol number moves with the schema, and the server compares it before it spends
  * an invitation or builds a snapshot.
  */
 import { defineRealtimeContract } from 'stitchkit';
@@ -11,8 +11,13 @@ import { z } from 'zod';
 
 export const ROOM_PROTOCOL = 2;
 
-export const ItemV1Schema = z.strictObject({ x: z.number() });
-export const ItemV2Schema = ItemV1Schema.extend({ angle: z.number().optional() });
+export const ItemV1Schema = z.strictObject({
+  x: z.number(),
+  face: z.enum(['up', 'down']).optional(),
+});
+export const ItemV2Schema = ItemV1Schema.extend({
+  face: z.enum(['up', 'down', 'side']).optional(),
+});
 export type RoomItem = z.infer<typeof ItemV2Schema>;
 
 export const RoleSchema = z.enum(['host', 'guest']);
@@ -136,6 +141,7 @@ export function protocolMismatch(
 /**
  * Which values the current server may send are unreadable for the previous client, and where.
  *
+ * A field the previous client does not know is not named: that client drops it and reads the rest.
  * Give it real, non-empty samples: an empty list inside a sample proves nothing about its items.
  */
 export function unreadableByPrevious(
@@ -151,20 +157,19 @@ export function unreadableByPrevious(
   });
 }
 
-/** A union reports its branches; only the one that got furthest names the field. */
+/** A union reports its branches; only the one that got furthest names the value. */
 function issuePaths(
   issues: readonly z.core.$ZodIssue[],
   at: readonly PropertyKey[] = [],
 ): string[] {
   return issues.flatMap((issue) => {
     const path = [...at, ...issue.path];
-    if (issue.code === 'unrecognized_keys') {
-      return issue.keys.map((key) => [...path, key].map(String).join('.'));
-    }
+    if (issue.code === 'unrecognized_keys') return [];
     if (issue.code === 'invalid_union') {
-      const deepest = issue.errors
-        .map((branch) => issuePaths(branch, path))
-        .toSorted((left, right) => depth(right) - depth(left))[0];
+      const branches = issue.errors.map((branch) => issuePaths(branch, path));
+      const [deepest] = branches.some((branch) => branch.length === 0)
+        ? [[]]
+        : branches.toSorted((left, right) => depth(right) - depth(left));
       if (deepest) return deepest;
     }
     return [path.map(String).join('.')];

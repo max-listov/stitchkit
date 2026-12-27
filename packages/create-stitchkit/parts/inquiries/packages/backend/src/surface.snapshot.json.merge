@@ -1,0 +1,46 @@
+{
+  "operations": [
+    {
+      "kind": "contract",
+      "service": "inquiries",
+      "action": "list",
+      "method": "GET",
+      "scope": "owner",
+      "description": "Read the inquiries, the newest first",
+      "schemas": {
+        "params": null,
+        "input": "d04a1c70a9bfccb6",
+        "output": "eb4085f4b0218d77",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/inquiries"
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "service": "inquiries",
+      "action": "send",
+      "method": "POST",
+      "scope": "public",
+      "description": "Send an inquiry to the owner of the site",
+      "schemas": {
+        "params": null,
+        "input": "b2d1162a5d0cc35d",
+        "output": "225d168db535bdcf",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "POST",
+          "path": "/api/inquiries"
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { agentRuntimePeerCases } from './optional-peer-matrix-agent-runtime.mjs'
 import { productsPeerCases } from './optional-peer-matrix-products.mjs';
 import { serviceHostPeerCases } from './optional-peer-matrix-service-host.mjs';
 import { trackingPeerCases } from './optional-peer-matrix-tracking.mjs';
+import { voicePeerCases } from './optional-peer-matrix-voice.mjs';
 
 export { observedRuntimeOptionalPeers };
 
@@ -450,28 +451,7 @@ console.log('tools-toolkit: ok');
     declarationPeers: ['zod'],
     execute: false,
   },
-  {
-    id: 'voice-browser',
-    subpath: './voice',
-    fixture: 'minimal',
-    installedPeers: FIXTURE_PEERS.minimal,
-    target: 'browser',
-    source: featureSource('stitchkit/voice', 'SpeechQueue'),
-    runtimePeers: [],
-    declarationPeers: [],
-    execute: false,
-  },
-  {
-    id: 'voice-bun',
-    subpath: './voice',
-    fixture: 'minimal',
-    installedPeers: FIXTURE_PEERS.minimal,
-    target: 'bun',
-    source: featureSource('stitchkit/voice', 'SentenceCutter'),
-    runtimePeers: [],
-    declarationPeers: [],
-    execute: true,
-  },
+  ...voicePeerCases({ featureSource, minimalPeers: FIXTURE_PEERS.minimal }),
   {
     id: 'google-oidc',
     subpath: './google',

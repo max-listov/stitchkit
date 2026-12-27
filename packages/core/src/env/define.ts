@@ -10,7 +10,7 @@
  */
 import { z } from 'zod';
 import { ENVIRONMENT_VARIABLE_NAME } from '../internal/environment-variable-name';
-import { envValuesAsDeclared, isRecord, pickKeys } from '../internal/typed';
+import { isRecord, pickKeys, valuesAsDeclared } from '../internal/typed';
 import { bundleDefine, bundledValues } from './bundle';
 import { createEnvHandle, withOverride } from './handle';
 import { EnvError, type EnvIssue, withoutValue } from './issues';
@@ -380,7 +380,7 @@ class Definition<S extends EnvShape, P extends string, H extends string>
 
   /** The raw values as they are, with secrets hidden: `skipValidation`. */
   private unchecked(raw: Readonly<Record<string, string>>): EnvValues<S> {
-    return envValuesAsDeclared(hideSecrets({ ...raw }, new Set(this.secretNames())));
+    return valuesAsDeclared(hideSecrets({ ...raw }, new Set(this.secretNames())));
   }
 
   /**
@@ -400,7 +400,7 @@ class Definition<S extends EnvShape, P extends string, H extends string>
       ruleNames(rule).every((name) => browser.has(name)),
     );
     const view = new Definition(shape, rules, NO_SIDES);
-    return envValuesAsDeclared(view.validate(raw));
+    return valuesAsDeclared(view.validate(raw));
   }
 
   /**

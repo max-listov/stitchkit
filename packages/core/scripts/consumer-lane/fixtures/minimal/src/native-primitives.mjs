@@ -82,7 +82,7 @@ try {
     assert.equal(drained[channel].length, 0, 'streaming owner retains no capture');
   }
   await verifyCommandLifecycle(root);
-  await verifySettlementDiagnostics(root);
+  await verifySettlementDiagnostics();
   const door = createServer((_request, response) => response.end('door'));
   const socket = join(root, 'd.sock');
   const listening = new Promise((resolve) => door.once('listening', resolve));

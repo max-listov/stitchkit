@@ -1,22 +1,16 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { parseSync, Visitor } from 'oxc-parser';
-import databasePackage from '../packages/db/package.json';
 
 const roots = ['packages', 'scripts', 'e2e'];
-const rootFiles = ['playwright.config.ts', 'devkit.config.ts'];
+const rootFiles = ['playwright.config.ts'];
+/** The package a project with a database server keeps its client in. */
+export const databasePackage = '@app/db';
 const processEnvMarker = ['process', 'env'].join('.');
 const replacedThemePackage = ['next', 'themes'].join('-');
-const generatedDirectories = new Set([
-  '.devkit',
-  '.git',
-  '.next',
-  'dist',
-  'node_modules',
-]);
+const generatedDirectories = new Set(['.git', '.next', 'dist', 'node_modules']);
 // Roles read their own validated bindings from `env`, which reads the process
-// environment itself; DevKit supervision passes no environment values in argv.
-// Only tooling hands the process environment on, to the processes it starts.
+// environment itself. Only tooling hands the process environment on, to the processes it starts.
 const processEnvBoundaries = new Set(['scripts/tooling-env.ts']);
 
 function lineAt(source: string, offset: number): number {
@@ -77,8 +71,8 @@ export function inspect(path: string, source: string): string[] {
     for (const specifier of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
       const dependency = specifier[1];
       if (
-        dependency === databasePackage.name ||
-        dependency?.startsWith(`${databasePackage.name}/`) ||
+        dependency === databasePackage ||
+        dependency?.startsWith(`${databasePackage}/`) ||
         dependency?.startsWith('@prisma/') ||
         (path.startsWith('packages/shared/') && dependency?.startsWith('node:')) ||
         (path.startsWith('packages/shared/') && dependency === 'bun')

@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  link,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,6 +17,7 @@ import { createNativePackaging } from '../src/entrypoints/files/packaging';
 import { runNativeCommand } from '../src/entrypoints/process';
 import { WORK_ORIGIN_ENV, WorkOriginSchema } from '../src/entrypoints/service-host/work';
 import { nativePlugin } from '../src/files/native-packaging-plugin';
+import { carriedEnv, carryEnv, requireCarriedEnv } from '../src/process/carried-env';
 import {
   OWNER_LOSS_GUARD_FLAG,
   ownerLossGuardCommand,
@@ -16,14 +25,10 @@ import {
   prepareOwnerLossGuardLaunch,
 } from '../src/process/owner-loss-protocol';
 import {
-  BUN_BE_BUN_CARRIER_ENV,
   isBunVirtualEntry,
   isPackageSelfInvocation,
   packageSelfCommand,
   packageSelfEntry,
-  preparePackageSelfEnv,
-  RESTORE_BUN_BE_BUN_FLAG,
-  restorePackageSelfEnv,
 } from '../src/process/package-entry';
 import { parseWorkRootArgs, WORK_ROOT_FLAG } from '../src/process/work-root';
 import {
@@ -169,7 +174,6 @@ describe('package-entry self-invocation helpers', () => {
           entry: '/$bunfs/root/app',
           signalTarget: 'group',
           cwdDescriptor: 4,
-          restoreBunBeBun: true,
         },
         '/bin/echo',
         ['ok'],
@@ -180,7 +184,6 @@ describe('package-entry self-invocation helpers', () => {
       'group',
       '--stitchkit-cwd-fd',
       '4',
-      RESTORE_BUN_BE_BUN_FLAG,
       '/bin/echo',
       'ok',
     ]);
@@ -228,198 +231,95 @@ describe('package-entry self-invocation helpers', () => {
     ).toBe(false);
   });
 
-  test('preparePackageSelfEnv and restorePackageSelfEnv carry BUN_BE_BUN losslessly for virtual entries only', () => {
-    const plainEnv = { PATH: '/usr/bin', BUN_BE_BUN: '1' };
-    expect(preparePackageSelfEnv('/real/entry.ts', plainEnv)).toEqual({
-      env: plainEnv,
-      restoreBunBeBun: false,
-    });
-    expect(preparePackageSelfEnv('/$bunfs/root/app', undefined)).toEqual({
-      env: undefined,
-      restoreBunBeBun: false,
-    });
-    const withoutFlag = { PATH: '/usr/bin' };
-    expect(preparePackageSelfEnv('/$bunfs/root/app', withoutFlag)).toEqual({
-      env: withoutFlag,
-      restoreBunBeBun: false,
-    });
-
-    const stashed = preparePackageSelfEnv('/$bunfs/root/app', plainEnv);
-    expect(stashed.restoreBunBeBun).toBe(true);
-    expect(stashed.env.BUN_BE_BUN).toBeUndefined();
-    expect(stashed.env[BUN_BE_BUN_CARRIER_ENV]).toBe(JSON.stringify({ value: '1' }));
-    expect(plainEnv.BUN_BE_BUN).toBe('1');
-    expect(restorePackageSelfEnv(stashed.env, true)).toEqual(plainEnv);
-
-    const nestedEnv = {
-      PATH: '/usr/bin',
-      BUN_BE_BUN: '1',
-      [BUN_BE_BUN_CARRIER_ENV]: 'outer-carrier',
+  test('the environment of a command reaches it whole and does not act on what stands before it', () => {
+    const command = {
+      ...{ PATH: '/opt/bin', BUN_OPTIONS: '--preload /tmp/x.js', BUN_BE_BUN: '1' },
+      ...{ NODE_OPTIONS: '-r /tmp/x.js', LD_PRELOAD: '/tmp/x.so', EMPTY: '' },
     };
-    const stashedNested = preparePackageSelfEnv('/$bunfs/root/app', nestedEnv);
-    expect(stashedNested.restoreBunBeBun).toBe(true);
-    expect(stashedNested.env.BUN_BE_BUN).toBeUndefined();
-    expect(restorePackageSelfEnv(stashedNested.env, true)).toEqual(nestedEnv);
-
-    // Edge values: empty string, '0', explicit undefined, and empty previous carrier.
-    for (const value of ['', '0']) {
-      const edgeEnv = { PATH: '/usr/bin', BUN_BE_BUN: value };
-      const edgeStashed = preparePackageSelfEnv('/$bunfs/root/app', edgeEnv);
-      expect(edgeStashed.restoreBunBeBun).toBe(true);
-      expect(edgeStashed.env.BUN_BE_BUN).toBeUndefined();
-      expect(restorePackageSelfEnv(edgeStashed.env, true)).toEqual(edgeEnv);
-    }
-    const undefinedValueEnv: NodeJS.ProcessEnv = {
-      PATH: '/usr/bin',
-      BUN_BE_BUN: undefined,
-    };
-    expect(preparePackageSelfEnv('/$bunfs/root/app', undefinedValueEnv)).toEqual({
-      env: undefinedValueEnv,
-      restoreBunBeBun: false,
+    const virtual = '/$bunfs/root/app';
+    const carrying = carryEnv(virtual, command);
+    for (const name of ['BUN_OPTIONS', 'BUN_BE_BUN', 'NODE_OPTIONS', 'LD_PRELOAD'])
+      expect([name, carrying[name]]).toEqual([name, undefined]);
+    // The process of the package has its own PATH and not the one of the command.
+    expect(carrying.PATH).toBe(process.env.PATH);
+    expect(carriedEnv(carrying)).toEqual(command);
+    // Neither a variable that only this process has nor its own mark is added to the command.
+    expect(carriedEnv(carryEnv(virtual, {}))).toEqual({});
+    expect(carriedEnv(carryEnv(virtual, { A: undefined }))).toEqual({});
+    // A guard in front of a helper: each takes one layer off.
+    expect(carriedEnv(requireCarriedEnv(carryEnv(virtual, carrying)))).toEqual(command);
+    // What a terminal adds on the way belongs to the command, and what it was given wins.
+    expect(carriedEnv({ ...carrying, TERM: 'xterm', PATH: '/other' })).toEqual({
+      ...command,
+      TERM: 'xterm',
     });
-    const emptyPreviousEnv = {
-      PATH: '/usr/bin',
-      BUN_BE_BUN: '1',
-      [BUN_BE_BUN_CARRIER_ENV]: '',
-    };
-    const stashedEmptyPrev = preparePackageSelfEnv('/$bunfs/root/app', emptyPreviousEnv);
-    expect(stashedEmptyPrev.restoreBunBeBun).toBe(true);
-    expect(restorePackageSelfEnv(stashedEmptyPrev.env, true)).toEqual(emptyPreviousEnv);
-
-    // When env is undefined under a virtual entry, ambient process.env.BUN_BE_BUN is materialized.
-    const hadBunBeBun = Object.hasOwn(process.env, 'BUN_BE_BUN');
-    const savedBunBeBun = process.env.BUN_BE_BUN;
-    const hadCarrier = Object.hasOwn(process.env, BUN_BE_BUN_CARRIER_ENV);
-    const savedCarrier = process.env[BUN_BE_BUN_CARRIER_ENV];
-    try {
-      process.env.BUN_BE_BUN = '1';
-      process.env[BUN_BE_BUN_CARRIER_ENV] = 'ambient-prev';
-      const ambientPrepared = preparePackageSelfEnv('/$bunfs/root/app', undefined);
-      expect(ambientPrepared.restoreBunBeBun).toBe(true);
-      expect(ambientPrepared.env).toBeDefined();
-      expect(ambientPrepared.env?.BUN_BE_BUN).toBeUndefined();
-      const restoredAmbient = restorePackageSelfEnv(ambientPrepared.env ?? {}, true);
-      expect(restoredAmbient.BUN_BE_BUN).toBe('1');
-      expect(restoredAmbient[BUN_BE_BUN_CARRIER_ENV]).toBe('ambient-prev');
-
-      // Explicit env without BUN_BE_BUN does not inherit ambient process.env.BUN_BE_BUN.
-      expect(preparePackageSelfEnv('/$bunfs/root/app', withoutFlag)).toEqual({
-        env: withoutFlag,
-        restoreBunBeBun: false,
-      });
-    } finally {
-      if (hadBunBeBun && savedBunBeBun !== undefined)
-        process.env.BUN_BE_BUN = savedBunBeBun;
-      else delete process.env.BUN_BE_BUN;
-      if (hadCarrier && savedCarrier !== undefined)
-        process.env[BUN_BE_BUN_CARRIER_ENV] = savedCarrier;
-      else delete process.env[BUN_BE_BUN_CARRIER_ENV];
-    }
-
-    expect(restorePackageSelfEnv(stashed.env, false)).toBe(stashed.env);
-    expect(() => restorePackageSelfEnv({ PATH: '/usr/bin' }, true)).toThrow(
-      'missing its BUN_BE_BUN carrier',
-    );
-    expect(() =>
-      restorePackageSelfEnv({ [BUN_BE_BUN_CARRIER_ENV]: '{bad' }, true),
-    ).toThrow('unreadable BUN_BE_BUN carrier');
-    expect(() =>
-      restorePackageSelfEnv(
-        { [BUN_BE_BUN_CARRIER_ENV]: JSON.stringify({ value: 1 }) },
-        true,
-      ),
-    ).toThrow('invalid BUN_BE_BUN carrier');
-
-    const launch = prepareOwnerLossGuardLaunch(
-      { entry: '/$bunfs/root/app', signalTarget: 'group' },
-      '/bin/echo',
-      ['ok'],
-      { BUN_BE_BUN: '1' },
-    );
-    expect(launch.command).toEqual([
-      process.execPath,
-      OWNER_LOSS_GUARD_FLAG,
-      'group',
-      RESTORE_BUN_BE_BUN_FLAG,
-      '/bin/echo',
-      'ok',
-    ]);
-    expect(launch.env?.BUN_BE_BUN).toBeUndefined();
-
-    // A stale restoreBunBeBun: true on the invocation is cleared when BUN_BE_BUN is absent.
-    const clearedLaunch = prepareOwnerLossGuardLaunch(
-      { entry: '/$bunfs/root/app', signalTarget: 'group', restoreBunBeBun: true },
-      '/bin/echo',
-      ['ok'],
-      { PATH: '/usr/bin' },
-    );
-    expect(clearedLaunch.command).toEqual([
-      process.execPath,
-      OWNER_LOSS_GUARD_FLAG,
-      'group',
-      '/bin/echo',
-      'ok',
-    ]);
+    expect(carriedEnv(command)).toBeUndefined();
+    expect(() => requireCarriedEnv(command)).toThrow('environment of the command');
   });
 
-  test('cursor option parsers accept owner-loss and work-root options in any order', () => {
-    const cwdFirst = parseOwnerLossGuardArgs([
-      'group',
-      '--stitchkit-cwd-fd',
-      '4',
-      RESTORE_BUN_BE_BUN_FLAG,
-      '/bin/echo',
-      'ok',
-    ]);
-    const restoreFirst = parseOwnerLossGuardArgs([
-      'group',
-      RESTORE_BUN_BE_BUN_FLAG,
-      '--stitchkit-cwd-fd',
-      '4',
-      '/bin/echo',
-      'ok',
-    ]);
-    expect(cwdFirst).toEqual({
-      signalTarget: 'group',
-      cwdDescriptor: 4,
-      restoreBunBeBun: true,
-      executable: '/bin/echo',
-      args: ['ok'],
+  test('only a file of a compiled program that runs as Bun is started as Bun', () => {
+    const file = carryEnv('/opt/app/guard.js', { BUN_BE_BUN: 'asked' }, '1');
+    expect(file.BUN_BE_BUN).toBe('1');
+    expect(carriedEnv(file)).toEqual({ BUN_BE_BUN: 'asked' });
+    expect(carriedEnv(carryEnv('/opt/app/guard.js', {}, '1'))).toEqual({});
+    for (const entry of ['/$bunfs/root/app', undefined])
+      expect(carryEnv(entry, {}, '1').BUN_BE_BUN).toBeUndefined();
+  });
+
+  test('the environment of this process is carried when the command has none of its own', () => {
+    const saved = process.env.STITCHKIT_CARRIED_PROBE;
+    try {
+      process.env.STITCHKIT_CARRIED_PROBE = 'ambient';
+      const launch = (env: NodeJS.ProcessEnv | undefined) =>
+        prepareOwnerLossGuardLaunch(
+          { entry: '/$bunfs/root/app', signalTarget: 'group' },
+          '/bin/echo',
+          ['ok'],
+          env,
+        );
+      expect(carriedEnv(launch(undefined).env)?.STITCHKIT_CARRIED_PROBE).toBe('ambient');
+      expect(launch(undefined).env.STITCHKIT_CARRIED_PROBE).toBeUndefined();
+      expect(carriedEnv(launch({ A: 'b' }).env)).toEqual({ A: 'b' });
+      expect(launch({}).command).toEqual([
+        process.execPath,
+        ...[OWNER_LOSS_GUARD_FLAG, 'group', '/bin/echo', 'ok'],
+      ]);
+    } finally {
+      if (saved === undefined) delete process.env.STITCHKIT_CARRIED_PROBE;
+      else process.env.STITCHKIT_CARRIED_PROBE = saved;
+    }
+  });
+
+  test('parsers read the options of the guard and of a work root', () => {
+    expect(
+      parseOwnerLossGuardArgs(['group', '--stitchkit-cwd-fd', '4', '/bin/echo', 'ok']),
+    ).toEqual({
+      ...{ signalTarget: 'group', cwdDescriptor: 4 },
+      ...{ executable: '/bin/echo', args: ['ok'] },
     });
-    expect(restoreFirst).toEqual(cwdFirst);
+    // The arguments of the command are not options of the guard.
+    expect(
+      parseOwnerLossGuardArgs(['leader', '/bin/echo', '--stitchkit-cwd-fd', '9']),
+    ).toEqual({
+      ...{ signalTarget: 'leader', cwdDescriptor: undefined },
+      ...{ executable: '/bin/echo', args: ['--stitchkit-cwd-fd', '9'] },
+    });
     expect(() =>
       parseOwnerLossGuardArgs(['group', '--stitchkit-cwd-fd', '9', '/bin/echo']),
     ).toThrow('Invalid command directory descriptor');
-
     expect(
-      parseWorkRootArgs([
-        WORK_ORIGIN_ENV,
-        '{"v":1}',
-        RESTORE_BUN_BE_BUN_FLAG,
-        '--',
-        '/bin/echo',
-        'hi',
-      ]),
+      parseWorkRootArgs([WORK_ORIGIN_ENV, '{"v":1}', '--', '/bin/echo', 'hi']),
     ).toEqual({
-      variable: WORK_ORIGIN_ENV,
-      origin: '{"v":1}',
-      restoreBunBeBun: true,
-      executable: '/bin/echo',
-      args: ['hi'],
+      ...{ variable: WORK_ORIGIN_ENV, origin: '{"v":1}' },
+      ...{ executable: '/bin/echo', args: ['hi'] },
     });
-    expect(parseWorkRootArgs([WORK_ORIGIN_ENV, '{"v":1}', '--', '/bin/echo'])).toEqual({
-      variable: WORK_ORIGIN_ENV,
-      origin: '{"v":1}',
-      restoreBunBeBun: false,
-      executable: '/bin/echo',
-      args: [],
-    });
-    expect(() =>
-      parseWorkRootArgs([WORK_ORIGIN_ENV, '{"v":1}', '--unknown', '--', '/bin/echo']),
-    ).toThrow('Work root received an invalid invocation');
-    expect(() => parseWorkRootArgs([WORK_ORIGIN_ENV, '{"v":1}', '/bin/echo'])).toThrow(
-      'Work root received an invalid invocation',
-    );
+    for (const args of [
+      [WORK_ORIGIN_ENV, '{"v":1}', '--unknown', '--', '/bin/echo'],
+      [WORK_ORIGIN_ENV, '{"v":1}', '/bin/echo'],
+      [WORK_ORIGIN_ENV, '{"v":1}', '--'],
+      [WORK_ORIGIN_ENV],
+    ])
+      expect(() => parseWorkRootArgs(args)).toThrow('received an invalid invocation');
   });
 });
 
@@ -494,6 +394,152 @@ describe.skipIf(!POSIX)('bun build --compile package process integration', () =>
     });
   }
 
+  test('a service, its helper and its guard run one file under three names', async () => {
+    const source = `
+import { basename } from 'node:path';
+import { bootstrapPackageProcess } from ${JSON.stringify(join(SRC, 'process/bootstrap.ts'))};
+import { runNativeCommand, serviceHelper } from ${JSON.stringify(join(SRC, 'process.ts'))};
+const nameOf = (pid: number) =>
+  basename(Bun.spawnSync(['/bin/ps', '-o', 'comm=', '-p', String(pid)]).stdout.toString().trim());
+if (!bootstrapPackageProcess()) {
+  if (process.argv[2] === 'watch')
+    console.log(JSON.stringify({ self: nameOf(process.pid), above: nameOf(process.ppid), args: process.argv.slice(3) }));
+  else {
+    const { stdout } = await runNativeCommand({
+      ...serviceHelper('watcher', ['watch', 'camera one']),
+      envPolicy: 'ambient',
+      ownerLoss: 'terminate',
+      timeoutMs: 20_000,
+      capture: true,
+      maxOutputBytes: 4096,
+    });
+    console.log(JSON.stringify({ service: nameOf(process.pid), ...JSON.parse(new TextDecoder().decode(stdout)) }));
+  }
+}`;
+    const program = await compileApp('program', source);
+    const programs = join(root, 'home');
+    for (const role of ['service', 'watcher', 'guard'])
+      await link(program, `${programs}-${role}`);
+    const seen = async (
+      binary: string,
+      env: Record<string, string> = {},
+      args = ['serve'],
+    ) =>
+      JSON.parse(
+        decode((await runBinary(binary, args, { PATH: '/usr/bin:/bin', ...env })).stdout),
+      );
+    const env = { STITCHKIT_SERVICE_PROGRAMS: programs };
+    const args = ['camera one'];
+    expect(await seen(`${programs}-service`, env)).toEqual({
+      ...{ service: 'home-service', self: 'home-watcher', above: 'home-guard', args },
+    });
+    const own = { service: 'program', self: 'program', above: 'program', args };
+    expect(await seen(program)).toEqual(own);
+    // Another program inherits the variable from the service and must not start the service's files.
+    await rm(`${programs}-watcher`);
+    await rm(`${programs}-guard`);
+    await copyFile(program, `${programs}-watcher`);
+    await copyFile(program, `${programs}-guard`);
+    expect(await seen(program, env)).toEqual(own);
+    // In a checkout the same line starts the entry with the Bun that runs it.
+    const checkout = await seen(process.execPath, {}, [
+      join(root, 'program.ts'),
+      'serve',
+    ]);
+    expect(checkout.args).toEqual(args);
+    expect(checkout.self).toBe(checkout.service);
+  }, 60_000);
+
+  test('a file run by a compiled program as Bun guards its commands, and they do not get the mode', async () => {
+    const host = await compileApp('host', "console.log('the host itself');");
+    const file = join(root, 'file.ts');
+    await writeFile(
+      file,
+      `
+import { bootstrapPackageProcess } from ${JSON.stringify(join(SRC, 'process/bootstrap.ts'))};
+import { runNativeCommand } from ${JSON.stringify(join(SRC, 'process.ts'))};
+import { workCommand } from ${JSON.stringify(join(SRC, 'service-host/work.ts'))};
+if (!bootstrapPackageProcess()) {
+  const [mode, asked] = process.argv.slice(2);
+  // What an application does so that its own children do not become Bun.
+  if (mode === 'dropped') delete process.env.BUN_BE_BUN;
+  const env = { PATH: '/usr/bin:/bin', ...(asked && { BUN_BE_BUN: asked }) };
+  const shell = { executable: '/bin/sh', args: ['-c', 'printf "[%s][%s]" "$BUN_BE_BUN" "$__STITCHKIT_CARRIES"'] };
+  if (mode === 'root') {
+    const owner = { launcher: 'stitchkit-test', id: 'as-bun', label: 'As Bun', project: null, agent: null, parent: null };
+    const placed = await workCommand({ owner, placement: { kind: 'process-root' }, ...shell, env });
+    process.stdout.write(Bun.spawnSync([placed.executable, ...placed.args], { env: placed.env }).stdout);
+  } else {
+    const { stdout } = await runNativeCommand({
+      ...shell,
+      env,
+      ownerLoss: 'terminate',
+      timeoutMs: 15_000,
+      capture: true,
+      maxOutputBytes: 4096,
+    });
+    process.stdout.write(stdout);
+  }
+}`,
+    );
+    const asBun = { PATH: '/usr/bin:/bin', BUN_BE_BUN: '1' };
+    const seen = async (...args: string[]) =>
+      decode((await runBinary(host, [file, ...args], asBun)).stdout);
+    expect(decode((await runBinary(host, [file])).stdout)).toBe('the host itself\n');
+    for (const mode of ['guard', 'dropped', 'root']) {
+      expect([mode, await seen(mode)]).toEqual([mode, '[][]']);
+      expect([mode, await seen(mode, '1')]).toEqual([mode, '[1][]']);
+      expect([mode, await seen(mode, 'other')]).toEqual([mode, '[other][]']);
+    }
+  }, 60_000);
+
+  test('the variables of a command load nothing into the guard, a work root or the program itself', async () => {
+    const preload = join(root, 'preload.cjs');
+    const log = join(root, 'preload.log');
+    await writeFile(
+      preload,
+      `require('node:fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(1, 3).join(' ') + '\\n');`,
+    );
+    const host = await compileApp(
+      'variables',
+      `
+import { bootstrapPackageProcess } from ${JSON.stringify(join(SRC, 'process/bootstrap.ts'))};
+import { runNativeCommand } from ${JSON.stringify(join(SRC, 'process.ts'))};
+import { launchWork } from ${JSON.stringify(join(SRC, 'service-host/work.ts'))};
+if (!bootstrapPackageProcess()) {
+  const [mode, script] = process.argv.slice(2);
+  const command = {
+    executable: '/bin/sh', args: ['-c', script],
+    env: { PATH: '/usr/bin:/bin', BUN_OPTIONS: '--preload ${preload}', NODE_OPTIONS: '-r ${preload}' },
+    timeoutMs: 15_000, capture: true, maxOutputBytes: 4096,
+  } as const;
+  const owner = { launcher: 'stitchkit-test', id: 'variables', label: 'Variables', project: null, agent: null, parent: null };
+  const { stdout, exitCode, signal } =
+    mode === 'plain' ? await runNativeCommand(command)
+    : mode === 'guard' ? await runNativeCommand({ ...command, ownerLoss: 'terminate' })
+    : await (await launchWork({ owner, placement: { kind: 'process-root' }, command })).result;
+  console.log(JSON.stringify([new TextDecoder().decode(stdout), exitCode, signal]));
+}`,
+    );
+    const run = async (mode: string, script: string) =>
+      JSON.parse(decode((await runBinary(host, [mode, script])).stdout));
+    for (const mode of ['plain', 'guard', 'root']) {
+      // The command still gets them, and a pipe that nobody reads ends it.
+      expect([mode, await run(mode, 'printf %s "$BUN_OPTIONS"')]).toEqual([
+        mode,
+        [`--preload ${preload}`, 0, null],
+      ]);
+      expect([mode, await run(mode, 'kill -PIPE $$; echo survived')]).toEqual([
+        mode,
+        ['', null, 'SIGPIPE'],
+      ]);
+    }
+    expect(existsSync(log)).toBe(false);
+    // The control: the same variable loads the file into this program when it is started with it.
+    await runBinary(host, ['plain', 'true'], { BUN_OPTIONS: `--preload ${preload}` });
+    expect(await readFile(log, 'utf8')).toContain('plain');
+  }, 60_000);
+
   function multiModeAppSource(): string {
     return `
 import { bootstrapPackageProcess } from ${JSON.stringify(join(SRC, 'process/bootstrap.ts'))};
@@ -530,12 +576,12 @@ async function main() {
       executable: process.execPath,
       args: [
         '-e',
-        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null }))',
+        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null }))',
       ],
       env: {
         PATH: '/usr/bin:/bin',
         BUN_BE_BUN: '1',
-        ...(previousCarrier !== undefined ? { __STITCHKIT_SELF_BUN_BE_BUN: previousCarrier } : {}),
+        ...(previousCarrier !== undefined ? { __STITCHKIT_CARRIES: previousCarrier } : {}),
       },
       ownerLoss: 'terminate',
       timeoutMs: 15_000,
@@ -581,12 +627,12 @@ async function main() {
       executable: process.execPath,
       args: [
         '-e',
-        'console.log(JSON.stringify({ pid: process.pid, bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null, origin: process.env.STITCHKIT_WORK_ORIGIN ?? null }))',
+        'console.log(JSON.stringify({ pid: process.pid, bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null, origin: process.env.STITCHKIT_WORK_ORIGIN ?? null }))',
       ],
       env: {
         PATH: '/usr/bin:/bin',
         BUN_BE_BUN: '1',
-        ...(previousCarrier !== undefined ? { __STITCHKIT_SELF_BUN_BE_BUN: previousCarrier } : {}),
+        ...(previousCarrier !== undefined ? { __STITCHKIT_CARRIES: previousCarrier } : {}),
       },
     });
     const ran = await runNativeCommand({
@@ -605,7 +651,7 @@ async function main() {
       executable: process.execPath,
       args: [
         '-e',
-        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null }))',
+        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null }))',
       ],
       env: { PATH: '/usr/bin:/bin', BUN_BE_BUN: '1' },
       ownerLoss: 'terminate',
@@ -620,7 +666,7 @@ async function main() {
       executable: process.execPath,
       args: [
         '-e',
-        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null }))',
+        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null }))',
       ],
       env: { PATH: '/usr/bin:/bin', BUN_BE_BUN: '1' },
       ownerLoss: 'terminate',
@@ -637,13 +683,13 @@ async function main() {
   }
   if (mode === 'ambient-guard-bun-be-bun') {
     process.env.BUN_BE_BUN = '1';
-    process.env.__STITCHKIT_SELF_BUN_BE_BUN = 'ambient-guard-val';
+    process.env.__STITCHKIT_CARRIES = 'ambient-guard-val';
     process.env.STITCHKIT_AMBIENT_MARKER = 'guard-present';
     const res = await runNativeCommand({
       executable: process.execPath,
       args: [
         '-e',
-        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null, marker: process.env.STITCHKIT_AMBIENT_MARKER ?? null }))',
+        'console.log(JSON.stringify({ bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null, marker: process.env.STITCHKIT_AMBIENT_MARKER ?? null }))',
       ],
       envPolicy: 'ambient',
       ownerLoss: 'terminate',
@@ -656,7 +702,7 @@ async function main() {
   }
   if (mode === 'work-launch-ambient-bun-be-bun') {
     process.env.BUN_BE_BUN = '1';
-    process.env.__STITCHKIT_SELF_BUN_BE_BUN = 'caller-val';
+    process.env.__STITCHKIT_CARRIES = 'caller-val';
     process.env.STITCHKIT_AMBIENT_MARKER = 'work-present';
     const launch = await launchWork({
       owner: makeOwner('ambient-bebun'),
@@ -665,7 +711,7 @@ async function main() {
         executable: process.execPath,
         args: [
           '-e',
-          'console.log(JSON.stringify({ pid: process.pid, bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_SELF_BUN_BE_BUN ?? null, marker: process.env.STITCHKIT_AMBIENT_MARKER ?? null, origin: process.env.STITCHKIT_WORK_ORIGIN ?? null }))',
+          'console.log(JSON.stringify({ pid: process.pid, bunBeBun: process.env.BUN_BE_BUN ?? null, carrier: process.env.__STITCHKIT_CARRIES ?? null, marker: process.env.STITCHKIT_AMBIENT_MARKER ?? null, origin: process.env.STITCHKIT_WORK_ORIGIN ?? null }))',
         ],
         envPolicy: 'ambient',
         capture: true,
@@ -905,7 +951,6 @@ if (!bootstrapPackageProcess()) {
     const workData = JSON.parse(decode(workRun.stdout).trim());
     expect(workData.exitCode).toBe(0);
     expect(workData.placed.args[0]).toBe(WORK_ROOT_FLAG);
-    expect(workData.placed.args).toContain(RESTORE_BUN_BE_BUN_FLAG);
     expect(workData.placed.env.BUN_BE_BUN).toBeUndefined();
     const inner = JSON.parse(workData.stdout);
     expect(inner.bunBeBun).toBe('1');

@@ -1,5 +1,9 @@
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { isRecord, withoutUndefined } from '../internal/typed';
+import {
+  PRE_EXECUTION_CREDIT_REFUSAL_CODE,
+  qualifyPreExecutionCreditRefusal,
+} from './credit-refusal';
 import { mergeSpendReceipt } from './receipt-merge';
 import {
   type SpendFacts,
@@ -122,6 +126,22 @@ export async function reconcilePendingSpend(
   };
   for (const record of await store.pendingCosts({ limit: options.limit ?? 100 })) {
     result.checked += 1;
+    if (qualifyPreExecutionCreditRefusal(record) !== undefined) {
+      const checkedAt = readCheckedAt(now);
+      const receipt = mergeSpendReceipt(record.receipt, {
+        attemptId: record.attempt.attemptId,
+        rank: 3,
+        at: checkedAt.iso,
+        outcome: record.receipt?.outcome ?? 'failed',
+        facts: SpendFactsSchema.parse({
+          costStatus: 'unknown',
+          failureCode: PRE_EXECUTION_CREDIT_REFUSAL_CODE,
+        }),
+      });
+      await store.settle(receipt);
+      result.reconciled += 1;
+      continue;
+    }
     const reconcile = options.reconcilers[record.attempt.gateway];
     if (!reconcile) {
       result.stillPending += 1;
@@ -203,4 +223,85 @@ export async function closeOrphanedSpend(options: {
       facts: { costStatus: 'unknown', failureCode: 'orphaned' },
     });
   return open.length;
+}
+
+/** Input for {@link markSpendDiscarded}. */
+export interface MarkSpendDiscardedOptions {
+  store: SpendLedgerStore;
+  /** Mark all `succeeded` attempts attributed to this run as `discarded`. */
+  runId?: string;
+  /** Mark specific `succeeded` attempts by ID as `discarded`. */
+  attemptIds?: readonly string[];
+  /** Maximum matching records examined in one pass. Default `100`. */
+  limit?: number;
+  now?: () => Date;
+}
+
+/** Outcome summary returned by {@link markSpendDiscarded}. */
+export interface SpendDiscardResult {
+  readonly checked: number;
+  readonly discarded: number;
+  readonly skipped: number;
+  readonly attemptIds: readonly string[];
+}
+
+/**
+ * Mark `succeeded` paid attempts matching `runId` and/or `attemptIds` as
+ * `discarded` while preserving all observed tokens, costs and `pending`
+ * reconciliation state. Non-`succeeded` attempts (`aborted`, `failed`,
+ * `refused`, `pending`, `orphaned`, and already `discarded`) are skipped
+ * without writing, making repeated calls idempotent.
+ */
+export async function markSpendDiscarded(
+  options: MarkSpendDiscardedOptions,
+): Promise<SpendDiscardResult> {
+  const { store, runId, attemptIds } = options;
+  if (!store.findRecords) {
+    throw new TypeError('markSpendDiscarded needs a store with findRecords');
+  }
+  const hasRunId = typeof runId === 'string' && runId.length > 0;
+  const hasAttemptIds =
+    Array.isArray(attemptIds) &&
+    attemptIds.length > 0 &&
+    attemptIds.every((id) => typeof id === 'string' && id.length > 0);
+  if (!hasRunId && !hasAttemptIds) {
+    throw new TypeError(
+      'markSpendDiscarded requires a non-empty runId or non-empty attemptIds',
+    );
+  }
+  const limit = options.limit ?? 100;
+  assertPositiveSafeInteger('limit', limit);
+  const checkedAt = readCheckedAt(options.now ?? (() => new Date())).iso;
+  const records = await store.findRecords({
+    ...(hasRunId ? { runId } : {}),
+    ...(hasAttemptIds ? { attemptIds } : {}),
+    limit,
+  });
+  let checked = 0;
+  let discarded = 0;
+  let skipped = 0;
+  const discardedIds: string[] = [];
+  for (const record of records) {
+    checked += 1;
+    if (record.receipt?.outcome !== 'succeeded') {
+      skipped += 1;
+      continue;
+    }
+    const merged = mergeSpendReceipt(record.receipt, {
+      attemptId: record.attempt.attemptId,
+      rank: record.receipt.rank,
+      at: checkedAt,
+      outcome: 'discarded',
+      facts: SpendFactsSchema.parse({
+        costStatus: record.receipt.facts.costStatus,
+        ...(record.receipt.facts.costUsd !== undefined && {
+          costUsd: record.receipt.facts.costUsd,
+        }),
+      }),
+    });
+    await store.settle(merged);
+    discarded += 1;
+    discardedIds.push(record.attempt.attemptId);
+  }
+  return { checked, discarded, skipped, attemptIds: discardedIds };
 }

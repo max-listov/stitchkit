@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ONE_PRESS_MS } from '../src/server/process-signal-common';
 import {
   bindProcessSignals,
   type ProcessSignalName,
@@ -12,6 +16,7 @@ import {
   bindStdioProcessSignals,
   type StdioProcessSignalsErrorPhase,
 } from '../src/tools/mcp/stdio-signals';
+import { trackGroupLeader, trackProcess } from './support/process-reaper';
 
 const cleanResult: ShutdownResult = {
   outcome: 'clean',
@@ -26,8 +31,8 @@ const cleanResult: ShutdownResult = {
   durationMs: 1,
 };
 
-/** Yield past the microtask that ends the first signal's delivery turn. */
-const nextTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+/** Wait until another signal is a second press and not a copy of the first. */
+const nextPress = () => Bun.sleep(ONE_PRESS_MS + 10);
 
 /** A signal source under the test's control, plus the raises it was asked for. */
 function createSource(options: { restorable?: boolean } = {}) {
@@ -113,7 +118,7 @@ describe('bindProcessSignals', () => {
     });
     send('SIGTERM');
     await expect(binding.promise).resolves.toEqual(result);
-    await nextTurn();
+    await nextPress();
     expect(completed).toEqual(result);
   });
 
@@ -133,12 +138,29 @@ describe('bindProcessSignals', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.signal?.aborted).toBe(false);
 
-    await nextTurn();
+    await nextPress();
     send('SIGINT');
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.signal?.aborted).toBe(true);
     expect(phases).toEqual(['SIGINT:force']);
+
+    await release();
+    await expect(binding.promise).resolves.toEqual(cleanResult);
+  });
+
+  test('a copy of the first signal forces nothing, however many come', async () => {
+    const { source, send } = createSource();
+    const { handle, calls, called, release } = createHandle();
+    const binding = bindProcessSignals(handle, { signalSource: source });
+
+    send('SIGINT');
+    await called;
+    for (let copy = 0; copy < 3; copy += 1) {
+      await Bun.sleep(5);
+      send('SIGINT');
+    }
+    expect(calls[0]?.signal?.aborted).toBe(false);
 
     await release();
     await expect(binding.promise).resolves.toEqual(cleanResult);
@@ -158,13 +180,13 @@ describe('bindProcessSignals', () => {
     });
 
     send('SIGTERM');
-    await nextTurn();
+    await nextPress();
     // `shutdown()` has not been called yet — preparation is still running.
     expect(calls).toHaveLength(0);
 
     send('SIGTERM');
     releasePreparation();
-    await nextTurn();
+    await nextPress();
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.signal?.aborted).toBe(true);
@@ -219,7 +241,7 @@ describe('bindProcessSignals', () => {
 
     send('SIGINT');
     await called;
-    await nextTurn();
+    await nextPress();
     send('SIGINT');
     send('SIGINT');
 
@@ -243,7 +265,7 @@ describe('bindProcessSignals', () => {
 
     send('SIGINT');
     await called;
-    await nextTurn();
+    await nextPress();
     send('SIGINT');
     send('SIGINT');
 
@@ -275,7 +297,7 @@ describe('bindProcessSignals', () => {
       await expect(binding.promise).rejects.toThrow('drain failed');
       expect(seen).toEqual([['shutdown', failure]]);
 
-      await nextTurn();
+      await nextPress();
       expect(unhandled).toEqual([]);
     } finally {
       process.off('unhandledRejection', onUnhandled);
@@ -325,7 +347,7 @@ describe('bindProcessSignals', () => {
     // The transport really did shut down — reporting it as a failed shutdown
     // would be a lie, and dropping the callback's error would hide a real one.
     await expect(binding.promise).resolves.toEqual(cleanResult);
-    await nextTurn();
+    await nextPress();
     expect(seen).toEqual(['complete']);
   });
 
@@ -344,7 +366,7 @@ describe('bindProcessSignals', () => {
 
     send('SIGTERM');
     await called;
-    await nextTurn();
+    await nextPress();
     expect(() => send('SIGINT')).not.toThrow();
 
     expect(calls[0]?.signal?.aborted).toBe(true);
@@ -372,7 +394,7 @@ describe('bindProcessSignals', () => {
 
     send('SIGTERM');
     await called;
-    await nextTurn();
+    await nextPress();
     send('SIGTERM');
 
     expect(forces).toBe(1);
@@ -398,7 +420,7 @@ describe('bindProcessSignals', () => {
     order.push('shutdown-called');
     await release();
     await binding.promise;
-    await nextTurn();
+    await nextPress();
 
     expect(order).toEqual(['prepare', 'shutdown-called', 'complete']);
   });
@@ -548,12 +570,12 @@ describe('bindStdioProcessSignals', () => {
     void binding.promise.then(() => {
       settled = true;
     });
-    await nextTurn();
+    await nextPress();
     expect(settled).toBe(false);
 
     await close.release();
     await expect(binding.promise).resolves.toBeUndefined();
-    await nextTurn();
+    await nextPress();
     expect(phases).toEqual(['prepare:SIGTERM', 'complete']);
     expect(listenerCount('SIGTERM')).toBe(0);
   });
@@ -569,7 +591,7 @@ describe('bindStdioProcessSignals', () => {
 
     send('SIGINT');
     await close.called;
-    await nextTurn();
+    await nextPress();
     send('SIGTERM');
 
     expect(close.calls()).toBe(1);
@@ -600,7 +622,7 @@ describe('bindStdioProcessSignals', () => {
       send('SIGTERM');
       await close.fail(new Error('stdio close failed'));
       await expect(binding.promise).rejects.toThrow('stdio close failed');
-      await nextTurn();
+      await nextPress();
       expect(seen).toEqual(['prepare', 'close']);
       expect(unhandled).toEqual([]);
     } finally {
@@ -625,4 +647,55 @@ describe('bindStdioProcessSignals', () => {
       bindStdioProcessSignals(close.handle, { signalSource: source }),
     ).not.toThrow();
   });
+});
+
+test('waiting for the signal keeps an application with no work of its own running', async () => {
+  const child = Bun.spawn({
+    cmd: [process.execPath, join(import.meta.dir, 'fixtures/idle-application.ts')],
+    stdout: 'pipe',
+    stderr: 'inherit',
+    timeout: 5_000,
+  });
+  trackProcess(child.pid);
+  const reader = child.stdout.getReader();
+  const decoder = new TextDecoder();
+  const first = await reader.read();
+  expect(decoder.decode(first.value)).toBe('READY\n');
+  // Without the wait the process is gone long before this.
+  expect(await Promise.race([child.exited, Bun.sleep(500).then(() => 'running')])).toBe(
+    'running',
+  );
+  child.kill('SIGTERM');
+  const second = await reader.read();
+  expect(decoder.decode(second.value)).toBe('clean\n');
+  expect(await child.exited).toBe(0);
+});
+
+test('one Ctrl-C ends a program started with `bun run` cleanly', async () => {
+  // The terminal signals the whole group, and `bun run` passes the signal on.
+  const directory = await mkdtemp(join(tmpdir(), 'sk-one-press-'));
+  try {
+    const program = join(import.meta.dir, 'fixtures/launched-application.ts');
+    await Bun.write(
+      join(directory, 'package.json'),
+      JSON.stringify({ scripts: { start: `"${process.execPath}" "${program}"` } }),
+    );
+    const child = Bun.spawn([process.execPath, 'run', 'start'], {
+      cwd: directory,
+      detached: true,
+      stdout: 'pipe',
+      stderr: 'ignore',
+      timeout: 5_000,
+    });
+    trackGroupLeader(child);
+    const lines: string[] = [];
+    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
+      if (lines.length === 0) process.kill(-child.pid, 'SIGINT');
+      lines.push(...chunk.trim().split('\n'));
+    }
+    expect(await child.exited).toBe(0);
+    expect(lines).toEqual(['running', 'clean']);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

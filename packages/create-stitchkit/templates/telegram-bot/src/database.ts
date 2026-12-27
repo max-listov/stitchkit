@@ -1,7 +1,26 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { defineManagedResource } from 'stitchkit/application';
+import {
+  defineManagedResource,
+  defineSqliteMigrations,
+  runSqliteMigrations,
+} from 'stitchkit/application';
+
+/** A change of a table is a new entry at the end; one that has run is never edited. */
+const migrations = defineSqliteMigrations([
+  {
+    version: 1,
+    name: 'users',
+    statements: [
+      `CREATE TABLE users (
+        id INTEGER PRIMARY KEY,
+        first_name TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL
+      )`,
+    ],
+  },
+]);
 
 /** What the bot stores. Replace it with the product's own tables. */
 export interface Store {
@@ -14,11 +33,7 @@ function openStore(path: string): { store: Store; close(): void } {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true, strict: true });
   db.run('PRAGMA journal_mode = WAL');
-  db.run(`CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY,
-    first_name TEXT NOT NULL,
-    first_seen_at TEXT NOT NULL
-  )`);
+  runSqliteMigrations(db, { scope: 'bot', migrations });
   const insert = db.query(
     'INSERT OR IGNORE INTO users (id, first_name, first_seen_at) VALUES ($id, $firstName, $at)',
   );

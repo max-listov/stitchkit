@@ -68,6 +68,7 @@ function installer(
       source: { kind: 'github-release' as const },
     })),
     fetch: shelf.fetch,
+    gh: false,
   });
 }
 async function install(

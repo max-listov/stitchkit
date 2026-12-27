@@ -12,11 +12,13 @@ const { define } = loadEnvForBundler(webEnv, {
 });
 
 const config: NextConfig = {
+  // `next dev` would write both into an AGENTS.md here, and a build made before that
+  // would no longer match its source. The guide for agents is the root AGENTS.md.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   compiler: { define },
   reactStrictMode: true,
   reactCompiler: true,
-  transpilePackages: ['shiki'],
   turbopack: {
     root: path.resolve(import.meta.dirname, '../..'),
   },

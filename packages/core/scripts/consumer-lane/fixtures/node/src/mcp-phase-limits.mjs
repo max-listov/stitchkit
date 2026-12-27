@@ -131,7 +131,7 @@ async function fixture(mode = 'json') {
 }
 
 async function mounted(mock, limits) {
-  return mountConnections([
+  const { tools } = await mountConnections([
     defineMcpClientConnection({
       name: marker,
       transport: { url: `${mock.url}?token=${marker}` },
@@ -140,6 +140,7 @@ async function mounted(mock, limits) {
       limits,
     }),
   ]);
+  return tools;
 }
 async function invoker(mock, limits) {
   const runtimeTools = await mounted(mock, limits);

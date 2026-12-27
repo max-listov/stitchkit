@@ -115,18 +115,18 @@ describe('target-aware CI graph', () => {
     expect(darwin).not.toContain('bun run consumer-lane');
   });
 
-  test('Darwin proves and ships the one leaf its native job built', () => {
-    const leaf = section('darwin-native', 'darwin-service');
-    const lane = section('darwin-contained-files', 'universal-native-build');
-    expect(leaf).toContain('node packages/core/scripts/build-contained-files-native.mjs');
-    expect(leaf).not.toContain('bun install');
-    expect(leaf).toContain('name: darwin-contained-files-');
-    expect(leaf).not.toContain('contained-files-packed-lane');
-    expect(lane).not.toContain('build:native-contained-files');
-    expect(lane).toContain('actions/download-artifact');
-    expect(lane.indexOf('actions/download-artifact')).toBeLessThan(
-      lane.indexOf('bun --filter stitchkit build'),
+  test('Darwin proves and ships the signed modules of the repository, never one that CI built', () => {
+    const source = section('darwin-native', 'darwin-service');
+    expect(source).toContain(
+      'build-contained-files-native.mjs --output "$RUNNER_TEMP/darwin.node"',
     );
+    expect(source).toContain('codesign --verify --strict');
+    expect(source).not.toContain('bun install');
+    expect(source).not.toContain('upload-artifact');
+    expect(ci.match(/build-contained-files-native|build:native-contained/g)).toHaveLength(
+      1,
+    );
+    expect(ci).not.toContain('path: packages/core/native');
   });
 
   test('starter modes come from the plan and full audits are scheduled', () => {
@@ -134,14 +134,16 @@ describe('target-aware CI graph', () => {
     expect(ci).toContain("cron: '17 3 * * *'");
     expect(ci).toContain('workflow_dispatch:');
     expect(starter).toContain('fromJSON(needs.plan.outputs.starter-modes)');
-    expect(starter).toContain('variant: [blank, repository]');
+    expect(starter).toContain(
+      'variant: [none, sqlite, postgres, showcase, repository, site]',
+    );
     expect(starter).toContain('browser: [chromium, webkit]');
   });
 
   test('the browser and Bun runtime remain immutable and lock-aligned', () => {
     const starter = section('starter', 'artifacts');
     expect(starter).toContain(
-      'v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f',
+      'v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe',
     );
     expect(starter).toContain('BUN_VERSION: 1.4.5');
     expect(starter).toContain('sha512sum --check');

@@ -4,7 +4,22 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { ENVIRONMENT_VARIABLE_NAME } from '../../internal/environment-variable-name';
 import { computeSha256Hex } from '../artifact-manifest';
-import { CHECK_BEFORE_RUN, SUPERVISE_SOURCE, TRUST_SOURCE } from './launcher-source';
+import {
+  checkCommandLine,
+  commandsSource,
+  keepVariablesSource,
+  launcherManifestText,
+  MacosLauncherCommandsSchema,
+  MacosLauncherDirectorySchema,
+  MacosLauncherVariablesSchema,
+} from './launcher-job';
+import {
+  CHECK_BEFORE_RUN,
+  DROP_SOURCE,
+  isDroppedByLauncher,
+  SUPERVISE_SOURCE,
+  TRUST_SOURCE,
+} from './launcher-source';
 import {
   CLANG_PATH,
   createDefaultMacosCommandRunner,
@@ -18,7 +33,9 @@ const MAX_FIXED_ARGS = 64;
 const MAX_ENV_OVERRIDES = 64;
 const MAX_STRING_BYTES = 4_096;
 const MAX_OTHER_TEAMS = 8;
+const MAX_PROGRAM_IDENTIFIERS = 8;
 const TEAM_IDENTIFIER = /^[A-Z0-9]{10}$/;
+const SIGNING_IDENTIFIER = /^[A-Za-z0-9._-]{1,255}$/;
 
 /** Failure classifications thrown by {@link MacosLauncherError}. */
 export type MacosLauncherErrorCode = 'INVALID_CONFIG' | 'COMPILE_FAILED';
@@ -43,36 +60,75 @@ function byteLengthOf(value: string): number {
  *
  * With `targetExecutable` the launcher runs that one program. Without it the program is the first
  * argument, so one signed launcher serves every Mac and several launchd jobs. It then runs only a
- * program signed by the developer who signed the launcher, or by one of `otherTeams`; any other
- * program would get what macOS allows the launcher. Variables that make Bun, Node or the loader run
- * other code (`BUN_*`, `DYLD_*`, `NODE_OPTIONS`) do not reach the program.
+ * program that is signed as one of `programIdentifiers`, by the developer who signed the launcher or by
+ * one of `otherTeams`; any other program, also of the same developer, would get what macOS allows the
+ * launcher.
  *
- * Defaults are fail-closed against TCC Confused Deputy attacks:
- * - `forwardArgv` defaults to `false` (runtime CLI arguments are ignored unless opted in).
- * - `requireLaunchdParent` defaults to `true` (`getppid() != 1` exits with code 78).
+ * launchd starts it by a job that any program of the person can write, so the launcher takes little
+ * from one:
+ *
+ * - `commands` are the arguments it starts the program with; any others end with code 77. A launcher
+ *   without `targetExecutable` needs them; with it and without them the arguments are ignored.
+ * - It asks the system for `HOME`, `TMPDIR`, `USER`, `LOGNAME` and `SHELL`, and `PATH` is that of the
+ *   system. Of the other variables only the language and the like go on, and those in `variables`; the
+ *   program must not start what one of them names. `envOverrides`, part of the signed launcher, are set
+ *   after that.
+ * - It starts the program in `workingDirectory`, by default in `/`. Bun reads a `bunfig.toml` and
+ *   packages from there, so `{ any: 'path' }`, the directory of the job, is for a program that does not.
+ *
+ * `commands: 'any'` gives all of that up except that variables that make Bun, Node or the loader run
+ * other code (`BUN_*`, `DYLD_*`, `NODE_OPTIONS`, `NODE_PATH`) never reach the program.
+ *
+ * `appIdentifier` is the bundle identifier of the app around the launcher. macOS tells programs apart
+ * by their `LC_UUID` when it grants the local network, and the linker makes it from the contents: two
+ * products with the same launcher would share one.
+ *
+ * `requireLaunchdParent` defaults to `true` (`getppid() != 1` exits with code 78).
  */
 export const MacosLauncherConfigSchema = z
   .strictObject({
     targetExecutable: z.string().min(1).optional(),
     fixedArgs: z.array(z.string()).max(MAX_FIXED_ARGS).default([]),
-    forwardArgv: z.boolean().default(false),
+    commands: MacosLauncherCommandsSchema.optional(),
+    variables: MacosLauncherVariablesSchema.optional(),
     requireLaunchdParent: z.boolean().default(true),
     envOverrides: z.record(z.string(), z.string()).optional(),
-    workingDirectory: z.string().min(1).optional(),
+    workingDirectory: MacosLauncherDirectorySchema.optional(),
+    programIdentifiers: z
+      .array(z.string().regex(SIGNING_IDENTIFIER))
+      .min(1)
+      .max(MAX_PROGRAM_IDENTIFIERS)
+      .optional(),
     otherTeams: z
       .array(z.string().regex(TEAM_IDENTIFIER))
       .max(MAX_OTHER_TEAMS)
       .default([]),
+    appIdentifier: z.string().regex(SIGNING_IDENTIFIER).optional(),
   })
   .check((ctx) => {
     const value = ctx.value;
     const refuse = (path: string, message: string) =>
       ctx.issues.push({ code: 'custom', input: value, path: [path], message });
     if (value.targetExecutable === undefined) {
-      if (value.fixedArgs.length > 0 || value.forwardArgv)
+      if (value.fixedArgs.length > 0)
         refuse('targetExecutable', 'without it every argument comes at the start');
-    } else if (value.otherTeams.length > 0)
-      refuse('otherTeams', 'is for a launcher without targetExecutable');
+      if (value.commands === undefined)
+        refuse('commands', 'names what the launcher starts its program with');
+      if (value.programIdentifiers === undefined)
+        refuse('programIdentifiers', 'names what the program is signed as');
+    } else
+      for (const name of ['otherTeams', 'programIdentifiers'] as const)
+        if ((value[name] ?? []).length > 0)
+          refuse(name, 'is for a launcher without targetExecutable');
+    if (value.programIdentifiers?.some((each) => each === value.appIdentifier))
+      refuse(
+        'programIdentifiers',
+        'is what the program is signed as, never the app: macOS would take the program for it',
+      );
+    if (value.commands === 'any' && value.variables !== undefined)
+      refuse('variables', "commands: 'any' passes on every variable");
+    const code = (value.variables ?? []).filter(isDroppedByLauncher);
+    if (code.length > 0) refuse('variables', `${code.join(', ')} can run other code`);
     if (
       value.targetExecutable !== undefined &&
       (!value.targetExecutable.startsWith('/') ||
@@ -99,7 +155,7 @@ export const MacosLauncherConfigSchema = z
         });
       }
     }
-    if (value.workingDirectory !== undefined) {
+    if (typeof value.workingDirectory === 'string') {
       if (
         !value.workingDirectory.startsWith('/') ||
         value.workingDirectory.includes('\0') ||
@@ -204,18 +260,35 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
   const target = parsed.targetExecutable;
 
   const dataDecls: string[] = [];
+  if (parsed.appIdentifier !== undefined)
+    dataDecls.push(
+      `__attribute__((used)) static const char k_app[] = ${encodeCByteArray(parsed.appIdentifier)};`,
+    );
   if (target !== undefined)
     dataDecls.push(`static char k_target[] = ${encodeCByteArray(target)};`);
   else
     dataDecls.push(
       `static const char *const k_other_teams[] = { ${[...parsed.otherTeams.map((team) => JSON.stringify(team)), 'NULL'].join(', ')} };`,
+      `static const char *const k_programs[] = { ${[...(parsed.programIdentifiers ?? []).map((name) => JSON.stringify(name)), 'NULL'].join(', ')} };`,
     );
   for (const [index, arg] of parsed.fixedArgs.entries())
     dataDecls.push(`static char k_arg_${index}[] = ${encodeCByteArray(arg)};`);
-  if (parsed.workingDirectory !== undefined)
-    dataDecls.push(
-      `static char k_working_dir[] = ${encodeCByteArray(parsed.workingDirectory)};`,
-    );
+  const { commands, variables = [] } = parsed;
+  // Whoever writes the job is trusted with everything, or with nothing.
+  const takesJob = commands === 'any';
+  const directory = parsed.workingDirectory ?? (takesJob ? { any: 'path' } : '/');
+  if (typeof directory === 'string')
+    dataDecls.push(`static char k_working_dir[] = ${encodeCByteArray(directory)};`);
+  dataDecls.push(
+    `__attribute__((used)) static const char k_manifest[] = ${encodeCByteArray(
+      launcherManifestText({
+        ...(commands && { commands }),
+        ...(parsed.programIdentifiers && { programs: parsed.programIdentifiers }),
+        variables,
+        directory: typeof directory === 'string' ? 'own' : 'job',
+      }),
+    )};`,
+  );
   const envEntries = Object.entries(parsed.envOverrides ?? {}).sort(([left], [right]) =>
     left < right ? -1 : left > right ? 1 : 0,
   );
@@ -227,23 +300,27 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
   const lines: string[] = [];
   if (parsed.requireLaunchdParent)
     lines.push(`  if (getppid() != 1) return ${LAUNCHER_EXIT_NOT_LAUNCHD};`);
-  if (parsed.workingDirectory !== undefined)
-    lines.push('  if (chdir(k_working_dir) != 0) return 126;');
-  for (const index of envEntries.keys())
-    lines.push(
-      `  if (setenv(k_env_key_${index}, k_env_val_${index}, 1) != 0) return 126;`,
-    );
-
   if (target === undefined)
     lines.push(
       "  if (argc < 2 || argv[1][0] != '/') {",
       '    (void)fprintf(stderr, "launcher: the first argument is the absolute path of the program\\n");',
       '    return 2;',
       '  }',
-      '  drop_code_variables();',
-      '  return supervise(argv[1], &argv[1]);',
     );
-  else if (parsed.forwardArgv) {
+  lines.push(
+    takesJob ? '  drop_code_variables();' : '  if (!choose_variables()) return 126;',
+  );
+  if (commands && !takesJob)
+    lines.push(checkCommandLine(target === undefined ? '&argv[2]' : '&argv[1]'));
+  if (typeof directory === 'string')
+    lines.push('  if (chdir(k_working_dir) != 0) return 126;');
+  for (const index of envEntries.keys())
+    lines.push(
+      `  if (setenv(k_env_key_${index}, k_env_val_${index}, 1) != 0) return 126;`,
+    );
+
+  if (target === undefined) lines.push('  return supervise(argv[1], &argv[1]);');
+  else if (commands) {
     const fixedCount = 1 + parsed.fixedArgs.length;
     lines.push(
       '  size_t extra_argc = (argc > 1) ? (size_t)(argc - 1) : 0;',
@@ -275,6 +352,7 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
     '#define _POSIX_C_SOURCE 200809L',
     '',
     '#include <errno.h>',
+    '#include <pwd.h>',
     '#include <signal.h>',
     '#include <spawn.h>',
     '#include <stddef.h>',
@@ -289,6 +367,8 @@ export function renderMacosLauncherSource(config: MacosLauncherConfig): string {
     '',
     ...dataDecls,
     '',
+    takesJob ? DROP_SOURCE : keepVariablesSource(variables),
+    ...(commands && !takesJob ? [commandsSource(commands, encodeCByteArray)] : []),
     ...(checked ? [TRUST_SOURCE] : []),
     SUPERVISE_SOURCE.replace(
       'SPAWN_FLAGS',

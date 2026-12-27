@@ -1,0 +1,5 @@
+@@ the address of the visitor
+-  return await forwardToApi(request, apiUrl(env));
++  return await forwardToApi(request, apiUrl(env), {
++    ...(env.TRUSTED_PROXIES && { trustedProxies: env.TRUSTED_PROXIES }),
++  });

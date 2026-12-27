@@ -1,0 +1,44 @@
+{
+  "roles": [
+    {
+      "name": "web",
+      "workingDirectory": ".",
+      "commands": {
+        "development": {
+          "executable": "bun",
+          "args": [
+            "node_modules/vite/bin/vite.js"
+          ]
+        },
+        "production": {
+          "executable": "bun",
+          "args": [
+            "server/index.ts"
+          ]
+        }
+      },
+      "listener": {
+        "portVariable": "PORT",
+        "bindVariable": "BIND_HOST",
+        "readinessPath": "/"
+      },
+      "drainFloorMs": 5000
+    }
+  ],
+  "env": {
+    "variables": [
+      {
+        "name": "DATABASE_PATH",
+        "shape": "string",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "NOTIFY_URL",
+        "shape": "string",
+        "required": false,
+        "secret": true
+      }
+    ]
+  }
+}

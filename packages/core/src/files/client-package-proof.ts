@@ -143,7 +143,7 @@ process.stdout.write(
 
 /** What the proof needs from the build. */
 export interface ClientPackageProofInput {
-  options: ClientPackageOptions;
+  options: Omit<ClientPackageOptions, 'outDir'>;
   step: ClientBuildStep;
   tools: { bun: string; node: string; tsc: ClientToolCommand };
   /** An empty directory the consumer is created in. */

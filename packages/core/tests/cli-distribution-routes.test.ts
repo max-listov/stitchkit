@@ -188,6 +188,7 @@ describe('createCliDistributionRoutes', () => {
         basePath: '/downloads',
         binaryName: 'dmc',
         installDir: '$HOME/bin',
+        afterInstall: ['register-program'],
       }),
     });
 
@@ -199,6 +200,7 @@ describe('createCliDistributionRoutes', () => {
     expect(script).toContain("binary='dmc'");
     expect(script).toContain(`dir="\${INSTALL_DIR:-$HOME/bin}"`);
     expect(script).toContain('0.9.0');
+    expect(script).toContain(`"$dir/$binary" 'register-program' </dev/null`);
 
     // Default /cli prefix is not mounted when basePath is customized
     const oldPrefix = await handler(new Request('https://example.test/cli/install.sh'));

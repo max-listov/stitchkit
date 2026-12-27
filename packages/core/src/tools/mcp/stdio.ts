@@ -1,4 +1,4 @@
-import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio';
 import { assertErrorCodeMapping } from '../../contract/error-mapping';
 import { resolveToolAccess } from '../access';
 import type { McpLegacyPolicy } from './handler';
@@ -27,6 +27,25 @@ export type StdioMcpServerConfig<
 /** Framework-owned lifecycle handle for one stdio MCP connection. */
 export interface McpStdioHandle {
   close(): Promise<void>;
+  /**
+   * Resolves once the connection has closed, whoever closed it: `close()`, a failed output, or
+   * the client ending its side, which is how an MCP client stops a stdio server.
+   */
+  readonly closed: Promise<void>;
+}
+
+/** The official transport, which also says when it has closed. */
+class ObservedStdioTransport extends StdioServerTransport {
+  private readonly ended = Promise.withResolvers<void>();
+  readonly closed = this.ended.promise;
+
+  override async close(): Promise<void> {
+    try {
+      await super.close();
+    } finally {
+      this.ended.resolve();
+    }
+  }
 }
 
 /**
@@ -39,8 +58,11 @@ export async function createStdioMcpServer<TAuth>(
   resolveToolAccess('createStdioMcpServer', config);
   assertErrorCodeMapping('createStdioMcpServer', config.errors);
   const auth = await config.auth;
-  return serveStdio(() => buildMcpServer(config, auth), {
+  const transport = new ObservedStdioTransport();
+  const served = serveStdio(() => buildMcpServer(config, auth), {
     legacy: config.legacy ?? 'serve',
     maxSubscriptions: 0,
+    transport,
   });
+  return { close: () => served.close(), closed: transport.closed };
 }

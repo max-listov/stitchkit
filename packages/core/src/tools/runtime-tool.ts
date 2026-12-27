@@ -7,6 +7,7 @@ import {
 } from '../contract/operation-effect';
 import { assertOperationReadConsistency } from '../contract/operation-read';
 import type { EndpointMcpPolicy } from '../contract/tool-options';
+import { assertToolShown } from '../contract/tool-shown';
 import { isRecord } from '../internal/typed';
 import type { OperationIdentity } from '../server/types';
 import type { ToolOperation } from './execute';
@@ -156,6 +157,10 @@ export function defineRuntimeTool(
     definition.annotations,
     'annotations',
   );
+  assertToolShown(`Runtime tool "${definition.name}"`, definition.shown, {
+    input: [definition.input],
+    output: definition.output,
+  });
   if (definition.expose?.length === 0) {
     throw new Error(
       `Runtime tool "${definition.name}" must expose at least one transport`,
@@ -277,6 +282,7 @@ function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdenti
     effect: definition.identity.effect,
     meta: definition.identity.meta,
     annotations: definition.annotations,
+    shown: definition.shown,
     ui: definition.ui,
     mcp: definition.mcp,
   };

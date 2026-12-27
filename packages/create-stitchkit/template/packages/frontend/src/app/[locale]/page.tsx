@@ -1,11 +1,12 @@
+import { apiPublicUrl } from '@app/config/addresses';
 import { appIdentity } from '@app/config/app-identity';
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
-import { catalogueIsOpen, env } from '@/env';
+import { HomePage } from '@/components/home-page';
+import { env } from '@/env';
 import { localeParam } from '@/i18n/locale-param';
 import { createPageMetadata } from '@/lib/seo/metadata';
-import { StarterPage } from './starter-page';
 
+// Rendered per request: the address of the socket belongs to the place, not the build.
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
@@ -18,19 +19,12 @@ export async function generateMetadata({
 }
 
 export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const appLocale = localeParam(locale);
-  const t = await getTranslations('App');
-
+  const locale = localeParam((await params).locale);
   return (
-    <StarterPage
-      applicationName={appIdentity.name}
-      applicationDescription={appIdentity.description[appLocale]}
-      heroTitle={t('heroTitle')}
-      catalogueLabel={t('ui')}
-      catalogueOpen={catalogueIsOpen()}
-      locale={appLocale}
-      realtimeOrigin={env.PUBLIC_REALTIME_ORIGIN}
+    <HomePage
+      description={appIdentity.description[locale]}
+      name={appIdentity.name}
+      realtimeOrigin={apiPublicUrl(env)}
     />
   );
 }

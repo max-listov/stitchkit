@@ -3,14 +3,13 @@ import { closeSync } from 'node:fs';
 import { Socket } from 'node:net';
 import { loadDarwinBinding } from '../internal/darwin-binding';
 import { errnoOf } from '../internal/errno';
+import { restoreDefaultSignals } from './become-command';
 import { hostIsBun, spawnBunGuardTarget } from './bun-child';
+import { requireCarriedEnv } from './carried-env';
+import { commandTree } from './command-tree';
 import { OWNER_LOSS_GUARD_FLAG, parseOwnerLossGuardArgs } from './owner-loss-protocol';
 import { connectOwnerLossSocket } from './owner-loss-socket';
-import {
-  isPackageSelfInvocation,
-  packageSelfEntry,
-  restorePackageSelfEnv,
-} from './package-entry';
+import { isPackageSelfInvocation, packageSelfEntry } from './package-entry';
 
 interface GuardMessage {
   kind: 'started' | 'unavailable';
@@ -44,8 +43,10 @@ function mirrorTargetExit(
   signal: string | number | null,
 ) {
   control.destroy();
-  if (signal !== null) process.kill(process.pid, signal);
-  else process.exitCode = code ?? 1;
+  if (signal !== null) {
+    restoreDefaultSignals();
+    process.kill(process.pid, signal);
+  } else process.exitCode = code ?? 1;
 }
 
 function refuseTarget(control: Socket, cause: unknown): void {
@@ -61,7 +62,7 @@ function refuseTarget(control: Socket, cause: unknown): void {
 function spawnNodeTarget(
   executable: string,
   args: readonly string[],
-  env: NodeJS.ProcessEnv | undefined,
+  env: NodeJS.ProcessEnv,
   onStarted: (pid: number) => void,
   onExit: (code: number | null, signal: string | number | null) => void,
   onUnavailable: (cause: unknown) => void,
@@ -70,7 +71,7 @@ function spawnNodeTarget(
   try {
     child = spawn(executable, [...args], {
       stdio: 'inherit',
-      ...(env !== undefined && { env }),
+      env,
     });
   } catch (cause) {
     onUnavailable(cause);
@@ -88,7 +89,7 @@ function spawnNodeTarget(
 function spawnBunTarget(
   executable: string,
   args: readonly string[],
-  env: NodeJS.ProcessEnv | undefined,
+  env: NodeJS.ProcessEnv,
   onStarted: (pid: number) => void,
   onExit: (code: number | null, signal: string | number | null) => void,
   onUnavailable: (cause: unknown) => void,
@@ -104,23 +105,40 @@ function spawnBunTarget(
   void child.exited.then(() => onExit(child.exitCode, child.signalCode));
 }
 
+/** How long the processes outside the group are looked for before the group is killed anyway. */
+const LOST_OWNER_TREE_MS = 5_000;
+
+/**
+ * End the command this process guards, itself last. It leads the session and the group: while it
+ * lives neither number can be reused, and its own signal to the group is the end of it.
+ */
+function endCommandOfLostOwner(): void {
+  const end = () => process.kill(-process.pid, 'SIGKILL');
+  // A list that never answers does not keep the group alive.
+  setTimeout(end, LOST_OWNER_TREE_MS);
+  void commandTree({ pid: process.pid, running: () => true, guarded: true })
+    .kill(performance.now() + LOST_OWNER_TREE_MS)
+    .then(end, end);
+}
+
 function runOwnerLossGuard(
   signalTarget: string | undefined,
   executable: string | undefined,
   args: readonly string[],
   cwdDescriptor?: number,
-  restoreBunBeBun = false,
 ): void {
   const bun = hostIsBun();
   const control = bun
     ? connectOwnerLossSocket(3)
     : new Socket({ fd: 3, readable: true, writable: true });
   let armed = true;
+  let lost = false;
   const ownerLost = () => {
     if (!armed) return;
-    // This process is the group leader. Its continued existence prevents PGID reuse, and this
-    // one signal reaches the target and every descendant that remains in the group.
-    process.kill(-process.pid, 'SIGKILL');
+    // From here the target's own exit ends nothing: this process stays until the rest is gone.
+    armed = false;
+    lost = true;
+    endCommandOfLostOwner();
   };
   control.once('end', ownerLost);
   control.once('close', ownerLost);
@@ -168,6 +186,7 @@ function runOwnerLossGuard(
     });
   };
   const targetExit = (code: number | null, signal: string | number | null) => {
+    if (lost) return;
     if (!handshakeWritten) {
       pendingTargetExit = { code, signal };
       return;
@@ -181,14 +200,12 @@ function runOwnerLossGuard(
     removeForwarders();
     refuseTarget(control, cause);
   };
-  let targetEnv: NodeJS.ProcessEnv | undefined;
-  if (restoreBunBeBun) {
-    try {
-      targetEnv = restorePackageSelfEnv(process.env, true);
-    } catch (cause) {
-      targetUnavailable(cause);
-      return;
-    }
+  let targetEnv: Record<string, string>;
+  try {
+    targetEnv = requireCarriedEnv(process.env);
+  } catch (cause) {
+    targetUnavailable(cause);
+    return;
   }
   if (cwdDescriptor !== undefined) {
     try {
@@ -234,7 +251,6 @@ function startOwnerLossGuardEntry(): void {
     parsed.executable,
     parsed.args,
     parsed.cwdDescriptor,
-    parsed.restoreBunBeBun,
   );
   guardInvocation = true;
 }

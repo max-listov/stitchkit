@@ -7,7 +7,6 @@ import {
   mkdtemp,
   readFile,
   rm,
-  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -18,6 +17,7 @@ import {
   trackGroupLeader,
   trackPidFile,
 } from '../../core/tests/support/process-reaper';
+import { DatabaseSchema, ExampleSchema } from '../src/options';
 
 const created: string[] = [];
 const template = resolve(import.meta.dir, '../template');
@@ -49,22 +49,21 @@ async function command(args: string[], cwd?: string, env?: Record<string, string
   };
 }
 
-for (const example of [undefined, 'repository']) {
-  test(`the no-install ${example ?? 'blank'} project passes its formatter after scope substitution`, async () => {
+const variants = [
+  ...DatabaseSchema.options.map((database) => ['--database', database]),
+  ...ExampleSchema.options.map((example) => ['--example', example]),
+];
+
+for (const flags of variants) {
+  test(`the no-install project with ${flags.join(' ')} passes its formatter after scope substitution`, async () => {
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-formatted-project-'));
     created.push(parent);
     const destination = join(parent, 'generated-starter-with-a-long-name');
     const args = [resolve(import.meta.dir, '../src/cli.ts'), destination, '--no-install'];
-    if (example) args.push('--example', example);
+    args.push(...flags);
     const generated = await command(args);
     expect(generated.exitCode, generated.stderr).toBe(0);
     expect(existsSync(join(destination, 'node_modules'))).toBe(false);
-    // The preset and the rules a project extends come with its install.
-    await mkdir(join(destination, 'node_modules'));
-    await symlink(
-      resolve(import.meta.dir, '../../../node_modules/stitchdevkit'),
-      join(destination, 'node_modules/stitchdevkit'),
-    );
     const checked = await command([biome, 'check', '.'], destination);
     expect(checked.exitCode, `${checked.stdout}\n${checked.stderr}`).toBe(0);
   }, 30_000);

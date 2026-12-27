@@ -116,11 +116,14 @@ export function transferOwnerLossControl(source: object, target: object): void {
   if (registration !== undefined) guards.set(target, registration);
 }
 
-/** Ordinary children are already started; guarded children first prove that their target exists. */
+/**
+ * The group leader and the command. An ordinary child is both and already started; a guard leads the
+ * group of its command and first proves that the command exists.
+ */
 export async function awaitCommandStart(
   child: GuardedChild,
-): Promise<number | undefined> {
-  const registration = guards.get(child);
-  if (registration !== undefined) await registration.started;
-  return child.pid;
+): Promise<{ readonly pid: number; readonly commandPid: number } | undefined> {
+  const commandPid = await guards.get(child)?.started;
+  const { pid } = child;
+  return pid === undefined ? undefined : { pid, commandPid: commandPid ?? pid };
 }

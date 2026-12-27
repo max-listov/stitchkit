@@ -331,10 +331,10 @@ export interface BunGuardTarget {
 export function spawnBunGuardTarget(
   executable: string,
   args: readonly string[],
-  env?: NodeJS.ProcessEnv,
+  env: NodeJS.ProcessEnv,
 ): BunGuardTarget {
   return Bun.spawn([executable, ...args], {
-    ...(env !== undefined && { env }),
+    env,
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',

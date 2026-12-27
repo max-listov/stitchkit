@@ -13,7 +13,7 @@ test('guard exit cannot overtake a started message buffered in its control socke
   const started = awaitCommandStart(child);
   child.emit('exit', 0, null);
   control.end('{"kind":"started","pid":456}\n');
-  expect(await started).toBe(123);
+  expect(await started).toEqual({ pid: 123, commandPid: 456 });
 });
 
 test('a closed guard control channel without a started message refuses the launch', async () => {

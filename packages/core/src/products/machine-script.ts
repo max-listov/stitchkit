@@ -4,6 +4,7 @@
  * there, and both work with the bash 3.2 of macOS.
  */
 import { shellQuote } from '../internal/shell-quote';
+import { type ProductDescription, productCommand } from './description';
 import type { SealedRelease } from './sealed-release';
 
 /** How long one command of the product may take to answer. */
@@ -39,10 +40,17 @@ function commandWord(command: string): string {
     : shellQuote(command);
 }
 
+/** The command of the system the script finds itself on. */
+function commandOfSystem(command: ProductDescription['command']): string {
+  const darwin = commandWord(productCommand({ command }, 'darwin'));
+  const linux = commandWord(productCommand({ command }, 'linux'));
+  return darwin === linux ? darwin : `"$(of_system ${darwin} ${linux})"`;
+}
+
 /** One command to read. */
 export interface CommandToRead {
   readonly id: string;
-  readonly command: string;
+  readonly command: ProductDescription['command'];
   /** Ask `status --brief --json` too; a runtime has no such command. */
   readonly brief: boolean;
 }
@@ -56,7 +64,7 @@ export interface CommandToRead {
 export function readScript(marker: string, commands: readonly CommandToRead[]): string {
   const reads = commands.map(
     ({ id, command, brief }) =>
-      `( read_command ${id} ${brief ? 'brief' : 'plain'} ${commandWord(command)} ) >"$WORK/${id}.fields" &\n`,
+      `( read_command ${id} ${brief ? 'brief' : 'plain'} ${commandOfSystem(command)} ) >"$WORK/${id}.fields" &\n`,
   );
   const answers = commands.map(({ id }) => `cat "$WORK/${id}.fields"\n`);
   return `set -u
@@ -82,6 +90,7 @@ answer() {
   emit "$name-code" "$code"
   emit "$name-out" "$(head -c "$limit" "$WORK/$name.out")"
 }
+of_system() { if [ "$(uname -s)" = Darwin ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 read_command() {
   FOUND="$(command -v "$3" 2>/dev/null)"
   if [ -z "$FOUND" ]; then emit "$1.absent" yes; return; fi

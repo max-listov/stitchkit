@@ -1,0 +1,6 @@
+@@ the import
+ import { offers, priceIn, site } from '../content/content';
++import { InquiryForm } from '../inquiries/inquiry-form';
+@@ the form
+         <p className='text-muted'>{home.contactLead}</p>
++        <InquiryForm words={words.form} />

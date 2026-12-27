@@ -1,0 +1,10 @@
+{
+  "scripts": {
+    "generate": "bun run env:ensure && bun run db:generate",
+    "db:setup": "bun run db:generate && bun run db:deploy",
+    "db:generate": "bun --filter @app/db db:generate",
+    "db:migrate": "bun --filter @app/db db:migrate",
+    "db:deploy": "bun --filter @app/db db:deploy",
+    "db:studio": "bun --filter @app/db db:studio"
+  }
+}

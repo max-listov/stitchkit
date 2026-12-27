@@ -13,7 +13,7 @@ import { themeProviderConfig } from '@/theme/config';
 import '../globals.css';
 
 const montserrat = Montserrat({
-  subsets: ['latin'],
+  subsets: ['latin', 'cyrillic'],
   weight: ['300', '400', '500', '600'],
   variable: '--font-montserrat',
   display: 'swap',

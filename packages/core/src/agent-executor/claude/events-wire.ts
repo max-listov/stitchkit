@@ -131,6 +131,19 @@ const WireElicitationCompleteSchema = z.looseObject({
   ...WireBase,
 });
 
+// Intentionally omits session_url / connect_url / environment_id / work_secret so live
+// Remote Control access credentials never leave the explicit enableRemoteControl() return value.
+const WireBridgeStateSchema = z.looseObject({
+  type: z.literal('system'),
+  subtype: z.literal('bridge_state'),
+  state: z.string().min(1),
+  bridge_session_id: optWireStr,
+  bridge_epoch: z.int().nonnegative().optional(),
+  reason: optWireStr,
+  error: optWireStr,
+  ...WireBase,
+});
+
 const WireToolProgressSchema = z.looseObject({
   type: z.literal('tool_progress'),
   tool_use_id: z.string().min(1),
@@ -161,6 +174,7 @@ const RUNTIME_SYSTEM_SUBTYPES = new Set([
   'background_tasks_changed',
   'api_retry',
   'elicitation_complete',
+  'bridge_state',
 ]);
 
 /** Whether a Claude `system` record subtype maps to a {@link ClaudeRuntimeEvent}. */
@@ -306,6 +320,20 @@ function parseSystemRuntimeEvent(
       type: 'elicitation_complete',
       mcpServerName: d.mcp_server_name,
       elicitationId: d.elicitation_id,
+      ...baseFields(d),
+    };
+  }
+  if (subtype === 'bridge_state') {
+    const p = WireBridgeStateSchema.safeParse(record);
+    if (!p.success) return undefined;
+    const d = p.data;
+    return {
+      type: 'bridge_state',
+      state: d.state,
+      ...(d.bridge_session_id !== undefined && { bridgeSessionId: d.bridge_session_id }),
+      ...(d.bridge_epoch !== undefined && { bridgeEpoch: d.bridge_epoch }),
+      ...(d.reason !== undefined && { reason: d.reason }),
+      ...(d.error !== undefined && { error: d.error }),
       ...baseFields(d),
     };
   }

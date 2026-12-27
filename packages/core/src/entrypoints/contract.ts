@@ -146,6 +146,7 @@ export type {
   McpInputRequiredResolver,
   OperationToolOption,
 } from '../contract/tool-options';
+export type { ToolShown, ToolShownWords } from '../contract/tool-shown';
 export {
   type DeclaredToolView,
   type DefaultsOnlyToolView,
@@ -160,3 +161,4 @@ export {
   withToolView,
 } from '../contract/tool-view';
 export { DEADLINE_BUDGET_HEADER } from '../internal/deadline-budget';
+export { forgivingSchema } from '../internal/forgiving-schema';

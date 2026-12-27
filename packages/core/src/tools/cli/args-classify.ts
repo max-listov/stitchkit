@@ -3,8 +3,9 @@
  * and `args-framework.ts` (the single-token readers). Leaf module with no cycle back to
  * the scanner.
  */
+
+import { cliFieldOption } from './args-assignment';
 import { type FieldInfo, isReservedBoolWord } from './args-fields';
-import { cliFieldOption } from './args-json';
 import type { CliResultView } from './args-view';
 
 /**

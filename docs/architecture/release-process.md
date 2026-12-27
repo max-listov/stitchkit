@@ -23,8 +23,8 @@ Five steps, one command each. Every command is idempotent until the last one.
 | 1 | Commit the release's work as one commit, with a conventional subject and a body | `git commit` | the release commit that follows carries metadata only |
 | 2 | Write the release metadata: version, changelog roll, train | `bun scripts/release-plan.ts prepare core@X.Y.Z && bun install --ignore-scripts` | next patch or minor only; the notes carry real content |
 | 3 | Check it before anything expensive | `bun run release:check` | version matches manifest and lockfile; a break is a minor and carries `**Who must act:**` and its promoted migration; the package differs from its previous release |
-| 4 | Commit the metadata as `release(train): <summary> in X.Y.Z`, push `release/X.Y.Z`, wait for its push CI run, fast-forward master | `git push -u origin release/X.Y.Z` | a green exact-SHA push run exists before anything is public |
-| 5 | Tag the master head | `bun run release:train` | tags only the proven head; CI then publishes the artifact CI built, and the registry bytes are checked |
+| 4 | Commit the metadata as `release(train): <summary> in X.Y.Z`, push `release/X.Y.Z`, wait for its push CI run, fast-forward main | `git push -u origin release/X.Y.Z` | a green exact-SHA push run exists before anything is public |
+| 5 | Tag the main head | `bun run release:train` | tags only the proven head; CI then publishes the artifact CI built, and the registry bytes are checked |
 
 The tag workflow publishes nothing CI did not build for that SHA. Details of each rule are below;
 the pre-push and tag-time gates refuse every shape that skips a step.
@@ -203,8 +203,8 @@ git switch -c release/0.87.2   # created before the feature commits
 git commit -m 'release(train): publish core in 0.87.2'
 git push -u origin release/0.87.2
 # 3. Wait for the push run of ci.yml for this exact SHA (see below).
-# 4. Fast-forward master to the proven SHA, then tag it.
-git push origin HEAD:master
+# 4. Fast-forward main to the proven SHA, then tag it.
+git push origin HEAD:main
 bun run release:train
 ```
 
@@ -221,11 +221,11 @@ unchanged since the previous tag except for the version: an npm version is perma
 release of identical files gives every consumer an update that changes nothing.
 
 Step 4 does not re-run the gate: the SHA already has a green push run, and `pre-push` asks GitHub.
-The master push of that SHA starts an empty CI run. Where a release commit goes straight to master
+The main push of that SHA starts an empty CI run. Where a release commit goes straight to main
 instead, the full local gate runs first, because pushing it there publishes it. Pushing the release
-commit to master before it is green forces the tag onto whatever lands next. Two gates hold the
+commit to main before it is green forces the tag onto whatever lands next. Two gates hold the
 shape, both in the publishing workflow so neither depends on local hooks: `assert-head` keeps the
-tag on the master head, and `assert-subject` requires the head to be the release commit of a train
+tag on the main head, and `assert-subject` requires the head to be the release commit of a train
 that selects the tag's package and version, or fix commits with their own types stacked on it. The
 release commit must be non-empty and metadata-only; a fix commit must be non-empty. `pre-push`
 runs the subject and metadata checks earlier and does not run `assert-head`, which needs the remote
@@ -248,7 +248,7 @@ gh api "repos/<owner>/<repo>/actions/workflows/ci.yml/runs?head_sha=$SHA&status=
 ```
 
 `gh run list --commit "$SHA" --json status,conclusion` and
-`gh run list --branch master --json headSha,status,conclusion` (filtered on `headSha`) answer the
+`gh run list --branch main --json headSha,status,conclusion` (filtered on `headSha`) answer the
 same question. All three need the **full** SHA.
 
 **`gh run list --commit` with a short SHA returns `[]`.** No error, no warning — the same empty

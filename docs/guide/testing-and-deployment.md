@@ -487,8 +487,9 @@ bindProcessSignals(server, {
 
 - The first signal runs `onShutdown`, then one `shutdown()`.
 - A later signal **forces that same chain** — never a second shutdown. Signals
-  delivered in the same turn as the first (a supervisor sending `SIGINT` and
-  `SIGTERM` together) are not counted, so the grace period is not collapsed to
+  that come within 100 ms of the first are the same press and not counted:
+  `bun run` passes on the Ctrl-C the terminal has sent already, and a supervisor
+  may send `SIGINT` and `SIGTERM` together. The grace period is not collapsed to
   zero.
 - The signal after the force — or one arriving while `onComplete` still runs —
   re-delivers the signal so its default disposition applies, letting an operator
@@ -510,6 +511,10 @@ resolves `promise` with `undefined`, so an awaiting application does not hang;
 closing one whose chain is already running leaves that chain to finish and keeps
 the handle claimed, since a second binding could not force it. `promise` is
 already observed internally, so ignoring it never raises an `unhandledRejection`.
+
+Reading `promise` keeps the process running until it settles. An application
+that only waits for its signal has no work of its own, and Node, like Bun since
+1.5, ends such a process with code 13.
 
 #### Composite shutdown target — parallel domain drains
 
@@ -639,6 +644,11 @@ const binding = bindStdioProcessSignals(stdio, {
 
 await binding.promise
 ```
+
+`await binding.promise` also ends when the client goes. An MCP client stops a
+stdio server by closing its input, and that runs the same chain with the reason
+`closed`; do not watch `process.stdin` yourself. `onClose` gets the reason: the
+signal or `closed`.
 
 The first signal starts exactly one close chain. A same-turn duplicate is
 ignored; a later signal restores the default OS disposition because the

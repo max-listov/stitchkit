@@ -1,6 +1,8 @@
 /** What a service is described by and what its calls answer. */
 import type { LaunchdHostAdapter } from '../launchd-plist';
 import type { LaunchdPlistConfig } from '../launchd-render';
+import type { ServiceProcesses } from '../process-names';
+import type { ServiceReady } from '../service-readiness';
 import type { MacosCommandRunner } from './runner';
 
 /** A program of another developer that a service ran as before. */
@@ -25,8 +27,12 @@ export interface MacosServiceOptions {
     /** The name of the product: `Home` for `Home Service.app`. */
     readonly name: string;
     readonly identifier: string;
-    /** The Team ID it is signed with; it also tells an earlier place of the service from a stranger. */
-    readonly teamIdentifier: string | (() => Promise<string>);
+    /**
+     * The Team ID it is signed with; it also tells an earlier place of the service from a stranger.
+     * Default: the one this running program is signed with. A checkout runs under Bun, which others
+     * signed, so there name it.
+     */
+    readonly teamIdentifier?: string | (() => Promise<string>);
     /**
      * Puts the app at `bundlePath`: a call of `installMacosApp` with `running: 'leave'` for a
      * released build, or of `ensureSignedBundle` for a checkout. `state: 'current'` says nothing
@@ -52,7 +58,30 @@ export interface MacosServiceOptions {
          * something else updates the program, and let `ready` answer `outdated` after that.
          */
         install?(): Promise<{ readonly state: string }>;
+      }
+    | {
+        /**
+         * Puts the program of a service with `processes` at `path`, where nothing but the service uses
+         * it: a call of `installMacosProgram`. `state: 'current'` says nothing changed.
+         */
+        readonly install: (path: string) => Promise<{ readonly state: string }>;
+        readonly args?: readonly string[];
+        readonly path?: undefined;
       };
+  /**
+   * What the processes of the service are called in the list of processes of macOS: with
+   * `{ product: 'home', helpers: ['watcher'] }` they are `home-launcher`, `home-service`,
+   * `home-watcher` and `home-guard`. For a service with `bundle`, whose app `buildMacosApp` made with
+   * the same `product`.
+   *
+   * The program stands outside every app: macOS takes a program inside one for the app, whatever it is
+   * signed as, and one started there without the launcher would have the rights of the service.
+   *
+   * The names are links to the one program and take no room. They stand beside the app in
+   * `<label>.programs` and are made by `install` and `restart`, so whatever replaces the program at a
+   * `path` of its own has to call one of them.
+   */
+  readonly processes?: ServiceProcesses;
   /**
    * Bundle identifier of the app whose name and icon macOS shows for the service in its settings,
    * signed by the same developer. The app may be installed later or never. Default: `bundle`.
@@ -86,6 +115,12 @@ export interface MacosServiceOptions {
    */
   readonly installation?: string;
   /**
+   * What `installation` was in earlier versions of the product. A service with such a mark is this
+   * one, and `install` gives it the present mark or none. `any` is for a product whose service has
+   * one place on a Mac now, whatever marked it before.
+   */
+  readonly earlierInstallations?: 'any' | readonly string[];
+  /**
    * How macOS treats the process. Without it the service runs under light limits of processor and
    * disk use; `Interactive` lifts them, for a service that has to answer a person or a device in
    * time.
@@ -96,23 +131,26 @@ export interface MacosServiceOptions {
    * own commands write to this account. Default: the one of the login, usually `0022`.
    */
   readonly umask?: string;
-  /** Absolute path. Default: the home directory. */
+  /**
+   * Absolute path. Default: the home directory, and `/` with `processes`: a program compiled by Bun
+   * looks for a package it does not contain in the `node_modules` of this directory and those above.
+   */
   readonly workingDirectory?: string;
   /** Absolute path of the file that gets the output of the program. */
   readonly logPath: string;
   /**
-   * Resolves when the service answers: `current`, or `outdated` when the process runs another build
-   * than the installed one, as after an edit in a checkout. A rejection, or no answer in
-   * `readyTimeoutMs`, fails the call with `NOT_READY`.
+   * Asks the service itself, once: `current`, or `outdated` when the process runs another build than
+   * the installed one, as after an edit in a checkout. It rejects while the service does not answer, as
+   * `fetch` does, and is asked again every 200 ms. No answer in `readyTimeoutMs` fails the call with
+   * `NOT_READY` and the last reason.
    *
    * An `outdated` service is restarted by `install`, also when nothing else has changed. After a
-   * start it is asked again until the new process answers. `pid` is the process launchd started, to
-   * tell a stranger on the socket.
+   * start it is asked again until the new process answers.
+   *
+   * A stranger can answer too, such as a program somebody started in a terminal. `owns` tells it from
+   * the service by the PID in the answer, also when the launcher of a `bundle` started that process.
    */
-  readonly ready: (
-    signal: AbortSignal,
-    service: { readonly pid: number | null },
-  ) => Promise<'current' | 'outdated'>;
+  readonly ready: ServiceReady;
   /** Default 90 seconds. */
   readonly readyTimeoutMs?: number;
   /** Seconds the program may take to stop before launchd kills it. Default 25. */
@@ -128,6 +166,12 @@ export interface MacosServiceStatus {
   /** launchd starts it when the user logs in. */
   readonly installed: boolean;
   readonly running: boolean;
+  /**
+   * Installed, unloaded by the owner, and not left half-installed by a cut-off
+   * change: the one rule shared by `install({ keepStopped: true })` and
+   * `servicePart`. A loaded job waiting to respawn is `false`.
+   */
+  readonly stopped: boolean;
   readonly pid: number | null;
   /** Why the last process ended, as launchd says it; `null` when launchd says nothing. */
   readonly lastExit: string | null;
@@ -135,6 +179,11 @@ export interface MacosServiceStatus {
   readonly logPath: string;
   /** It still runs from an earlier place; `install` moves it. */
   readonly movePending: boolean;
+  /**
+   * An installation or a restart took it down and ended, by a crash or an error, before it ran again:
+   * `install` finishes that. `false` for one that `stop` ended, which its owner wants stopped.
+   */
+  readonly unfinished: boolean;
 }
 
 /** The app of a service, as macOS sees it. */
@@ -154,16 +203,27 @@ export interface MacosService {
    * restarted when both are already as they should be and the service answers, unless `force`. One
    * that runs and does not answer for ten seconds is started again.
    *
-   * A service that runs from an earlier place is moved: the app of that place is removed when the
-   * new one answers, and when it does not, the earlier service is started again as it was.
+   * When the new build does not answer in `readyTimeoutMs`, the service is as it was before: its app,
+   * its program, the names of its processes and its definition, and it runs again if it ran. The call
+   * fails when that one answers `ready` in any way, or has had `readyTimeoutMs` for it. What the
+   * new build did to its data stays. A program that something else has replaced before the call, and a
+   * service that did not run before, have nothing to go back to: the new one stays, and the error
+   * says so. A service that runs from an earlier place is moved in the same way, and the app of that
+   * place is removed when the new one answers.
+   *
+   * With `keepStopped` a service that somebody stopped is updated and stays stopped: nobody asks it
+   * whether it is ready, and the new build runs from `restart` or the next login.
    */
   install(options?: {
     force?: boolean;
+    keepStopped?: boolean;
   }): Promise<
     MacosServiceStatus & { readonly action: 'installed' | 'updated' | 'unchanged' }
   >;
   /**
    * Stops the process if it runs, starts it from the same definition and waits until it is ready.
+   * With `processes` and a new program at `program.path` that does not answer, the names of the
+   * processes stay with the program from before, and it runs again.
    */
   restart(): Promise<MacosServiceStatus>;
   /**
@@ -171,7 +231,21 @@ export interface MacosService {
    * next login of the user.
    */
   stop(): Promise<MacosServiceStatus>;
+  /**
+   * What launchd has. A home directory other than the one of the account has no service unless its
+   * definition stands there, and every call that would change something is refused with `FOREIGN_HOME`.
+   */
   status(): Promise<MacosServiceStatus>;
+  /**
+   * Whether a process is the one launchd started or one that it started itself: the program behind
+   * its launcher. `false` for a stranger, also when no service runs.
+   */
+  owns(pid: number): Promise<boolean>;
+  /**
+   * Whether the service runs the build that is installed. `false` when something has replaced the app
+   * or the program and nobody has started the service since, and when it does not run.
+   */
+  isCurrent(): Promise<boolean>;
   /** What macOS knows about the app of `bundle`, for a check of the installation. */
   app(): Promise<MacosServiceApp>;
   /**

@@ -129,10 +129,11 @@ function nullableField(schema: Record<string, unknown>): boolean {
   );
 }
 
-function jsonValueHelp(fields: readonly JsonSchemaField[]): string[] {
+function assignmentHelp(fields: readonly JsonSchemaField[]): string[] {
   const example = fields.find((field) => nullableField(field.schema))?.name;
   return [
     'Assign a whole JSON value with --field:=JSON; the declared schema still validates it.',
+    'Take a value from a UTF-8 file with --field@=FILE, or JSON with --field:@=FILE.',
     ...(example === undefined
       ? []
       : [`JSON null: --${example}:=null. The literal string stays --${example} null.`]),
@@ -201,6 +202,8 @@ export function filterCommands(
 export function renderTopHelp(input: {
   name: string;
   version: string;
+  /** How to work with the program as a whole. */
+  instructions?: string;
   commands: Map<string, CliCommandPresentation>;
   defaultCommand?: string;
   applicationOptions: readonly JsonSchemaField[];
@@ -219,6 +222,10 @@ export function renderTopHelp(input: {
     '',
     `Usage: ${name} ${defaultCommand ? '[command]' : '<command>'} [args] [--flags]`,
     '',
+    // A filtered listing answers one question about the commands.
+    ...(input.instructions === undefined || input.filter !== undefined
+      ? []
+      : [input.instructions.trim(), '']),
     input.filter === undefined
       ? 'Commands:'
       : `Commands matching "${input.filter}" (${commands.size} of ${input.commands.size}):`,
@@ -248,13 +255,13 @@ export function renderTopHelp(input: {
   for (const [flag, desc] of GLOBAL_OPTIONS)
     lines.push(`  ${padRight(flag, optWidth)}  ${desc}`);
   lines.push(...applicationOptionLines(input.applicationOptions));
-  lines.push('', ...jsonValueHelp(input.applicationOptions));
+  lines.push('', ...assignmentHelp(input.applicationOptions));
   lines.push('', `Run "${name} <command> --help" for command-specific flags.`);
   return `${lines.join('\n')}\n`;
 }
 
 export function renderCommandHelp(
-  name: string,
+  { name, instructions }: { readonly name: string; readonly instructions?: string },
   command: string,
   descriptor: CliCommandPresentation,
   applicationOptions: readonly JsonSchemaField[] = [],
@@ -295,6 +302,12 @@ export function renderCommandHelp(
   if (descriptor.unavailableReason !== undefined) {
     lines.push(`Unavailable: ${descriptor.unavailableReason}`, '');
   }
+  if (descriptor.ownDryRun) {
+    lines.push(
+      '--dry-run answers with the plan of this command and changes nothing.',
+      '',
+    );
+  }
   if (fields.length > 0) {
     lines.push('Arguments:');
     const labels = new Map(
@@ -331,9 +344,11 @@ export function renderCommandHelp(
         'Array options cannot be combined with automatic positional arguments; name other fields with flags.',
       );
     }
-    lines.push('', ...jsonValueHelp(fields), '');
+    lines.push('', ...assignmentHelp(fields), '');
   }
   const applicationLines = applicationOptionLines(applicationOptions);
   if (applicationLines.length > 0) lines.push(...applicationLines.slice(1), '');
+  if (instructions !== undefined)
+    lines.push(`Run "${name} --help" for how to work with ${name}.`, '');
   return `${lines.join('\n')}\n`;
 }

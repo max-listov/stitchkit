@@ -43,7 +43,7 @@ const FILES: Record<string, string> = {
 async function repository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'release-unchanged-'));
   created.push(root);
-  git(root, 'init', '-q', '-b', 'master');
+  git(root, 'init', '-q', '-b', 'main');
   git(root, 'config', 'user.email', 'a@example.com');
   git(root, 'config', 'user.name', 'a');
   git(root, 'config', 'commit.gpgsign', 'false');

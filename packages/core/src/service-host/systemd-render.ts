@@ -4,6 +4,7 @@ import {
   EXEC_PREFIX,
   EXEC_PREFIX_MESSAGE,
   formatBindReadOnlyPath,
+  formatReadWritePath,
   formatRelativeManagedDirectory,
   formatSystemdDuration,
   formatSystemdEnvironmentLine,
@@ -12,6 +13,7 @@ import {
   OCTAL_MODE_PATTERN,
   SystemdAddressFamilySchema,
   SystemdBindReadOnlyPathSchema,
+  SystemdReadWritePathSchema,
   SystemdScopeSchema,
   SystemdSuccessExitStatusItemSchema,
   SystemdTimeoutSchema,
@@ -70,6 +72,8 @@ export const SystemdServiceUnitConfigSchema = z
     protectHome: z.union([z.boolean(), z.enum(['read-only', 'tmpfs'])]).optional(),
     restrictAddressFamilies: z.array(SystemdAddressFamilySchema).min(1).optional(),
     bindReadOnlyPaths: z.array(SystemdBindReadOnlyPathSchema).min(1).optional(),
+    /** What `protectSystem: 'strict'` or `protectHome` leaves writable besides `stateDirectory`. */
+    readWritePaths: z.array(SystemdReadWritePathSchema).min(1).optional(),
     runtimeDirectory: z.union([z.string().min(1), z.array(z.string().min(1))]).optional(),
     runtimeDirectoryMode: z.string().regex(OCTAL_MODE_PATTERN).optional(),
     stateDirectory: z
@@ -319,6 +323,11 @@ function renderServiceSection(parsed: ParsedServiceUnit, allowHome: boolean): st
       `RestrictAddressFamilies=${parsed.restrictAddressFamilies.join(' ')}`,
     );
   }
+  for (const [index, entry] of (parsed.readWritePaths ?? []).entries()) {
+    serviceLines.push(
+      `ReadWritePaths=${formatReadWritePath(`readWritePaths[${index}]`, entry)}`,
+    );
+  }
   if (parsed.bindReadOnlyPaths !== undefined) {
     for (const [index, entry] of parsed.bindReadOnlyPaths.entries()) {
       serviceLines.push(
@@ -346,7 +355,7 @@ function renderInstallSection(parsed: ParsedServiceUnit): string[] | undefined {
 /**
  * Render a deterministic systemd `.service` unit file with strict escaping for
  * `%` (`%%`, with explicit `%h` opt-in via `allowHomeSpecifier`), `\` (`\\`),
- * `"` (`\"`), and `$` (`$$` in `ExecStart*`, literal `$` in `Environment`),
+ * `"` (`\"`), and `$` (`$$` in the arguments of `ExecStart*`, literal `$` in its program and in `Environment`),
  * refusing newline/CR/NUL directive injection and trailing-backslash continuations.
  */
 export function renderSystemdServiceUnit(config: SystemdServiceUnitConfig): string {

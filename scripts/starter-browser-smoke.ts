@@ -1,6 +1,10 @@
 import { cp } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { StarterLaneBrowser } from './starter-lane-options';
+import {
+  browserEngines,
+  browserProjects,
+  type StarterLaneBrowser,
+} from './starter-lane-options';
 
 async function runCommand(
   command: string[],
@@ -30,16 +34,13 @@ export async function runStarterBrowserSuite(input: {
   readonly env: Record<string, string | undefined>;
 }): Promise<void> {
   const { browser, generated, mode, variant, evidenceDir, env } = input;
-  const browserNames = browser === 'all' ? ['chromium', 'webkit'] : [browser];
-  await runCommand(['bunx', 'playwright', 'install', ...browserNames], generated, env);
-  const browserProjects =
-    browser === 'chromium'
-      ? ['--project=chromium', '--project=mobile-chromium']
-      : browser === 'webkit'
-        ? ['--project=webkit']
-        : [];
+  await runCommand(
+    ['bunx', 'playwright', 'install', ...browserEngines(browser)],
+    generated,
+    env,
+  );
   try {
-    await runCommand(['bun', 'run', 'e2e', ...browserProjects], generated, env);
+    await runCommand(['bun', 'run', 'e2e', ...browserProjects(browser)], generated, env);
   } catch (error) {
     // The workspace is removed when the lane ends; the traces of a failed run are the
     // only account of it, so they leave first.

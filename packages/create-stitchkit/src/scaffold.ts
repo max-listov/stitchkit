@@ -18,6 +18,7 @@ import {
   renderAppIdentityModule,
   withIdentity,
 } from './identity';
+import { applyOverlay, type OverlayOperation, overlayOperation } from './overlay';
 
 const TEXT_EXTENSIONS = new Set([
   '.cjs',
@@ -38,12 +39,13 @@ const TEXT_EXTENSIONS = new Set([
   '.yml',
 ]);
 
+/** The database a template names; a project gets one with its own name. */
+const NEUTRAL_DATABASE = 'stitchkit_starter';
+
 const TEMPLATE_RENAMES = new Map([
-  // `.env` itself is never shipped — `scripts/local-env.ts` renders it from
-  // `.env.example` with the application identity on first run, so a clone and
-  // a rename both produce the same database name.
+  // `.env` itself is never shipped: `scripts/local-env.ts` writes it from `.env.example`
+  // on first run, so a clone gets one too.
   ['_env.example', '.env.example'],
-  ['_env.example.append', '.env.example'],
   ['_gitignore', '.gitignore'],
 ]);
 
@@ -81,6 +83,14 @@ const PassportManifestSchema = z.looseObject({
     .optional(),
 });
 
+/** The StitchKit range every new project takes, written once in the application template. */
+export async function stitchkitRange(): Promise<string> {
+  const manifestPath = resolve(import.meta.dir, '../template/package.json');
+  return z
+    .looseObject({ catalog: z.looseObject({ stitchkit: z.string().min(1) }) })
+    .parse(JSON.parse(await readFile(manifestPath, 'utf8'))).catalog.stitchkit;
+}
+
 async function readScaffolderVersion(): Promise<string> {
   const manifestPath = resolve(import.meta.dir, '../package.json');
   return ScaffolderManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
@@ -101,7 +111,7 @@ async function readScaffolderVersion(): Promise<string> {
 export const IGNORED_DIRECTORIES = new Set([
   // What `macos/manage.ts` of the local-service template builds.
   '.build.noindex',
-  // The reference board's database, written by every local run of the template.
+  // What a role writes beside its code, such as a feature's SQLite file.
   '.data',
   '.next',
   '.stitchkit',
@@ -157,7 +167,7 @@ export interface MaterialisedTemplateFile {
   sourcePath: string;
   outputPath: string;
   content: string | Uint8Array;
-  append: boolean;
+  operation: OverlayOperation;
 }
 
 function isUnsafeDestination(destination: string): boolean {
@@ -211,17 +221,12 @@ async function collectMaterialisedFiles(
       throw new Error(`Template entries must be files or directories: ${sourcePath}`);
     }
 
-    const targetName = TEMPLATE_RENAMES.get(entry.name);
+    const { name, operation } = overlayOperation(entry.name);
+    const targetName = TEMPLATE_RENAMES.get(name);
     const sourceRelativePath = relative(templateDirectory, sourcePath);
-    const outputRelativePath = targetName
-      ? join(dirname(sourceRelativePath), targetName)
-      : sourceRelativePath;
-    const materialisedName = outputRelativePath.endsWith('.append')
-      ? outputRelativePath.slice(0, -'.append'.length)
-      : outputRelativePath;
-    const fileExtension = extname(materialisedName);
+    const outputRelativePath = join(dirname(sourceRelativePath), targetName ?? name);
     const content =
-      TEXT_EXTENSIONS.has(fileExtension) || targetName
+      TEXT_EXTENSIONS.has(extname(name)) || targetName
         ? await readFile(sourcePath, 'utf8')
         : await readFile(sourcePath);
 
@@ -229,17 +234,24 @@ async function collectMaterialisedFiles(
       sourcePath: portablePath(sourceRelativePath),
       outputPath: portablePath(outputRelativePath),
       content,
-      append: entry.name.endsWith('.append'),
+      operation,
     });
   }
 }
 
-async function materialiseTemplateFiles(
+export async function materialiseTemplateFiles(
   templateDirectory: string,
 ): Promise<MaterialisedTemplateFile[]> {
   const files: MaterialisedTemplateFile[] = [];
   await collectMaterialisedFiles(templateDirectory, templateDirectory, files);
   return files;
+}
+
+/** The words of a template, with the names of the project in their place. */
+export function withProjectNames(content: string, slug: string): string {
+  return content
+    .replaceAll('@app/', `@${slug}/`)
+    .replaceAll(NEUTRAL_DATABASE, slug.replaceAll('-', '_'));
 }
 
 async function writeMaterialisedFiles(
@@ -252,14 +264,14 @@ async function writeMaterialisedFiles(
     await mkdir(dirname(targetPath), { recursive: true });
     const content =
       typeof file.content === 'string'
-        ? file.content.replaceAll('@app/', `@${slug}/`)
+        ? withProjectNames(file.content, slug)
         : file.content;
-    if (file.append) {
+    if (file.operation !== 'replace') {
       if (typeof content !== 'string') {
-        throw new Error(`Append template entries must contain text: ${file.sourcePath}`);
+        throw new Error(`An overlay adds to text only: ${file.sourcePath}`);
       }
       const existing = await readFile(targetPath, 'utf8');
-      await writeFile(targetPath, `${existing.trimEnd()}\n${content.trimStart()}`);
+      await writeFile(targetPath, applyOverlay(file.operation, existing, content));
     } else {
       await writeFile(targetPath, content);
     }
@@ -270,7 +282,8 @@ export async function scaffoldProject(
   templateDirectory: string,
   destination: string,
   options: {
-    overlayDirectory?: string;
+    /** Laid over the template in this order: the database, then the example. */
+    overlays?: readonly string[];
     displayName?: string;
     identityModule?: boolean;
     lockfile?: boolean;
@@ -292,10 +305,10 @@ export async function scaffoldProject(
       await materialiseTemplateFiles(templateDirectory),
       identity.slug,
     );
-    if (options.overlayDirectory) {
+    for (const overlay of options.overlays ?? []) {
       await writeMaterialisedFiles(
         resolvedDestination,
-        await materialiseTemplateFiles(options.overlayDirectory),
+        await materialiseTemplateFiles(overlay),
         identity.slug,
       );
     }

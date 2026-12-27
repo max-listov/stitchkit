@@ -25,6 +25,7 @@ const templateDirectories = [
   'packages/create-stitchkit/templates/agent',
   'packages/create-stitchkit/templates/telegram-bot',
   'packages/create-stitchkit/templates/local-service',
+  'packages/create-stitchkit/templates/site',
 ];
 
 /** A path that the pattern must cover, for each pattern the template declares. */

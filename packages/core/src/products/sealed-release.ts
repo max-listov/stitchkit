@@ -9,10 +9,10 @@ import { openRegularFile, readBoundedFile } from '../internal/bounded-file-read'
 import { errnoOf } from '../internal/errno';
 import { messageOf } from '../internal/error-message';
 import type { SafeFetch } from '../internal/safe-fetch';
-import { readCapped } from '../internal/secure-fetch';
 import type { ProductDescription, ProductSource } from './description';
+import { newestRelease, releaseFile } from './github-release';
 import type { MachineFacts } from './machine-reading';
-import { oneLine, violation } from './reason';
+import { violation } from './reason';
 import {
   PRODUCT_RELEASE_FILES,
   type ProductReleaseAsset,
@@ -22,27 +22,7 @@ import {
   parseProductReleaseSums,
   splitProductReleaseSignatures,
 } from './release';
-import type { ProductRefusalCode } from './result';
-
-const MAX_TEXT_BYTES = 1024 * 1024;
-
-/** A release that will not be installed, with the code a plan refuses it under. */
-export class ProductReleaseError extends Error {
-  constructor(
-    readonly code: Extract<
-      ProductRefusalCode,
-      | 'release-unavailable'
-      | 'release-unverified'
-      | 'release-invalid'
-      | 'unsupported-machine'
-    >,
-    message: string,
-    options?: ErrorOptions,
-  ) {
-    super(oneLine(message), options);
-    this.name = 'ProductReleaseError';
-  }
-}
+import { MAX_RELEASE_TEXT_BYTES, ProductReleaseError } from './release-download';
 
 /** A release whose signature, checksums, product and version all matched. */
 export interface SealedRelease {
@@ -61,43 +41,16 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** Download one bounded document over HTTPS. GitHub's API answers 403 to a request without a user agent. */
-export async function download(
-  fetch: SafeFetch,
-  url: string,
-  signal: AbortSignal,
-): Promise<Uint8Array> {
-  let response: Response;
-  let body: Uint8Array | null;
-  try {
-    response = await fetch(url, { signal, headers: { 'user-agent': 'stitchkit' } });
-    body = response.ok ? await readCapped(response, MAX_TEXT_BYTES) : null;
-    if (!response.ok) await response.body?.cancel().catch(() => undefined);
-  } catch (error) {
-    signal.throwIfAborted();
-    throw new ProductReleaseError('release-unavailable', `${url}: ${messageOf(error)}`, {
-      cause: error,
-    });
-  }
-  if (!response.ok)
-    throw new ProductReleaseError(
-      'release-unavailable',
-      `${url} answered ${response.status}`,
-    );
-  if (body === null)
-    throw new ProductReleaseError(
-      'release-invalid',
-      `${url} is larger than ${MAX_TEXT_BYTES} bytes`,
-    );
-  return body;
-}
-
 function folderFile(folder: string, signal: AbortSignal): ReadFile {
   return async (name) => {
     try {
-      const { bytes } = await readBoundedFile(join(folder, name), MAX_TEXT_BYTES, {
-        signal,
-      });
+      const { bytes } = await readBoundedFile(
+        join(folder, name),
+        MAX_RELEASE_TEXT_BYTES,
+        {
+          signal,
+        },
+      );
       return bytes;
     } catch (error) {
       signal.throwIfAborted();
@@ -108,10 +61,6 @@ function folderFile(folder: string, signal: AbortSignal): ReadFile {
       );
     }
   };
-}
-
-function releaseUrl(product: ProductDescription, path: string): string {
-  return `https://github.com/${product.repository}/releases/${path}`;
 }
 
 /** The key a signature verifies against, among those the application pins. */
@@ -216,18 +165,17 @@ export interface ReadReleaseOptions {
   readonly product: ProductDescription;
   readonly source: ProductSource;
   readonly fetch: SafeFetch;
+  readonly gh: string | false;
   readonly signal: AbortSignal;
 }
 
 /** The newest version the source names. Not yet verified: only {@link readSealedRelease} proves it. */
 export async function newestVersion(options: ReadReleaseOptions): Promise<string> {
-  const { product, source, fetch, signal } = options;
-  const name = PRODUCT_RELEASE_FILES.manifest;
-  const bytes =
-    source.kind === 'folder'
-      ? await folderFile(source.path, signal)(name)
-      : await download(fetch, releaseUrl(product, `latest/download/${name}`), signal);
-  return readManifest(bytes).version;
+  const { product, source, fetch, gh, signal } = options;
+  const versionOf = (bytes: Uint8Array) => readManifest(bytes).version;
+  return source.kind === 'folder'
+    ? versionOf(await folderFile(source.path, signal)(PRODUCT_RELEASE_FILES.manifest))
+    : newestRelease({ product, fetch, gh, signal }, versionOf);
 }
 
 /** Read and prove the release of exactly `version`, for the machine it goes to. */
@@ -237,13 +185,12 @@ export async function readSealedRelease(
     readonly machine: MachineFacts;
   },
 ): Promise<SealedRelease> {
-  const { product, source, machine, fetch, signal } = options;
+  const { product, source, machine, fetch, gh, signal } = options;
   const version = ProductVersionSchema.parse(options.version);
   const read: ReadFile =
     source.kind === 'folder'
       ? folderFile(source.path, signal)
-      : (name) =>
-          download(fetch, releaseUrl(product, `download/v${version}/${name}`), signal);
+      : (name) => releaseFile({ product, fetch, gh, signal }, version, name);
 
   const { installer, manifest, signature, sums } = PRODUCT_RELEASE_FILES;
   const [sumsBytes, signatureBytes] = await Promise.all([read(sums), read(signature)]);

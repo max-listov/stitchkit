@@ -7,6 +7,7 @@
  * (`lsregister`) registration and cleanup, and macOS TCC responsibility inspection.
  */
 
+export { PS_PATH } from '../../internal/process-identity';
 export {
   type BuildMacosAppOptions,
   type BuiltMacosApp,
@@ -28,6 +29,10 @@ export {
   type MacosAppStatus,
   uninstallMacosApp,
 } from '../../service-host/macos/app-install';
+export {
+  type MacosAppPausePartOptions,
+  macosAppPart,
+} from '../../service-host/macos/app-pause';
 export {
   createDefaultMacosBundleHostAdapter,
   type EnsureSignedBundleOptions,
@@ -65,14 +70,16 @@ export {
   resolveMacosBundleStagingRoot,
 } from '../../service-host/macos/bundle-staging';
 export {
-  createDefaultMacosBundleSwapAdapter,
-  type MacosBundleSwapAdapter,
   type ReplaceAppBundleOptions,
   type ReplaceAppBundlePhase,
   type ReplaceAppBundleResult,
   replaceAppBundle,
-  swapDirectoriesDarwin,
 } from '../../service-host/macos/bundle-swap';
+export {
+  createDefaultMacosBundleSwapAdapter,
+  type MacosBundleSwapAdapter,
+  swapDirectoriesDarwin,
+} from '../../service-host/macos/bundle-swap-adapter';
 export {
   type DeveloperIdIdentity,
   type FindDeveloperIdsOptions,
@@ -104,6 +111,7 @@ export {
   type VerifySignedDmgOptions,
   verifySignedDmg,
 } from '../../service-host/macos/dmg';
+export type { MacosDmgWindow } from '../../service-host/macos/dmg-window';
 export {
   DEFAULT_FORBIDDEN_MACOS_ENTITLEMENTS,
   type ReadSignedEntitlementsOptions,
@@ -167,6 +175,7 @@ export {
   type MacosLauncherErrorCode,
   renderMacosLauncherSource,
 } from '../../service-host/macos/launcher';
+export type { MacosLauncherCommands } from '../../service-host/macos/launcher-job';
 export { LAUNCHER_EXIT_FOREIGN_PROGRAM } from '../../service-host/macos/launcher-source';
 export {
   type KeepMacosAppLiveOptions,
@@ -187,10 +196,21 @@ export {
   notarizeMacosApp,
 } from '../../service-host/macos/notarize';
 export {
+  createMacosOwnerAsks,
+  type MacosOwnerAsks,
+  type MacosOwnerAsksOptions,
+  type MacosOwnerDecision,
+  type MacosOwnerQuestion,
+} from '../../service-host/macos/owner/owner-asks';
+export {
   type VerifiedPeerApp,
   type VerifyPeerAppOptions,
   verifyPeerApp,
 } from '../../service-host/macos/peer-app';
+export {
+  type InstallMacosProgramOptions,
+  installMacosProgram,
+} from '../../service-host/macos/program-install';
 export {
   collectProcessSubtreePids,
   createDefaultMacosResponsibilityAdapter,
@@ -220,7 +240,6 @@ export {
   type MacosCommandRunner,
   normalizeMacosSyntheticPath,
   OSASCRIPT_PATH,
-  PS_PATH,
   SECURITY_PATH,
   SIPS_PATH,
 } from '../../service-host/macos/runner';
@@ -233,6 +252,26 @@ export type {
   MacosServiceStatus,
 } from '../../service-host/macos/service-options';
 export { macosServiceAppPath } from '../../service-host/macos/service-place';
+export {
+  findMacosWindowItem,
+  type MacosWindowItem,
+} from '../../service-host/macos/show/named-item';
+export {
+  type AskMacosWindowOptions,
+  askMacosWindow,
+} from '../../service-host/macos/show/open-app';
+export {
+  createMacosWindowAsks,
+  type MacosWindowAsk,
+  type MacosWindowAsks,
+  type MacosWindowAsksOptions,
+  type MacosWindowShown,
+  type MacosWindowTold,
+} from '../../service-host/macos/show/window-asks';
+export {
+  type MacosSignature,
+  readMacosSignature,
+} from '../../service-host/macos/signature';
 export {
   type BuildSwiftProgramOptions,
   buildSwiftProgram,

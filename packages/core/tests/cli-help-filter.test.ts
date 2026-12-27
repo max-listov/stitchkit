@@ -56,6 +56,7 @@ const service = implement(contract, {
 async function run(
   argv: string[],
   defaultCommand?: string,
+  instructions?: string,
 ): Promise<{ out: string; err: string; code: number }> {
   let out = '';
   let err = '';
@@ -67,6 +68,7 @@ async function run(
     access: { open: 'local-operator' },
     argv,
     ...(defaultCommand && { defaultCommand }),
+    ...(instructions && { instructions }),
     stdout: (text) => {
       out += text;
     },
@@ -105,6 +107,19 @@ describe('createCli — a narrower question than "all of them"', () => {
     expect(out).not.toContain('Commands matching');
     expect(out).toContain('item_list');
     expect(out).toContain('Global options:');
+  });
+
+  test('`instructions` stand above the commands, and the help of one command points there', async () => {
+    const say = (...argv: string[]) => run(argv, undefined, 'Sign every call with --as.');
+    const all = (await say('--help')).out;
+    expect(all.indexOf('Sign every call')).toBeGreaterThan(all.indexOf('Usage:'));
+    expect(all.indexOf('Sign every call')).toBeLessThan(all.indexOf('Commands:'));
+    const pointer = 'Run "ops --help" for how to work with ops.';
+    const one = (await say('item_list', '--help')).out;
+    expect(one).toContain(pointer);
+    expect(one).not.toContain('Sign every call');
+    expect((await say('--help', 'item')).out).not.toContain('Sign every call');
+    expect((await run(['item_list', '--help'])).out).not.toContain(pointer);
   });
 
   test('no match is an exit code a script can branch on, not an empty success', async () => {

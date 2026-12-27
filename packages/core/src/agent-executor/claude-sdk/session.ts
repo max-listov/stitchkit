@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import type { Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { abortReason, raceAbort } from '../../internal/abort-race';
 import { newClaudeTurnState } from '../claude/classify';
-import { claudeUserContent } from '../claude/protocol';
+import {
+  type ClaudePendingPermissionDetail,
+  claudeUserContent,
+} from '../claude/protocol';
 import { claudeTranscriptExists, claudeTranscriptPath } from '../claude/transcript';
+import {
+  createClaudeTurnCoordinator,
+  initCoordinatedTurnFields,
+} from '../claude/turn-coordinator';
 import type { AgentEngineSession, AgentEngineTurn } from '../engine';
-import { loseEngineTurn } from '../engine-requests';
 import type { PlanLimits } from '../hello';
 import { imageTurnStarter } from '../image-input';
 import { planLimitsReadFailed } from '../plan-limits';
@@ -25,6 +31,7 @@ import type {
 import {
   createSdkCanUseTool,
   type RunningQueryHandle,
+  type SdkTurnCoordinator,
   type SdkTurnSlot,
   sdkTurnHandle,
   stoppedPermission,
@@ -58,8 +65,7 @@ function createSdkStartTurn(input: {
   sessionId: string;
   signal: AbortSignal;
   liveness: SessionLiveness;
-  getTurn: () => SdkTurnSlot | undefined;
-  setTurn: (turn: SdkTurnSlot | undefined) => void;
+  coordinator: SdkTurnCoordinator;
   isStarting: () => boolean;
   setStarting: (value: boolean) => void;
   markResumable: () => void;
@@ -76,7 +82,7 @@ function createSdkStartTurn(input: {
     signal: input.signal,
     check(turnInput) {
       input.liveness.ensureAlive();
-      if (input.getTurn() !== undefined || input.isStarting())
+      if (input.coordinator.isBusy() || input.isStarting())
         throw new Error('A turn is already running in this Claude session');
       if (!isClaudeSdkUuid(turnInput.clientId))
         throw new TypeError('The Agent SDK driver needs a UUID client id');
@@ -88,7 +94,7 @@ function createSdkStartTurn(input: {
       input.setStarting(true);
       let active: RunningQueryHandle;
       try {
-        // Defer loop start until `current` is bound so a query calling `canUseTool` on its first
+        // Defer loop start until `turn` is registered so a query calling `canUseTool` on its first
         // step always sees the active turn.
         active = await input.ensureQuery(false);
         // An idle query can exit while this await is pending; its handle then reads no input.
@@ -104,15 +110,16 @@ function createSdkStartTurn(input: {
         input.setStarting(false);
       }
       input.liveness.ensureAlive();
-      if (input.getTurn() !== undefined)
+      if (input.coordinator.isBusy())
         throw new Error('A turn is already running in this Claude session');
       const turn: SdkTurnSlot = {
         state: newClaudeTurnState(turnInput.turnId, clientId),
         channel: createTurnDeltaChannel(),
         pending: new Map(),
         settled: false,
+        ...initCoordinatedTurnFields({ origin: 'host', observed: true }),
       };
-      input.setTurn(turn);
+      input.coordinator.registerHostTurn(turn);
       try {
         active.send({
           type: 'user',
@@ -125,7 +132,7 @@ function createSdkStartTurn(input: {
         active.startLoop();
         return sdkTurnHandle(turn, active.query, input.liveness);
       } catch (error) {
-        if (input.getTurn() === turn) input.setTurn(undefined);
+        input.coordinator.rollbackHostTurn(turn);
         throw error;
       }
     },
@@ -150,6 +157,64 @@ function recordSdkPlanLimitsFailure(
   );
 }
 
+async function eagerStartQueryIfRequired(input: {
+  config: ClaudeSdkDriverConfig;
+  ensureQuery: (startLoopImmediately: boolean) => Promise<RunningQueryHandle>;
+  shutdown: (reason: unknown) => void;
+  linked: ReturnType<typeof sessionAbort>;
+  engineExits: ReadonlySet<Promise<void>>;
+}): Promise<void> {
+  if (
+    !hasDelegationVerification(input.config.verifyDelegation) &&
+    input.config.wrapCommand === undefined
+  ) {
+    return;
+  }
+  try {
+    await input.ensureQuery(true);
+  } catch (error) {
+    input.shutdown(error);
+    input.linked.abort();
+    input.linked.release();
+    await waitForClaudeSdkEngineExits(input.engineExits).catch(() => undefined);
+    throw error;
+  }
+}
+
+interface SdkSessionState {
+  pendingResumeSessionAt: Options['resumeSessionAt'];
+  pendingResumeDropsTurn: Options['resumeDropsTurn'];
+  startingTurn: boolean;
+  opened: boolean;
+  providerPid: number | undefined;
+  remoteControlAvailable: boolean | undefined;
+  activeModel: string | undefined;
+  activePermissionMode: NonNullable<Options['permissionMode']>;
+  flagSettingsOverlay: ClaudeSdkFlagSettings | undefined;
+  running: RunningQueryHandle | undefined;
+  inFlightClose: (() => void) | undefined;
+}
+
+function shutdownSdkSession(
+  state: SdkSessionState,
+  liveness: SessionLiveness,
+  coordinator: SdkTurnCoordinator,
+  reason: unknown,
+): void {
+  if (liveness.lost !== undefined) return;
+  liveness.markLost(reason);
+  state.providerPid = undefined;
+  state.remoteControlAvailable = undefined;
+  coordinator.settleAll(reason, stoppedPermission('The session was closed'));
+  coordinator.resetQueryState();
+  const pendingClose = state.inFlightClose;
+  state.inFlightClose = undefined;
+  pendingClose?.();
+  const active = state.running;
+  state.running = undefined;
+  active?.close();
+}
+
 /**
  * One Claude session over Agent SDK queries. A query lives until it breaks;
  * a broken one fails its turn (or clears its handle when idle), and the next
@@ -172,19 +237,25 @@ export async function openClaudeSdkSession(
     cwd: input.cwd,
     sessionId,
   });
-  let pendingResumeSessionAt = input.resumeSessionAt;
-  let pendingResumeDropsTurn = input.resumeDropsTurn;
-  let current: SdkTurnSlot | undefined;
-  let startingTurn = false;
-  let opened = false;
-  let providerPid: number | undefined;
-  let activeModel = config.model;
-  let activePermissionMode: NonNullable<Options['permissionMode']> =
-    config.permissionMode ?? 'default';
-  let flagSettingsOverlay: ClaudeSdkFlagSettings | undefined;
-  let running: RunningQueryHandle | undefined;
+  const state: SdkSessionState = {
+    pendingResumeSessionAt: input.resumeSessionAt,
+    pendingResumeDropsTurn: input.resumeDropsTurn,
+    startingTurn: false,
+    opened: false,
+    providerPid: undefined,
+    remoteControlAvailable: undefined,
+    activeModel: config.model,
+    activePermissionMode: config.permissionMode ?? 'default',
+    flagSettingsOverlay: undefined,
+    running: undefined,
+    inFlightClose: undefined,
+  };
+  const coordinator = createClaudeTurnCoordinator<
+    PermissionResult,
+    ClaudePendingPermissionDetail<Record<string, unknown>>,
+    SdkTurnSlot
+  >();
   const engineExits = new Set<Promise<void>>();
-  let inFlightClose: (() => void) | undefined;
 
   const linked = sessionAbort(input.signal);
   const liveness = sessionLiveness({
@@ -194,25 +265,13 @@ export async function openClaudeSdkSession(
   });
   const isClosed = () => !liveness.isAlive();
   const ensureSessionAlive = () => liveness.ensureAlive();
-  const shutdown = (reason: unknown) => {
-    if (liveness.lost !== undefined) return;
-    liveness.markLost(reason);
-    providerPid = undefined;
-    const turn = current;
-    current = undefined;
-    loseEngineTurn(turn, stoppedPermission('The session was closed'), reason);
-    const pendingClose = inFlightClose;
-    inFlightClose = undefined;
-    pendingClose?.();
-    const active = running;
-    running = undefined;
-    active?.close();
-  };
+  const shutdown = (reason: unknown) =>
+    shutdownSdkSession(state, liveness, coordinator, reason);
   linked.signal.addEventListener('abort', () => shutdown(abortReason(linked.signal)), {
     once: true,
   });
   const canUseTool = createSdkCanUseTool({
-    getTurn: () => current,
+    getTurn: () => coordinator.getActiveTurn(),
     isClosed,
     ...(config.onPermissionRequest !== undefined && {
       onPermissionRequest: config.onPermissionRequest,
@@ -229,42 +288,47 @@ export async function openClaudeSdkSession(
     limits,
     sessionId,
     signal: linked.signal,
+    liveness,
     canUseTool,
     ...(input.onStartupPhase !== undefined && { onStartupPhase: input.onStartupPhase }),
-    isOpened: () => opened,
+    isOpened: () => state.opened,
     isClosed,
     ensureAlive: ensureSessionAlive,
     // Like the CLI, resume only a conversation Claude Code has written: a first query that died
     // before its transcript leaves nothing to resume, and resuming it would fail every later one.
     getResume: async () => ({
       resume:
-        pendingResumeSessionAt !== undefined ||
+        state.pendingResumeSessionAt !== undefined ||
         (await claudeTranscriptExists(transcript)),
-      ...(pendingResumeSessionAt !== undefined && {
-        resumeSessionAt: pendingResumeSessionAt,
+      ...(state.pendingResumeSessionAt !== undefined && {
+        resumeSessionAt: state.pendingResumeSessionAt,
       }),
-      ...(pendingResumeDropsTurn !== undefined && {
-        resumeDropsTurn: pendingResumeDropsTurn,
+      ...(state.pendingResumeDropsTurn !== undefined && {
+        resumeDropsTurn: state.pendingResumeDropsTurn,
       }),
     }),
-    getLiveConfig: () => ({ activeModel, activePermissionMode, flagSettingsOverlay }),
-    getTurn: () => current,
-    clearTurn: () => {
-      current = undefined;
-    },
-    getRunning: () => running,
+    getLiveConfig: () => ({
+      activeModel: state.activeModel,
+      activePermissionMode: state.activePermissionMode,
+      flagSettingsOverlay: state.flagSettingsOverlay,
+    }),
+    coordinator,
+    getRunning: () => state.running,
     setRunning: (handle) => {
-      running = handle;
+      state.running = handle;
     },
-    getInFlightClose: () => inFlightClose,
+    getInFlightClose: () => state.inFlightClose,
     setInFlightClose: (fn) => {
-      inFlightClose = fn;
+      state.inFlightClose = fn;
     },
     recordPid: (pid) => {
-      providerPid = pid;
+      state.providerPid = pid;
+    },
+    recordRemoteControlAvailable: (available) => {
+      state.remoteControlAvailable = available;
     },
     onPidExit: (exitedPid) => {
-      if (providerPid === exitedPid) providerPid = undefined;
+      if (state.providerPid === exitedPid) state.providerPid = undefined;
     },
     trackExit: (exited) => {
       engineExits.add(exited);
@@ -272,40 +336,30 @@ export async function openClaudeSdkSession(
     },
   });
 
-  if (
-    hasDelegationVerification(config.verifyDelegation) ||
-    config.wrapCommand !== undefined
-  ) {
-    try {
-      await ensureQuery(true);
-    } catch (error) {
-      shutdown(error);
-      linked.abort();
-      linked.release();
-      await waitForClaudeSdkEngineExits(engineExits).catch(() => undefined);
-      throw error;
-    }
-  }
+  await eagerStartQueryIfRequired({
+    config,
+    ensureQuery,
+    shutdown,
+    linked,
+    engineExits,
+  });
 
   const startTurn = createSdkStartTurn({
     config,
     sessionId,
     signal: linked.signal,
     liveness,
-    getTurn: () => current,
-    setTurn: (turn) => {
-      current = turn;
-    },
-    isStarting: () => startingTurn,
+    coordinator,
+    isStarting: () => state.startingTurn,
     setStarting: (value) => {
-      startingTurn = value;
+      state.startingTurn = value;
     },
     markResumable: () => {
-      pendingResumeSessionAt = undefined;
-      pendingResumeDropsTurn = undefined;
+      state.pendingResumeSessionAt = undefined;
+      state.pendingResumeDropsTurn = undefined;
     },
     ensureQuery,
-    isRunning: (handle) => running === handle,
+    isRunning: (handle) => state.running === handle,
   });
 
   const steerTurn = createSdkSteerTurn({
@@ -313,8 +367,8 @@ export async function openClaudeSdkSession(
     sessionId,
     signal: linked.signal,
     liveness,
-    getTurn: () => current,
-    getRunning: () => running,
+    getTurn: () => coordinator.getActiveTurn(),
+    getRunning: () => state.running,
   });
 
   const controls = createClaudeSdkControls({
@@ -323,13 +377,16 @@ export async function openClaudeSdkSession(
     ensureAlive: ensureSessionAlive,
     ensureQuery: () => ensureQuery(true),
     setActiveModel: (model) => {
-      activeModel = model;
+      state.activeModel = model;
     },
     setActivePermissionMode: (mode) => {
-      activePermissionMode = mode;
+      state.activePermissionMode = mode;
     },
     recordFlagSettings: (settings) => {
-      flagSettingsOverlay = { ...flagSettingsOverlay, ...settings };
+      state.flagSettingsOverlay = { ...state.flagSettingsOverlay, ...settings };
+    },
+    recordRemoteControlAvailable: (available) => {
+      state.remoteControlAvailable = available;
     },
     recordPlanLimits: (next) => {
       limits.set(profile.profileId, next);
@@ -338,11 +395,14 @@ export async function openClaudeSdkSession(
       recordSdkPlanLimitsFailure(limits, profile.profileId, error),
   });
 
-  opened = true;
+  state.opened = true;
   return {
     nativeThreadId: sessionId,
     get providerPid() {
-      return providerPid;
+      return state.providerPid;
+    },
+    get remoteControlAvailable() {
+      return state.remoteControlAvailable;
     },
     startTurn,
     steerTurn,

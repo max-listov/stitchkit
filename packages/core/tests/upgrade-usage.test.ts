@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { projectSources, runUpgradeCli } from '../src/entrypoints/bin/upgrade-cli';
 import { parseAffectsLine, UpgradeAffectsError } from '../src/internal/upgrade-affects';
 import { planUpgrade } from '../src/internal/upgrade-plan';
@@ -391,6 +391,33 @@ describe('what the scanner must not miss', () => {
     expect(found).toHaveLength(20_000);
     expect(found.at(-1)?.line).toBe(20_000);
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  test('kept releases and what Cargo built are not read, a target folder of the source is', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stitchkit-scan-'));
+    try {
+      const write = (path: string, text = "import { x } from 'stitchkit'\n") => {
+        mkdirSync(join(root, path, '..'), { recursive: true });
+        writeFileSync(join(root, path), text);
+      };
+      write('package.json', '{}');
+      write('src/target/index.ts');
+      write('.release/candidates/1/agent.js');
+      write('packages/desktop/src-tauri/Cargo.toml', '');
+      write('packages/desktop/src-tauri/target/release/app.js');
+      const read: string[] = [];
+      const { sources } = projectSources(root, {
+        readdir: (path) => {
+          read.push(relative(root, path));
+          return readdirSync(path, { withFileTypes: true });
+        },
+        readFile: (path) => readFileSync(path, 'utf8'),
+      });
+      expect(sources.map((source) => source.path)).toEqual(['src/target/index.ts']);
+      expect(read.filter((path) => /\.release|tauri\/target/.test(path))).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test('build output beside a package.json is skipped, a build folder inside src is source', () => {

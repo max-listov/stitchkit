@@ -1,0 +1,10 @@
+# Copy to `.env`. Every line may stay as it is.
+
+# Who is told about a new inquiry; unset, it is only kept. docs/INQUIRIES.md says how to get each.
+# NOTIFY_URL=telegram://<bot token>@<chat>
+# NOTIFY_URL=smtps://<user>:<password>@<server>?from=<address>&to=<address>
+# NOTIFY_URL=https://<an address of yours>
+
+# The file with the inquiries. On a server name a path outside the project, so that a new
+# version finds what the old one received.
+# DATABASE_PATH=/var/lib/my-site/site.sqlite

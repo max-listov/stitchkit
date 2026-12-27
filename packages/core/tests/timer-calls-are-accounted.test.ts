@@ -76,6 +76,14 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'constant cleanup budget',
   },
+  'agent-runtime/loop/quiet-window.ts': {
+    calls: 1,
+    delays: `runs.quietWindow quietMs, maxMs: ${RULE}`,
+  },
+  'agent-runtime/loop/run-complete-port.ts': {
+    calls: 1,
+    delays: `fallback.firstPartTimeoutMs: ${RULE}`,
+  },
   'agent-runtime/loop/run-step-loop.ts': {
     calls: 1,
     delays:
@@ -103,6 +111,14 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: `idleTimeoutMs, maxDurationMs: ${RULE}`,
   },
   'agent-runtime/sandbox/sandbox-broker.ts': { calls: 1, delays: 'constant' },
+  'agent-runtime/sandbox/sandbox-path-policy.ts': {
+    calls: 1,
+    delays: `scanTimeoutMs: ${RULE}`,
+  },
+  'agent-runtime/stores/child-tools.ts': {
+    calls: 1,
+    delays: 'wait_agents timeoutMs bounded by tool input schema (positive integer ms)',
+  },
   'agent-runtime/stores/children-state.ts': {
     calls: 2,
     delays:
@@ -113,6 +129,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: 'jitter under 200 ms',
   },
   'agent-runtime/stores/schedules.ts': { calls: 1, delays: 'stepped by scheduleAt' },
+  'agent-runtime/stores/store-table-transaction.ts': {
+    calls: 1,
+    delays: `firstPauseMs, lastPauseMs: ${RULE}`,
+  },
   'agent-runtime/terminal-commit.ts': { calls: 1, delays: 'constant retry table' },
   'agent-runtime/testing/fault-bench.ts': {
     calls: 2,
@@ -205,9 +225,9 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'internal/process-identity.ts': { calls: 1, delays: 'constant; a test seam' },
   'internal/secure-fetch.ts': { calls: 3, delays: `timeoutMs, bodyTimeoutMs: ${RULE}` },
   'internal/timers.ts': {
-    calls: 2,
+    calls: 3,
     delays:
-      'the abortable pause and the monotonic clock: steps of scheduleAt (the kernel, a managed schedule), a revision-signal wait of timeoutMs by schema with MAX_TIMER_MS, and the default sync session timer (deadlineMs: options refused by assertTimerMs where they are taken; retry by BackoffPolicySchema)',
+      'MAX_TIMER_MS itself, which holds a waiting process; the abortable pause and the monotonic clock: steps of scheduleAt (the kernel, a managed schedule), a revision-signal wait of timeoutMs by schema with MAX_TIMER_MS, and the default sync session timer (deadlineMs: options refused by assertTimerMs where they are taken; retry by BackoffPolicySchema)',
   },
   'internal/with-exclusive-lock.ts': { calls: 1, delays: 'a capped retry pause' },
   'live/watch-client.ts': { calls: 1, delays: `holdMs: ${RULE}` },
@@ -231,6 +251,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: `bucketMs: ${RULE}; the clock seam`,
   },
   'observability/log-repeat.ts': { calls: 1, delays: `windowMs: ${RULE}` },
+  'process/command-tree.ts': { calls: 1, delays: 'a poll that grows to at most 50 ms' },
   'process/group-settlement.ts': { calls: 2, delays: 'constant polls' },
   'process/group.ts': {
     calls: 4,
@@ -243,6 +264,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'process/managed-subprocess-supervisor.ts': {
     calls: 2,
     delays: 'retry by BackoffPolicySchema; stableAfterMs by schema with MAX_TIMER_MS',
+  },
+  'process/owner-loss-guard.ts': {
+    calls: 1,
+    delays: 'constant LOST_OWNER_TREE_MS bounding the end of a lost command',
   },
   'react/cache-bridge.ts': { calls: 1, delays: `freshWindow: ${RULE}` },
   'release/watcher.ts': { calls: 4, delays: `maxDeferMs: ${RULE}; the host seam` },
@@ -291,6 +316,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'a constant pause between reads',
   },
+  'service-host/macos/build-queue.ts': {
+    calls: 1,
+    delays: 'constant COMPILE_TIMEOUT_MS (10 min), from the start of the compiler',
+  },
   'service-host/macos/live/installed.ts': {
     calls: 1,
     delays:
@@ -308,9 +337,22 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'constant SETTLE_MS (150 ms) after the last edit',
   },
-  'service-host/macos/service-job.ts': {
+  'service-host/macos/owner/owner-asks.ts': {
+    calls: 2,
+    delays: `answerMs: ${RULE}; a constant LOOK_MS (100 ms) between two looks for the app`,
+  },
+  'service-host/macos/show/open-app.ts': {
     calls: 1,
-    delays: 'a constant pause between questions',
+    delays: 'a constant pause of 250 ms between two asks',
+  },
+  'service-host/macos/show/window-asks.ts': { calls: 1, delays: RULE },
+  'service-host/service-readiness.ts': {
+    calls: 2,
+    delays: 'constants: 200 ms between questions, 500 ms between looks at the process',
+  },
+  'service-host/systemd-manager.ts': {
+    calls: 1,
+    delays: 'a constant pause of 200 ms while the manager of a user starts',
   },
   'service-host/config-reloader-source.ts': {
     calls: 1,
@@ -329,7 +371,15 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays:
       'constant SCOPE_ENTRY_POLL_MS (10 ms) poll step inside the SCOPE_ENTRY_TIMEOUT_MS deadline',
   },
+  'spend/reconcile-deepgram.ts': {
+    calls: 1,
+    delays: `timeoutMs: ${RULE}`,
+  },
   'sync/server-store-check.ts': { calls: 1, delays: 'constant' },
+  'telegram/answer.ts': {
+    calls: 2,
+    delays: `everyMs, view.heartbeatMs: ${RULE}`,
+  },
   'telegram/screens/runtime.ts': { calls: 1, delays: `expiresInMs: ${RULE}` },
   'telegram/transport-connect.ts': {
     calls: 3,
@@ -344,6 +394,11 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'testing/managed-resource-conformance.ts': {
     calls: 1,
     delays: `watchdogTimeoutMs: ${RULE}`,
+  },
+  'testing/macos/test-mac.ts': { calls: 1, delays: 'none: it moves a clock of its own' },
+  'testing/systemd/test-systemd.ts': {
+    calls: 1,
+    delays: 'none: it moves a clock of its own',
   },
   'testing/manual-clock.ts': { calls: 1, delays: 'a macrotask' },
   'testing/surface-conformance.ts': { calls: 1, delays: `probe timeoutMs: ${RULE}` },
@@ -370,6 +425,50 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'tracking/performance/collector.ts': {
     calls: 2,
     delays: `earlyDelayMs: ${RULE}; a macrotask`,
+  },
+  'voice-providers/deepgram-stream.ts': {
+    calls: 2,
+    delays:
+      'DEFAULT_CONNECT_TIMEOUT_MS (10 s) or connectTimeoutMs and DEFAULT_KEEPALIVE_INTERVAL_MS (8 s) or keepAliveIntervalMs',
+  },
+  'voice-providers/elevenlabs-dialogue-stream.ts': {
+    calls: 2,
+    delays:
+      'DEFAULT_CONNECT_TIMEOUT_MS (10 s) or connectTimeoutMs and keep-alive interval for live dialogue socket',
+  },
+  'voice-providers/elevenlabs-scribe-stream.ts': {
+    calls: 1,
+    delays:
+      'DEFAULT_CONNECT_TIMEOUT_MS (10 s) or connectTimeoutMs for live Scribe socket',
+  },
+  'voice-providers/stream-helpers.ts': {
+    calls: 1,
+    delays: 'graceful-close timeoutMs bounding live voice provider sockets',
+  },
+  'voice/dialog-barge-in-rules.ts': {
+    calls: 1,
+    delays: 'bargeInHoldMs from VoiceDialogTiming (DEFAULT_VOICE_DIALOG_TIMING)',
+  },
+  'voice/dialog-barge-in.ts': {
+    calls: 1,
+    delays: 'bargeInHoldMs from VoiceDialogTiming (DEFAULT_VOICE_DIALOG_TIMING)',
+  },
+  'voice/dialog-playout.ts': {
+    calls: 1,
+    delays: 'startWaitMs startup buffer delay from VoiceDialogTiming',
+  },
+  'voice/dialog-silence.ts': {
+    calls: 1,
+    delays: 'silence waitMs from VoiceDialogSilenceTiming',
+  },
+  'voice/dialog-speech.ts': {
+    calls: 1,
+    delays: 'stall timeout from VoiceDialogTiming for live speech playout',
+  },
+  'voice/dialog-voice-failover.ts': {
+    calls: 1,
+    delays:
+      'retry delayMs from DEFAULT_PHRASE_RETRY_DELAYS_MS or configured backoff array',
   },
 };
 

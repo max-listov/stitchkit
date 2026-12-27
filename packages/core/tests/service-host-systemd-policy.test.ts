@@ -144,6 +144,7 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
         { source: '/run/host-monitor', ignoreMissing: true },
         '/etc/host-monitor',
       ],
+      readWritePaths: ['/srv/host-monitor', { path: '/srv/later', ignoreMissing: true }],
       privateNetwork: true,
       protectSystem: 'strict',
       protectHome: 'read-only',
@@ -158,6 +159,8 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
     expect(collector).toContain('DynamicUser=yes\n');
     expect(collector).toContain('BindReadOnlyPaths=-/run/host-monitor\n');
     expect(collector).toContain('BindReadOnlyPaths=/etc/host-monitor\n');
+    expect(collector).toContain('ReadWritePaths=/srv/host-monitor\n');
+    expect(collector).toContain('ReadWritePaths=-/srv/later\n');
     expect(collector).toContain('PrivateNetwork=yes\n');
     expect(collector).toContain('ProtectHome=read-only\n');
     expect(collector).toContain('RestrictAddressFamilies=none\n');
@@ -244,6 +247,9 @@ describe('service-host systemd restart, success-exit, hardening, and timer polic
       { ...baseService, stateDirectory: '../escape' },
       { ...baseService, stateDirectory: '/abs/path' },
       { ...baseService, bindReadOnlyPaths: ['relative/path'] },
+      { ...baseService, readWritePaths: ['relative/path'] },
+      { ...baseService, readWritePaths: ['/srv/a\nExecStart=/bin/sh'] },
+      { ...baseService, readWritePaths: [] },
       { ...baseService, bindReadOnlyPaths: ['/etc/a:b'] },
       { ...baseService, bindReadOnlyPaths: ['/etc/a\nExecStart=/bin/sh'] },
       { ...baseService, restrictAddressFamilies: ['none', 'AF_UNIX'] },

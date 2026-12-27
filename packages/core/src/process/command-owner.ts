@@ -8,6 +8,7 @@ import {
   NativeCommandOptionsSchema,
   type NativeCommandResult,
   type NativeCommandSettlement,
+  type ParsedNativeCommandOptions,
 } from './contract';
 import { commandCleanupError, createCommandDeadline } from './group';
 import {
@@ -25,6 +26,30 @@ import type { NativeCommandTransport } from './transport';
 
 /** How long a guarded command may take to start before its own `timeoutMs` begins. */
 const GUARD_START_FLOOR_MS = 5_000;
+
+/** Ends the whole command; `'group'` ends only what a finished leader left in its group. */
+function commandStop(input: {
+  options: ParsedNativeCommandOptions;
+  driver: NativeCommandLaunchDriver | undefined;
+  guarded: boolean;
+  cleanupTimeoutMs: number;
+  transport: () => NativeCommandTransport | undefined;
+}) {
+  const { options, driver, guarded, cleanupTimeoutMs } = input;
+  return (force = driver?.force, reach: 'tree' | 'group' = 'tree'): Promise<boolean> => {
+    const transport = input.transport();
+    if (!transport) return Promise.resolve(false);
+    return signalCommandChild(transport.child, {
+      group: driver?.group !== false && options.group === 'own',
+      callerGroup: options.group === 'caller',
+      policy: options.stop,
+      leaderExit: transport.leader,
+      cleanupTimeoutMs,
+      force: force === true,
+      ...(reach === 'tree' && { tree: { guarded } }),
+    });
+  };
+}
 
 /** One-shot native execution; sandbox policy/admission is composed above this owner. */
 export function startNativeCommand(
@@ -93,17 +118,13 @@ export function startNativeCommand(
     finished = true;
   });
   void result.catch(() => undefined);
-  const signalOwned = (force = driver?.force) => {
-    if (!acquired) return Promise.resolve(false);
-    return signalCommandChild(acquired.child, {
-      group: driver?.group !== false && options.group === 'own',
-      callerGroup: options.group === 'caller',
-      policy: options.stop,
-      leaderExit: acquired.leader,
-      cleanupTimeoutMs,
-      force: force === true,
-    });
-  };
+  const signalOwned = commandStop({
+    options,
+    driver,
+    guarded,
+    cleanupTimeoutMs,
+    transport: () => acquired,
+  });
   const owner = createCommandLifetime({
     result,
     controller,
@@ -172,7 +193,7 @@ export function startNativeCommand(
     if (options.group === 'caller') return;
     if (options.descendants !== 'terminate-after-leader' || event.kind !== 'exit') return;
     try {
-      descendantsStopped = await signalOwned();
+      descendantsStopped = await signalOwned(undefined, 'group');
     } catch (cause) {
       throw commandCleanupError(cause);
     }
@@ -188,9 +209,9 @@ export function startNativeCommand(
         output.drain(stderr, 'stderr', admitted.promise),
       ]);
       void drains.catch((error) => controller.abort(error));
-      const pid = await raceAbort(started, controller.signal);
+      const leaderStarted = await raceAbort(started, controller.signal);
       if (timeoutMs !== undefined) deadline?.restart(timeoutMs);
-      if (pid !== undefined) options.onLeaderStarted?.({ pid });
+      if (leaderStarted !== undefined) options.onLeaderStarted?.(leaderStarted);
       admitted.resolve();
       await raceAbort(
         Promise.all([drains, leader.then(settleLeader)]),

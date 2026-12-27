@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -23,12 +24,14 @@ import {
 import { z } from 'zod';
 import { checkToolSurface } from '../../core/src/testing/tool-surface-gates';
 import { repositoryContract } from '../examples/repository/packages/shared/src/contracts/repository';
+import { boardContract } from '../examples/showcase/packages/shared/src/contracts/board';
 import {
   APP_IDENTITY_PATH,
   PROJECT_DECLARATION_SCHEMA_VERSION,
   parseProjectDeclaration,
   renderAppIdentityModule,
 } from '../src/identity';
+import type { Database, Example } from '../src/options';
 import {
   IGNORED_DIRECTORIES,
   IGNORED_FILE_NAMES,
@@ -36,10 +39,17 @@ import {
   isTemplateSourcePathIncluded,
   scaffoldProject,
 } from '../src/scaffold';
-import { boardContract } from '../template/packages/shared/src/contracts/board';
 import { systemContract } from '../template/packages/shared/src/contracts/system';
 
 const created: string[] = [];
+
+/** The overlays of a database and of an example, as the command line lays them. */
+function layers(database: Database, example?: Example): string[] {
+  return [
+    ...(database === 'none' ? [] : [`databases/${database}`]),
+    ...(example ? [`examples/${example}`] : []),
+  ].map((layer) => join(import.meta.dir, '..', layer));
+}
 
 afterEach(async () => {
   await Promise.all(
@@ -106,14 +116,38 @@ describe('scaffoldProject', () => {
     expect(sharedIndex).not.toContain('repository');
   });
 
+  test('a new project has nothing of an example in it', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
+    created.push(parent);
+    const demo = /\b(?:board|admin|catalogue)\b/i;
+    const mentions = async (name: string, overlays: string[] = []) => {
+      const destination = join(parent, name);
+      await scaffoldProject(join(import.meta.dir, '..', 'template'), destination, {
+        overlays,
+      });
+      const files = await Array.fromAsync(
+        new Bun.Glob('**/*').scan({ cwd: destination }),
+      );
+      const texts = await Promise.all(
+        files.map(async (path) => `${path}\n${await readFile(join(destination, path))}`),
+      );
+      return files.filter((_, index) => demo.test(texts[index] ?? ''));
+    };
+    expect(await mentions('empty-app')).toEqual([]);
+    // The search can find: the same words are all over the example.
+    const shown = await mentions('shown-app', layers('sqlite', 'showcase'));
+    expect(shown.length).toBeGreaterThan(10);
+  });
+
   test('composes the repository example over the domain-free base', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
-    const overlayRoot = join(import.meta.dir, '..', 'examples/repository');
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
     const destination = join(parent, 'app');
     created.push(parent);
 
-    await scaffoldProject(templateRoot, destination, { overlayDirectory: overlayRoot });
+    await scaffoldProject(templateRoot, destination, {
+      overlays: layers('postgres', 'repository'),
+    });
 
     expect(
       await readFile(join(destination, 'packages/shared/src/index.ts'), 'utf8'),
@@ -124,7 +158,6 @@ describe('scaffoldProject', () => {
     // No `.env` ships — the example appends land in `.env.example`, the
     // single source `env:ensure` renders from.
     const environmentExample = await readFile(join(destination, '.env.example'), 'utf8');
-    expect(environmentExample).toContain('CORS_ORIGIN=http://127.0.0.1:3210');
     expect(environmentExample).toContain('GITHUB_REPOSITORY=max-listov/stitchkit');
     // The project reads `.env` by StitchKit's strict grammar, and `.env` is
     // rendered from this file: the appended lines must read too, not only the base.
@@ -132,7 +165,6 @@ describe('scaffoldProject', () => {
       required: true,
     }).values;
     expect(exampleValues.GITHUB_REPOSITORY).toBe('max-listov/stitchkit');
-    expect(exampleValues.CORS_ORIGIN).toBe('http://127.0.0.1:3210');
     // …and Bun must not load it first, expanding `$`, from the project root.
     expect(await readFile(join(destination, 'bunfig.toml'), 'utf8')).toMatch(
       /^env = false$/m,
@@ -165,6 +197,7 @@ describe('scaffoldProject', () => {
 
     await scaffoldProject(templateRoot, destination, {
       displayName: 'Talk Control Console',
+      overlays: layers('postgres'),
     });
 
     const declaration = parseProjectDeclaration(
@@ -207,41 +240,30 @@ describe('scaffoldProject', () => {
     expect(
       JSON.parse(await readFile(join(destination, 'package.json'), 'utf8')).name,
     ).toBe('talk-control');
-    expect(await readFile(join(destination, 'devkit.config.ts'), 'utf8')).toContain(
-      'defineApp',
-    );
-    expect(
-      JSON.parse(await readFile(join(destination, '.passport.json'), 'utf8')),
-    ).toMatchObject({
-      identity: {
-        repositoryId: 'example/talk-control',
-        project: 'talk-control',
-      },
-    });
     expect(await readFile(join(destination, 'AGENTS.md'), 'utf8')).toContain(
       'Application agent guide',
     );
     expect(
       await readFile(join(destination, 'docs/ADDING_A_FEATURE.md'), 'utf8'),
-    ).toContain('Adding a vertical feature');
+    ).toContain('What is yours, and how to add to it');
   });
 
   test('ships application-local agent guidance without private or maintainer context', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
-    const overlayRoot = join(import.meta.dir, '..', 'examples/repository');
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
     created.push(parent);
 
-    for (const [name, overlayDirectory] of [
-      ['blank-app', undefined],
-      ['example-app', overlayRoot],
-    ] satisfies [string, string | undefined][]) {
+    for (const [name, overlays] of [
+      ['clean-app', []],
+      ['sqlite-app', layers('sqlite')],
+      ['example-app', layers('postgres', 'repository')],
+    ] satisfies [string, string[]][]) {
       const destination = join(parent, name);
-      await scaffoldProject(templateRoot, destination, { overlayDirectory });
+      await scaffoldProject(templateRoot, destination, { overlays });
       const guidance = `${await readFile(join(destination, 'AGENTS.md'), 'utf8')}\n${await readFile(join(destination, 'docs/ADDING_A_FEATURE.md'), 'utf8')}`;
 
-      expect(guidance).toContain('packages/shared/src/schemas/status.ts');
-      expect(guidance).toContain('runSurfaceProbes');
+      expect(guidance).toContain('packages/shared/src/schemas/guestbook.ts');
+      expect(guidance).toContain('packages/backend/src/features.ts');
       // Absolute machine paths and the maintainer's publishing commands are
       // classes, so they can be named.
       expect(guidance).not.toMatch(/\/home\/|\/Users\/|[A-Za-z]:[\\/]/);
@@ -254,7 +276,17 @@ describe('scaffoldProject', () => {
       // prevent, and a fixed list only ever catches the three somebody thought
       // of. Every word of the generated guidance must come from the template or
       // from this project's own identity; anything else arrived by accident.
-      const templateGuidance = `${await readFile(join(templateRoot, 'AGENTS.md'), 'utf8')}\n${await readFile(join(templateRoot, 'docs/ADDING_A_FEATURE.md'), 'utf8')}`;
+      const sources = [
+        join(templateRoot, 'AGENTS.md'),
+        join(templateRoot, 'docs/ADDING_A_FEATURE.md'),
+        ...overlays.flatMap((layer) => [
+          join(layer, 'AGENTS.md.sections'),
+          join(layer, 'docs/ADDING_A_FEATURE.md.sections'),
+        ]),
+      ].filter((path) => existsSync(path));
+      const templateGuidance = (
+        await Promise.all(sources.map((path) => readFile(path, 'utf8')))
+      ).join('\n');
       const words = (text: string): string[] => text.match(/[A-Za-z][\w-]*/g) ?? [];
       const fromTemplate = new Set(words(templateGuidance));
       const identity = parseProjectDeclaration(
@@ -346,43 +378,19 @@ describe('scaffoldProject', () => {
     expect(repositorySmoke).toContain('assertPublicWebSurface');
     expect(webProbe).toContain('image/png');
     expect(webProbe).toContain("'/sitemap.xml'");
-    expect(browserMetadata).toContain("'/api/og/en/themes'");
+    expect(browserMetadata).toContain("'/api/og/en/home'");
     expect(browserMetadata).not.toContain('request.get(');
   });
 
-  test('declares roles in devkit.config.ts and exposes canonical devkit scripts without PM2', async () => {
+  test('starts its declared roles itself, without a supervisor of its own', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
-    const config = await readFile(join(templateRoot, 'devkit.config.ts'), 'utf8');
-    expect(config).toContain("from 'stitchdevkit/app'");
-    expect(config).toContain('defineApp');
-    expect(config).toContain("dir: 'packages/backend'");
-    expect(config).toContain("dir: 'packages/frontend'");
-    expect(config).not.toContain('port:');
-    expect(config).not.toContain('--port');
-    expect(config).not.toContain('--hostname');
-    expect(config).not.toContain('0.0.0.0');
-    expect(config).not.toContain('127.0.0.1');
-
     const rootManifest = JSON.parse(
       await readFile(join(templateRoot, 'package.json'), 'utf8'),
     );
     expect(rootManifest.scripts).toMatchObject({
-      dev: 'devkit dev up',
-      'dev:down': 'devkit dev down',
-      'dev:restart': 'devkit dev restart',
-      'dev:status': 'devkit dev status',
-      'dev:logs': 'devkit dev logs',
-      'dev:explain': 'devkit dev explain',
-      'devkit:verify': 'devkit verify --gate .',
-      'devkit:doctor': 'devkit doctor .',
-      'devkit:update': 'devkit consumer-update .',
-      'devkit:deps': 'devkit deps upgrade',
-      'quality:check': 'devkit quality check',
-      'release:explain': 'devkit explain',
-      'release:check': 'devkit check',
-      deploy: 'devkit deploy',
-      releases: 'devkit releases',
-      rollback: 'devkit rollback',
+      dev: 'bun scripts/run.ts development',
+      start: 'bun scripts/run.ts production',
+      lint: 'biome check .',
     });
     expect(JSON.stringify(rootManifest.scripts)).not.toMatch(/pm2|devkit-/i);
     await expect(
@@ -463,47 +471,56 @@ describe('scaffoldProject', () => {
   });
 
   test('uses an external PostgreSQL connection without shipping database containers', async () => {
-    const templateRoot = join(import.meta.dir, '..', 'template');
-    const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
-    const devkitConfig = await readFile(join(templateRoot, 'devkit.config.ts'), 'utf8');
-    const environment = await readFile(join(templateRoot, '_env.example'), 'utf8');
+    const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
+    const project = join(parent, 'app');
+    created.push(parent);
+    await scaffoldProject(join(import.meta.dir, '..', 'template'), project, {
+      overlays: layers('postgres'),
+    });
+    const read = (path: string) => readFile(join(project, path), 'utf8');
+    const { scripts } = JSON.parse(await read('package.json'));
 
-    expect(rootManifest).toContain(
-      '"db:setup": "bun run db:generate && bun run db:deploy"',
+    expect(scripts['db:setup']).toBe('bun run db:generate && bun run db:deploy');
+    expect(scripts.generate).toBe('bun run env:ensure && bun run db:generate');
+    expect(await read('scripts/release-steps.ts')).toContain(
+      "prisma: ['bun', 'run', 'db:deploy']",
     );
-    expect(devkitConfig).toContain("schema: 'packages/db/schema.prisma'");
-    expect(devkitConfig).toContain("config: 'packages/db/prisma.config.ts'");
-    const releaseScript = await readFile(
-      join(templateRoot, 'scripts/release-steps.ts'),
-      'utf8',
-    );
-    expect(releaseScript).toContain("prisma: ['bun', 'run', 'db:deploy']");
-    expect(`${rootManifest}${devkitConfig}${environment}`).not.toContain('docker');
+    const environment = await read('.env.example');
     expect(environment).toContain('DATABASE_URL=postgresql://');
-    expect(environment).not.toContain('COMPOSE_PROJECT_NAME');
-    expect(environment).not.toContain('POSTGRES_PORT');
-    await expect(readFile(join(templateRoot, 'compose.yaml'), 'utf8')).rejects.toThrow();
-    await expect(
-      readFile(join(templateRoot, 'scripts/db-ensure.ts'), 'utf8'),
-    ).rejects.toThrow();
+    expect(`${JSON.stringify(scripts)}${environment}`).not.toContain('docker');
+    expect(existsSync(join(project, 'compose.yaml'))).toBe(false);
+    expect(await read('packages/db/package.json')).toContain(
+      '"db:generate": "bunx prisma generate"',
+    );
+    expect(await read('.gitignore')).toContain('packages/db/src/generated/');
   });
 
-  test('generates Prisma client through devkit prisma generate on stitchdevkit 0.322.0+', async () => {
-    const templateRoot = join(import.meta.dir, '..', 'template');
-    const rootManifest = await readFile(join(templateRoot, 'package.json'), 'utf8');
-    const dbManifest = await readFile(
-      join(templateRoot, 'packages/db/package.json'),
-      'utf8',
-    );
-    const gitignore = await readFile(join(templateRoot, '_gitignore'), 'utf8');
-    const pinned = /"stitchdevkit": "([^"]+)"/.exec(rootManifest)?.[1] ?? 'absent';
-
-    expect(dbManifest).toContain('"db:generate": "devkit prisma generate"');
-    expect(dbManifest).not.toContain('bunx prisma generate');
-    // An exact pin, and never older than the first version with that command.
-    expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(Bun.semver.satisfies(pinned, '>=0.322.0')).toBe(true);
-    expect(gitignore).toContain('packages/db/src/generated/');
+  test('a project without PostgreSQL has nothing of it, and one with it has nothing of SQLite', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'stitchkit-target-'));
+    created.push(parent);
+    const find = async (database: Database, words: RegExp) => {
+      const project = join(parent, `with-${database}`);
+      if (!existsSync(project))
+        await scaffoldProject(join(import.meta.dir, '..', 'template'), project, {
+          overlays: layers(database),
+        });
+      const files = await Array.fromAsync(new Bun.Glob('packages/**/*').scan(project));
+      const texts = await Promise.all(
+        [...files, 'package.json', 'project.json', '.env.example', 'bun.lock'].map(
+          async (path) => `${path}\n${await readFile(join(project, path), 'utf8')}`,
+        ),
+      );
+      return texts.filter((text) => words.test(text)).length;
+    };
+    const server = /prisma|DATABASE_URL|"pg"/i;
+    const file = /bun:sqlite|DATABASE_PATH/;
+    expect(await find('none', server)).toBe(0);
+    expect(await find('none', file)).toBe(0);
+    expect(await find('sqlite', server)).toBe(0);
+    expect(await find('postgres', file)).toBe(0);
+    // The searches can find.
+    expect(await find('postgres', server)).toBeGreaterThan(5);
+    expect(await find('sqlite', file)).toBeGreaterThan(2);
   });
 
   test('copies the neutral template and materialises dotfiles', async () => {
@@ -559,9 +576,9 @@ describe('scaffoldProject', () => {
     const destination = join(parent, 'talk-control');
     created.push(parent);
 
-    await scaffoldProject(templateRoot, destination);
-    // The scaffolder ships NO `.env` at all — `env:ensure` renders it from
-    // `.env.example` with the destination identity on first run.
+    await scaffoldProject(templateRoot, destination, { overlays: layers('postgres') });
+    // The scaffolder ships NO `.env` at all: `env:ensure` writes it from `.env.example`,
+    // where the scaffolder has named the database after the project.
     //
     // Nothing is installed here, and that is the second thing this checks:
     // `--no-install` is a supported way to scaffold, so the script that
@@ -622,9 +639,9 @@ describe('scaffoldProject', () => {
       isTemplateSourcePathIncluded('packages/frontend/.next/routes.json'),
     ).toBeFalse();
     expect(isTemplateSourcePathIncluded('.stitchkit/agent.sqlite')).toBeFalse();
-    // The board's local database reached the published 0.6.23 package and every
+    // A local database reached the published 0.6.23 package and every
     // project generated from it.
-    expect(isTemplateSourcePathIncluded('.data/board.sqlite')).toBeFalse();
+    expect(isTemplateSourcePathIncluded('.data/app.sqlite')).toBeFalse();
     expect(isTemplateSourcePathIncluded('.devkit/gates.json')).toBeFalse();
     // The rules of the lint profile are source: a project without them does not lint.
     expect(
@@ -656,7 +673,7 @@ describe('scaffoldProject', () => {
     const negations = new Set(Array.isArray(files) ? files : []);
 
     const missing: string[] = [];
-    for (const tree of ['template', 'templates', 'examples']) {
+    for (const tree of ['template', 'templates', 'examples', 'databases']) {
       for (const directory of IGNORED_DIRECTORIES) {
         const pattern = `!${tree}/**/${directory}/**`;
         if (!negations.has(pattern)) missing.push(pattern);
@@ -859,7 +876,6 @@ describe('scaffoldProject', () => {
 
   test('ships no copied surface-manifest or surface-conformance files and imports stitchkit/testing', async () => {
     const templateRoot = join(import.meta.dir, '..', 'template');
-    const overlayRoot = join(import.meta.dir, '..', 'examples/repository');
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-surface-'));
     created.push(parent);
     const scaffolderVersion = z
@@ -868,12 +884,13 @@ describe('scaffoldProject', () => {
         JSON.parse(await readFile(resolve(import.meta.dir, '../package.json'), 'utf8')),
       ).version;
 
-    for (const [name, overlayDirectory] of [
-      ['blank-surface', undefined],
-      ['repository-surface', overlayRoot],
-    ] satisfies [string, string | undefined][]) {
+    for (const [name, overlays] of [
+      ['clean-surface', []],
+      ['showcase-surface', layers('sqlite', 'showcase')],
+      ['repository-surface', layers('postgres', 'repository')],
+    ] satisfies [string, string[]][]) {
       const destination = join(parent, name);
-      await scaffoldProject(templateRoot, destination, { overlayDirectory });
+      await scaffoldProject(templateRoot, destination, { overlays });
 
       expect(
         await Bun.file(
@@ -906,7 +923,7 @@ describe('scaffoldProject', () => {
           ),
         ),
       );
-      expect(snapshot.operations.length).toBeGreaterThanOrEqual(3);
+      expect(snapshot.operations.map(({ service }) => service)).toContain('system');
 
       // Mutating a declared operation must turn surface snapshot verification red.
       const { defineContract } = createContractFactory<'public'>();
@@ -985,10 +1002,11 @@ describe('scaffoldProject', () => {
           ),
         ),
       );
-      if (overlayDirectory === undefined) {
-        expect(baseline.agentSchemaBytes).toBe(0);
-      } else {
+      // Only the repository example offers operations to agents.
+      if (name === 'repository-surface') {
         expect(baseline.agentSchemaBytes).toBeGreaterThan(0);
+      } else {
+        expect(baseline.agentSchemaBytes).toBe(0);
       }
       // Negative control: drifting the baseline must turn `assertToolSurface` red.
       await expect(
@@ -1007,7 +1025,7 @@ describe('scaffoldProject', () => {
     expect(boardContract.endpoints.post.effect).toBe('write');
     expect(repositoryContract.endpoints.refresh.effect).toBe('write');
 
-    const emptyBoard = { notes: [], total: 0 };
+    const emptyBoard = { items: [], total: 0 };
     const sampleRepo = {
       fullName: 'example/repo',
       description: null,
@@ -1052,13 +1070,12 @@ describe('scaffoldProject', () => {
     );
     expect(addingFeatureDoc).toContain("effect: 'write'");
 
-    for (const rel of [
-      'template/packages/backend/src/tool-surface.ts',
-      'examples/repository/packages/backend/src/tool-surface.ts',
-    ]) {
-      const source = await readFile(join(import.meta.dir, '..', rel), 'utf8');
-      expect(source).toContain('operationEffects: true');
-    }
+    // No example replaces the file, so one reading covers them all.
+    const toolSurface = await readFile(
+      join(import.meta.dir, '..', 'template/packages/backend/src/tool-surface.ts'),
+      'utf8',
+    );
+    expect(toolSurface).toContain('operationEffects: true');
 
     // Negative control: omitting effect on a POST operation turns operationEffects red.
     const { defineContract } = createContractFactory<'public'>();
@@ -1094,7 +1111,6 @@ describe('scaffoldProject', () => {
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-single-version-'));
     created.push(parent);
     const templateRoot = join(import.meta.dir, '..', 'template');
-    const repositoryOverlay = join(import.meta.dir, '..', 'examples/repository');
     const agentRoot = join(import.meta.dir, '..', 'templates/agent');
     const telegramRoot = join(import.meta.dir, '..', 'templates/telegram-bot');
     const localServiceRoot = join(import.meta.dir, '..', 'templates/local-service');
@@ -1106,15 +1122,15 @@ describe('scaffoldProject', () => {
       subpackages: string[];
     }> = [
       {
-        name: 'blank-single-version',
+        name: 'clean-single-version',
         source: templateRoot,
         options: {},
-        subpackages: ['backend', 'config', 'db', 'frontend', 'shared'],
+        subpackages: ['backend', 'config', 'frontend', 'shared'],
       },
       {
         name: 'repo-single-version',
         source: templateRoot,
-        options: { overlayDirectory: repositoryOverlay },
+        options: { overlays: layers('postgres', 'repository') },
         subpackages: ['backend', 'config', 'db', 'frontend', 'shared'],
       },
       {

@@ -1,0 +1,10 @@
+## Database
+
+PostgreSQL, through `prisma` in `packages/backend/src/lib/db.ts`. `packages/db` owns the
+schema, the migrations and the generated client.
+
+- Drive Prisma only through the root `bun run db:*` scripts; the `prisma` command alone has
+  no address of the database.
+- A change of a table is a change of `packages/db/schema.prisma` and a new migration from
+  `bun run db:migrate --name <what>`. Never edit one that has run.
+- Shared and frontend code never imports `@app/db`; `check:authored` refuses it.

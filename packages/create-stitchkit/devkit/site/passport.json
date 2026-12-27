@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "identity": {
+    "repositoryId": "example/stitchkit-site-starter",
+    "project": "stitchkit-site-starter"
+  },
+  "rules": {
+    "scan": {
+      "roots": ["src", "server", "scripts", "tests"]
+    },
+    "boundaries": {
+      "uiPrimitives": ["src/ui"],
+      "mcpAdapter": [],
+      "mcpClientAdapter": [],
+      "mcpAppsAdapter": [],
+      "apiPathPrefix": null
+    },
+    "biomeProfile": "strict"
+  }
+}

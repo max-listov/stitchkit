@@ -72,6 +72,9 @@ function failVerify(message: string): never {
   throw new MacosCodesignError('VERIFICATION_FAILED', message);
 }
 
+/** codesign(1) writes `not set` for a signature without a developer, which is no Team ID. */
+const teamOf = (written: string) => (TEAM_ID_PATTERN.test(written) ? written : null);
+
 /** Parse `stderr` emitted by `/usr/bin/codesign -dvvv <path>`. */
 export function parseCodesignDetails(stderr: string): ParsedCodesignDetails {
   let identifier: string | null = null;
@@ -88,7 +91,7 @@ export function parseCodesignDetails(stderr: string): ParsedCodesignDetails {
     if (line.startsWith('Identifier='))
       identifier = line.slice('Identifier='.length).trim();
     else if (line.startsWith('TeamIdentifier='))
-      teamIdentifier = line.slice('TeamIdentifier='.length).trim();
+      teamIdentifier = teamOf(line.slice('TeamIdentifier='.length).trim());
     else if (line.startsWith('CDHash='))
       cdHash = line.slice('CDHash='.length).trim().toLowerCase();
     else if (line.startsWith('Signature='))
@@ -156,6 +159,15 @@ function assertValidAuthorityChain(authorities: readonly string[]): void {
   ) {
     failVerify(`Invalid Developer ID certificate chain: [${authorities.join(' -> ')}]`);
   }
+}
+
+/** What a file says it is signed as, unchecked; `null` when it is not signed. */
+export async function signingIdentifierOf(
+  path: string,
+  runner: MacosCommandRunner,
+): Promise<string | null> {
+  const { stderr, exitCode } = await runner.runCommand(CODESIGN_PATH, ['-dvvv', path]);
+  return exitCode === 0 ? parseCodesignDetails(stderr).identifier : null;
 }
 
 /** Shared Apple-anchored Developer ID verifier for `.app` bundles, nested helpers, and `.dmg` images. */

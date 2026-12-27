@@ -427,6 +427,38 @@ published onto the tools it mounts, field by field: a hint of the wrong type is
 dropped and the tool stays. The mounted tool is as read-only as its server says
 it is, and a surface that re-publishes mounted tools passes those hints on.
 
+### Connecting to a local stdio MCP server
+
+`defineMcpClientConnection` also accepts a local stdio transport alongside HTTP:
+
+```ts
+import { defineMcpClientConnection, mountConnections } from 'stitchkit/tools/connections'
+
+const { tools, close } = await mountConnections([
+  defineMcpClientConnection({
+    name: 'files',
+    transport: {
+      command: '/usr/bin/mcp-files',
+      args: ['--root', '/srv/data'],
+      cwd: '/srv/data',
+      env: { LOG_LEVEL: 'warn' },
+    },
+  }),
+])
+try {
+  // Pass `tools` to `mountAgent` / `mountAgentTools` / `createCli`.
+} finally {
+  await close()
+}
+```
+
+- `command` and `cwd` must be absolute paths, and `env` is declared-only (defaults to `{}`; ambient environment variables are never inherited). HTTP-only options (`token`, `allowHosts`, `catalog`) are rejected by the TypeScript type and at runtime.
+- One child process is spawned per connection during discovery through StitchKit's owned process launcher (`spawnOwnedCommand` with process-group ownership and owner-loss cleanup) and stays alive until `close()`, which stops the process and its descendants.
+- `limits` (`timeoutMs`, `idleTimeoutMs`, `maxResponseBytes`) apply identically to HTTP. A timed-out or aborted call, oversized line, or invalid JSON-RPC line stops the child process, rejects other in-flight calls with `ConnectionProcessError`, and lets the next call spawn a fresh process.
+- `stderr` chunks go to `transport.onStderr` when set; otherwise a bounded tail is attached to `ConnectionProcessError`.
+- A `ping` of the server is answered. Any other request of it is refused with `Method not found`, because this client declares no capabilities.
+- `env` has no `PATH` unless you declare one, so a script that starts with `#!/usr/bin/env node` needs it, or name the interpreter in `command`.
+
 ### Shaping arguments before validation — `beforeToolCall`
 
 `beforeToolCall` sees the arguments as they arrived and may **replace** them:
@@ -1081,8 +1113,8 @@ binary. Each invocation builds a fresh server; the returned handle owns
 transport shutdown.
 
 Signal binding is explicit: `createStdioMcpServer` installs no global process
-listeners by itself. The first `SIGINT`/`SIGTERM` starts exactly one official
-`close()` chain. Stdio has no force primitive, so a later signal restores the
+listeners by itself. The first `SIGINT`/`SIGTERM`, or the client closing the
+input, starts exactly one official `close()` chain. Stdio has no force primitive, so a later signal restores the
 OS default disposition instead of reporting a fictional forced result.
 `signals.close()` removes an idle binding; the framework never calls
 `process.exit()` or chooses the exit code. See

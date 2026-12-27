@@ -6,6 +6,7 @@ import {
 import { AppError, isStitchErrorCode } from '../contract/errors';
 import { describeRefusals } from '../contract/operation-refusals';
 import { mergeMeta, type RuntimeContext } from '../contract/runtime-context';
+import { assertToolShown } from '../contract/tool-shown';
 import { resolveRouteParamsSchema } from '../internal/route-pattern';
 import type { MethodDef } from './types';
 
@@ -27,6 +28,17 @@ export function contractMethodFields(
   endpoint: EndpointDef,
 ): ContractMethodFields {
   const groupScope = contract.meta.scope ?? 'public';
+  const paramsSchema = resolveRouteParamsSchema(endpoint.path, endpoint.params);
+  // Checked where a server is built, not in `defineContract`: a browser imports the contract and
+  // shows nobody a step.
+  assertToolShown(
+    `Contract "${contract.meta.prefix}": endpoint "${key}" tool`,
+    endpoint.tool?.shown,
+    {
+      input: [paramsSchema, endpoint.input],
+      output: endpoint.output && (endpoint.tool?.view?.output ?? endpoint.output),
+    },
+  );
   return {
     method: endpoint.method,
     path: endpoint.path,
@@ -50,7 +62,7 @@ export function contractMethodFields(
     effect: endpoint.effect,
     // The declared refusals, resolved for a reader without types; the handler is held to them.
     refuses: describeRefusals(endpoint.refuses),
-    paramsSchema: resolveRouteParamsSchema(endpoint.path, endpoint.params),
+    paramsSchema,
     inputSchema: endpoint.input,
     outputSchema: endpoint.output,
     // The tool-surface answer; HTTP never reads it. → ADR 0196.
@@ -66,6 +78,7 @@ export function contractMethodFields(
     // fields at the top level. → ADR 0196.
     ui: endpoint.tool?.ui,
     annotations: endpoint.tool?.annotations,
+    shown: endpoint.tool?.shown,
     mcp: endpoint.tool?.mcp,
     inputRecursionDepth: endpoint.tool?.inputRecursionDepth,
     inputNestingDepth: endpoint.tool?.inputNestingDepth,

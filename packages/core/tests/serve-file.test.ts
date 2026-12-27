@@ -166,6 +166,20 @@ describe('serveFile — options & errors', () => {
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
   });
 
+  test.each([
+    ['sitemap.xml', 'application/xml; charset=utf-8'],
+    ['site.webmanifest', 'application/manifest+json; charset=utf-8'],
+    ['font.woff', 'font/woff'],
+    ['words.vtt', 'text/vtt; charset=utf-8'],
+    ['data.unknown', 'application/octet-stream'],
+  ])('%s is served as %s', async (name, type) => {
+    const path = join(tmpdir(), `stitchkit-serve-file-${process.pid}-${name}`);
+    await Bun.write(path, 'x');
+    const res = await serveFile(new Request('http://x/file'), { path });
+    await rm(path);
+    expect(res.headers.get('Content-Type')).toBe(type);
+  });
+
   test('etag/lastModified can be disabled', async () => {
     const res = await serveFile(new Request('http://x/file'), {
       path: PATH,

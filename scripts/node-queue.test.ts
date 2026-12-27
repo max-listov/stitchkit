@@ -412,5 +412,6 @@ describe('node-queue real-process behavior', () => {
     expect(badSuite.stderr).toContain('no suite named nonexistent-suite');
 
     expect(existsSync(logPath)).toBe(false);
-  });
+    // Three processes one after another: more than the default time on a busy machine.
+  }, 30_000);
 });

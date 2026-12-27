@@ -5,12 +5,15 @@
  * review the diff in `packages/backend/src/tool-surface.baseline.json`.
  */
 import { computeToolSurfaceRatchet, writeToolSurfaceBaseline } from 'stitchkit/testing';
+import { createSurface } from '../packages/backend/src/surface';
 import {
-  createToolSurfaceConfig,
   TOOL_SURFACE_BASELINE_PATH,
+  toolSurfaceConfig,
 } from '../packages/backend/src/tool-surface';
 
-const snapshot = computeToolSurfaceRatchet(await createToolSurfaceConfig());
+const surface = await createSurface();
+const snapshot = computeToolSurfaceRatchet(toolSurfaceConfig(surface.features));
+await surface.close();
 await writeToolSurfaceBaseline(TOOL_SURFACE_BASELINE_PATH, snapshot.baseline);
 console.log(
   `Wrote tool-surface baseline (${snapshot.baseline.agentSchemaBytes} agent schema bytes) to packages/backend/src/tool-surface.baseline.json`,

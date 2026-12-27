@@ -25,8 +25,8 @@ you are leaving.
 - `stitchkit.agent.ts` — the small, typed composition point for theme, catalog and runtime policy.
 - `src/runtime.ts` — host policy and composition of published StitchKit primitives.
 - `stitchkit-tui` — commands, transcript, model/session pickers and local attach protocol.
-- `instructions/` — eager instructions with explicit provenance.
-- `skills/*/SKILL.md` — lazily discoverable skills read through the direct `read_resource` tool.
+- `AGENTS.md` — optional workspace rules loaded fresh at the start of every run.
+- `skills/*/SKILL.md` — skills cataloged per run and opened through the direct `read_skill` tool.
 - `.stitchkit/` — ignored local durable state, session descriptors, bounded metadata diagnostics
   and approval secret.
 

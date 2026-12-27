@@ -6,24 +6,21 @@ import {
   toolResultFromError,
 } from '../execute-result';
 import type { MountableTool } from '../mount';
-import { isRepeatableRead } from '../read-operation';
+import { declaredRead, isRepeatableRead } from '../read-operation';
 import type { parseCliArgs } from './args';
 import { CliArgumentError } from './argument-error';
 import { emitCliViewOrResult } from './command';
 import { DEFAULT_DOWNLOAD_MAX_BYTES, saveResultMedia } from './download';
-import { cliExitCode, emitResult } from './format';
+import { cliExitCode, emitOptionsFor, emitResult } from './format';
 import { filterCommands, renderCommandHelp, renderTopHelp } from './help';
 import { buildManagedSurface, type ManagedSurface } from './managed-surface';
 import { cliResultPolicy, cliWaitConfig } from './policy';
 import { prepareInvocation } from './prepare';
+import { argumentRefusal, type CliLineRefusal, refuseCommandLine } from './refusal';
 import { runStreamCommand } from './run-stream';
 import { createCliToolRunner } from './runner';
-import {
-  type CliRoute,
-  type CliSession,
-  emitOptionsFor,
-  renderCommandSchema,
-} from './session';
+import { type CliRoute, type CliSession, renderCommandSchema } from './session';
+import { openCliStep, type WaitedCall } from './steps';
 import { unavailableCommand, unknownCliCommand } from './unavailable';
 import { assertViewColumns } from './view-columns';
 import { pollUntilDone } from './wait';
@@ -57,13 +54,17 @@ export async function runManagedInvocation<
     // Every native command already dispatched above, so this name could only
     // have come from the surface that failed to resolve. Report THAT, with the
     // exit code its error class declares.
-    return exit(
-      emitResult(
-        managed.failure,
-        { stdout, stderr },
-        emitOptionsFor(config, route.framework.json, command),
-      ),
+    const step = openCliStep(config, {
+      operation: command,
+      isAct: !route.framework.dryRun,
+    });
+    const exitCode = emitResult(
+      managed.failure,
+      { stdout, stderr },
+      emitOptionsFor(config, route.framework.json, command),
     );
+    step.end(managed.failure, exitCode);
+    return exit(exitCode);
   }
   return runManagedCommand(session, route, command, managed);
 }
@@ -100,6 +101,7 @@ function respondTopLevelHelp<
     renderTopHelp({
       name: config.name,
       version: config.version,
+      ...(config.instructions !== undefined && { instructions: config.instructions }),
       commands: managed.help,
       defaultCommand: config.defaultCommand,
       applicationOptions,
@@ -125,19 +127,27 @@ async function runManagedCommand<
   const { stdout, stderr, exit, readStdin } = session.io;
   const descriptor = managed.help.get(command);
   if (!descriptor) {
-    stderr(
-      `Unknown command "${command}". Run "${config.name} --help" for the command list.\n`,
+    const unknown = unknownCliCommand(
+      command,
+      [...managed.help]
+        .filter(([, { unavailableReason }]) => unavailableReason === undefined)
+        .map(([name]) => name),
+      `Run "${config.name} --help" for the command list.`,
     );
+    const { json } = route.framework;
+    if (json) {
+      return exit(
+        emitResult(unknown, { stdout, stderr }, emitOptionsFor(config, json, command)),
+      );
+    }
+    stderr(`${unknown.details.message}. ${unknown.hint}\n`);
     // The exit table `createCliInvoker` answers an unknown name with: one code for one fact.
     return exit(
-      cliExitCode(
-        applyToolErrorMapping(unknownCliCommand(command), config.errors),
-        config.exitCodes,
-      ),
+      cliExitCode(applyToolErrorMapping(unknown, config.errors), config.exitCodes),
     );
   }
   if (route.helpRequested) {
-    stdout(renderCommandHelp(config.name, command, descriptor, applicationOptions));
+    stdout(renderCommandHelp(config, command, descriptor, applicationOptions));
     return exit(0);
   }
   if (route.schemaRequested) {
@@ -167,6 +177,24 @@ async function runManagedCommand<
   const tool = managed.tools.get(command);
   if (!tool && !stream)
     throw new Error('[stitchkit] managed CLI executable invariant failed');
+  const operation = (stream?.tool ?? tool)?.method;
+  const step = openCliStep(config, {
+    operation: command,
+    shown: operation?.shown,
+    reads: operation && declaredRead(operation),
+    isAct: !route.framework.dryRun,
+  });
+  const refuse = (refusal: CliLineRefusal): void => {
+    step.refuse();
+    exit(
+      refuseCommandLine(
+        config,
+        { stdout, stderr },
+        { command, json: route.framework.json },
+        refusal,
+      ),
+    );
+  };
   const prepared = await prepareInvocation(
     command,
     route.commandTokens,
@@ -177,18 +205,22 @@ async function runManagedCommand<
     readStdin,
   );
   if (!prepared.ok) {
-    stderr(`${prepared.message}\n`);
-    return exit(2);
+    return refuse(
+      argumentRefusal(prepared.error, {
+        app: config.name,
+        applicationOptions,
+        command,
+        descriptor,
+      }),
+    );
   }
   const { toolArgs, options } = prepared;
 
   if (options.wait && !cliWaitConfig(config, command)) {
-    stderr(`--wait is not configured for command "${command}"\n`);
-    return exit(2);
+    return refuse({ message: `--wait is not configured for command "${command}"` });
   }
   if (options.waitTimeout !== undefined && !options.wait) {
-    stderr('--wait-timeout requires --wait\n');
-    return exit(2);
+    return refuse({ message: '--wait-timeout requires --wait' });
   }
 
   if (options.dryRun) {
@@ -197,28 +229,37 @@ async function runManagedCommand<
   }
 
   if (stream)
-    return runStreamCommand(session, route, managed, stream, { toolArgs, options });
+    return runStreamCommand(session, route, managed, stream, { toolArgs, options, step });
   if (!tool) throw new Error('[stitchkit] managed CLI executable invariant failed');
   if (options.view !== undefined && !options.wait) {
     try {
       assertViewColumns(options.view, descriptor.outputSchema);
     } catch (error) {
       if (!(error instanceof CliArgumentError)) throw error;
-      stderr(`${error.message}\n`);
-      return exit(2);
+      return refuse({ message: error.message });
     }
   }
-  const result = await executeManagedTool(session, route, command, managed, tool, {
-    toolArgs,
-    options,
-  });
-  return emitManagedResult(
+  step.start(toolArgs);
+  const { result, waited } = await executeManagedTool(
+    session,
+    route,
+    command,
+    managed,
+    tool,
+    {
+      toolArgs,
+      options,
+    },
+  );
+  const exitCode = await emitManagedResult(
     session,
     command,
     result,
     options,
     isRepeatableRead(tool.method),
   );
+  step.end(result, exitCode, waited);
+  return exit(exitCode);
 }
 
 /** One call through the shared tool runner, then `--wait` polling over the same runner. */
@@ -233,7 +274,7 @@ async function executeManagedTool<
   managed: ResolvedManagedSurface<TAuth>,
   tool: MountableTool,
   { toolArgs, options }: { toolArgs: Record<string, unknown>; options: CliRunOptions },
-): Promise<ToolResult> {
+): Promise<{ result: ToolResult; waited?: WaitedCall }> {
   const { config } = session;
   const { stderr } = session.io;
   const runTool = createCliToolRunner(
@@ -249,6 +290,7 @@ async function executeManagedTool<
     result = toolResultFromError(err);
   }
 
+  let waited: WaitedCall | undefined;
   const waitConfig = cliWaitConfig(config, command);
   if (options.wait && waitConfig) {
     result = await pollUntilDone({
@@ -268,7 +310,15 @@ async function executeManagedTool<
             },
           };
         }
-        return runTool(pollTool, args);
+        const polled = await runTool(pollTool, args);
+        const { shown } = pollTool.method;
+        if (shown)
+          waited = {
+            shown,
+            input: args,
+            answer: polled.ok ? { output: polled.data } : waited?.answer,
+          };
+        return polled;
       },
       timeoutSec: options.waitTimeout,
       onTick: options.quiet
@@ -277,10 +327,10 @@ async function executeManagedTool<
       signal: config.signal,
     });
   }
-  return result;
+  return { result, ...(waited && { waited }) };
 }
 
-/** Saved media, the optional view, then the result and its exit code. */
+/** Saved media, the optional view, then the result; answers with the exit code. */
 async function emitManagedResult<
   TAuth,
   TContext extends Record<string, unknown>,
@@ -291,13 +341,13 @@ async function emitManagedResult<
   result: ToolResult,
   options: CliRunOptions,
   repeatable: boolean,
-): Promise<void> {
+): Promise<number> {
   const { config } = session;
-  const { stdout, stderr, exit } = session.io;
+  const { stdout, stderr } = session.io;
   const emit = { ...emitOptionsFor(config, options.json, command), repeatable };
   // A failed call reports its own error and exit code: nothing of it is saved, and
   // an aggregate over an error is not an answer to the question that was asked.
-  if (!result.ok) return exit(emitResult(result, { stdout, stderr }, emit));
+  if (!result.ok) return emitResult(result, { stdout, stderr }, emit);
 
   // `result` stays the operation's answer, which a result policy judges. `shown` is
   // what stdout prints: saved inline files become links to where they are, a view
@@ -318,15 +368,13 @@ async function emitManagedResult<
     if (!saved.ok) mediaExitCode = 1;
   }
 
-  return exit(
-    emitCliViewOrResult(
-      cliResultPolicy(config, command),
-      result,
-      options,
-      { stdout, stderr },
-      emit,
-      shown,
-      mediaExitCode,
-    ),
+  return emitCliViewOrResult(
+    cliResultPolicy(config, command),
+    result,
+    options,
+    { stdout, stderr },
+    emit,
+    shown,
+    mediaExitCode,
   );
 }

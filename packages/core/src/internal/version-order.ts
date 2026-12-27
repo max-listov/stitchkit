@@ -63,3 +63,10 @@ export function compareCliVersions(left: string, right: string): number | undefi
   }
   return 0;
 }
+
+/** The order of two versions that are known to be ones; a pair without an order is a defect. */
+export function versionOrder(left: string, right: string): number {
+  const result = compareCliVersions(left, right);
+  if (result === undefined) throw new Error(`cannot compare ${left} with ${right}`);
+  return result;
+}

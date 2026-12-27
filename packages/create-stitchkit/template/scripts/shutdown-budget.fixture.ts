@@ -23,8 +23,9 @@ const steps = {
   },
   clean: { name: 'database', close: () => Promise.resolve() },
 };
-const step = steps[mode === 'throw' ? 'throw' : mode === 'clean' ? 'clean' : 'hang'];
+const step = steps[mode === 'throw' || mode === 'hang' ? mode : 'clean'];
 
 const result = await closeWithinBudget([step], budgetMs);
 console.log(`FIXTURE ${JSON.stringify({ unfinished: result.unfinished })}`);
-concludeShutdown(result, true);
+// `held` leaves the ending out, to show that the handle keeps the process alive.
+if (mode !== 'held') concludeShutdown(result, true);

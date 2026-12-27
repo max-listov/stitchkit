@@ -19,6 +19,7 @@ import { type SystemdScope, SystemdUnitError } from './systemd-render-shared';
 import {
   assertNoForeignUnit,
   assertOwnedRegularPath,
+  restartSystemdUnit,
   restoreUnitEnablement,
   runSystemctlChecked,
 } from './systemd-unit-ops';
@@ -55,6 +56,8 @@ export interface ApplySystemdUnitOptions {
   startupTimeoutMs?: number;
   /** Additional directories to scan for foreign `<unitName>.d/*.conf` drop-ins. */
   unitSearchDirs?: readonly string[];
+  /** Accept what the owner of the machine set beside the unit, as {@link checkSystemdUnit} does. */
+  acceptDropIns?: boolean;
   /** Custom host adapter; defaults to the real Linux systemd adapter. */
   adapter?: SystemdHostAdapter;
 }
@@ -181,9 +184,19 @@ async function restorePreviousUnit(
   if (point.didEnable) await restoreUnitEnablement(adapter, enablementPoint);
 }
 
-async function applySystemdUnit(
+/** What an apply does besides what its caller asked for. */
+interface SystemdApplyWay {
+  /** Whether it enables the unit where the options do not say. */
+  readonly enable: boolean;
+  /** Puts back what the unit from before starts, ahead of the unit itself. */
+  readonly beforeRestore?: (() => Promise<void>) | undefined;
+  /** The unit is the one to go back to: when it does not run, it is still the one that stays. */
+  readonly stays?: boolean;
+}
+
+export async function applySystemdUnit(
   options: ApplySystemdUnitOptions,
-  defaultEnable: boolean,
+  { enable: defaultEnable, beforeRestore, stays = false }: SystemdApplyWay,
 ): Promise<SystemdApplyResult> {
   assertValidSystemdUnitName(options.unitName);
   const stabilityMs = options.stabilityMs ?? DEFAULT_STABILITY_MS;
@@ -200,6 +213,7 @@ async function applySystemdUnit(
     expectedContent: options.content,
     scope: options.scope,
     ...(options.unitSearchDirs ? { unitSearchDirs: options.unitSearchDirs } : {}),
+    acceptDropIns: options.acceptDropIns ?? false,
     adapter,
   });
   assertNoForeignUnit(options.unitName, options.unitPath, preCheck);
@@ -249,6 +263,7 @@ async function applySystemdUnit(
       expectedContent: options.content,
       scope: options.scope,
       ...(options.unitSearchDirs ? { unitSearchDirs: options.unitSearchDirs } : {}),
+      acceptDropIns: options.acceptDropIns ?? false,
       adapter,
     });
     if (loaded.status !== 'matches') {
@@ -267,11 +282,7 @@ async function applySystemdUnit(
       ]);
     }
     didRestart = true;
-    await runSystemctlChecked(adapter, options.scope, [
-      'restart',
-      '--',
-      options.unitName,
-    ]);
+    await restartSystemdUnit(adapter, options.scope, options.unitName);
     const settled = await waitForStableSystemdUnit(
       options.unitName,
       options.scope,
@@ -287,9 +298,11 @@ async function applySystemdUnit(
       stableForMs: settled.stableForMs,
     };
   } catch (cause) {
+    if (stays) throw cause;
     let rolledBack = false;
     let rollbackError: unknown;
     try {
+      await beforeRestore?.();
       await restorePreviousUnit(adapter, options, {
         // The file put back keeps the mode it had, not the candidate's.
         mode: standing.kind === 'file' ? standing.mode : mode,
@@ -323,7 +336,7 @@ async function applySystemdUnit(
 export function installAndStartSystemdUnit(
   options: ApplySystemdUnitOptions,
 ): Promise<SystemdApplyResult> {
-  return applySystemdUnit(options, true);
+  return applySystemdUnit(options, { enable: true });
 }
 
 /**
@@ -333,5 +346,5 @@ export function installAndStartSystemdUnit(
 export function reloadSystemdUnit(
   options: ApplySystemdUnitOptions,
 ): Promise<SystemdApplyResult> {
-  return applySystemdUnit(options, false);
+  return applySystemdUnit(options, { enable: false });
 }

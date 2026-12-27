@@ -3,21 +3,21 @@
 import { TooltipProvider } from '@radix-ui/react-tooltip';
 import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toaster';
-import { type PublicOrigins, setPublicOrigins } from '@/lib/api/cross-origin';
+import { setApiPublicUrl } from '@/lib/api/cross-origin';
 import { ReactQueryProvider } from './react-query';
 import { RealtimeProvider } from './realtime';
 
 export function ClientProviders({
-  origins,
+  apiPublicUrl,
   children,
 }: {
-  origins: PublicOrigins;
+  apiPublicUrl: string | undefined;
   children: ReactNode;
 }) {
   // Recorded before any child renders, so the realtime socket can be built
-  // lazily on first use. Idempotent: the same values every render. `undefined`
+  // lazily on first use. Idempotent: the same value every render. `undefined`
   // means this deployment serves both roles on one origin.
-  setPublicOrigins(origins);
+  setApiPublicUrl(apiPublicUrl);
 
   return (
     <ReactQueryProvider>

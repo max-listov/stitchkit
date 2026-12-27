@@ -32,7 +32,7 @@ const API_FILE = join(ROOT, 'docs/api/reference.md');
 const OUT_DIR = join(ROOT, 'packages/core');
 const PACKAGE_JSON = join(OUT_DIR, 'package.json');
 const SLICE_DIR = 'llms';
-const REPO = 'https://github.com/max-listov/stitchkit/blob/master';
+const REPO = 'https://github.com/max-listov/stitchkit/blob/main';
 
 /** The hard ceiling for one slice file, in bytes. */
 export const SLICE_LIMIT_BYTES = 50 * 1024;
@@ -85,12 +85,9 @@ export const GUIDE_SLICES: GuideMap = {
   },
   'agent-composition.md': {
     primary: './agent-runtime/harness',
-    also: [
-      './agent-runtime/browser',
-      './agent-runtime/react',
-      './agent-runtime/realtime',
-      './agent-runtime/testing',
-    ],
+    also: ['browser', 'react', 'realtime', 'testing'].map(
+      (sub) => `./agent-runtime/${sub}`,
+    ),
   },
   'agent-runtime.md': {
     primary: './agent-runtime',
@@ -113,6 +110,7 @@ export const GUIDE_SLICES: GuideMap = {
   'sandbox.md': { primary: './agent-runtime/sandbox' },
   'products.md': { primary: './products/install', also: ['./products'] },
   'local-service.md': { primary: './local-service' },
+  'program.md': { primary: './program' },
   'native-io.md': { primary: './process', also: ['./files', './files/packaging'] },
   'primitives.md': { primary: './primitives' },
   'application-migration-recipes.md': { primary: './application' },
@@ -134,7 +132,7 @@ export const GUIDE_SLICES: GuideMap = {
   'env.md': { primary: './env' },
   'geo.md': { primary: './geo', also: ['./geo/contract'] },
   'xlsx.md': { primary: './xlsx' },
-  'voice.md': { primary: './voice' },
+  'voice.md': { primary: './voice', also: ['./voice/deepgram', './voice/elevenlabs'] },
   'sync.md': { primary: './sync', also: ['./sync/postgres', './application'] },
   'telegram.md': {
     primary: './telegram',

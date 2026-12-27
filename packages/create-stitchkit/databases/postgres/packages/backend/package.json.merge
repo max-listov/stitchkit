@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@app/db": "workspace:*",
+    "@prisma/adapter-pg": "^7.10.1"
+  }
+}

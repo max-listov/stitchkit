@@ -753,7 +753,11 @@ describe('createCli — declarative command presentation policy', () => {
 
     const typo = await run(['--json', 'logz'], presentation);
     expect(typo.code).toBe(4);
-    expect(typo.err).toContain('Unknown command "logz"');
+    expect(JSON.parse(typo.err).details).toEqual({
+      message: 'Unknown command "logz"',
+      operation: 'logz',
+      didYouMean: ['logs'],
+    });
 
     for (const argv of [
       ['--wait-timeout', '30', 'logs', '--help'],
@@ -1480,7 +1484,7 @@ describe('parseCliArgs — unit', () => {
         'Unknown option "-x"',
       );
       expect(() => parseCliArgs(['a', '-n100'], transcript, policy)).toThrow(
-        'Unknown option "-n100"',
+        'Unknown option "-n…"',
       );
     });
 

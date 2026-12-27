@@ -122,6 +122,7 @@ export function spawnSubprocessAttempt(input: {
       ...(spec.cwd !== undefined && { cwd: spec.cwd }),
       ...(spec.env !== undefined && { env: spec.env }),
       envPolicy: spec.envPolicy,
+      rights: spec.rights,
       signal: stopAbort.signal,
       group: 'own',
       ownerLoss: 'terminate',

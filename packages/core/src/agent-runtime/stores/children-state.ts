@@ -38,6 +38,16 @@ export interface AgentChildManagerConfig {
   ): AgentChildRemainingBudget | Promise<AgentChildRemainingBudget>;
   /** Children of one parent that may be spawned or running at once; one more refuses. */
   maxActiveChildren: number;
+  /**
+   * Optional application policy checked before spawning a child (for example enforcing that
+   * helper permissions never widen beyond the parent's, or validating allowed models/presets).
+   */
+  authorizeSpawn?(request: {
+    parentConversationId: string;
+    childConversationId: string;
+    childInput: unknown;
+    budget: AgentChildBudget;
+  }): void | Promise<void>;
   now?: () => Date;
 }
 

@@ -1,0 +1,72 @@
+### 3. Where it is kept
+
+The table is one more entry in the list of migrations:
+
+```diff packages/backend/src/lib/migrations.ts
+@@ -4,4 +4,17 @@
+  * The tables, as the list of changes that made them. A change of a table is a new entry at
+  * the end. One that has run is never edited: the database refuses a history that differs.
+  */
+-export const migrations = defineSqliteMigrations([]);
++export const migrations = defineSqliteMigrations([
++  {
++    version: 1,
++    name: 'guestbook',
++    statements: [
++      `CREATE TABLE guestbook (
++        id TEXT PRIMARY KEY,
++        name TEXT NOT NULL,
++        message TEXT NOT NULL,
++        created_at TEXT NOT NULL
++      )`,
++    ],
++  },
++]);
+```
+
+There is no command to run: the server applies what is new when it starts. A column added
+later is the next entry, `version: 2` with an `ALTER TABLE … ADD COLUMN`; never change an
+entry that has run. The rows that are already there need a default:
+
+| The field | Its column |
+|---|---|
+| text that may stay empty | `TEXT NOT NULL DEFAULT ''` |
+| yes or no | `INTEGER NOT NULL DEFAULT 0`; it is read back as `0` or `1`, so the store says `row.seen === 1` |
+| a number | `INTEGER NOT NULL DEFAULT 0` |
+
+The two functions of the next file are all that the feature knows about the database, so
+another database changes this file and nothing after it.
+
+```ts packages/backend/src/lib/guestbook-store.ts
+import type { Guestbook, GuestbookEntry, SignGuestbook } from '@app/shared';
+import { database } from './db';
+
+const SHOWN = 50;
+
+export async function readGuestbook(): Promise<Guestbook> {
+  const items = database()
+    .query<GuestbookEntry, [number]>(
+      `SELECT id, name, message, created_at AS createdAt
+       FROM guestbook ORDER BY id DESC LIMIT ?`,
+    )
+    .all(SHOWN);
+  const count = database()
+    .query<{ total: number }, []>('SELECT count(*) AS total FROM guestbook')
+    .get();
+  return { items, total: count?.total ?? 0 };
+}
+
+export async function addEntry({ name, message }: SignGuestbook): Promise<void> {
+  database()
+    .query(
+      `INSERT INTO guestbook (id, name, message, created_at)
+       VALUES ($id, $name, $message, $createdAt)`,
+    )
+    .run({
+      id: Bun.randomUUIDv7(),
+      name,
+      message,
+      createdAt: new Date().toISOString(),
+    });
+}
+```

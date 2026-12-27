@@ -1,0 +1,18 @@
+{
+  "env": {
+    "variables": [
+      {
+        "name": "OWNER_PASSWORD_HASH",
+        "shape": "string",
+        "required": false,
+        "secret": true
+      },
+      {
+        "name": "TRUSTED_PROXIES",
+        "shape": "integer",
+        "required": false,
+        "secret": false
+      }
+    ]
+  }
+}

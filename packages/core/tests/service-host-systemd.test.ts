@@ -43,6 +43,10 @@ describe('service-host systemd unit rendering', () => {
       'ExecStart=/usr/local/bin/daemon --flag "100%% $$HOME \\"quoted\\" \\\\path" ""\n',
     );
     expect(unit).toContain('ExecStartPre=/usr/bin/env CHECK=$$VAL RATE=50%%\n');
+    // Only an argument can have a variable in it: in a path systemd would look for both signs.
+    expect(
+      renderSystemdServiceUnit({ description: 'x', execStart: ['/srv/$a b/run', '$c'] }),
+    ).toContain('ExecStart="/srv/$a b/run" $$c\n');
     expect(unit).toContain('WorkingDirectory=/var/lib/daemon/100%%\n');
     expect(unit).toContain('Environment="API_PRICE=$99"\n');
     expect(unit).toContain('Environment="FORMAT=100%% \\"ok\\" \\\\dir"\n');

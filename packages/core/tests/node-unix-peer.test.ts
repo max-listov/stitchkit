@@ -7,6 +7,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdtempSync,
   realpathSync,
   rmSync,
@@ -14,7 +15,7 @@ import {
 } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import {
@@ -45,6 +46,7 @@ const PeerSchema = z
     uid: z.number(),
     pidVersion: z.number().nullable(),
     executable: z.string().nullable(),
+    name: z.string().nullable(),
   })
   .nullable();
 const contract = defineContract(
@@ -164,8 +166,23 @@ describe('the process on the other end', () => {
     copyFileSync(curl, copy);
     chmodSync(copy, 0o755);
     const { seen } = await askAs(copy, curlTo(path));
+    expect(seen?.name).toBe('owner-app');
     // The kernel names the place, and the temporary directory of a Mac is behind a link.
     expect(seen?.executable).toBe(realpathSync(copy));
+  });
+
+  test('a file with two names is told by the one that was started', async () => {
+    const { path } = await serve();
+    const root = directory();
+    const service = join(root, 'home-service');
+    const watcher = join(root, 'home-watcher');
+    copyFileSync(curl, service);
+    chmodSync(service, 0o755);
+    linkSync(service, watcher);
+    for (const program of [service, watcher]) {
+      const { seen } = await askAs(program, curlTo(path));
+      expect(seen?.name).toBe(basename(program));
+    }
   });
 
   test('programs that call at once are each named', async () => {

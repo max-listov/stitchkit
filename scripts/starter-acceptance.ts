@@ -1,15 +1,16 @@
 import { Database } from 'bun:sqlite';
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Database as StarterDatabase } from '../packages/create-stitchkit/src/options';
 import { createStarterLaneDatabase } from './starter-database';
-import type { StarterLaneBrowser } from './starter-lane-options';
+import { browserProjects, type StarterLaneBrowser } from './starter-lane-options';
 
 const ASSERT_CURRENT =
   "import { assertArtifactMatchesSource } from './scripts/build-stamp.ts'; assertArtifactMatchesSource();";
 
 /**
  * Run the generated project's own `acceptance:local` on the artifact just built, and prove it
- * leaves nothing behind: the board store the environment names is untouched, the run's temporary
+ * leaves nothing behind: the file the environment names is untouched, the run's temporary
  * directory is gone, and the artifact is still this source's. An edit must still be refused, or
  * the last check would prove nothing.
  */
@@ -19,14 +20,15 @@ export async function runStarterAcceptance(input: {
   readonly mode: 'target' | 'head';
   readonly browser: StarterLaneBrowser;
   readonly env: Record<string, string | undefined>;
+  readonly database: StarterDatabase;
 }): Promise<void> {
   const { generated, workspace, mode, browser } = input;
   const scratch = join(workspace, 'acceptance-tmp');
   await mkdir(scratch, { recursive: true });
   const sentinel = join(workspace, 'sentinel.sqlite');
-  const board = new Database(sentinel, { create: true });
-  board.run('CREATE TABLE kept (n INTEGER)');
-  board.close();
+  const store = new Database(sentinel, { create: true });
+  store.run('CREATE TABLE kept (n INTEGER)');
+  store.close();
   const before = await readFile(sentinel);
 
   const exec = async (command: string[], env: Record<string, string | undefined>) =>
@@ -37,28 +39,27 @@ export async function runStarterAcceptance(input: {
       stdout: 'inherit',
       stderr: 'inherit',
     }).exited;
-  const database = await createStarterLaneDatabase(mode);
+  const server =
+    input.database === 'postgres' ? await createStarterLaneDatabase(mode) : undefined;
   try {
-    const projects =
-      browser === 'chromium'
-        ? ['--project=chromium', '--project=mobile-chromium']
-        : browser === 'webkit'
-          ? ['--project=webkit']
-          : [];
-    const exitCode = await exec(['bun', 'run', 'acceptance:local', ...projects], {
-      ...input.env,
-      ACCEPTANCE_DATABASE_URL: database.url,
-      BOARD_STORE_PATH: sentinel,
-      TMPDIR: scratch,
-    });
+    const exitCode = await exec(
+      ['bun', 'run', 'acceptance:local', ...browserProjects(browser)],
+      {
+        ...input.env,
+        ...(server && { ACCEPTANCE_DATABASE_URL: server.url }),
+        // What a role would write to if the run did not give it a file of its own.
+        ...(input.database === 'sqlite' && { DATABASE_PATH: sentinel }),
+        TMPDIR: scratch,
+      },
+    );
     if (exitCode !== 0)
       throw new Error(`acceptance:local failed with exit code ${exitCode}`);
   } finally {
-    await database.dispose();
+    await server?.dispose();
   }
 
   if (!before.equals(await readFile(sentinel))) {
-    throw new Error('acceptance:local wrote to the board store the environment names');
+    throw new Error('acceptance:local wrote to the store the environment names');
   }
   const left = (await readdir(scratch)).filter((name) =>
     name.startsWith('acceptance-state-'),

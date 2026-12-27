@@ -1,4 +1,3 @@
-import { serviceSurfacesAreOpen } from '@app/config/variables';
 import { webEnv } from './env-definition';
 
 /**
@@ -7,8 +6,3 @@ import { webEnv } from './env-definition';
  * winning over the file.
  */
 export const env = webEnv.load();
-
-/** Whether the catalogue and the OpenAPI document answer; read where a request is served. */
-export function catalogueIsOpen(): boolean {
-  return serviceSurfacesAreOpen(env);
-}

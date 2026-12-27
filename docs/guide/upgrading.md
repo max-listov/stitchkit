@@ -1,5 +1,141 @@
 # Upgrading stitchkit
 
+## Unreleased migration: launcher-commands
+
+**Who must act:** projects that build the app of a service with `program: { kind: 'launcher' }`, or call `ensureSignedBundle`, `compileMacosLauncher` or `renderMacosLauncherSource`. Every such app has to be built and installed again.
+
+A launcher took every command from launchd, and any program of the person can write a launchd job ([ADR 0386](../decisions/0386-a-launcher-does-not-believe-the-job-that-starts-it.md)).
+
+1. Name what the service is started with, the same as `program.args` of `createMacosService`. `{ home: '…' }` is one file of the account, `{ any: 'word' }` one value and `{ any: 'path' }` any absolute path:
+
+   ```ts
+   // Before
+   program: { kind: 'launcher' }
+
+   // After
+   program: {
+     kind: 'launcher',
+     commands: [['agent', '--config', { home: '.config/home/node.json' }]],
+     programIdentifiers: ['com.example.home.service.program'],
+   }
+   ```
+
+2. Name in `programIdentifiers` what the program is signed as: `signing.identifier` of `buildBunProgram`, the `Identifier` that `codesign -dvv` shows. It must not be the identifier of the app.
+3. Name the variables of `environment` in `variables` of the launcher, or move them there into `environment`. `PATH`, `HOME`, `TMPDIR`, `USER` and `SHELL` never come from the definition of the service; write a `PATH` into the launcher.
+4. A service that needs a directory gets it with `workingDirectory` of the launcher. Without one it starts in `/`.
+5. In the configuration of `ensureSignedBundle`, `compileMacosLauncher` and `renderMacosLauncherSource`, replace `forwardArgv: true` with `commands`, and add `programIdentifiers` where there is no `targetExecutable`. Name the variables your program needs there too: it no longer gets the others.
+6. An app that runs commands of others by its purpose says `commands: 'any'`. Allow it nothing in macOS.
+
+## Unreleased migration: service-not-ready
+
+**Who must act:** projects that catch `LaunchdJobError` around `install` or `restart` of `createMacosService`, those whose `ready` rejects to stop an installation at once, and those whose `ready` reads `pid`.
+
+A program that ends as soon as it starts and one that never answers are the same failure to whoever installs it, so both are `MacosAppError` with the code `NOT_READY`.
+
+1. Replace the check for `UNSTABLE_CANDIDATE` and `START_TIMEOUT` with one for `NOT_READY`. The message names the log, and `error.cause` is the error from before.
+2. Read `error.earlierIsBack` instead of the words of the message, when you tell the person whether the earlier service runs again.
+3. Let `ready` ask once. A rejection means that the service does not answer yet: it is asked again until `readyTimeoutMs`, and the last reason is in the error. Delete the loop around your question, also the one that waited for the port.
+4. Replace `pid` in `ready` with `owns`: `answer.pid === pid` becomes `await owns(answer.pid)`. Delete the code that looked for the parent of the process that answers. A `ready` that only checked that there is a PID has to ask the service for something it can answer when it works.
+
+`reloadLaunchdJob` throws `LaunchdJobError` as before.
+
+## Unreleased migration: product-command
+
+**Who must act:** projects that read `command` of a `ProductDescription` themselves. A description with one name stays as it is, and so does `createProductInstaller`.
+
+`command` may be one name for every system or `{ darwin, linux }`. Replace `product.command` with `productCommand(product, 'darwin')` or `productCommand(product, 'linux')`, for the system the command runs on.
+
+## Unreleased migration: stdio-close-reason
+
+**Who must act:** projects that give `onClose` of `bindStdioProcessSignals` a function with a typed parameter, or that watch `process.stdin` beside the binding.
+
+A stdio MCP server now ends when its client closes the input ([ADR 0387](../decisions/0387-a-stdio-mcp-server-ends-with-its-client.md)), and `onClose` hears of that too.
+
+1. Type the parameter of `onClose` as `StdioCloseReason` instead of `ProcessSignalName`. It is the signal, or `'closed'`.
+2. Delete your own wait for the end of the input:
+
+   ```ts
+   // Before
+   const closed = Promise.withResolvers<void>()
+   process.stdin.once('end', closed.resolve)
+   process.stdin.once('close', closed.resolve)
+   await Promise.race([binding.promise, closed.promise])
+   binding.close()
+   await server.close()
+
+   // After
+   await binding.promise
+   ```
+
+## Unreleased migration: harness-instructions
+
+**Who must act:** projects that call `createHeadlessAgentHarness` or `createAgentHarnessFileResources` from `stitchkit/agent-runtime/harness`, or reference the `read_resource` tool in tool approvals or UI hints.
+
+`createAgentHarnessFileResources`, `read_resource`, and the `resources` / `limits` / `estimateResourceTokens` options on `createHeadlessAgentHarness` are replaced by per-run `loadAgentInstructions` and `read_skill`. Rules and skill catalogs now reload fresh once per run, opened skill bodies are injected into the step system message after the cache breakpoint, and opened skills survive history compaction across runs.
+
+1. Replace `createAgentHarnessFileResources` with `loadAgentInstructions` inside `instructions.load` (or omit `instructions` if the harness uses no rule files or skills):
+
+   ```ts
+   // Before
+   const resources = createAgentHarnessFileResources({
+     roots: [
+       { id: 'instructions', path: path.join(workspace, 'instructions'), kind: 'instruction' },
+       { id: 'skills', path: path.join(workspace, 'skills'), kind: 'skill' },
+     ],
+   });
+   createHeadlessAgentHarness({
+     resources: { load: () => resources.load() },
+     estimateResourceTokens: estimate,
+     tools: (ctx) =>
+       mountAgentTools({
+         runtimeTools: [...codingTools, ...resources.runtimeTools],
+         access: { gate: ctx.toolFenceLifecycle },
+       }),
+     loop: { toolApproval: { read_resource: 'approved' } },
+   });
+
+   // After
+   createHeadlessAgentHarness({
+     instructions: {
+       load: () =>
+         loadAgentInstructions({
+           rules: [{ path: path.join(workspace, 'AGENTS.md'), optional: true }],
+           skills: [{ path: path.join(workspace, 'skills'), optional: true }],
+         }),
+       estimateTokens: estimate,
+     },
+     tools: (ctx) =>
+       mountAgentTools({
+         runtimeTools: [...codingTools, ...ctx.instructions.runtimeTools],
+         access: { gate: ctx.toolFenceLifecycle },
+       }),
+     loop: { toolApproval: { read_skill: 'approved' } },
+   });
+   ```
+
+2. Update `onProfile` consumers to read `event.instructions` (`revision`, `rules`, `catalog`, `skipped`, `opened`, `missing`) instead of `event.resources` and `event.diagnostics`.
+
+## Unreleased migration: mount-connections-close
+
+**Who must act:** projects that call `mountConnections` from `stitchkit/tools/connections`.
+
+`mountConnections` now supports local stdio MCP servers whose child process stays alive across calls and needs an explicit shutdown handle. It returns `{ tools, close }` (`MountedConnections`) instead of a bare tool array.
+
+```ts
+// Before
+const tools = await mountConnections(connections)
+
+// After
+const { tools, close } = await mountConnections(connections)
+// Call `await close()` on shutdown (idempotent; safe for HTTP and OpenAPI too).
+```
+
+## Unreleased migration: refused-line-record
+
+**Who must act:** scripts and agents that run a StitchKit CLI with `--json` and read the text of a refused line, such as `Unknown option "--topic"`.
+
+With `--json` the refusal is one JSON record on stderr, like any other failure ([ADR 0391](../decisions/0391-a-refused-command-line-says-what-to-type.md)). The exit code stays `2`, and `4` for an unknown command. Read `details.message` where you read the line, and `details.didYouMean` or `details.required` for the names. Without `--json` it is still a sentence, with the hint after it.
+
 ## Released migration: 0.151.0
 
 ### macos-service-app-place
@@ -4792,6 +4928,9 @@ package**, and prints every breaking section your range crosses, oldest first,
 each with its **Who must act** line — the list this guide's migrations expand
 on — and then the fixes of that range that name what they touch. Nothing to clone, nothing to be told: `--from` / `--to` override either end
 of the range if you want a different one.
+
+A build made before its release, such as `1.2.0-rc.1`, is a target too: the changes that are not
+released yet are listed under its version.
 
 So upgrading is: read the `### ⚠️ Breaking changes` of every version *above* your
 current one *up to* your target, and apply each snippet.

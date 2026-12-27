@@ -1,0 +1,12 @@
+{
+  "overrides": { "zod": "4.6.7" },
+  "scripts": {
+    "start": "bun server/index.ts",
+    "inquiries": "bun server/list.ts"
+  },
+  "dependencies": {
+    "nodemailer": "^11.2.1",
+    "stitchkit": "catalog:",
+    "zod": "4.6.7"
+  }
+}

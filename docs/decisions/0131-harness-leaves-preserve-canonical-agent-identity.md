@@ -3,9 +3,9 @@ title: "ADR 0131: Harness leaves preserve canonical Agent identity"
 description: "Lazy resources, approvals, control views and coding artifacts compose the existing runtime without a gateway, second history or process supervisor."
 type: decision
 status: accepted
-amendedBy: ["0354"]
+amendedBy: ["0354", "0412"]
 created: 2026-08-30
-updated: 2026-12-08
+updated: 2026-12-26
 ---
 
 # ADR 0131 — Harness leaves preserve canonical Agent identity
@@ -27,7 +27,7 @@ multi-conversation cursors and a pure view reducer. There is no integrated god f
 Filesystem resources use caller-declared absolute roots and public root IDs. One contained,
 symlink-refusing walker supplies deterministic relative paths. Instructions are eager; skills and
 ordinary resources contribute bounded summaries until the direct `harness_read_resource` operation
-reads one exact name. Provenance is `rootId:relative/path`, never an absolute host path.
+reads one exact name. Provenance is `rootId:relative/path`, never an absolute host path (amended by ADR 0412: replaced by per-run `loadAgentInstructions` and `read_skill`, returning receipts while injecting opened skill bodies into a second system block after the cache breakpoint, permitting symlinks contained inside the same skill folder and refusing escaping symlinks with `AgentInstructionError`, and restoring opened skills across compaction via a durable state slot).
 
 Tool approval uses the AI SDK signed two-turn protocol. Request and response are canonical message
 parts. A request terminates its run before the effect; an exact tool-role response is a new durable

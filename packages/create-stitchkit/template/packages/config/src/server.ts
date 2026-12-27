@@ -1,5 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import { readEnvFile } from 'stitchkit/env/file';
 import { applicationEnv } from './variables';
+
+/** Where this project stands. A relative path of its settings starts here, whatever the role. */
+export const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 /**
  * The API role's view of the environment: every declared variable.

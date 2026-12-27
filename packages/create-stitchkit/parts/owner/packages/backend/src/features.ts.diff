@@ -1,0 +1,7 @@
+@@ the import
+ import type { Feature, FeatureContext } from './lib/feature';
++import { openOwner } from './lib/owner';
++import { ownerPasswordHash, ownerSession } from './lib/owner-session';
+@@ the feature
+   const features: Feature[] = [];
++  features.push(openOwner({ passwordHash: ownerPasswordHash, session: ownerSession }));

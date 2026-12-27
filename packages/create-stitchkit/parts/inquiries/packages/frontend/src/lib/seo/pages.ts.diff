@@ -1,0 +1,12 @@
+@@ the name
+   'home', // the page at `/en`
++  'contact',
+@@ the words
+ const seoPages: Record<SeoPageId, SeoPageDefinition> = {
++  contact: {
++    path: '/contact',
++    copy: {
++      en: { title: 'Contact us', description: 'Write to us, and we will answer you.' },
++      de: { title: 'Kontakt', description: 'Schreiben Sie uns, wir antworten Ihnen.' },
++    },
++  },

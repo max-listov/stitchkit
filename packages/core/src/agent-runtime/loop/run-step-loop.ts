@@ -14,6 +14,7 @@ import { sleep } from '../../internal/timers';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type {
   AgentModelDriver,
+  AgentModelFinishReason,
   AgentModelFunctionToolSpec,
   AgentModelRequest,
   AgentModelToolSpec,
@@ -43,6 +44,7 @@ import type {
 } from './run-step-port';
 import { executeStepToolCalls } from './run-tool-executor';
 import { emptyStepToolExecutionResult } from './run-tool-slots';
+import { createToolSwitchOffTracker } from './run-tool-switch-off';
 
 type CallResult =
   | {
@@ -52,11 +54,57 @@ type CallResult =
       readonly responseFinishedAt: number;
       readonly callId: string;
       readonly request: AgentModelRequest;
-      readonly driver: AgentModelDriver;
+      /** The driver chosen for the call, before the port wrapped it, and its name in the records. */
+      readonly chosenDriver: AgentModelDriver;
+      readonly model: StepModel;
     }
   | { readonly kind: 'ended' };
 
-/** The model call of one step, repeated under the retry policy. */
+/** Record one discarded attempt, accumulate its usage, and notify listeners. */
+async function recordDiscardedAttempt<CONTEXT, TOOLS extends AgentToolSet>(
+  port: StepLoopPort<CONTEXT, TOOLS>,
+  state: StepLoopState,
+  discarded: DiscardedStepCall[],
+  call: DiscardedStepCall,
+): Promise<void> {
+  discarded.push(call);
+  if (call.usage !== undefined) {
+    state.discardedUsage = addUsage(state.discardedUsage, call.usage);
+  }
+  await port.discardCall(call);
+  await port.onAttemptDiscarded?.({
+    attempt: call.attempt,
+    ...(call.model !== undefined && { model: call.model }),
+    reason: call.failure.reason,
+    error: call.error,
+    ...(call.usage !== undefined && { usage: call.usage }),
+  });
+  await port.announceDiscard(call);
+}
+
+/** The model of a step, then the spares that have not failed yet. */
+function stepCandidates<CONTEXT, TOOLS extends AgentToolSet>(
+  port: StepLoopPort<CONTEXT, TOOLS>,
+  state: StepLoopState,
+  baseDriver: AgentModelDriver,
+): readonly AgentModelDriver[] {
+  const spares = port.fallbackDrivers ?? [];
+  const next = state.committedDriver ? spares.indexOf(state.committedDriver) + 1 : 0;
+  return [baseDriver, ...spares.slice(next).filter((spare) => spare !== baseDriver)];
+}
+
+/** Whether the client tools of a finished call run: then its text is not the answer yet. */
+function goesOnWithTools(
+  consumed: ConsumedStepStream,
+  finishReason: AgentModelFinishReason,
+): boolean {
+  return (
+    consumed.rawToolCalls.length > 0 &&
+    !isStepUnsafeForClientTools(finishReason, consumed.sawErrorPart)
+  );
+}
+
+/** The model call of one step, repeated under retry and handed to a spare driver when it may be. */
 async function callStepModel<CONTEXT, TOOLS extends AgentToolSet>(
   port: StepLoopPort<CONTEXT, TOOLS>,
   state: StepLoopState,
@@ -67,121 +115,172 @@ async function callStepModel<CONTEXT, TOOLS extends AgentToolSet>(
     readonly specs: readonly AgentModelToolSpec[];
     readonly deferredSpecs: readonly AgentModelFunctionToolSpec[];
     readonly baseDriver: AgentModelDriver;
-    readonly stepModel: StepModel;
   },
 ): Promise<CallResult> {
-  const windowStart = performance.now();
+  const candidates = stepCandidates(port, state, step.baseDriver);
   const discarded: DiscardedStepCall[] = [];
-  for (let attempt = 1; ; attempt += 1) {
-    port.signal.throwIfAborted();
-    const callId = port.newCallId();
-    const driver = await port.openCall({
-      stepNumber: step.stepNumber,
-      attempt,
-      callId,
-      stepModel: step.stepModel,
-      driver: step.baseDriver,
-      instructions: step.instructions,
-      messages: state.currentMessages,
-    });
-    const request = port.buildRequest({
-      prepared: step.prepared,
-      instructions: step.instructions,
-      messages: state.currentMessages,
-      specs: step.specs,
-      deferredSpecs: step.deferredSpecs,
-      callId,
-      stepNumber: step.stepNumber,
-    });
-    let decided:
-      | { error: unknown; failure: AgentProviderFailure; delayMs: number }
-      | undefined;
-    let refused = false;
-    const decide = async (error: unknown): Promise<boolean> => {
-      if (decided !== undefined) return true;
-      if (refused || port.signal.aborted || !port.retry || port.callInvokedTool())
-        return false;
-      const failure = classifyProviderFailure(error);
-      const decision = await port.decideRetry({
-        error,
-        attempt,
-        failure,
-        elapsedMs: Math.max(0, performance.now() - windowStart),
-      });
-      if (!decision.retry) {
-        refused = true;
-        return false;
-      }
-      decided = { error, failure, delayMs: decision.delayMs };
-      return true;
-    };
-    let usage: AgentUsage | undefined;
-    let failedError: unknown;
-    try {
-      const outcome = await port.streamCall({
+  let attempt = 0;
+
+  for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
+    const candidateDriver = candidates[candidateIndex];
+    if (!candidateDriver) continue;
+    const stepModel = port.stepModel(candidateDriver);
+    const canTakeOver = (): boolean =>
+      candidateIndex + 1 < candidates.length &&
+      !port.signal.aborted &&
+      port.canTakeOver?.(step.stepNumber) === true &&
+      !port.callInvokedTool();
+    const windowStart = performance.now();
+
+    for (let candidateAttempt = 1; ; candidateAttempt += 1) {
+      port.signal.throwIfAborted();
+      attempt += 1;
+      const callId = port.newCallId();
+      const driver = await port.openCall({
         stepNumber: step.stepNumber,
         attempt,
         callId,
-        driver,
-        request,
-        stepModel: step.stepModel,
-        retryOnFailure: decide,
+        stepModel,
+        driver: candidateDriver,
+        instructions: step.instructions,
+        messages: state.currentMessages,
       });
-      if (outcome.kind === 'ended') return outcome;
-      if (outcome.kind === 'finished') {
-        if (outcome.consumed.finishPart) return { ...outcome, callId, request, driver };
-        if ((await port.missingFinish(outcome.consumed, driver)) === 'ended') {
-          return { kind: 'ended' };
-        }
-      } else {
-        usage = outcome.usage;
-        if (outcome.kind === 'failed') failedError = outcome.error;
-      }
-    } catch (error) {
-      if (port.signal.aborted || !hasProviderOrigin(error)) throw error;
-      failedError = error;
-    }
-    if (decided === undefined) {
-      const error = failedError;
-      if (!(await decide(error))) {
+      const request = port.buildRequest({
+        prepared: step.prepared,
+        instructions: step.instructions,
+        messages: state.currentMessages,
+        specs: step.specs,
+        deferredSpecs: step.deferredSpecs,
+        callId,
+        stepNumber: step.stepNumber,
+      });
+      let decided:
+        | { error: unknown; failure: AgentProviderFailure; delayMs: number }
+        | undefined;
+      let refused = false;
+      const decide = async (error: unknown): Promise<boolean> => {
+        if (decided !== undefined) return true;
+        if (refused || port.signal.aborted || !port.retry || port.callInvokedTool())
+          return false;
         const failure = classifyProviderFailure(error);
-        const spent =
-          state.discardedUsage !== undefined
-            ? addUsage(state.stepUsage, state.discardedUsage)
-            : state.stepUsage;
-        throw port.refuseRetry({
+        const decision = await port.decideRetry({
           error,
-          attempts: [
-            ...discarded,
-            { attempt, error, failure, ...(usage !== undefined && { usage }) },
-          ],
-          usage: usage !== undefined ? addUsage(spent, usage) : spent,
+          attempt: candidateAttempt,
+          failure,
+          elapsedMs: Math.max(0, performance.now() - windowStart),
         });
+        if (!decision.retry) {
+          refused = true;
+          return false;
+        }
+        decided = { error, failure, delayMs: decision.delayMs };
+        return true;
+      };
+      let usage: AgentUsage | undefined;
+      let failedError: unknown;
+      try {
+        const outcome = await port.streamCall({
+          stepNumber: step.stepNumber,
+          attempt,
+          callId,
+          driver,
+          request,
+          stepModel,
+          retryOnFailure: decide,
+        });
+        if (outcome.kind === 'ended') return outcome;
+        if (outcome.kind === 'finished') {
+          const { finishPart } = outcome.consumed;
+          if (finishPart) {
+            const refusal =
+              canTakeOver() && !goesOnWithTools(outcome.consumed, finishPart.finishReason)
+                ? port.refuseAnswer?.({
+                    consumed: outcome.consumed,
+                    finishPart,
+                    steps: state.steps,
+                  })
+                : undefined;
+            if (refusal !== undefined) {
+              await recordDiscardedAttempt(port, state, discarded, {
+                attempt,
+                model: stepModel,
+                error: refusal,
+                failure: { reason: 'unknown', retryable: false, evidence: 'none' },
+                usage: statedUsage(finishPart.usage),
+              });
+              break;
+            }
+            return {
+              ...outcome,
+              callId,
+              request,
+              chosenDriver: candidateDriver,
+              model: stepModel,
+            };
+          }
+          if ((await port.missingFinish(outcome.consumed, driver)) === 'ended') {
+            return { kind: 'ended' };
+          }
+        } else {
+          usage = outcome.usage;
+          if (outcome.kind === 'failed') failedError = outcome.error;
+        }
+      } catch (error) {
+        if (port.signal.aborted || !hasProviderOrigin(error)) throw error;
+        failedError = error;
       }
+      if (decided === undefined) {
+        const error = failedError;
+        if (!(await decide(error))) {
+          const failure = classifyProviderFailure(error);
+          if (canTakeOver() && port.canFallbackOnError?.(error) !== false) {
+            await recordDiscardedAttempt(port, state, discarded, {
+              attempt,
+              model: stepModel,
+              error,
+              failure,
+              ...(usage !== undefined && { usage }),
+            });
+            break;
+          }
+          const spent =
+            state.discardedUsage !== undefined
+              ? addUsage(state.stepUsage, state.discardedUsage)
+              : state.stepUsage;
+          throw port.refuseRetry({
+            error,
+            attempts: [
+              ...discarded,
+              {
+                attempt,
+                model: stepModel,
+                error,
+                failure,
+                ...(usage !== undefined && { usage }),
+              },
+            ],
+            usage: usage !== undefined ? addUsage(spent, usage) : spent,
+          });
+        }
+      }
+      if (decided === undefined) throw failedError;
+      // Stopped while the failed call drained: the run ends; nothing is retried or discarded.
+      if (port.signal.aborted) return { kind: 'ended' };
+      const call: DiscardedStepCall = {
+        attempt,
+        model: stepModel,
+        error: decided.error,
+        failure: decided.failure,
+        ...(usage !== undefined && { usage }),
+      };
+      await recordDiscardedAttempt(port, state, discarded, call);
+      if (decided.delayMs > 0) await sleep(decided.delayMs, port.signal);
+      // Stopped during the pause: the next call never starts, so nothing announces it.
+      if (port.signal.aborted) return { kind: 'ended' };
+      await port.announceRetry(call);
     }
-    if (decided === undefined) throw failedError;
-    // Stopped while the failed call drained: the run ends; nothing is retried or discarded.
-    if (port.signal.aborted) return { kind: 'ended' };
-    const call: DiscardedStepCall = {
-      attempt,
-      error: decided.error,
-      failure: decided.failure,
-      ...(usage !== undefined && { usage }),
-    };
-    discarded.push(call);
-    if (usage !== undefined) state.discardedUsage = addUsage(state.discardedUsage, usage);
-    await port.discardCall(call);
-    await port.onAttemptDiscarded?.({
-      attempt,
-      reason: call.failure.reason,
-      ...(usage !== undefined && { usage }),
-    });
-    await port.announceDiscard(call);
-    if (decided.delayMs > 0) await sleep(decided.delayMs, port.signal);
-    // Stopped during the pause: the next call never starts, so nothing announces it.
-    if (port.signal.aborted) return { kind: 'ended' };
-    await port.announceRetry(call);
   }
+  return { kind: 'ended' };
 }
 
 /** One step: prepare, call, execute client tools, record. */
@@ -203,7 +302,7 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
     initialMessages: port.initialMessages,
     initialInstructions: port.initialInstructions,
     instructions: defaultInstructions,
-    driver: port.baseDriver,
+    driver: state.committedDriver ?? port.baseDriver,
     activeTools: declaredTools,
   });
   const injected = await port.takeInjectedMessages();
@@ -218,8 +317,7 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
     port.tools && prepared?.deferredTools !== undefined
       ? buildActiveToolSpecs(port.tools, prepared.deferredTools).specs
       : [];
-  const baseDriver = prepared?.driver ?? port.baseDriver;
-  const stepModel = port.stepModel(baseDriver);
+  const baseDriver = prepared?.driver ?? state.committedDriver ?? port.baseDriver;
 
   const call = await callStepModel(port, state, {
     stepNumber,
@@ -228,9 +326,11 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
     specs,
     deferredSpecs,
     baseDriver,
-    stepModel,
   });
   if (call.kind === 'ended') return 'ended';
+  if (port.fallbackDrivers?.includes(call.chosenDriver)) {
+    state.committedDriver = call.chosenDriver;
+  }
   const { consumed, stepStartedAt, responseFinishedAt } = call;
   const finishPart = consumed.finishPart;
   if (!finishPart) return 'ended';
@@ -253,6 +353,9 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
           messages: state.currentMessages,
           signal: port.signal,
           mode: port.toolMode,
+          ...(state.toolSwitchOff !== undefined && {
+            switchOffTracker: state.toolSwitchOff,
+          }),
         })
       : emptyStepToolExecutionResult();
   const stepFinishedAt = performance.now();
@@ -274,7 +377,7 @@ async function runOneStep<CONTEXT, TOOLS extends AgentToolSet>(
   const { resolvedResponseId, stepResponseMessages, stepResult } = assembleStepResult({
     stepNumber,
     callId: call.callId,
-    model: stepModel,
+    model: call.model,
     consumed,
     finishPart,
     toolExecution,
@@ -311,6 +414,9 @@ export async function runModelStepLoop<CONTEXT, TOOLS extends AgentToolSet>(
   port: StepLoopPort<CONTEXT, TOOLS>,
   state: StepLoopState,
 ): Promise<StepLoopEnd> {
+  if (port.switchOffTool !== undefined && state.toolSwitchOff === undefined) {
+    state.toolSwitchOff = createToolSwitchOffTracker(port.switchOffTool);
+  }
   for (let stepNumber = 0; ; stepNumber += 1) {
     const outcome = await runOneStep(port, state, stepNumber);
     if (outcome === 'ended') return 'ended';

@@ -25,7 +25,7 @@ const exampleName = existsSync(join(root, '.env.example'))
 describe('the environment file is read by one grammar', () => {
   test('the example, and the .env rendered from it, read without a refusal', async () => {
     const example = readEnvFile(join(root, exampleName), { required: true }).values;
-    expect(Object.keys(example)).toContain('DATABASE_URL');
+    expect(Object.keys(example)).toContain('API_PORT');
 
     const project = await mkdtemp(join(tmpdir(), 'app-env-example-'));
     try {
@@ -40,14 +40,10 @@ describe('the environment file is read by one grammar', () => {
 
   test('every variable the example sets for the application is one it declares', () => {
     const example = readEnvFile(join(root, exampleName), { required: true }).values;
-    // Tooling variables are the checks' own, declared in `scripts/tooling-env.ts`.
-    const tooling = new Set([
-      'ACCEPTANCE_DATABASE_URL',
-      'SMOKE_API_ORIGIN',
-      'SMOKE_WEB_ORIGIN',
-    ]);
+    // Only the acceptance run reads a variable with this beginning.
     const undeclared = Object.keys(example).filter(
-      (name) => !tooling.has(name) && !Object.hasOwn(applicationEnv.shape, name),
+      (name) =>
+        !name.startsWith('ACCEPTANCE_') && !Object.hasOwn(applicationEnv.shape, name),
     );
     expect(undeclared).toEqual([]);
   });
@@ -63,8 +59,8 @@ describe('the environment file is read by one grammar', () => {
  */
 describe('a value with $ reaches the application unchanged', () => {
   const written = {
-    DATABASE_URL: 'postgresql://user:password@127.0.0.1:5432/app$db',
-    BOARD_STORE_PATH: '.data/$HOME/$USER.sqlite',
+    WEB_PUBLIC_URL: 'https://example.com/app$db',
+    TRUSTED_HOSTS: '$HOME.example,$USER.example',
   };
 
   async function readByTheApiRole(withBunfig: boolean): Promise<Record<string, unknown>> {
@@ -94,7 +90,7 @@ describe('a value with $ reaches the application unchanged', () => {
       await writeFile(
         join(project, 'probe.ts'),
         "import { env } from './packages/config/src/server.ts';\n" +
-          'console.log(JSON.stringify({ DATABASE_URL: env.DATABASE_URL, BOARD_STORE_PATH: env.BOARD_STORE_PATH }));\n',
+          'console.log(JSON.stringify({ WEB_PUBLIC_URL: env.WEB_PUBLIC_URL, TRUSTED_HOSTS: env.TRUSTED_HOSTS }));\n',
       );
       const child = Bun.spawn(['bun', 'probe.ts'], {
         cwd: project,
@@ -122,6 +118,6 @@ describe('a value with $ reaches the application unchanged', () => {
 
   test('without it Bun expands $ first — the failure the setting prevents', async () => {
     const read = await readByTheApiRole(false);
-    expect(read.DATABASE_URL).toBe('postgresql://user:password@127.0.0.1:5432/app');
+    expect(read.WEB_PUBLIC_URL).toBe('https://example.com/app');
   }, 30_000);
 });

@@ -43,7 +43,7 @@ const config: McpClientConnectionConfig = {
 };
 const definition = defineMcpClientConnection(config);
 const mounted = mountConnections([definition]);
-const compiled = mounted.then((runtimeTools) =>
+const compiled = mounted.then(({ tools: runtimeTools }) =>
   createCliInvoker({ access: { open: 'local-operator' }, name: 'packed', runtimeTools }),
 );
 const phase: ConnectionPhase = 'discovery';

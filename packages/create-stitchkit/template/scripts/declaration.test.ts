@@ -3,15 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PROJECT_DECLARATION_SCHEMA_VERSION } from 'stitchkit/declaration';
 import { readEnvFile } from 'stitchkit/env/file';
-import appConfig from '../devkit.config';
 import { appDeclaration } from '../packages/config/src/declaration';
-import {
-  assertSupervisionAllowsShutdown,
-  LOCAL_SUPERVISION,
-  renderAppIdentity,
-  renderEnvVariables,
-  terminationBudgetMs,
-} from './declaration';
+import { renderAppIdentity, renderEnvVariables } from './declaration';
 import { ensureLocalEnvironment } from './local-env';
 
 const root = resolve(import.meta.dir, '..');
@@ -36,13 +29,6 @@ describe('the declaration is the source of what is derived from it', () => {
   test('every declared variable appears once, with a shape a reader can act on', () => {
     const derived = renderEnvVariables();
     expect(new Set(derived.map((entry) => entry.name)).size).toBe(derived.length);
-    // Secret although the name does not say so: the address carries the password.
-    expect(derived).toContainEqual({
-      name: 'DATABASE_URL',
-      shape: 'url',
-      required: true,
-      secret: true,
-    });
     // A variable with a default is NOT required — the schema decides, not this list.
     expect(derived).toContainEqual({
       name: 'BIND_HOST',
@@ -59,57 +45,6 @@ describe('the declaration is the source of what is derived from it', () => {
       secret: false,
       members: ['pretty', 'json'],
     });
-  });
-
-  test('devkit.config.ts declares every application role and matches project identity', () => {
-    expect(appConfig.id).toBe(appDeclaration.identity.slug);
-    expect(Object.keys(appConfig.roles).sort()).toEqual(
-      appDeclaration.roles.map((role) => role.name).sort(),
-    );
-    expect(appConfig.roles.api?.preset).toBe('bunApi');
-    expect(appConfig.roles.web?.preset).toBe('nextApp');
-    expect(appConfig.migrate?.kind).toBe('prisma');
-  });
-});
-
-describe('supervision may not be shorter than the code needs', () => {
-  test('the budget is the whole shutdown, not just the drain', () => {
-    for (const role of appDeclaration.roles) {
-      // Drain, then the force that follows it, then cleanup. Comparing against
-      // the drain alone is what let 15s + 5s meet a 20s kill timeout exactly.
-      expect(terminationBudgetMs(role)).toBeGreaterThan(role.drainFloorMs);
-    }
-  });
-
-  test('the local policy and devkit.config.ts allow every role its full shutdown', () => {
-    expect(() =>
-      assertSupervisionAllowsShutdown(appDeclaration, LOCAL_SUPERVISION.killTimeoutMs),
-    ).not.toThrow();
-    for (const [roleName, role] of Object.entries(appConfig.roles)) {
-      const stopMs = role.stopMs;
-      expect(
-        stopMs,
-        `devkit.config.ts role "${roleName}" must declare stopMs`,
-      ).toBeDefined();
-      if (stopMs !== undefined) {
-        expect(() =>
-          assertSupervisionAllowsShutdown(appDeclaration, stopMs),
-        ).not.toThrow();
-      }
-    }
-  });
-
-  test('a timeout that only covers the drain is refused', () => {
-    const floor = Math.max(...appDeclaration.roles.map((role) => role.drainFloorMs));
-    expect(() => assertSupervisionAllowsShutdown(appDeclaration, floor)).toThrow(
-      /killed mid-shutdown/,
-    );
-  });
-
-  test('a timeout one millisecond under the budget is refused', () => {
-    const budget = Math.max(...appDeclaration.roles.map(terminationBudgetMs));
-    expect(() => assertSupervisionAllowsShutdown(appDeclaration, budget - 1)).toThrow();
-    expect(() => assertSupervisionAllowsShutdown(appDeclaration, budget)).not.toThrow();
   });
 });
 
@@ -128,8 +63,6 @@ describe('no repository file carries a value of the place', () => {
   });
 
   const repositoryFiles = [
-    'devkit.config.ts',
-    '.passport.json',
     'project.json',
     'packages/config/src/app-identity.generated.ts',
   ];

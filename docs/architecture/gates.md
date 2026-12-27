@@ -31,7 +31,7 @@ terminal package's own check and tests read the framework's build, which otherwi
 previous one. The steps up to the tests run in order; the heavy lanes after them run side by side.
 
 Release candidates use the structural candidate profile on `release/X.Y.Z`, followed by the complete selected CI
-for the exact SHA. `bun scripts/verify.ts --release` protects a direct unproven master release. `verify` is the whole portable local gate and it runs **every portable gate CI
+for the exact SHA. `bun scripts/verify.ts --release` protects a direct unproven main release. `verify` is the whole portable local gate and it runs **every portable gate CI
 runs**: the frozen-lockfile install every runner performs first and the check that `bun.lock` records
 every workspace manifest, the root included (`scripts/release-lockfile.ts`; the install alone accepts a
 manifest the lock never wrote), lint, the build, typecheck, tests, the
@@ -77,7 +77,7 @@ that trusted an existing `dist` would certify code it never built.
 CI plans evidence per SHA. A release commit, a scheduled run and a manual run select every
 package; an ordinary push or pull request narrows by the paths it changed, and shared tooling,
 workflows, hooks, root manifests and `bun.lock` select every package. A push whose SHA already
-has a successful push run (the master fast-forward of a release branch) selects nothing, so a
+has a successful push run (the main fast-forward of a release branch) selects nothing, so a
 release pays for one full matrix. Portable core, TUI, starter, supervised and real-Darwin lanes
 start independently after the small planner; only publication assembly waits for selected
 evidence and native binaries. A starter-only change runs published-target compatibility, a core
@@ -92,16 +92,16 @@ would cost on the commit being pushed:
 | Push | Local gate | Why |
 | --- | --- | --- |
 | ordinary branch push | `lockfile`, `lint`, `build`, `check`, `test` (~50s) | a red CI run costs one follow-up push |
-| `release(...)` commit to a **`release/**`** branch | metadata, then `lockfile`, `lint`, `build`, `check` and `test:release-metadata` | nothing is published; CI gates that exact SHA before master sees it |
-| `release(...)` commit **to master** with no green run for its SHA | metadata, then `verify --release` for the selected train (heavy concurrency measured from host and cgroup headroom, `VERIFY_HEAVY_CONCURRENCY` overrides) | a red run here cannot be repaired in place |
-| `release(...)` commit to master that CI already passed | metadata only | the fast-forward publishes a tree CI has answered for on this exact SHA |
+| `release(...)` commit to a **`release/**`** branch | metadata, then `lockfile`, `lint`, `build`, `check` and `test:release-metadata` | nothing is published; CI gates that exact SHA before main sees it |
+| `release(...)` commit **to main** with no green run for its SHA | metadata, then `verify --release` for the selected train (heavy concurrency measured from host and cgroup headroom, `VERIFY_HEAVY_CONCURRENCY` overrides) | a red run here cannot be repaired in place |
+| `release(...)` commit to main that CI already passed | metadata only | the fast-forward publishes a tree CI has answered for on this exact SHA |
 | tag only | release metadata; for a **scaffolder** tag also the lockfile check | the commit already has a green exact-SHA run |
 
 The release rows are the whole argument. `assert-subject` requires a tag to sit on a
 `release(<scope>): … in X.Y.Z` commit and `assert-head` requires that commit to be the branch head,
-so a red run on an already-pushed **master** release commit is repaired only by making a **new**
+so a red run on an already-pushed **main** release commit is repaired only by making a **new**
 release commit. That asymmetry is what the expensive local gate buys, and it exists only where the
-commit lands on master unproven. Push the same commit to `release/X.Y.Z` first and CI answers for
+commit lands on main unproven. Push the same commit to `release/X.Y.Z` first and CI answers for
 the exact SHA before anything is published — a red run there is repaired by amending the commit.
 The local gate then has nothing left to prove, and `ciAlreadyAnsweredFor` says so out loud rather
 than skipping silently: it prints whether it skipped because the run was green, because it was not,
@@ -123,9 +123,10 @@ runs the command without it. → ADR 0249.
 
 ## A test run leaves no temporary file behind
 
-The suites call the gate with `--tmpdir`: the run gets a fresh, empty `TMPDIR` (`/tmp/sk-run-XXXXXX`,
+The suites call the gate with `--tmpdir`: the run gets a fresh, empty `TMPDIR` (`/tmp/sk-run-<pid>-XXXXXX`,
 short for unix socket paths, mode `1777` like `/tmp`), and once the command has exited the gate
-names what is left in it, removes it, and fails the run if anything was. A directory recreated by a
+names what is left in it, removes it, and fails the run if anything was. A run that is killed removes
+nothing, so its directory carries its process ID and the next run takes it away. A directory recreated by a
 write the test did not wait for, or by a timer of a resource the test left running, is caught in a
 shard even when the file alone ends first. `scripts/test-suites.test.ts` refuses a suite that is not
 gated this way. Two script tests, `lane-processes` and `load-lane`, run as their own suite
@@ -235,7 +236,7 @@ commit tips pushed to the remote `release/**` namespace receive this profile;
 an ordinary commit, unrelated topic branch or mixed ordinary push keeps fast
 checks. An unproven default-branch release retains the full local gate.
 
-The rest of the unit tests run in the mandatory exact-SHA push CI before any master/tag/npm.
+The rest of the unit tests run in the mandatory exact-SHA push CI before any main/tag/npm.
 A candidate run cannot certify `verify:fast`, which includes tests; it can be skipped
 by an existing fast record for the same tree. Full and fast diagnostic commands retain all their steps.
 Privacy and metadata are never skipped; failed or mismatched CI blocks publication.

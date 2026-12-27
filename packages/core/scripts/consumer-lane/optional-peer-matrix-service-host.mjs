@@ -1,4 +1,4 @@
-/** The `stitchkit/service-host` family of the optional-peer matrix: every subpath runs on Node alone. */
+/** The `stitchkit/service-host` family of the optional-peer matrix: every subpath runs on Node alone, and a contract in a browser too. */
 export function serviceHostPeerCases({ minimalPeers }) {
   return [
     {
@@ -39,6 +39,21 @@ console.log('service-host/macos: ok');`,
       execute: true,
     },
     {
+      id: 'service-host-macos-contract',
+      subpath: './service-host/macos/contract',
+      fixture: 'minimal',
+      installedPeers: minimalPeers,
+      // Browser: a client of the product reads the contract, and only the service has a host.
+      target: 'browser',
+      source: `import { defineMacosWindow } from 'stitchkit/service-host/macos/contract';
+const { endpoints } = defineMacosWindow({ screens: { home: null }, place: {}, item: {} });
+if (endpoints.show.path !== '/show') throw new Error('service-host/macos/contract execution failed');
+console.log('service-host/macos/contract: ok');`,
+      runtimePeers: [],
+      declarationPeers: [],
+      execute: false,
+    },
+    {
       id: 'service-host-work',
       subpath: './service-host/work',
       fixture: 'minimal',
@@ -50,6 +65,36 @@ if (workUnitName(owner) !== 'demo-run-1.scope' || readWorkOrigin({}) !== null) {
   throw new Error('service-host/work execution failed');
 }
 console.log('service-host/work: ok');`,
+      runtimePeers: [],
+      declarationPeers: [],
+      execute: true,
+    },
+    {
+      id: 'testing-macos',
+      subpath: './testing/macos',
+      fixture: 'minimal',
+      installedPeers: minimalPeers,
+      target: 'node',
+      source: `import { createTestMac } from 'stitchkit/testing/macos';
+const mac = createTestMac({ team: 'Z9Y8X7W6V5' });
+const { stdout } = await mac.runner.runCommand('/usr/bin/security', ['find-identity']);
+if (mac.job !== undefined || !stdout.includes('(Z9Y8X7W6V5)')) throw new Error('testing/macos execution failed');
+console.log('testing/macos: ok');`,
+      runtimePeers: [],
+      declarationPeers: [],
+      execute: true,
+    },
+    {
+      id: 'testing-systemd',
+      subpath: './testing/systemd',
+      fixture: 'minimal',
+      installedPeers: minimalPeers,
+      target: 'node',
+      source: `import { createTestSystemd } from 'stitchkit/testing/systemd';
+const systemd = createTestSystemd();
+const { stdout } = await systemd.adapter.runCommand('/usr/bin/systemctl', ['is-active', '--', 'demo.service']);
+if (systemd.unit !== undefined || stdout !== 'inactive\\n') throw new Error('testing/systemd execution failed');
+console.log('testing/systemd: ok');`,
       runtimePeers: [],
       declarationPeers: [],
       execute: true,

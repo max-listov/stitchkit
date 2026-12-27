@@ -5,6 +5,12 @@
  */
 
 import {
+  appendCliFieldValue,
+  type CliAssignedFields,
+  cliFieldOption,
+  coerceCliFieldValue,
+} from './args-assignment';
+import {
   type CliFrameworkOptions,
   type CliLongOptionToken,
   isOptionToken,
@@ -18,7 +24,6 @@ import {
   parseReservedBool,
   separateBoolValue,
 } from './args-fields';
-import { appendCliFieldValue, cliFieldOption, coerceCliFieldValue } from './args-json';
 import { resolveCliView } from './args-view';
 import { CliArgumentError } from './argument-error';
 
@@ -122,7 +127,7 @@ export function tryReadAppGlobalToken(
   index: number,
   opt: CliLongOptionToken | undefined,
   raw: Map<string, string[]>,
-  jsonFields: Set<string>,
+  assigned: CliAssignedFields,
 ): number {
   if (!opt || opt.globalKind !== undefined) return -1;
   const appField = cliFieldOption(opt, ctx.appFields);
@@ -145,7 +150,7 @@ export function tryReadAppGlobalToken(
     nextIndex++;
   } else if (info.kind === 'boolean' && !appField.json) {
     if (raw.has(appField.name)) {
-      appendCliFieldValue(raw, jsonFields, appField.name, value, info, appField.json);
+      appendCliFieldValue(raw, assigned, appField, value, info);
       return nextIndex;
     }
     try {
@@ -155,16 +160,16 @@ export function tryReadAppGlobalToken(
       else throw error;
     }
   }
-  appendCliFieldValue(raw, jsonFields, appField.name, value, info, appField.json);
+  appendCliFieldValue(raw, assigned, appField, value, info);
   return nextIndex;
 }
 
-/** Name of the reserved framework option when an inline `:=JSON` assignment targets one. */
+/** Name of the reserved framework option that an inline `:=JSON` or `@=FILE` assignment targets. */
 export function reservedJsonTarget(
   opt: CliLongOptionToken | undefined,
 ): string | undefined {
-  if (!opt?.inline || !opt.name.endsWith(':')) return undefined;
-  const target = opt.name.slice(0, -1);
+  const target = opt?.name.replace(/:?@?$/, '');
+  if (!opt?.inline || target === undefined || target === opt.name) return undefined;
   return RESERVED_CLI_OPTIONS.has(target) ? target : undefined;
 }
 
@@ -351,16 +356,11 @@ export function createFrameworkStepContext(
 export function coerceAppGlobalMap(
   raw: ReadonlyMap<string, string[]>,
   fields: ReadonlyMap<string, FieldInfo>,
-  jsonFields: ReadonlySet<string>,
+  assigned: CliAssignedFields,
 ): Record<string, unknown> {
   const coerced: Record<string, unknown> = {};
   for (const [name, values] of raw) {
-    coerced[name] = coerceCliFieldValue(
-      fields.get(name),
-      values,
-      `--${name}`,
-      jsonFields.has(name),
-    );
+    coerced[name] = coerceCliFieldValue(fields.get(name), name, values, assigned);
   }
   return coerced;
 }

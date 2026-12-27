@@ -199,6 +199,16 @@ export const ENTRYPOINTS = [
     browser: false,
   },
   { subpath: './testing', source: 'src/entrypoints/testing.ts', browser: false },
+  {
+    subpath: './testing/macos',
+    source: 'src/entrypoints/testing/macos.ts',
+    browser: false,
+  },
+  {
+    subpath: './testing/systemd',
+    source: 'src/entrypoints/testing/systemd.ts',
+    browser: false,
+  },
   { subpath: './process', source: 'src/entrypoints/process.ts', browser: false },
   {
     subpath: './process/bootstrap',
@@ -228,6 +238,7 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/local-service.ts',
     browser: false,
   },
+  { subpath: './program', source: 'src/entrypoints/program.ts', browser: false },
   {
     subpath: './service-host',
     source: 'src/entrypoints/service-host.ts',
@@ -237,6 +248,11 @@ export const ENTRYPOINTS = [
     subpath: './service-host/macos',
     source: 'src/entrypoints/service-host/macos.ts',
     browser: false,
+  },
+  {
+    subpath: './service-host/macos/contract',
+    source: 'src/entrypoints/service-host/macos/contract.ts',
+    browser: true,
   },
   {
     subpath: './service-host/work',
@@ -291,6 +307,16 @@ export const ENTRYPOINTS = [
   { subpath: './xlsx', source: 'src/entrypoints/xlsx.ts', browser: true },
   { subpath: './oauth', source: 'src/entrypoints/oauth.ts', browser: true },
   { subpath: './voice', source: 'src/entrypoints/voice.ts', browser: true },
+  {
+    subpath: './voice/deepgram',
+    source: 'src/entrypoints/voice/deepgram.ts',
+    browser: false,
+  },
+  {
+    subpath: './voice/elevenlabs',
+    source: 'src/entrypoints/voice/elevenlabs.ts',
+    browser: false,
+  },
   { subpath: './sync', source: 'src/entrypoints/sync.ts', browser: true },
   {
     subpath: './sync/postgres',

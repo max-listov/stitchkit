@@ -9,8 +9,8 @@ import {
 } from 'stitchkit/agent-runtime';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
 import {
-  createAgentHarnessFileResources,
   createHeadlessAgentHarness,
+  loadAgentInstructions,
 } from 'stitchkit/agent-runtime/harness';
 import { createScriptedModelDriver } from 'stitchkit/agent-runtime/testing';
 import { AppError } from 'stitchkit/contract';
@@ -42,13 +42,9 @@ try {
   const initialProof = 'packed direct tool';
   await writeFile(path.join(root, 'proof.txt'), initialProof);
   const skillRoot = path.join(root, 'skills');
-  const instructionRoot = path.join(root, 'instructions');
-  const resourceRoot = path.join(root, 'resources');
+  const ruleFile = path.join(root, 'AGENTS.md');
   await mkdir(path.join(skillRoot, 'inspect'), { recursive: true });
-  await mkdir(instructionRoot, { recursive: true });
-  await mkdir(resourceRoot, { recursive: true });
-  await writeFile(path.join(instructionRoot, 'base.md'), 'Use exact direct tools.');
-  await writeFile(path.join(resourceRoot, 'reference.md'), 'Packed reference body.');
+  await writeFile(ruleFile, 'Use exact direct tools.');
   await writeFile(
     path.join(skillRoot, 'inspect', 'SKILL.md'),
     '---\nname: inspect\ndescription: Inspect one exact file.\n---\n\nUse a direct coding tool.',
@@ -57,7 +53,7 @@ try {
   const driverA = createScriptedModelDriver({
     steps: [
       toolStep('search-1', 'search_files', { query: 'proof.txt', mode: 'path' }),
-      toolStep('skill-1', 'read_resource', { name: 'inspect' }),
+      toolStep('skill-1', 'read_skill', { name: 'inspect' }),
       toolStep('patch-1', 'edit_file', {
         path: 'proof.txt',
         // Optional now, and kept here on purpose: the packed harness is
@@ -128,13 +124,6 @@ try {
   });
   assert.equal(boundedCommand.outcome, 'timeout');
   assert.ok(performance.now() - commandStartedAt < 500);
-  const fileResources = createAgentHarnessFileResources({
-    roots: [
-      { id: 'instructions', path: instructionRoot, kind: 'instruction' },
-      { id: 'skills', path: skillRoot, kind: 'skill' },
-      { id: 'resources', path: resourceRoot, kind: 'resource' },
-    ],
-  });
   const harness = createHeadlessAgentHarness({
     protocol: defineAgentProtocol({
       context: z.object({ model: z.enum(['a', 'b']) }),
@@ -153,7 +142,14 @@ try {
         driver: context.model === 'a' ? driverA : driverB,
       }),
     },
-    resources: fileResources,
+    instructions: {
+      load: () =>
+        loadAgentInstructions({
+          rules: [{ path: ruleFile }],
+          skills: [{ path: skillRoot }],
+        }),
+      estimateTokens: () => ({ value: 4, provenance: 'measured' }),
+    },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: 1_000,
@@ -161,10 +157,13 @@ try {
       attachments: { value: 0, provenance: 'measured' },
       providerOverhead: { provenance: 'unavailable' },
     }),
-    estimateResourceTokens: () => ({ value: 4, provenance: 'measured' }),
     tools: (run) =>
       mountAgentTools([], {
-        runtimeTools: [...codingTools, guardedOperation, ...fileResources.runtimeTools],
+        runtimeTools: [
+          ...codingTools,
+          guardedOperation,
+          ...run.instructions.runtimeTools,
+        ],
         access: { gate: composeToolLifecycle(run.toolFenceLifecycle) },
       }),
     loop: {
@@ -205,8 +204,8 @@ try {
     'model-b',
   ]);
   assert.equal(
-    profiles.every(({ resources }) =>
-      resources.some(({ provenance }) => provenance === 'skills:inspect/SKILL.md'),
+    profiles.every(({ instructions }) =>
+      instructions.catalog.some(({ name }) => name === 'inspect'),
     ),
     true,
   );
@@ -225,7 +224,7 @@ try {
     parts.some(
       (part) =>
         part.type === 'tool-result' &&
-        part.toolName === 'read_resource' &&
+        part.toolName === 'read_skill' &&
         part.outcome === 'success',
     ),
     true,

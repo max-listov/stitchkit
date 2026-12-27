@@ -31,7 +31,7 @@ import {
 import { PLUTIL_PATH } from '../app-command';
 import { MacosAppError } from '../app-error';
 import { inspectMacosApp, installMacosApp } from '../app-install';
-import type { MacosBundleSwapAdapter } from '../bundle-swap';
+import type { MacosBundleSwapAdapter } from '../bundle-swap-adapter';
 import { resolveSigningIdentity } from '../codesign';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from '../runner';
 import {
@@ -85,7 +85,10 @@ export interface KeepMacosAppLiveOptions {
   readonly workDirectory: string;
   /** Arguments with which the app starts without its window, as for `installMacosApp`. */
   readonly quietArgs?: readonly string[];
-  /** Arguments with which it opens its window behind the others, as for `installMacosApp`. */
+  /**
+   * Arguments with which it opens its window behind the others, as for `installMacosApp`. With them the first start stays
+   * behind as well: the app comes to the front only when it was there.
+   */
   readonly behindArgs?: readonly string[];
   /** Brings the app up to date once and answers, without waiting for edits. */
   readonly once?: boolean;
@@ -134,7 +137,7 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
   }
 
   async function compile(app: MacosInstalledApp): Promise<string> {
-    const moduleName = app.executableName ?? defaultExecutableName(app.name);
+    const moduleName = app.executableName ?? defaultExecutableName(app);
     const built = join(work, `${moduleName}.dylib`);
     const { program, minimumSystemVersion = DEFAULT_MINIMUM_SYSTEM } = app;
     await compileSwift({
@@ -205,7 +208,8 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
       runner,
     });
     await installMacosApp({
-      ...{ source: appPath, bundlePath, runner, force: true, open: true },
+      ...{ source: appPath, bundlePath, runner, force: true },
+      open: options.behindArgs ? 'behind' : true,
       bundleIdentifier: app.bundleIdentifier,
       teamIdentifier: signature.teamIdentifier,
       ...(options.quietArgs && { quietArgs: options.quietArgs }),

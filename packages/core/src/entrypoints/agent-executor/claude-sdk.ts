@@ -36,6 +36,9 @@ export {
   type ClaudeSdkQueryExitContext,
   type ClaudeSdkRun,
   type ClaudeSdkSession,
+  type ClaudeSdkTurnStarted,
+  type ClaudeSdkTurnStartReason,
+  ClaudeSdkTurnStartReasonSchema,
   type ClaudeSdkUsageRead,
   createClaudeSdkDriver,
 } from '../../agent-executor/claude-sdk/driver';
@@ -44,6 +47,11 @@ export type {
   ClaudeSdkProbeCapabilitiesInput,
 } from '../../agent-executor/claude-sdk/probe';
 export type { ClaudeSdkPermissionRequestMeta } from '../../agent-executor/claude-sdk/query-loop';
+export {
+  type ClaudeSdkRemoteControlOptions,
+  type ClaudeSdkRemoteControlResult,
+  ClaudeSdkRemoteControlUnsupportedError,
+} from '../../agent-executor/claude-sdk/remote-control';
 export {
   type ClaudeSdkSteerPriority,
   ClaudeSdkSteerPrioritySchema,

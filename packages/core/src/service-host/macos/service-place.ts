@@ -10,7 +10,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { errnoOf } from '../../internal/errno';
-import { defaultExecutableName } from './app-build';
+import { PS_PATH } from '../../internal/process-identity';
+import { programFileName } from './app-build';
 import { MacosAppError } from './app-error';
 import { uninstallMacosApp } from './app-install';
 import { MacosCodesignError } from './codesign';
@@ -20,7 +21,6 @@ import {
   type MacosCommandRunner,
   macosPathExists,
   OSASCRIPT_PATH,
-  PS_PATH,
 } from './runner';
 import { machineAppDirectory } from './service-scope';
 
@@ -58,8 +58,7 @@ export function serviceAppPath(
 }
 
 /** The launcher in the app of a service, as `buildMacosApp` names it. */
-export const launcherOf = (name: string) =>
-  defaultExecutableName(macosServiceAppName(name));
+export const launcherOf = (name: string) => programFileName(macosServiceAppName(name));
 
 /** The app a program is the main one of. */
 function appAround(program: string): string | undefined {

@@ -4,6 +4,7 @@ description: "`stitchkit/service-host/work` places a launched command in a trans
 type: decision
 status: accepted
 amends: ["0255"]
+amendedBy: ["0388"]
 created: 2026-11-27
 updated: 2026-11-27
 ---
@@ -56,7 +57,8 @@ Measurements on a Linux host with systemd 259 and cgroup v2 decided the shape:
    `systemd-run [--user] --scope --quiet --collect --expand-environment=no --unit=<launcher>-<id>.scope
    --description=<label> --slice=<slice> [--property=…] -- <command>`. A systemd older than 254
    is refused as `systemd-too-old`: without the option the command's arguments are rewritten, and
-   a boundary that corrupts what it launches is not a degraded mode worth having. The unit name is
+   a boundary that corrupts what it launches is not a degraded mode worth having (amended by ADR 0388:
+   an older one passes them as written, and is used without the option from version 236). The unit name is
    computed one way only; it is never parsed back into an owner, because two owners can spell one
    name.
 5. **Two forms, one mechanism.** `workCommand` returns argv and environment for any spawner — the
@@ -99,7 +101,8 @@ Measurements on a Linux host with systemd 259 and cgroup v2 decided the shape:
   loaded name. A control-group id can be added to the launch result later without a break.
 - A user-manager scope and a system-manager scope with the same unit name are not told apart by
   the membership check; a launcher uses one manager for one launcher name.
-- Hosts with a systemd older than 254 cannot use a transient scope and are told so by name.
+- Hosts with a systemd older than 254 cannot use a transient scope and are told so by name
+  (amended by ADR 0388: from version 236 they can).
 - Applications that bundled `stitchkit/process/owner-loss` change one import and one call.
 
 ## Not verified here

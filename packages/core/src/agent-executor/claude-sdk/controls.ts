@@ -9,6 +9,10 @@ import { raceAbort } from '../../internal/abort-race';
 import { claudeUsagePlanLimits } from '../claude/limits';
 import { type PlanLimits, PlanLimitsSchema } from '../hello';
 import type { ClaudeSdkRun, ClaudeSdkSession, ClaudeSdkUsageRead } from './driver';
+import {
+  extractRemoteControlAvailable,
+  invokeClaudeSdkRemoteControl,
+} from './remote-control';
 
 /** Shallow-merged flag settings payload accepted by {@link ClaudeSdkSession.applyFlagSettings}. */
 export type ClaudeSdkFlagSettings = Parameters<Query['applyFlagSettings']>[0];
@@ -28,7 +32,12 @@ const SetPermissionModeResponseSchema = z.looseObject({
 
 type LiveMethods = Omit<
   ClaudeSdkSession,
-  'nativeThreadId' | 'providerPid' | 'startTurn' | 'steerTurn' | 'close'
+  | 'nativeThreadId'
+  | 'providerPid'
+  | 'remoteControlAvailable'
+  | 'startTurn'
+  | 'steerTurn'
+  | 'close'
 >;
 
 /** Session state needed by live-control operations on an active Claude SDK query. */
@@ -40,6 +49,7 @@ export interface ClaudeSdkControlHost {
   setActiveModel(model: string | undefined): void;
   setActivePermissionMode(mode: NonNullable<Options['permissionMode']>): void;
   recordFlagSettings(settings: ClaudeSdkFlagSettings): void;
+  recordRemoteControlAvailable(available: boolean | undefined): void;
   recordPlanLimits(limits: PlanLimits): void;
   recordPlanLimitsFailure(error: unknown): void;
 }
@@ -123,7 +133,11 @@ export function createClaudeSdkControls(host: ClaudeSdkControlHost): LiveMethods
     },
     async initializationResult() {
       const query = await activeQuery();
-      return guarded(requireMethod(query, 'initializationResult').call(query));
+      const result = await guarded(
+        requireMethod(query, 'initializationResult').call(query),
+      );
+      host.recordRemoteControlAvailable(extractRemoteControlAvailable(result));
+      return result;
     },
     async supportedModels() {
       const query = await activeQuery();
@@ -207,6 +221,10 @@ export function createClaudeSdkControls(host: ClaudeSdkControlHost): LiveMethods
       return guarded(
         requireMethod(query, 'rewindFiles').call(query, userMessageId, normalized),
       );
+    },
+    async enableRemoteControl(enabled, options) {
+      const query = await activeQuery();
+      return guarded(invokeClaudeSdkRemoteControl(query, enabled, options));
     },
   };
 }

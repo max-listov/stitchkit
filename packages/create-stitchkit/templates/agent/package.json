@@ -13,7 +13,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "check": "bun x tsc --noEmit",
-    "lint": "devkit quality check",
+    "lint": "biome check .",
     "lint:fix": "bun x biome check --write .",
     "test": "bun test",
     "build": "bun build src/index.ts --outdir dist --target bun --packages external"
@@ -32,7 +32,6 @@
     "@types/bun": "^1.4.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
-    "stitchdevkit": "0.329.0",
     "typescript": "^7.0.2"
   },
   "engines": {

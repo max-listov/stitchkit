@@ -30,6 +30,7 @@ import type {
 import type { AgentUsage } from '../schemas';
 import type { AgentRetryPolicy } from './retry-policy';
 import type { AgentStepBarriers } from './run-step-barriers';
+import type { AgentToolSwitchOffPolicy } from './run-tool-switch-off';
 
 /** Why `completeObject` could not return a schema-valid structured object. */
 export type AgentStructuredOutputErrorReason =
@@ -75,12 +76,29 @@ export class AgentStructuredOutputError extends Error {
   }
 }
 
-/** Record of one failed provider attempt collected during standalone retry execution. */
+/** Record of one failed provider attempt collected during standalone retry or fallback execution. */
 export interface AgentRetryAttemptRecord {
   readonly attempt: number;
+  readonly model?: {
+    readonly provider: string;
+    readonly modelId: string;
+  };
   readonly error: unknown;
   readonly failure: AgentProviderFailure;
   readonly usage?: AgentUsage;
+}
+
+/**
+ * Spare models for a standalone completion. While nobody has seen the answer, a spare may take
+ * it over: without `onPart`, `completeText` and `completeObject` change the model at any failure
+ * before the result, an object that does not fit the schema included. With `onPart`, and in
+ * `streamComplete`, the model that spoke first keeps the answer. Tools that ran are not repeated.
+ */
+export interface AgentCompleteFallbackPolicy {
+  /** Tried in order; a model that failed is not asked again. */
+  readonly drivers?: readonly AgentModelDriver[];
+  /** Max wait (ms) for the first substantive part of a call a spare could still take over. */
+  readonly firstPartTimeoutMs?: number;
 }
 
 /** Details attached to an `AgentRetryExhaustedError`. */
@@ -154,6 +172,10 @@ export type CompleteStreamPart =
   | {
       readonly type: 'attempt-reset';
       readonly attempt: number;
+      readonly model?: {
+        readonly provider: string;
+        readonly modelId: string;
+      };
       readonly reason: AgentProviderFailureReason;
       readonly usage?: AgentUsage;
     }
@@ -190,6 +212,8 @@ export interface CompleteTextOptions<TOOLS extends AgentToolSet = AgentToolSet> 
    */
   readonly idleTimeoutMs?: number | null;
   readonly retry?: AgentRetryPolicy;
+  /** Spare models for a call that fails, and how long to wait for its first part. */
+  readonly fallback?: AgentCompleteFallbackPolicy;
   readonly stopPolicies?: readonly AgentCompleteStopPolicy[];
   readonly prepareStep?: CompletePrepareStep<TOOLS>;
   readonly beforeStepToolCalls?: AgentStepToolCallBatchHook<undefined>;
@@ -198,6 +222,8 @@ export interface CompleteTextOptions<TOOLS extends AgentToolSet = AgentToolSet> 
     'maxToolCallsPerStep' | 'toolDependencies' | 'onPredecessorFailure'
   >;
   readonly repairToolCall?: AgentToolCallRepairFunction;
+  /** Switch off a single tool for the rest of the answer after consecutive identical failures. */
+  readonly switchOffTool?: AgentToolSwitchOffPolicy;
   readonly responseFormat?: AgentModelResponseFormat;
   readonly cacheControl?: AgentCacheControl;
   readonly settings?: AgentModelCallSettings;
@@ -208,7 +234,13 @@ export interface CompleteTextOptions<TOOLS extends AgentToolSet = AgentToolSet> 
   readonly onStepFinish?: (step: AgentStepResult) => void | Promise<void>;
   readonly onAttemptDiscarded?: (input: {
     readonly attempt: number;
+    readonly model?: {
+      readonly provider: string;
+      readonly modelId: string;
+    };
     readonly reason: AgentProviderFailureReason;
+    /** What the attempt failed with, for your log; an `AgentProviderError` names status and request. */
+    readonly error: unknown;
     readonly usage?: AgentUsage;
   }) => void | Promise<void>;
   readonly onPart?: (part: CompleteStreamPart) => void | Promise<void>;

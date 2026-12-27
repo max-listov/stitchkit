@@ -1,0 +1,2 @@
+export * from './contracts/inquiries';
+export * from './schemas/inquiries';

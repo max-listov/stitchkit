@@ -72,7 +72,7 @@ export function decidePublishAction(
  * Resolve each pushed release tree to its metadata commit without losing the actual tip SHA.
  *
  * Tags being pushed in the same atomic push (`pushedTags`) do not mark their commit as
- * previously published: an atomic `master + tag` push still needs the `full` profile so
+ * previously published: an atomic `main + tag` push still needs the `full` profile so
  * `ciAlreadyAnsweredFor` can authorise the landing instead of falling back to `fast`.
  */
 export async function releaseCommitsIn(
@@ -249,7 +249,7 @@ async function prePush(root: string): Promise<void> {
   );
   if (profile === 'candidate') {
     process.stderr.write(
-      '[gate] release candidate: lockfile, lint, types and the release-metadata tests run here; full exact-SHA CI must pass every unit test and selected lane before master/tag.\n',
+      '[gate] release candidate: lockfile, lint, types and the release-metadata tests run here; full exact-SHA CI must pass every unit test and selected lane before main/tag.\n',
     );
     await run(['bun', 'scripts/verify.ts', '--candidate', '--if-changed']);
   }
@@ -268,7 +268,7 @@ async function prePush(root: string): Promise<void> {
     );
     if (answered.green) {
       process.stderr.write(
-        `[gate] release commit already gated by CI: ${answered.because}. Fast-forwarding master publishes a tree CI has answered for on this exact SHA.\n`,
+        `[gate] release commit already gated by CI: ${answered.because}. Fast-forwarding main publishes a tree CI has answered for on this exact SHA.\n`,
       );
       return;
     }

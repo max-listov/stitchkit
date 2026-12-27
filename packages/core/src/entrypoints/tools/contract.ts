@@ -23,6 +23,13 @@
  *
  * → ADR 0156.
  */
+export { type ToolDescriptions, ToolDescriptionsSchema } from '../../contract/tool-shown';
+export {
+  describeToolCall,
+  type ToolCallResult,
+  type ToolCallValue,
+  type ToolCallView,
+} from '../../tools/call-view';
 export {
   type AsyncOperationCancelResult,
   AsyncOperationCancelResultSchema,

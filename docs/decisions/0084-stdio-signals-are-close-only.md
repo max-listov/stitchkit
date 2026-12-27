@@ -3,6 +3,7 @@ title: "ADR 0084: Stdio process signals are close-only"
 description: Stdio MCP handles get an explicit signal binding that owns one close chain and truthful escalation without pretending to support managed force shutdown.
 type: decision
 status: accepted
+amendedBy: ["0387", "0398"]
 created: 2026-08-20
 updated: 2026-08-20
 ---
@@ -26,8 +27,10 @@ duplicate-close, error observation and escalation bugs.
 `bindStdioProcessSignals` is an explicit sibling of `bindProcessSignals` over a
 generic `{ close() }` target:
 
-- the first signal runs optional preparation and exactly one `close()` chain;
-- same-turn duplicate signals are ignored so a supervisor's paired signals do
+- the first signal runs optional preparation and exactly one `close()` chain
+  (amended by ADR 0387: so does the end of the connection);
+- same-turn duplicate signals are ignored (amended by ADR 0398: and those of the next
+  100 ms) so a supervisor's paired signals do
   not kill a close that just started;
 - a later signal cannot force an unabortable close, so the binding removes its
   listeners and re-raises the signal with the default disposition;

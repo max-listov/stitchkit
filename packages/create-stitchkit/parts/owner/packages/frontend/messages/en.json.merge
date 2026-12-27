@@ -1,0 +1,14 @@
+{
+  "Owner": {
+    "title": "Owner",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "noPassword": "Nobody can sign in yet. Run this in the project, then start it again:",
+    "passwordMissing": "Write the password",
+    "passwordWrong": "The password is wrong",
+    "tooMany": "Too many tries. Wait a few minutes.",
+    "noAnswer": "The server did not answer. Try again.",
+    "again": "Try again"
+  }
+}

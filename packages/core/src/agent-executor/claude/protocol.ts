@@ -64,11 +64,15 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
     session_id: z.string().optional(),
     model: z.string().optional(),
     uuid: z.string().optional(),
+    user_message_uuid: z.string().nullish(),
+    user_message_uuids: z.unknown().optional(),
+    owned_by_subagent: z.boolean().optional(),
   }),
   z.looseObject({
     type: z.literal('user'),
     uuid: z.string().optional(),
     isReplay: z.boolean().optional(),
+    parent_tool_use_id: z.string().nullable().optional(),
     message: z.looseObject({
       content: z.union([z.string(), z.array(ClaudeContentBlockSchema)]),
     }),
@@ -76,6 +80,8 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
   z.looseObject({
     type: z.literal('assistant'),
     parent_tool_use_id: z.string().nullable().optional(),
+    user_message_uuid: z.string().nullish(),
+    user_message_uuids: z.unknown().optional(),
     isApiErrorMessage: z.boolean().nullish(),
     error: z.string().nullish(),
     apiErrorStatus: ApiErrorStatusSchema,
@@ -89,6 +95,9 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
   z.looseObject({
     type: z.literal('stream_event'),
     api_message_id: z.string().optional(),
+    parent_tool_use_id: z.string().nullable().optional(),
+    user_message_uuid: z.string().nullish(),
+    user_message_uuids: z.unknown().optional(),
     event: z.looseObject({
       type: z.string(),
       index: z.int().nonnegative().optional(),
@@ -109,6 +118,8 @@ export const ClaudeRecordSchema = z.discriminatedUnion('type', [
     is_error: z.boolean(),
     session_id: z.string().optional(),
     terminal_reason: z.string().optional(),
+    num_turns: z.int().nonnegative().nullish(),
+    origin: z.looseObject({ kind: z.string() }).nullish(),
     api_error_status: ApiErrorStatusSchema,
     apiErrorStatus: ApiErrorStatusSchema,
     result: z.string().nullish(),

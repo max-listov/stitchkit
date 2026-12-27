@@ -236,7 +236,7 @@ async function mountOpenApi(
     baseUrl: `http://127.0.0.1:${server.port}`,
     expose: ALL_SURFACES,
   });
-  const runtimeTools = await mountConnections([conn]);
+  const { tools: runtimeTools } = await mountConnections([conn]);
   return {
     origin: 'discovered-openapi',
     services: [],
@@ -302,7 +302,7 @@ export async function mountOperationOrigins(options: {
         });
         if (catalog) await mountConnections([conn]);
         const before = srv.lists();
-        const runtimeTools = await mountConnections([conn]);
+        const { tools: runtimeTools } = await mountConnections([conn]);
         byOrigin.set(origin, {
           origin,
           services: [],

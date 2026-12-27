@@ -405,12 +405,15 @@ const FULLY_DOCUMENTED = [
   'stitchkit/products',
   'stitchkit/products/install',
   'stitchkit/local-service',
+  'stitchkit/program',
   'stitchkit/sync',
   'stitchkit/sync/postgres',
   'stitchkit/postgres',
   'stitchkit/env',
   'stitchkit/device-relay',
   'stitchkit/apple',
+  'stitchkit/voice/deepgram',
+  'stitchkit/voice/elevenlabs',
 ];
 
 // Names added to older entrypoints since 0.102.0; the rest of those entrypoints predates this rule.

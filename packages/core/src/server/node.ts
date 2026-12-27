@@ -59,11 +59,16 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   const sockets = new Set<Socket>();
   const upgradedSockets = new Set<Socket>();
   const responses = new Set<ServerResponse>();
-  /** Connections without a request in flight: they carry no work a graceful stop waits for. */
+  let isStopping = false;
+  /**
+   * Connections without an answer on its way, also those that have asked nothing: they carry no work
+   * a graceful stop waits for. An upgraded one is closed by its realtime server.
+   */
   const closeIdleSockets = () => {
     const busy = new Set([...responses].map((response) => response.req.socket));
     for (const activeSocket of sockets)
-      if (!busy.has(activeSocket)) activeSocket.destroy();
+      if (!busy.has(activeSocket) && !upgradedSockets.has(activeSocket))
+        activeSocket.destroy();
   };
   const socketDrainWaiters = new Set<() => void>();
   const resolveSocketDrain = () => {
@@ -113,21 +118,14 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
       return count;
     },
     async stopGracefully() {
-      if (acceptor) {
-        const accepting = acceptor.close();
-        closeIdleSockets();
-        await waitForSocketDrain();
-        await accepting;
-        return;
-      }
-      const runtimeClose = socket ? Promise.resolve() : requireRuntime().close(false);
-      // Once listener close has begun, proactively close idle keep-alive
-      // connections. They carry no response work and otherwise can outlive the
-      // managed result even though all application work is complete.
-      requireNodeServer().closeIdleConnections?.();
-      await runtimeClose;
-      // Socket.IO owns http.Server.close() when attached. Node's close callback
-      // does not wait for upgraded connections, so always wait for the tracked
+      isStopping = true;
+      // Socket.IO owns http.Server.close() when attached.
+      const closing =
+        acceptor?.close() ?? (socket ? undefined : requireRuntime().close(false));
+      // The connection of an answer that is still on its way is closed when it is complete.
+      closeIdleSockets();
+      await closing;
+      // Node's close callback does not wait for upgraded connections, so always wait for the tracked
       // transport sockets as a separate physical completion barrier.
       await waitForSocketDrain();
     },
@@ -209,7 +207,11 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   nodeServer.on('upgrade', (request) => upgradedSockets.add(request.socket));
   nodeServer.prependListener('request', (_request, response) => {
     responses.add(response);
-    const complete = () => responses.delete(response);
+    const complete = () => {
+      responses.delete(response);
+      // After Node has settled the connection itself.
+      if (isStopping) setImmediate(closeIdleSockets);
+    };
     response.once('finish', complete);
     response.once('close', complete);
   });

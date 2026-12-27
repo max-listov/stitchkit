@@ -40,7 +40,7 @@ async function mountFakeMcpHarness(
   const server = startMcp(tools, envelope);
   stops.push(server.stop);
   const skipped: SkippedConnectionTool[] = [];
-  const runtimeTools = await mountConnections(
+  const { tools: runtimeTools } = await mountConnections(
     [
       defineMcpClientConnection({
         name,
@@ -356,7 +356,7 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
     await expect(
       mountConnections([conn], { budget: { maxSchemaBytes: totalBytes - 1 } }),
     ).rejects.toBeInstanceOf(ConnectionBudgetExceededError);
-    const mounted = await mountConnections([conn], {
+    const { tools: mounted } = await mountConnections([conn], {
       budget: { maxSchemaBytes: totalBytes },
     });
     expect(mounted.map((tool) => tool.name)).toEqual(['big_out']);
@@ -422,7 +422,7 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
 
     await mountConnections([conn]);
     expect(listCalls).toBe(1);
-    const cachedTools = await mountConnections([conn]);
+    const { tools: cachedTools } = await mountConnections([conn]);
     expect(listCalls).toBe(1);
 
     const harness = await openTransportHarness({ runtimeTools: cachedTools });
@@ -475,7 +475,7 @@ describe('discovered MCP tool with outputSchema returns validated structuredCont
     stops.push(server.stop);
 
     const skipped: SkippedConnectionTool[] = [];
-    const mounted = await mountConnections(
+    const { tools: mounted } = await mountConnections(
       [defineMcpClientConnection({ name: 'mixed', transport: { url: server.url } })],
       { onSkippedTool: (entry) => skipped.push(entry) },
     );

@@ -1,3 +1,4 @@
+import { sessionEnv } from '../host-adapter';
 import type { SystemdScope } from '../systemd-render-shared';
 import { WorkLaunchError, type WorkLaunchErrorReason } from './errors';
 import type { WorkHost } from './host';
@@ -7,12 +8,14 @@ import type { WorkScopeLimits } from './placement';
 /** Absolute path of `systemd-run`, where the systemd package installs it. */
 export const SYSTEMD_RUN_PATH = '/usr/bin/systemd-run';
 
+/** The first systemd whose `systemd-run` takes `--collect`. */
+export const MIN_SYSTEMD_VERSION = 236;
+
 /**
- * The first systemd whose `systemd-run` takes `--expand-environment=`. Without that option a
- * scope command has every `$` in its arguments expanded by `systemd-run` itself (systemd-run(1),
- * "--expand-environment=BOOL … Added in version 254").
+ * The first systemd that can expand every `$` in the arguments of a scope command, and takes the
+ * option that says no. An older one passes them as written and does not know the option.
  */
-export const MIN_SYSTEMD_VERSION = 254;
+const EXPANDING_SYSTEMD_VERSION = 254;
 
 /**
  * The scope unit of one piece of work: `<launcher>-<id>.scope`, from a reference or a whole
@@ -74,15 +77,21 @@ export async function resolveCallerSlice(
  * caller's own.
  */
 export async function userManagerEnv(host: WorkHost): Promise<Record<string, string>> {
-  const env: Record<string, string> = {};
-  const bus = host.env.DBUS_SESSION_BUS_ADDRESS;
-  if (bus !== undefined) env.DBUS_SESSION_BUS_ADDRESS = bus;
   const declared = host.env.XDG_RUNTIME_DIR;
-  if (declared !== undefined && declared.length > 0)
-    return { ...env, XDG_RUNTIME_DIR: declared };
   const runtimeDir = host.uid === null ? null : `/run/user/${host.uid}`;
-  if (runtimeDir !== null && (await host.directoryOwner(runtimeDir)) === host.uid)
-    return { ...env, XDG_RUNTIME_DIR: runtimeDir };
+  const owners = new Map<string, number | undefined>();
+  for (const path of [declared, runtimeDir])
+    if (path) owners.set(path, (await host.directoryOwner(path)) ?? undefined);
+  const { XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS } = sessionEnv(
+    host.env,
+    host.uid ?? undefined,
+    (path) => owners.get(path),
+  );
+  if (XDG_RUNTIME_DIR)
+    return {
+      ...(DBUS_SESSION_BUS_ADDRESS !== undefined && { DBUS_SESSION_BUS_ADDRESS }),
+      XDG_RUNTIME_DIR,
+    };
   throw new WorkLaunchError(
     'user-manager-unreachable',
     'No XDG_RUNTIME_DIR and no runtime directory of the caller: its user manager cannot be reached',
@@ -167,7 +176,7 @@ export async function assertSystemdRunVersion(host: WorkHost): Promise<number> {
   if (version < MIN_SYSTEMD_VERSION)
     throw new WorkLaunchError(
       'systemd-too-old',
-      `systemd ${version} is older than ${MIN_SYSTEMD_VERSION}: its systemd-run cannot pass a command's arguments unexpanded`,
+      `systemd ${version} is older than ${MIN_SYSTEMD_VERSION}: its systemd-run cannot free the name of a scope that failed`,
       { cause: { version, required: MIN_SYSTEMD_VERSION } },
     );
   return version;
@@ -189,11 +198,12 @@ function limitProperties(limits: WorkScopeLimits | undefined): string[] {
 }
 
 /**
- * Arguments of the `systemd-run` that starts a command in its scope. `--expand-environment=no`
- * hands every argument to the command as written; `--collect` frees the unit name once the
+ * Arguments of the `systemd-run` of `version` that starts a command in its scope. Every argument
+ * reaches the command as written; `--collect` frees the unit name once the
  * scope is empty, whether it ended well or not.
  */
 export function scopeCommandArgs(input: {
+  version: number;
   manager: SystemdScope;
   unit: string;
   description: string;
@@ -207,7 +217,7 @@ export function scopeCommandArgs(input: {
     '--scope',
     '--quiet',
     '--collect',
-    '--expand-environment=no',
+    ...(input.version >= EXPANDING_SYSTEMD_VERSION ? ['--expand-environment=no'] : []),
     `--unit=${input.unit}`,
     `--description=${input.description}`,
     `--slice=${input.slice}`,

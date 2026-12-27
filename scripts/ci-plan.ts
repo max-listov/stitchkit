@@ -154,7 +154,7 @@ export async function changedCiPaths(
 
 /**
  * Evidence is per SHA: when a push run for `head` already succeeded, a second
- * push of the same SHA (the master fast-forward of a release branch) selects
+ * push of the same SHA (the main fast-forward of a release branch) selects
  * nothing. A failed or unreachable lookup selects by the ordinary rules.
  */
 export async function planPush(

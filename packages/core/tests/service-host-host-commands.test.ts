@@ -75,7 +75,12 @@ describe('service-host default adapters run host commands with a declared enviro
         const env = parseEnv(
           (await createDefaultSystemdHostAdapter().runCommand('/usr/bin/env', [])).stdout,
         );
-        expect([...env.keys()].sort()).toEqual(['HOME', 'PATH']);
+        const own = `/run/user/${process.getuid?.()}`;
+        // The directory of this user is taken when it stands, also for a shell that names none.
+        expect(Object.fromEntries(env)).toEqual({
+          ...{ HOME: '/root', PATH: '/usr/sbin:/usr/bin:/sbin:/bin' },
+          ...(existsSync(own) && { XDG_RUNTIME_DIR: own }),
+        });
       },
     );
   });

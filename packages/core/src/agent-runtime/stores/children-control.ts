@@ -2,11 +2,13 @@ import {
   type AgentChildHandle,
   type AgentChildRecord,
   ChildStateEventPayloadSchema,
+  parseChild,
 } from './children-contract';
 import {
   activeChild,
   askChildHost,
   bounded,
+  CHILD_COLUMNS,
   type ChildManagerState,
   type ChildStopOutcome,
   LIVE_CHILD_STATES,
@@ -195,4 +197,51 @@ export async function interruptChild(
     policyName: 'parent-interrupt',
     stopDurationMs: Math.max(0, performance.now() - startedAt),
   });
+}
+
+/**
+ * Transition durable children left in `spawned` or `running` without a live host handle
+ * in this process (for example after a process restart) into `lost`.
+ * Finished children and their `resultReference` are left intact.
+ */
+export async function recoverChildren(
+  state: ChildManagerState,
+  retireChildBlocking: (childConversationId: string) => void,
+  parentConversationId?: string,
+): Promise<readonly AgentChildRecord[]> {
+  const rows = await state.host.read(async (session) => {
+    const query =
+      parentConversationId !== undefined
+        ? `SELECT ${CHILD_COLUMNS} FROM ${state.host.tables.children}
+           WHERE parent_conversation_id = ? AND state IN ('spawned', 'running')
+           ORDER BY created_at, child_conversation_id`
+        : `SELECT ${CHILD_COLUMNS} FROM ${state.host.tables.children}
+           WHERE state IN ('spawned', 'running')
+           ORDER BY created_at, child_conversation_id`;
+    const params = parentConversationId !== undefined ? [parentConversationId] : [];
+    return (await session.all(query, params)).map(parseChild);
+  });
+  const recovered: AgentChildRecord[] = [];
+  for (const record of rows) {
+    if (
+      state.handles.has(record.childConversationId) ||
+      state.spawning.has(record.childConversationId)
+    ) {
+      continue;
+    }
+    const transitioned = await transitionChild(state, record, 'lost', {
+      from: LIVE_CHILD_STATES,
+      absent: 'skip',
+      details: { reason: 'host-restarted' },
+    });
+    retireChildBlocking(record.childConversationId);
+    if (transitioned) {
+      recovered.push({
+        ...record,
+        state: 'lost',
+        updatedAt: state.now().toISOString(),
+      });
+    }
+  }
+  return recovered;
 }

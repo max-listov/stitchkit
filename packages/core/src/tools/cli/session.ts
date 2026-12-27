@@ -4,6 +4,7 @@
  */
 import type { ZodObject, z } from 'zod';
 import { assertErrorCodeMapping } from '../../contract/error-mapping';
+import { assertToolShown } from '../../contract/tool-shown';
 import { assertPositiveSafeInteger } from '../../internal/positive-integer';
 import {
   type JsonSchemaField,
@@ -22,7 +23,6 @@ import {
   nativeCliDescriptor,
 } from './command-shape';
 import type { CliConfig } from './config';
-import type { EmitOptions } from './format';
 import type { CliIo } from './io';
 import {
   applyCliPresentationPolicy,
@@ -32,6 +32,7 @@ import {
   cliPassthroughField,
   cliResultPolicy,
 } from './policy';
+import { refuseCommandLine } from './refusal';
 import { assertCliAuthConfig } from './runner';
 
 export interface CliSession<
@@ -93,6 +94,10 @@ export function createCliSession<
         `[stitchkit] CLI result policy "${definition.name}" targets a command that is not managed; a native command declares present and exitCode on defineCliCommand`,
       );
     }
+    assertToolShown(`CLI command "${definition.name}"`, definition.shown, {
+      input: [definition.input],
+      output: definition.output,
+    });
     const descriptor = applyCliPresentationPolicy(
       definition.name,
       nativeCliDescriptor(definition),
@@ -160,8 +165,14 @@ export function resolveCliRoute<
     defaultCommand: config.defaultCommand,
   });
   if (scan.error !== undefined) {
-    stderr(`${scan.error.message}\n`);
-    exit(2);
+    exit(
+      refuseCommandLine(
+        config,
+        { stdout, stderr },
+        { command: scan.command ?? config.name, json: scan.framework.json },
+        { message: scan.error.message },
+      ),
+    );
     return undefined;
   }
   if (scan.version) {
@@ -208,19 +219,4 @@ export function renderCommandSchema(
       ),
     }),
   })}\n`;
-}
-
-/** The emit options every result path shares; only `json` and the tool name vary. */
-export function emitOptionsFor(
-  config: Pick<CliConfig, 'errorHint' | 'exitCodes' | 'errors'>,
-  json: boolean,
-  toolName: string,
-): EmitOptions {
-  return {
-    json,
-    toolName,
-    errorHint: config.errorHint,
-    exitCodes: config.exitCodes,
-    errors: config.errors,
-  };
 }

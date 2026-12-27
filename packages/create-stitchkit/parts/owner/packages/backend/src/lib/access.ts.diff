@@ -1,0 +1,12 @@
+@@ the import
+ import { createAuthHook } from 'stitchkit/server';
++import { ownerSession } from './owner-session';
+@@ the rule
+-export const authorize = createAuthHook<never>({
+-  resolve: async () => null,
+-  rules: { public: 'public' },
+-});
++export const authorize = createAuthHook<{ role: 'owner' }>({
++  resolve: async ({ req }) => (req && ownerSession?.get(req)) || null,
++  rules: { public: 'public', owner: 'authenticated' },
++});

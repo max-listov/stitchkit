@@ -18,6 +18,7 @@ export function nativeCliDescriptor(
     argumentSchema: definition.input,
     presentationSchema: cliCommandPresentationSchema(definition),
     outputSchema: definition.output,
+    ...(definition.dryRun !== undefined && { ownDryRun: true }),
   };
 }
 

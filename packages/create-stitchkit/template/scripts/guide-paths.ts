@@ -5,15 +5,14 @@ import { join, resolve } from 'node:path';
 /**
  * Every repository path a guide names has to exist.
  *
- * A new consumer executes `ADDING_A_FEATURE.md` literally. Every referenced source file must
- * exist so the reader can follow each step without discovering a missing path along the way.
- *
- * A path the guide tells you to CREATE is not a broken reference, so those are declared by the
- * guide itself: a line that introduces one carries `(created in this step)`. Everything else
- * must resolve.
+ * A reader executes `ADDING_A_FEATURE.md` literally, so a file it names is either
+ * there or one of those the guide itself creates: a fenced block whose first line
+ * carries the path (```ts packages/shared/src/schemas/guestbook.ts) is that file.
  */
 const GUIDES = ['docs/ADDING_A_FEATURE.md'];
-const PATH_PATTERN = /`((?:packages|scripts|docs|e2e)\/[A-Za-z0-9_./-]+)`/g;
+const PATH_PATTERN = /`((?:packages|scripts|docs|e2e)\/[A-Za-z0-9_./[\]-]+)`/g;
+const CREATED_PATTERN = /^```(?!diff )\w+ (\S+)$/gm;
+const CHANGED_PATTERN = /^```diff (\S+)$/;
 
 export interface GuidePathFinding {
   readonly guide: string;
@@ -27,11 +26,12 @@ export function inspectGuide(
   exists: (path: string) => boolean,
 ): GuidePathFinding[] {
   const findings: GuidePathFinding[] = [];
+  const created = new Set([...source.matchAll(CREATED_PATTERN)].map(([, path]) => path));
   source.split('\n').forEach((text, index) => {
-    if (text.includes('(created in this step)')) return;
-    for (const match of text.matchAll(PATH_PATTERN)) {
-      const path = match[1];
-      if (!path || exists(path)) continue;
+    const changed = CHANGED_PATTERN.exec(text)?.[1];
+    const named = [...text.matchAll(PATH_PATTERN)].map(([, path]) => path);
+    for (const path of changed ? [changed] : named) {
+      if (!path || created.has(path) || exists(path)) continue;
       findings.push({ guide, line: index + 1, path });
     }
   });

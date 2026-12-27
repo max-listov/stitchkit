@@ -1,16 +1,28 @@
+import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as identity from '../../src/internal/process-identity';
 import { stopCommandGroup } from '../../src/process/group';
 import { GroupSettlementError } from '../../src/process/group-diagnostics';
 import { GROUP_EXIT_QUICK_LOOKS } from '../../src/process/group-settlement';
+import * as processes from '../../src/process/process-table';
 
 const root = await mkdtemp(join(tmpdir(), 'group-resignal-'));
 const ps = join(root, 'ps');
-const originalPath = process.env.PATH;
+mock.module('../../src/internal/process-identity', () => ({
+  ...identity,
+  psProgram: () => ps,
+}));
+// The list a machine without the addon reads: here every answer of it can be written.
+mock.module('../../src/process/process-table', () => ({
+  ...processes,
+  readProcessTable: processes.processTableByPs,
+}));
 const realKill = process.kill;
 const realNow = performance.now;
+const row = (state: string) => `9 1 ${group} ${state} then`;
 const group = 2147483600;
 const stop = {
   pid: group,
@@ -23,9 +35,8 @@ const afterSnapshot = 2 + GROUP_EXIT_QUICK_LOOKS;
 const absent = () => Object.assign(new Error('owned group gone'), { code: 'ESRCH' });
 const table = (rows: string) =>
   writeFile(ps, `#!/bin/sh\nprintf '%s\\n' '${rows}'\n`, { mode: 0o700 });
-process.env.PATH = `${root}:${originalPath}`;
 try {
-  await table(`${group} S<`);
+  await table(row('S<'));
   let kills = 0;
   let probes = 0;
   const track = (target: number, signal?: string | number) => {
@@ -68,7 +79,7 @@ try {
   await stopCommandGroup(stop);
   assert.equal(kills, 1);
   assert.equal(probes, 2);
-  await table(`${group} S<`);
+  await table(row('S<'));
 
   // Absence at the repeated KILL is terminal too: no next probe or signal.
   kills = probes = 0;
@@ -82,7 +93,7 @@ try {
   assert.equal(probes, afterSnapshot);
 
   // Dead members, invalid tables and failed observations never cause a blind re-signal.
-  for (const rows of [`${group} Z\n${group} X`, 'invalid table', 'exit 73']) {
+  for (const rows of [`${row('Z')}\n${row('X')}`, 'invalid table', 'exit 73']) {
     kills = probes = 0;
     process.kill = (target, signal) => {
       track(target, signal);
@@ -100,7 +111,7 @@ try {
     assert.equal(kills, 1);
   }
 
-  await table(`${group} S<`);
+  await table(row('S<'));
   // Persistent live states still hit the original absolute bound, with observations.
   let clock = 0;
   Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
@@ -149,10 +160,47 @@ try {
   });
   assert.equal(kills, 3, 'Darwin refusal retries inside the same deadline');
   assert.equal(clock, 2000);
+
+  // On macOS a group where one is still exiting refuses every signal. The rest of the command is
+  // stopped all the same, the group is not signalled again, and the refusal names its state.
+  await table(row('?E'));
+  const steps: string[] = [];
+  const sent: unknown[] = [];
+  const tree = {
+    look: async () => void steps.push('look'),
+    signal: () => steps.push('signal') > 0,
+    present: () => false,
+    kill: async () => steps.push('kill') > 0,
+    settled: async () => void steps.push('settled'),
+  };
+  const refused = (force: boolean) => {
+    clock = steps.length = sent.length = 0;
+    process.kill = (target, signal) => {
+      assert.equal(target, -group);
+      if (signal === 0) clock += 100;
+      else sent.push(signal);
+      throw denied;
+    };
+    return stopCommandGroup({ ...stop, tree, force });
+  };
+  for (const force of [true, false]) {
+    await assert.rejects(refused(force), (error: unknown) => {
+      assert.ok(error instanceof GroupSettlementError);
+      assert.match(error.message, /"failure":"deadline"/);
+      assert.match(error.message, new RegExp(`"groupId":${group}`));
+      assert.match(error.message, /"lastStates":\["\?E"\]/);
+      return true;
+    });
+    assert.deepEqual(steps, force ? ['kill'] : ['look', 'signal', 'kill']);
+    assert.deepEqual(sent, force ? ['SIGKILL'] : ['SIGTERM', 'SIGKILL']);
+  }
+  // Once it is only a zombie, the same refusals end the stop.
+  await table(row('Z'));
+  assert.equal(await refused(true), true);
+  assert.deepEqual(steps, ['kill', 'settled']);
   console.log('bounded live-group re-signal controls: ok');
 } finally {
   process.kill = realKill;
   Object.defineProperty(performance, 'now', { value: realNow });
-  process.env.PATH = originalPath;
   await rm(root, { recursive: true, force: true });
 }

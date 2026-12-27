@@ -1,0 +1,14 @@
+@@ the import
+ import type { Feature, FeatureContext } from './lib/feature';
++import { openInquiries } from './lib/inquiries';
+@@ what it needs
+ import { ownerPasswordHash, ownerSession } from './lib/owner-session';
++import { createReceiver } from './lib/receivers';
+@@ the feature
+   const features: Feature[] = [];
++  const receiver = env.NOTIFY_URL ? createReceiver(env.NOTIFY_URL) : undefined;
++  features.push(await openInquiries(receiver));
+@@ the environment
+-import type { Feature, FeatureContext } from './lib/feature';
++import { env } from '@app/config';
++import type { Feature, FeatureContext } from './lib/feature';

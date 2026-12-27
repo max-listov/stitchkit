@@ -1,3 +1,4 @@
+import { commandTree } from './command-tree';
 import type { ParsedNativeCommandStopPolicy } from './contract';
 import {
   type CommandLeader,
@@ -29,6 +30,11 @@ export function signalCommandChild(
     leaderExit: Promise<unknown>;
     cleanupTimeoutMs: number;
     force: boolean;
+    /**
+     * The whole command ends, not only its group: also the members of its session that have a
+     * group of their own. `guarded` says that the child is this package's guard.
+     */
+    tree?: { guarded: boolean };
     /** The child joined the caller's group (`group: 'caller'`): only its leader is stopped. */
     callerGroup?: boolean;
   },
@@ -39,6 +45,14 @@ export function signalCommandChild(
       policy: input.policy,
       cleanupTimeoutMs: input.cleanupTimeoutMs,
       force: input.force,
+      ...(input.tree !== undefined &&
+        child.pid !== undefined && {
+          tree: commandTree({
+            pid: child.pid,
+            running: () => child.exitCode === null && child.signalCode === null,
+            guarded: input.tree.guarded,
+          }),
+        }),
     };
     return input.policy.target === 'leader'
       ? stopCommandLeader({ ...stop, leader: child, leaderExit: input.leaderExit })
@@ -84,6 +98,7 @@ export async function terminateOwnedGroup(
       leaderExit: closed,
       cleanupTimeoutMs,
       force: true,
+      tree: { guarded: false },
     });
     await waitForCommandClose(closed, cleanupTimeoutMs);
   } catch (cause) {

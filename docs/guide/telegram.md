@@ -965,3 +965,61 @@ the bars reads the same format: `unpackTelegramVoiceWaveform(waveform)` gives
 the levels `0`–`31`, 100 for a waveform packed here and as many as it holds
 for one Telegram drew itself. `packTelegramVoiceWaveform(peaks)` packs 100
 peaks already found by other means.
+
+## Growing an answer while a model streams
+
+`openTelegramAnswer` previews a streaming reply over the shared `telegramOutboundBudget`
+and then delivers the final HTML parts in order:
+
+```ts
+import { openTelegramAnswer, telegramDraftId } from 'stitchkit/telegram'
+import { telegramAnswerCall } from 'stitchkit/telegram/grammy'
+import { markdownToTelegramHtml, splitTelegramHtml } from 'stitchkit/telegram/html'
+
+const answer = openTelegramAnswer({
+  call: telegramAnswerCall(bot.api), // or your own (method, payload) => Telegram's `result`
+  budget,
+  chatId,
+  replyTo: userMessageId,
+  render: (text) => splitTelegramHtml(markdownToTelegramHtml(text)),
+  view: { kind: 'message' }, // or { kind: 'draft', draftId: telegramDraftId(runId), canStop: true }
+  sent: previouslyDelivered,
+  remember: (part, message) => saveDeliveredPart(part, message),
+})
+
+answer.show(accumulatedText)
+// In draft mode, pass `{ thinking: 'Searching…' }` to show `<tg-thinking>`.
+const messageIds = await answer.finish(finalHtmlParts)
+```
+
+- **Coalesced pacing.** `show` records the latest text and runs `render` only when a frame is
+  actually sent (at most once per `everyMs`, default 1 000 ms, never two requests in flight).
+  The first one leaves after the current turn of the event loop, so `show` followed at once by
+  `finish` sends no preview.
+- **One budget, counted once.** Pass the budget of the bot's token. When the client already
+  carries `telegramBudgetTransformer(budget)`, each message still spends one slot.
+- **Message-edit preview (`view: { kind: 'message' }`).** The first message grows in place
+  (ending with `…` while longer than one part, within Telegram's 4096 characters). `finish` edits it to part 0 and sends the
+  remaining parts without `reply_parameters`.
+- **Rich-draft preview (`view: { kind: 'draft', draftId, canStop }`).** Sends
+  `sendRichMessageDraft` (counted by `telegramOutboundBudget` as one send) with optional
+  `<tg-thinking>` status and refreshes an unchanged draft every `heartbeatMs` (default 10 s).
+  A draft shows the Markdown you pass, so it takes no `render`. Draft refusals never cancel
+  delivery; `finish([])` only ends the draft when you deliver the answer yourself. `finish` waits for any in-flight draft before sending
+  permanent messages. Mapping `draftId` back to an application run for Stop callbacks belongs
+  to the application.
+- **A request that has left is never cut off.** `call` receives no signal: Telegram may already
+  have accepted the message, and a second one would repeat the answer. `finish` waits for the
+  request in flight, so give `call` a time limit of its own.
+- **Restart safety and its boundary.** Passing `sent` and `remember` reuses already-delivered
+  messages after a restart instead of duplicating them; `answer.shown` returns what the user
+  currently sees so the application can format failure text or footers. While a long answer grows
+  that is only what fits in one message, so finish an interrupted answer from the full text you
+  collected, not from `shown`. A narrow window still
+  exists between Telegram accepting a `sendMessage` call and `remember` finishing — a crash
+  inside that window cannot know the accepted message ID.
+- **Refusals and broken markup.** Every refusal goes through `classifyTelegramSendFailure`
+  and `classifyTelegramEditRefusal`: 429 on an edit pauses the chat via `budget.pauseAfter`,
+  `not-modified` is success, a deleted message is sent anew, malformed markup is skipped on
+  preview and falls back to plain text via `telegramHtmlText` on `finish`, and an unreachable
+  recipient ends quietly with `[]`.

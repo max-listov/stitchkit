@@ -90,7 +90,7 @@ or {
       $import <: r"[\s\S]*['\"](?:next/og|@vercel/og|react-email|@react-email/[^'\"]+)['\"][\s\S]*"
     }
   },
-  not $filename <: r".*/(?:packages/tui)(?:/.*)?$",
+  not $filename <: r".*/(?:packages/create-stitchkit/parts/site-inquiries/src/ui|packages/tui)(?:/.*)?$",
   $attr <: contains JsObjectExpression(members=$members),
   not $members <: some $member where {
     not $member <: JsPropertyObjectMember(value=$value) where {

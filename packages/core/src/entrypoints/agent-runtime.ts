@@ -61,16 +61,8 @@ export {
   agentDurableEventId,
   createAgentRuntimeEventSink,
 } from '../agent-runtime/events';
-export {
-  type AgentCompactionContext,
-  type AgentCompactionResult,
-  type AgentCompactionSummaryOutput,
-  type CompactableHistory,
-  type SelectCompactableHistoryOptions,
-  type StructuredCompactionConfig,
-  selectCompactableHistory,
-  structuredCompaction,
-} from '../agent-runtime/history/compaction';
+export * from '../agent-runtime/history/compaction';
+export * from '../agent-runtime/history/compaction-policy';
 export {
   type AgentHistoryProjectionDecision,
   type AgentHistoryProjectionOptions,
@@ -145,6 +137,7 @@ export {
   AgentStepFinishedEventSchema,
   createAgentObservability,
 } from '../agent-runtime/loop/observability';
+export type { AgentQuietWindow } from '../agent-runtime/loop/quiet-window';
 export {
   type AgentRetryPolicy,
   recordAgentRetryDecision,
@@ -175,12 +168,17 @@ export {
 } from '../agent-runtime/loop/run-step-spend';
 export {
   AgentInvalidToolInputError,
+  AgentToolSwitchedOffError,
   AgentUnknownToolError,
 } from '../agent-runtime/loop/run-tool-errors';
 export {
   AgentToolInputError,
   type AgentToolInputErrorReason,
 } from '../agent-runtime/loop/run-tool-input';
+export type {
+  AgentToolSwitchOffPart,
+  AgentToolSwitchOffPolicy,
+} from '../agent-runtime/loop/run-tool-switch-off';
 export {
   type AgentContextUsage,
   type AgentRuntime,
@@ -476,6 +474,11 @@ export {
 } from '../agent-runtime/stores/store-events';
 export { createMemoryAgentRuntimeStore } from '../agent-runtime/stores/store-memory';
 export type { AgentConversationPurgeDriver } from '../agent-runtime/stores/store-purge';
+export * from '../agent-runtime/stores/store-table-codec';
+export * from '../agent-runtime/stores/store-table-driver';
+export * from '../agent-runtime/stores/store-table-history';
+export * from '../agent-runtime/stores/store-table-port';
+export * from '../agent-runtime/stores/store-table-transaction';
 export {
   AgentRuntimeConflictError,
   AgentRunUnsettledError,

@@ -1,12 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import {
@@ -16,6 +9,7 @@ import {
   nativeAssetDigest,
   nativeLoaderSource,
 } from '../src/files/native-packaging-layout';
+import { missingInDarwinSignature } from './darwin-signature';
 
 export const NATIVE_ARCHITECTURES = ['arm64', 'x64'] as const;
 export type NativeArchitecture = (typeof NATIVE_ARCHITECTURES)[number];
@@ -27,25 +21,19 @@ export const NATIVE_SOURCE_FILES = [
   'scripts/build-contained-files-native.mjs',
 ] as const;
 
-/** Gitignored metadata beside hydrated `.node` binaries so stale copies are refused after edits. */
-export const NATIVE_SOURCE_STAMP_RELATIVE = 'native/.source-stamp.json';
+/** Beside the signed modules, in the repository and not in the package: which source they were built from. */
+export const SIGNED_NATIVE_RECORD = 'native/signed.json';
 
 const DigestPairSchema = z.strictObject({
   size: z.int().nonnegative(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 
-export const NativeSourceStampSchema = z.strictObject({
+const SignedNativeRecordSchema = z.strictObject({
   formatVersion: z.literal(1),
-  fromVersion: z.string().min(1),
   sourceDigest: z.string().regex(/^[a-f0-9]{64}$/),
-  assets: z.strictObject({
-    arm64: DigestPairSchema,
-    x64: DigestPairSchema,
-  }),
+  assets: z.strictObject({ arm64: DigestPairSchema, x64: DigestPairSchema }),
 });
-
-export type NativeSourceStamp = z.infer<typeof NativeSourceStampSchema>;
 
 export interface NativeInputEntry {
   readonly path: string;
@@ -148,7 +136,7 @@ function readRegularAssetBytes(
 
 /**
  * Generate the default beside-loader and `native-assets.json` for whatever Darwin addons are
- * currently present on disk (0 on Linux dev/CI, 1 on single-arch macOS CI, 2 on release/prepack).
+ * currently present on disk.
  */
 export function generateNativeAssets(packageRoot: string): {
   manifest: NativeAssetManifest;
@@ -191,52 +179,74 @@ export function generateNativeAssets(packageRoot: string): {
     resolve(root, 'native-assets.json'),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  clearSupersededStamp(root, manifest);
   return { manifest, missing };
 }
 
-function clearSupersededStamp(packageRoot: string, manifest: NativeAssetManifest): void {
-  const stampPath = resolve(packageRoot, NATIVE_SOURCE_STAMP_RELATIVE);
-  if (!existsSync(stampPath)) return;
-  const parsed = NativeSourceStampSchema.safeParse(
-    (() => {
-      try {
-        return JSON.parse(readFileSync(stampPath, 'utf8'));
-      } catch {
-        return undefined;
-      }
-    })(),
-  );
-  if (!parsed.success) return;
-  const matchesArm =
-    manifest.assets.arm64?.sha256 === parsed.data.assets.arm64.sha256 &&
-    manifest.assets.arm64?.size === parsed.data.assets.arm64.size;
-  const matchesX64 =
-    manifest.assets.x64?.sha256 === parsed.data.assets.x64.sha256 &&
-    manifest.assets.x64?.size === parsed.data.assets.x64.size;
-  if (!matchesArm || !matchesX64) {
-    rmSync(stampPath, { force: true });
-  }
+const SIGN_ON_A_MAC = [
+  'Build and sign both on a Mac that has the Developer ID, and keep the files with their record:',
+  '  bun --filter stitchkit sign:native-contained-files --identity "Developer ID Application: …"',
+].join('\n');
+
+type SignedNative = Record<
+  NativeArchitecture,
+  { path: string; size: number; sha256: string }
+>;
+
+/** Both modules as they are on disk; refused when one is absent or not signed as Apple asks. */
+function readSignedNative(root: string): SignedNative {
+  const layout = readNativeLayout(root);
+  const read = (arch: NativeArchitecture) => {
+    const path = layout.assets[arch];
+    const bytes = readRegularAssetBytes(root, path);
+    const missing = bytes ? missingInDarwinSignature(bytes) : ['the file'];
+    if (bytes && missing.length === 0) return { path, ...nativeAssetDigest(bytes) };
+    throw new Error(
+      `[stitchkit prepack] ${path} lacks ${missing.join(', ')}.\n${SIGN_ON_A_MAC}`,
+    );
+  };
+  return { arm64: read('arm64'), x64: read('x64') };
 }
 
-function readHydrationStamp(packageRoot: string): NativeSourceStamp | undefined {
-  const stampPath = resolve(packageRoot, NATIVE_SOURCE_STAMP_RELATIVE);
-  if (!existsSync(stampPath)) return undefined;
-  try {
-    return NativeSourceStampSchema.parse(JSON.parse(readFileSync(stampPath, 'utf8')));
-  } catch (cause) {
+/** Notes from which source the signed modules were built. Only right after they were built from it. */
+export function recordSignedNative(packageRoot: string): void {
+  const root = resolve(packageRoot);
+  const { arm64, x64 } = readSignedNative(root);
+  const record = SignedNativeRecordSchema.parse({
+    formatVersion: 1,
+    sourceDigest: nativeSourceDigest(root),
+    assets: {
+      arm64: { size: arm64.size, sha256: arm64.sha256 },
+      x64: { size: x64.size, sha256: x64.sha256 },
+    },
+  });
+  writeFileSync(
+    resolve(root, SIGNED_NATIVE_RECORD),
+    `${JSON.stringify(record, null, 2)}\n`,
+  );
+}
+
+function assertBuiltFromThisSource(root: string, signed: SignedNative): void {
+  const path = resolve(root, SIGNED_NATIVE_RECORD);
+  if (!existsSync(path))
     throw new Error(
-      `[stitchkit prepack] Corrupt native source stamp at ${NATIVE_SOURCE_STAMP_RELATIVE}. ` +
-        'Remove it and rebuild or re-fetch the Darwin addons.',
-      { cause },
+      `[stitchkit prepack] ${SIGNED_NATIVE_RECORD} is missing.\n${SIGN_ON_A_MAC}`,
     );
-  }
+  const record = SignedNativeRecordSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  for (const arch of NATIVE_ARCHITECTURES)
+    if (record.assets[arch].sha256 !== signed[arch].sha256)
+      throw new Error(
+        `[stitchkit prepack] ${signed[arch].path} is not the file that ${SIGNED_NATIVE_RECORD} names.\n${SIGN_ON_A_MAC}`,
+      );
+  if (record.sourceDigest !== nativeSourceDigest(root))
+    throw new Error(
+      `[stitchkit prepack] native-src/ or its build inputs changed after the modules were signed.\n${SIGN_ON_A_MAC}`,
+    );
 }
 
 /**
- * Enforce that a packed package carries every Darwin addon declared in `native-layout.json`,
- * that hydrated addons still match the current `native-src/` tree, and (when `verifyManifest`
- * is true) that `native-assets.json` records matching size and SHA-256 digests for every addon.
+ * Enforce that a packed package carries both Darwin modules, signed with a Developer ID and built from the
+ * `native-src/` of this tree, and (when `verifyManifest` is true) that `native-assets.json` records the
+ * size and SHA-256 of exactly those files.
  */
 export function assertPrepackNativeAssetsReady(
   packageRoot: string,
@@ -244,64 +254,9 @@ export function assertPrepackNativeAssetsReady(
 ): NativeAssetManifest {
   const root = resolve(packageRoot);
   const layout = readNativeLayout(root);
-  const missingPaths: string[] = [];
-  const diskAssets: Partial<
-    Record<NativeArchitecture, { path: string; size: number; sha256: string }>
-  > = {};
-
-  for (const arch of NATIVE_ARCHITECTURES) {
-    const relPath = layout.assets[arch];
-    const bytes = readRegularAssetBytes(root, relPath);
-    if (!bytes) {
-      missingPaths.push(relPath);
-    } else {
-      diskAssets[arch] = { path: relPath, ...nativeAssetDigest(bytes) };
-    }
-  }
-
-  if (missingPaths.length > 0) {
-    throw new Error(
-      [
-        `[stitchkit prepack] Refusing to pack without required Darwin native addons: ${missingPaths.join(', ')}`,
-        'Packing without both addons writes an incomplete native-assets.json and fails consumers with NATIVE_ASSET_MISSING.',
-        '',
-        'To populate the Darwin addons:',
-        '  - On macOS (or after editing native-src/):',
-        '      bun --filter stitchkit build:native-contained-files --arch arm64',
-        '      bun --filter stitchkit build:native-contained-files --arch x64',
-        '  - On Linux when native-src/ is unchanged from the last published release:',
-        '      bun --filter stitchkit fetch:native-contained-files',
-      ].join('\n'),
-    );
-  }
-
-  const arm64 = diskAssets.arm64;
-  const x64 = diskAssets.x64;
-  if (!arm64 || !x64) {
-    throw new Error('[stitchkit prepack] Missing computed Darwin asset digests');
-  }
-
-  const stamp = readHydrationStamp(root);
-  if (
-    stamp &&
-    stamp.assets.arm64.sha256 === arm64.sha256 &&
-    stamp.assets.arm64.size === arm64.size &&
-    stamp.assets.x64.sha256 === x64.sha256 &&
-    stamp.assets.x64.size === x64.size
-  ) {
-    const currentDigest = nativeSourceDigest(root);
-    if (currentDigest !== stamp.sourceDigest) {
-      throw new Error(
-        [
-          `[stitchkit prepack] Darwin addons in packages/core/native/ were fetched from stitchkit@${stamp.fromVersion}, ` +
-            `but native-src/ or its build inputs changed (${stamp.sourceDigest.slice(0, 12)} -> ${currentDigest.slice(0, 12)}).`,
-          'Rebuild both addons on macOS before packing:',
-          '  bun --filter stitchkit build:native-contained-files --arch arm64',
-          '  bun --filter stitchkit build:native-contained-files --arch x64',
-        ].join('\n'),
-      );
-    }
-  }
+  const signed = readSignedNative(root);
+  const { arm64, x64 } = signed;
+  assertBuiltFromThisSource(root, signed);
 
   if (!options.verifyManifest) {
     return NativeAssetManifestSchema.parse({

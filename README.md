@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/avatar.png" alt="StitchKit — a blue ball of yarn with a golden needle" width="160" />
+  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/main/assets/avatar.png" alt="StitchKit — a blue ball of yarn with a golden needle" width="160" />
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/infographic-hero.jpg" alt="One contract becomes an HTTP API, MCP tools, AI-agent tools and a typed client" width="100%" />
+  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/main/assets/infographic-hero.jpg" alt="One contract becomes an HTTP API, MCP tools, AI-agent tools and a typed client" width="100%" />
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ stitchkit collapses them into a single contract — change it once, every surfac
 and the typed client move together.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/master/assets/infographic-compare.jpg" alt="Without stitchkit: the same API hand-written three times. With stitchkit: one contract drives them all." width="100%" />
+  <img src="https://raw.githubusercontent.com/max-listov/stitchkit/main/assets/infographic-compare.jpg" alt="Without stitchkit: the same API hand-written three times. With stitchkit: one contract drives them all." width="100%" />
 </p>
 
 ## Status
@@ -55,15 +55,21 @@ supported via `stitchkit/node`.
 
 ## Install
 
-Start a production-shaped Next.js, StitchKit and PostgreSQL application:
+Start a production-shaped Next.js and StitchKit application:
 
 ```bash
 bun create stitchkit my-app
 cd my-app
-bun run env:ensure   # writes .env from .env.example
-# Replace USER:PASSWORD in DATABASE_URL in .env with your PostgreSQL role.
-bun run dev
+bun run dev          # prints the address to open
 ```
+
+It asks where the application keeps its data: nowhere, in SQLite (the default,
+nothing to install) or in PostgreSQL. `--database none|sqlite|postgres` answers in
+advance.
+
+For a few public pages, run `bun create stitchkit my-site --template site`: a plain
+React project built into ready files that any web server gives out, with a contact form
+when you ask for it.
 
 Three smaller templates start from the same command:
 `bun create stitchkit my-agent --template agent` (a terminal coding agent over
@@ -501,12 +507,12 @@ application code and no framework build step in your app.
 ## Official starter
 
 `bun create stitchkit my-app` generates the canonical application: separate
-Next.js and Bun API processes, Prisma/PostgreSQL, shared Zod contracts, typed
-HTTP/React Query clients, Socket.IO cache updates, OpenAPI, MCP, CLI and a full
-UI catalogue. Its only source is
+Next.js and Bun API processes, SQLite, PostgreSQL through Prisma or no database at
+all, shared Zod contracts, typed HTTP clients, pages kept current over Socket.IO,
+OpenAPI, MCP, CLI and a full set of UI components. Its only source is
 [`packages/create-stitchkit/template`](./packages/create-stitchkit/template).
-The application owns its Prisma schema and migrations while PostgreSQL remains
-external infrastructure configured through `DATABASE_URL`.
+The application owns its tables and migrations; a PostgreSQL server is yours, named in
+`DATABASE_URL`.
 The template owns a committed Bun lockfile and an explicit StitchKit catalog
 range, so framework and scaffolder releases advance independently.
 

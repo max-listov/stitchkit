@@ -8,11 +8,8 @@ stitchkit is pre-1.0. Security fixes land in the next release; earlier versions 
 
 **Do not open a public issue for a security vulnerability.**
 
-Report it privately, by either:
-
-- [GitHub private vulnerability reporting](https://github.com/max-listov/stitchkit/security/advisories/new)
-  (the **Security** tab → *Report a vulnerability*), or
-- email to **maxlistov@gmail.com** with `stitchkit security` in the subject.
+Report it through [GitHub private vulnerability reporting](https://github.com/max-listov/stitchkit/security/advisories/new)
+(the **Security** tab → *Report a vulnerability*). Only the maintainers see it.
 
 Please include:
 

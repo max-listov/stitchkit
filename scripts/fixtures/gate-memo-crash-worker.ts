@@ -21,7 +21,8 @@ mock.module('node:fs/promises', () => ({
         return async (...data: unknown[]) => {
           await member.apply(target, data);
           console.log('ready');
-          await new Promise(() => undefined);
+          // A timer and not a promise nobody settles: Bun 1.5 ends a process that waits for nothing.
+          await Bun.sleep(600_000);
         };
       },
     });

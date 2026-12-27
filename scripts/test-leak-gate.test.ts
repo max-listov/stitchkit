@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test';
-import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { MACOS_DISABLE_LSREGISTER_ENV as CORE_MACOS_DISABLE_LSREGISTER_ENV } from '../packages/core/src/service-host/macos/launch-services';
 import {
   buildGateEnv,
@@ -9,7 +20,12 @@ import {
   parseGateArguments,
   parseProcessStat,
 } from './test-leak-gate';
-import { describeTempResidue, RUN_TEMP_PREFIX, runTempBase } from './test-temp-residue';
+import {
+  createOwnedTempDir,
+  describeTempResidue,
+  RUN_TEMP_PREFIX,
+  runTempBase,
+} from './test-temp-residue';
 
 const GATE = join(import.meta.dir, 'test-leak-gate.ts');
 const hasProcfs = existsSync('/proc/self/stat') && process.platform === 'linux';
@@ -231,6 +247,30 @@ test('a clean command gets an empty TMPDIR of its own, as open as /tmp, removed 
   expect(existsSync(directory ?? '/')).toBe(false);
 });
 
+test('the next run removes what a killed one left, and nothing else', async () => {
+  const base = mkdtempSync(join(tmpdir(), 'owned-temp-'));
+  try {
+    const dead = Bun.spawn(['true']);
+    await dead.exited;
+    const killed = `run-${dead.pid}-aB3dE6`;
+    const kept = [
+      `run-${process.ppid}-aB3dE6`, // a run that goes on
+      'run-aB3dE6', // from before a run named itself
+      `other-${dead.pid}-aB3dE6`,
+      `run-${dead.pid}-aB3dE6-result`,
+    ];
+    for (const name of [killed, ...kept])
+      mkdirSync(join(base, name, 'deep'), { recursive: true });
+    // What the killed run made unreadable goes too.
+    chmodSync(join(base, killed, 'deep'), 0);
+    const own = createOwnedTempDir('run-', base);
+    expect(basename(own)).toMatch(new RegExp(`^run-${process.pid}-[A-Za-z0-9]{6}$`));
+    expect(readdirSync(base).sort()).toEqual([basename(own), ...kept].sort());
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 // The negative control: an empty report from a gate that never saw residue proves nothing.
 test('what a green command leaves in its TMPDIR is named, removed, and fails the run', async () => {
   const { stdout, stderr, exitCode } = await tmpdirGate(
@@ -298,4 +338,18 @@ test('the gate defaults STITCHKIT_DISABLE_HOST_LSREGISTER=1 when unset and prese
   ]);
   expect(explicitCode).toBe(0);
   expect(explicitOut).toBe('0');
+});
+
+test('the gate keeps the steps of its commands out of the conversation of an agent', async () => {
+  const child = Bun.spawn(['bun', GATE, 'sh', '-c', 'printf %s "[$STITCHKIT_STEPS]"'], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ...process.env, STITCHKIT_STEPS: '/tmp/steps-of-an-agent.jsonl' },
+  });
+  const [out, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    child.exited,
+  ]);
+  expect(code).toBe(0);
+  expect(out).toBe('[]');
 });

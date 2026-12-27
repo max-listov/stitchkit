@@ -174,6 +174,7 @@ export const OpenRouterEndpointsResponseSchema = z.object({
           .object({
             provider_name: z.string().min(1),
             context_length: NonNegativeInt.nullish(),
+            max_prompt_tokens: NonNegativeInt.nullish(),
             max_completion_tokens: NonNegativeInt.nullish(),
             pricing: z
               .object({
@@ -186,6 +187,7 @@ export const OpenRouterEndpointsResponseSchema = z.object({
               .loose()
               .nullish(),
             supported_parameters: z.array(z.string()).nullish(),
+            supports_tool_choice: z.record(z.string(), z.unknown()).nullish(),
             status: z.int().nullish(),
             latency_last_30m: PercentileMetricSchema,
             throughput_last_30m: PercentileMetricSchema,
@@ -197,6 +199,22 @@ export const OpenRouterEndpointsResponseSchema = z.object({
     })
     .loose(),
 });
+
+/** Keep boolean `supports_tool_choice` entries verbatim; omit when absent, null, or empty. */
+export function parseSupportsToolChoice(
+  value: Record<string, unknown> | null | undefined,
+): Record<string, boolean> | undefined {
+  if (value == null) return undefined;
+  const result: Record<string, boolean> = {};
+  let count = 0;
+  for (const [key, flag] of Object.entries(value)) {
+    if (key.length > 0 && typeof flag === 'boolean') {
+      result[key] = flag;
+      count += 1;
+    }
+  }
+  return count > 0 ? result : undefined;
+}
 
 /** Return `value` when it is a finite non-negative number, else `undefined` (never `0`). */
 export function nonNegativeFinite(value: number | null | undefined): number | undefined {

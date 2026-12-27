@@ -186,7 +186,7 @@ export const act = ({ client }: Seated, actionId: string, x: number) =>
   settleRequest('room:act', (onPhase) =>
     client.request(
       'room:act',
-      { actionId, id: 'ball', item: { x, angle: 0 } },
+      { actionId, id: 'ball', item: { x, face: 'side' } },
       {
         timeoutMs: STEP_MS,
         onPhase,

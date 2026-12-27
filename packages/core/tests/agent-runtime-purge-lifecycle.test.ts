@@ -133,7 +133,6 @@ test('an attached controller lease cannot recreate a purged conversation', async
     store,
     protocol: defineAgentProtocol({ context: z.object({}), inputMetadata: z.object({}) }),
     models: models(),
-    resources: { load: () => ({ resources: [], diagnostics: [] }) },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: 1_000,

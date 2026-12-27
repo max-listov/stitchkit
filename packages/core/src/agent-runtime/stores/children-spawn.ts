@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AgentStoreEventEnvelope } from '../../durability/events';
 import {
@@ -247,12 +247,33 @@ function watchSettlement(
  * start one, the spawn refuses and no child exists; after, the child is
  * stopped the moment its handle is held.
  */
+function stableChildConversationId(
+  parentConversationId: string,
+  requestKey: string,
+): string {
+  const hash = createHash('sha256')
+    .update(`${parentConversationId}\0${requestKey}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `child-${hash}`;
+}
+
 export async function spawnChild(
   state: ChildManagerState,
   retireChildBlocking: (childConversationId: string) => void,
   request: SpawnRequest,
 ): Promise<AgentChildRecord> {
-  const childConversationId = request.childConversationId ?? randomUUID();
+  const childConversationId =
+    request.childConversationId ??
+    (request.requestKey !== undefined
+      ? stableChildConversationId(request.parentConversationId, request.requestKey)
+      : randomUUID());
+  if (request.requestKey !== undefined) {
+    const existing = (await listChildren(state, request.parentConversationId)).find(
+      (record) => record.childConversationId === childConversationId,
+    );
+    if (existing) return existing;
+  }
   if (state.spawning.has(childConversationId))
     throw new TypeError(`Child ${childConversationId} is already being spawned`);
   const done = Promise.withResolvers<void>();
@@ -287,6 +308,12 @@ async function spawnAdmitted(
   pending: PendingSpawn,
 ): Promise<AgentChildRecord> {
   const budget = await grantedBudget(state, request);
+  await state.config.authorizeSpawn?.({
+    parentConversationId: request.parentConversationId,
+    childConversationId,
+    childInput: request.childInput,
+    budget,
+  });
   const events = await readSeedEvents(state, request);
   const seedUptoSeq = events.at(-1)?.seq ?? 0;
   const createdAt = state.now().toISOString();

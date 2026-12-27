@@ -7,8 +7,11 @@ import {
   concludeShutdown,
 } from '../packages/backend/src/cleanup';
 import { appDeclaration } from '../packages/config/src/declaration';
-import { CLEANUP_BUDGET_MS, FORCE_BUDGET_MS } from '../packages/config/src/shutdown';
-import { terminationBudgetMs } from './declaration';
+import {
+  CLEANUP_BUDGET_MS,
+  FORCE_BUDGET_MS,
+  terminationBudgetMs,
+} from '../packages/config/src/shutdown';
 
 describe('the termination budget is an upper bound, not an estimate', () => {
   test('the budget is exactly the three bounded parts', () => {
@@ -71,14 +74,12 @@ describe('the termination budget is an upper bound, not an estimate', () => {
     expect(result.failed[0]?.cause).toBeInstanceOf(Error);
   });
 
-  test('a cleanup that completed is a zero exit and no forced ending', () => {
+  test('a cleanup that completed ends the process with zero', () => {
     let exited: number | undefined;
     concludeShutdown({ unfinished: [], failed: [], durationMs: 3 }, true, (code) => {
       exited = code;
     });
-    expect(process.exitCode).toBe(0);
-    expect(exited).toBeUndefined();
-    process.exitCode = 0;
+    expect(exited).toBe(0);
   });
 
   test('an unfinished step and a failed one both end the process non-zero', () => {
@@ -114,7 +115,6 @@ describe('the termination budget is an upper bound, not an estimate', () => {
       expect.stringContaining('Shutdown left database unclosed after 5ms'),
       'Shutdown could not close database: Error: pool already gone',
     ]);
-    process.exitCode = 0;
   });
 
   test('the role bounds its own cleanup rather than awaiting it bare', () => {
@@ -126,7 +126,7 @@ describe('the termination budget is an upper bound, not an estimate', () => {
     );
     expect(source).toContain('closeWithinBudget');
     expect(source).not.toMatch(/await mcp\.close\(\);/);
-    expect(source).not.toMatch(/await prisma\.\$disconnect\(\);/);
+    expect(source).toContain('...storage,');
   });
 });
 
@@ -171,11 +171,17 @@ describe('a spent budget ends the process itself', () => {
     expect(run.stderr).toContain('pool already gone');
   }, 20_000);
 
+  test('a clean shutdown ends the process too, whatever keeps its loop alive', async () => {
+    const run = await runFixture('clean', 200, 8_000);
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toBe('');
+  }, 20_000);
+
   test('the held handle really does hold — without it the test proves nothing', async () => {
-    // Falsification. If this process ended on its own, the two assertions above
+    // Falsification. If this process ended on its own, the assertions above
     // would pass with `concludeShutdown` deleted, and the regression would be
     // measuring the absence of work rather than the presence of an ending.
-    const run = await runFixture('clean', 200, 1_500);
+    const run = await runFixture('held', 200, 1_500);
     expect(run.exitCode).toBeUndefined();
   }, 20_000);
 });

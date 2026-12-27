@@ -1,8 +1,9 @@
 {
-  "App": {
-    "description": "Eine kompakte Produktionsbasis mit einem typisierten Vertrag für HTTP, MCP, Agenten und den Browser — bereit für dein Produkt, nicht für eine Demo-Domäne.",
-    "heroTitle": "Baue das Produkt, nicht die Infrastruktur.",
-    "ui": "UI-System"
+  "Status": {
+    "connecting": "Verbindung wird aufgebaut…",
+    "ok": "Online",
+    "stopping": "Neustart…",
+    "offline": "Keine Verbindung"
   },
   "Common": {
     "cancel": "Abbrechen",

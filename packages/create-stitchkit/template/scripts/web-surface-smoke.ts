@@ -1,4 +1,4 @@
-const OG_IMAGE_PATH = '/api/og/en/themes';
+const OG_IMAGE_PATH = '/api/og/en/home';
 const SITEMAP_PATH = '/sitemap.xml';
 const DIAL_TIMEOUT_MS = 30_000;
 
@@ -33,32 +33,33 @@ export async function assertPublicWebSurface(webOrigin: string): Promise<void> {
   if (sitemap.status !== 200) {
     throw new Error(`GET ${SITEMAP_PATH} returned ${sitemap.status}`);
   }
-  if (!(await sitemap.text()).includes('/de/ui/themes')) {
-    throw new Error(`GET ${SITEMAP_PATH} omitted the localized theme-system URL`);
+  if (!(await sitemap.text()).includes('/de')) {
+    throw new Error(`GET ${SITEMAP_PATH} omitted the German home page`);
   }
 }
 
-/** The paths a production deployment hides, with what still has to answer beside them. */
+/**
+ * What production hides answers 404, with what still has to answer beside it.
+ *
+ * `hidden` lists pages of your own that describe how the application is built.
+ */
 export async function assertServiceSurfacesClosed(
   webOrigin: string,
   apiOrigin: string,
+  hidden: readonly string[] = [],
 ): Promise<void> {
   const home = await dial(publicUrl(webOrigin, '/en'));
   if (home.status !== 200) throw new Error(`GET /en returned ${home.status}`);
   const health = await dial(publicUrl(apiOrigin, '/health'));
   if (health.status !== 200)
     throw new Error(`GET ${apiOrigin}/health returned ${health.status}`);
+  const sitemap = await (await dial(publicUrl(webOrigin, SITEMAP_PATH))).text();
+  for (const path of hidden) {
+    if (sitemap.includes(`${path}<`))
+      throw new Error(`GET ${SITEMAP_PATH} still lists ${path}`);
+  }
   const closed = [
-    ...[
-      '/ui',
-      '/starter',
-      '/en/ui',
-      '/en/ui/components',
-      '/de/ui/themes',
-      '/en/admin',
-      '/en/admin/people',
-      '/openapi.json',
-    ].map((path) => publicUrl(webOrigin, path)),
+    ...['/openapi.json', ...hidden].map((path) => publicUrl(webOrigin, path)),
     publicUrl(apiOrigin, '/openapi.json'),
   ];
   for (const url of closed) {
@@ -66,15 +67,11 @@ export async function assertServiceSurfacesClosed(
     if (response.status !== 404)
       throw new Error(`GET ${url} returned ${response.status}`);
   }
-  const sitemap = await dial(publicUrl(webOrigin, SITEMAP_PATH));
-  if ((await sitemap.text()).includes('/ui/')) {
-    throw new Error(`GET ${SITEMAP_PATH} still lists the closed catalogue`);
-  }
 }
 
 /** What the deployment has been told about the addresses it serves. */
 export interface PublicHostPolicy {
-  /** `PUBLIC_WEB_ORIGIN` — a single public address, stated outright. */
+  /** `WEB_PUBLIC_URL` — a single public address, stated outright. */
   origin?: string | undefined;
   /** `PUBLIC_WEB_HOSTS` — the comma-separated hosts this deployment claims. */
   hosts?: string | undefined;
@@ -123,10 +120,10 @@ export function planPortabilityCheck(
   webOrigin: string,
   policy: PublicHostPolicy,
 ): PortabilityPlan {
-  if (policy.origin) {
+  if (policy.origin && policy.hosts === undefined) {
     return {
       kind: 'skip',
-      reason: `PUBLIC_WEB_ORIGIN pins this deployment to ${policy.origin}, so it answers with that one address whatever it is asked on. Portability by request is observable only where PUBLIC_WEB_HOSTS names the addresses instead.`,
+      reason: `WEB_PUBLIC_URL pins this deployment to ${policy.origin}, so it answers with that one address whatever it is asked on. Portability by request is observable only where PUBLIC_WEB_HOSTS names the addresses instead.`,
     };
   }
 

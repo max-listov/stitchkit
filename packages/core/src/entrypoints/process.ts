@@ -3,6 +3,7 @@
  * operations executed in one-call child processes on top of them.
  */
 
+export { isProcessRunning } from '../internal/process-identity';
 export {
   observeProcessInstance,
   type ProcessInstanceObservation,
@@ -60,8 +61,20 @@ export {
   type OperationProcessService,
   runOperationProcess,
 } from '../process/operation-child';
+export { serviceHelper } from '../process/service-helper';
+export {
+  type ServiceSearchPathOptions,
+  serviceSearchPath,
+} from '../process/service-search-path';
 export {
   type NativeCommandStream,
   type NativeCommandStreamOptions,
   streamNativeCommand,
 } from '../process/stream';
+export {
+  runTextCommand,
+  TextCommandError,
+  TextCommandLimitError,
+  type TextCommandOptions,
+  type TextCommandResult,
+} from '../process/text-command';

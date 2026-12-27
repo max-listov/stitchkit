@@ -13,11 +13,31 @@ const isFactual = (status: SpendCostStatus) => status === 'reported' || status =
 const isRealClose = (outcome: SpendOutcome) =>
   outcome !== 'pending' && outcome !== 'orphaned';
 
+/** A non-success real close that can never be reclassified as `discarded`. */
+const isNonSuccessClose = (outcome: SpendOutcome) =>
+  outcome === 'failed' || outcome === 'aborted' || outcome === 'refused';
+
 /** Monotone finality order: `pending` < `orphaned` < real close. */
 function outcomeOrder(outcome: SpendOutcome): 0 | 1 | 2 {
   if (outcome === 'pending') return 0;
   if (outcome === 'orphaned') return 1;
   return 2;
+}
+
+/**
+ * Merge two outcomes monotonically: `pending` < `orphaned` < real close, and
+ * `discarded` refines `succeeded` in either order so late rank-3 reconciliation
+ * never rolls a discarded call back to `succeeded`.
+ */
+function mergeOutcome(older: SpendOutcome, newer: SpendOutcome): SpendOutcome {
+  if (older === newer) return newer;
+  if (
+    (older === 'discarded' && newer === 'succeeded') ||
+    (older === 'succeeded' && newer === 'discarded')
+  ) {
+    return 'discarded';
+  }
+  return outcomeOrder(older) > outcomeOrder(newer) ? older : newer;
 }
 
 const RECONCILER_FAILURE_FIELDS = new Set<string>(['failureCode', 'failureMessage']);
@@ -113,6 +133,12 @@ export function mergeSpendReceipt(
   const known = SpendReceiptSchema.parse(previous);
   if (known.attemptId !== incoming.attemptId)
     throw new TypeError('A spend receipt merges only with its own attempt');
+  // A non-success close (`failed`, `aborted`, `refused`) is never reclassified as `discarded`
+  // and must not have its failure/cost facts overwritten by a discard marker.
+  if (isNonSuccessClose(known.outcome) && incoming.outcome === 'discarded') return known;
+  if (known.outcome === 'discarded' && isNonSuccessClose(incoming.outcome)) {
+    return incoming;
+  }
   const incomingAt = Date.parse(incoming.at);
   const knownAt = Date.parse(known.at);
   const newerWins = incomingWins(known, incoming, knownAt, incomingAt);
@@ -132,10 +158,7 @@ export function mergeSpendReceipt(
     ...newerFacts,
     costStatus: newer.facts.costStatus,
   };
-  const outcome =
-    outcomeOrder(older.outcome) > outcomeOrder(newer.outcome)
-      ? older.outcome
-      : newer.outcome;
+  const outcome = mergeOutcome(older.outcome, newer.outcome);
   const cost = mergedCost(older.facts, newer.facts);
   const { costUsd: _dropped, ...withoutCost } = facts;
   return SpendReceiptSchema.parse({

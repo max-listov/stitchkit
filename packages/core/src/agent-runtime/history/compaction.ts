@@ -1,6 +1,9 @@
 import type { ZodType, z } from 'zod';
 import { abortReason } from '../../internal/abort-race';
-import { assertPositiveSafeInteger } from '../../internal/positive-integer';
+import {
+  assertNonNegativeSafeInteger,
+  assertPositiveSafeInteger,
+} from '../../internal/positive-integer';
 import { isRecord } from '../../internal/typed';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentModelDescriptor } from '../providers/models';
@@ -33,6 +36,10 @@ export type AgentCompactionSummaryOutput<SUMMARY> =
 
 export interface StructuredCompactionConfig<SUMMARY_SCHEMA extends ZodType> {
   schema: SUMMARY_SCHEMA;
+  /**
+   * Whole turns kept as they are, counted from the newest. With `0` every complete turn may become the
+   * summary, for a conversation whose last turn alone fills the window.
+   */
   keepRecentTurns: number;
   evidencePolicy?: AgentHistoryEvidencePolicy;
   /** Total summarize/CAS attempts. A conflict always recomputes from a fresh snapshot. */
@@ -143,9 +150,7 @@ export interface CompactableHistory {
 export function selectCompactableHistory(
   options: SelectCompactableHistoryOptions,
 ): CompactableHistory {
-  if (!Number.isSafeInteger(options.keepRecentTurns) || options.keepRecentTurns < 0) {
-    throw new TypeError('keepRecentTurns must be a non-negative safe integer');
-  }
+  assertNonNegativeSafeInteger('keepRecentTurns', options.keepRecentTurns);
   const leadingSummary =
     options.messages[0]?.role === 'summary' ? options.messages[0] : undefined;
   const rest = leadingSummary ? options.messages.slice(1) : options.messages;
@@ -212,7 +217,7 @@ function unpackSummaryOutput<SUMMARY_SCHEMA extends ZodType>(
 export function structuredCompaction<SUMMARY_SCHEMA extends ZodType>(
   config: StructuredCompactionConfig<SUMMARY_SCHEMA>,
 ) {
-  assertPositiveSafeInteger('keepRecentTurns', config.keepRecentTurns);
+  assertNonNegativeSafeInteger('keepRecentTurns', config.keepRecentTurns);
   const maxAttempts = config.maxAttempts ?? 1;
   assertPositiveSafeInteger('maxAttempts', maxAttempts);
 

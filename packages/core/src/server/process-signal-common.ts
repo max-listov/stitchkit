@@ -19,6 +19,26 @@ export const defaultSignalSource: SignalSource = {
   },
 };
 
+/**
+ * How long a repeated signal still belongs to the first press.
+ *
+ * Ctrl-C goes to every process of the terminal, and `bun run` and `npm run` pass
+ * it on besides, so one press reaches a program started through them two or three
+ * times. The copies arrive within 2 ms; a person needs longer to press again.
+ */
+export const ONE_PRESS_MS = 100;
+
+/** Tells a copy of the first signal from a second press. */
+export function createPress(): { begin(): void; isRepeat(): boolean } {
+  let startedAt = Number.NEGATIVE_INFINITY;
+  return {
+    begin: () => {
+      startedAt = performance.now();
+    },
+    isRepeat: () => performance.now() - startedAt < ONE_PRESS_MS,
+  };
+}
+
 export function reportSignalError<TPhase extends string>(
   phase: TPhase,
   error: unknown,

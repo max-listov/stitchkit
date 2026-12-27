@@ -4,12 +4,12 @@ name: CI
 
 on:
   push:
-    # `release/**` is where a release commit is gated before master sees it:
+    # `release/**` is where a release commit is gated before main sees it:
     # the publishing workflow needs a successful PUSH run for the exact SHA,
-    # which a pull-request run is not, and master is fast-forwarded to that SHA
+    # which a pull-request run is not, and main is fast-forwarded to that SHA
     # only once this run is green. The fast-forward push of that SHA finds the
     # successful run and selects nothing (`scripts/ci-plan.ts`).
-    branches: [master, main, 'release/**']
+    branches: [main, 'release/**']
   pull_request:
   schedule:
     # 03:17 UTC is when GitHub may START it, not when it runs: a scheduled run is
@@ -289,10 +289,10 @@ jobs:
       - run: bun run local-service-template-lane
       - run: bun run generated-templates-lane
 
-  # One leaf per arch, built once: the packed lane, the universal chain and the release pack all use
-  # those bytes, and the universal chain starts when the leaves exist rather than after the lane.
+  # The module that ships is signed with a Developer ID and kept in the repository, so every lane
+  # proves those bytes. This job proves that its source still compiles and that its signature holds.
   darwin-native:
-    name: Darwin native leaf / ${{ matrix.arch }}
+    name: Darwin native source and signature / ${{ matrix.arch }}
     if: needs.plan.outputs.darwin == 'true'
     needs: plan
     runs-on: ${{ matrix.runner }}
@@ -311,16 +311,10 @@ jobs:
         with:
           node-version: 22
       - run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
-      # The leaf is one C file compiled against the runner's Node headers; no package is installed.
-      - run: node packages/core/scripts/build-contained-files-native.mjs
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: darwin-contained-files-${{ matrix.arch }}
-          path: packages/core/native/darwin-${{ matrix.arch }}.node
-          if-no-files-found: error
-          retention-days: 30
+      # One C file compiled against the runner's Node headers; no package is installed.
+      - run: node packages/core/scripts/build-contained-files-native.mjs --output "$RUNNER_TEMP/darwin.node"
+      - run: codesign --verify --strict --verbose=2 "packages/core/native/darwin-${{ matrix.arch }}.node"
 
-  # They need no native leaf, so they do not wait for the two that build it.
   darwin-service:
     name: Darwin services and callers
     if: needs.plan.outputs.darwin == 'true'
@@ -345,7 +339,7 @@ jobs:
   darwin-contained-files:
     name: Packed contained files / ${{ matrix.arch }}
     if: needs.plan.outputs.darwin == 'true'
-    needs: [plan, darwin-native]
+    needs: plan
     runs-on: ${{ matrix.runner }}
     # Measured 2026-12-23 with the Swift, installer and journal tests in it: 7 minutes on arm64,
     # 14.6 on a hosted x64 runner, and a slower one was cancelled at 15 with every check green.
@@ -373,10 +367,6 @@ jobs:
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: test "$(node -p process.arch)" = "${{ matrix.arch }}"
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: darwin-contained-files-${{ matrix.arch }}
-          path: packages/core/native
       - run: bun --filter stitchkit build
       - name: Darwin service host, unix socket, Seatbelt sandbox and journal tests on APFS
         working-directory: packages/core
@@ -405,7 +395,7 @@ jobs:
   universal-native-build:
     name: Shared universal native archive
     if: needs.plan.outputs.darwin == 'true'
-    needs: [plan, darwin-native]
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -422,11 +412,6 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile --ignore-scripts
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: darwin-contained-files-*
-          path: packages/core/native
-          merge-multiple: true
       - run: bun --filter stitchkit build
       - run: bun scripts/universal-native-build.ts "$RUNNER_TEMP/universal-native"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -473,19 +458,6 @@ jobs:
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: postgres
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U postgres -d postgres"
-          --health-interval 2s --health-timeout 3s --health-retries 20
-    env:
-      STARTER_TEST_DATABASE_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -506,12 +478,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
     strategy:
       fail-fast: false
       matrix:
         mode: ${{ fromJSON(needs.plan.outputs.starter-modes) }}
-        variant: [blank, repository]
+        variant: [none, sqlite, postgres, showcase, repository, site]
         browser: [chromium, webkit]
     services:
       postgres:
@@ -594,12 +566,6 @@ jobs:
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
         run: bun scripts/ci-evidence.ts assembly
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        if: needs.plan.outputs.darwin == 'true'
-        with:
-          pattern: darwin-contained-files-*
-          path: packages/core/native
-          merge-multiple: true
       - run: bun scripts/pack-release-train.ts
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

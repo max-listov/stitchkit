@@ -1,6 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+export { type MacosMarksOptions, macosMarksSource } from './marks';
+
 function swiftFiles(directory: string): string[] {
   const path = fileURLToPath(new URL(`../${directory}/`, import.meta.url));
   return readdirSync(path)
@@ -15,6 +17,14 @@ function swiftFiles(directory: string): string[] {
  */
 export function macosAppSources(): string[] {
   return swiftFiles('Sources');
+}
+
+/**
+ * The Swift files for a program that checks the app: `StitchChecks` counts and says what failed. Never give
+ * them to a build that is released.
+ */
+export function macosCheckSources(): string[] {
+  return swiftFiles('AppChecks');
 }
 
 /**

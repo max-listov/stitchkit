@@ -6,7 +6,7 @@
  * it see an override without being handed a new object; it cannot be written,
  * and it shows itself with the secrets masked, as `load`'s result does.
  */
-import { envValuesAsDeclared } from '../internal/typed';
+import { valuesAsDeclared } from '../internal/typed';
 import { maskedValues, showAs } from './secret';
 import { guardServerVariables } from './sides';
 import type { EnvHandle, EnvShape, EnvSource, EnvValues } from './types';
@@ -56,7 +56,7 @@ export function createEnvHandle<S extends EnvShape>(
   }
   showAs(view, () => maskedValues(current, input.secretNames));
   Object.freeze(view);
-  const env = envValuesAsDeclared<EnvValues<S>>(
+  const env = valuesAsDeclared<EnvValues<S>>(
     input.serverNames.size === 0 ? view : guardServerVariables(view, input.serverNames),
   );
   return {

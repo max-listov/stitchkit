@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { linkAbortSignals } from '../../internal/abort-race';
+import { mapConcurrently } from '../../primitives/map-concurrently';
 import {
   assertValidOpenRouterApiKey,
   type OpenRouterFetch,
@@ -15,6 +15,7 @@ import {
   OpenRouterModelsResponseSchema,
   openRouterEndpointsPath,
   parseOpenRouterWirePricing,
+  parseSupportsToolChoice,
   parseUnixSecondsIso,
   percentageMetric,
   usdPerMillion,
@@ -80,6 +81,8 @@ export type OpenRouterModelReasoningMeta = z.infer<
 export const OpenRouterEndpointSchema = z.strictObject({
   provider: z.string().min(1),
   contextLength: NonNegativeInt.optional(),
+  /** Maximum prompt tokens this upstream endpoint accepts, when reported. */
+  maxPromptTokens: NonNegativeInt.optional(),
   maxCompletionTokens: NonNegativeInt.optional(),
   /** Absent when OpenRouter did not state a real price (it writes `-1` for unknown). */
   promptUsdPerMillion: NonNegativeNum.optional(),
@@ -88,6 +91,8 @@ export const OpenRouterEndpointSchema = z.strictObject({
   cacheWriteUsdPerMillion: NonNegativeNum.optional(),
   cacheWrite1hUsdPerMillion: NonNegativeNum.optional(),
   supportedParameters: z.array(z.string()),
+  /** Per-mode `tool_choice` support flags reported by OpenRouter (`none`, `auto`, `required`, `function`, ...); omitted when absent. */
+  supportsToolChoice: z.record(z.string().min(1), z.boolean()).optional(),
   /** OpenRouter's status code for the endpoint; `0` is up. */
   status: z.int().optional(),
   /** Observed 30-minute P50 latency in milliseconds, when reported. */
@@ -275,9 +280,13 @@ export async function fetchOpenRouterModelEndpoints(
     const throughputP50 = nonNegativeFinite(endpoint.throughput_last_30m?.p50);
     const uptime1d = percentageMetric(endpoint.uptime_last_1d);
     const tag = nonEmptyTrimmed(endpoint.tag);
+    const supportsToolChoice = parseSupportsToolChoice(endpoint.supports_tool_choice);
     return OpenRouterEndpointSchema.parse({
       provider: endpoint.provider_name,
       ...(endpoint.context_length != null && { contextLength: endpoint.context_length }),
+      ...(endpoint.max_prompt_tokens != null && {
+        maxPromptTokens: endpoint.max_prompt_tokens,
+      }),
       ...(endpoint.max_completion_tokens != null && {
         maxCompletionTokens: endpoint.max_completion_tokens,
       }),
@@ -287,6 +296,7 @@ export async function fetchOpenRouterModelEndpoints(
       ...(cacheWrite !== undefined && { cacheWriteUsdPerMillion: cacheWrite }),
       ...(cacheWrite1h !== undefined && { cacheWrite1hUsdPerMillion: cacheWrite1h }),
       supportedParameters: endpoint.supported_parameters ?? [],
+      ...(supportsToolChoice !== undefined && { supportsToolChoice }),
       ...(endpoint.status != null && { status: endpoint.status }),
       ...(latencyP50Ms !== undefined && { latencyP50Ms }),
       ...(throughputP50 !== undefined && { throughputP50 }),
@@ -311,35 +321,19 @@ export async function loadOpenRouterCatalogSnapshot(
     await readOpenRouterCatalog(options, OpenRouterModelsResponseSchema, '/models')
   ).data;
   const wanted = [...new Set(options.endpointsFor ?? [])];
-  const endpoints = new Map<string, OpenRouterEndpoint[]>();
-  // The first failure fails the snapshot and stops the rest: no further request
+  // A failure fails the snapshot: no further request
   // goes out with the key once the answer is already "no snapshot".
-  const stop = new AbortController();
-  const { signal, release } = linkAbortSignals(options.signal, stop.signal);
-  let next = 0;
-  const worker = async () => {
-    while (next < wanted.length && !stop.signal.aborted) {
-      const modelId = wanted[next];
-      next += 1;
-      if (modelId === undefined) continue;
-      try {
-        endpoints.set(
+  const endpoints = new Map(
+    await mapConcurrently(wanted, {
+      limit: concurrency,
+      signal: options.signal,
+      run: async (modelId, { signal }) =>
+        [
           modelId,
           await fetchOpenRouterModelEndpoints(modelId, { ...options, signal }),
-        );
-      } catch (error) {
-        stop.abort(error);
-        throw error;
-      }
-    }
-  };
-  try {
-    await Promise.all(
-      Array.from({ length: Math.min(concurrency, wanted.length) }, worker),
-    );
-  } finally {
-    release();
-  }
+        ] as const,
+    }),
+  );
   return OpenRouterCatalogSnapshotSchema.parse({
     schemaVersion: 1,
     observedAt,

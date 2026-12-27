@@ -266,11 +266,11 @@ describe.skipIf(process.platform !== 'linux')(
     }
 
     async function runPlaced(file: string) {
-      const run = (args: string[]) =>
+      const run = (args: string[], env = { PATH: '/usr/bin:/bin' }) =>
         runNativeCommand({
           executable: process.execPath,
           args,
-          env: { PATH: '/usr/bin:/bin' },
+          env,
           capture: true,
           maxOutputBytes: 1024 * 1024,
           timeoutMs: 30_000,
@@ -278,7 +278,7 @@ describe.skipIf(process.platform !== 'linux')(
         });
       const placed = JSON.parse(decode((await run([file, 'place'])).stdout));
       expect(placed.args[0]).toBe(file);
-      return run(placed.args);
+      return run(placed.args, placed.env);
     }
 
     test('the bootstrap carries the root into a lazily routed bundle, and without it the application answers instead', async () => {

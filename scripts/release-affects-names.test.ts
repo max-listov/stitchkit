@@ -179,7 +179,7 @@ describe('the surfaces come from the tree and the previous release tag', () => {
   async function repository(): Promise<string> {
     const at = await mkdtemp(join(tmpdir(), 'release-affects-names-'));
     created.push(at);
-    run(at, 'init', '-q', '-b', 'master');
+    run(at, 'init', '-q', '-b', 'main');
     run(at, 'config', 'user.email', 'gate@example.invalid');
     run(at, 'config', 'user.name', 'gate');
     await mkdir(dirname(join(at, PUBLIC_SURFACE_PATH)), { recursive: true });
@@ -295,8 +295,31 @@ describe('every returned type in "**Affects:**" also names the function(s) that 
     const producers = parsePublicSurfaceProducers(
       readFileSync(join(root, PUBLIC_SURFACE_PRODUCERS_PATH), 'utf8'),
     );
+    const surfaceAt0127Raw = Bun.spawnSync(
+      ['git', 'show', `v0.127.0:${PUBLIC_SURFACE_PATH}`],
+      { cwd: root, stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(surfaceAt0127Raw.exitCode).toBe(0);
+    const surfaceAt0127 = parsePublicSurface(surfaceAt0127Raw.stdout.toString());
+    expect(surfaceAt0127.size).toBeGreaterThan(0);
+    const producersAt0127: PublicSurfaceProducers = new Map(
+      [...producers].map(([entrypoint, typeMap]) => {
+        const exportsAt0127 = surfaceAt0127.get(entrypoint) ?? new Set<string>();
+        return [
+          entrypoint,
+          new Map(
+            [...typeMap]
+              .map(
+                ([typeName, fns]) =>
+                  [typeName, fns.filter((fn) => exportsAt0127.has(fn))] as const,
+              )
+              .filter(([, fns]) => fns.length > 0),
+          ),
+        ];
+      }),
+    );
     const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
     const notes = extractReleaseNotes(changelog, '0.127.0');
-    expect(affectsProducerViolations(notes, producers)).toEqual([]);
+    expect(affectsProducerViolations(notes, producersAt0127)).toEqual([]);
   });
 });

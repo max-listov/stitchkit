@@ -242,11 +242,19 @@ export interface AgentChildManager {
   spawnChild(request: {
     parentConversationId: string;
     childConversationId?: string;
+    /** Optional per-parent idempotency key; repeated spawns with the same key return the existing child. */
+    requestKey?: string;
     seedUptoSeq?: number;
     childInput: unknown;
     budget: AgentChildBudget;
   }): Promise<AgentChildRecord>;
   listChildren(parentConversationId: string): Promise<readonly AgentChildRecord[]>;
+  /**
+   * Reconcile durable children left in `spawned` or `running` without a live handle in this
+   * process (e.g. after a process restart) into `lost` with `reason: 'host-restarted'`.
+   * Already-finished children and their durable `resultReference` are never altered.
+   */
+  recoverChildren(parentConversationId?: string): Promise<readonly AgentChildRecord[]>;
   recordStepUsage(request: {
     childConversationId: string;
     usage: AgentUsage;

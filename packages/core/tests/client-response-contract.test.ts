@@ -15,7 +15,6 @@ import { ZodError, z } from 'zod';
 import { ApiError } from '../src/browser/api-error';
 import { createClient } from '../src/browser/client';
 import { createHttpClient } from '../src/browser/http';
-import { forgivingResponseSchema } from '../src/browser/response-contract';
 import type { ContractDef, EndpointDef } from '../src/contract/define';
 import {
   defineContract,
@@ -25,6 +24,7 @@ import {
 import { implementRemote } from '../src/entrypoints/remote';
 import { createErrorHook, createHandler, implement } from '../src/entrypoints/server';
 import { createToolInvoker } from '../src/entrypoints/tools';
+import { forgivingSchema } from '../src/internal/forgiving-schema';
 import { shaped } from './support/narrow';
 
 type TransportKind = 'http' | 'fetch';
@@ -63,7 +63,7 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), { status: 200, ...init, headers });
 }
 
-describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutation', () => {
+describe('forgivingSchema — Zod v4 composites, recursion & non-mutation', () => {
   test('strips unknown keys across arrays, tuples, records, unions, intersections, wrappers, maps, sets and pipes while preserving loose, catchall and refine', () => {
     const StrictLeaf = z.strictObject({ a: z.string() });
     const LooseBag = z.looseObject({ keep: z.number() });
@@ -116,10 +116,10 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
       refined: RefinedStrict,
     });
 
-    const relaxed = forgivingResponseSchema(Complex);
-    expect(forgivingResponseSchema(Complex)).toBe(relaxed);
+    const relaxed = forgivingSchema(Complex);
+    expect(forgivingSchema(Complex)).toBe(relaxed);
 
-    const parsed = z.safeParse(relaxed, {
+    const parsed: z.ZodSafeParseResult<unknown> = z.safeParse(relaxed, {
       topExtra: true,
       arr: [{ a: '1', extra: 1 }],
       tup: [
@@ -176,11 +176,11 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
     });
 
     // Refinement and catchall value validation stay strict.
+    expect(z.safeParse(forgivingSchema(RefinedStrict), { n: 0, extra: 1 }).success).toBe(
+      false,
+    );
     expect(
-      z.safeParse(forgivingResponseSchema(RefinedStrict), { n: 0, extra: 1 }).success,
-    ).toBe(false);
-    expect(
-      z.safeParse(forgivingResponseSchema(CatchallStrict), {
+      z.safeParse(forgivingSchema(CatchallStrict), {
         id: 'c1',
         dyn: { ok: 'not-bool' },
       }).success,
@@ -197,7 +197,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
       ),
       items: z.set(z.strictObject({ s: z.string() })),
     });
-    const mapResult = z.safeParse(forgivingResponseSchema(MapAndSet), {
+    const mapResult = z.safeParse(forgivingSchema(MapAndSet), {
       extra: 1,
       entries: new Map([
         [
@@ -242,7 +242,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
         children: z.array(freshTree).optional(),
       }),
     );
-    const beforePreParse = z.safeParse(forgivingResponseSchema(freshTree), payload);
+    const beforePreParse = z.safeParse(forgivingSchema(freshTree), payload);
     expect(beforePreParse.success).toBe(true);
     if (beforePreParse.success) {
       expect(beforePreParse.data).toEqual({ id: 'root', children: [{ id: 'child' }] });
@@ -252,7 +252,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
     // Case 2: original parsed FIRST (populating `$ZodLazy.def._cachedInner`), then relaxed.
     expect(Tree.safeParse({ id: 'ok' }).success).toBe(true);
     expect(Tree.safeParse(payload).success).toBe(false);
-    const afterPreParse = z.safeParse(forgivingResponseSchema(Tree), payload);
+    const afterPreParse = z.safeParse(forgivingSchema(Tree), payload);
     expect(afterPreParse.success).toBe(true);
     if (afterPreParse.success) {
       expect(afterPreParse.data).toEqual({ id: 'root', children: [{ id: 'child' }] });
@@ -273,7 +273,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
     expect(Direct.safeParse({ name: 'a', next: { name: 'b' } }).success).toBe(true);
     expect(Direct.safeParse({ name: 'a', added: 1 }).success).toBe(false);
 
-    const directParsed = z.safeParse(forgivingResponseSchema(Direct), {
+    const directParsed = z.safeParse(forgivingSchema(Direct), {
       name: 'a',
       added1: true,
       next: { name: 'b', added2: true, next: { name: 'c', added3: true } },
@@ -306,7 +306,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
       extraA: 1,
       b: { b: 2, extraB: 2, a: { a: 'three', extraA2: 3 } },
     };
-    const mutualFresh = z.safeParse(forgivingResponseSchema(MutualA), mutualPayload);
+    const mutualFresh = z.safeParse(forgivingSchema(MutualA), mutualPayload);
     expect(mutualFresh.success).toBe(true);
     if (mutualFresh.success) {
       expect(mutualFresh.data).toEqual({ a: 'one', b: { b: 2, a: { a: 'three' } } });
@@ -325,10 +325,7 @@ describe('forgivingResponseSchema — Zod v4 composites, recursion & non-mutatio
       },
     });
     expect(MutualFrozenA.safeParse({ a: 'one', b: { b: 2 } }).success).toBe(true);
-    const mutualAfterFreeze = z.safeParse(
-      forgivingResponseSchema(MutualFrozenA),
-      mutualPayload,
-    );
+    const mutualAfterFreeze = z.safeParse(forgivingSchema(MutualFrozenA), mutualPayload);
     expect(mutualAfterFreeze.success).toBe(true);
     if (mutualAfterFreeze.success) {
       expect(mutualAfterFreeze.data).toEqual({

@@ -98,7 +98,7 @@ function NavigationContent({
   return (
     <nav className='flex-1 space-y-1 p-2'>
       {navigation.map((item) => {
-        // Exact match only - no startsWith to avoid /admin matching /admin/users
+        // Exact match only - no startsWith so /orders does not light up on /orders/12
         const isActive = pathname === item.href;
 
         return (

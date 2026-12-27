@@ -2,7 +2,9 @@ import { Readable, type Writable } from 'node:stream';
 import { errnoOf } from '../internal/errno';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import type { OwnedChild } from './bun-child';
+import { commandWithRights } from './command-rights';
 import { NativeCommandError, type ParsedNativeCommandOptions } from './contract';
+import { commandEnv } from './own-rights-args';
 import { spawnInheritedCommand, spawnOwnedCommand } from './owned-child';
 import { awaitCommandStart } from './owner-loss-control';
 import { ownerLossGuardEntry } from './owner-loss-guard';
@@ -275,14 +277,16 @@ export function launchNativeCommand({
 }) {
   let native: OwnedChild | undefined;
   const launch = driver?.launch;
+  const env =
+    options.envPolicy === 'ambient'
+      ? { ...process.env, ...options.env }
+      : (options.env ?? {});
+  const { executable, args } = commandWithRights({ ...options, env });
   const spawnInput = {
-    executable: options.executable,
-    args: options.args,
+    executable,
+    args,
     cwd: options.cwd,
-    env:
-      options.envPolicy === 'ambient'
-        ? { ...process.env, ...options.env }
-        : (options.env ?? {}),
+    env: commandEnv(args, env),
     // A command in the caller's group is never a group leader of its own.
     group: options.group === 'own' && (driver?.group ?? true),
     ownerLoss:

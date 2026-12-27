@@ -127,7 +127,7 @@ const address = server.address();
 if (!address || typeof address === 'string') throw new Error('HTTP fixture did not bind');
 
 try {
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: 'entries',
       expose: ['CLI'],

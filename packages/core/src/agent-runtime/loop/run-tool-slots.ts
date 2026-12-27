@@ -24,7 +24,8 @@ import type {
   StepExecutionCollector,
 } from './run-tool-call';
 import { type RawProviderToolCall, resolveToolCallInput } from './run-tool-call-input';
-import { safeToolErrorMessage } from './run-tool-errors';
+import { AgentToolSwitchedOffError, safeToolErrorMessage } from './run-tool-errors';
+import type { SwitchedOffToolState } from './run-tool-switch-off';
 
 export interface StepToolExecutionResult {
   readonly assistantParts: AgentModelAssistantContentPart[];
@@ -234,12 +235,22 @@ export async function parseStepClientCalls<TOOLS extends AgentToolSet>(input: {
   readonly messages: readonly AgentModelMessage[];
   readonly repairToolCall: AgentToolCallRepairFunction | undefined;
   readonly signal: AbortSignal;
+  readonly skipIndices?: ReadonlySet<number>;
 }): Promise<{ validCalls: ParsedClientCall[]; invalidCalls: InvalidClientCall[] }> {
-  const { clientCalls, tools, activeTools, messages, repairToolCall, signal } = input;
+  const {
+    clientCalls,
+    tools,
+    activeTools,
+    messages,
+    repairToolCall,
+    signal,
+    skipIndices,
+  } = input;
   const validCalls: ParsedClientCall[] = [];
   const invalidCalls: InvalidClientCall[] = [];
   for (const [index, raw] of clientCalls.entries()) {
     signal.throwIfAborted();
+    if (skipIndices?.has(index)) continue;
     const resolved = await resolveToolCallInput({
       raw,
       tools,
@@ -353,6 +364,55 @@ export async function recordValidatedCallStart(
   });
 }
 
+/** Record a call to an already switched-off tool without parsing, repairing, or executing it. */
+export async function recordSwitchedOffToolCall(input: {
+  readonly raw: RawProviderToolCall;
+  readonly switchedOff: SwitchedOffToolState;
+  readonly callSlot: CallSlotResult;
+  readonly collector: StepExecutionCollector;
+  readonly sink: StepToolEventSink;
+}): Promise<void> {
+  const { raw, switchedOff, callSlot, collector, sink } = input;
+  let wireInput: unknown = {};
+  try {
+    const parsed: unknown = JSON.parse(raw.input);
+    if (isRecord(parsed)) wireInput = parsed;
+  } catch {
+    // Malformed arguments on a switched-off tool stay `{}` so the call fails cleanly.
+  }
+  const providerOptions = envelopeToProviderOptions(raw.provider);
+  const callRecord: AgentStepToolCall = {
+    type: 'tool-call',
+    toolCallId: raw.toolCallId,
+    toolName: raw.toolName,
+    input: wireInput,
+  };
+  callSlot.toolCalls.push(callRecord);
+  callSlot.stepContent.push(callRecord);
+  callSlot.assistantParts.push({
+    type: 'tool-call',
+    toolCallId: raw.toolCallId,
+    toolName: raw.toolName,
+    input: wireInput,
+    ...(providerOptions && { providerOptions }),
+  });
+  await sink.onValidToolCall({
+    toolCallId: raw.toolCallId,
+    toolName: raw.toolName,
+    input: wireInput,
+    ...(raw.provider !== undefined && { provider: raw.provider }),
+  });
+  await recordRefusedToolCall({
+    callId: raw.toolCallId,
+    toolName: raw.toolName,
+    parsedInput: wireInput,
+    refusal: new AgentToolSwitchedOffError(raw.toolName, switchedOff),
+    callSlot,
+    collector,
+    sink,
+  });
+}
+
 /** Record a batch-hook or step-limit refusal with safe error redaction and emit. */
 export async function recordRefusedToolCall(input: {
   readonly callId: string;
@@ -365,9 +425,10 @@ export async function recordRefusedToolCall(input: {
 }): Promise<void> {
   const { callId, toolName, parsedInput, refusal, callSlot, collector, sink } = input;
   const wireMessage = safeToolErrorMessage(refusal);
-  const safeError = isAgentToolError(refusal)
-    ? refusal
-    : new Error(wireMessage, { cause: refusal });
+  const safeError =
+    isAgentToolError(refusal) || refusal instanceof AgentToolSwitchedOffError
+      ? refusal
+      : new Error(wireMessage, { cause: refusal });
   await sink.onToolError({
     toolCallId: callId,
     toolName,

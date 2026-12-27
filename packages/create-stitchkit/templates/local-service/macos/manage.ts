@@ -8,14 +8,16 @@
  *
  * It needs Apple's command line tools and a Developer ID certificate in the keychain.
  */
-import { mkdirSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createUnixClientTransport, generateSwiftSDK } from 'stitchkit/server';
+import { buildBunProgram } from 'stitchkit/service-host';
 import {
   buildMacosApp,
   createMacosService,
   installMacosApp,
+  installMacosProgram,
   macosServiceAppPath,
   uninstallMacosApp,
   verifySignedBundle,
@@ -38,40 +40,53 @@ const ownerApp = {
   bundleIdentifier: identity.appBundle,
 };
 
+/**
+ * What the processes are called in the list of processes: `<product>-launcher`, `<product>-service`.
+ * macOS cuts a name after 31 characters.
+ */
+const product = identity.slug.slice(0, 20).replace(/-+$/, '');
+/** Another identity than the app: only what its launcher starts has the rights of the service. */
+const programIdentifier = `${identity.serviceBundle}.program`;
+/** What the service is started with. */
+const serviceCommand = ['serve'];
+
 async function buildService() {
-  mkdirSync(outputDirectory, { recursive: true });
-  const program = join(outputDirectory, 'program');
-  const build = Bun.spawnSync(
-    [
-      process.execPath,
-      'build',
-      '--compile',
-      // The service reads no code and no variables from the directory it starts in.
-      '--no-compile-autoload-bunfig',
-      '--no-compile-autoload-dotenv',
-      join(root, 'packages/core/src/cli.ts'),
-      '--outfile',
-      program,
-    ],
-    { stdio: ['ignore', 'inherit', 'inherit'] },
-  );
-  if (build.exitCode !== 0) throw new Error('The service did not compile');
-  return buildMacosApp({
+  // One file that reads no code and no variables from the directory it starts in.
+  const program = await buildBunProgram({
+    entry: join(root, 'packages/core/src/cli.ts'),
+    outputPath: join(outputDirectory, 'program'),
+    signing: { identifier: programIdentifier },
+  });
+  const app = await buildMacosApp({
     outputDirectory,
     name: `${identity.name} Service`,
-    executableName: identity.slug,
     bundleIdentifier: identity.serviceBundle,
     version: packageJson.version,
     presence: 'background',
-    program: { kind: 'file', path: program },
-    // Bun compiles JavaScript while it runs, which the hardened runtime forbids otherwise.
-    signing: { entitlementsPath: join(root, 'macos', 'bun.entitlements') },
+    // macOS gives its rights to the launcher, which keeps them from any other code: it starts the
+    // program with these commands and variables, whatever another program asks launchd for.
+    program: {
+      kind: 'launcher',
+      product,
+      commands: [serviceCommand],
+      programIdentifiers: [programIdentifier],
+      environment: {
+        STATE_DIR: paths.directory,
+        LOG_FILE: logPath,
+        ...(program.signature && { OWNER_TEAM_ID: program.signature.teamIdentifier }),
+      },
+    },
     // A service that looks for devices in the network says so here:
     // infoPlist: {
     //   NSLocalNetworkUsageDescription: '…',
     //   NSBonjourServices: ['_hap._tcp'],
     // },
   });
+  return {
+    team: app.signature.teamIdentifier,
+    app: app.appPath,
+    program: program.path,
+  };
 }
 
 const buildOwnerApp = () =>
@@ -114,32 +129,41 @@ async function installedTeam(): Promise<string> {
 }
 
 /**
- * The app of the service stands in `~/.local/libexec`, out of the list of apps. `team` is known only
- * while installing: it is the developer who signed the service.
+ * The app of the service stands in `~/.local/libexec`, out of the list of apps, and the program beside
+ * it. `built` is known only while installing.
  */
-function service(team?: string, source?: string) {
+function service(built?: Awaited<ReturnType<typeof buildService>>) {
+  const needsBuild = () => new Error('Run `bun run mac install`');
   return createMacosService({
     label: identity.serviceBundle,
     bundle: {
       name: identity.name,
       identifier: identity.serviceBundle,
-      teamIdentifier: async () => team ?? (await installedTeam()),
+      teamIdentifier: async () => built?.team ?? (await installedTeam()),
       install: (bundlePath) => {
-        if (!team || !source) throw new Error('Run `bun run mac install`');
+        if (!built) throw needsBuild();
         return installMacosApp({
-          source,
+          source: built.app,
           bundlePath,
           bundleIdentifier: identity.serviceBundle,
-          teamIdentifier: team,
+          teamIdentifier: built.team,
           running: 'leave',
         });
       },
     },
-    program: { executable: identity.slug, args: ['serve'] },
-    environment: {
-      STATE_DIR: paths.directory,
-      LOG_FILE: logPath,
-      ...(team && { OWNER_TEAM_ID: team }),
+    // A helper of the service: name it in `helpers` and start it with `serviceHelper`.
+    processes: { product },
+    program: {
+      args: serviceCommand,
+      install: (path) => {
+        if (!built) throw needsBuild();
+        return installMacosProgram({
+          source: built.program,
+          path,
+          identifier: programIdentifier,
+          teamIdentifier: built.team,
+        });
+      },
     },
     logPath,
     async ready(signal) {
@@ -163,8 +187,7 @@ function service(team?: string, source?: string) {
 
 const commands: Record<string, () => Promise<unknown>> = {
   async install() {
-    const built = await buildService();
-    return service(built.signature.teamIdentifier, built.appPath).install();
+    return service(await buildService()).install();
   },
   async app() {
     const built = await buildOwnerApp();

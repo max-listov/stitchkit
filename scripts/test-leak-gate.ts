@@ -21,6 +21,7 @@
  */
 import { dlopen, FFIType } from 'bun:ffi';
 import { readdirSync, readFileSync } from 'node:fs';
+import { CLI_STEPS_ENV } from '../packages/core/src/tools/cli/steps-env';
 import {
   createRunTempDir,
   describeTempResidue,
@@ -183,12 +184,18 @@ export function parseGateArguments(argv: readonly string[]): GateArguments {
 /** Default host LaunchServices isolation env key for test suites running on macOS. */
 export const MACOS_DISABLE_LSREGISTER_ENV = 'STITCHKIT_DISABLE_HOST_LSREGISTER';
 
-/** Build the child environment for a leak-checked test run without clobbering an explicit opt-in. */
+/**
+ * Build the child environment for a leak-checked test run without clobbering an explicit opt-in.
+ *
+ * The file where an agent's commands tell their steps goes: the consumer lane runs programs outside
+ * of `bun test`, where `NODE_ENV` does not say that they are tests.
+ */
 export function buildGateEnv(
   baseEnv: Readonly<Record<string, string | undefined>>,
   tempDir?: string,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...baseEnv };
+  delete env[CLI_STEPS_ENV];
   if (tempDir !== undefined) env.TMPDIR = tempDir;
   if (env[MACOS_DISABLE_LSREGISTER_ENV] === undefined) {
     env[MACOS_DISABLE_LSREGISTER_ENV] = '1';

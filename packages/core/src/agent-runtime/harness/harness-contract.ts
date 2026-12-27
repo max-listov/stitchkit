@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AgentInputAnswer, AgentInputQuestion } from '../../agent-parts/input';
+import type { AgentCacheControl } from '../../agent-parts/model';
 import type { AgentToolSet } from '../../tools/agent-tools';
 import type { AgentRuntimeEvent } from '../events';
 import type {
@@ -10,42 +11,32 @@ import type {
 import type { AgentPromptBudget, AgentTokenCount } from '../prompt';
 import { AgentModelDescriptorSchema, type AgentResolvedModel } from '../providers/models';
 import type { AgentRun, AgentSnapshot } from '../schemas';
+import {
+  AgentInstructionFileSchema,
+  AgentInstructionMissingSkillSchema,
+  type AgentInstructionSnapshot,
+  AgentOpenedSkillFileSchema,
+  AgentSkillCatalogEntrySchema,
+} from './harness-instructions';
 
-export const AgentHarnessResourceKindSchema = z.enum([
-  'instruction',
-  'skill',
-  'resource',
-]);
-
-export const AgentHarnessResourceSchema = z
+/** Audit-safe instruction evidence carried on `AgentHarnessProfileEvent` (no file text). */
+export const AgentHarnessAppliedInstructionsSchema = z
   .object({
-    kind: AgentHarnessResourceKindSchema,
-    name: z.string().min(1),
-    text: z.string(),
-    provenance: z.string().min(1),
+    revision: z.string().min(1),
+    rules: z.array(AgentInstructionFileSchema),
+    catalog: z.array(AgentSkillCatalogEntrySchema),
+    skipped: z.array(z.string().min(1)),
+    opened: z.array(AgentOpenedSkillFileSchema),
+    missing: z.array(AgentInstructionMissingSkillSchema),
   })
   .strict();
 
-export const AgentHarnessResourceDiagnosticSchema = z
-  .object({
-    resource: z.string().min(1),
-    severity: z.enum(['warning', 'error']),
-    message: z.string().min(1),
-  })
-  .strict();
+/** Audit-safe instruction metadata applied to a harness run. */
+export type AgentHarnessAppliedInstructions = z.infer<
+  typeof AgentHarnessAppliedInstructionsSchema
+>;
 
-export const AgentHarnessLimitsSchema = z
-  .object({
-    maxResources: z.int().positive(),
-    maxResourceBytes: z.int().positive(),
-    maxDiagnostics: z.int().nonnegative(),
-  })
-  .strict();
-
-export const AgentHarnessAppliedResourceSchema = AgentHarnessResourceSchema.omit({
-  text: true,
-});
-
+/** Profile event emitted once per run with the resolved model, instruction evidence, and tools. */
 export const AgentHarnessProfileEventSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -53,24 +44,13 @@ export const AgentHarnessProfileEventSchema = z
     conversationId: z.string().min(1),
     runId: z.string().min(1),
     model: AgentModelDescriptorSchema,
-    resources: z.array(AgentHarnessAppliedResourceSchema),
-    diagnostics: z.array(AgentHarnessResourceDiagnosticSchema),
+    instructions: AgentHarnessAppliedInstructionsSchema,
     toolNames: z.array(z.string().min(1)),
   })
   .strict();
 
-export type AgentHarnessResourceKind = z.infer<typeof AgentHarnessResourceKindSchema>;
-export type AgentHarnessResource = z.infer<typeof AgentHarnessResourceSchema>;
-export type AgentHarnessResourceDiagnostic = z.infer<
-  typeof AgentHarnessResourceDiagnosticSchema
->;
-export type AgentHarnessLimits = z.infer<typeof AgentHarnessLimitsSchema>;
+/** Profile event delivered to `HeadlessAgentHarnessConfig.onProfile`. */
 export type AgentHarnessProfileEvent = z.infer<typeof AgentHarnessProfileEventSchema>;
-
-export interface AgentHarnessResourceResult {
-  resources: readonly AgentHarnessResource[];
-  diagnostics: readonly AgentHarnessResourceDiagnostic[];
-}
 
 export interface HeadlessAgentModelResolver<CONTEXT> {
   preflight?(input: { context: CONTEXT; conversationId: string }): void | Promise<void>;
@@ -82,32 +62,52 @@ export interface HeadlessAgentModelResolver<CONTEXT> {
   }): AgentResolvedModel | Promise<AgentResolvedModel>;
 }
 
+/** Run context delivered to `HeadlessAgentHarnessConfig.tools`, carrying the run's loaded instructions. */
+export interface HeadlessAgentToolContext<CONTEXT>
+  extends AgentRuntimeRunContext<CONTEXT> {
+  readonly instructions: AgentInstructionSnapshot;
+}
+
+/** Per-run rules and skills loader plus app-owned framing for `createHeadlessAgentHarness`. */
+export interface HeadlessAgentInstructionsConfig<CONTEXT> {
+  /** Load the run's rules and skill catalog once at the start of the run. */
+  load(input: {
+    readonly context: CONTEXT;
+    readonly signal: AbortSignal;
+    readonly conversationId: string;
+    readonly run: AgentRun;
+  }): AgentInstructionSnapshot | Promise<AgentInstructionSnapshot>;
+  /** App-owned stable text prepended ahead of loaded rules and the skill catalog. */
+  preamble?(input: {
+    readonly context: CONTEXT;
+    readonly instructions: AgentInstructionSnapshot;
+    readonly model: AgentResolvedModel;
+  }): string | Promise<string>;
+  /** App-owned per-step text appended after opened skills (e.g. gating on `instructions.opened()`). */
+  stepInstructions?(input: {
+    readonly context: CONTEXT;
+    readonly instructions: AgentInstructionSnapshot;
+    readonly stepNumber: number;
+  }): string | Promise<string>;
+  /** Cache breakpoint applied to the stable system block (`{ type: 'ephemeral' }` by default; `false` disables). */
+  cacheControl?: AgentCacheControl | false;
+  estimateTokens?(text: string): AgentTokenCount | Promise<AgentTokenCount>;
+}
+
 export interface HeadlessAgentHarnessConfig<
   CONTEXT,
   TOOLS extends AgentToolSet = AgentToolSet,
 > extends Omit<AgentRuntimeConfig<CONTEXT, TOOLS>, 'models' | 'prompt' | 'tools'> {
   models: HeadlessAgentModelResolver<NoInfer<CONTEXT>>;
-  resources: {
-    load(input: {
-      context: NoInfer<CONTEXT>;
-      signal: AbortSignal;
-      model: AgentResolvedModel;
-      snapshot: AgentSnapshot;
-    }): AgentHarnessResourceResult | Promise<AgentHarnessResourceResult>;
-    onDiagnostics?(input: {
-      context: NoInfer<CONTEXT>;
-      diagnostics: readonly AgentHarnessResourceDiagnostic[];
-    }): void | Promise<void>;
-  };
-  tools(input: AgentRuntimeRunContext<NoInfer<CONTEXT>>): TOOLS | Promise<TOOLS>;
+  /** Rules and skills loaded fresh once per run, restored across compaction, and updated between steps. */
+  instructions?: HeadlessAgentInstructionsConfig<NoInfer<CONTEXT>>;
+  tools(input: HeadlessAgentToolContext<NoInfer<CONTEXT>>): TOOLS | Promise<TOOLS>;
   promptBudget(input: {
     context: NoInfer<CONTEXT>;
     contextWindow: number;
   }): AgentPromptBudget | Promise<AgentPromptBudget>;
-  estimateResourceTokens?(text: string): AgentTokenCount | Promise<AgentTokenCount>;
   /** Parent-owned children expose requests through pendingApprovals and pendingInputs only, not presentation events/snapshots. */
   blockingPresentation?: 'local' | 'parent';
-  limits?: Partial<AgentHarnessLimits>;
   onProfile?(event: AgentHarnessProfileEvent): void | Promise<void>;
   onProfileError?(input: {
     event: AgentHarnessProfileEvent;
@@ -277,8 +277,7 @@ export type AgentHarnessInputAuthorizationResult =
 export interface HarnessPromptProfile {
   conversationId: string;
   model: AgentResolvedModel;
-  resources: readonly AgentHarnessResource[];
-  diagnostics: readonly AgentHarnessResourceDiagnostic[];
+  instructions: AgentHarnessAppliedInstructions;
 }
 
 export interface HarnessPendingProfile {

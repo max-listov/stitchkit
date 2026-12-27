@@ -65,7 +65,7 @@ type PreparedCliInvocation =
       toolArgs: Record<string, unknown>;
       options: CliRunOptions;
     }
-  | { ok: false; message: string };
+  | { ok: false; error: CliArgumentError };
 
 export async function prepareInvocation(
   command: string,
@@ -90,7 +90,7 @@ export async function prepareInvocation(
     });
   } catch (error) {
     if (!(error instanceof CliArgumentError)) throw error;
-    return { ok: false, message: error.message };
+    return { ok: false, error };
   }
 
   const { toolArgs } = parsed;
@@ -121,7 +121,7 @@ export async function prepareInvocation(
           );
         } catch (error) {
           if (!(error instanceof CliArgumentError)) throw error;
-          return { ok: false, message: error.message };
+          return { ok: false, error };
         }
       }
     }

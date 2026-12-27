@@ -11,7 +11,6 @@ import {
 import {
   holdEngineRequest,
   interruptEngineTurn,
-  loseEngineTurn,
   respondToEngineRequest,
 } from '../engine-requests';
 import type { PlanLimits } from '../hello';
@@ -43,11 +42,16 @@ import {
   claudeUserMessage,
   resolveClaudePermissionReply,
 } from './protocol';
-import { type ClaudeRoutedTurn, routeClaudeRecord } from './record-router';
 import { claudeTranscriptExists, claudeTranscriptPath } from './transcript';
+import {
+  type ClaudeCoordinatedTurn,
+  type ClaudeTurnCoordinator,
+  createClaudeTurnCoordinator,
+  initCoordinatedTurnFields,
+} from './turn-coordinator';
 
 /** A running turn: its state, its deltas and the permission requests it holds, with their input. */
-type ClaudeTurnSlot = ClaudeRoutedTurn<
+type ClaudeTurnSlot = ClaudeCoordinatedTurn<
   ClaudePermissionDecision,
   ClaudePendingPermissionDetail
 >;
@@ -87,8 +91,11 @@ function startClaudeReadingLoop(state: {
   readonly profileId: string;
   readonly limits: Map<string, PlanLimits>;
   readonly liveness: SessionLiveness;
-  readonly getTurn: () => ClaudeTurnSlot | undefined;
-  readonly clearTurn: (turn: ClaudeTurnSlot | undefined) => void;
+  readonly coordinator: ClaudeTurnCoordinator<
+    ClaudePermissionDecision,
+    ClaudePendingPermissionDetail,
+    ClaudeTurnSlot
+  >;
   readonly onExit: (error: unknown) => void;
 }): Promise<void> {
   const { engine, profileId, limits, liveness } = state;
@@ -102,17 +109,29 @@ function startClaudeReadingLoop(state: {
     try {
       for await (const line of engine.lines) {
         if (!liveness.isAlive()) continue;
-        routeClaudeRecord(JSON.parse(line), {
-          turn: state.getTurn(),
+        state.coordinator.handleRecord(JSON.parse(line), {
           profileId,
           limits,
           ended: () => ENDED,
-          clearTurn: state.clearTurn,
+          openAutonomousTurn() {
+            const channel = createTurnDeltaChannel();
+            channel.close();
+            return {
+              slot: {
+                state: newClaudeTurnState(`autonomous:${randomUUID()}`),
+                channel,
+                pending: new Map(),
+                settled: false,
+                ...initCoordinatedTurnFields({ origin: 'autonomous', observed: false }),
+              },
+            };
+          },
           onRequest(turn, { delta, input, toolName, suppressSessionRule }) {
             const answer = (decision: ClaudePermissionDecision) =>
               send(claudePermissionResponse(delta.interactionId, decision));
-            // Between turns nobody can be asked; the CLI is not left waiting either way.
-            if (turn === undefined)
+            // Between turns or during an unobserved autonomous turn nobody can be asked;
+            // the CLI is not left waiting either way.
+            if (turn === undefined || !turn.observed)
               answer({ behavior: 'deny', message: 'No turn is running to ask' });
             else
               holdEngineRequest(turn, {
@@ -243,16 +262,19 @@ export async function openClaudeSession(
     linked.release();
     throw error;
   }
-  let current: ClaudeTurnSlot | undefined;
+  const coordinator = createClaudeTurnCoordinator<
+    ClaudePermissionDecision,
+    ClaudePendingPermissionDetail,
+    ClaudeTurnSlot
+  >();
   const liveness = sessionLiveness({
     closedMessage: 'The Claude CLI session is closed',
     caller: input.signal,
     linked: linked.signal,
   });
   const settleTurn = (reason: unknown) => {
-    const turn = current;
-    current = undefined;
-    loseEngineTurn(turn, () => LOST, reason);
+    coordinator.settleAll(reason, () => LOST);
+    coordinator.resetQueryState();
   };
   linked.signal.addEventListener(
     'abort',
@@ -267,10 +289,7 @@ export async function openClaudeSession(
     profileId: profile.profileId,
     limits,
     liveness,
-    getTurn: () => current,
-    clearTurn: (turn) => {
-      if (current === turn) current = undefined;
-    },
+    coordinator,
     onExit: (error) => {
       // A session already closing or aborted by its caller ended for that reason, not this one.
       const stop =
@@ -296,7 +315,7 @@ export async function openClaudeSession(
     signal: linked.signal,
     check() {
       liveness.ensureAlive();
-      if (current !== undefined)
+      if (coordinator.isBusy())
         throw new Error('A turn is already running in this Claude session');
     },
     dispatch(turnInput, parts) {
@@ -311,16 +330,17 @@ export async function openClaudeSession(
       );
       assertImageFrameBytes(serialized, ENGINE_LINE_BYTES);
       const turn: ClaudeTurnSlot = {
-        state: newClaudeTurnState(turnInput.turnId),
+        state: newClaudeTurnState(turnInput.turnId, turnInput.clientId),
         channel: createTurnDeltaChannel(),
         pending: new Map(),
         settled: false,
+        ...initCoordinatedTurnFields({ origin: 'host', observed: true }),
       };
-      current = turn;
+      coordinator.registerHostTurn(turn);
       try {
         engine.send(serialized);
       } catch (error) {
-        if (current === turn) current = undefined;
+        coordinator.rollbackHostTurn(turn);
         throw error;
       }
       return claudeTurnHandle(turn, (line) => engine.send(line), liveness);

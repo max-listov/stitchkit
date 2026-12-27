@@ -46,6 +46,17 @@ export function memorySpendLedger() {
         })
         .slice(0, limit);
     },
+    async findRecords({ runId, attemptIds, limit }) {
+      const idSet = attemptIds ? new Set(attemptIds) : undefined;
+      const records: SpendRecord[] = [];
+      for (const [id, attempt] of attempts) {
+        if (runId !== undefined && attempt.attribution.runId !== runId) continue;
+        if (idSet !== undefined && !idSet.has(id)) continue;
+        const receipt = receipts.get(id);
+        records.push(receipt ? { attempt, receipt } : { attempt });
+      }
+      return limit !== undefined ? records.slice(0, limit) : records;
+    },
   };
   return {
     store,

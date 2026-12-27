@@ -69,25 +69,26 @@ test('an unknown template or example lists the accepted values', async () => {
   const template = await invoke([join(parent, 'demo'), '--template', 'bot']);
   expect(template.code).toBe(1);
   expect(template.stderr).toBe(
-    'create-stitchkit: Unknown template: bot (choose one of: application, agent, telegram-bot, local-service)\n',
+    'create-stitchkit: Unknown template: bot (choose one of: application, agent, telegram-bot, local-service, site)\n',
   );
   const example = await invoke([join(parent, 'demo'), '--example', 'notes']);
   expect(example.stderr).toBe(
-    'create-stitchkit: Unknown example: notes (choose one of: repository)\n',
+    'create-stitchkit: Unknown example: notes (choose one of: showcase, repository)\n',
   );
   const missing = await invoke([join(parent, 'demo'), '--template']);
   expect(missing.stderr).toBe(
-    'create-stitchkit: --template requires a value (one of: application, agent, telegram-bot, local-service)\n',
+    'create-stitchkit: --template requires a value (one of: application, agent, telegram-bot, local-service, site)\n',
   );
 });
 
 const expectedSteps = {
-  application: [
-    'bun run env:ensure   # writes .env and names the values still to replace',
-  ],
+  // Nothing to fill in: `dev` writes `.env` itself.
+  application: [],
   agent: ['cp .env.example .env   # then set OPENROUTER_API_KEY in .env'],
   'telegram-bot': ['cp .env.example .env   # then set BOT_TOKEN in .env'],
   'local-service': ['cp .env.example .env'],
+  // It has no settings.
+  site: [],
 };
 
 for (const [template, envSteps] of Object.entries(expectedSteps)) {
@@ -101,7 +102,31 @@ for (const [template, envSteps] of Object.entries(expectedSteps)) {
       `cd ${destination}`,
       'bun install',
       ...envSteps,
-      'bun run dev',
+      template === 'application'
+        ? 'bun run dev          # starts the application and prints its address'
+        : 'bun run dev',
     ]);
+    // Its ports are chosen when `.env` is written, so an address here would be a guess.
+    if (template === 'application') {
+      expect(result.stdout).not.toContain('http://');
+      // Nobody was asked, so the choice that was made is said.
+      expect(result.stdout).toContain(
+        'Database: SQLite, one file beside the application',
+      );
+    }
   });
 }
+
+test('a project with PostgreSQL says what to do before the first start', async () => {
+  const destination = join(await parentDirectory(), 'with-server');
+  const result = await invoke([destination, '--database', 'postgres', '--no-install']);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain('Database: PostgreSQL through Prisma');
+  expect(steps(result.stdout)).toEqual([
+    `cd ${destination}`,
+    'bun install',
+    'bun run env:ensure   # writes .env: put a user of your PostgreSQL in DATABASE_URL',
+    'bun run db:setup     # prepares the database',
+    'bun run dev          # starts the application and prints its address',
+  ]);
+});

@@ -115,6 +115,45 @@ export const CodingDeniedEntrySchema = z
 
 export type CodingDeniedEntry = z.infer<typeof CodingDeniedEntrySchema>;
 
+export interface AgentCodingWriteContext {
+  /** Tool that triggered the write: `'write_file'` or `'edit_file'`. */
+  operation: 'write_file' | 'edit_file';
+  /** Canonical workspace root path. */
+  root: string;
+  /** Workspace-relative path (`/`-separated). */
+  path: string;
+  /** Canonical absolute path of the target file inside `root`. */
+  absolutePath: string;
+  /** Exact UTF-8 text being written. */
+  content: string;
+  /** Byte length of `content`. */
+  bytes: number;
+  /** Permission bits preserved for an existing file, or `undefined` for a new file. */
+  mode?: number;
+  /** Abort signal from the tool call, when supplied. */
+  signal?: AbortSignal;
+}
+
+export interface AgentCodingWriteFeedback {
+  /** Optional diagnostic or notice text surfaced back to the model in the tool output. */
+  diagnostics?: string;
+}
+
+export interface AgentCodingWriteHooks {
+  /**
+   * Runs under the path lock immediately before the bytes are written.
+   * Throwing aborts the write before the file changes.
+   */
+  beforeWrite?(context: AgentCodingWriteContext): void | Promise<void>;
+  /**
+   * Runs under the path lock after the bytes are written.
+   * May acknowledge a checkpoint and/or return `diagnostics` to include in the tool output.
+   */
+  afterWrite?(
+    context: AgentCodingWriteContext,
+  ): AgentCodingWriteFeedback | undefined | Promise<AgentCodingWriteFeedback | undefined>;
+}
+
 export interface AgentCodingToolConfig {
   root: string;
   authorize(input: AgentCodingToolAuthorization): boolean | Promise<boolean>;
@@ -125,6 +164,11 @@ export interface AgentCodingToolConfig {
    * The callback runs before a file is opened or its content is read.
    */
   authorizePath?(input: AgentCodingToolPathAuthorization): boolean | Promise<boolean>;
+  /**
+   * Optional lifecycle hooks around `write_file` and `edit_file` mutations.
+   * Each hook runs under the tool's per-path lock.
+   */
+  writeHooks?: AgentCodingWriteHooks | readonly AgentCodingWriteHooks[];
   executables?: Readonly<Record<string, string>>;
   environment?: Readonly<Record<string, string>>;
   artifacts?: AgentCodingArtifactStore;
@@ -233,6 +277,8 @@ export const FileWriteOutputSchema = z
      * `packags/` — cheap, and it keeps the model's picture of the disk true.
      */
     createdDirectories: z.array(z.string().min(1)),
+    /** Optional post-write feedback returned by configured `writeHooks` (e.g. compiler diagnostics). */
+    diagnostics: z.string().optional(),
   })
   .strict();
 

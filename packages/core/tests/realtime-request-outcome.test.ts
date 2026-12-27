@@ -18,7 +18,7 @@ import {
 import { defineRealtimeContract, type RealtimeRequestPhaseEvent } from '../src/realtime';
 
 const Old = z.strictObject({ x: z.number() });
-const contractOf = <Item extends z.ZodType>(item: Item) =>
+const contractOf = (item: z.ZodType<{ x: number | null }>) =>
   defineRealtimeContract({
     serverToClient: {},
     clientToServer: {
@@ -31,12 +31,12 @@ const contractOf = <Item extends z.ZodType>(item: Item) =>
       },
     },
   });
-const current = contractOf(Old.extend({ angle: z.number().optional() }));
+const current = contractOf(Old.extend({ x: z.number().nullable() }));
 const previous = contractOf(Old);
 
 /** Present in an argument, a reply and the address, so a journal that kept any of them shows it. */
 const MARKER = 'marker-7f3a';
-const filled = { ok: true as const, items: [{ x: 1, angle: 0 }] };
+const filled = { ok: true as const, items: [{ x: null }] };
 
 async function withServer(run: (url: string) => Promise<void>): Promise<void> {
   const socket = await createSocketIOServer({});
@@ -175,7 +175,7 @@ describe('why an acknowledged request stopped', () => {
 
   test('an error that is not about the request is not an outcome', async () => {
     const broken = settleRequest('join', () => Promise.reject(new TypeError('a bug')));
-    expect(broken).rejects.toThrow('a bug');
+    await expect(broken).rejects.toThrow('a bug');
   });
 });
 

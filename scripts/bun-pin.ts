@@ -24,6 +24,7 @@ const PIN_FILES = {
     'packages/create-stitchkit/templates/agent/package.json',
     'packages/create-stitchkit/templates/telegram-bot/package.json',
     'packages/create-stitchkit/templates/local-service/package.json',
+    'packages/create-stitchkit/templates/site/package.json',
     'packages/core/tests/fixtures/next-ssr-retry/package.json',
   ],
 };

@@ -26,7 +26,10 @@ import {
   wrapModelDriver,
 } from '../src/entrypoints/agent-runtime';
 import type { AnthropicRequestPolicy } from '../src/entrypoints/agent-runtime/anthropic';
-import { createHeadlessAgentHarness } from '../src/entrypoints/agent-runtime/harness';
+import {
+  createHeadlessAgentHarness,
+  loadAgentInstructions,
+} from '../src/entrypoints/agent-runtime/harness';
 import type { OpenAiRequestPolicy } from '../src/entrypoints/agent-runtime/openai';
 import {
   createOpenRouterCatalogCache,
@@ -443,7 +446,6 @@ void singleArgMounted;
 
 // 11. createHeadlessAgentHarness with async tools, spread, and loop declared before tools.
 const extraHarnessOptions = {
-  resources: { load: () => ({ resources: [], diagnostics: [] }) },
   promptBudget: ({ contextWindow }: { contextWindow: number }) => ({
     contextWindow,
     reservedOutput: 512,
@@ -747,11 +749,11 @@ createHeadlessAgentHarness({
       };
     },
   },
-  resources: {
+  instructions: {
     load: ({ context }) => {
       const uid: string = context.userId;
       void uid;
-      return { resources: [], diagnostics: [] };
+      return loadAgentInstructions({});
     },
   },
   promptBudget: ({ context, contextWindow }) => {
@@ -879,7 +881,6 @@ const interactiveHarness = createHeadlessAgentHarness({
       driver,
     }),
   },
-  resources: { load: () => ({ resources: [], diagnostics: [] }) },
   promptBudget: ({ contextWindow }) => ({
     contextWindow,
     reservedOutput: 512,

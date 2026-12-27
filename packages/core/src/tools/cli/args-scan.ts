@@ -1,5 +1,6 @@
 /** Single-pass CLI invocation scanner: app globals, framework flags and command routing. */
 import type { z } from 'zod';
+import { noCliAssignments } from './args-assignment';
 import {
   type CliFrameworkOptions,
   classifyLongOptionToken,
@@ -101,11 +102,13 @@ export interface InternalCliScan<TGlobals extends z.ZodObject = z.ZodObject>
 
 const EMPTY_FIELDS: ReadonlyMap<string, FieldInfo> = new Map();
 
-/** The refusal of a command option written before the command name. */
+/** The refusal of a command option written before the command name. Its value is not repeated. */
 function optionBeforeCommandError(token: string): CliArgumentError {
-  const name = token.split('=')[0] ?? token;
+  const name = token.startsWith('--')
+    ? token.replace(/:?@?=.*$/s, '')
+    : token.slice(0, 2);
   return new CliArgumentError(
-    `${name} is an option of a command, not a command: put it after the command name (<command> ${token})`,
+    `${name} is an option of a command, not a command: put it after the command name (<command> ${name})`,
   );
 }
 
@@ -145,7 +148,7 @@ export function scanCliArgv<TGlobals extends z.ZodObject = z.ZodObject>(
   const ctx = createFrameworkStepContext(argv, appFields, options.separatedBefore);
   ctx.commandFound = options.afterCommand === true;
   const appRaw = new Map<string, string[]>();
-  const appJson = new Set<string>();
+  const appAssigned = noCliAssignments();
   const separatedBeforeGlobals = new Set<number>();
   let command: string | undefined;
   let topLevelHelp = false;
@@ -187,7 +190,7 @@ export function scanCliArgv<TGlobals extends z.ZodObject = z.ZodObject>(
       continue;
     }
     const opt = classifyLongOptionToken(token);
-    const appNext = tryReadAppGlobalToken(ctx, i, opt, appRaw, appJson);
+    const appNext = tryReadAppGlobalToken(ctx, i, opt, appRaw, appAssigned);
     if (appNext >= 0) {
       liftedAfter = bareBefore ?? bareOptionInfo(ctx.withoutGlobals.at(-1));
       markCommandTokenRemoved(ctx);
@@ -242,7 +245,7 @@ export function scanCliArgv<TGlobals extends z.ZodObject = z.ZodObject>(
       deferScanError(
         ctx,
         new CliArgumentError(
-          `--${jsonTarget} is a framework option and does not accept :=JSON`,
+          `--${jsonTarget} is a framework option and does not accept :=JSON or @=FILE`,
         ),
       );
       markCommandTokenRemoved(ctx);
@@ -293,7 +296,7 @@ export function scanCliArgv<TGlobals extends z.ZodObject = z.ZodObject>(
   finalizeFrameworkView(ctx);
   let globals: z.output<TGlobals> = parseCliGlobalValues<TGlobals>(undefined, {});
   try {
-    const rawGlobals = coerceAppGlobalMap(appRaw, appFields, appJson);
+    const rawGlobals = coerceAppGlobalMap(appRaw, appFields, appAssigned);
     globals = parseCliGlobalValues(appGlobals, rawGlobals);
   } catch (error) {
     if (error instanceof CliArgumentError) recordAppGlobalError(ctx, error);

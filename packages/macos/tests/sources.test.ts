@@ -7,6 +7,7 @@ import { generateSwiftSDK } from 'stitchkit/server';
 import { z } from 'zod';
 import {
   macosAppSources,
+  macosCheckSources,
   macosInstalledLiveSources,
   macosLiveSources,
 } from '../src/index';
@@ -20,11 +21,33 @@ const typesOf = (source: string) =>
 describe('macosAppSources', () => {
   test('names every Swift file by its absolute path', () => {
     expect(files.map((path) => basename(path))).toEqual([
+      'StitchAccess.swift',
+      'StitchAccessGuide.swift',
       'StitchApp.swift',
+      'StitchArrival.swift',
+      'StitchFeed.swift',
+      'StitchHints.swift',
       'StitchHover.swift',
       'StitchLoginItem.swift',
+      'StitchMarks.swift',
+      'StitchMenu.swift',
       'StitchMenuBarItem.swift',
       'StitchMenuPanel.swift',
+      'StitchNotifications.swift',
+      'StitchOwnerAsks.swift',
+      'StitchProgram.swift',
+      'StitchReading.swift',
+      'StitchRecords.swift',
+      'StitchService.swift',
+      'StitchShow.swift',
+      'StitchSplit.swift',
+      'StitchState.swift',
+      'StitchSystemLook.swift',
+      'StitchTable.swift',
+      'StitchToolbar.swift',
+      'StitchWatch.swift',
+      'StitchWindow.swift',
+      'StitchWork.swift',
     ]);
     for (const path of files) expect(existsSync(path)).toBe(true);
   });
@@ -38,8 +61,13 @@ describe('macosAppSources', () => {
       'StitchLiveHost.swift',
       'StitchLiveApp.swift',
     ]);
+    expect(macosCheckSources().map((path) => basename(path))).toEqual([
+      'StitchChecks.swift',
+    ]);
     for (const path of files)
-      expect(readFileSync(path, 'utf8')).not.toMatch(/StitchLive|STITCH_LIVE/);
+      expect(readFileSync(path, 'utf8')).not.toMatch(
+        /StitchLive|STITCH_LIVE|StitchCheck/,
+      );
   });
 
   test('its types stand beside those of a generated client in one module', () => {
@@ -66,9 +94,13 @@ describe('macosAppSources', () => {
     const taken = new Set(client.flatMap(([, source]) => typesOf(source)));
     expect(taken.size).toBeGreaterThan(5);
     const { host, app } = macosInstalledLiveSources();
-    const own = [...files, ...macosLiveSources(), ...host, ...app].flatMap((path) =>
-      typesOf(readFileSync(path, 'utf8')),
-    );
+    const own = [
+      ...files,
+      ...macosLiveSources(),
+      ...macosCheckSources(),
+      ...host,
+      ...app,
+    ].flatMap((path) => typesOf(readFileSync(path, 'utf8')));
     expect(own).toContain('StitchMenuBarItem');
     expect(own.filter((name) => taken.has(name))).toEqual([]);
     // A type of the app's own cannot meet one of these either.
@@ -81,21 +113,28 @@ describe('macosAppSources', () => {
     // `@State` is a macro since the macOS 27 SDK, and its plugin comes only with Xcode. A new name
     // belongs here once a Mac without Xcode has compiled it: CI does on macOS 27.
     const known = new Set(
-      `@main @MainActor @Observable @ObservationIgnored @Environment @ViewBuilder @StitchHoverState
-       @available @convention @escaping @objc @unknown
-       #available #selector #if #endif`.split(/\s+/),
+      `@main @MainActor @Observable @ObservationIgnored @Environment @ViewBuilder @StitchState
+       @available @autoclosure @convention @discardableResult @escaping @objc @unchecked @unknown
+       #available #selector #if #endif #fileID #line`.split(/\s+/),
     );
     const { host, app } = macosInstalledLiveSources();
-    const used = [...files, ...macosLiveSources(), ...host, ...app].flatMap((path) => {
+    const used = [
+      ...files,
+      ...macosLiveSources(),
+      ...macosCheckSources(),
+      ...host,
+      ...app,
+    ].flatMap((path) => {
       const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
       return code.match(/(?<![\w"])[@#][A-Za-z]\w*/g) ?? [];
     });
     expect([...new Set(used)].filter((name) => !known.has(name))).toEqual([]);
-    expect(used).toContain('@StitchHoverState');
+    expect(used).toContain('@StitchState');
   });
 
-  test('has no look: no colour, font, corner or material of its own', () => {
+  test('has no look of its own: what macOS has a look for stands in one file', () => {
     for (const path of files) {
+      if (basename(path) === 'StitchSystemLook.swift') continue;
       const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
       expect(
         code.match(

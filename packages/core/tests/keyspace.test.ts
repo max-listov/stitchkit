@@ -387,12 +387,12 @@ describe('the sqlite backend', () => {
     ).toThrow(/not a bare SQL identifier/);
   });
 
-  test('initialize false leaves the schema to whoever owns the migrations', () => {
+  test('initialize false leaves the schema to whoever owns the migrations', async () => {
     // Not a nicety: where migrations are owned elsewhere, a backend that
     // creates the table on the side hides that owner's failure to run.
     const database = new Database(':memory:');
     const backend = sqliteKeyspaceBackend(notes, { database, initialize: false });
-    expect(backend.load()).rejects.toThrow(/no such table/);
+    await expect(backend.load()).rejects.toThrow(/no such table/);
   });
 
   test('the caller keeps its database handle open', async () => {

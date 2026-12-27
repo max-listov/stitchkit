@@ -53,7 +53,8 @@ const eventBase = {
 
 /**
  * Typed non-delta runtime events emitted by Claude Code and the Claude Agent SDK
- * (`task_*`, `background_tasks_changed`, `api_retry`, `elicitation_complete`, `tool_progress`).
+ * (`task_*`, `background_tasks_changed`, `api_retry`, `elicitation_complete`, `bridge_state`,
+ * `tool_progress`).
  * Delivered out-of-band via `onEvent` so high-frequency progress and post-turn background
  * notifications never flood `TurnReport.deltas` (512-delta cap).
  */
@@ -129,6 +130,15 @@ export const ClaudeRuntimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('elicitation_complete'),
     mcpServerName: z.string().min(1),
     elicitationId: z.string().min(1),
+    ...eventBase,
+  }),
+  z.strictObject({
+    type: z.literal('bridge_state'),
+    state: z.string().min(1),
+    bridgeSessionId: z.string().min(1).optional(),
+    bridgeEpoch: z.int().nonnegative().optional(),
+    reason: z.string().min(1).optional(),
+    error: z.string().min(1).optional(),
     ...eventBase,
   }),
   z.strictObject({

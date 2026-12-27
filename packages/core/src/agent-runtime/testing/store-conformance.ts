@@ -18,6 +18,7 @@ import {
   assertAbsorptionIsAtomic,
   assertActiveRunCausalOrder,
   assertCausalHistoryOrder,
+  assertConcurrentWritersOrder,
   assertInterruptPriorityOrder,
 } from './store-conformance-ordering';
 import { seedScenario } from './store-conformance-seed';
@@ -192,6 +193,7 @@ export async function runAgentStoreConformance(
       `${run}-event-once-peer`,
       `${run}-capability-archive`,
       `${run}-capability-history-restore`,
+      `${run}-concurrent-writers`,
       `${run}-commit-conflict`,
     ],
   };
@@ -264,6 +266,7 @@ async function conformanceScenario(
     eventOncePeerId,
     capabilityArchiveId,
     capabilityRestoreId,
+    concurrentWritersId,
   ] = conversationIds;
   if (branchSourceId && branchDestinationId && branchRestoredId)
     await branchConformance(
@@ -317,6 +320,9 @@ async function conformanceScenario(
   await assertActiveRunCausalOrder(store, causalActiveConversationId);
   await assertInterruptPriorityOrder(store, interruptPriorityConversationId);
   await assertAbsorptionIsAtomic(store, absorbConversationId);
+  if (concurrentWritersId) {
+    await assertConcurrentWritersOrder(store, concurrentWritersId);
+  }
 }
 
 /**

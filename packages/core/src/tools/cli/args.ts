@@ -18,6 +18,7 @@
  * call does (ADR 0014 parity).
  */
 import type { z } from 'zod';
+import { assignedValues, coerceCliFieldValue } from './args-assignment';
 import {
   coerceField,
   describeSchemaFields,
@@ -26,7 +27,6 @@ import {
   looseCoerce,
   setNested,
 } from './args-fields';
-import { coerceCliFieldValue } from './args-json';
 import {
   answersBeforeArguments,
   type CliFrameworkOptions,
@@ -79,7 +79,7 @@ function buildToolArgs(
   declaredPositionals: readonly string[] | undefined,
   allowUnknown: boolean,
 ): Record<string, unknown> {
-  const { flags, jsonFields, literalBooleanFlags, positionals } = tokens;
+  const { flags, assigned, literalBooleanFlags, positionals } = tokens;
   // Without an explicit positional policy, a bare token beside an array flag
   // could be its next element or an unrelated schema-order field. Refuse before
   // assigning either meaning; aliases and dotted leaves use the same resolver.
@@ -157,7 +157,7 @@ function buildToolArgs(
     }
   }
 
-  for (const key of jsonFields) {
+  for (const key of assigned.json) {
     for (const other of flags.keys()) {
       if (other.startsWith(`${key}.`) || key.startsWith(`${other}.`)) {
         throw new CliArgumentError(
@@ -175,13 +175,13 @@ function buildToolArgs(
     if (key.includes('.') && !exactLiteralBoolean) {
       const root = key.split('.')[0] ?? key;
       const value =
-        !jsonFields.has(key) && info === undefined && allowUnknown && !fields.has(root)
-          ? looseCoerce(values[0] ?? '')
-          : coerceCliFieldValue(info, values, `--${key}`, jsonFields.has(key));
+        !assigned.json.has(key) && info === undefined && allowUnknown && !fields.has(root)
+          ? looseCoerce(assignedValues(key, values, assigned)[0] ?? '')
+          : coerceCliFieldValue(info, key, values, assigned);
       setNested(toolArgs, key.split('.'), value);
       continue;
     }
-    toolArgs[key] = coerceCliFieldValue(info, values, `--${key}`, jsonFields.has(key));
+    toolArgs[key] = coerceCliFieldValue(info, key, values, assigned);
   }
   return toolArgs;
 }
@@ -206,7 +206,7 @@ export function cliRunOptions(framework: CliFrameworkOptions): CliRunOptions {
 
 /**
  * Parse one command's argv against its schema: lexical/coerced flags, explicit
- * `--field:=JSON`, dotted paths, boolean presence, declared positionals, and
+ * `--field:=JSON`, a value from a file with `--field@=FILE`, dotted paths, boolean presence, declared positionals, and
  * optional `separatedBefore` boundaries where lifted tokens split adjacent slots.
  *
  * The grammar is the one `createCli` reads a command with: a pure boolean field

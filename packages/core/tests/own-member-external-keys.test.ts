@@ -177,9 +177,9 @@ describe('an OpenAPI operation', () => {
         },
       },
     };
-    const [tool] = await mountConnections([
-      defineOpenApiConnection({ name: 'api', spec }),
-    ]);
+    const {
+      tools: [tool],
+    } = await mountConnections([defineOpenApiConnection({ name: 'api', spec })]);
     if (!tool) throw new Error('no tool');
     return { tool, urls };
   }

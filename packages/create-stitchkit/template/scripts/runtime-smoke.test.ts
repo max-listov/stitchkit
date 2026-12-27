@@ -52,12 +52,11 @@ describe('the portability check dials addresses the deployment claims', () => {
   });
 
   test('a pinned public origin is a skip with a reason, not a failure', () => {
-    // PUBLIC_WEB_ORIGIN short-circuits the request-derived origin, so the
+    // WEB_PUBLIC_URL short-circuits the request-derived origin, so the
     // deployment answers with one address whatever it is asked on. That is a
     // legitimate configuration; failing it would be a false diagnosis.
     const plan = planPortabilityCheck(dialled, {
       origin: 'https://example.com',
-      hosts: '127.0.0.1:3210,alpha.example,beta.example:8443',
     });
     expect(plan.kind).toBe('skip');
     if (plan.kind !== 'skip') return;
@@ -122,7 +121,6 @@ describe('a gate list is not a deploy instruction', () => {
     test(`${file} puts no deployment command in the gate list`, () => {
       for (const body of gates) {
         expect(body).not.toContain('bun run deploy');
-        expect(body).not.toContain('devkit deploy');
       }
     });
 
@@ -195,12 +193,12 @@ describe('committed surface snapshot', () => {
     const snapshot = SurfaceManifestSchema.parse(
       JSON.parse(readFileSync(resolve(root, SURFACE_SNAPSHOT_PATH), 'utf8')),
     );
-    const { services, socket, hub, board } = await createSurface();
+    const surface = await createSurface();
     try {
-      const manifest = buildAppSurfaceManifest(services);
+      const manifest = buildAppSurfaceManifest(surface.services);
       expect(() => assertSurfaceManifestSnapshot(manifest, snapshot)).not.toThrow();
     } finally {
-      await Promise.allSettled([hub.close(), board.close(), socket.close()]);
+      await surface.close();
     }
   });
 

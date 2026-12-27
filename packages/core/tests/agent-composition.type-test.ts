@@ -6,6 +6,7 @@ import {
 import {
   createHeadlessAgentHarness,
   type HeadlessAgentModelResolver,
+  loadAgentInstructions,
 } from '../src/entrypoints/agent-runtime/harness';
 import { composeToolLifecycle, mountAgentTools } from '../src/entrypoints/tools';
 
@@ -20,18 +21,9 @@ createHeadlessAgentHarness({
   }),
   store: createMemoryAgentRuntimeStore(),
   models,
-  resources: {
-    load: ({ context }) => ({
-      resources: [
-        {
-          kind: 'instruction',
-          name: 'tenant',
-          text: context.tenant,
-          provenance: 'fixture',
-        },
-      ],
-      diagnostics: [],
-    }),
+  instructions: {
+    load: () => loadAgentInstructions({}),
+    preamble: ({ context }) => context.tenant,
   },
   promptBudget: ({ contextWindow }) => ({
     contextWindow,

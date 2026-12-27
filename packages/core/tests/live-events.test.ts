@@ -207,25 +207,25 @@ describe('the bus is closed by the declaration', () => {
     // @ts-expect-error — inherited names are not in the payload map either
     expect(() => b.emit('toString', {})).toThrow(/"toString" is not a declared topic/);
     // @ts-expect-error — as above
-    expect(b.decide('constructor', {})).rejects.toThrow(
+    await expect(b.decide('constructor', {})).rejects.toThrow(
       /"constructor" is not a declared topic/,
     );
   });
 
-  test('a topic is delivered by the verb its declaration chose, and no other', () => {
+  test('a topic is delivered by the verb its declaration chose, and no other', async () => {
     const b = bus();
     expect(() => b.emit('notes.archiving', { folder: 'a' })).toThrow(
       /declared with mode 'decision'.*decide\(\)/s,
     );
-    expect(b.decide('notes.changed', { folder: 'a', revision: 1 })).rejects.toThrow(
+    await expect(b.decide('notes.changed', { folder: 'a', revision: 1 })).rejects.toThrow(
       /declared with mode 'emit'.*emit\(\)/s,
     );
   });
 
   test('without declared topics the waiting verbs refuse rather than guess', async () => {
     const open = createEventBus<{ x: number }>();
-    expect(open.decide('x', 1)).rejects.toThrow(/needs declared topics/);
-    expect(open.emitSerial('x', 1)).rejects.toThrow(/needs declared topics/);
+    await expect(open.decide('x', 1)).rejects.toThrow(/needs declared topics/);
+    await expect(open.emitSerial('x', 1)).rejects.toThrow(/needs declared topics/);
     // `emit` keeps working on an open bus — this addition takes nothing away.
     expect(() => open.emit('x', 1)).not.toThrow();
   });

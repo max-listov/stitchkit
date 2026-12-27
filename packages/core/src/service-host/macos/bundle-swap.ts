@@ -1,11 +1,7 @@
-import { constants as fsConstants } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, realpath, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import {
-  loadDarwinBinding,
-  requireDarwinServiceHostMethod,
-} from '../../internal/darwin-binding';
 import { messageOf } from '../../internal/error-message';
+import { createCandidateDirectory, removeAbandonedCandidates } from './bundle-candidates';
 import {
   assertCanonicalBundleTargetSafe,
   assertDirectoryNotSymlink,
@@ -21,17 +17,13 @@ import {
   resolveMacosBundleStagingRoot,
   writeRecoveryMarker,
 } from './bundle-staging';
-import { forgetRegistration, registerBundle } from './launch-services';
+import {
+  createDefaultMacosBundleSwapAdapter,
+  type MacosBundleSwapAdapter,
+  safeForget,
+  safeRegister,
+} from './bundle-swap-adapter';
 import { isProtectedMacosSystemPath, macosPathExists } from './runner';
-
-/** Injectable filesystem swap and LaunchServices host adapter for {@link replaceAppBundle}. */
-export interface MacosBundleSwapAdapter {
-  swapDirectories(fromDirPath: string, toDirPath: string): Promise<void>;
-  /** Optional directory rename hook (defaults to `node:fs/promises` `rename`). */
-  renameDirectory?: (fromDirPath: string, toDirPath: string) => Promise<void>;
-  registerBundle(appPath: string): Promise<void>;
-  forgetRegistration(appPath: string): Promise<void>;
-}
 
 /** Verification phase passed to {@link ReplaceAppBundleOptions.verify}. */
 export type ReplaceAppBundlePhase = 'pre-swap' | 'post-swap';
@@ -71,76 +63,6 @@ export interface ReplaceAppBundleResult<TVerified = void> {
   stagingRoot: MacosBundleStagingRoot;
   /** Value returned by `verify(bundlePath, 'post-swap')`, or `undefined` when `verify` was omitted. */
   verified: TVerified | undefined;
-}
-
-/** Atomically exchange two directories using pinned `dirfd`s and `renameatx_np(..., RENAME_SWAP)`. */
-export async function swapDirectoriesDarwin(
-  fromDirPath: string,
-  toDirPath: string,
-): Promise<void> {
-  const renameSwapAt = requireDarwinServiceHostMethod(
-    loadDarwinBinding(),
-    'renameSwapAt',
-  );
-  const flags = fsConstants.O_RDONLY | fsConstants.O_DIRECTORY;
-  const fromParent = await open(dirname(fromDirPath), flags);
-  try {
-    const toParent = await open(dirname(toDirPath), flags);
-    try {
-      renameSwapAt(
-        fromParent.fd,
-        basename(fromDirPath),
-        toParent.fd,
-        basename(toDirPath),
-      );
-    } finally {
-      await toParent.close();
-    }
-  } finally {
-    await fromParent.close();
-  }
-}
-
-/**
- * Build the default swap and LaunchServices adapter backed by Darwin N-API `renameSwapAt`
- * and `lsregister` (honoring `STITCHKIT_DISABLE_HOST_LSREGISTER` when not overridden).
- */
-export function createDefaultMacosBundleSwapAdapter(
-  overrides?: Partial<MacosBundleSwapAdapter>,
-): MacosBundleSwapAdapter {
-  return {
-    swapDirectories: overrides?.swapDirectories ?? swapDirectoriesDarwin,
-    renameDirectory: overrides?.renameDirectory ?? rename,
-    registerBundle:
-      overrides?.registerBundle ?? ((appPath) => registerBundle({ bundlePath: appPath })),
-    forgetRegistration:
-      overrides?.forgetRegistration ??
-      (async (appPath) => {
-        await forgetRegistration({ bundlePath: appPath });
-      }),
-  };
-}
-
-async function safeForget(
-  adapter: MacosBundleSwapAdapter,
-  appPath: string,
-): Promise<void> {
-  try {
-    await adapter.forgetRegistration(appPath);
-  } catch {
-    // Best-effort LaunchServices cleanup must never mask primary install or rollback errors.
-  }
-}
-
-async function safeRegister(
-  adapter: MacosBundleSwapAdapter,
-  appPath: string,
-): Promise<void> {
-  try {
-    await adapter.registerBundle(appPath);
-  } catch {
-    // Best-effort LaunchServices recovery must never mask swap failures or cause false ROLLBACK_FAILED.
-  }
 }
 
 async function assertStagedBundleDirectory(stagedApp: string): Promise<void> {
@@ -428,7 +350,7 @@ export async function replaceAppBundle<TVerified = void>(
     );
   }
 
-  const workDir = await mkdtemp(join(stagingRoot.root, 'candidate-'));
+  const workDir = await createCandidateDirectory(stagingRoot.root);
   const stagedApp = join(workDir, expectedName);
   const backupPath = isCaseRename ? join(workDir, 'backup', actualName) : null;
 
@@ -471,6 +393,11 @@ export async function replaceAppBundle<TVerified = void>(
       isCaseRename && existingPath !== null && backupPath !== null
         ? await executeCaseRenameReplace(run, existingPath, backupPath)
         : await executeStandardReplace(run, actualName !== null);
+    // The bundle is in its place, so what cannot be tidied up is no failure.
+    await removeAbandonedCandidates({
+      stagingRoot,
+      forget: shouldRegister ? (path) => safeForget(adapter, path) : undefined,
+    }).catch(() => undefined);
 
     return {
       bundlePath,

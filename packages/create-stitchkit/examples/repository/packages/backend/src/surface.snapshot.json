@@ -4,48 +4,6 @@
   "operations": [
     {
       "kind": "contract",
-      "service": "board",
-      "action": "list",
-      "method": "GET",
-      "scope": "public",
-      "description": "Read the board",
-      "schemas": {
-        "params": null,
-        "input": null,
-        "output": "e486aa374f9a13e0",
-        "multipart": null
-      },
-      "mcp": null,
-      "http": [
-        {
-          "method": "GET",
-          "path": "/api/board"
-        }
-      ]
-    },
-    {
-      "kind": "contract",
-      "service": "board",
-      "action": "post",
-      "method": "POST",
-      "scope": "public",
-      "description": "Add a note to the board",
-      "schemas": {
-        "params": null,
-        "input": "c23c53a4b15afe81",
-        "output": "e486aa374f9a13e0",
-        "multipart": null
-      },
-      "mcp": null,
-      "http": [
-        {
-          "method": "POST",
-          "path": "/api/board"
-        }
-      ]
-    },
-    {
-      "kind": "contract",
       "service": "repository",
       "action": "read",
       "method": "GET",
@@ -96,7 +54,7 @@
       "schemas": {
         "params": null,
         "input": null,
-        "output": "14a186301eeae875",
+        "output": "1c1de412d58d669d",
         "multipart": null
       },
       "mcp": null,

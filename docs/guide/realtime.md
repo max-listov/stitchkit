@@ -39,6 +39,14 @@ runtime. A malformed inbound tuple never reaches the application handler;
 invalid outbound data throws before Socket.IO publishes it. Rejections call the
 optional `onRejected` hook with event, direction, phase and the Zod error.
 
+**A client reads what a newer server added.** A released app is often older than its server. An event
+or an acknowledgement with a key the app does not know reaches it without that key, at any depth; the
+rest is checked as declared, so a missing field, another type or an unknown enum value is still
+rejected. It is the rule [`createClient`](./client.md) follows. Two things stay strict: what a server
+reads from a client, and an event with `ack` that a server sends, because the client is asked to act
+on it and can refuse. Put a new field that must not be ignored behind a generation, below, or a new
+event.
+
 ### Protocol generations
 
 For a distributed producer/consumer pair, put a literal generation first in the
@@ -544,14 +552,18 @@ The examples below are one small room for two. The tests run them on a real conn
 consumer lane runs them on the installed package, with its own client and with the client of the
 previous release.
 
-### A new optional field is a new protocol
+### A new value is a new protocol
 
-An optional field added to a strict object breaks the previous client the first time the server sends
-it. An empty room hides that: there is no item to carry the field.
+The previous client drops a field it does not know. A new value of a closed list, another type or a
+missing field breaks it the first time the server sends one. An empty room hides that: there is no
+item to carry the value.
 
 - **Check with used data.** `unreadableByPrevious(previous, current, samples)` in
   [`room-contract.ts`](../../packages/core/examples/realtime/room-contract.ts) names each sample and
-  field the previous client cannot read, inside arrays and records too.
+  value the previous client cannot read, inside arrays and records too.
+- **Ask what a dropped field costs.** The previous client does not show it, and sends the item back
+  without it. When that loses something, raise the number for a field too. A client on StitchKit older
+  than 0.152.0 rejects the whole event.
 - **Compare a number before anything is spent.** The join carries `protocol`, optional so that a
   client older than the number is answered rather than rejected as malformed. The server compares it
   before it takes the invitation and before it builds the snapshot.

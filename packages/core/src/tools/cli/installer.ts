@@ -9,6 +9,7 @@
  */
 import { shellQuote } from '../../internal/shell-quote';
 import type { CliBuildAsset, CliBuildManifest } from './manifest';
+import { CLI_STEPS_ENV } from './steps-env';
 
 export interface CliInstallerConfig {
   manifest: CliBuildManifest;
@@ -23,6 +24,11 @@ export interface CliInstallerConfig {
   binaryName?: string;
   /** Default install directory; overridable by `INSTALL_DIR` at run time. */
   installDir?: string;
+  /**
+   * What the installed program is started with once it is in its place, `['register-program']` for
+   * `defineRegisterCommand`. A program that refuses it stays installed, and the script says so.
+   */
+  afterInstall?: readonly string[];
 }
 
 /**
@@ -111,6 +117,19 @@ case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "note: $dir is not on your PATH" >&2 ;;
 esac
+${startInstalled(config.afterInstall)}`;
+}
+
+/**
+ * The installed program, started once. Its input is closed: in `curl … | sh` the script itself is
+ * the input, and a program that reads would eat the rest of it.
+ */
+function startInstalled(args: readonly string[] | undefined): string {
+  if (args === undefined || args.length === 0) return '';
+  const words = args.map(shellQuote).join(' ');
+  return `if ! ${CLI_STEPS_ENV}= "$dir/$binary" ${words} </dev/null >/dev/null 2>&1; then
+  echo "note: $binary is installed, but" ${shellQuote(args.join(' '))} "did not succeed" >&2
+fi
 `;
 }
 

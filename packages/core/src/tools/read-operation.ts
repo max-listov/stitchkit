@@ -23,6 +23,17 @@ export function isRepeatableRead(operation: Operation): boolean {
   return isReadOnlyOperation(operation);
 }
 
+/** Whether it only reads, when the operation says so; `undefined` when nothing declares it. */
+export function declaredRead(operation: Operation): boolean | undefined {
+  if (isReadOnlyOperation(operation)) return true;
+  const { effect, annotations } = operation;
+  return effect !== undefined ||
+    annotations?.destructiveHint === true ||
+    annotations?.readOnlyHint !== undefined
+    ? false
+    : undefined;
+}
+
 /**
  * The annotations a tool surface publishes for the operation: the declared
  * ones, with `readOnlyHint: true` stated for a read that declared none. A

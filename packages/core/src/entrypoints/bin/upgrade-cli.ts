@@ -52,12 +52,15 @@ const SKIPPED_DIRECTORIES = new Set([
   '.next',
   '.turbo',
   '.cache',
+  '.release',
 ]);
 /**
  * Build output sits beside a package's `package.json`; a `build/` or `out/` folder deeper in
  * `src/` is source, and skipping it would call a project that imports there "not used here".
  */
 const OUTPUT_DIRECTORIES = new Set(['dist', 'build', 'out', 'coverage']);
+/** What Cargo builds, beside its `Cargo.toml`: gigabytes, with the scripts of an app among them. */
+const CARGO_OUTPUT = 'target';
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
 
 /** How the scan reads the project; a test substitutes a refusal no file mode produces for root. */
@@ -108,12 +111,14 @@ export function projectSources(
     const packageRoot =
       directory === root ||
       (entries ?? []).some((entry) => entry.name === 'package.json');
+    const cargoRoot = (entries ?? []).some((entry) => entry.name === 'Cargo.toml');
     for (const entry of entries ?? []) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
         const skipped =
           SKIPPED_DIRECTORIES.has(entry.name) ||
-          (packageRoot && OUTPUT_DIRECTORIES.has(entry.name));
+          (packageRoot && OUTPUT_DIRECTORIES.has(entry.name)) ||
+          (cargoRoot && entry.name === CARGO_OUTPUT);
         if (!skipped) walk(path);
       } else if (entry.isFile() && SOURCE_FILE.test(entry.name)) {
         const text = attempt(path, () => io.readFile(path));

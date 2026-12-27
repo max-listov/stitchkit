@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { newestSatisfying, publishedVersions } from './starter-lockfile';
+import { writeDatabaseLocks } from './starter-locks';
 import {
   assertCatalogIsTheOnlyStitchkitRange,
   readCatalogTarget,
@@ -133,6 +134,7 @@ async function main(): Promise<void> {
   }
 
   await assertCatalogIsTheOnlyStitchkitRange(template);
+  await writeDatabaseLocks();
 
   const changes = resolutionChanges(before, await readLock());
   if (changes.length === 0) {

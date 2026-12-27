@@ -1,0 +1,33 @@
+{
+  "build": {
+    "artifacts": [
+      "packages/db/src/generated"
+    ]
+  },
+  "requires": [
+    {
+      "name": "postgres",
+      "phases": [
+        "release",
+        "start"
+      ]
+    }
+  ],
+  "release": {
+    "migrations": {
+      "engine": "prisma",
+      "root": "packages/db/migrations",
+      "lockfile": "packages/db/migrations/migration_lock.toml"
+    }
+  },
+  "env": {
+    "variables": [
+      {
+        "name": "DATABASE_URL",
+        "shape": "url",
+        "required": true,
+        "secret": true
+      }
+    ]
+  }
+}

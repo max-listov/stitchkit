@@ -16,9 +16,16 @@ describe('guide paths', () => {
   });
 
   test('a path the guide creates is declared, not broken', () => {
-    const source =
-      'Create `packages/shared/src/realtime.ts` (created in this step) and…\n';
+    const block = '```ts packages/shared/src/realtime.ts\nexport {};\n```\n';
+    const source = `The event is in \`packages/shared/src/realtime.ts\`.\n${block}`;
     expect(inspectGuide('docs/G.md', source, present)).toEqual([]);
+  });
+
+  test('a change to a file that is not there is reported', () => {
+    const source = '```diff packages/shared/src/absent.ts\n-a\n+b\n```\n';
+    expect(inspectGuide('docs/G.md', source, present)).toEqual([
+      { guide: 'docs/G.md', line: 1, path: 'packages/shared/src/absent.ts' },
+    ]);
   });
 
   test('an existing path is quiet, and prose without a path is quiet', () => {

@@ -5,12 +5,17 @@ import type {
   PermissionUpdate,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { newClaudeTurnState } from '../claude/classify';
 import type { ClaudeRuntimeEvent } from '../claude/events';
 import {
   type ClaudePendingPermissionDetail,
   resolveClaudePermissionReply,
 } from '../claude/protocol';
-import { type ClaudeRoutedTurn, routeClaudeRecord } from '../claude/record-router';
+import {
+  type ClaudeCoordinatedTurn,
+  type ClaudeTurnCoordinator,
+  initCoordinatedTurnFields,
+} from '../claude/turn-coordinator';
 import type { AgentEngineTurn } from '../engine';
 import {
   answerEngineRequest,
@@ -22,12 +27,13 @@ import {
 import type { PlanLimits } from '../hello';
 import { JsonRpcRecordSchema, type JsonRpcValue } from '../json-rpc-peer';
 import {
+  createTurnDeltaChannel,
   invokeObserver,
   nonEmptyString,
   type ObserverErrorHandler,
   safeJsonValue,
 } from '../session-primitives';
-import type { ClaudeSdkRun } from './driver';
+import type { ClaudeSdkRun, ClaudeSdkTurnStarted } from './driver';
 import { type ClaudeSdkTurnUsage, createClaudeSdkTurnUsageTracker } from './turn-usage';
 
 /** Structured metadata captured from a Claude Agent SDK `canUseTool` permission request. */
@@ -73,9 +79,16 @@ export interface ClaudeSdkPermissionRequestMeta {
 }
 
 /** A running turn: its state, its deltas and the `canUseTool` calls it holds, with their input. */
-export type SdkTurnSlot = ClaudeRoutedTurn<
+export type SdkTurnSlot = ClaudeCoordinatedTurn<
   PermissionResult,
   ClaudePendingPermissionDetail<Record<string, unknown>>
+>;
+
+/** Shared turn coordinator specialized for Claude SDK permission slots. */
+export type SdkTurnCoordinator = ClaudeTurnCoordinator<
+  PermissionResult,
+  ClaudePendingPermissionDetail<Record<string, unknown>>,
+  SdkTurnSlot
 >;
 
 /** One active Agent SDK query handle managed by a session. */
@@ -146,7 +159,12 @@ export function createSdkCanUseTool(state: {
   return (toolName, toolInput, options) =>
     new Promise<PermissionResult>((resolve) => {
       const turn = state.getTurn();
-      if (turn === undefined || state.isClosed() || options.signal.aborted) {
+      if (
+        turn === undefined ||
+        !turn.observed ||
+        state.isClosed() ||
+        options.signal.aborted
+      ) {
         resolve({ behavior: 'deny', message: 'No turn is running to ask' });
         return;
       }
@@ -297,12 +315,14 @@ export function sdkTurnHandle(
 /** Background drain loop routing one query's records to the active turn, limits map, and observers. */
 export function runSdkQueryLoop(input: {
   handle: RunningQueryHandle;
+  sessionId: string;
   profileId: string;
   limits: Map<string, PlanLimits>;
+  liveness: EngineTurnLiveness;
   isClosed: () => boolean;
-  getTurn: () => SdkTurnSlot | undefined;
-  clearTurn: () => void;
+  coordinator: SdkTurnCoordinator;
   onEvent?: (event: ClaudeRuntimeEvent) => void;
+  onTurnStarted?: (started: ClaudeSdkTurnStarted) => void;
   onTurnUsage?: (usage: ClaudeSdkTurnUsage) => void;
   onObserverError?: ObserverErrorHandler;
   onExit: (handle: RunningQueryHandle, error: unknown) => void;
@@ -313,12 +333,40 @@ export function runSdkQueryLoop(input: {
     try {
       for await (const record of input.handle.query) {
         if (input.isClosed()) break;
-        routeClaudeRecord(record, {
-          turn: input.getTurn(),
+        input.coordinator.handleRecord(record, {
           profileId: input.profileId,
           limits: input.limits,
           ended: stoppedPermission('The turn ended'),
-          clearTurn: input.clearTurn,
+          openAutonomousTurn({ reason, taskNotifications }) {
+            const turnId = `autonomous:${randomUUID()}`;
+            const observed = input.onTurnStarted !== undefined;
+            const channel = createTurnDeltaChannel();
+            if (!observed) channel.close();
+            const slot: SdkTurnSlot = {
+              state: newClaudeTurnState(turnId),
+              channel,
+              pending: new Map(),
+              settled: false,
+              ...initCoordinatedTurnFields({ origin: 'autonomous', observed }),
+            };
+            const onTurnStarted = input.onTurnStarted;
+            if (onTurnStarted === undefined) return { slot };
+            const turn = sdkTurnHandle(slot, input.handle.query, input.liveness);
+            const payload: ClaudeSdkTurnStarted = {
+              turnId,
+              nativeThreadId: input.sessionId,
+              turn,
+              reason,
+              ...(taskNotifications !== undefined && { taskNotifications }),
+            };
+            return {
+              slot,
+              notify: () =>
+                invokeObserver(input.onObserverError, 'onTurnStarted', () =>
+                  onTurnStarted(payload),
+                ),
+            };
+          },
           onSession(session) {
             if (session.model !== undefined) sessionModel = session.model;
           },
@@ -358,7 +406,7 @@ export function runSdkQueryLoop(input: {
         return;
       }
       throw new Error(
-        input.getTurn() !== undefined
+        input.coordinator.isBusy()
           ? 'The Agent SDK query ended during the turn'
           : 'The Agent SDK query ended while idle',
       );

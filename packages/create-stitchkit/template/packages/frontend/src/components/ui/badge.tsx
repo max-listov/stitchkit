@@ -27,7 +27,7 @@ const badgeVariants = cva(
         outline: 'border border-border text-muted-foreground',
         success: 'bg-green-500/10 text-green-800 dark:text-green-300',
         warning: 'bg-warning/15 text-warning-foreground',
-        destructive: 'bg-destructive/10 text-destructive',
+        destructive: 'bg-destructive/10 text-destructive dark:text-red-400',
       },
       size: {
         sm: 'px-2 py-0.5 text-xs gap-1',

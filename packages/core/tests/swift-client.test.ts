@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateSwiftSDK } from '../src/entrypoints/server';
 import { selection } from './fixtures/swift-sdk/example';
+import { serveJoinedFrames } from './fixtures/swift-sdk/joined';
 import { serveSwiftChecks } from './fixtures/swift-sdk/server';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
@@ -141,6 +142,30 @@ describe.skipIf(!available)('generated Swift client', () => {
           'Connections passed',
         ]);
       } finally {
+        await server.stop();
+      }
+    });
+  }, 180_000);
+
+  test('a stream over a Unix socket gives back the memory of what was read', async () => {
+    await compiled('Memory', async (directory) => {
+      const [apart, joined] = [join(directory, 's'), join(directory, 'j')];
+      const server = serveSwiftChecks(apart);
+      const frames = serveJoinedFrames(joined);
+      try {
+        // 100 MB each: frames that empty the buffer, and frames that come with the start of the next.
+        const grown = await Promise.all(
+          [apart, joined].map(async (path) =>
+            Number(await run(directory, ['./program', path])),
+          ),
+        );
+        const limit = 5 * 1024 * 1024;
+        expect(grown.map((bytes) => (bytes < limit ? 'kept' : bytes))).toEqual([
+          'kept',
+          'kept',
+        ]);
+      } finally {
+        frames.stop();
         await server.stop();
       }
     });

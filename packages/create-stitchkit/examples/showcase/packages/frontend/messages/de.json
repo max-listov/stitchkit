@@ -1,0 +1,18 @@
+{
+  "Status": {
+    "connecting": "Verbindung wird aufgebaut…",
+    "ok": "Online",
+    "stopping": "Neustart…",
+    "offline": "Keine Verbindung"
+  },
+  "Common": {
+    "cancel": "Abbrechen",
+    "confirm": "Bestätigen",
+    "close": "Schließen",
+    "loading": "Wird geladen",
+    "error": "Etwas ist schiefgelaufen"
+  },
+  "App": {
+    "ui": "UI-System"
+  }
+}

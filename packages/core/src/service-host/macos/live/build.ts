@@ -63,6 +63,8 @@ export function createLiveCompiler(options: {
   readonly moduleName: string;
   readonly minimumSystem: string;
   readonly flags: readonly string[];
+  /** How long a build of many files waits for its turn. */
+  readonly turn: Pick<MacosSwiftProgram, 'queueWaitMs'>;
   /** The caller's own. Without one a build of many files waits for its turn where there is a queue. */
   readonly runner: MacosCommandRunner | undefined;
   readonly onLargeBuild: () => void;
@@ -195,8 +197,11 @@ export function createLiveCompiler(options: {
       try {
         const build = await describeBuild(settings, copies);
         const isSmall = await isSmallBuild(directory, build);
-        const { runner: own, onLargeBuild } = options;
-        const input = { moduleName, runner: own, isWatched: true, onLargeBuild };
+        const { runner: own, onLargeBuild, turn } = options;
+        const input = {
+          ...{ moduleName, runner: own, program: turn },
+          ...{ isWatched: true, onLargeBuild },
+        };
         await runSwiftCompiler(input, args, { byFile: true, isSmall });
         await noteBuild(directory, build);
       } catch (error) {

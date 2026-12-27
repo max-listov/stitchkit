@@ -20,9 +20,15 @@ import type { ExecutorDelta } from '../../src/agent-executor/vocabulary';
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 
-async function records(
-  file: string,
-): Promise<{ type?: string; method?: string; params?: unknown; isReplay?: boolean }[]> {
+async function records(file: string): Promise<
+  {
+    type?: string;
+    method?: string;
+    params?: unknown;
+    isReplay?: boolean;
+    command_uuid?: string;
+  }[]
+> {
   return (await readFile(fixture(`recorded/${file}`), 'utf8'))
     .trim()
     .split('\n')
@@ -36,6 +42,7 @@ async function replay(
   steps: FakeEngineStep[],
   answer?: (delta: ExecutorDelta) => { kind: 'deny'; message: string } | undefined,
   env: Record<string, string> = {},
+  clientId: string = crypto.randomUUID(),
 ) {
   const root = await mkdtemp(join(tmpdir(), 'stitchkit-replay-'));
   try {
@@ -53,7 +60,7 @@ async function replay(
     });
     const turn = await session.startTurn({
       turnId: 't',
-      clientId: crypto.randomUUID(),
+      clientId,
       input: [{ type: 'text', text: 'replayed' }],
     });
     const deltas: ExecutorDelta[] = [];
@@ -87,12 +94,28 @@ function claudeSteps(recorded: Awaited<ReturnType<typeof records>>): FakeEngineS
   });
 }
 
+function claudeRecordedClientId(recorded: Awaited<ReturnType<typeof records>>): string {
+  const uuid = recorded.find(
+    (record) => record.type === 'command_lifecycle',
+  )?.command_uuid;
+  if (typeof uuid !== 'string' || uuid.length === 0) {
+    throw new Error(
+      'Expected recorded Claude fixture to include command_lifecycle.command_uuid',
+    );
+  }
+  return uuid;
+}
+
 test('Claude Code 2.1.330: a recorded text turn folds into its answer', async () => {
+  const recorded = await records('claude-2.1.330-text.jsonl');
   const deltas = await replay(
     claude,
     'fake-claude-engine.ts',
     'claude-cli',
-    claudeSteps(await records('claude-2.1.330-text.jsonl')),
+    claudeSteps(recorded),
+    undefined,
+    {},
+    claudeRecordedClientId(recorded),
   );
   expect(projectExecutorDeltas(deltas)).toEqual([{ type: 'text', text: 'ok' }]);
   expect(deltas.filter((delta) => delta.type === 'error')).toEqual([]);
@@ -100,12 +123,15 @@ test('Claude Code 2.1.330: a recorded text turn folds into its answer', async ()
 });
 
 test('Claude Code 2.1.330: a recorded Write asked of the host and denied', async () => {
+  const recorded = await records('claude-2.1.330-approval-denied.jsonl');
   const deltas = await replay(
     claude,
     'fake-claude-engine.ts',
     'claude-cli',
-    claudeSteps(await records('claude-2.1.330-approval-denied.jsonl')),
+    claudeSteps(recorded),
     () => ({ kind: 'deny', message: 'Not in this replay' }),
+    {},
+    claudeRecordedClientId(recorded),
   );
   const types = deltas.map((delta) => delta.type);
   expect(types).toEqual(

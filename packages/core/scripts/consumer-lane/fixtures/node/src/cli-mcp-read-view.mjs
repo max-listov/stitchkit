@@ -68,7 +68,7 @@ const server = createServer(async (request, response) => {
 const port = await listenFetchable(server);
 
 async function run(argv) {
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: 'bots',
       expose: ['CLI'],

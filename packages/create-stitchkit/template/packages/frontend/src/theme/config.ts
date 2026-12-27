@@ -3,8 +3,8 @@ import type { ThemeProviderProps } from '@wrksz/themes/next';
 
 export type AppTheme = 'light' | 'dark';
 
-export const appThemes: readonly [AppTheme, AppTheme] = ['light', 'dark'];
-export const themeStorageKey = `${appIdentity.slug}-theme`;
+const appThemes: readonly [AppTheme, AppTheme] = ['light', 'dark'];
+const themeStorageKey = `${appIdentity.slug}-theme`;
 
 export const themeProviderConfig = {
   themes: appThemes,

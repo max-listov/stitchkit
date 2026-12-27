@@ -18,7 +18,7 @@ import {
   type MacosCommandRunner,
   type MacosInstalledLiveEvent,
 } from '../src/entrypoints/service-host/macos';
-import { fakeMac } from './support/fake-mac';
+import { createTestMac } from '../src/entrypoints/testing/macos';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -45,7 +45,7 @@ function setup() {
   write('Home.swift', 'one');
   writeFileSync(join(kit, 'Host.swift'), 'HOST');
   writeFileSync(join(kit, 'LiveApp.swift'), 'WRAPPER');
-  const mac = fakeMac();
+  const mac = createTestMac();
   const bundlePath = join(root, 'Applications', 'Home.app');
   const program = join(bundlePath, 'Contents', 'MacOS', 'Home');
   const folder = join(root, 'live.noindex', 'installed');
@@ -202,7 +202,8 @@ test('the app is replaced by its live form once, and then takes every edit where
   expect(textOf(next())).toContain('tworowWRAPPER');
   expect([...mac.processes.keys()]).toEqual(before);
   expect(app.largeBuilds).toBe(1);
-  expect(opened()).toHaveLength(1);
+  // It did not run, and the person who edits works in another app.
+  expect(opened()).toEqual([['-g', bundlePath, '--args', '--behind']]);
   for (const flags of app.flags)
     expect(flags.join(' ')).toContain('-D OWN -emit-library -D STITCH_LIVE_APP');
 });
@@ -273,11 +274,17 @@ test('it answers after one time, and another description of the app is another h
   await once();
   expect(kinds).toEqual(['building', 'started', 'shown']);
   // The person works in another app now.
-  mac.front.pid = 1;
+  mac.front = 1;
   rmSync(join(dirname(dirname(bundlePath)), 'live.noindex', 'host'));
   await once();
   expect(kinds).toEqual(['building', 'started', 'shown', 'started']);
-  expect(opened()).toEqual([[bundlePath], ['-g', bundlePath, '--args', '--behind']]);
+  const behind = ['-g', bundlePath, '--args', '--behind'];
+  expect(opened()).toEqual([behind, behind]);
+  // An app that was in front comes back there.
+  mac.front = null;
+  rmSync(join(dirname(dirname(bundlePath)), 'live.noindex', 'host'));
+  await once();
+  expect(opened().at(-1)).toEqual([bundlePath]);
   await expect(once({ live: { host: [], app: [] } })).rejects.toThrow(
     'macosInstalledLiveSources()',
   );

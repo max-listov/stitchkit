@@ -212,7 +212,7 @@ describe('first-parent history read from a real repository', () => {
   test('lists newest first with the files each commit changed, and an empty commit as empty', async () => {
     const repository = await mkdtemp(join(tmpdir(), 'release-subject-'));
     created.push(repository);
-    git(repository, 'init', '-q', '-b', 'master');
+    git(repository, 'init', '-q', '-b', 'main');
     git(repository, 'config', 'user.email', 'a@example.com');
     git(repository, 'config', 'user.name', 'a');
     git(repository, 'config', 'commit.gpgsign', 'false');

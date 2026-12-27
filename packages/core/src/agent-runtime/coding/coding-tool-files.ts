@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import {
   assertContainedFileCurrent,
   assertContainedParentCurrent,
@@ -33,6 +34,7 @@ import {
   refuseWriteConflict,
 } from './coding-tool-refusals';
 import { utf8AlignedEnd, utf8AlignedStart } from './coding-tool-utf8';
+import { runAfterWriteHooks, runBeforeWriteHooks } from './coding-tool-write-hooks';
 
 async function digestFile(handle: ContainedFileHandle, size: number): Promise<string> {
   const hash = createHash('sha256');
@@ -71,11 +73,11 @@ async function openAuthorizedWriteParent(
   });
 }
 
-export function createFileCodingTools(
+function createReadFileCodingTool(
   config: AgentCodingToolConfig,
   limits: AgentCodingToolLimits,
-): readonly AgentCodingToolDefinition[] {
-  const read = defineRuntimeTool({
+): AgentCodingToolDefinition {
+  return defineRuntimeTool({
     name: 'read_file',
     description: 'Read a bounded UTF-8 slice from a host-authorized workspace file.',
     identity: { serviceName: 'coding', action: 'read-file', method: 'POST' },
@@ -177,15 +179,20 @@ export function createFileCodingTools(
         };
       }),
   });
+}
 
-  const write = defineRuntimeTool({
+function createWriteFileCodingTool(
+  config: AgentCodingToolConfig,
+  limits: AgentCodingToolLimits,
+): AgentCodingToolDefinition {
+  return defineRuntimeTool({
     name: 'write_file',
     description: 'Write bounded UTF-8 content to a host-authorized workspace file.',
     identity: { serviceName: 'coding', action: 'write-file', method: 'POST' },
     input: FileWriteInputSchema,
     output: FileWriteOutputSchema,
     expose: ['AGENT'],
-    handler: async ({ input }) =>
+    handler: async ({ input, signal }) =>
       withCodingRoot(config.root, async (root, rootPath) => {
         const relative = boundedCodingRelativePath(
           rootPath,
@@ -220,7 +227,7 @@ export function createFileCodingTools(
           createsDirectories,
         });
         // The lock `edit_file` holds: a write must not land between its read and its replace.
-        await withCodingPathLock(root, relative, async () => {
+        const diagnostics = await withCodingPathLock(root, relative, async () => {
           const parent = await openAuthorizedWriteParent(
             root,
             relative,
@@ -237,31 +244,49 @@ export function createFileCodingTools(
                   hint: 'Coding tools never write through symlinks; write to the target directly.',
                 });
               }
-              await writeContainedFile({
-                parent,
-                content: input.content,
-                replace: true,
-                ...(current && { mode: current.mode }),
-              }).catch((error: unknown) => refuseWriteConflict(error, relative));
-            } else {
-              if (current) {
-                codingPathRefusal('CONFLICT', 'This file already exists', relative, {
-                  hint: 'Pass overwrite: true to replace it, or edit_file to change part of it.',
-                });
-              }
-              await writeContainedFile({
-                parent,
-                content: input.content,
-                replace: false,
-              }).catch((error: unknown) => refuseWriteConflict(error, relative));
+            } else if (current) {
+              codingPathRefusal('CONFLICT', 'This file already exists', relative, {
+                hint: 'Pass overwrite: true to replace it, or edit_file to change part of it.',
+              });
             }
+            const writeContext = {
+              operation: 'write_file' as const,
+              root: rootPath,
+              path: relative,
+              absolutePath: path.join(rootPath, relative),
+              content: input.content,
+              bytes,
+              ...(current && { mode: current.mode & 0o777 }),
+              ...(signal && { signal }),
+            };
+            await runBeforeWriteHooks(config.writeHooks, writeContext);
+            await writeContainedFile({
+              parent,
+              content: input.content,
+              replace: input.overwrite,
+              ...(current && { mode: current.mode }),
+            }).catch((error: unknown) => refuseWriteConflict(error, relative));
+            return await runAfterWriteHooks(config.writeHooks, writeContext);
           } finally {
             await parent.handle.close();
           }
         });
-        return { path: relative, bytes, createdDirectories: createsDirectories };
+        return {
+          path: relative,
+          bytes,
+          createdDirectories: createsDirectories,
+          ...(diagnostics !== undefined && { diagnostics }),
+        };
       }),
   });
+}
 
-  return [read, write];
+export function createFileCodingTools(
+  config: AgentCodingToolConfig,
+  limits: AgentCodingToolLimits,
+): readonly AgentCodingToolDefinition[] {
+  return [
+    createReadFileCodingTool(config, limits),
+    createWriteFileCodingTool(config, limits),
+  ];
 }

@@ -409,7 +409,9 @@ export async function createStarterLaneDatabase(
   let roleCreated = false;
   let databaseCreated = false;
   try {
-    await execute(`CREATE ROLE ${roleName} LOGIN PASSWORD ${literal(password)}`);
+    // CREATEDB is what `bun run db:migrate` asks of a developer's role: Prisma compares
+    // against a database it creates and drops.
+    await execute(`CREATE ROLE ${roleName} LOGIN CREATEDB PASSWORD ${literal(password)}`);
     roleCreated = true;
     await execute(`CREATE DATABASE ${databaseName} OWNER ${roleName}`);
     databaseCreated = true;

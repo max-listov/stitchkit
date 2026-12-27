@@ -246,11 +246,10 @@ describe('a migration guide reads newest first', () => {
       const versions = [
         ...guide.matchAll(/^## Released migration: (\d+\.\d+\.\d+)\s*$/gm),
       ].map((match) => match[1] ?? '');
-      // A package that never broke anything has no section to order.
-      const broke = readFileSync(
-        resolve(import.meta.dir, '..', changelog),
-        'utf8',
-      ).includes('\n### ⚠️ Breaking changes\n');
+      // A package that never released a break has no section to order; the first one waits in [Unreleased].
+      const broke = readFileSync(resolve(import.meta.dir, '..', changelog), 'utf8')
+        .replace(/^## \[Unreleased\]$[\s\S]*?(?=^## \[)/m, '')
+        .includes('\n### ⚠️ Breaking changes\n');
       expect(versions.length > 0).toBe(broke);
       const descending = [...versions].sort((left, right) =>
         comparePreOneVersions(right, left),

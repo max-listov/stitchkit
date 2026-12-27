@@ -3,6 +3,8 @@ import {
   LIVE_VOICE_PHASES,
   type LiveVoicePhase,
   SentenceCutter,
+  type SentenceCutterClauseAfter,
+  type SentenceCutterOptions,
   SpeechQueue,
   speakableText,
 } from '../src/entrypoints/voice';
@@ -14,8 +16,8 @@ import {
  */
 
 /** Feed `text` to a cutter in chunks of `size`, as a streaming model would. */
-function stream(text: string, size: number): string[] {
-  const cutter = new SentenceCutter();
+function stream(text: string, size: number, options?: SentenceCutterOptions): string[] {
+  const cutter = new SentenceCutter(options);
   const sentences: string[] = [];
   for (let end = size; end < text.length; end += size) {
     sentences.push(...cutter.next(text.slice(0, end), false));
@@ -97,6 +99,172 @@ describe('SentenceCutter', () => {
     cutter.reset();
     expect(cutter.next('Drei. Vier', false)).toEqual(['Drei.']);
   });
+
+  test('clauseAfter cuts the first phrase early at clause marks and later phrases only past their threshold', () => {
+    const clauseAfter: SentenceCutterClauseAfter = { first: 12, later: 48 };
+    const cutter = new SentenceCutter({ clauseAfter, maxLength: 180 });
+    expect(cutter.next('Good morning, this is your assistant', false)).toEqual([
+      'Good morning,',
+    ]);
+    // After the first phrase, a short clause waits until `later`.
+    expect(
+      cutter.next('Good morning, this is your assistant, listening now', false),
+    ).toEqual([]);
+    // `reset()` restores the first-phrase threshold for the next turn.
+    cutter.reset();
+    expect(cutter.next('Good evening — listening closely now', false)).toEqual([
+      'Good evening —',
+    ]);
+    // A later clause past `later` cuts at its comma.
+    const longLater = `Yes. Word ${'word '.repeat(9)}and more, later`;
+    const laterCutter = new SentenceCutter({ clauseAfter: { first: 12, later: 48 } });
+    expect(laterCutter.next(longLater, false)).toEqual([
+      'Yes.',
+      `Word ${'word '.repeat(9)}and more,`,
+    ]);
+    // `first` and `later` work independently when only one is given.
+    const firstOnly = new SentenceCutter({ clauseAfter: { first: 12 } });
+    expect(firstOnly.next('Good morning, fine; moving on', false)).toEqual([
+      'Good morning,',
+    ]);
+    const laterOnly = new SentenceCutter({ clauseAfter: { later: 20 } });
+    expect(laterOnly.next('Good morning, this is your assistant.', false)).toEqual([]);
+    expect(
+      laterOnly.next(
+        'Good morning, this is your assistant. A much longer follow-up clause, then',
+        false,
+      ),
+    ).toEqual([
+      'Good morning, this is your assistant.',
+      'A much longer follow-up clause,',
+    ]);
+    // Without options, early clause cutting stays off.
+    expect(
+      new SentenceCutter().next('Good morning, this is your assistant', false),
+    ).toEqual([]);
+  });
+
+  test('a sentence that is there whole is said whole, not cut at its comma', () => {
+    const options: SentenceCutterOptions = {
+      clauseAfter: { first: 12, later: 12 },
+      maxLength: 60,
+    };
+    const next = (text: string, final = false) =>
+      new SentenceCutter(options).next(text, final);
+    const greeting = 'Good morning, this is your assistant.';
+    expect(next(`${greeting} Can you talk, please?`)).toEqual([greeting]);
+    expect(next(`${greeting} Can you talk, please?`, true)).toEqual([
+      greeting,
+      'Can you talk, please?',
+    ]);
+    // The end of a turn ends its last sentence, with a mark or without one.
+    expect(next('Good morning, this is your assistant', true)).toEqual([
+      'Good morning, this is your assistant',
+    ]);
+    // The mark at the very end may be a decimal point: the next word decides.
+    expect(next(greeting)).toEqual([]);
+    expect(next('Good morning, it costs 2.')).toEqual([]);
+    expect(next('Good morning, it costs 2.5 now')).toEqual(['Good morning,']);
+    // An end beyond the longest phrase is no reason to wait.
+    const long = `Good morning, ${'word '.repeat(12)}end. Next one`;
+    expect(next(long)[0]).toBe('Good morning,');
+    expect(next(long, true)[0]).toBe('Good morning,');
+    // A mark inside code is not the end of the sentence.
+    expect(next('Good morning, see ```a. B``` for more')).toEqual(['Good morning,']);
+  });
+
+  test('clause cutting keeps numbers, abbreviations, addresses, urls and code blocks intact', () => {
+    const options: SentenceCutterOptions = { clauseAfter: { first: 6, later: 6 } };
+    // Trailing comma or comma+space without a visible next word waits.
+    expect(new SentenceCutter(options).next('Good morning,', false)).toEqual([]);
+    expect(new SentenceCutter(options).next('Good morning, ', false)).toEqual([]);
+    // Decimal commas, numbered addresses, comma-separated numbers and times do not split.
+    expect(new SentenceCutter(options).next('Price 3,5 thousand', false)).toEqual([]);
+    expect(
+      new SentenceCutter(options).next('Meet at Oak Street, 5 tomorrow', false),
+    ).toEqual([]);
+    const streetCutter = new SentenceCutter(options);
+    expect(streetCutter.next('St. Linden, 5', false)).toEqual(['St.']);
+    expect(streetCutter.next('St. Linden, 5', true)).toEqual(['Linden, 5']);
+    expect(new SentenceCutter(options).next('Options 1, 2, 3 ready', false)).toEqual([]);
+    expect(new SentenceCutter(options).next('Starts at 12:30 sharp', false)).toEqual([]);
+    // Sentence dialogue parity: sentences, decimal points, and later phrases behave as expected.
+    expect(
+      new SentenceCutter({ clauseAfter: { first: 12, later: 48 }, maxLength: 180 }).next(
+        'Good morning! I am here',
+        false,
+      ),
+    ).toEqual(['Good morning!']);
+    expect(
+      new SentenceCutter({ clauseAfter: { first: 12, later: 48 }, maxLength: 180 }).next(
+        'Is that you? Yes. Great',
+        false,
+      ),
+    ).toEqual(['Is that you?', 'Yes.']);
+    expect(
+      new SentenceCutter({ clauseAfter: { first: 12, later: 48 }, maxLength: 180 }).next(
+        'Price 2.5 thousand',
+        false,
+      ),
+    ).toEqual([]);
+    // Abbreviations ending in a dot before a comma do not split on that comma.
+    expect(
+      new SentenceCutter(options).next('For example, i.e., tomorrow evening', false),
+    ).toEqual(['For example,']);
+    expect(
+      new SentenceCutter(options).next('See details, e.g., tomorrow', false),
+    ).toEqual(['See details,']);
+    // URLs with colons and commas do not split.
+    expect(
+      new SentenceCutter(options).next('https://example.test/a,b/c ready', false),
+    ).toEqual([]);
+    // Inside a fenced code block, neither commas nor maxLength split.
+    const code = '```ts\nconst longList = [one, two, three, four, five];\n```';
+    expect(
+      new SentenceCutter({ clauseAfter: { first: 5, later: 5 }, maxLength: 15 }).next(
+        code,
+        false,
+      ),
+    ).toEqual([]);
+  });
+
+  test('maxLength cuts unpunctuated text at the last space and matches across chunk sizes', () => {
+    const text = 'longer '.repeat(40);
+    const options: SentenceCutterOptions = {
+      clauseAfter: { first: 12, later: 48 },
+      maxLength: 180,
+    };
+    const cutter = new SentenceCutter(options);
+    const early = cutter.next(text, false);
+    expect(early.length).toBeGreaterThan(0);
+    expect(early.every((phrase) => phrase.length <= 180)).toBe(true);
+    const tail = cutter.next(text, true);
+    expect([...early, ...tail].join(' ')).toBe(text.trim());
+    const whole = stream(text, text.length, options);
+    for (const size of [1, 3, 7, 29]) {
+      expect(stream(text, size, options)).toEqual(whole);
+    }
+    // An emoji is two units of a string and never cut in half.
+    for (const lead of ['', 'a']) {
+      const faces = stream(`${lead}${'😀'.repeat(12)}`, 1, { maxLength: 5 });
+      expect(faces.join('')).toBe(`${lead}${'😀'.repeat(12)}`);
+      expect(faces.every((phrase) => phrase.isWellFormed() && phrase.length <= 5)).toBe(
+        true,
+      );
+    }
+    // Text without spaces still cuts at maxLength.
+    const solid = 'a'.repeat(25);
+    expect(new SentenceCutter({ maxLength: 10 }).next(solid, false)).toEqual([
+      'a'.repeat(10),
+      'a'.repeat(10),
+    ]);
+  });
+
+  test('validates clauseAfter and maxLength as positive safe integers', () => {
+    expect(() => new SentenceCutter({ clauseAfter: { first: 0 } })).toThrow(RangeError);
+    expect(() => new SentenceCutter({ clauseAfter: { later: -1 } })).toThrow(RangeError);
+    expect(() => new SentenceCutter({ maxLength: 1.5 })).toThrow(RangeError);
+  });
 });
 
 describe('speakableText', () => {
@@ -142,6 +310,23 @@ describe('speakableText', () => {
     );
     expect(speakableText('![Bild](<b).png>)Ende')).toBe('Ende');
     expect(speakableText('Siehe [Bericht](https')).toBe('Siehe [Bericht](https');
+  });
+
+  test('drops empty parentheses and dangling separator commas left after removing addresses', () => {
+    const raw =
+      '### Rate\nThe official rate is **2,5902 EUR** per 1 USD ([example.test](https://example.test/rates), https://news.example.test/post).';
+    expect(speakableText(raw)).toBe(
+      'Rate The official rate is 2,5902 EUR per 1 USD (example.test).',
+    );
+    expect(speakableText('Details (https://example.test/page).')).toBe('Details.');
+    expect(
+      speakableText('Links (https://a.example.test, https://b.example.test) ready.'),
+    ).toBe('Links ready.');
+    expect(speakableText('See (https://a.example.test, report).')).toBe('See (report).');
+    // Normal parenthetical prose stays intact.
+    expect(speakableText('Answer (yes, of course) ready.')).toBe(
+      'Answer (yes, of course) ready.',
+    );
   });
 
   /*

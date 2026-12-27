@@ -132,7 +132,7 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
   empty. → [release-process](./docs/architecture/release-process.md#order-inside-a-release), ADR 0237
 - Push a release candidate to `release/X.Y.Z`: `pre-push` runs the structural candidate gate plus the tests that read
   release metadata (`test:release-metadata`); the full selected CI must pass for its exact SHA before
-  master/tag. A direct unproven master release requires `bun scripts/verify.ts --release`.
+  main/tag. A direct unproven main release requires `bun scripts/verify.ts --release`.
   → [gates](./docs/architecture/gates.md), ADR 0247
 
 ### What runs where
@@ -160,7 +160,7 @@ AI-agent tools, a CLI and a typed client. What it is and is not: [`docs/PRINCIPL
   (versions, changelog rolls, the companion `tui`, promoted migrations, cadence sentences) and prints the paths;
   never derive one by hand. → [release-process](./docs/architecture/release-process.md#two-packages-one-train)
 - Make the metadata-only `release(train)` commit LAST: push it to `release/X.Y.Z`, wait for its exact-SHA
-  push run, fast-forward master, `bun run release:train`. The five steps: [how a release happens](./docs/architecture/release-process.md#how-a-release-happens).
+  push run, fast-forward main, `bun run release:train`. The five steps: [how a release happens](./docs/architecture/release-process.md#how-a-release-happens).
 - Repair a red release commit with a commit of its own type on top; the tagged head still needs its own
   green push run. `release:check` refuses a package identical to its previous release and a breaking
   note in a patch. → [release-process](./docs/architecture/release-process.md#order-inside-a-release)

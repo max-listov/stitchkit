@@ -6,3 +6,7 @@ export {
 } from '../internal/process-instance-schema';
 export { createId } from '../primitives/id';
 export * from '../primitives/index';
+export {
+  type MapConcurrentlyOptions,
+  mapConcurrently,
+} from '../primitives/map-concurrently';

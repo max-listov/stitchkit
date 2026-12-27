@@ -229,6 +229,9 @@ private final class StitchUnixConnection: @unchecked Sendable {
     private func take(_ count: Int) -> Data {
         let bytes = Data(buffer.prefix(count))
         buffer.removeFirst(bytes.count)
+        // Removing only moves the start: the bytes in front of it stay in memory, and a
+        // connection may live for days. What is left moves once they outnumber it.
+        if buffer.startIndex > buffer.count { buffer = Data(buffer) }
         return bytes
     }
 

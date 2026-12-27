@@ -39,7 +39,7 @@ export interface OperationProcessesConfig {
    */
   command: Pick<
     NativeCommandOptions,
-    'executable' | 'args' | 'cwd' | 'env' | 'envPolicy' | 'ownerLoss' | 'stop'
+    'executable' | 'args' | 'cwd' | 'env' | 'envPolicy' | 'ownerLoss' | 'rights' | 'stop'
   >;
   /** Calls running at once. A call beyond it is refused with `OPERATION_BUSY`, never queued. */
   maxConcurrent: number;

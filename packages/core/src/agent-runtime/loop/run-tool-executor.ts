@@ -36,11 +36,17 @@ import {
   parseStepClientCalls,
   recordInvalidToolCall,
   recordRefusedToolCall,
+  recordSwitchedOffToolCall,
   recordToolExecutionOutcome,
   recordValidatedCallStart,
   type StepToolEventSink,
   type StepToolExecutionResult,
 } from './run-tool-slots';
+import {
+  appendSwitchedOffNotice,
+  type SwitchedOffToolState,
+  type ToolSwitchOffTracker,
+} from './run-tool-switch-off';
 
 export type StepToolExecutionMode<CONTEXT, TOOLS extends AgentToolSet> =
   | {
@@ -168,6 +174,7 @@ async function scheduleStandaloneToolCall(input: {
 
 async function dispatchStepClientCalls<CONTEXT, TOOLS extends AgentToolSet>(input: {
   readonly clientCalls: readonly RawProviderToolCall[];
+  readonly switchedOffCalls: ReadonlyMap<number, SwitchedOffToolState>;
   readonly validCalls: readonly ParsedClientCall[];
   readonly invalidCalls: readonly InvalidClientCall[];
   readonly refusals: ReadonlyMap<string, AgentToolError | Error> | undefined;
@@ -181,6 +188,7 @@ async function dispatchStepClientCalls<CONTEXT, TOOLS extends AgentToolSet>(inpu
 }): Promise<void> {
   const {
     clientCalls,
+    switchedOffCalls,
     validCalls,
     invalidCalls,
     refusals,
@@ -202,6 +210,19 @@ async function dispatchStepClientCalls<CONTEXT, TOOLS extends AgentToolSet>(inpu
     signal.throwIfAborted();
     const callSlot = callSlots[index];
     if (!callSlot) continue;
+
+    const switchedOff = switchedOffCalls.get(index);
+    const rawCall = clientCalls[index];
+    if (switchedOff !== undefined && rawCall !== undefined) {
+      await recordSwitchedOffToolCall({
+        raw: rawCall,
+        switchedOff,
+        callSlot,
+        collector,
+        sink,
+      });
+      continue;
+    }
 
     const invalid = invalidByIndex.get(index);
     if (invalid !== undefined) {
@@ -313,6 +334,7 @@ export async function executeStepToolCalls<
   readonly messages: readonly AgentModelMessage[];
   readonly signal: AbortSignal;
   readonly mode: StepToolExecutionMode<CONTEXT, TOOLS>;
+  readonly switchOffTracker?: ToolSwitchOffTracker;
 }): Promise<StepToolExecutionResult> {
   const {
     stepNumber,
@@ -324,6 +346,7 @@ export async function executeStepToolCalls<
     messages,
     signal,
     mode,
+    switchOffTracker,
   } = input;
   const clientCalls = rawCalls.filter((raw) => raw.providerExecuted !== true);
   if (clientCalls.length === 0) return emptyStepToolExecutionResult();
@@ -352,7 +375,15 @@ export async function executeStepToolCalls<
 
   if (mode.kind === 'durable') mode.execution.idleDeadline.suspend();
   try {
-    // Phase 1: parse, validate, and repair every client call on this step.
+    const switchedOffCalls = new Map<number, SwitchedOffToolState>();
+    if (switchOffTracker) {
+      for (const [index, raw] of clientCalls.entries()) {
+        const latched = switchOffTracker.isSwitchedOff(raw.toolName);
+        if (latched !== undefined) switchedOffCalls.set(index, latched);
+      }
+    }
+
+    // Phase 1: parse, validate, and repair every active client call on this step.
     const { validCalls, invalidCalls } = await parseStepClientCalls({
       clientCalls,
       tools,
@@ -360,6 +391,7 @@ export async function executeStepToolCalls<
       messages,
       repairToolCall,
       signal: stepSignalLink.signal,
+      ...(switchedOffCalls.size > 0 && { skipIndices: new Set(switchedOffCalls.keys()) }),
     });
     stepSignalLink.signal.throwIfAborted();
 
@@ -388,6 +420,7 @@ export async function executeStepToolCalls<
     // Phase 4: emit, authorize, schedule, and await all calls in original call order.
     await dispatchStepClientCalls({
       clientCalls,
+      switchedOffCalls,
       validCalls,
       invalidCalls,
       refusals,
@@ -404,6 +437,34 @@ export async function executeStepToolCalls<
       await Promise.all(collector.pendingExecutions);
     }
     stepSignalLink.signal.throwIfAborted();
+
+    if (switchOffTracker) {
+      for (const callSlot of callSlots) {
+        for (const part of callSlot.stepContent) {
+          if (part.type !== 'tool-result' && part.type !== 'tool-error') continue;
+          const switched = switchOffTracker.recordPart(part);
+          if (!switched) continue;
+          for (let idx = 0; idx < callSlot.toolParts.length; idx += 1) {
+            const toolPart = callSlot.toolParts[idx];
+            if (
+              toolPart &&
+              toolPart.type === 'tool-result' &&
+              toolPart.toolCallId === part.toolCallId
+            ) {
+              callSlot.toolParts[idx] = {
+                ...toolPart,
+                output: appendSwitchedOffNotice(
+                  toolPart.output,
+                  part.toolName,
+                  switched.reason,
+                  switched.failures,
+                ),
+              };
+            }
+          }
+        }
+      }
+    }
   } catch (error) {
     if (!stepAbort.signal.aborted) stepAbort.abort(error);
     throw error;

@@ -67,7 +67,12 @@
     "AgentRuntimeCursorAdvance": ["advanceAgentRuntimeEventCursor"],
     "AgentRuntimeEventSink": ["createAgentRuntimeEventSink"],
     "AgentRuntimeStopPolicy": ["agentChildBudgetStopPolicy"],
-    "AgentRuntimeStore": ["createAgentRuntimeStore", "createMemoryAgentRuntimeStore"],
+    "AgentRuntimeStore": [
+      "createAgentRuntimeStore",
+      "createMemoryAgentRuntimeStore",
+      "createTableAgentRuntimeStore"
+    ],
+    "AgentRuntimeStoreDriver": ["createTableAgentRuntimeStoreDriver"],
     "AgentScheduleService": ["createAgentScheduleService"],
     "AgentSessionCoordinator": ["createAgentSessionCoordinator"],
     "AgentStateSlotDefinition": ["defineStateSlot"],
@@ -75,6 +80,7 @@
     "AgentStoreEventDecodeAccepted": ["decodeAgentStoreEvent"],
     "AgentStoreEventDecodeIgnored": ["decodeAgentStoreEvent"],
     "AgentStoreEventDecodeResult": ["decodeAgentStoreEvent"],
+    "AgentStoreTransactionRunner": ["createAgentStoreTransactionRunner"],
     "AgentToolDefinition": [
       "createAgentChildTools",
       "createAgentEventSearchTools",
@@ -99,11 +105,14 @@
     "AgentRuntimeCursorAdvance": ["advanceAgentRuntimeEventCursor"]
   },
   "stitchkit/agent-runtime/coding-tools": {
-    "AgentCodingToolDefinition": ["createAgentCodingTools"]
+    "AgentCodingToolDefinition": ["createAgentCodingTools"],
+    "AgentCodingWriteHooks": ["createTypeScriptDiagnosticsHook"],
+    "AgentFileCheckpoints": ["createAgentFileCheckpoints"],
+    "AgentFileCheckpointStore": ["createMemoryFileCheckpointStore"]
   },
   "stitchkit/agent-runtime/harness": {
     "AgentHarnessControlServer": ["createAgentHarnessControlServer"],
-    "AgentHarnessFileResources": ["createAgentHarnessFileResources"],
+    "AgentInstructionSnapshot": ["loadAgentInstructions"],
     "HeadlessAgentHarness": ["createHeadlessAgentHarness"]
   },
   "stitchkit/agent-runtime/openrouter": {
@@ -130,9 +139,11 @@
     "AgentHarnessRealtimeBinding": ["bindAgentHarnessRealtime"]
   },
   "stitchkit/agent-runtime/sandbox": {
+    "AgentCommandSandbox": ["createCommandSandbox"],
     "ProcessSandbox": ["createProcessSandbox"],
     "SandboxBackend": ["createBubblewrapSandboxBackend"],
-    "SandboxSession": ["createSandboxSession"]
+    "SandboxSession": ["createSandboxSession"],
+    "WorkspacePathPolicy": ["createWorkspacePathPolicy"]
   },
   "stitchkit/agent-runtime/sqlite/bun": {
     "SqliteAgentRuntimeStore": [
@@ -202,7 +213,15 @@
       "defineCliCommand",
       "defineCliStreamCommand"
     ],
-    "CliCommandDefinitionWithOutput": ["defineCliCommand", "defineLocalKeyInitCommand"],
+    "CliCommandDefinitionWithOutput": [
+      "defineCliCommand",
+      "defineLocalKeyInitCommand",
+      "defineRegisterCommand",
+      "defineSettingsCommand",
+      "defineShownCommand",
+      "defineStatusCommand",
+      "defineUninstallCommand"
+    ],
     "CliGlobalOptionsParse": ["extractCliGlobalOptions"],
     "CliInvocationResult": ["cliInvocationResult"],
     "CliInvocationScan": ["scanCliInvocation"],
@@ -210,6 +229,7 @@
     "CliProfileStore": ["createCliProfileStore"],
     "CliResultPolicy": ["defineCliResult"],
     "CliSignatureVerdict": ["verifyCliManifest"],
+    "CliStep": ["startCliStep"],
     "CliUpdateCheck": ["checkCliUpdate"],
     "CliViewOutput": ["renderCliView"],
     "ParsedCliArgs": ["parseCliArgs"],
@@ -354,7 +374,8 @@
   "stitchkit/process": {
     "ManagedSubprocessResource": ["managedSubprocessResource"],
     "NativeCommandStream": ["streamNativeCommand"],
-    "OperationProcesses": ["createOperationProcesses"]
+    "OperationProcesses": ["createOperationProcesses"],
+    "TextCommandResult": ["runTextCommand"]
   },
   "stitchkit/react": {
     "CacheBridge": ["createCacheBridge", "createRealtimeCacheBridge"],
@@ -439,8 +460,10 @@
   },
   "stitchkit/service-host": {
     "ActivatedArtifactResult": ["activateVersionedArtifact"],
+    "BuiltBunProgram": ["buildBunProgram"],
     "ConfigReloader": ["startConfigReloader"],
     "ConfigSource": ["createPolledJsonConfigSource"],
+    "InstalledProgram": ["installProgram"],
     "LaunchdDomain": ["resolveLaunchdDomain"],
     "LaunchdHostAdapter": ["createDefaultLaunchdHostAdapter"],
     "LaunchdJobInspection": ["inspectLaunchdJob", "parseLaunchctlPrint"],
@@ -448,10 +471,13 @@
     "ManifestSignatureVerdict": ["verifyManifestSignature"],
     "ProcessIdentityAdapter": ["createDefaultProcessIdentityAdapter"],
     "ProcNetUnixSocket": ["parseProcNetUnixListeningSockets"],
+    "ProductPause": ["createProductPause"],
+    "ProductPausePart": ["servicePart"],
     "RollbackArtifactResult": ["rollbackVersionedArtifact"],
     "SupervisedProcessVerification": ["verifySupervisedProcess"],
     "SystemdApplyResult": ["installAndStartSystemdUnit", "reloadSystemdUnit"],
     "SystemdHostAdapter": ["createDefaultSystemdHostAdapter"],
+    "SystemdService": ["createSystemdService"],
     "SystemdTimerPairCheckResult": ["checkSystemdTimerPair"],
     "SystemdTimerPairInstallResult": ["installSystemdTimerPair"],
     "SystemdUnitCheckResult": ["checkSystemdUnit"],
@@ -473,8 +499,11 @@
     "MacosBundleStagingRoot": ["resolveMacosBundleStagingRoot"],
     "MacosBundleSwapAdapter": ["createDefaultMacosBundleSwapAdapter"],
     "MacosCommandRunner": ["createDefaultMacosCommandRunner"],
+    "MacosOwnerAsks": ["createMacosOwnerAsks"],
     "MacosResponsibilityAdapter": ["createDefaultMacosResponsibilityAdapter"],
     "MacosService": ["createMacosService"],
+    "MacosSignature": ["readMacosSignature"],
+    "MacosWindowAsks": ["createMacosWindowAsks"],
     "NotarizedMacosApp": ["notarizeMacosApp"],
     "ParsedCodesignDetails": ["parseCodesignDetails"],
     "PsProcessEntry": ["parsePsPidPpidTable"],
@@ -494,8 +523,12 @@
     "WorkMembership": ["checkWorkMembership"]
   },
   "stitchkit/spend": {
+    "SpendDiscardResult": ["markSpendDiscarded"],
     "SpendGateway": ["createSpendGateway"],
+    "SpendReconcileFailurePlan": ["planSpendReconcileFailure"],
+    "SpendReconciler": ["createDeepgramSpendReconciler"],
     "SpendReconcileResult": ["reconcilePendingSpend"],
+    "SpendRunway": ["calculateSpendRunway"],
     "SpooledSpendStore": ["createSpooledSpendStore"]
   },
   "stitchkit/spend/testing": {
@@ -511,6 +544,7 @@
     "SyncServerStore": ["createSyncServerStore", "memorySyncStore", "postgresSyncStore"]
   },
   "stitchkit/telegram": {
+    "TelegramAnswer": ["openTelegramAnswer"],
     "TelegramBroadcastReport": ["runTelegramBroadcast"],
     "TelegramFetch": ["createTelegramBotTransport"],
     "TelegramInitDataVerification": ["verifyTelegramInitData"],
@@ -577,6 +611,7 @@
     ],
     "RuntimeToolFactory": ["createRuntimeToolFactory"],
     "ToolCallHooks": ["createToolLogger"],
+    "ToolCallView": ["describeToolCall"],
     "ToolCatalogEntry": ["describeToolCatalog"],
     "ToolGate": ["composeToolLifecycle"],
     "ToolInvoker": ["createToolInvoker"],
@@ -588,11 +623,15 @@
   },
   "stitchkit/tools/connections": {
     "McpClientConnection": ["defineMcpClientConnection"],
+    "McpHttpClientConnectionConfig": ["defineMcpClientConnection"],
+    "McpStdioClientConnectionConfig": ["defineMcpClientConnection"],
+    "MountedConnections": ["mountConnections"],
     "OpenApiConnection": ["defineOpenApiConnection"]
   },
   "stitchkit/tools/contract": {
     "AsyncOperationSnapshotSchema": ["createAsyncOperationSnapshotSchema"],
-    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"]
+    "AsyncOperationSnapshotSchemaWithProgress": ["createAsyncOperationSnapshotSchema"],
+    "ToolCallView": ["describeToolCall"]
   },
   "stitchkit/tools/invoker": {
     "ToolInvoker": ["createToolInvoker"]
@@ -635,6 +674,37 @@
   },
   "stitchkit/products/install": {
     "ProductInstaller": ["createProductInstaller"],
-    "ProductMachine": ["createLocalProductMachine"]
+    "ProductMachine": ["createLocalProductMachine"],
+    "ProductUpdateRecordFile": ["productUpdateRecordFile"],
+    "ProductUpdates": ["createProductUpdates"],
+    "ProgramRegistered": ["registerProgram"],
+    "ProgramUnregistered": ["unregisterProgram"]
+  },
+  "stitchkit/testing/macos": {
+    "TestMac": ["createTestMac"]
+  },
+  "stitchkit/testing/systemd": {
+    "TestSystemd": ["createTestSystemd"]
+  },
+  "stitchkit/program": {
+    "MovedProgramFolders": ["moveProgramFolders"],
+    "ProgramFolders": ["programFolders"],
+    "ProgramSettings": ["defineSettings"]
+  },
+  "stitchkit/voice": {
+    "DoubleTalkDetector": ["createDoubleTalkDetector"],
+    "VoiceDialogActiveReply": ["cuttableReply"],
+    "VoiceDialogAnswerAudio": ["createVoiceDialogAnswerAudio"],
+    "VoiceDialogBargeIn": ["createVoiceDialogBargeIn"],
+    "VoiceDialogFloor": ["createVoiceDialogFloor"],
+    "VoiceDialogLinks": ["createVoiceDialogLinks"],
+    "VoiceDialogPlayout": ["createVoiceDialogPlayout"],
+    "VoiceDialogSilence": ["createVoiceDialogSilence"],
+    "VoiceDialogSpeech": ["createVoiceDialogSpeech"],
+    "VoiceDialogVoice": ["createPhraseDialogVoice", "withVoiceDialogFailover"]
+  },
+  "stitchkit/voice/elevenlabs": {
+    "ElevenLabsScribeHttpResult": ["transcribeWithElevenLabsScribe"],
+    "ParsedScribeFrame": ["parseScribeFrame"]
   }
 }

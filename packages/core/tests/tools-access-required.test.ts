@@ -22,9 +22,9 @@ import {
   mountMcp,
 } from '../src/entrypoints/tools/mcp';
 import { createToolkit } from '../src/entrypoints/tools/toolkit';
-import { buildCliSurface } from '../src/tools/cli/invoke';
 import { createCliIo } from '../src/tools/cli/io';
 import { createCliSession } from '../src/tools/cli/session';
+import { buildCliSurface } from '../src/tools/cli/surface';
 import { buildMcpServerFromPrepared, mountPreparedMcp } from '../src/tools/mcp/mount';
 import { prepareMcpServerSurface, prepareMcpSurface } from '../src/tools/mcp/prepare';
 import { issuedRunContext } from './support/issued-run-context';

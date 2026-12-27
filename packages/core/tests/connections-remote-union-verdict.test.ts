@@ -80,7 +80,7 @@ async function lessonsCli(
     await server.stop(true);
     await handler.close();
   });
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: 'lessons',
       transport: { url: `http://127.0.0.1:${server.port}/mcp` },

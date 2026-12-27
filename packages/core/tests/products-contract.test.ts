@@ -8,6 +8,7 @@ import {
   ProductReleaseManifestSchema,
   ProductVersionSchema,
   parseProductReleaseSums,
+  productCommand,
   splitProductReleaseSignatures,
 } from '../src/entrypoints/products';
 
@@ -140,6 +141,9 @@ describe('installer report', () => {
     expect(report('updated', '1.2.0')).toBe(false);
     expect(report('updated', null)).toBe(false);
     expect(report('noop', '1.1.0')).toBe(false);
+    expect(report('returned', '1.3.0')).toBe(true);
+    expect(report('returned', '1.2.0')).toBe(false);
+    expect(report('returned', null)).toBe(false);
   });
 });
 
@@ -204,7 +208,18 @@ describe('product description', () => {
     );
   });
 
+  test('has one command for every system, or one for each', () => {
+    const command = { darwin: 'democtl', linux: '~/.local/bin/demo-agent' };
+    const product = ProductDescriptionSchema.parse({ ...description, command });
+    expect(productCommand(product, 'darwin')).toBe('democtl');
+    expect(productCommand(product, 'linux')).toBe('~/.local/bin/demo-agent');
+    expect(productCommand({ command: 'demo' }, 'linux')).toBe('demo');
+  });
+
   test.each([
+    ['a command for one system alone', { command: { darwin: 'democtl' } }],
+    ['a system nobody installs on', { command: { darwin: 'a', linux: 'b', win32: 'c' } }],
+    ['a script for one system', { command: { darwin: 'democtl', linux: '$(id)' } }],
     ['a command with an argument', { command: 'demo status' }],
     ['a command that is a script', { command: '$(id)' }],
     ['a relative path', { command: './demo' }],

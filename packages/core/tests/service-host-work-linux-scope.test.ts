@@ -16,6 +16,7 @@ import { probeLiveness } from '../src/internal/process-identity';
 import { runNativeCommand } from '../src/process/command';
 import { parseLinuxLineage } from '../src/service-host/work/host';
 import { encodeWorkOrigin } from '../src/service-host/work/origin';
+import { parseSystemdVersion } from '../src/service-host/work/scope-command';
 import {
   reapAfterEachTest,
   trackGroupLeader,
@@ -243,7 +244,7 @@ describe('service-host/work transient scope on a real systemd', () => {
   );
 
   test.skipIf(available.system.state !== 'available')(
-    'an argument with a dollar sign reaches the scope command as written, and systemd-run rewrites it without the flag',
+    'an argument with a dollar sign reaches the scope command as written',
     async () => {
       const argument = '$HOME ${PATH} $$ %n';
       const payload = await createWorkPayload(argument);
@@ -258,7 +259,9 @@ describe('service-host/work transient scope on a real systemd', () => {
         await launch.stop();
       }
 
-      // Negative control: the same systemd-run line minus the one flag rewrites the arguments.
+      // Negative control: the same line minus the one flag. `systemd-run` rewrites the arguments of a
+      // scope by default since version 258, and before 254 it does not know the flag.
+      const version = parseSystemdVersion((await systemctl(['--version'])).stdout) ?? 0;
       const braced = '${HOME}';
       const run = async (keepFlag: boolean) => {
         const placed = await workCommand({
@@ -268,7 +271,6 @@ describe('service-host/work transient scope on a real systemd', () => {
           args: ['[%s]', braced, '$$'],
           env: { PATH: '/usr/bin:/bin', HOME: '/expanded-home' },
         });
-        expect(placed.args).toContain('--expand-environment=no');
         const result = await runNativeCommand({
           executable: placed.executable,
           args: placed.args.filter(
@@ -283,7 +285,9 @@ describe('service-host/work transient scope on a real systemd', () => {
         return new TextDecoder().decode(result.stdout);
       };
       expect(await run(true)).toBe(`[${braced}][$$]`);
-      expect(await run(false)).toBe('[/expanded-home][$]');
+      expect(await run(false)).toBe(
+        version >= 258 ? '[/expanded-home][$]' : `[${braced}][$$]`,
+      );
     },
     60_000,
   );

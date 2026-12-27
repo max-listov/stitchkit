@@ -13,9 +13,17 @@ export type SystemdUnitErrorCode =
   | 'INVALID_CONFIG'
   | 'FOREIGN_DROP_IN'
   | 'FOREIGN_FRAGMENT'
+  | 'FOREIGN_HOME'
   | 'UNSUPPORTED_UNIT_TYPE'
   | 'COMMAND_FAILED'
   | 'START_TIMEOUT'
+  /** systemd does not run this machine, or the manager of this user does not answer. */
+  | 'MANAGER_UNREACHABLE'
+  | 'NOT_INSTALLED'
+  /** The service of that name runs the program of another installation. */
+  | 'FOREIGN_OWNER'
+  /** It started and did not answer; the message says whether the earlier one runs again. */
+  | 'NOT_READY'
   | 'UNSTABLE_CANDIDATE';
 
 /**
@@ -101,6 +109,12 @@ export const SystemdBindReadOnlyPathSchema = z.union([
 /** One `BindReadOnlyPaths=` entry: either a path string or `{ source, target?, ignoreMissing? }`. */
 export type SystemdBindReadOnlyPath = z.input<typeof SystemdBindReadOnlyPathSchema>;
 
+/** One `ReadWritePaths=` entry: a path that has to exist, or `{ path, ignoreMissing }`. */
+export const SystemdReadWritePathSchema = z.union([
+  z.string().min(1),
+  z.strictObject({ path: z.string().min(1), ignoreMissing: z.boolean().optional() }),
+]);
+
 export const SystemdSuccessExitStatusItemSchema = z.union([
   z.number().int().min(0).max(255),
   z
@@ -166,12 +180,14 @@ export function formatSystemdExecToken(
   field: string,
   token: string,
   allowHomeSpecifier: boolean,
+  isProgram: boolean,
 ): string {
   assertCleanValue(field, token);
   const specEscaped = escapeSystemdSpecifiers(token, allowHomeSpecifier);
+  // systemd puts variables into the arguments and not into the path of the program, where `$$` stays two.
   // String.prototype.replaceAll treats '$$' as a single '$' in the replacement string,
   // so '$$$$' yields two literal '$' characters ('$$').
-  const safeDollar = specEscaped.replaceAll('$', '$$$$');
+  const safeDollar = isProgram ? specEscaped : specEscaped.replaceAll('$', '$$$$');
   const needsQuotes = token.length === 0 || /[\s"'\\;]/.test(token);
   if (!needsQuotes) return safeDollar;
   const quoted = safeDollar.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
@@ -185,7 +201,12 @@ export function formatSystemdExecLine(
 ): string {
   return argv
     .map((token, index) =>
-      formatSystemdExecToken(`${field}[${index}]`, token, allowHomeSpecifier),
+      formatSystemdExecToken(
+        `${field}[${index}]`,
+        token,
+        allowHomeSpecifier,
+        index === 0,
+      ),
     )
     .join(' ');
 }
@@ -299,4 +320,14 @@ export function formatBindReadOnlyPath(
       ? `:${assertBindPathSegment(`${field}.target`, entry.target)}`
       : '';
   return `${entry.ignoreMissing ? '-' : ''}${source}${target}`;
+}
+
+/** Validate and render a single `ReadWritePaths=` entry. */
+export function formatReadWritePath(
+  field: string,
+  entry: z.input<typeof SystemdReadWritePathSchema>,
+): string {
+  if (typeof entry === 'string') return assertBindPathSegment(field, entry);
+  const path = assertBindPathSegment(`${field}.path`, entry.path);
+  return entry.ignoreMissing ? `-${path}` : path;
 }

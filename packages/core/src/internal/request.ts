@@ -102,6 +102,17 @@ export function extractIp(req: Request, options: ClientIpOptions = {}): string {
   return client;
 }
 
+/**
+ * The address `proxies` places from the right of `x-forwarded-for`: what the outermost of
+ * that many proxies was called from. `''` when the chain is shorter than that or the entry
+ * is not an IP address, because then the request did not come through all of them.
+ */
+export function forwardedClient(req: Request, proxies: number): string {
+  const hops = req.headers.get('x-forwarded-for')?.split(',') ?? [];
+  const client = extractIpAddress(hops.at(-proxies) ?? '');
+  return hops.length >= proxies && isIpAddress(client) ? client : '';
+}
+
 /** Client identity — IP + user-agent. The one place projects derive both. */
 export function getClientInfo(
   req: Request,

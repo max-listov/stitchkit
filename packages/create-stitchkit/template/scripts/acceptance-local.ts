@@ -6,39 +6,29 @@
  * target release and database, turning verification into a deployment.
  * A gate may not mutate a deployment; it may only create and destroy its own.
  *
- * So everything here is this run's and nothing else's: isolated child process
- * groups started directly from the declared role commands, its own ephemeral
+ * So everything here is this run's and nothing else's: the declared roles
+ * under an owner of its own (`roles.ts`), its own ephemeral
  * ports and every address that names them, its own public-host allowlist, its
  * own database, and its own directory for what a role keeps in a file.
  *
- * The gate writes: the repository example's smoke posts a refresh that upserts.
- * It requires `ACCEPTANCE_DATABASE_URL`, distinct from the deployment's own
- * database. The deployment's URL is excluded from the child environment so no
- * role here can reach it.
+ * The gate may write.
+ * A database server gives it a database of its own (`acceptance-database.ts`), and the
+ * deployment's is not in the environment of a role here.
  *
  * Arguments are passed to `e2e`: `bun run acceptance:local --project=chromium`.
  */
 import { resolve } from 'node:path';
+import type { ApplicationHandle } from 'stitchkit/application';
 import { appDeclaration } from '../packages/config/src/declaration';
-import { resolveAcceptanceDatabase } from './acceptance-database';
+import { acceptanceDatabase } from './acceptance-database';
 import { acceptanceEnvironment } from './acceptance-environment';
 import { createAcceptanceState } from './acceptance-state';
-import { awaitRolesAnswering, declaredRoleReadiness } from './readiness';
+import { ephemeralPort } from './free-ports';
 import { assertBuildArtifacts, runDeclaredReleaseSteps } from './release-steps';
+import { declaredRoles } from './roles';
 import { deploymentEnvironment } from './tooling-env';
 
 const root = resolve(import.meta.dir, '..');
-
-function freePort(): number {
-  const listener = Bun.listen({
-    hostname: '127.0.0.1',
-    port: 0,
-    socket: { data: () => undefined },
-  });
-  const port = listener.port;
-  listener.stop(true);
-  return port;
-}
 
 let gate: ReturnType<typeof Bun.spawn> | undefined;
 
@@ -56,76 +46,36 @@ async function run(command: string[], env: Record<string, string>): Promise<void
     throw new Error(`${command.join(' ')} failed with exit code ${exitCode}`);
 }
 
-type RoleProcess = {
-  readonly name: string;
-  readonly pid: number;
-  readonly exited: Promise<number>;
-};
-
-function startDeclaredRoles(env: Record<string, string>): RoleProcess[] {
-  return appDeclaration.roles.flatMap((role) => {
-    const command = role.commands.production;
-    // A role that names no production command runs only in development.
-    if (!command) return [];
-    const port = role.listener ? env[role.listener.portVariable] : undefined;
-    const roleEnv = port ? { ...env, PORT: port } : env;
-    const child = Bun.spawn([command.executable, ...command.args], {
-      cwd: resolve(root, role.workingDirectory ?? '.'),
-      env: roleEnv,
-      detached: true,
-      stdin: 'ignore',
-      stdout: 'inherit',
-      stderr: 'inherit',
-    });
-    return [{ name: role.name, pid: child.pid, exited: child.exited }];
-  });
-}
-
-async function stopRoleProcesses(processes: RoleProcess[]): Promise<void> {
-  await Promise.allSettled(
-    processes.map(async (role) => {
-      try {
-        process.kill(-role.pid, 'SIGTERM');
-      } catch {
-        return;
-      }
-      const exited = await Promise.race([
-        role.exited.then(() => true),
-        Bun.sleep(10_000).then(() => false),
-      ]);
-      if (!exited) {
-        try {
-          process.kill(-role.pid, 'SIGKILL');
-        } catch {
-          // Process group already exited.
-        }
-        await role.exited;
-      }
-    }),
-  );
-}
-
 assertBuildArtifacts();
 
-const apiPort = freePort();
-const webPort = freePort();
+const apiPort = ephemeralPort();
+const webPort = ephemeralPort([apiPort]);
 const base = deploymentEnvironment(root);
-// Before anything starts, and before the deployment's own URL is copied into
-// the child environment: a refusal here costs a message, a missing one costs
+// Before anything starts: a refusal here costs a message, a missing one costs
 // rows in someone's database.
-const databaseUrl = resolveAcceptanceDatabase(base);
+const database = acceptanceDatabase(base);
 
-let running: RoleProcess[] = [];
+let running: ApplicationHandle | undefined;
+
+async function startRoles(env: Record<string, string>): Promise<void> {
+  running = declaredRoles('production', env);
+  await running.start();
+}
+
+async function stopRoles(): Promise<void> {
+  const roles = running;
+  running = undefined;
+  await roles?.shutdown();
+}
+
 const state = createAcceptanceState(async () => {
-  const processes = running;
-  running = [];
   gate?.kill();
-  await stopRoleProcesses(processes);
+  await stopRoles();
 });
 const environment = acceptanceEnvironment(base, {
   apiPort,
   webPort,
-  databaseUrl,
+  database,
   stateDirectory: state.directory,
 });
 
@@ -137,15 +87,12 @@ try {
   // deployment too, and skipping it here would mean the gates run against
   // whatever schema the throwaway database happened to have.
   await runDeclaredReleaseSteps(environment);
-  running = startDeclaredRoles(environment);
-  await awaitRolesAnswering(declaredRoleReadiness(appDeclaration, environment));
+  await startRoles(environment);
   await run(['bun', 'run', 'runtime:smoke'], environment);
   await run(['bun', 'run', 'e2e', ...Bun.argv.slice(2)], environment);
-  await stopRoleProcesses(running);
-  running = [];
+  await stopRoles();
   const closed = { ...environment, SERVICE_SURFACES: 'closed' };
-  running = startDeclaredRoles(closed);
-  await awaitRolesAnswering(declaredRoleReadiness(appDeclaration, closed));
+  await startRoles(closed);
   await run(['bun', 'run', 'surfaces:closed'], closed);
   console.log(
     `Local acceptance passed: ${appDeclaration.roles.map((role) => role.name).join(' and ')} answered on ephemeral ports, both runtime gates are green, and the service surfaces close`,

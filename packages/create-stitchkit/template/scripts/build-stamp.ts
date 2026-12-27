@@ -52,8 +52,11 @@ export const BUILD_STAMP_PATH = '.build-stamp.json';
 /** Not this project's source, and state a test run leaves behind. */
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
-  '.devkit',
   '.git',
+  // What the running roles keep in files: a role that wrote a row did not change its source.
+  '.data',
+  // What StitchDevKit keeps for itself, in a project that has it.
+  '.devkit',
   'coverage',
   'test-results',
   'playwright-report',

@@ -21,18 +21,22 @@ final class LiveCheck: NSObject, NSApplicationDelegate, StitchLiveApp {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         section = "journal"
+        // A person may work at this Mac.
+        StitchApp.viewer = .nobody
         let made = NSWindow(
             contentRect: .init(x: 90, y: 110, width: 420, height: 260),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         made.isReleasedWhenClosed = false
         window = made
         begin(in: nil)
-        made.orderFrontRegardless()
+        made.stitchFollowViewer()
+        made.orderBack(nil)
         say("first")
         // The next build is offered meanwhile, and has to wait for the end of this.
         let sheet = NSPanel(
             contentRect: .init(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled],
             backing: .buffered, defer: false)
+        sheet.stitchFollowViewer()
         made.beginSheet(sheet)
         Task {
             try? await Task.sleep(for: .seconds(2))

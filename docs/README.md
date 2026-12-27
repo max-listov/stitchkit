@@ -36,6 +36,7 @@ The guide, in reading order:
 23. [Release](./guide/release.md) — the page reloads onto the release it was built for: a build marker on the server, a watcher in the browser, and the header and socket event between them.
 24. [Installing products](./guide/products.md) — install, update and read products that release by one signed contract, here or on another machine.
 25. [Local services](./guide/local-service.md) — a service on the owner's machine that other programs call: clients and their policies, one execution for one command, a journal.
+26. [Folders and settings of a program](./guide/program.md) — where an installed program keeps its files on Linux and macOS, settings that a command changes and reads back, and the move out of older folders.
 
 ### API reference — [`api/reference.md`](./api/reference.md)
 

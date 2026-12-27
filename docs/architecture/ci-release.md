@@ -57,11 +57,11 @@ release needs no bookkeeping commits between tags. The steps are on one page:
 `scripts/ci-plan.ts` maps the union of release targets, changed package paths and shared inputs to named evidence.
 The complete push range is checked; a new branch selects from the complete tree. Publication
 remains limited to the train. A release commit, a schedule run or a dispatch run gets the full
-plan; a repeated push of an SHA that already has a green push run selects nothing, so the master
+plan; a repeated push of an SHA that already has a green push run selects nothing, so the main
 fast-forward of a released candidate is an empty run. Path narrowing applies to ordinary pushes
 only, and shared scripts, workflows, hooks and root dependency inputs select every package.
-Every job starts after the small planner, not after another platform; the only other edge is a
-Darwin proof waiting for the native leaf it proves:
+Every job starts after the small planner, not after another platform; the only other edge is the
+universal archive, which is built once and run on both architectures:
 
 | Job | Runs when | Guarantee |
 | --- | --- | --- |
@@ -70,9 +70,9 @@ Darwin proof waiting for the native leaf it proves:
 | `portable-lanes` | core/shared change | PostgreSQL stores, Next SSR and Node smokes, packed consumer lane, and privileged Linux UID refusal |
 | `tui` | TUI target/change | terminal package types/tests/build and packed host |
 | `starter-package` | starter compatibility is selected | scaffolder and authored template types |
-| `darwin-native` | core target/change | builds the arm64/x64 native leaf once on its own architecture and uploads it |
-| `darwin-service` | core target/change | a service under launchd, also with an account of its own, and callers of another user; it needs no leaf and waits for none |
-| `darwin-contained-files` | core target/change | the `darwin-native` leaf, packed: Bun/Node process/files proofs and relocated JS/standalone artifacts with asset integrity and missing/corrupt-backend controls |
+| `darwin-native` | core target/change | compiles the arm64/x64 native source on its own architecture and proves the signature of the module that ships |
+| `darwin-service` | core target/change | a service under launchd, also with an account of its own, and callers of another user |
+| `darwin-contained-files` | core target/change | the signed module of the repository, packed: Bun/Node process/files proofs and relocated JS/standalone artifacts with asset integrity and missing/corrupt-backend controls |
 | `supervised` | core or starter | generated roles under the pinned PM2 supervisor |
 | `starter` | core or starter | two variants × two browsers on the compatibility edge that can differ |
 | `artifacts` | release train | waits for selected evidence, downloads Darwin leaves only for core, packs selected packages |
@@ -88,10 +88,11 @@ the public package, but `--contained-files-only` executes only the surface whose
 platform-specific. Each native runner also checks minified Bun/Node JS and Bun standalone artifacts
 after hiding the build tree and installed dependency graph. Process identity, exclusive locks,
 contained files, addon bytes and refusal controls share that installed-package proof. Each runner
-qualifies its actual architecture; a cross-build is not native execution evidence. Each leaf is
-built once, by `darwin-native`; the packed lane, the universal archive and artifact assembly all
-download those bytes, so the shipped leaf is the one every Darwin proof ran, and the universal chain
-starts when the leaves exist instead of after the packed lane.
+qualifies its actual architecture; a cross-build is not native execution evidence. The
+modules are signed with a Developer ID and kept in `packages/core/native/`
+([ADR 0407](../decisions/0407-the-native-module-is-signed-before-it-is-packed.md)): the packed lane,
+the universal archive and artifact assembly take those bytes, so the shipped module is the one every
+Darwin proof ran.
 
 Inside a lane, independent work runs at once. The core suite is split by file across four `portable`
 runners (`bun test --shard=N/4`); each shard is an ordinary sequential `bun test` in its own process,
@@ -128,7 +129,7 @@ once in `repository` after `bun --filter stitchkit build` instead of repeating a
 `bun run verify` remains the exhaustive portable diagnostic gate. Release
 candidates on `release/X.Y.Z` use structural lockfile/lint/types checks; complete selected
 CI, including all unit tests, authorises publication. Ordinary pushes use `verify:fast`.
-Only a direct unproven master release runs `bun scripts/verify.ts --release --if-changed` locally.
+Only a direct unproven main release runs `bun scripts/verify.ts --release --if-changed` locally.
 Its structural checks include the frozen-lockfile install, then build and bounded heavy lanes.
 The local green memo covers the fast subset only, keyed by tree and toolchain; any source edit
 invalidates it, and heavy lanes always run or are left to CI. Core artifact assembly delegates the

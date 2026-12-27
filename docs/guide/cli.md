@@ -102,6 +102,16 @@ ordinary CLI programs: if desired, the application binds SIGINT to an
 `AbortController` and passes its signal. Aborting wait stops polling only; it
 does not cancel the underlying job.
 
+`instructions` says how to work with the program as a whole: what to give with
+every call, where to begin. `myapp --help` shows it above the commands, and the
+help of one command points there. An agent that runs commands reads no MCP
+instructions, so give both the same text:
+
+```ts
+const instructions = 'Sign every call with --as "<your name>". Start with `myapp today`.'
+await createCli({ name: 'myapp', version: '1.0.0', instructions, commands })
+```
+
 ```json
 // package.json
 { "bin": { "myapp": "./dist/cli.js" } }
@@ -323,7 +333,22 @@ JSON assignment supplies the whole field, so an array uses one assignment such a
 `--tags:='["a","b"]'`; mixing it with repeated element flags or another assignment
 is refused. Invalid JSON is a usage error before the handler runs. Framework
 options such as `--json` retain their existing grammar. An exact declared field
-name ending in `:` retains its existing inline spelling.
+name ending in `:` or `@` retains its existing inline spelling.
+
+A long value can stand in a file. `@=` takes the text of the file, `:@=` takes JSON:
+
+```bash
+myapp page --source@=page.html
+myapp page --options:@=options.json --tags@=first.txt --tags@=second.txt
+myapp page --author @anna                 # the text "@anna": the mark stands in the name
+```
+
+The value is all of the text, the newline at the end included, and it is read as if it
+had been written on the line. The path is relative to the current folder, and one that begins
+with `~/` to your home folder, which a shell does not put there inside a word. A file that is
+missing, is not UTF-8 or is larger than 16 MiB is a usage error before the handler runs, and
+the error does not quote the text. It works for every command, for application global options
+and for dotted leaves (`--options.note@=note.txt`).
 
 Primitive literals use the same coercion through optional, nullable and default wrappers and as
 array elements. A literal set whose members have different primitive types stays lexical because
@@ -352,6 +377,21 @@ boolean value. For example, `app --dry-run inspect false` previews `inspect`
 with the positional string `false`. If the app declares a `--profile` option,
 `app inspect --dry-run --profile demo false` does the same. To execute the
 command with dry-run explicitly disabled, use `app inspect --dry-run false`.
+
+`--dry-run` prints the arguments that were read. A native command that knows what it
+would do answers with its own plan: `dryRun` runs instead of `handler`, and its answer
+has the same `output`, `present` and `exitCode`.
+
+```ts
+const push = defineCliCommand({
+  name: 'push',
+  description: 'Send the pages of a folder',
+  input: z.object({ folder: z.string() }),
+  output: z.object({ sent: z.array(z.string()), applied: z.boolean() }),
+  handler: async ({ input }) => ({ sent: await send(await changed(input.folder)), applied: true }),
+  dryRun: async ({ input }) => ({ sent: await changed(input.folder), applied: false }),
+})
+```
 On a named command, `--schema false` and `--help false` also allow execution.
 At the top level, `app --help false` searches the command list for `false`.
 
@@ -501,7 +541,7 @@ application option (`myapp --dry-run inspect false` exits with code 2); write
 | `--wait-timeout <s>`  | Override the `--wait` timeout                              |
 | `--output-dir <dir>`  | Save the files a result names or carries into a directory  |
 | `--quiet`             | Suppress non-essential stderr output                       |
-| `--dry-run`           | Print the resolved call without executing                  |
+| `--dry-run`           | Print the resolved call, or the command's own plan, without executing |
 | `--schema`            | One JSON line: the JSON Schema of a command's input and output |
 | `--help`, `-h`        | Usage — top-level or per-command flag table                |
 | `--help <text>`       | List only the commands matching a substring                |
@@ -514,13 +554,40 @@ application option (`myapp --dry-run inspect false` exits with code 2); write
 
 stdout carries the result; structured errors and progress go to stderr. With
 `--json`, a success or structured failure is exactly one compact,
-newline-terminated JSON record on its respective stream; progress and CLI usage
-diagnostics remain ordinary stderr text. This keeps stdout pipeable and
+newline-terminated JSON record on its respective stream, a refused line included;
+progress remains ordinary stderr text. This keeps stdout pipeable and
 `2>/dev/null` clean. The process exit code carries the error class (`0` ok,
 `VALIDATION_ERROR → 1`, `UNAUTHORIZED → 2`, `FORBIDDEN → 3`, `NOT_FOUND → 4`,
 `UNKNOWN_OPERATION → 4`, `TIMEOUT → 7`, `STREAM_LIFETIME_EXCEEDED → 7`,
 `CLI_PRESENTATION_FAILED → 8`,
 …) — override per app with `exitCodes`.
+
+### A name the CLI does not know
+
+An unknown option or command is refused with the next step. Nothing is corrected or
+run, and the exit code is `2` for an option and `4` for a command:
+
+```text
+$ myapp messages x --topic 5
+Unknown option "--topic". Did you mean "--topicId"? Run "myapp messages --help" for its options.
+$ myapp messages --chat 1
+Unknown option "--chat". "messages" requires --channel. Run "myapp messages --help" for its options.
+$ myapp mesages
+Unknown command "mesages". Did you mean "messages"? Run "myapp --help" for the command list.
+```
+
+A name is offered only when it is really alike: one begins the other, or there is at
+most one typo in every three letters. Otherwise the refusal lists the options the
+command requires. A command discovered from a server answers the same way.
+
+With `--json` the hint is a field of its own, and the names are a list:
+
+```json
+{"error":"BAD_REQUEST","retryable":false,"details":{"message":"Unknown option \"--topic\"","didYouMean":["--topicId"]},"_hint":"Did you mean \"--topicId\"? Run \"myapp messages --help\" for its options."}
+```
+
+The value given to an unknown option is never repeated. `createCliInvoker` answers an
+unknown command with the nearest one in `error.hint`.
 
 ### The schema of a command — `--schema`
 
@@ -649,6 +716,7 @@ included); `parseCliArgs` answers help and `--schema` before arguments it cannot
 (`inspect --verbose=maybe --help` asks for help, with empty `toolArgs`); a pure boolean
 written `--verbose=maybe` is otherwise a `CliArgumentError`; and a name no command
 answers to is `UNKNOWN_OPERATION` (exit `4`) on both `createCli` and `createCliInvoker`.
+`unknownOption` of a `CliArgumentError` is the name of an option the command does not have.
 
 ## When one runtime command cannot be represented in argv
 
@@ -949,8 +1017,8 @@ shared with MCP `readOnlyHint` and HTTP client network-failure replay
 explicit `annotations.readOnlyHint` decides in either direction; otherwise
 `effect: 'read'` is a read; otherwise `GET`/`HEAD` defaults to a read.
 `readOnlyHint: false`, `effect: 'write'`, or `destructiveHint: true` keeps the
-result on stdout. A native `defineCliCommand` declares none of those facts, so a
-failed `present` always keeps the validated result on stdout.
+result on stdout. A native `defineCliCommand` says it with `effect: 'read'`; without it a
+failed `present` keeps the validated result on stdout.
 
 A CLI that mounts a server's tools through `defineMcpClientConnection` never sees the
 method or contract `effect` — every MCP call is a `POST` — so it reads the `readOnlyHint`
@@ -962,6 +1030,239 @@ write's result on a refused view, and repeating the command repeats the effect.
 
 CLI argument errors detected before execution still exit with `2`
 and have no successful result to preserve.
+
+## Tell the environment what a command did — `STITCHKIT_STEPS`
+
+An agent runs commands in a shell: in a loop, in the background, with the answer sent to a
+file. From the text of the shell call nobody can tell what was done. So the environment that
+started the agent names a file, and every command of a StitchKit CLI adds two lines of JSON to
+it, one as it starts and one as it ends:
+
+```json
+{"id":"…","at":"2026-12-26T09:00:00.000Z","state":"running","program":"shop-bot","title":"Shop bot","operation":"bot_stats","name":{"en":"Bot statistics"},"reads":true,"place":"@shop","pid":812,"parent":811}
+{"id":"…","at":"2026-12-26T09:00:01.100Z","state":"succeeded","code":null,"durationMs":1100,"place":"@shop","main":2849}
+```
+
+`STITCHKIT_STEPS` is the absolute path of that file. Without it nothing is written. A line that
+cannot be written is lost and the command does not notice: its answer, its exit code and its
+stderr are the same. A symbolic link and anything that is no regular file is not written to.
+
+With `NODE_ENV=test` nothing is written either. An agent runs the tests of a project in the same
+shell, and the commands in them are not what it did. `bun test` sets the variable, and the commands
+of a test inherit it. A test of the steps themselves runs its command without `NODE_ENV`.
+
+### Describe what a person may see
+
+Without a description a step has the program, the command, the state and the time, and nothing
+of the arguments or of the answer. `shown` names what may be seen:
+
+```ts
+const contract = defineContract({ prefix: 'bots' }, {
+  stats: {
+    method: 'GET',
+    path: '/:botId',
+    desc: 'Statistics of one bot',
+    output: z.object({ users: z.object({ total: z.number(), active: z.number() }) }),
+    tool: {
+      name: 'bot_stats',
+      shown: {
+        name: { en: 'Bot statistics', de: 'Bot-Statistik' },
+        place: '{input.botId}',
+        main: '{output.users.total}',
+        result: {
+          kind: 'numbers',
+          items: [
+            { name: { en: 'People' }, value: '{output.users.total}' },
+            { name: { en: 'Active' }, value: '{output.users.active}' },
+          ],
+        },
+      },
+    },
+  },
+})
+```
+
+`effect` of `shown` is for an operation that is a `write` and a read for a person, such as one that
+marks a document as read. The step says `reads` by it, and it gives no permission.
+
+`defineRuntimeTool` and `defineCliCommand` take the same `shown`. `title` of `createCli` is the
+name of the program for a person. `effect` of `defineCliCommand` says whether the command only
+reads; `reads` is absent from the step when nothing says it.
+
+A command that keeps a server running says so, and is no step:
+
+```ts
+defineCliCommand({ name: 'mcp', description: 'Answer an agent over MCP', input: z.object({}), serves: true, handler: serveMcp })
+```
+
+The environment of an agent starts such a command itself and keeps it for a whole session. A program
+that calls `startCliStep` leaves the call out there.
+
+`name` is one wording or one per language, and `place` is a text. Every other value has four forms:
+
+| Form | The step has |
+|---|---|
+| `'{output.users.total}'`, `'{output.total.0.amount}'` | the value itself: a number stays a number |
+| `{ en: 'Orders: {output.orders}', de: '…' }` | a text per language |
+| `{ value: '{output.amount}', unit: '{output.currency}' }` | `{"value":227413,"unit":"EUR"}`, so the reader writes the number its own way. `scale: 0.000001` beside them is for money kept in millionths |
+| `{ of: '{output.published}', words: { true: 'Published', false: { en: 'Withdrawn' } } }` | the name of the state. A state without a name stays as it is; `true` and `false` without one are left out |
+
+A list of these forms, `['{output.device.name}', '{input.deviceId}']`, gives the first that says
+something. `place` takes one too: a step that starts, or one that is refused, has no answer yet,
+and the reader takes the `place` of the end over the one of the start.
+
+A hole in a text is `{input.…}` for an argument, `{output.…}` for a value of the answer, and
+`.length` for how many a list has. A text with an empty hole is left out as a whole, so the first
+of an empty list is no value. An argument that was not given has none either, also when its schema
+has a default.
+
+| `result.kind` | What it takes |
+|---|---|
+| `numbers` | `items`, each with a `name` and a `value` |
+| `list` | `items`, one hole that leads to an array; `item` with `title` and, if wanted, `note`, `value` and `brand`, where `{item.…}` is the row; `total` when it is not the length |
+| `change` | `before` and `after` |
+| `link` | `url` and, if wanted, `title` |
+| `media` | `type` and one of `path` and `url`. `type` is `image`, `video` or `audio`; when the answer calls them otherwise, `{ of: '{output.file.kind}', words: { IMAGE: 'image', TEXT: null } }`, with `null` for one that is nothing to look at |
+
+`brand` is the brand or service a row is about, by a simple name: `'openrouter'` or `'{item.provider}'`. The step has
+it in lower case, and nothing for a text that is no such name. Whoever shows the list may draw its mark.
+
+A hole that leads to nothing is an error: for an endpoint when its server is built, for a command
+when its program starts. So is a kind of file that the schema lists and `media` cannot show. An open
+object is not looked into. **Everything the description names
+goes into a file that another program reads**, so do not name a key or a signed link.
+
+A server lists the description beside its tool, so a CLI over `defineMcpClientConnection` tells
+its commands in the words of the server, from a [kept catalog](#commands-discovered-from-a-running-server)
+too. One that does not fit the schemas costs the description and not the command.
+In `tools/list` it stands in the `_meta` of the tool under `MCP_SHOWN_META_KEY`, from
+`stitchkit/tools/mcp`: a check that every command of a server is described reads it there.
+
+### A command of several actions
+
+One command can do several things by an argument: `shots list` reads and `shots capture` changes.
+`action` describes each:
+
+```ts
+shown: {
+  place: '{input.screen}',
+  action: {
+    of: '{input.action}',
+    cases: {
+      list: {
+        name: 'List pictures',
+        effect: 'read',
+        result: { kind: 'list', items: '{output.shots}', item: { title: '{item.name}' } },
+      },
+      capture: {
+        name: 'Take a picture',
+        effect: 'write',
+        result: { kind: 'media', type: 'image', path: '{output.path}' },
+      },
+    },
+  },
+}
+```
+
+A case says only what differs: `place` here is one for both. An action without a case, or a call
+that does not name one, takes the description above the cases, so keep there only what is true of
+all. When the schema lists the actions, a case for one that does not exist is an error.
+
+### What the reader of the file sees
+
+- `state` is `running`, then `succeeded`, `refused` (a rule of the program, or a command line it
+  does not take) or `failed` (it broke, or its time ran out). `code` is the error code.
+- A command that exits with another code than 0 is never `succeeded`. When it answered, as a
+  command with `exitCode` does, it is `failed` without a `code`, and `main` and `result` are there.
+- A `main` made of `{input.…}` alone is in the first line and stays with any end: a refused
+  `start mux` still says `mux`. One with `{output.…}`, or without a hole, needs an answer.
+- A line has at most 8 KB and is written at once, so lines of parallel commands do not mix. A word
+  has at most 200 characters and a list 8 rows beside its `total`. An address is whole or absent.
+- A command that ends the process itself is `succeeded` or `failed` by its exit code, without a
+  code. One that was killed has a start and no end; `pid` tells whether it still runs.
+- `--wait` is one step for the whole wait. It has the name of the command, and it ends by the
+  description of the operation that `wait.tool` names, because the answer is of that one. A wait that
+  failed or ran out of time keeps what was seen last. `--help`, `--schema` and `--dry-run` are none, and
+  neither are the calls of `createCliInvoker`: the command around them is the step.
+- Skip a line that is not JSON: a disk that fills up can cut one.
+
+`hooks` of the program are called as before. Why a file: [ADR 0409](../decisions/0409-a-command-tells-the-environment-that-started-its-agent.md).
+
+### A program with its own command line
+
+A program that does not use `createCli` tells the same step with `startCliStep`, by the same rules:
+
+```ts
+import { startCliStep } from 'stitchkit/cli'
+
+const step = startCliStep({
+  program: { name: 'shop', title: 'Shop' },
+  operation: 'orders cancel',
+  input: { order },
+  effect: 'write',
+  shown: { name: { en: 'Cancel an order' }, place: '{input.order}', main: '{output.left}' },
+  schemas: { input: CancelInput, output: CancelOutput },
+})
+try {
+  step.succeed(await cancel(order))
+} catch (error) {
+  if (error instanceof OrderIsSent) step.refuse('ORDER_IS_SENT')
+  else step.fail()
+  throw error
+}
+```
+
+`refuse` and `fail` take the answer too, when there is one: `step.refuse('REJECTED', answer)`. Say how
+it ended when the exit code is known.
+
+Start it when the command and its arguments are read, one for a command, and not for help or a
+dry run. `refuse` is for a rule of the program, `fail` for what broke. The first end counts; a
+process that ends without one is told by its exit code. `schemas` are the Zod schemas the holes of
+`shown` are checked by. Without them a hole that leads to nothing is a value that is absent.
+
+A command that runs until it is stopped, such as a server, is not a step.
+
+### Tell a person about a call through MCP
+
+A call through MCP writes no step: the environment sees it in the conversation itself, as a name,
+arguments and an answer. `describeToolCall` makes of them what the file has for a command, `name`,
+`reads`, `place`, `main` and `result`, by the same rules and within the same limits:
+
+```ts
+import { describeToolCall } from 'stitchkit/tools/contract'
+
+const view = describeToolCall(tool, { input: call.arguments, answer: call.result })
+```
+
+- `answer` is the result of `tools/call`, its list of `content`, or the text alone: the function
+  finds the data in `structuredContent` or in the JSON of one text. Leave it out while the call
+  runs. Then, and for a call that was refused, there is what the arguments alone tell.
+- `undefined` means there is no description, or one that cannot be used. The function does not throw
+  because of what another program wrote.
+
+The description is not in the conversation, and the reader has no key to the server. So the program
+prints it: `defineShownCommand` makes `<program> shown`, which needs no network, no key and no profile.
+
+```ts
+import { createCli, defineShownCommand } from 'stitchkit/cli'
+
+defineShownCommand({ services })                                  // it serves its tools itself
+defineShownCommand({ listed: async () => [(await store.load())?.result] }) // it keeps the catalog of a server
+```
+
+```json
+{ "tools": [{ "operation": "bot_stats", "reads": true, "shown": { "name": "Bot statistics" } }] }
+```
+
+- `listed` takes the `tools/list` results the program keeps, one for each server or profile. Of two
+  tools with one name the first is printed. A catalog that was never stored lists nothing.
+- A program that discovers its commands must not connect for this one, as it does not for `login`.
+- Read the answer with `ToolDescriptionsSchema` of `stitchkit/tools/contract` and give one entry of
+  `tools` to `describeToolCall` as it is.
+
+## Settings of the program
+
+`defineSettingsCommand` makes `<program> settings` of settings described once: it shows them, changes one with `--why`, reads the change back and refuses what the program would not take. See [Folders and settings of a program](./program.md#the-command).
 
 ## Named profiles
 
@@ -1074,6 +1375,9 @@ if (check.status === 'outdated' && check.asset) {
 `outdated` and `unknown`. "Could not ask" is not "up to date" — collapsing them
 is how a tool goes quiet about its own staleness for months. It never throws,
 and a command still exits with the code it earned.
+
+`afterInstall` starts the installed program once, for what only it can do: [say that the program
+is here](./products.md#say-that-the-program-is-here).
 
 Carry the build stamp inside the binary (`CliBuildStampSchema`,
 `formatCliBuildStamp`) so the tool can say what it is rather than leaving the
@@ -1668,7 +1972,7 @@ which matters, because a long-lived MCP client freezes schemas at connect time
 and then refuses the server's own newer fields:
 
 ```ts
-const discovered = await mountConnections([
+const { tools: discovered, close } = await mountConnections([
   defineMcpClientConnection({
     name: 'api',
     transport: { url },
@@ -1685,7 +1989,11 @@ const discovered = await mountConnections([
     },
   }),
 ])
-await createCli({ name: 'myapp', version, runtimeTools: discovered, access: { open: 'remote' }, commands: [...] })
+try {
+  await createCli({ name: 'myapp', version, runtimeTools: discovered, access: { open: 'remote' }, commands: [...] })
+} finally {
+  await close()
+}
 ```
 
 `expose` is where the opt-in belongs: a whole server becomes a set of

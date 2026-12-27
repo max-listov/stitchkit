@@ -4,7 +4,7 @@ description: Native IO for Bun and Node with an explicitly chosen durability, sa
 type: guide
 status: active
 created: 2026-10-01 20:44 +07:00
-updated: 2026-12-17 18:42 +04:00
+updated: 2026-12-25 18:05 +04:00
 ---
 
 # Native IO
@@ -22,6 +22,8 @@ const { exitCode, stdout } = await runNativeCommand({
 })
 console.log(exitCode, new TextDecoder().decode(stdout))
 ```
+
+When the answer is text, `runTextCommand` is shorter: [a command that answers in text](#a-command-that-answers-in-text).
 
 The examples use public imports and run the same in Bun >= 1.4 and Node >= 22.3.
 
@@ -110,6 +112,26 @@ filesystem may refuse at open or sync. A check on Linux does not confirm macOS b
 filesystems or survival of a power loss; the disk state is whatever the filesystem and OS guarantee.
 `createManagedFileBoundary.write(..., { durable: true })` uses the same publish owner and parent sync;
 its create stays a create, and `replace: true` allows replacement explicitly.
+
+## What only your account may open
+
+A directory for sockets, keys and a journal must be closed to other accounts, and `mkdir` with a mode
+does that only when it makes the directory: one that stood there keeps its rights. One call gives the
+directory in the state you rely on:
+
+```ts
+import { ensurePrivateDirectorySync, isOwnerOnly, readRegularFileSync } from 'stitchkit/files'
+
+ensurePrivateDirectorySync('/srv/app/run')
+const key = readRegularFileSync('/srv/app/run/operator.key', { accept: isOwnerOnly })
+```
+
+- Every level it makes is `0700` under any umask. Levels that stood there before are left alone.
+- The directory itself is closed when others could read it. When others could write to it, or it is a
+  link or belongs to another account, the call refuses: what lies in it may not be yours.
+- `isOwnerOnly` asks the same of a file: it belongs to this account, and nobody else can open it. As
+  `accept` it looks at the descriptor the bytes are read from. A check of an installation gives it the
+  answer of `stat`.
 
 ## A unix socket private from birth
 
@@ -277,7 +299,28 @@ yet. The retry is bounded by `cleanupTimeoutMs`; success needs a delivered signa
 permanent refusal is kept in the cause. The close of every owned pipe and the leader's exit are
 observed separately, including the absence of a shared `child.close` during teardown. The caller or
 sink cause is kept; a cleanup failure is a `NativeCommandError` with `COMMAND_CLEANUP` and an
-`AggregateError` cause. Even an exited parent does not exclude a helper that holds a pipe. Windows refuses with `COMMAND_UNAVAILABLE`; a descendant that has left the group on its own with `setsid` is outside this capability. `runNativeCommand` and `streamNativeCommand` provide one-shot execution, not a PTY or an OS daemon host; for an in-process sidecar child tied to a `createApplication` lifecycle, compose `managedSubprocessResource` below (OS-level supervision stays in `stitchkit/service-host`).
+`AggregateError` cause. Even an exited parent does not exclude a helper that holds a pipe. Windows refuses with `COMMAND_UNAVAILABLE`; a descendant that has left the session of the command with `setsid` is outside this capability. `runNativeCommand` and `streamNativeCommand` provide one-shot execution, not a PTY or an OS daemon host; for an in-process sidecar child tied to a `createApplication` lifecycle, compose `managedSubprocessResource` below (OS-level supervision stays in `stitchkit/service-host`).
+
+### A command that answers in text
+
+Most commands of an application say a line or two, and one that fails says why. `runTextCommand` is `runNativeCommand` for them:
+
+```ts
+import { runTextCommand } from 'stitchkit/process'
+
+const { stdout } = await runTextCommand({
+  executable: '/usr/bin/git', args: ['rev-parse', 'HEAD'], cwd: '/srv/app', timeoutMs: 5000,
+})
+const head = stdout.trim()
+```
+
+- **An end that is no answer is a refusal.** Any other code than 0, or a signal, throws `TextCommandError`. Its `message` has the last words of the command, its `result` all of them.
+- **A command that is stopped is refused too,** by `timeoutMs` or by the size of its output: `TextCommandLimitError`, with the `code` and `reason` of `runNativeCommand` and everything the command said until then in `result`.
+- **`exitCodes` names what is an answer:** `[0, 1]` for `grep`, or `'any'` when you decide yourself.
+- **The output stays as it was written.** Nothing is trimmed. More than 1 MiB on both channels together is refused; `maxOutputBytes` sets another bound.
+- **`stdin` takes a string** as well as bytes or a stream.
+
+Every other option is the one of `runNativeCommand`, with the same defaults: an environment that is not declared does not reach the command.
 
 ### Managed in-process sidecar subprocess (`managedSubprocessResource`)
 
@@ -317,6 +360,8 @@ const app = createApplication({ id: 'desktop-head', resources: [sidecar] })
 await app.start()
 ```
 
+### A command that ends with its owner
+
 `ownerLoss: 'terminate'` binds the command group to this JavaScript process even when it cannot run
 cleanup. A package-owned guard becomes the process-group leader, starts the requested executable in
 that group and holds one end of a private inherited kernel channel. The caller holds the other end.
@@ -325,7 +370,9 @@ There is no liveness polling and no later PID lookup. Because the guard is still
 when it signals, its PGID cannot have been reused by a neighbour. The option is available on Linux
 and Darwin under Bun and Node, requires `group: 'own'`, and other platforms refuse it with
 `COMMAND_UNAVAILABLE`. It adds one short-lived process and one descriptor per guarded command, so it
-is opt-in. `onLeaderStarted({ pid })` reports the guard/group leader with this option; output, stdin,
+is opt-in. `onLeaderStarted({ pid, commandPid })` reports the guard, which leads the group, and the
+command itself. To hold a command with `SIGSTOP`, signal `commandPid` and not the group: a guard that
+is stopped does not see that its owner is gone, and both stay. Output, stdin,
 exit status, deadlines, cancellation and `onLeaderSettled` retain the requested command's behaviour.
 
 An unbundled application already launches the package's own guard module. A single-file bundle or
@@ -343,10 +390,13 @@ if (!bootstrapPackageProcess()) {
 ```
 
 The bootstrap carries the package-owned invocations into the bundle or compiled executable: the
-owner-loss guard, and the process root of [work launched in its own boundary](#work-in-its-own-boundary).
+owner-loss guard, the process root of [work launched in its own boundary](#work-in-its-own-boundary), and a
+[command without the rights of its service](local-service.md#start-code-that-is-not-yours).
 In a `bun build --compile` binary, StitchKit self-invokes `process.execPath` without duplicating
-the virtual bundle entry in argv and keeps any target `BUN_BE_BUN` setting off the intermediate
-guard or root before restoring it for the target command. `bootstrapPackageProcess()` returns
+the virtual bundle entry in argv. The intermediate guard or root never runs with the environment of the
+command, compiled or not: it has a few variables of the process that starts it, such as `PATH` and
+`TMPDIR`, and the command alone gets its own. So `BUN_OPTIONS`, `NODE_OPTIONS`, `LD_PRELOAD` or
+`BUN_BE_BUN` in `env` act on the command and on nothing before it. `bootstrapPackageProcess()` returns
 `false` for application argv and `true` only for a private invocation the package serves, so the
 application does not read a flag or filename. The built file is self-contained; no installed
 `node_modules` is needed beside it.
@@ -395,13 +445,26 @@ the job's own process group, which an unguarded detached command's group is not.
 
 ### Stopping a group and its descendants
 
+A deadline, a cancellation and the loss of the owner under `ownerLoss: 'terminate'` end the whole
+session of the command, not only its group. A compiler driver, or a shell with job control, gives
+each process it starts a group of its own: those end too, by the same `stop` policy. A daemon that
+called `setsid` is left alone, and `detached: true` of Node and Bun does the same. In a bundle built
+without the [native addon](#public-native-packaging) one member can be missed on macOS: one
+with a group of its own whose parent had ended before the stop began.
+
+A process that the kernel does not let finish exiting, shown as `E` by `ps` on macOS, is not ended by
+any signal. It is waited for until `cleanupTimeoutMs`. Then the command ends with `COMMAND_CLEANUP`,
+the message names the process, or the group of the command, with its state, and the first failure is
+in the `AggregateError` cause. After a leader that ended by itself nobody looks for such a process,
+and the result of the command stands.
+
 A group is signalled only while the kernel still reports members. `ESRCH` from the first signal,
 or from the existence probe that follows it during the grace, means no member is left: no KILL
 is sent afterwards, because a numeric group id that has vanished can already belong to an
 unrelated group. A group that is still visible after the grace period receives KILL.
 
-`descendants` declares what happens to processes the leader left running once it has exited
-successfully:
+`descendants` declares what happens to processes the leader left running in its group once it has
+exited successfully:
 
 | `descendants` | After the leader exits |
 |---|---|
@@ -505,7 +568,7 @@ Placement is always written out; a host that cannot make the boundary you asked 
 
 | placement | boundary | holds |
 |---|---|---|
-| `{ kind: 'transient-scope', manager, slice, limits? }` | a transient systemd scope (Linux, systemd 254 or newer, cgroup v2) | every descendant, including one that called `setsid` |
+| `{ kind: 'transient-scope', manager, slice, limits? }` | a transient systemd scope (Linux, systemd 236 or newer, cgroup v2) | every descendant, including one that called `setsid` |
 | `{ kind: 'process-root' }` | a recorded root process (Linux and macOS) | the root, the process group it leads, and processes whose parent chain reaches the live root |
 
 For a scope:
@@ -522,8 +585,8 @@ For a scope:
 - `limits` become properties of the unit: `memoryMaxMb`, `memorySwapMaxMb`, `cpuQuotaPercent`,
   `cpuWeight` and `runtimeMaxSeconds`.
 - The command's arguments arrive as written. `systemd-run` would otherwise expand `${VAR}` and `$$`
-  in them, so the scope is started with `--expand-environment=no`, an option systemd has since
-  version 254; an older systemd is refused with `systemd-too-old`.
+  in them, so the scope is started with `--expand-environment=no`. systemd before version 254 passes
+  them as written and does not know the option, so there it is left out.
 - A launcher id that is still running refuses a second launch with `unit-exists`. The name is free
   again once the scope has emptied and the manager has collected it.
 - A scope is not part of its launcher's service: restarting the launcher's service leaves its
@@ -554,8 +617,10 @@ const placed = await workCommand({ owner, placement, executable, args, env })
 // placed.executable, placed.args, placed.env — run exactly these
 ```
 
-`env` is written out (`{}` for none): the result extends it with `STITCHKIT_WORK_ORIGIN`, and for
-the user manager with `XDG_RUNTIME_DIR`. A bare executable name is found on the `PATH` the command
+`env` is written out (`{}` for none). For a scope the result extends it with `STITCHKIT_WORK_ORIGIN`,
+and for the user manager with `XDG_RUNTIME_DIR`. A process root starts as this program first, so there
+the variables of the command stand under other names: change them in the input, not in `placed.env`.
+What the spawner adds, such as `TERM`, reaches the command. A bare executable name is found on the `PATH` the command
 is given.
 
 ### What the launch's own signal stops
@@ -645,7 +710,8 @@ long the output pipes may stay open after the leader exited: a holder that left 
 the signal; with it the command ends with `COMMAND_CLEANUP` (a holder inside the group is already
 stopped by `descendants`). A worker whose whole group must stop on abort is the default
 `target: 'group'`. Add `ownerLoss: 'terminate'` when the worker must also die after an abrupt host
-loss; in that mode `onLeaderStarted` reports the package guard that leads the same group. A command
+loss; in that mode `pid` of `onLeaderStarted` is the package guard that leads the same group, and
+`commandPid` the command itself. A command
 that uses the caller's terminal is the next section. Importing one leaf does not make
 installing the whole npm package smaller; choose a dependency after measuring packed size and its
 dependency closure.
@@ -724,6 +790,10 @@ with its cause. `probeProcessOwner(pid, recorded)` compares that evidence on the
 caller established: `matched`, `different-boot`, `reused-pid`, `pid-gone`, `legacy` or
 `unavailable`. Missing/partial/denied evidence is not death. Supervisor tree fencing remains
 the caller's job; a PID lifetime is not proof that its whole workload stopped.
+
+`isProcessRunning(pid)` answers about a number without a record: whether any process with it runs now,
+also one of another account. Use it instead of `process.kill(pid, 0)`, which succeeds for a process that
+has exited and waits for its parent, and throws `EPERM` for a live one of another account.
 
 Exclusive acquisition checks cancellation again before invoking the protected callback;
 an aborted acquisition releases its newly owned lock without starting the callback.
@@ -1043,6 +1113,10 @@ const client = await buildClientPackage({
 ```
 
 Publishing the archive, and its provenance, stay with your release.
+
+The archive appears in `outDir` whole and proven, so no folder of your own is needed around the build.
+`checkClientPackage` takes the same options without `outDir`, does the same work and leaves no archive. Use it
+in the checks of the project, to know whether the client can be published.
 
 ### One module graph for every entry
 

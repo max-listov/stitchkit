@@ -34,16 +34,16 @@ describe('two generations of one contract', () => {
     },
   });
 
-  test('the check names the sample and the field the previous client cannot read', () => {
+  test('the check names the sample and the value the previous client cannot read', () => {
     const previous = roomContractV1.clientToServer['room:join'].ack;
     const current = roomContract.clientToServer['room:join'].ack;
     expect(
       unreadableByPrevious(previous, current, {
         empty: join({}),
-        'without the field': join({ ball: { x: 1 } }),
-        'with the field': join({ ball: { x: 1, angle: 0 } }),
+        'a known value': join({ ball: { x: 1, face: 'up' } }),
+        'a new value': join({ ball: { x: 1, face: 'side' } }),
       }),
-    ).toEqual([{ sample: 'with the field', path: 'snapshot.items.ball.angle' }]);
+    ).toEqual([{ sample: 'a new value', path: 'snapshot.items.ball.face' }]);
   });
 
   test('the check looks inside arrays as it does inside records', () => {
@@ -51,9 +51,25 @@ describe('two generations of one contract', () => {
     expect(
       unreadableByPrevious(list(ItemV1Schema), list(ItemV2Schema), {
         empty: { trail: [] },
-        used: { trail: [{ x: 1 }, { x: 2, angle: 1 }] },
+        used: { trail: [{ x: 1 }, { x: 2, face: 'side' }] },
       }),
-    ).toEqual([{ sample: 'used', path: 'trail.1.angle' }]);
+    ).toEqual([{ sample: 'used', path: 'trail.1.face' }]);
+  });
+
+  test('a field the previous client does not know is dropped by it, so it is not named', () => {
+    const list = (item: z.ZodType) =>
+      z.union([
+        z.strictObject({ ok: z.literal(true), trail: z.array(item) }),
+        z.strictObject({ ok: z.literal(false) }),
+      ]);
+    const current = ItemV2Schema.extend({ angle: z.number().optional() });
+    const samples = {
+      field: { ok: true, trail: [{ x: 1, angle: 1 }] },
+      both: { ok: true, trail: [{ x: 1, angle: 1, face: 'side' }] },
+    };
+    expect(unreadableByPrevious(list(ItemV1Schema), list(current), samples)).toEqual([
+      { sample: 'both', path: 'trail.0.face' },
+    ]);
   });
 });
 

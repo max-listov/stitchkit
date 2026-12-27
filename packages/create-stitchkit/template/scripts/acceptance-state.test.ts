@@ -17,15 +17,14 @@ import { assertArtifactMatchesSource, writeBuildStamp } from './build-stamp';
 const root = mkdtempSync(join(tmpdir(), 'acceptance-state-test-'));
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function boardPath(stateDirectory: string, base: Record<string, string> = {}): string {
+function storePath(stateDirectory: string, base: Record<string, string> = {}): string {
   const path = acceptanceEnvironment(base, {
     apiPort: 1,
     webPort: 2,
-    databaseUrl: 'postgres://a',
     stateDirectory,
-  }).BOARD_STORE_PATH;
-  if (path === undefined)
-    throw new Error('The acceptance environment names no board store');
+    files: { NOTES_PATH: 'notes.sqlite' },
+  }).NOTES_PATH;
+  if (path === undefined) throw new Error('The acceptance environment names no store');
   return path;
 }
 
@@ -49,7 +48,7 @@ describe('the state of a local acceptance run', () => {
     writeBuildStamp(checkout, []);
 
     const state = createAcceptanceState(async () => undefined);
-    const path = boardPath(state.directory, { BOARD_STORE_PATH: sentinel });
+    const path = storePath(state.directory, { NOTES_PATH: sentinel });
     expect(dirname(path)).toBe(state.directory);
     writeNote(path, 'acceptance').close();
     await state.release();
@@ -57,12 +56,7 @@ describe('the state of a local acceptance run', () => {
     expect(readFileSync(sentinel)).toEqual(before);
     assertArtifactMatchesSource(checkout, []);
 
-    // Negative controls: the gate still refuses an edit, and a store inside the source.
-    mkdirSync(join(checkout, '.data'));
-    writeNote(join(checkout, '.data/board.sqlite'), 'inside').close();
-    expect(() => assertArtifactMatchesSource(checkout, [])).toThrow('not this source');
-    rmSync(join(checkout, '.data'), { recursive: true });
-    assertArtifactMatchesSource(checkout, []);
+    // Negative control: the gate still refuses an edit.
     writeFileSync(join(checkout, 'source.ts'), 'export const a = 2;\n');
     expect(() => assertArtifactMatchesSource(checkout, [])).toThrow('not this source');
   });
@@ -70,8 +64,8 @@ describe('the state of a local acceptance run', () => {
   test('two runs at once do not see each other, and each removes only its own', async () => {
     const first = createAcceptanceState(async () => undefined);
     const second = createAcceptanceState(async () => undefined);
-    const one = writeNote(boardPath(first.directory), 'one');
-    const two = writeNote(boardPath(second.directory), 'two');
+    const one = writeNote(storePath(first.directory), 'one');
+    const two = writeNote(storePath(second.directory), 'two');
     expect(one.query('SELECT body FROM notes').all()).toEqual([{ body: 'one' }]);
     expect(two.query('SELECT body FROM notes').all()).toEqual([{ body: 'two' }]);
     one.close();
@@ -89,8 +83,8 @@ describe('the state of a local acceptance run', () => {
       presentWhileStopping = existsSync(state.directory);
       throw new Error('a role would not stop');
     });
-    const open = writeNote(boardPath(state.directory), 'open');
-    expect(existsSync(`${boardPath(state.directory)}-wal`)).toBe(true);
+    const open = writeNote(storePath(state.directory), 'open');
+    expect(existsSync(`${storePath(state.directory)}-wal`)).toBe(true);
     await expect(state.release()).rejects.toThrow('a role would not stop');
     expect(presentWhileStopping).toBe(true);
     expect(existsSync(state.directory)).toBe(false);

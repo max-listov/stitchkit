@@ -9,7 +9,7 @@
  */
 
 import { execFile, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { platform } from 'node:os';
 import { abortReason } from './abort-race';
 import {
@@ -20,6 +20,7 @@ import {
   type SyncCommandRunner,
 } from './bun-command';
 import { errnoOf } from './errno';
+import { isPositiveSafeInteger } from './positive-integer';
 
 /**
  * This machine's identity, or `null` when the platform offers none.
@@ -318,6 +319,17 @@ export function probeLivenessSync(
   return isZombieProcessSync(pid) ? 'gone' : 'alive';
 }
 
+/**
+ * Whether a process with this number runs now, of any account. One that has exited and waits for its parent
+ * does not run, although `kill(pid, 0)` succeeds for it. On a Mac the answer about a live process takes a
+ * few milliseconds.
+ *
+ * A number can pass to another process: `probeProcessOwner` tells whether it is still the recorded one.
+ */
+export function isProcessRunning(pid: number): boolean {
+  return isPositiveSafeInteger(pid) && probeLivenessSync(pid) === 'alive';
+}
+
 /** The state letter from `/proc/<pid>/stat`, or `null` where there is no `/proc` to ask. */
 function procIsZombie(pid: number, procRoot: string): boolean | null {
   try {
@@ -332,6 +344,17 @@ function procIsZombie(pid: number, procRoot: string): boolean | null {
 }
 
 const psStateArgs = (pid: number): string[] => ['-o', 'state=', '-p', String(pid)];
+/** Where macOS keeps `ps`, and nearly every Linux. */
+export const PS_PATH = '/bin/ps';
+
+/**
+ * `ps` by its place: what a Mac service finds on `PATH` would run with the rights of the service. By its
+ * name only on a system that keeps it elsewhere.
+ */
+export function psProgram(): string {
+  return existsSync(PS_PATH) ? PS_PATH : 'ps';
+}
+
 const PS_LIMITS = { timeout: 2_000, maxBuffer: 1 << 16 };
 
 /**
@@ -348,7 +371,7 @@ export async function isZombieProcess(
   pid: number,
   seam: { procRoot?: string; psCommand?: string } & CommandSeam = {},
 ): Promise<boolean> {
-  const { procRoot = '/proc', psCommand = 'ps' } = seam;
+  const { procRoot = '/proc', psCommand = psProgram() } = seam;
   const fromProc = procIsZombie(pid, procRoot);
   if (fromProc !== null) return fromProc;
   // No `/proc` — ask `ps`, which answers on darwin and the BSDs.
@@ -371,7 +394,7 @@ export function isZombieProcessSync(
   pid: number,
   seam: { procRoot?: string; psCommand?: string } = {},
 ): boolean {
-  const { procRoot = '/proc', psCommand = 'ps' } = seam;
+  const { procRoot = '/proc', psCommand = psProgram() } = seam;
   const fromProc = procIsZombie(pid, procRoot);
   if (fromProc !== null) return fromProc;
   try {

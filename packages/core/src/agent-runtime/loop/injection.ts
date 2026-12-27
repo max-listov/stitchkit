@@ -21,8 +21,14 @@ export interface AgentInjectableInput {
 
 export interface AgentInjectionRegistry {
   offer(key: string, entry: AgentInjectableInput): void;
-  /** Everything offered on this key except `excludeRunId`'s own entry. */
-  take(key: string, excludeRunId: string): readonly AgentInjectableInput[];
+  /**
+   * Everything offered on this key by the conversation of `run`, except its own entry.
+   * Conversations may share a key, and the words of one never reach the model of another.
+   */
+  take(
+    key: string,
+    run: { readonly id: string; readonly conversationId: string },
+  ): readonly AgentInjectableInput[];
   withdraw(key: string, runId: string): void;
   clear(): void;
 }
@@ -42,11 +48,17 @@ export function createAgentInjectionRegistry(): AgentInjectionRegistry {
       if (existing.some((candidate) => candidate.input.id === entry.input.id)) return;
       existing.push(entry);
     },
-    take(key, excludeRunId) {
+    take(key, run) {
       const existing = offered.get(key);
       if (!existing) return [];
-      const taken = existing.filter((candidate) => candidate.runId !== excludeRunId);
-      const kept = existing.filter((candidate) => candidate.runId === excludeRunId);
+      const taken: AgentInjectableInput[] = [];
+      const kept: AgentInjectableInput[] = [];
+      for (const candidate of existing) {
+        const mayTake =
+          candidate.runId !== run.id &&
+          candidate.input.conversationId === run.conversationId;
+        (mayTake ? taken : kept).push(candidate);
+      }
       if (kept.length === 0) offered.delete(key);
       else offered.set(key, kept);
       return taken;

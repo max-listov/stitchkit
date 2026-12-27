@@ -29,7 +29,6 @@ function fixtureHarness() {
         }),
       }),
     },
-    resources: { load: () => ({ resources: [], diagnostics: [] }) },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: 100,

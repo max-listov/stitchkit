@@ -79,7 +79,7 @@ async function takeInjectedMessages<CONTEXT, TOOLS extends AgentToolSet>(
 ): Promise<AgentModelMessage[]> {
   const { state } = execution;
   const taken =
-    execution.dependencies.injection?.take(execution.input.key, state.run.id) ?? [];
+    execution.dependencies.injection?.take(execution.input.key, state.run) ?? [];
   const messages: AgentModelMessage[] = [];
   for (const entry of taken) {
     messages.push(...(await turn.projection.projectInputs([entry.input])));
@@ -119,6 +119,9 @@ function createRuntimeStepPort<CONTEXT, TOOLS extends AgentToolSet>(
     initialInstructions: turn.projection.withCarriedSystem(turn.prompt.instructions),
     signal: executionSignal,
     repairToolCall: config.loop?.repairToolCall,
+    ...(config.loop?.switchOffTool !== undefined && {
+      switchOffTool: config.loop.switchOffTool,
+    }),
     retry,
     ...(onAttemptDiscarded !== undefined && { onAttemptDiscarded }),
     toolMode: { kind: 'durable', execution, toolApproval: turn.toolApproval, emit },

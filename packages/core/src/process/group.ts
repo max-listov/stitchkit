@@ -3,6 +3,7 @@ import { raceAbort } from '../internal/abort-race';
 import { errnoOf } from '../internal/errno';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { monotonicTimerClock, scheduleAt, sleep } from '../internal/timers';
+import type { CommandTree } from './command-tree';
 import { NativeCommandError, type ParsedNativeCommandStopPolicy } from './contract';
 import { groupSettlementDiagnostics } from './group-diagnostics';
 import { processGroupExists } from './group-presence';
@@ -77,13 +78,29 @@ async function signalUntilSettled(
   }
 }
 
+/**
+ * The first signal to the group of a whole command. macOS refuses with `EPERM` when nobody in the
+ * group runs any more, though one may still be exiting. That is not the end of the stop: the rest
+ * of the command has groups of its own, and the list of processes says who is left in this one.
+ */
+function signalGroupOfTree(pid: number | undefined, signal: NodeJS.Signals): boolean {
+  try {
+    return signalGroup(pid, signal);
+  } catch (error) {
+    if (deniedOnDarwin(error)) return true;
+    throw error;
+  }
+}
+
 async function killAndSettleGroup(
-  pid: number | undefined,
+  { pid, tree, cleanupTimeoutMs }: CommandGroupStop,
   deadline: number,
-  cleanupTimeoutMs: number,
 ): Promise<boolean> {
   const cleanupDeadline = Math.min(deadline, performance.now() + cleanupTimeoutMs);
-  const signalled = await signalUntilSettled(pid, 'SIGKILL', cleanupDeadline);
+  const signalled =
+    tree === undefined
+      ? await signalUntilSettled(pid, 'SIGKILL', cleanupDeadline)
+      : signalGroupOfTree(pid, 'SIGKILL');
   if (signalled)
     await waitForProcessGroupExit(pid, cleanupDeadline, () =>
       signalUntilSettled(pid, 'SIGKILL', cleanupDeadline),
@@ -98,37 +115,71 @@ export interface CommandGroupStop {
   readonly cleanupTimeoutMs: number;
   /** KILL at once, as `policy.killOn` does when it is aborted. */
   readonly force: boolean;
+  /** The rest of the command, in groups of its own; absent when only the group is stopped. */
+  readonly tree?: CommandTree;
 }
 
 /**
- * Stop the group `pid` leads: the policy's signal to every member, a grace for it to leave,
- * then KILL.
+ * KILL whatever is left of the command. The group is killed even when the rest of the tree could
+ * not be listed or stopped; that failure is the answer afterwards.
+ */
+async function killAndSettleTree(
+  stop: CommandGroupStop,
+  deadline: number,
+  group = true,
+): Promise<boolean> {
+  const { tree, cleanupTimeoutMs } = stop;
+  const killGroup = () =>
+    group ? killAndSettleGroup(stop, deadline) : Promise.resolve(false);
+  if (tree === undefined) return killGroup();
+  const treeDeadline = Math.min(deadline, performance.now() + cleanupTimeoutMs);
+  const outside = await tree.kill(treeDeadline).then(
+    (reached) => ({ reached }),
+    (failure: unknown) => ({ reached: false, failure }),
+  );
+  const killed = await killGroup();
+  if ('failure' in outside) throw outside.failure;
+  await tree.settled(treeDeadline);
+  return killed || outside.reached;
+}
+
+/**
+ * Stop the group `pid` leads, and with `tree` the rest of the command: the policy's signal to
+ * every member, a grace for it to leave, then KILL.
  *
  * `ESRCH` means the kernel found no member, and the numeric group id may already
  * belong to an unrelated group, so no further signal follows an observed absence.
  * A group still visible after the grace (including members holding a pipe after
  * the leader exited, or Darwin zombies awaiting the reaper) is killed. The probe
  * backs off to 250 ms, so a grace of an hour costs a few thousand probes, not millions.
- * Resolves `true` when the group still had a member to receive the first signal.
+ * Resolves `true` when there still was a member to receive the first signal.
  */
 export async function stopCommandGroup(stop: CommandGroupStop): Promise<boolean> {
-  const { pid, policy } = stop;
+  const { pid, policy, tree } = stop;
   const deadline = performance.now() + policy.graceMs + stop.cleanupTimeoutMs;
-  if (stop.force || policy.killOn?.aborted)
-    return killAndSettleGroup(pid, deadline, stop.cleanupTimeoutMs);
-  if (!(await signalUntilSettled(pid, policy.signal, deadline))) return false;
+  if (stop.force || policy.killOn?.aborted) return killAndSettleTree(stop, deadline);
+  await tree?.look(deadline);
+  const group =
+    tree === undefined
+      ? await signalUntilSettled(pid, policy.signal, deadline)
+      : signalGroupOfTree(pid, policy.signal);
+  const outside = tree?.signal(policy.signal) ?? false;
+  if (!group && !outside)
+    return tree !== undefined && killAndSettleTree(stop, deadline, false);
   const until = performance.now() + policy.graceMs;
   let interval = 10;
-  let present = exists(pid);
-  while (present && !policy.killOn?.aborted) {
+  let groupPresent = group && exists(pid);
+  const present = () => groupPresent || (tree?.present() ?? false);
+  while (present() && !policy.killOn?.aborted) {
     const remaining = until - performance.now();
     if (remaining <= 0) break;
     // An abort ends the wait early; the loop condition then sees it.
     await sleep(Math.min(interval, remaining), policy.killOn).catch(() => undefined);
     interval = Math.min(interval * 2, 250);
-    present = exists(pid);
+    groupPresent &&= exists(pid);
   }
-  if (present) await killAndSettleGroup(pid, deadline, stop.cleanupTimeoutMs);
+  if (tree !== undefined || groupPresent)
+    await killAndSettleTree(stop, deadline, groupPresent);
   return true;
 }
 
@@ -155,6 +206,7 @@ export async function stopCommandLeader(
   const deadline = performance.now() + policy.graceMs + stop.cleanupTimeoutMs;
   const running = () => leader.exitCode === null && leader.signalCode === null;
   let signalled = false;
+  if (!stop.force) await stop.tree?.look(deadline);
   if (!stop.force && !policy.killOn?.aborted && pid !== undefined && running()) {
     try {
       process.kill(pid, policy.signal);
@@ -171,7 +223,7 @@ export async function stopCommandLeader(
     policy.killOn?.removeEventListener('abort', end);
     grace.abort();
   }
-  return (await killAndSettleGroup(pid, deadline, stop.cleanupTimeoutMs)) || signalled;
+  return (await killAndSettleTree(stop, deadline)) || signalled;
 }
 
 /**

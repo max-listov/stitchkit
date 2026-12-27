@@ -172,6 +172,11 @@ export const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'a service on the owner’s machine that other programs call: clients with keys and policies, one execution for a repeated command, a journal of calls',
   ],
   [
+    'program.md',
+    'Folders and settings',
+    'stitchkit/program — where an installed program keeps its files on Linux and macOS, settings described once and changed by a command or a window, and the move out of older folders',
+  ],
+  [
     'upgrading.md',
     'Upgrading',
     'moving a project across stitchkit versions; how breaking changes are marked',

@@ -15,6 +15,8 @@ const NOT_A_SYSTEM_ERROR_CODE: Readonly<Record<string, string>> = {
     'the code a server put on a refused watch acknowledgement, of any type, shown as text',
   'testing/realtime-probe.ts':
     'the code of a realtime rejection or domain error a probe reports, of any type, as text',
+  'service-host/macos/show/open-app.ts':
+    'the refusal a service gives when no window listens, read across the client that carried it',
   'telegram/not-dispatched.ts':
     "stitchkit's own TELEGRAM_NOT_DISPATCHED marker, recognised across realms and wrappers",
   'agent-runtime/stores/postgres-transactions.ts':

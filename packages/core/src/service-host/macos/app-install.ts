@@ -1,10 +1,12 @@
 /** Puts a signed `.app` where the person starts it from, and takes it away again. */
-import { lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { assertTimerMs } from '../../internal/deadline';
 import { errnoOf } from '../../internal/errno';
+import { PS_PATH } from '../../internal/process-identity';
 import { sleep } from '../../internal/timers';
+import { isTrialHome } from './account-home';
 import {
   CHMOD_PATH,
   CHOWN_PATH,
@@ -15,15 +17,18 @@ import {
   runOrRefuse,
 } from './app-command';
 import { MacosAppError } from './app-error';
-import { type MacosBundleSwapAdapter, replaceAppBundle } from './bundle-swap';
+import { removeAbandonedCandidates } from './bundle-candidates';
+import { resolveMacosBundleStagingRoot } from './bundle-staging';
+import { replaceAppBundle } from './bundle-swap';
+import type { MacosBundleSwapAdapter } from './bundle-swap-adapter';
 import { type VerifiedBundleSignature, verifySignedBundle } from './codesign-verify';
 import { forgetRegistration, registerBundle } from './launch-services';
 import {
   createDefaultMacosCommandRunner,
   type MacosCommandRunner,
   OSASCRIPT_PATH,
-  PS_PATH,
 } from './runner';
+import { ownTeamIdentifier, requireEmbeddedFile } from './signature';
 
 const DEFAULT_QUIT_TIMEOUT_MS = 10_000;
 const QUIT_POLL_MS = 100;
@@ -38,10 +43,16 @@ export interface MacosAppPlace {
 
 /** Options for {@link installMacosApp}. */
 export interface InstallMacosAppOptions extends MacosAppPlace {
-  /** Absolute path of the signed app: an `.app` directory, or a `.zip` that holds one. */
-  readonly source: string;
-  /** The Team ID the app has to be signed with. */
-  readonly teamIdentifier: string;
+  /**
+   * The signed app: the absolute path of an `.app` directory or of a `.zip` that holds one, or the
+   * name of a `.zip` this program carries, one of the `files` of `buildBunProgram`.
+   */
+  readonly source: string | { readonly embedded: string };
+  /**
+   * The Team ID the app has to be signed with. Default: the one this running program is signed with,
+   * so a release takes only an app of the same developer.
+   */
+  readonly teamIdentifier?: string;
   /**
    * What to do with the app that runs now. `quit` ends it before the replacement; `leave` does not
    * touch it, which a service needs, because launchd starts it again. Default `quit`.
@@ -49,8 +60,11 @@ export interface InstallMacosAppOptions extends MacosAppPlace {
   readonly running?: 'quit' | 'leave';
   /** How long the running app may take to quit. Default ten seconds. */
   readonly quitTimeoutMs?: number;
-  /** Start the app when it is installed. Default `false`. */
-  readonly open?: boolean;
+  /**
+   * Start the app when it is installed. Default `false`. With `'behind'` it comes to the front only when it was there:
+   * one that did not run starts in the background too, with `behindArgs`.
+   */
+  readonly open?: boolean | 'behind';
   /**
    * Arguments with which the app starts without its window, for `open`. With them an app that ran
    * without a Dock icon stays that way: it is started in the background with these arguments, and
@@ -109,6 +123,16 @@ const plistText = async (runner: MacosCommandRunner, app: string, key: string) =
       join(app, 'Contents', 'Info.plist'),
     ])
   ).trim();
+
+/**
+ * Whether the app is in the folder of the whole Mac, and this is a trial in another home. The folder
+ * is the same from every home, so the trial would find the app that the person works with.
+ */
+const isAppOfPerson = async (
+  { bundlePath }: MacosAppPlace,
+  runner: MacosCommandRunner,
+): Promise<boolean> =>
+  resolve(bundlePath).startsWith('/Applications/') && (await isTrialHome(runner));
 
 /** Refuses a place where another product stands; answers whether anything stands there. */
 async function requireOwnApp(
@@ -205,12 +229,23 @@ async function isGivenToRoot(path: string): Promise<boolean> {
   return true;
 }
 
-/** The app inside an archive, unpacked into `work`. */
-async function unpack(
-  source: string,
+/** The app itself: where it stands, or unpacked into `work`. */
+async function appOf(
+  given: InstallMacosAppOptions['source'],
   work: string,
   runner: MacosCommandRunner,
 ): Promise<string> {
+  let source: string;
+  if (typeof given === 'string') {
+    source = given;
+    if (!(await exists(source)))
+      throw new MacosAppError('SOURCE_MISSING', `There is no app at ${source}`);
+    if (!source.endsWith('.zip')) return source;
+  } else {
+    source = join(work, 'app.zip');
+    const file = requireEmbeddedFile(given.embedded);
+    await writeFile(source, new Uint8Array(await file.arrayBuffer()));
+  }
   const unpacked = join(work, 'unpacked.noindex');
   await runOrRefuse(runner, DITTO_PATH, ['-x', '-k', source, unpacked]);
   const apps = (await readdir(unpacked)).filter((name) => name.endsWith('.app'));
@@ -231,31 +266,52 @@ export async function installMacosApp(
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const quitTimeoutMs = options.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
   assertTimerMs('installMacosApp quitTimeoutMs', quitTimeoutMs);
-  if (!options.source.startsWith('/'))
+  if (typeof options.source === 'string' && !options.source.startsWith('/'))
     throw new MacosAppError(
       'INVALID_CONFIG',
       `source must be an absolute path: ${options.source}`,
     );
+  if (await isAppOfPerson(options, runner))
+    throw new MacosAppError(
+      'FOREIGN_HOME',
+      `${homedir()} is not the home directory of this account, so ${options.bundlePath} is not touched`,
+    );
   const present = await requireOwnApp(options, runner);
+  const team = options.teamIdentifier ?? (await ownTeamIdentifier(runner));
   const verify = (path: string) =>
     verifySignedBundle({
       bundlePath: path,
       expectedBundleId: options.bundleIdentifier,
-      expectedTeamId: options.teamIdentifier,
+      expectedTeamId: team,
       requireHardenedRuntime: true,
       runner,
     });
   const { open = false, quietArgs, behindArgs = [] } = options;
   const presence =
-    open && present ? await presenceOf(options.bundlePath, runner) : 'none';
+    open !== false && present ? await presenceOf(options.bundlePath, runner) : 'none';
   /** With what the app starts again in the background; `undefined` opens it as by a person. */
   const background =
-    presence === 'menu-bar' ? quietArgs : presence === 'behind' ? behindArgs : undefined;
+    presence === 'menu-bar' && quietArgs
+      ? quietArgs
+      : presence === 'behind' || (open === 'behind' && presence !== 'front')
+        ? behindArgs
+        : undefined;
+  const start = () =>
+    runOrRefuse(
+      runner,
+      OPEN_PATH,
+      background
+        ? [
+            ...['-g', options.bundlePath],
+            ...(background.length > 0 ? ['--args', ...background] : []),
+          ]
+        : [options.bundlePath],
+    );
+  /** One that runs in the background is left alone when it did not have to quit. */
+  const needsStart = open !== false && (!background || presence === 'none');
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-app-'));
   try {
-    const source = options.source.endsWith('.zip')
-      ? await unpack(options.source, work, runner)
-      : options.source;
+    const source = await appOf(options.source, work, runner);
     const offered = await verify(source);
     if (present && options.force !== true) {
       // One that no longer verifies is not current, whatever its version says.
@@ -263,8 +319,11 @@ export async function installMacosApp(
       const isInOrder =
         options.owner !== 'root' || (await isGivenToRoot(options.bundlePath));
       if (standing?.cdHash === offered.cdHash && isInOrder) {
-        if (open && !background)
-          await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
+        await removeAbandonedCandidates({
+          stagingRoot: await resolveMacosBundleStagingRoot(options),
+          forget: (bundlePath) => forgetRegistration({ bundlePath, runner }),
+        });
+        if (needsStart) await start();
         return { state: 'current', bundlePath: options.bundlePath, signature: standing };
       }
     }
@@ -291,12 +350,7 @@ export async function installMacosApp(
       },
       verify,
     });
-    if (open && !background) await runOrRefuse(runner, OPEN_PATH, [options.bundlePath]);
-    else if (background && options.running !== 'leave')
-      await runOrRefuse(runner, OPEN_PATH, [
-        ...['-g', options.bundlePath],
-        ...(background.length > 0 ? ['--args', ...background] : []),
-      ]);
+    if (needsStart || (background && options.running !== 'leave')) await start();
     return {
       state: present ? 'updated' : 'installed',
       bundlePath: options.bundlePath,
@@ -307,11 +361,14 @@ export async function installMacosApp(
   }
 }
 
-/** Reads what stands at the app's place. Another product there is a refusal. */
+/**
+ * Reads what stands at the app's place. Another product there is a refusal. For a process with
+ * another `HOME` nothing is installed in `/Applications`.
+ */
 export async function inspectMacosApp(place: MacosAppPlace): Promise<MacosAppStatus> {
   const runner = place.runner ?? createDefaultMacosCommandRunner();
   const { bundlePath } = place;
-  if (!(await requireOwnApp(place, runner)))
+  if ((await isAppOfPerson(place, runner)) || !(await requireOwnApp(place, runner)))
     return { installed: false, version: null, pids: [], bundlePath };
   return {
     installed: true,
@@ -321,14 +378,28 @@ export async function inspectMacosApp(place: MacosAppPlace): Promise<MacosAppSta
   };
 }
 
-/** Quits and removes the app; answers `false` when there was none. Its data stays. */
+/** Quits a running app using the same path `installMacosApp` and `uninstallMacosApp` use. */
+export async function quitMacosApp(
+  place: MacosAppPlace,
+  timeoutMs = DEFAULT_QUIT_TIMEOUT_MS,
+): Promise<void> {
+  const runner = place.runner ?? createDefaultMacosCommandRunner();
+  assertTimerMs('quitMacosApp quitTimeoutMs', timeoutMs);
+  if ((await isAppOfPerson(place, runner)) || !(await requireOwnApp(place, runner))) {
+    return;
+  }
+  await quit(place.bundlePath, timeoutMs, runner);
+}
+
+/** Quits and removes the app; answers `false` when {@link inspectMacosApp} sees none. Its data stays. */
 export async function uninstallMacosApp(
   place: MacosAppPlace & { readonly quitTimeoutMs?: number },
 ): Promise<boolean> {
   const runner = place.runner ?? createDefaultMacosCommandRunner();
   const quitTimeoutMs = place.quitTimeoutMs ?? DEFAULT_QUIT_TIMEOUT_MS;
   assertTimerMs('uninstallMacosApp quitTimeoutMs', quitTimeoutMs);
-  if (!(await requireOwnApp(place, runner))) return false;
+  if ((await isAppOfPerson(place, runner)) || !(await requireOwnApp(place, runner)))
+    return false;
   await quit(place.bundlePath, quitTimeoutMs, runner);
   await forgetRegistration({ bundlePath: place.bundlePath, runner });
   await rm(place.bundlePath, { recursive: true });

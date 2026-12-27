@@ -457,16 +457,18 @@ test('scoped glob does not exhaust its file budget outside the requested subtree
 
 test('an abort reaches a search between lines of one file, not only between files', async () => {
   const root = await workspace();
-  // Each line costs the native engine a noticeable slice of CPU; one file holds all of them.
+  // Each line costs the native engine of every supported Bun a noticeable slice of CPU.
   await writeFile(
     path.join(root, 'slow.txt'),
-    Array.from({ length: 200 }, () => 'a'.repeat(256)).join('\n'),
+    `${'a'.repeat(256)}\n`.repeat(1_000).concat('ax'),
   );
   const run = searchWorkspace({ root, authorize: () => true });
   const controller = new AbortController();
   setTimeout(() => controller.abort(), 100);
-  const started = performance.now();
-  const result = await run({ query: '(?:a?){11}x', regex: true }, controller.signal);
+  const query = { query: '(a|aa){1,9}x', regex: true };
+  const result = await run(query, controller.signal);
   expect(result.coverage.reasons).toContain('cancelled');
-  expect(performance.now() - started).toBeLessThan(2_000);
+  // Only the last line matches, so a search that read on to the end would have found it.
+  expect(result.matches).toEqual([]);
+  expect((await run(query)).matches).toHaveLength(1);
 });

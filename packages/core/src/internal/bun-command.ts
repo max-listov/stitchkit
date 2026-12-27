@@ -1,6 +1,8 @@
 /**
- * The one place of this leaf that names the Bun global: a bounded command started through
- * `Bun.spawn` when the host is Bun, and nothing when it is not.
+ * The Bun global for what a Node project imports too: a bounded command started through `Bun.spawn`
+ * when the host is Bun, and nothing when it is not, and the files a compiled program carries. No
+ * exported type here names Bun: the declarations of a Node project cannot resolve it. What needs
+ * such a type is in `bun-compile.ts`, which no published declaration reaches.
  */
 
 /** A command that was started: its stdout once it has ended well, and a way to end it. */
@@ -82,3 +84,12 @@ const spawnSyncWithBun: SyncCommandRunner = (file, args, { timeout, maxBuffer })
 /** The synchronous Bun runner, or `undefined` off Bun. */
 export const runWithBunSync: SyncCommandRunner | undefined =
   typeof Bun === 'undefined' ? undefined : spawnSyncWithBun;
+
+/**
+ * A file that a compiled program carries, by the name `files` of `buildBunProgram` gave it.
+ * `undefined` when there is none, as in a checkout and off Bun.
+ */
+export const embeddedFile = (name: string): Blob | undefined =>
+  typeof Bun === 'undefined'
+    ? undefined
+    : Bun.embeddedFiles.find((file) => 'name' in file && file.name === name);

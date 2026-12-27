@@ -15,6 +15,471 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+The launcher of a Mac service starts only its own program with its own commands, and each process of the service has a name.
+
+### ⚠️ Breaking changes
+
+**Who must act:** projects that build a Mac app with a launcher or run a service through `createMacosService`, and those with a stdio MCP server of their own.
+
+- `stitchkit/service-host/macos`: a launcher starts only the program it was built for, with the `commands` it was built with.
+  Any program of the person can write a launchd job for the app of a service. It could start any command that way with what macOS allowed the service: through a private argument of StitchKit, a command of the product itself, a `PATH` or a directory. It could also start the program of another product of the same developer. Now the commands and, as `programIdentifiers`, what the program is signed as are part of the signed launcher, and it asks the system for `HOME`, `TMPDIR`, `USER` and `SHELL`. Other variables pass only when `variables` names them, and the program starts in `/`. **Build and install the app of every service again**: a launcher from before stays open, and `createMacosService` refuses it. See the [guide](docs/guide/local-service.md#build-an-app), the [migration](docs/guide/upgrading.md) and [ADR 0386](docs/decisions/0386-a-launcher-does-not-believe-the-job-that-starts-it.md).
+
+  ```ts
+  // Before
+  program: { kind: 'launcher' }
+  // After
+  program: {
+    kind: 'launcher',
+    commands: [['serve']],
+    programIdentifiers: ['com.example.home.service.program'],
+    variables: ['HOME_PORT'],
+  }
+  ```
+
+  **Affects:** `stitchkit/service-host/macos` buildMacosApp(program), createMacosService(environment, program, workingDirectory), ensureSignedBundle(launcher), compileMacosLauncher(config), renderMacosLauncherSource(config), MacosLauncherConfigSchema, MacosLauncherProgram
+
+- `stitchkit/service-host/macos`: `createMacosService` reports a program that ends as soon as it starts with `MacosAppError` `NOT_READY`, as one that does not answer.
+  It was a `LaunchdJobError` with `UNSTABLE_CANDIDATE` or `START_TIMEOUT`, without the path of the log. That error is the `cause` now. See the [migration](docs/guide/upgrading.md).
+
+  ```ts
+  // Before
+  if (error instanceof LaunchdJobError && error.code === 'UNSTABLE_CANDIDATE') showLog()
+  // After
+  if (error instanceof MacosAppError && error.code === 'NOT_READY') showLog()
+  ```
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(install, restart)
+
+- `stitchkit/service-host/macos`: `ready` of `createMacosService` asks the service once, and a rejection means that it does not answer yet.
+  Every project wrote a loop around its question, because a service that starts refuses connections at first. `ready` is asked again every 200 ms now, and the last reason is in the `NOT_READY` error. See the [migration](docs/guide/upgrading.md).
+
+  ```ts
+  // Before: a rejection failed the installation at once
+  ready: async (signal) => { for (;;) { try { return await ask() } catch { await pause(signal) } } }
+  // After
+  ready: () => ask()
+  ```
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(ready)
+
+- `stitchkit/service-host/macos`: `ready` of `createMacosService` gets `owns` and no longer the `pid` of the service.
+  A build that starts and then says nothing has a PID too, so a `ready` that looked at it took the build for a good one, and the version from before did not come back. The PID was also the one of the launcher, not of the program that answers. See the [migration](docs/guide/upgrading.md) and the [guide](docs/guide/local-service.md#ask-which-process-answers).
+
+  ```ts
+  // Before
+  ready: async (signal, { pid }) => { const answer = await ask(signal); if (answer.pid !== pid) throw new Error('a stranger'); … }
+  // After
+  ready: async (signal, { owns }) => { const answer = await ask(signal); if (!(await owns(answer.pid))) throw new Error('a stranger'); … }
+  ```
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(ready)
+
+- `stitchkit/tools/mcp`: `onClose` of `bindStdioProcessSignals` gets the reason, `StdioCloseReason`, and also runs when the client ends the connection.
+  A client stops a stdio MCP server by closing its input. The binding did not hear of it, so the server stayed for good on Bun 1.4 and ended with code 13 on Bun 1.5 and Node. `await binding.promise` is now all that is needed; the handle says the same with `closed`. See [ADR 0387](docs/decisions/0387-a-stdio-mcp-server-ends-with-its-client.md).
+
+  ```ts
+  // Before
+  onClose: (signal: ProcessSignalName) => stop(signal)
+  // After
+  onClose: (reason: StdioCloseReason) => stop(reason) // the signal, or 'closed'
+  ```
+
+  **Affects:** `stitchkit/tools/mcp` bindStdioProcessSignals(onClose), StdioProcessSignalsOptions(onClose)
+
+- `stitchkit/cli`: with `--json`, `createCli` answers a line it refuses with a record on stderr, not with a sentence.
+  Every other failure was a record already. The exit codes stay as they were. See [ADR 0391](docs/decisions/0391-a-refused-command-line-says-what-to-type.md) and the [migration](docs/guide/upgrading.md).
+
+  ```ts
+  // Before
+  if (stderr.startsWith('Unknown option')) showHelp()
+  // After
+  const { error, details, _hint } = JSON.parse(stderr) // 'BAD_REQUEST', { message, didYouMean }, 'Did you mean …'
+  ```
+
+  **Affects:** `stitchkit/cli` createCli(behaviour)
+- `stitchkit/tools/connections`: `mountConnections` returns `{ tools, close }` (`MountedConnections`) instead of a bare array so local stdio MCP processes can be stopped cleanly.
+  Destructure `{ tools, close }` and call `await close()` on shutdown (idempotent and safe for HTTP and OpenAPI connections too). See the [migration](docs/guide/upgrading.md#unreleased-migration-mount-connections-close).
+
+  ```ts
+  // Before
+  const tools = await mountConnections(connections)
+  // After
+  const { tools, close } = await mountConnections(connections)
+  ```
+
+  **Affects:** `stitchkit/tools/connections` mountConnections
+
+- `stitchkit/agent-runtime/harness`: `loadAgentInstructions` and `read_skill` replace `createAgentHarnessFileResources`, `read_resource`, and `HeadlessAgentHarnessConfig.resources` so rules reload once per run and opened skills survive compaction without breaking prompt caching.
+  `createHeadlessAgentHarness` now takes optional `instructions` (`load`, `preamble`, `stepInstructions`, `cacheControl`, `estimateTokens`), passes the run's `instructions` snapshot into `tools(context)`, updates the step system message after the cache breakpoint when `read_skill` runs, persists opened skills across compaction via a conversation state slot, and reports audit-safe metadata (`revision`, `rules`, `catalog`, `skipped`, `opened`, `missing`) on `AgentHarnessProfileEvent.instructions`. Missing required rules or escaping symlinks fail loudly with `AgentInstructionError` before any model call. See the [agent runtime guide](docs/guide/agent-runtime.md#published-headless-harness-and-structured-runner), [ADR 0412](docs/decisions/0412-agent-instructions-load-per-run-and-survive-compaction.md) and the [migration](docs/guide/upgrading.md#unreleased-migration-harness-instructions).
+
+  ```ts
+  // Before
+  const resources = createAgentHarnessFileResources({ roots: [{ id: 'skills', path: skillsDir, kind: 'skill' }] })
+  createHeadlessAgentHarness({ resources, tools: (ctx) => mountAgentTools({ runtimeTools: [...resources.runtimeTools], access: { gate: ctx.toolFenceLifecycle } }) })
+  // After
+  createHeadlessAgentHarness({
+    instructions: { load: () => loadAgentInstructions({ rules: [{ path: ruleFile, optional: true }], skills: [{ path: skillsDir, optional: true }] }) },
+    tools: (ctx) => mountAgentTools({ runtimeTools: [...ctx.instructions.runtimeTools], access: { gate: ctx.toolFenceLifecycle } }),
+  })
+  ```
+
+  **Affects:** `stitchkit/agent-runtime/harness` createAgentHarnessFileResources, AgentHarnessFileResources, AgentHarnessFileRoot, AgentHarnessFileRootSchema, AgentHarnessFileLimits, AgentHarnessFileLimitsSchema, AgentHarnessResource, AgentHarnessResourceSchema, AgentHarnessResourceKind, AgentHarnessResourceKindSchema, AgentHarnessResourceDiagnostic, AgentHarnessResourceDiagnosticSchema, AgentHarnessResourceResult, AgentHarnessLimits, AgentHarnessLimitsSchema, AgentHarnessProfileEvent, AgentHarnessProfileEventSchema, HeadlessAgentHarnessConfig(resources, limits, estimateResourceTokens, tools), createHeadlessAgentHarness(resources)
+
+### Security
+
+- `stitchkit/agent-runtime`: with `inputPolicy: 'inject'`, a message never reaches the model in the run of another conversation.
+  When `runs.key` put several conversations on one key, a message of one was taken into the prompt of the run in flight of another. The default key is the conversation, and there nothing changes.
+
+  **Affects:** `stitchkit/agent-runtime` createAgentRuntime(runs)
+
+- `stitchkit/service-host/macos`: every launcher drops the variables that run other code, also one with its program written into it.
+  `BUN_BE_BUN=1` or `BUN_OPTIONS=--preload` reached the program of `ensureSignedBundle` and `compileMacosLauncher`, which then ran any file with the rights of the app. `BUN_*`, `DYLD_*`, `NODE_OPTIONS` and now `NODE_PATH` are dropped by both kinds. `envOverrides` is part of the signed launcher and still sets what it names.
+
+  **Affects:** `stitchkit/service-host/macos` compileMacosLauncher, renderMacosLauncherSource, ensureSignedBundle, buildMacosApp, createMacosService(environment)
+
+- `stitchkit/process`: the environment of a command no longer acts on the guard or the work root that stands before it.
+  With `ownerLoss: 'terminate'` or `placement: { kind: 'process-root' }` a process of your own program starts first. `BUN_OPTIONS=--preload` or `NODE_OPTIONS` in the `env` of the command ran a file there too, on a Mac with the rights of the service. Now only the command gets its environment. In the `env` that `workCommand` returns for a process root the variables have other names: change them in the input.
+
+  **Affects:** `stitchkit/process` runNativeCommand(env, ownerLoss), streamNativeCommand(env, ownerLoss); `stitchkit/service-host/work` workCommand, launchWork
+
+- `stitchkit/products`: the `command` of a product description is one name, or one for each system: `{ darwin: 'democtl', linux: 'demo-agent' }`.
+  A product whose Mac service and Linux agent have commands of different names could not describe itself: the installer asked one of the systems for a command it does not have, and took the product for absent. An application that reads `command` itself takes the name from `productCommand` now. See the [guide](docs/guide/products.md#describe-it) and the [migration](docs/guide/upgrading.md).
+
+  ```ts
+  // Before
+  const name = product.command
+  // After
+  const name = productCommand(product, 'linux')
+  ```
+
+  **Affects:** `stitchkit/products` ProductDescription(command), ProductDescriptionSchema
+
+### Added
+
+- `stitchkit/service-host`, `stitchkit/service-host/macos`: crash-safe product pause/resume (`createProductPause`, `servicePart`, `macosAppPart`, `ProductPauseError`, `ProductPauseRecordSchema`) and unified `stopped` status on `SystemdServiceStatus` and `MacosServiceStatus`.
+  - `createProductPause` acquires `withExclusiveLock`, records active parts into a `0600` JSON file via `writeFileAtomic` before stopping any part, preserves and merges entries across repeated `pause()` calls, resumes from standing definitions/builds before removing the record, and fails loudly on corrupt records (`CORRUPT_RECORD`) or unknown part names (`UNKNOWN_PART`).
+  - `servicePart` works identically for `createSystemdService` and `createMacosService` using the single `status().stopped` rule shared with `install({ keepStopped: true })`; `macosAppPart` quits via the shared `installMacosApp` quit path and restarts quietly via `startMacosAppQuietly`. See the [local service guide](docs/guide/local-service.md#pause-a-product-while-its-data-is-copied) and [ADR 0413](docs/decisions/0413-product-pause-records-before-stopping.md).
+- `stitchkit/voice/deepgram`, `stitchkit/voice/elevenlabs`, `stitchkit/voice`: isolated server entrypoints for accounted Deepgram live STT, ElevenLabs Scribe realtime/HTTP STT, and ElevenLabs Text-to-Dialogue live TTS over `SpendGateway.beginStream` / `SpendGateway.fetchFor`, with unified `LiveSpeechSttEvent` / `LiveSpeechTtsEvent` stream contracts.
+  - Both STT streams preserve finalized and in-flight partial words (`preservedText`) and report the exact disconnect reason when the socket drops unexpectedly, while settling billed seconds or characters on every close or error path without loading provider code into apps that do not import these subpaths. See the [voice guide](docs/guide/voice.md#live-provider-channels-deepgram-and-elevenlabs).
+- `stitchkit/voice`: isomorphic live conversation core (`createVoiceDialogSpeech`, `createVoiceDialogPlayout`, `createVoiceDialogLinks`, `createVoiceDialogBargeIn`, `createVoiceDialogFloor`, `createVoiceDialogSilence`, `resolveTurnOverActive`, `heardReplyLines`, `createDoubleTalkDetector`, `withVoiceDialogFailover`, `createPhraseDialogVoice`, plus phrase cutting, echo matching, and PCM16 level helpers).
+  - Separates live barge-in, simultaneous-start floor arbitration, two-strike silence handling, tape-backed pause/resume playout, spoken-only history projection, acoustic echo/double-talk learning, and voice failover from any call or transport domain while parameterizing all word lists and timing thresholds (`DEFAULT_VOICE_DIALOG_TIMING`, `DEFAULT_DOUBLE_TALK_SETTINGS`). See the [voice guide](docs/guide/voice.md).
+- `stitchkit/agent-runtime`: shared compaction policy (`createCompactionPolicy`, `boundCompactionToolResults`, `AgentCompactionIncompleteError`) unifying threshold, manual, and idle conversation compaction over `structuredCompaction`.
+  - Runs one configurable `keepRecentTurns` cascade (`[2, 1, 0]` in `'threshold'` mode, `[1, 0]` in `'manual'` and `'idle'` modes) with application-supplied `measure`, `threshold`, `overflowThreshold`, `enabled`, `minNonSummaryMessages`, and idle `minGain` + active-run guard, plugging directly into `createAgentRuntime({ history: { compact } })` while keeping narrow `CONTEXT`/`TOOLS` inference.
+  - Bounds oversized `tool-result` outputs in summarization prompts (`boundCompactionToolResults` / `toolResultBounds`) with disclosed `{ omitted: true, totalChars, preview }` payloads, rejects incomplete summaries (`finishReason !== 'stop'`) with `AgentCompactionIncompleteError` without modifying history, preserves concurrent inputs via CAS retries, and delivers every call's usage to `onUsage` and `result.calls` while keeping `unavailable` cost honest across calls. See the [agent runtime guide](docs/guide/agent-runtime.md#shared-compaction-policy-createcompactionpolicy).
+- `stitchkit/spend`: accounted WebSocket stream lifecycle (`SpendGateway.beginStream`), Deepgram Management API cost reconciler (`createDeepgramSpendReconciler`), structured reconciliation failure planner (`planSpendReconcileFailure`), pre-execution HTTP 402 credit-refusal qualification (`qualifyPreExecutionCreditRefusal`, integrated into `reconcilePendingSpend`) and provider balance runway math (`calculateSpendRunway`).
+  - `gateway.beginStream(provider, { path, method? })` applies the same attribution, `admit` refusal and fail-closed `store.begin` rules as HTTP calls, returning `{ attemptId, attempt, origin, webSocketOrigin, headers(), settle() }` with idempotent settlement and unknown-cost preservation.
+  - `createDeepgramSpendReconciler` queries Deepgram `/v1/projects` and `/v1/projects/{id}/requests/{requestId}` (or a configured `projectId`), handles HTTP 404 and HTTP 200 `null`, parses both top-level and `{ request }` response shapes, verifies `request_id` parity and returns `undefined` when `usd` is null rather than fabricating zero.
+  - `qualifyPreExecutionCreditRefusal` qualifies failed HTTP 402 responses only when zero usage/cost/work facts were observed; `reconcilePendingSpend` settles qualified records as `costStatus: 'unknown'` with `failureCode: 'pre-execution-credit-refusal'` without calling provider billing APIs. See the [spend guide](docs/guide/spend.md#afterwards).
+- `stitchkit/spend`: `discarded` outcome in `SpendOutcomeSchema`, monotone merge rules in `mergeSpendReceipt`, optional `SpendLedgerStore.findRecords` (`SpendRecordFilter`, forwarded by `createSpooledSpendStore`), and `markSpendDiscarded` (`MarkSpendDiscardedOptions`, `SpendDiscardResult`) for paid calls whose output is later discarded by the application.
+  - Transitioning `succeeded` to `discarded` preserves observed tokens, `costUsd`, and `costStatus` (including `'pending'` so later rank-3 reconciliation updates cost without rolling `discarded` back to `succeeded`), while `aborted`, `failed`, and `refused` attempts are never reclassified as `discarded`. See the [spend guide](docs/guide/spend.md#afterwards).
+- `stitchkit/agent-runtime`, `stitchkit/agent-runtime/postgres`, `stitchkit/agent-runtime/testing`: ORM-neutral table-port store builder (`createTableAgentRuntimeStore`, `createTableAgentRuntimeStoreDriver`, `createTableAgentHistory`, `createAgentStoreTransactionRunner`, `AgentStoreSeqConflictError`, column codecs and `deriveAgentMessageStatus`), exported Postgres conflict helpers (`isRetryablePostgresConflict`, `postgresErrorState`) and concurrent-writer checks in `runAgentStoreConformance`.
+  - Applications keeping history in their own tables plug in thin table bindings without adding Prisma or any ORM to StitchKit or migrating existing conversation rows; `createTableAgentHistory` supports both `'shift-prefix-down'` (autoincrement `seq`) and `'shift-suffix-up'` (explicit position) anchor insertion plus optional `hasCompactedMessage` event-log fallback.
+  - `createAgentStoreTransactionRunner` retries serialization, deadlock and concurrent event-sequence conflicts with bounded jittered backoff and deduplicates optional per-conversation write locks per transaction while skipping locks on read snapshots.
+  - `runAgentStoreConformance` now also exercises concurrent writers into one conversation, proving zero lost inputs, aligned run/history order and contiguous event sequences. See the [agent runtime guide](docs/guide/agent-runtime.md#in-application-owned-tables).
+- `stitchkit/agent-runtime`: `createAgentChildTools` adds `spawn_agent` (non-blocking start with optional idempotent `requestKey`) and `wait_agents` (bounded multi-child collection returning settled `results` and still-running `pending`), plus optional `validateSpawn`, `readResult`, and `describe`; `AgentChildManager` adds `recoverChildren` and `authorizeSpawn`.
+  - Finished helper results and `resultReference` remain durable across parent completion and process restarts, while helpers still running across a restart reconcile via `recoverChildren()` to `lost` (`reason: 'host-restarted'`) rather than claiming completion.
+  - Application-owned `authorizeSpawn` / `validateSpawn` hooks enforce permission ceilings, allowed models, and presets before any helper starts, alongside `maxActiveChildren` and parent-stop cascades. See the [agent runtime guide](docs/guide/agent-runtime.md).
+- `stitchkit/agent-runtime/sandbox`: strict read-allowlist mode (`readPolicy: 'allowlist'`, `inMountDenyPolicy: 'mask'`, `denyWritePaths` on `ProcessSandboxSpec`), shared workspace path policy (`createWorkspacePathPolicy`), clean command environment builder (`buildSandboxedCommandEnv`), and strict command sandbox adapter (`createCommandSandbox`, `probeCommandSandboxGrade`, `formatSandboxGrade`).
+  - Existing `createProcessSandbox` callers keep default `'default-allow'` / `'refuse'` behavior unchanged. Under `readPolicy: 'allowlist'`, macOS Seatbelt denies reads and external process signals by default (exposing only system runtime roots, admitted paths, file-level literals, and ancestor metadata) while Linux Bubblewrap masks in-mount secrets (`--ro-bind /dev/null` for files, `--perms 0000 --tmpfs` for directories) and read-only subpaths (`denyWritePaths`).
+  - `createWorkspacePathPolicy` enforces one private-path and hardlink-alias inventory across both `createAgentCodingTools({ authorizePath })` and `createCommandSandbox`, taking application-defined `protectedPaths`, `privateSubtrees`, and `readOnlyRoots` with fresh per-launch scans and fail-closed refusals. See the [sandbox guide](docs/guide/sandbox.md).
+- `stitchkit/agent-runtime/coding-tools`: `writeHooks` (`beforeWrite` / `afterWrite`) on `createAgentCodingTools`, durable file checkpoints and revert (`createAgentFileCheckpoints`, `AgentFileCheckpointStore`), and post-write TypeScript compiler diagnostics (`createTypeScriptDiagnosticsHook`).
+  - `writeHooks` accepts one or an array of `AgentCodingWriteHooks` that run under the per-path lock around `write_file` and non-dry-run `edit_file`; `afterWrite` may return `{ diagnostics }` which is attached to the tool output.
+  - `createAgentFileCheckpoints` records pre/post file images and permission bits in an application-owned `AgentFileCheckpointStore`, previews conflicts (external edits, staged index entries, pre-existing untracked files, discontinuities), explicitly discloses `coverage: 'write_file/edit_file'` (excluding shell commands), and performs crash-safe idempotent revert that removes newly created files, restores deleted files with exact original modes, retains displaced inodes in `recoveryRoot`, and refuses conflicting files by name (`AgentFileCheckpointError`).
+  - `createTypeScriptDiagnosticsHook` runs TypeScript diagnostics after `.ts`/`.tsx` writes (supporting both the JS compiler API and native `tsc`) and returns an explicit unverified notice when `tsconfig.json` or TypeScript is unavailable. See the [agent runtime guide](docs/guide/agent-runtime.md).
+- `stitchkit/agent-runtime`: `loop.switchOffTool` on `createAgentRuntime` and `switchOffTool` on `completeText` / `streamComplete` / `completeObject` (`AgentToolSwitchOffPolicy`) switch off one repeatedly failing tool for the rest of the answer while keeping it declared for prompt caching, and `runs.quietWindow` (`AgentQuietWindow`) holds run start after durable admission so rapid human messages join one run.
+  - Consecutive identical failures are tracked per tool (defaulting to `AppError` / `AgentToolError` codes, `'invalid-tool-call'` for bad arguments and unknown tools, or `error.name`; optional `failureOf(part)` classifies normal-output failures). The N-th failure appends a notice to the tool result and later calls return `AgentToolSwitchedOffError` without executing.
+  - `runs.quietWindow(input)` returns `{ quietMs, maxMs }` or `undefined`, independent of `coalescePending` and `inputPolicy`; messages are persisted immediately so a restart loses no input: `close()` leaves a waiting run queued, and `recover()` of the next process answers it without waiting. `stop()` ends a waiting run at once. See the [agent runtime guide](docs/guide/agent-runtime.md#peer-free-tools-and-stateless-completions).
+- `stitchkit/tools/connections`: `defineMcpClientConnection` takes a local MCP server too: `transport: { command, args?, cwd, env?, onStderr? }` starts it, and `close()` of `mountConnections` stops it with everything it started.
+  One process serves the connection. It gets only the `env` you declare and the same `limits` as HTTP. After a timeout, a cancelled call, a crash or an unreadable line it is stopped, the calls beside it fail with `ConnectionProcessError`, and the next call starts a new one.
+  See the [MCP and agents guide](docs/guide/mcp-and-agents.md#connecting-to-a-local-stdio-mcp-server).
+- `stitchkit/agent-runtime/openrouter`: `OpenRouterEndpointSchema` and `fetchOpenRouterModelEndpoints` expose optional `maxPromptTokens` and `supportsToolChoice` (keyed verbatim as OpenRouter reports them), leaving omitted or `null` upstream fields undefined rather than coercing to `0` or `false`.
+  See the [agent runtime guide](docs/guide/agent-runtime.md#openrouter-catalog-snapshots-pricing-ceilings-and-cache).
+- `stitchkit/telegram`: `openTelegramAnswer` grows an answer in a chat while a model writes it, as edits of a message or as a native draft, and then delivers all its parts. `telegramDraftId` names a draft.
+  It keeps to `telegramOutboundBudget`, waits out a 429, sends a deleted message again, goes on after a restart (`sent`, `remember`), and falls back to plain text when Telegram refuses the markup.
+  With grammY pass `call: telegramAnswerCall(bot.api)` from `stitchkit/telegram/grammy`. `TelegramOutboundBudget.run` counts a message once when the client below carries `telegramBudgetTransformer` of the same budget.
+  See the [Telegram guide](docs/guide/telegram.md#growing-an-answer-while-a-model-streams).
+- `stitchkit/agent-runtime`: `completeText`, `streamComplete` and `completeObject` accept `fallback` (`AgentCompleteFallbackPolicy`: spare `drivers` and `firstPartTimeoutMs`) to go on with the next model when one fails.
+  - `onAttemptDiscarded` gets the `error` of the attempt, and `AgentProviderError.deadline` says whether `firstPartTimeoutMs` or `idleTimeoutMs` ended it.
+  - `attempt-reset`, `onAttemptDiscarded` and `AgentRetryAttemptRecord` name the `model` that failed, and `retry` no longer repeats a call the spend gateway refused.
+  - Without `onPart`, `completeText` and `completeObject` change the model at any failure before the result, an object that does not fit the schema included. With `onPart`, and in `streamComplete`, the model that spoke first keeps the answer.
+  - The spare goes on from the step that failed: tools that ran are not run again.
+  Caller aborts and `SpendGatewayError` refusals never fail over. Transitions emit `attempt-reset` with `model`, and exhausting every candidate throws `AgentRetryExhaustedError` carrying each attempt's `model` and failure reason. See the [agent runtime guide](docs/guide/agent-runtime.md).
+- `stitchkit/voice`: `SentenceCutter` accepts optional `clauseAfter` (`first`, `later`) and `maxLength` for early live-voice phrase cutting, and `speakableText` removes empty parentheses and dangling separator commas left behind after stripping bare URLs.
+  Without options, `SentenceCutter` behaves as before; a sentence that is there whole is not cut at its commas; early clause cuts require whitespace and a visible non-digit word, keeping decimal numbers, numbered addresses, dot-terminated abbreviations, URLs and fenced code blocks intact. See the [voice guide](docs/guide/voice.md).
+- `stitchkit/cli`: `instructions` of `createCli` says how to work with the program as a whole, above the commands of `--help`.
+  An MCP server had a place for it and a CLI had none, so an agent that ran commands never read what to give with every call. The help of one command points there. See the [guide](docs/guide/cli.md#a-minimal-cli).
+- `stitchkit/cli`, `stitchkit/contract`: a command tells the environment that started an agent what it did, in the file that `STITCHKIT_STEPS` names.
+  One line says that it started and one how it ended. `shown` of an operation names what a person may see of a call: its name, the place, the main value and the result. A row of a list can have a `brand`, by which its mark is drawn. Without it nothing of the arguments or of the answer is written. A server lists the description beside its tool, under `MCP_SHOWN_META_KEY` of `stitchkit/tools/mcp`, so a CLI over a server tells it too. `title` of `createCli` is the name of the program for a person. `shown.action` describes each action of a command that does several by one argument. After `--wait` the end is told by the operation that was waited for. A program that reads its command line itself tells the same step with `startCliStep`. A command that keeps a server, such as `mcp`, says `serves: true` and is no step. Nothing is told with `NODE_ENV=test`, so the commands of a test run do not appear as the work of the agent. See the [guide](docs/guide/cli.md#tell-the-environment-what-a-command-did--stitchkit_steps) and [ADR 0409](docs/decisions/0409-a-command-tells-the-environment-that-started-its-agent.md).
+- `stitchkit/tools/contract`, `stitchkit/cli`: `describeToolCall` tells a person about a call through MCP in the words of a command, and `defineShownCommand` prints the descriptions it reads.
+  The environment of an agent sees the name, the arguments and the answer of such a call, and had no name for a person. `<program> shown` needs no network and no key. See the [guide](docs/guide/cli.md#tell-a-person-about-a-call-through-mcp) and [ADR 0409](docs/decisions/0409-a-command-tells-the-environment-that-started-its-agent.md).
+- `stitchkit/products`, `stitchkit/cli`: an installed program says what it is, with its build, its servers and whether a key for each is kept.
+  `ProductBriefStatusSchema` has `build`, `servers`, `mcp` and `problem`. `defineStatusCommand` gives `status --brief --json` to a program without a background process, and `profileServers` reads the servers from a profile store. The answer needs no profile and no network, and never has a key or a part of it. See the [guide](docs/guide/products.md#answer-status---brief---json) and [ADR 0410](docs/decisions/0410-an-installed-program-says-what-it-is.md).
+- `stitchkit/products/install`: `registerProgram` and `unregisterProgram` keep the file of a program in the list of programs of a machine.
+  It holds the name and the command, by `ProgramRegistrationSchema` of `stitchkit/products`. See the [guide](docs/guide/products.md#say-that-the-program-is-here).
+- `stitchkit/cli`, `stitchkit/cli/publish`: a program installed by the shared installer registers itself, and has `uninstall`.
+  `afterInstall` of `renderCliInstaller`, `createCliDistributionRoutes` and `applyCliUpdate` starts the installed program once. `defineRegisterCommand` is what it starts, and `defineUninstallCommand` removes the entry, the file, its other names and what its updates left. See the [guide](docs/guide/products.md#say-that-the-program-is-here).
+- `stitchkit/cli`: `effect: 'read'` of `defineCliCommand` says that a command only reads, so its result is withheld when a view of it is refused, as for an operation of a contract.
+- `stitchkit/contract`: `forgivingSchema(schema)` reads a value as `createClient` reads an answer: an unknown key is dropped, the rest is checked.
+  Use it for the value of a [watched read](docs/guide/live.md#read-the-value-by-its-contract), an answer carried by another transport or a stored copy. A field added by the server then does not close a screen of a released app.
+- `stitchkit/http`: `forwardToApi` and `createApiProxy` pass the address of the visitor to the API role with `trustedProxies`, the number of proxies in front of the web role.
+  Without it the API saw the web role as the caller of every request, and a limit by address was a limit for the whole site. What a visitor writes into `x-forwarded-for` is never passed on. See the [guide](docs/guide/server.md#the-visitor-behind-a-web-role) and [ADR 0400](docs/decisions/0400-a-web-role-names-its-proxies-to-pass-a-visitor-on.md).
+- `stitchkit/primitives`: `mapConcurrently` runs one task per item with at most `limit` at once and answers in the order of the items.
+  It fails as a loop would, with the first item of the list that fails, and stops the later ones through a signal. See the [guide](docs/guide/primitives.md#at-most-n-at-once).
+- `stitchkit/service-host/macos`: `createMacosService` gives the service, its helpers and its guard names of their own with `processes`.
+  With `{ product: 'home', helpers: ['watcher'] }` they are `home-launcher`, `home-service`, `home-watcher` and `home-guard`. They are links to one program and take no room. See the [guide](docs/guide/local-service.md#name-its-processes) and [ADR 0385](docs/decisions/0385-the-processes-of-a-service-are-links-beside-its-app.md).
+- `stitchkit/service-host/macos`: `createMacosOwnerAsks` asks the owner through the signed app and goes on in the same call.
+  A command asks for something that only the owner may allow. The service opens the app if it is closed, the app asks for Touch ID, and one yes allows one action. `macosOwnerEndpoints` of `stitchkit/service-host/macos/contract` are the two operations of the app. See the [guide](docs/guide/local-service.md#ask-the-owner-through-the-app) and [ADR 0408](docs/decisions/0408-the-owner-answers-inside-the-call-that-asked.md).
+- `stitchkit/server`: `StitchOwnerCheck.pass` of the Swift client closes its window when its task is cancelled, and answers `false`.
+- `stitchkit/service-host/macos`: `installMacosProgram` installs the signed program of a service outside its app, and `program.install` of `createMacosService` gets the place for it.
+  macOS takes every program inside an app for that app, whatever it is signed as, so one there has the rights of the service without its launcher. With `processes` such a program is refused.
+- `stitchkit/service-host`: `buildBunProgram` compiles one file, for a Mac or for Linux, that reads no `bunfig.toml`, `.env`, `tsconfig.json` or `package.json` where it starts, and holds the native addon of StitchKit. `inputs` of its answer names every file in it, for the licenses of a release.
+  `__dirname` of a CommonJS package in it is a place inside the program and not a directory of the machine that built it. On a Mac `signing` signs it under an identifier of its own, with the entitlements Bun needs, and every native addon in it with the same certificate, so it needs no `disable-library-validation`. `files` carries files under names of their own. The same code gives the same program, so an installation with nothing new restarts nothing. The directory of the program holds nothing else: the signed addons stay in `~/Library/Caches`, or where `signing.cachesDir` says.
+- `stitchkit/service-host`: a program of `buildBunProgram` starts several times faster with `bytecode` and `splitting`, and `plugins` takes plugins of Bun.
+  `bytecode` compiles the code during the build, also with an `await` at the top. With `splitting` the program reads what an `import()` loads when it gets there, so one file holds a large command line and small commands that are called all the time. See the [guide](docs/guide/local-service.md#make-it-start-faster) and [ADR 0411](docs/decisions/0411-a-part-of-a-program-is-an-import.md).
+- `stitchkit/service-host/macos`: `window` of `buildSignedDmg` says how the disk image opens: its size, the places of the icons, their size and a picture behind them.
+  Nothing opens during the build and macOS asks for nothing. See the [guide](docs/guide/local-service.md#give-the-disk-image-a-window) and [ADR 0403](docs/decisions/0403-the-window-of-a-disk-image-is-written-not-staged.md).
+- `stitchkit/service-host/macos`: `appIdentifier` of a launcher keeps the launchers of two products apart, as macOS tells programs apart for the local network.
+- `stitchkit/service-host/macos`: `earlierInstallations` of `createMacosService` takes over a service with the `installation` of an earlier version.
+  Without it such a service is refused with `FOREIGN_OWNER`, as before.
+- `stitchkit/process`: `serviceHelper` tells how a service starts itself again as one of its helpers.
+  See the [guide](docs/guide/local-service.md#name-its-processes).
+- `stitchkit/process`, `stitchkit/service-host/work`: a command with `rights: 'own'` does not have the rights macOS gave the service, for code of somebody else such as `ffmpeg` from Homebrew.
+  Whoever could replace that file ran code with everything macOS allows the service. The command keeps its PID, its output, its name and the guard, and only it gets its `env`. See the [guide](docs/guide/local-service.md#start-code-that-is-not-yours).
+- `stitchkit/service-host/work`: `startDetachedCommand` starts a command that outlives the service that started it, such as an updater that stops it.
+  Its output goes to a file. On systemd it leaves the service for a scope of its own. See the [guide](docs/guide/local-service.md#start-a-program-that-outlives-the-service).
+- `stitchkit/service-host`: `createSystemdService` installs, updates, restarts, stops and removes a service on Linux, with the calls of `createMacosService`.
+  It works for the machine and for one user without root, asks for `linger`, and puts the program and the unit from before back when a changed one does not answer. `processes` names its processes as on a Mac. Limits and variables that the owner of the machine set in `<unit>.d` stay. See the [guide](docs/guide/local-service.md#run-it-on-linux) and [ADR 0397](docs/decisions/0397-the-owner-of-a-machine-has-a-say-beside-the-unit.md).
+- `stitchkit/service-host`, `stitchkit/service-host/macos`: `install({ keepStopped: true })` updates a service that somebody stopped and does not start it.
+- `stitchkit/service-host`: `readWritePaths` of a systemd unit names what a service with `protectSystem: 'strict'` may write.
+- `stitchkit/service-host`: `acceptDropIns` of `checkSystemdUnit`, `installAndStartSystemdUnit` and `reloadSystemdUnit` accepts what the owner of the machine set beside the unit.
+- `stitchkit/service-host`: `installProgram` puts a program that nobody signed in its place in one step, on Linux or as a trial build on a Mac.
+- `stitchkit/service-host/macos`: `installMacosApp` installs an app that the program carries in itself, with `source: { embedded: 'Home.app.zip' }`.
+  `embeddedFile` gives any other file of `buildBunProgram({ files })`. See the [guide](docs/guide/local-service.md#install-an-app).
+- `stitchkit/service-host/macos`: `teamIdentifier` of `installMacosApp`, `installMacosProgram` and `createMacosService` can be left out.
+  It is then the developer who signed the running program. `readMacosSignature` reads the identifier and the Team ID of a program, an app or a process.
+- `stitchkit/service-host/macos`: `owns` of a service tells its processes from a stranger that answers on its port, and `isCurrent` whether it runs the installed build.
+  See the [guide](docs/guide/local-service.md#ask-which-process-answers).
+- `stitchkit/service-host/macos`: `status().unfinished` tells a service whose installation was cut off from one that was stopped.
+  Both are installed and do not run. `install` finishes the first, and the second is left alone.
+- `stitchkit/service-host/macos`: `earlierIsBack` of a `NOT_READY` error says whether the earlier service is in its place again.
+- `stitchkit/local-service`: `keepAwake` keeps a Mac, or a Linux with systemd, from falling asleep while the service has something to finish.
+- `stitchkit/process`: `onLeaderStarted` gets `commandPid`, the command itself, which is not the leader under `ownerLoss: 'terminate'`.
+  Signal it, and not the group, to hold a command with `SIGSTOP`: a guard that is stopped does not see that its owner is gone. See the [guide](docs/guide/native-io.md#a-command-that-ends-with-its-owner).
+- `stitchkit/service-host/work`: a transient scope works on systemd from version 236 on, for example on Debian 12 and Ubuntu 22.04.
+  Before, version 254 was needed. See [ADR 0388](docs/decisions/0388-an-older-systemd-makes-a-scope-too.md).
+- A command can show a person a place in the window of a Mac app ([guide](docs/guide/local-service.md#show-a-place-in-the-window)).
+  - `createMacosWindowAsks` carries the question to the app and its answer back, `askMacosWindow` starts an app that is closed without disturbing anybody, and `findMacosWindowItem` finds what somebody named in words.
+  - The answer is what the window really shows. `StitchShow` of `stitchkit-macos` is the window's side.
+  - `defineMacosWindow` of the new entrypoint `stitchkit/service-host/macos/contract` makes the operations of that command and their refusals from the screens of a product. It loads in a browser.
+- `stitchkit/products/install`: `createProductUpdates` lets an installed service look for its own releases and install them when nobody is disturbed.
+  It remembers across restarts what it learned and which version did not install, and `ProductUpdateRecordSchema` of `stitchkit/products` is that record for a status or a settings page. See the [guide](docs/guide/products.md#let-a-product-update-itself) and [ADR 0390](docs/decisions/0390-a-product-decides-when-it-updates-and-stitchkit-remembers.md).
+- `stitchkit/service-host`: `explainHostRefusal` lets the person at the terminal read why macOS, launchd or systemd refused, with the next step of your product.
+- `stitchkit/files/packaging`: `checkClientPackage` proves that a client can be published and leaves no archive. `buildClientPackage` now shows its archive in `outDir` only once it is proven. [Guide](docs/guide/native-io.md#a-typed-client-as-an-npm-package)
+- `stitchkit/files`: `ensurePrivateDirectorySync` and `isOwnerOnly` keep directories and files with secrets to your account. [Guide](docs/guide/native-io.md#what-only-your-account-may-open)
+- `stitchkit/process`: `runTextCommand` runs a command that answers in text, and refuses one that fails with its own last words.
+  It is `runNativeCommand` with the output as strings. `exitCodes` names the codes that are an answer. See the [guide](docs/guide/native-io.md#a-command-that-answers-in-text).
+  A command stopped by its time or its output is refused with `TextCommandLimitError`, which has what it said until then.
+- `stitchkit/process`: `isProcessRunning` answers whether a process runs, where `process.kill(pid, 0)` is wrong about one that has exited and about one of another account.
+- `stitchkit/process`: `serviceSearchPath` is a `PATH` for a service that finds what a person installs, such as Homebrew on a Mac.
+- `stitchkit/testing/macos`: `createTestMac` is a Mac for the tests of a program that installs its own service, on Linux too.
+  It answers as launchd, the keychain and Apple's tools over real files, so a project writes none of its own. See the [guide](docs/guide/local-service.md#test-the-service) and [ADR 0389](docs/decisions/0389-the-mac-of-a-test-is-one-object-over-real-files.md).
+- `stitchkit/testing/systemd`: `createTestSystemd` stands in for systemd in the tests of a program that installs its own service, on Linux and on a Mac.
+  Unit files, their links and the program are real files in a folder of the test, nothing starts, and waiting costs no time. The same steps are run beside a real systemd in the tests of this repository. See [testing the service](docs/guide/local-service.md#test-the-service) and [ADR 0405](docs/decisions/0405-the-systemd-of-a-test-is-checked-beside-the-real-one.md).
+- `stitchkit/server`, `stitchkit/node`: `unixPeerOf` answers the `name` of the process that calls.
+- `stitchkit/products`: an installer says `returned` in `ProductInstallReportSchema` when it put the version from before back.
+  Until now it could only say `updated`, and an application could not tell a wanted return to an older version from a downgrade that is not allowed. A `switch` over `action` gets one more case. See the [guide](docs/guide/products.md#write-installsh).
+- `stitchkit/products/install`: a release of a private repository is read with the account of `gh`, where GitHub refuses without one.
+  Plans, buttons and `createProductUpdates` had 404 there. `gh: false` turns it off. See [ADR 0395](docs/decisions/0395-a-private-release-is-read-with-the-account-of-gh.md) and the [guide](docs/guide/products.md#read-a-private-repository).
+- `stitchkit/products`: two products can release from one repository, with a `tagPrefix` of their own in `ProductDescription`. [Guide](docs/guide/products.md#describe-it).
+- `stitchkit/program` is new: the folders of an installed program, the same on Linux and macOS, and its settings, described once and read back after every change. The folders of a Linux service can be named on a Mac too.
+  `defineSettingsCommand` of `stitchkit/cli` makes `<program> settings` of them, and `moveProgramFolders` takes the files out of older folders. The home is `HOME`, except the folder of another account. See [ADR 0393](docs/decisions/0393-a-program-has-one-place-for-its-files-and-its-settings.md) and [ADR 0406](docs/decisions/0406-a-program-works-in-the-home-it-is-given.md). [Guide](docs/guide/program.md).
+- `stitchkit/cli`: `--field@=page.html` gives an option the text of a file, and `--field:@=options.json` its JSON, on every command.
+  A value that begins with `@` is still text. Up to 16 MiB of UTF-8. See [ADR 0392](docs/decisions/0392-a-value-can-stand-in-a-file-and-a-command-owns-its-plan.md). [Guide](docs/guide/cli.md).
+- `stitchkit/cli`: a native command answers `--dry-run` with a plan of its own, with `dryRun` of `defineCliCommand`.
+  It runs instead of `handler`. Without it `--dry-run` prints the arguments that were read, as before.
+- `stitchkit/cli`: an unknown option or command names the nearest one, `Did you mean "--topicId"?`, and the help command to run.
+  When no name is alike, the refusal lists the options the command requires. `createCliInvoker` gives the nearest command as `error.hint`, and `unknownOption` of `CliArgumentError` is the name for a program that parses argv itself. [Guide](docs/guide/cli.md#a-name-the-cli-does-not-know).
+- `stitchkit/agent-executor/claude-sdk`: explicit host-triggered Remote Control via `ClaudeSdkSession.enableRemoteControl(enabled, options?)`, `remoteControlAvailable` from `initializationResult()` / `probeCapabilities()`, and `bridge_state` runtime events via `onEvent`.
+  - Checks `Query.enableRemoteControl()` at runtime and throws typed `ClaudeSdkRemoteControlUnsupportedError` (`CLAUDE_SDK_REMOTE_CONTROL_UNSUPPORTED`) on older SDK builds; never enables Remote Control automatically even when Claude reports `remote_control_auto_enable: true`.
+  - Returns `sessionUrl`, `connectUrl`, and `environmentId` strictly to the caller of `enableRemoteControl(true, ...)` and strips them from `bridge_state` events and error messages.
+
+  **Affects:** `stitchkit/agent-executor/claude-sdk` ClaudeSdkSession(enableRemoteControl, remoteControlAvailable), ClaudeSdkCapabilitiesProbe(remoteControlAvailable), ClaudeSdkRemoteControlOptions, ClaudeSdkRemoteControlResult, ClaudeSdkRemoteControlUnsupportedError, ClaudeRuntimeEvent(bridge_state), ClaudeRuntimeEventSchema
+
+### Fixed
+
+- `stitchkit/agent-runtime/harness`: `createHeadlessAgentHarness` preserves runtime run-context issuance when passing `{ ...runContext, instructions }` to `tools()`.
+  - Spreading `runContext` to attach loaded instructions previously produced an unregistered object that `createAgentStateTools`, `createAgentChildTools`, `createAgentScheduleTools`, and `createAgentEventSearchTools` rejected with `TypeError: ... was not issued by a runtime`. Forged or externally spread contexts are still rejected.
+
+  **Affects:** `stitchkit/agent-runtime/harness` createHeadlessAgentHarness(tools)
+
+- `stitchkit/agent-executor/claude-sdk`, `stitchkit/agent-executor/claude`: turns Claude begins on its own after a background command, subagent, Monitor event, or timer wakeup are delivered through `onTurnStarted` (`ClaudeSdkTurnStarted`, `ClaudeSdkTurnStartReasonSchema`) and matched against host turns by prompt UUID rather than arrival order.
+  - Previously, records arriving between host turns were dropped and a racing `startTurn()` absorbed an in-flight autonomous wake's deltas and `result`, losing the host prompt's real reply.
+  - `onTurnStarted` delivers the same `AgentEngineTurn` handle (`deltas`, `interrupt`, `respond`) with `turnId`, `nativeThreadId`, `reason` (`'task-notification' | 'autonomous'`), and optional `taskNotifications`; autonomous turns support `canUseTool` / `onPermissionRequest`, `onTurnUsage`, `interrupt()`, and `steerTurn()`, while `startTurn()` refuses immediately once an autonomous turn is active and isolates racing prompts by `command_lifecycle` / `user_message_uuid` / `result.origin`.
+
+  **Affects:** `stitchkit/agent-executor/claude-sdk` createClaudeSdkDriver(onTurnStarted), ClaudeSdkDriverConfig(onTurnStarted), ClaudeSdkTurnStarted, ClaudeSdkTurnStartReason, ClaudeSdkTurnStartReasonSchema; `stitchkit/agent-executor/claude` createClaudeCliDriver(behaviour)
+- `stitchkit/tools/connections`: `mountConnections` reads every page of an MCP server's `tools/list`.
+  It read the first page and dropped the rest without a word, so the later tools of a large server were missing. A server that hands out cursors without end is refused.
+
+  **Affects:** `stitchkit/tools/connections` mountConnections(behaviour)
+- `stitchkit/service-host`: a program of `buildBunProgram` for an Intel Mac does not carry the signature of Bun, which belongs to another file.
+  Bun leaves the signature of its authors when it compiles. Without `signing` the program has none now, which Intel allows; with it nothing changes.
+
+  **Affects:** `stitchkit/service-host` buildBunProgram
+- `stitchkit/agent-runtime`: `structuredCompaction` takes `keepRecentTurns: 0`, so a conversation whose last turn alone fills the window can be compacted.
+  It was refused, although `selectCompactableHistory` took it. `selectAgentHistory` took it too and then protected every turn instead of none.
+
+  **Affects:** `stitchkit/agent-runtime` structuredCompaction(keepRecentTurns), selectAgentHistory(keepRecentTurns)
+- `stitchkit/service-host/macos`: a Swift build waits for its turn as long as the queue of the machine lets it, and `queueWaitMs` of the program says how long.
+  A deadline of two hours over the whole wait cut it short when the queue had added time, and was told as `Command deadline exceeded`. A build that got no turn is refused with `BUILD_NOT_STARTED`, and the ten minutes of the compiler begin when it starts. See the [guide](docs/guide/local-service.md#build-an-app).
+
+  **Affects:** `stitchkit/service-host/macos` buildMacosApp, buildSwiftProgram, runMacosAppLive, MacosSwiftProgram(queueWaitMs), BuildSwiftProgramOptions(queueWaitMs)
+- `bunx stitchkit upgrade` does not read `.release` and the `target` of Cargo as source of the project.
+  With kept releases or a Rust part in the project it took gigabytes of memory and minutes, or did not end.
+- `bunx stitchkit upgrade` plans the way to a build made before its release, such as a preview archive or a release candidate.
+  It refused such a version. What is not released yet is read from `[Unreleased]` of the changelog in the package and listed under the version of the build.
+- `stitchkit/env`, `stitchkit/program`, `stitchkit/cli`, `stitchkit/server`: a bundle no longer carries all of Zod with its messages in every language.
+  A bundle of a program is 310 to 360 KB smaller when minified. Two places read a class through `z.core`, and a bundler keeps such a nested namespace whole. The entrypoints for tools, the agent runtime and tests are smaller by the same.
+
+  **Affects:** `stitchkit/env` behaviour; `stitchkit/program` behaviour; `stitchkit/cli` behaviour; `stitchkit/server` behaviour; `stitchkit/tools` behaviour; `stitchkit/agent-runtime` behaviour
+- `stitchkit/files`: the native modules for the Mac are signed with a Developer ID, so Apple accepts an app or a disk image that has them inside an archive.
+  Apple looks into archives when it notarizes, and it refused the whole image for the two unsigned files. A program on a Mac takes the signed modules with its next build. See [ADR 0407](docs/decisions/0407-the-native-module-is-signed-before-it-is-packed.md).
+
+  **Affects:** `stitchkit/files` behaviour
+- `stitchkit/server`: a server that stops while an answer is on its way closes as soon as the answer is out, also beside a connection that has asked nothing.
+  `shutdown` waited for the silent connection until its deadline and called the result `forced`, although every answer had arrived.
+
+  **Affects:** `stitchkit/server` createServer(behaviour)
+- `stitchkit/node`: a server that stops while an answer is on its way closes the connection of that answer.
+  The connection stayed open for a next request that nobody would take, so `shutdown` ended at its deadline as `forced`.
+
+  **Affects:** `stitchkit/node` serveNode(behaviour)
+- `stitchkit/service-host/macos`: a question about a service in another home directory is answered and not refused.
+  `status`, `owns` and `isCurrent` of `createMacosService` failed with `FOREIGN_HOME` under a changed `HOME`, so a program that asks for its service at the first start failed in a test with a home of its own. Without a definition there they say that nothing is installed, as `uninstall` did. What would change something is still refused, now by `createSystemdService` too.
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(status, owns, isCurrent)
+- `stitchkit/service-host/macos`: a trial with another `HOME` no longer finds the app of the person in `/Applications`.
+  The folder is the same from every home, so a trial of an installer replaced the app that the person works with. `inspectMacosApp` now says that nothing is installed there, `uninstallMacosApp` answers `false`, and `installMacosApp` is refused with `FOREIGN_HOME`, as the service is.
+
+  **Affects:** `stitchkit/service-host/macos` installMacosApp, inspectMacosApp, uninstallMacosApp
+- `stitchkit/service-host/macos`: an update that went back to the earlier build fails only when the earlier service answers again.
+  `install` and `restart` returned as soon as its process ran, so a check in the same second found a closed port. When it does not answer in `readyTimeoutMs`, the message says so. `createSystemdService` does the same. See the [guide](docs/guide/local-service.md#when-an-update-does-not-answer).
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(install, restart)
+- `stitchkit/realtime`: a released app keeps receiving an event after the server adds a field to it.
+  A client on a socket rejected the whole event or acknowledgement for one unknown key, while `createClient` dropped such a key. Both follow one rule now. A server still reads its clients strictly, and an event with `ack` that a server sends is still refused with a reason ([ADR 0404](docs/decisions/0404-a-client-on-a-socket-drops-what-it-does-not-know.md)).
+
+  **Affects:** `stitchkit/realtime` bindRealtimeClient(on, request, emit), createRealtimeClient(on, request, emit); `stitchkit` bindRealtimeClient(on, request, emit), createRealtimeClient(on, request, emit)
+- `stitchkit`: `createClient` keeps every known field of an answer declared as a union, such as `{ id }` or `{ id, name }`.
+  The first branch that fitted was taken and `name` was dropped as unknown, without an error, since 0.142.0.
+
+  **Affects:** `stitchkit` createClient; `stitchkit/http` createClient; `stitchkit/remote` implementRemote
+- `stitchkit/service-host/macos`: `buildMacosApp` builds an app with a name in any language, such as `カフェ`.
+  It was refused as no plain file name. The program inside is then named by the last part of `bundleIdentifier`, unless `executableName` says otherwise.
+  **Affects:** `stitchkit/service-host/macos` buildMacosApp(name)
+- `stitchkit/server`: one Ctrl-C stops a program that was started with `bun run` cleanly.
+  The terminal signals the program and `bun run` passes the signal on, so it came twice, and the second one forced the shutdown: requests were cut and the exit code was a failure. A signal within 100 ms of the first is now the same press, also for `bindStdioProcessSignals` ([ADR 0398](docs/decisions/0398-one-ctrl-c-is-one-signal.md)).
+
+  **Affects:** `stitchkit/server` bindProcessSignals; `stitchkit/node` bindProcessSignals; `stitchkit/tools/mcp` bindStdioProcessSignals
+
+- `stitchkit/server`: `serveFile` and `staticRoute` name the type of `.xml`, `.webmanifest`, `.woff` and `.vtt` files.
+  They were `application/octet-stream`, so a browser downloaded a `sitemap.xml` and refused subtitles.
+
+  **Affects:** `stitchkit/server` serveFile(behaviour), staticRoute(behaviour)
+
+- `stitchkit/cli`: the refusal of an unknown short option no longer repeats its value.
+  `-t=<token>` and `-t<token>` were written to stderr whole, also when they stood before the command.
+
+  **Affects:** `stitchkit/cli` createCli, parseCliArgs
+
+- `stitchkit/local-service`: `keepServiceLogShort` no longer ends the service when the log cannot be cut.
+  An error of the file, such as a full disk, was thrown in a timer. It now goes to `onError`, once until the log can be cut again, and by default to `console.error`.
+
+  **Affects:** `stitchkit/local-service` keepServiceLogShort
+- `stitchkit/service-host`, `stitchkit/service-host/work`: the systemd of a user is found from a shell of `sudo -u` or `su`.
+  Such a shell names no `XDG_RUNTIME_DIR`, or that of whoever typed the command, and every call failed. Now the directory of the user who runs the command is taken.
+
+  **Affects:** `stitchkit/service-host` createDefaultSystemdHostAdapter, installAndStartSystemdUnit, reloadSystemdUnit, checkSystemdUnit; `stitchkit/service-host/work` launchWork, workCommand, probeWorkBoundary
+- `stitchkit/service-host`: a unit whose program ends while `systemctl restart` still runs is `UNSTABLE_CANDIDATE`, as one that ends a moment later.
+  On older versions of systemd it was `COMMAND_FAILED`, which says that `systemctl` refused.
+
+  **Affects:** `stitchkit/service-host` installAndStartSystemdUnit, reloadSystemdUnit
+- `stitchkit/service-host/macos`: a Swift program that starts in `main.swift` compiles.
+  Its first line was refused with `statements are not allowed at the top level`; only `@main` worked.
+
+  **Affects:** `stitchkit/service-host/macos` buildSwiftProgram, buildMacosApp
+- `stitchkit/service-host/macos`: `parseCodesignDetails` answers `teamIdentifier: null` for a signature without a developer.
+  It gave the words `not set`, which `codesign` prints there.
+
+  **Affects:** `stitchkit/service-host/macos` parseCodesignDetails
+- `stitchkit/service-host/macos`: an update of a service that does not answer in `readyTimeoutMs` is replaced by the build from before.
+  Its app, its program, the names of its processes and its definition are back, and it runs again. Before, only a service that moved from another place went back, and one updated in its place stayed with the build that did not answer. Where nothing is left to go back to, the new build stays, and the error says why. See the [guide](docs/guide/local-service.md#when-an-update-does-not-answer).
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(install, restart)
+- `stitchkit/process`: `ownerLoss: 'terminate'` works in a file that a compiled program runs with `BUN_BE_BUN=1`.
+  The command did not start, or it got `BUN_BE_BUN` too when the caller added it for the guard. The guard now has the variable and the command only what its own `env` says. The same is true for `placement: { kind: 'process-root' }`.
+
+  **Affects:** `stitchkit/process` runNativeCommand(ownerLoss), streamNativeCommand(ownerLoss); `stitchkit/service-host/work` workCommand, launchWork
+- `stitchkit/process`: a deadline, a cancellation or the loss of the owner ends every process of the command.
+  A process with a group of its own went on, such as each compiler that `swiftc` starts. Only a daemon that called `setsid` is left alone. See [ADR 0394](docs/decisions/0394-a-stopped-command-ends-with-its-whole-session.md) and the [guide](docs/guide/native-io.md#stopping-a-group-and-its-descendants).
+
+  **Affects:** `stitchkit/process` runNativeCommand, streamNativeCommand, runTextCommand, managedSubprocessResource
+- `stitchkit/process`: StitchKit asks `/bin/ps` about processes and not the first `ps` on `PATH`.
+  In a Mac service a `ps` that somebody put on `PATH` ran with the rights of the service. A system without `/bin/ps` is asked by name, as before.
+
+  **Affects:** `stitchkit/process` runNativeCommand, streamNativeCommand
+- `stitchkit/process`: a command that `SIGPIPE` or `SIGXFSZ` ended is reported so under `ownerLoss: 'terminate'`.
+  The guard ignored the signal that it repeats, and the result was exit code 0. A command started as a process root ignored both signals, so it went on writing to a closed pipe.
+
+  **Affects:** `stitchkit/process` runNativeCommand(ownerLoss), streamNativeCommand(ownerLoss); `stitchkit/service-host/work` workCommand, launchWork
+- `stitchkit/process`: an operation in a process of its own, `runOperationProcess`, answers with its deadline or its cancellation on Bun 1.5 and Node too.
+  They end a process that has no work left, so a handler that waited only for its signal looked like a crash: `OPERATION_PROCESS_FAILED` instead of `REQUEST_TIMEOUT`.
+
+  **Affects:** `stitchkit/process` runOperationProcess
+- `stitchkit/server`, `stitchkit/node`: `await signals.promise` of `bindProcessSignals` keeps an application running that does nothing but wait for its signal.
+  Bun 1.5 and Node end a process that has no work left, with code 13, for example while every server of it is being restarted.
+
+  **Affects:** `stitchkit/server` bindProcessSignals; `stitchkit/node` bindProcessSignals
+- `stitchkit/server`: `development: false` of `createServer` reaches Bun, on a port and on a Unix socket.
+  Only a true value was handed on. So Bun printed source code and paths into the log of a service whenever the stream of an answer broke, unless `NODE_ENV` was `production`.
+
+  **Affects:** `stitchkit/server` createServer(development)
+- `stitchkit/service-host/macos`: an update whose program ends after two seconds or more fails at once.
+  launchd started it again and again, and the installation waited for all of `readyTimeoutMs`, 90 seconds by default, before the earlier build came back.
+
+  **Affects:** `stitchkit/service-host/macos` createMacosService(install, restart)
+- `stitchkit/service-host/macos`: `keepMacosAppLive` with `behindArgs` starts an app that did not run behind the others too.
+  It came to the front over the app the person worked in. `installMacosApp` does the same with `open: 'behind'`.
+
+  **Affects:** `stitchkit/service-host/macos` keepMacosAppLive(behindArgs), installMacosApp(open)
+- `stitchkit/service-host/macos`: an installation that succeeds removes what a killed one left.
+  A whole copy of the app stayed in `<name>.app.install.noindex` or in `~/Library/Caches` for good. The next `installMacosApp`, `replaceAppBundle` or `install` of a service removes it, also when nothing is new. One that still runs keeps its own, and a copy marked `RECOVERY` stays.
+
+  **Affects:** `stitchkit/service-host/macos` installMacosApp, replaceAppBundle, createMacosService(install, uninstall)
+- `stitchkit/server`: a generated Swift client gives back the memory of what it read from a Unix socket.
+  A connection kept every byte that had passed through it, so an app that follows a service grew for as long as it was open: 160 MB of a stream held 160 MB. Generate the client again and build the app.
+
+  **Affects:** `stitchkit/server` generateSwiftSDK
+
+- `stitchkit/service-host`, `stitchkit/service-host/macos`: `install` of a service that is current leaves the file of its program untouched, when an installer of its own puts that program there.
+  It got one more name for a moment, also when there was nothing to do. A process that read the program meanwhile could fail with `File changed while reading`. With `program.install` the names are still made, because that function may replace the file.
+
+  **Affects:** `stitchkit/service-host` createSystemdService(install, restart); `stitchkit/service-host/macos` createMacosService(install, restart)
+- `stitchkit/service-host`: a program whose path has a `$` in it starts under systemd.
+  The sign was doubled there, as in an argument, and systemd looked for a file with two of them.
+
+  **Affects:** `stitchkit/service-host` renderSystemdServiceUnit(execStart, execStartPre), createSystemdService
+- `stitchkit/agent-runtime/sandbox`: macOS Seatbelt allowlist profiles grant `(allow file-read* (literal "/"))` and `/private/var/select` so `dyld` and `/bin/sh` launch cleanly without opening `(subpath "/")` or denied secrets.
+  Under `(deny file-read*)` without `(literal "/")`, macOS `dyld` aborted every spawned process with `SIGABRT`, causing `createCommandSandbox().probe()` to report unavailable.
+
+  **Affects:** `stitchkit/agent-runtime/sandbox` buildSeatbeltProfile, createCommandSandbox
+- `stitchkit/agent-runtime/sandbox`: `WorkspacePathPolicy` skips external `protectedPaths` walks when all workspace hardlinks are accounted for, batches concurrent directory scans, and races filesystem calls against the inspection abort signal.
+  Workspaces with hardlinked files no longer time out walking large external protected directories sequentially or hang on stalled `fs.stat` calls when cancelled.
+
+  **Affects:** `stitchkit/agent-runtime/sandbox` createWorkspacePathPolicy(scanSecurityPaths, assertInsideWorkspace), createCommandSandbox
+- `stitchkit/agent-runtime/coding-tools`: `createAgentFileCheckpoints` resolves absolute targets that enter the workspace through a symlinked root ancestor (such as macOS `/var` -> `/private/var`) while still refusing internal symlinks and escapes.
+
+  **Affects:** `stitchkit/agent-runtime/coding-tools` createAgentFileCheckpoints(writer, writeHooks)
+
 ## [0.151.1] - 2026-12-25
 
 A notarization that Apple has not answered in time names its submission, so it can be waited for.
@@ -551,6 +1016,8 @@ Drive Claude 5 and GPT-6 thinking options natively, and make Claude SDK capabili
 
 ### Fixed
 
+- `stitchkit/agent-runtime`: with `runs.coalescePending`, conversations that share one `runs.key` each keep their own waiting run. Before, the third message on the key was refused with `AgentRuntimeConflictError` and lost.
+  **Affects:** `stitchkit/agent-runtime` createAgentRuntime(runs)
 - `stitchkit/agent-runtime` — client tool calls return to the model, and are stored, at the position the provider emitted them, so `[thinking, tool_use, thinking, tool_use]` keeps its order and its signatures.
   **Affects:** `stitchkit/agent-runtime` behaviour
 - `stitchkit/agent-runtime` — turns kept after compaction or a `selectAgentHistory` eviction are sent without the Claude thinking that the cut invalidated; other providers' reasoning is kept.

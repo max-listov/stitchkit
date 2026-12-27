@@ -2,6 +2,7 @@ import { systemContract } from '@app/shared';
 import { createClient, createHttpClient } from 'stitchkit';
 import { z } from 'zod';
 import { assertDeploymentIsAnswering } from './deployment-preflight';
+import { assertLiveSocket } from './live-smoke';
 import { assertLiveSurface } from './surface-snapshot';
 import { loadToolingEnv } from './tooling-env';
 import {
@@ -41,12 +42,13 @@ if (!Object.keys(openApi.paths).includes('/api/system/status')) {
 }
 
 await assertLiveSurface(apiOrigin);
+await assertLiveSocket(apiOrigin, toolingEnv.SMOKE_WEB_ORIGIN);
 await assertPublicWebSurface(toolingEnv.SMOKE_WEB_ORIGIN);
 await assertArtifactIsPlacementFree(toolingEnv.SMOKE_WEB_ORIGIN, {
-  origin: toolingEnv.PUBLIC_WEB_ORIGIN,
+  origin: toolingEnv.WEB_PUBLIC_URL,
   hosts: toolingEnv.PUBLIC_WEB_HOSTS,
 });
 
 console.log(
-  'Runtime HTTP, typed client, OpenAPI, MCP, public web and placement-free artifact smoke passed',
+  'Runtime HTTP, typed client, OpenAPI, MCP, socket, public web and placement-free artifact smoke passed',
 );

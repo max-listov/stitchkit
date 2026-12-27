@@ -18,6 +18,19 @@ export function issueRunContext<CONTEXT extends object>(context: CONTEXT): CONTE
   return context;
 }
 
+/**
+ * Derive an extended run context (for example adding loaded harness instructions) while
+ * preserving runtime issuance only when `base` was itself issued by a runtime.
+ */
+export function deriveIssuedRunContext<BASE extends object, DERIVED extends BASE>(
+  base: BASE,
+  derived: DERIVED,
+): DERIVED {
+  if (!issued.has(base)) return derived;
+  issued.add(derived);
+  return derived;
+}
+
 /** The conversation a run context's tools act for; refuses a context no runtime issued. */
 export function conversationOfRun(
   run: AgentRuntimeRunContext<unknown>,

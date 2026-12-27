@@ -19,7 +19,7 @@
     "socket.io"
   ],
   "license": "MIT",
-  "author": "Max Listov <maxlistov@gmail.com>",
+  "author": "Max Listov",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/max-listov/stitchkit.git",
@@ -277,6 +277,16 @@
       "import": "./dist/entrypoints/testing.js",
       "default": "./dist/entrypoints/testing.js"
     },
+    "./testing/macos": {
+      "types": "./dist/entrypoints/testing/macos.d.ts",
+      "import": "./dist/entrypoints/testing/macos.js",
+      "default": "./dist/entrypoints/testing/macos.js"
+    },
+    "./testing/systemd": {
+      "types": "./dist/entrypoints/testing/systemd.d.ts",
+      "import": "./dist/entrypoints/testing/systemd.js",
+      "default": "./dist/entrypoints/testing/systemd.js"
+    },
     "./agent-runtime/sandbox": {
       "types": "./dist/entrypoints/agent-runtime/sandbox.d.ts",
       "import": "./dist/entrypoints/agent-runtime/sandbox.js",
@@ -306,6 +316,11 @@
       "types": "./dist/entrypoints/service-host/macos.d.ts",
       "import": "./dist/entrypoints/service-host/macos.js",
       "default": "./dist/entrypoints/service-host/macos.js"
+    },
+    "./service-host/macos/contract": {
+      "types": "./dist/entrypoints/service-host/macos/contract.d.ts",
+      "import": "./dist/entrypoints/service-host/macos/contract.js",
+      "default": "./dist/entrypoints/service-host/macos/contract.js"
     },
     "./service-host/work": {
       "types": "./dist/entrypoints/service-host/work.d.ts",
@@ -386,6 +401,16 @@
       "types": "./dist/entrypoints/voice.d.ts",
       "import": "./dist/entrypoints/voice.js",
       "default": "./dist/entrypoints/voice.js"
+    },
+    "./voice/deepgram": {
+      "types": "./dist/entrypoints/voice/deepgram.d.ts",
+      "import": "./dist/entrypoints/voice/deepgram.js",
+      "default": "./dist/entrypoints/voice/deepgram.js"
+    },
+    "./voice/elevenlabs": {
+      "types": "./dist/entrypoints/voice/elevenlabs.d.ts",
+      "import": "./dist/entrypoints/voice/elevenlabs.js",
+      "default": "./dist/entrypoints/voice/elevenlabs.js"
     },
     "./sync": {
       "types": "./dist/entrypoints/sync.d.ts",
@@ -496,6 +521,11 @@
       "types": "./dist/entrypoints/local-service.d.ts",
       "import": "./dist/entrypoints/local-service.js",
       "default": "./dist/entrypoints/local-service.js"
+    },
+    "./program": {
+      "types": "./dist/entrypoints/program.d.ts",
+      "import": "./dist/entrypoints/program.js",
+      "default": "./dist/entrypoints/program.js"
     }
   },
   "publishConfig": {
@@ -503,7 +533,7 @@
   },
   "scripts": {
     "build:native-contained-files": "node scripts/build-contained-files-native.mjs",
-    "fetch:native-contained-files": "bun scripts/fetch-contained-files-native.ts",
+    "sign:native-contained-files": "bun scripts/sign-contained-files-native.ts",
     "check": "bun x tsc --noEmit",
     "build:js": "bun run build:entrypoints && bun scripts/preserve-webpack-ignore.mjs",
     "build:types": "bun x tsc -p tsconfig.build.json --emitDeclarationOnly && bun scripts/rewrite-declaration-specifiers.mjs",
@@ -622,6 +652,7 @@
     "@typescript/typescript6": "^6.0.2",
     "ai": "^7.1.5",
     "ajv": "^8.20.0",
+    "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
     "fake-indexeddb": "^6.2.9",
     "google-auth-library": "^11.4.0",

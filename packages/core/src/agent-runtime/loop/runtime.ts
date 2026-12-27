@@ -49,9 +49,11 @@ import type {
 } from './coordinator';
 import type { ModelInvocationLedger } from './invocations';
 import type { AgentObservability } from './observability';
+import type { AgentQuietWindow } from './quiet-window';
 import type { AgentRetryPolicy } from './retry-policy';
 import type { AgentStepBarriers } from './run-step-barriers';
 import type { AgentStepSpend } from './run-step-spend';
+import type { AgentToolSwitchOffPolicy } from './run-tool-switch-off';
 import { abandonAgentRun, closeAgentRuntime, interruptAgentRun } from './runtime-control';
 import { recoverAgentRuns, resumeAgentRun } from './runtime-recovery';
 import { createAgentRuntimeState } from './runtime-state';
@@ -246,6 +248,12 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
     key?(input: AgentRuntimeInput): string;
     inputPolicy?: AgentInputPolicy | ((input: AgentRuntimeInput) => AgentInputPolicy);
     coalescePending?: boolean;
+    /**
+     * Optional quiet window before starting a queued run. Returning `{ quietMs, maxMs }` holds
+     * execution (never durable recording) so follow-up human messages for the same conversation
+     * join the same run via `coalesceIntoRunId`. Returning `undefined` starts immediately.
+     */
+    quietWindow?(input: AgentRuntimeInput): AgentQuietWindow | undefined;
   };
   loop?: {
     maxSteps?: number;
@@ -276,6 +284,8 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
     prepareStep?: AgentRuntimePrepareStep<NoInfer<CONTEXT>, NoInfer<TOOLS>>;
     /** First-class hook to rewrite an inactive, unknown or invalid tool call before execution. */
     repairToolCall?: AgentToolCallRepairFunction;
+    /** Switch off a single tool for the rest of the answer after consecutive identical failures. */
+    switchOffTool?: AgentToolSwitchOffPolicy;
     stopPolicies?: readonly AgentRuntimeStopPolicy<NoInfer<CONTEXT>>[];
     toolApproval?: AgentToolApprovalConfiguration<NoInfer<TOOLS>, NoInfer<CONTEXT>>;
     /** Enables WebCrypto HMAC-SHA256 binding between approval request and exact tool call/input. */
@@ -293,10 +303,13 @@ export interface AgentRuntimeConfig<CONTEXT, TOOLS extends AgentToolSet = AgentT
     maxContinuations?: number;
     /** Whole-step policy hook invoked once all tool calls on a step are parsed and validated. */
     beforeStepToolCalls?: AgentStepToolCallBatchHook<NoInfer<CONTEXT>>;
-    /** Invoked when a provider attempt is discarded for retry, with its failure reason and any billed usage. */
+    /** Invoked when a provider attempt is discarded for retry, with its failure and any billed usage. */
     onAttemptDiscarded?(input: {
       readonly attempt: number;
+      readonly model?: { readonly provider: string; readonly modelId: string };
       readonly reason: AgentProviderFailureReason;
+      /** What the attempt failed with, for your log; an `AgentProviderError` names status and request. */
+      readonly error: unknown;
       readonly usage?: AgentUsage;
     }): void | Promise<void>;
     /** Invoked when a provider announces the start of a streamed tool-call input block. */
@@ -458,7 +471,10 @@ export function createAgentRuntime<CONTEXT, TOOLS extends AgentToolSet>(
     interrupt: (input) => interruptAgentRun(state, input),
     abandon: (input) => abandonAgentRun(state, input),
     recover: (options) => recoverAgentRuns(state, options),
-    stop: (conversationKey, reason) => state.coordinator.stop(conversationKey, reason),
+    stop: (conversationKey, reason) => {
+      state.quietWindows.closeKey(conversationKey);
+      return state.coordinator.stop(conversationKey, reason);
+    },
     close: (options = {}) => closeAgentRuntime(state, options),
   };
 }

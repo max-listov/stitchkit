@@ -134,6 +134,8 @@ export interface CliCommandPresentation {
   outputSchema?: ZodType;
   /** A contract stream: the command prints a line per item, and `outputSchema` is one item. */
   stream?: true;
+  /** The command answers `--dry-run` itself, with its own plan. */
+  ownDryRun?: true;
   /** Canonical field name → one short alias. */
   aliases: ReadonlyMap<string, string>;
   /**

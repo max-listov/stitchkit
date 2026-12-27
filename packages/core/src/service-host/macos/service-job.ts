@@ -1,18 +1,21 @@
 /** The launchd job of a service: whose it is, how it starts, and how it moves to a new place. */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
-import { raceAbort } from '../../internal/abort-race';
-import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
+import { assertTimerMs } from '../../internal/deadline';
 import { messageOf } from '../../internal/error-message';
-import { sleep } from '../../internal/timers';
 import { bootoutLaunchdJob, inspectLaunchdJob, reloadLaunchdJob } from '../launchd';
 import type { LaunchdJobInspection } from '../launchd-inspect';
 import { createDefaultLaunchdHostAdapter, readLaunchdPlist } from '../launchd-plist';
+import { LaunchdJobError } from '../launchd-render';
+import { createServiceChange } from '../service-change';
+import { createServiceReadiness } from '../service-readiness';
 import { MacosAppError } from './app-error';
 import { definitionOf, INSTALLATION_VARIABLE, programOf } from './service-definition';
 import type { MacosServiceOptions, MacosServiceStatus } from './service-options';
-import { createServicePlaces, type EarlierPlace } from './service-place';
+import { childrenOf, createServicePlaces, type EarlierPlace } from './service-place';
 import { type ServiceMachine, scopeOf, thisMachine } from './service-scope';
+import { createWayBack } from './service-way-back';
+import { ownTeamIdentifier } from './signature';
 
 const DEFAULT_READY_TIMEOUT_MS = 90_000;
 const DEFAULT_EXIT_TIMEOUT_SECONDS = 25;
@@ -20,14 +23,27 @@ const DEFAULT_EXIT_TIMEOUT_SECONDS = 25;
 const UNLOAD_MARGIN_MS = 5_000;
 const STABLE_MS = 2_000;
 const START_TIMEOUT_MS = 15_000;
-const OUTDATED_PAUSE_MS = 200;
-/** A service that has been running answers at once; one that does not in this time hangs. */
-const HEALTHY_WITHIN_MS = 10_000;
+/** What launchd says of a program that ends as soon as it starts. */
+const ENDED_AT_ONCE = new Set<string>(['UNSTABLE_CANDIDATE', 'START_TIMEOUT']);
 /** What another installation leaves to be known by. */
 const DefinitionSchema = z.object({
   ProgramArguments: z.array(z.string()).optional(),
   EnvironmentVariables: z.record(z.string(), z.string()).optional(),
 });
+
+function parseMovedFrom(
+  movedFrom: NonNullable<MacosServiceOptions['movedFrom']>,
+  hasBundle: boolean,
+) {
+  if (movedFrom.length > 0 && !hasBundle)
+    throw new MacosAppError('INVALID_CONFIG', 'movedFrom is for a service with `bundle`');
+  const earlierPrograms = movedFrom.map((from) =>
+    typeof from === 'string' ? { path: from } : from,
+  );
+  if (!earlierPrograms.every(({ path }) => isAbsolute(path)))
+    throw new MacosAppError('INVALID_CONFIG', 'movedFrom holds absolute paths');
+  return earlierPrograms;
+}
 
 /** The job of one service. Nothing happens until one of its calls. */
 export function createServiceJob(
@@ -39,15 +55,9 @@ export function createServiceJob(
   const runner = options.runner ?? adapter;
   const scope = scopeOf(options, runner, machine);
   const { home, plistPath, isForeignHome } = scope;
-  const source = programOf(options, home, machine.root);
+  const source = programOf(options, home, runner, machine.root);
   const { path: program, app } = source;
-  if (movedFrom.length > 0 && !bundle)
-    throw new MacosAppError('INVALID_CONFIG', 'movedFrom is for a service with `bundle`');
-  const earlierPrograms = movedFrom.map((from) =>
-    typeof from === 'string' ? { path: from } : from,
-  );
-  if (!earlierPrograms.every(({ path }) => isAbsolute(path)))
-    throw new MacosAppError('INVALID_CONFIG', 'movedFrom holds absolute paths');
+  const earlierPrograms = parseMovedFrom(movedFrom, bundle !== undefined);
   const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
   assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
   const exitTimeoutSeconds = options.exitTimeoutSeconds ?? DEFAULT_EXIT_TIMEOUT_SECONDS;
@@ -58,9 +68,9 @@ export function createServiceJob(
           app,
           identifier: bundle.identifier,
           teamIdentifier: async () =>
-            typeof bundle.teamIdentifier === 'string'
-              ? bundle.teamIdentifier
-              : bundle.teamIdentifier(),
+            typeof bundle.teamIdentifier === 'function'
+              ? bundle.teamIdentifier()
+              : (bundle.teamIdentifier ?? ownTeamIdentifier(runner)),
           movedFrom: earlierPrograms,
           home,
           plistPath,
@@ -71,6 +81,7 @@ export function createServiceJob(
   assertTimerMs('createMacosService exitTimeoutSeconds in milliseconds', unloadTimeoutMs);
 
   const job = () => ({ label, ...scope.target, adapter });
+  const change = createServiceChange({ adapter, definitionPath: plistPath, runner });
 
   function foreign(owner: string, mine: string): never {
     throw new MacosAppError(
@@ -107,57 +118,68 @@ export function createServiceJob(
       owner === undefined || owner === program ? undefined : await places?.earlier(owner);
     if (owner !== undefined && owner !== program && !earlier) foreign(owner, program);
     const installation = written?.EnvironmentVariables?.[INSTALLATION_VARIABLE];
+    const { earlierInstallations = [] } = options;
     // A definition from before the option was used names nobody and is taken over.
-    if (installation !== undefined && installation !== options.installation)
+    if (
+      installation !== undefined &&
+      installation !== options.installation &&
+      earlierInstallations !== 'any' &&
+      !earlierInstallations.includes(installation)
+    )
       foreign(installation, options.installation ?? program);
     return { loaded, earlier };
   }
+
+  /** Another home without a definition never had a service, so a question about it has an answer. */
+  const hasNothingHere = async () =>
+    (await isForeignHome()) && (await adapter.readFile(plistPath)) === null;
+
+  const absent: MacosServiceStatus = {
+    ...{ installed: false, running: false, stopped: false, pid: null, lastExit: null },
+    ...{ plistPath, logPath, movePending: false, unfinished: false },
+  };
+
+  /** One rule for owner-stopped across `status().stopped`, `keepStopped`, and `servicePart`. */
+  const isStopped = async (
+    loaded: Pick<LaunchdJobInspection, 'loaded'>,
+    installed: boolean,
+  ): Promise<boolean> => installed && !loaded.loaded && !(await change.isCutOff());
 
   async function statusFrom(
     loaded: LaunchdJobInspection,
     movePending = false,
   ): Promise<MacosServiceStatus> {
+    const installed = (await adapter.inspectPath(plistPath)).kind === 'file';
+    const cutOff = await change.isCutOff();
     return {
-      installed: (await adapter.inspectPath(plistPath)).kind === 'file',
+      installed,
       running: loaded.pid !== null,
+      stopped: installed && !loaded.loaded && !cutOff,
       pid: loaded.pid,
       lastExit: loaded.lastTerminatingSignal ?? loaded.lastExitCodeRaw,
       plistPath,
       logPath,
       movePending,
+      unfinished: loaded.pid === null && cutOff,
     };
   }
 
-  /** Whether the running process is of the installed build. */
-  async function isCurrent(signal: AbortSignal): Promise<boolean> {
-    const { pid } = await inspectLaunchdJob(job());
-    return (await raceAbort(options.ready(signal, { pid }), signal)) !== 'outdated';
+  /** Whether a process is the one launchd started, or one that it started itself. */
+  async function owns({ pid: started }: Pick<LaunchdJobInspection, 'pid'>, pid: number) {
+    if (started === null || started === pid) return started === pid;
+    return (await childrenOf(started, runner)).includes(pid);
   }
 
-  /** Whether a service that nobody has just started answers, and with the installed build. */
-  async function isHealthy(): Promise<boolean> {
-    const limitMs = Math.min(readyTimeoutMs, HEALTHY_WITHIN_MS);
-    const hangs = () => new Error(`no answer within ${limitMs} ms`);
-    // Why it does not answer is told by the start that follows, if that one fails too.
-    return withSignalDeadline(limitMs, undefined, hangs, isCurrent).catch(() => false);
-  }
-
-  /** Waits until the process that was just started answers. */
-  async function waitUntilReady(): Promise<void> {
-    const timedOut = () => new Error(`no answer within ${readyTimeoutMs} ms`);
-    try {
-      await withSignalDeadline(readyTimeoutMs, undefined, timedOut, async (signal) => {
-        // Until the old process has let go of the socket it may still answer.
-        while (!(await isCurrent(signal))) await sleep(OUTDATED_PAUSE_MS, signal);
-      });
-    } catch (cause) {
-      throw new MacosAppError(
+  const { backAgain, isHealthy, waitUntilReady } = createServiceReadiness({
+    ...{ owns, readyTimeoutMs, ready: options.ready },
+    inspect: () => inspectLaunchdJob(job()),
+    notReady: (why, cause) =>
+      new MacosAppError(
         'NOT_READY',
-        `The service ${label} started but is not ready: ${messageOf(cause)}. Its log: ${logPath}`,
+        `The service ${label} started but is not ready: ${why}. Its log: ${logPath}`,
         { cause },
-      );
-    }
-  }
+      ),
+  });
 
   const load = (definition: string, expectedProgram: string, mode = scope.plistMode) =>
     reloadLaunchdJob({
@@ -176,50 +198,49 @@ export function createServiceJob(
     definition: string,
     earlier?: EarlierPlace,
   ): Promise<MacosServiceStatus> {
-    await load(definition, earlier?.program ?? program);
+    try {
+      await load(definition, earlier?.program ?? program);
+    } catch (cause) {
+      if (!(cause instanceof LaunchdJobError) || !ENDED_AT_ONCE.has(cause.code))
+        throw cause;
+      throw new MacosAppError(
+        'NOT_READY',
+        `The service ${label} does not stay running: ${messageOf(cause)}. Its log: ${logPath}`,
+        { cause },
+      );
+    }
     await waitUntilReady();
     return statusFrom(await inspectLaunchdJob(job()), earlier !== undefined);
   }
 
-  /** Starts the service at its new place, or leaves it at the earlier one as it was. */
-  async function move(
-    earlier: EarlierPlace,
-    before: LaunchdJobInspection,
-    hadApp: boolean,
-  ): Promise<MacosServiceStatus> {
-    const standing = await adapter.readFile(plistPath);
-    const place = await adapter.inspectPath(plistPath);
-    const mode = place.kind === 'file' ? place.mode : scope.plistMode;
-    try {
-      return await start(content);
-    } catch (cause) {
-      const outcome = await goBack().then(
-        () => 'The earlier service is in its place again.',
-        (error: unknown) =>
-          `The earlier service could not be put back: ${messageOf(error)}`,
-      );
-      throw new MacosAppError(
-        'NOT_READY',
-        `The service ${label} did not move to ${app}: ${messageOf(cause)}. ${outcome}`,
-        { cause },
-      );
-    }
-
-    async function goBack(): Promise<void> {
-      const now = await inspectLaunchdJob(job());
-      if (standing === null) throw new Error(`${plistPath} was not there`);
-      if (!before.loaded) {
-        if (now.loaded) await unload();
-        await adapter.writeFileAtomic(plistPath, standing, { mode });
-      } else if (now.program !== earlier.program || now.pid === null)
-        await load(new TextDecoder().decode(standing), earlier.program, mode);
-      if (app && !hadApp) await places?.removeApp(app);
-    }
-  }
+  const wayBack = createWayBack({
+    ...{ adapter, app, backAgain, job, label, load, logPath, plistPath, program },
+    ...{ start, unload },
+    plistMode: scope.plistMode,
+  });
 
   return {
     ...{ app, content, plistPath, scope, source, adapter, runner, places },
-    ...{ anyJob, isForeignHome, isHealthy, move, ownJob, start, statusFrom, unload },
+    ...{ absent, anyJob, hasNothingHere, isHealthy, ownJob, owns },
+    ...{ statusFrom, unload, former: wayBack.former, settled: change.forget },
+    isCutOff: change.isCutOff,
+    isStopped,
+    /** Starts it as `definition` says, from an earlier place or this one. */
+    start: (definition: string, earlier: EarlierPlace) =>
+      change.during(
+        () => start(definition, earlier),
+        async () => (await inspectLaunchdJob(job())).pid !== null,
+      ),
+    /** The same, and the service from before when that fails. */
+    replace: (...[definition, before, kept]: Parameters<typeof wayBack.replace>) =>
+      change.during(
+        () => wayBack.replace(definition, before, kept),
+        async (wasCutOff) => {
+          const now = await inspectLaunchdJob(job());
+          const wasStopped = before?.job.loaded === false && !wasCutOff;
+          return now.pid !== null || (wasStopped && !now.loaded);
+        },
+      ),
     /** What launchd says now, when whose job it is has been asked. */
     current: async () => statusFrom(await inspectLaunchdJob(job())),
   };

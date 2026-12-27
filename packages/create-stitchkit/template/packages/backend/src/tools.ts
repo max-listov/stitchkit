@@ -1,11 +1,12 @@
 import { buildToolManifest, listToolNames, summarizeTransports } from 'stitchkit/tools';
 import { createSurface } from './surface';
 
-const { services, socket } = await createSurface();
+const surface = await createSurface();
+
+const { services } = surface;
 
 try {
-  const surface = { services };
-  const toolNames = listToolNames(surface)
+  const toolNames = listToolNames({ services })
     .filter((tool) => tool.expose.some((transport) => transport !== 'HTTP'))
     .map((tool) => tool.name);
   console.log(
@@ -13,12 +14,12 @@ try {
       {
         manifest: buildToolManifest({ services, transport: 'AGENT' }),
         names: toolNames,
-        transports: summarizeTransports(surface),
+        transports: summarizeTransports({ services }),
       },
       null,
       2,
     ),
   );
 } finally {
-  await socket.close();
+  await surface.close();
 }

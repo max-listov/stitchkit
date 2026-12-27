@@ -161,7 +161,10 @@ try {
     await directory.close();
   }
   const member = join(root, 'member');
-  const helper = `require('node:fs').writeFileSync(${JSON.stringify(member)},String(process.pid));setInterval(()=>{},20)`;
+  // The number appears whole: read from a file that is there and still empty it is 0, and a signal
+  // to 0 goes to everybody in this group, the run that started it too.
+  const written = `${member}.written`;
+  const helper = `const fs=require('node:fs');fs.writeFileSync(${JSON.stringify(written)},String(process.pid));fs.renameSync(${JSON.stringify(written)},${JSON.stringify(member)});setInterval(()=>{},20)`;
   const launcher = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(helper)}],{stdio:['ignore','inherit','inherit']});setInterval(()=>{if(require('node:fs').existsSync(${JSON.stringify(member)}))process.exit(0)},5)`;
   let calls = 0;
   const result = await runNativeCommand({

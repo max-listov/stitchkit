@@ -10,7 +10,7 @@ export interface ReleaseTagPush {
 }
 
 /** Branch refs a release may land on directly, and be tagged from. */
-const DEFAULT_BRANCH_REFS = ['refs/heads/master', 'refs/heads/main'];
+const DEFAULT_BRANCH_REFS = ['refs/heads/main'];
 
 export interface PrePushPlan {
   verify: boolean;
@@ -20,10 +20,10 @@ export interface PrePushPlan {
   /**
    * The subset of those tips going to a branch a tag can be cut from.
    *
-   * Which branch a release commit lands on decides who gates it. On master it
+   * Which branch a release commit lands on decides who gates it. On main it
    * is published the moment it is pushed, and a red CI run there is repaired
    * only by a NEW commit — so the expensive local gate runs first. On any
-   * other branch CI gates that exact SHA before master ever sees it, so paying
+   * other branch CI gates that exact SHA before main ever sees it, so paying
    * the same eight minutes locally buys nothing.
    */
   defaultBranchHeads: string[];
@@ -42,7 +42,7 @@ export function classifyPrePush(input: string): PrePushPlan {
     if (fields.length !== 4) continue;
     // git speaks `<local ref> <local sha> <remote ref> <remote sha>`. The
     // REMOTE ref decides what this push changes: the local ref is `HEAD` for
-    // `git push origin HEAD:master` and a bare SHA for `<sha>:refs/tags/…`.
+    // `git push origin HEAD:main` and a bare SHA for `<sha>:refs/tags/…`.
     const [, localSha, remoteRef] = fields;
     if (!remoteRef || !localSha || ZERO_SHA.test(localSha)) continue;
     if (remoteRef.startsWith('refs/heads/')) {
@@ -73,7 +73,7 @@ export type LocalGateProfile = 'none' | 'fast' | 'full' | 'candidate';
 /**
  * Unproven default-branch releases retain the full gate. A release candidate
  * pays structural preflight; the same unit tests and every selected evidence
- * lane must pass in exact-SHA push CI before master/tag. Ordinary or mixed
+ * lane must pass in exact-SHA push CI before main/tag. Ordinary or mixed
  * branch pushes keep fast checks, and metadata/privacy always run first.
  */
 export function localGateProfile(
@@ -141,7 +141,7 @@ export async function prePushMetadataGate(
 /**
  * Has CI already answered for these exact commits?
  *
- * A commit that reached master by fast-forward from a release branch has had
+ * A commit that reached main by fast-forward from a release branch has had
  * its run on this exact SHA, and that run also covers the lanes no local
  * kernel can run, so re-running the local gate re-answers a settled question.
  *

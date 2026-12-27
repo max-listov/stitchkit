@@ -3,7 +3,14 @@
  * before anything is written, what it runs and in which order, and what it says when an
  * installation ends in a way nobody saw.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from 'bun:test';
 import {
   appendFileSync,
   chmodSync,
@@ -42,6 +49,9 @@ import {
   statusOne,
 } from './support/product-release';
 
+// Each installation runs the real installer and several shells, about two seconds on a free machine.
+setDefaultTimeout(30_000);
+
 const GITHUB: ProductSource = { kind: 'github-release' };
 const key = signingKey();
 const nextKey = signingKey();
@@ -70,6 +80,7 @@ function installer(options: Partial<ProductInstallerOptions> = {}) {
     machine: machine(),
     products: [entry('demo')],
     fetch: shelf.fetch,
+    gh: false,
     ...options,
   });
 }
@@ -718,9 +729,9 @@ describe('an installation that ends badly', () => {
 });
 
 describe('status', () => {
-  const command = (body: string) => {
+  const command = (body: string, name = 'demo') => {
     mkdirSync(join(shelf.home, '.local/bin'), { recursive: true });
-    const path = join(shelf.home, '.local/bin/demo');
+    const path = join(shelf.home, '.local/bin', name);
     writeFileSync(path, `#!/bin/bash\n${body}\n`);
     chmodSync(path, 0o755);
   };
@@ -849,6 +860,29 @@ describe('status', () => {
     });
     expect(plan.machine).toBe('this-mac');
     expect(createLocalProductMachine().id).toBe('local');
+  });
+
+  test('a command that has another name on each system is asked by the name of the machine', async () => {
+    command('echo "demo 1.4.0"', 'demo mac');
+    command('echo "demo 2.0.0"', 'demo-agent');
+    const product = {
+      ...productDescription('demo', { a: key.publicKey }),
+      command: { darwin: '~/.local/bin/demo mac', linux: 'demo-agent' },
+    };
+    const versionOn = async (system: string) => {
+      const { id, run } = machine();
+      const uname = `uname() { if [ "$1" = -s ]; then echo ${system}; else command uname "$@"; fi; }`;
+      const products = installer({
+        products: [{ product, source: GITHUB }],
+        machine: {
+          id,
+          run: (asked) => run({ ...asked, script: `${uname}\n${asked.script}` }),
+        },
+      });
+      return (await statusOne(products, 'demo', { checkLatest: false })).version;
+    };
+    expect(await versionOn('Darwin')).toBe('1.4.0');
+    expect(await versionOn('Linux')).toBe('2.0.0');
   });
 
   test('a command given by its path is found there', async () => {

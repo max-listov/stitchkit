@@ -1,0 +1,29 @@
+[
+  {
+    "photo": "/photos/first.svg",
+    "price": 25,
+    "name": { "en": "The first thing you offer", "de": "Das erste Angebot" },
+    "text": {
+      "en": "One sentence about what a person gets.",
+      "de": "Ein Satz darüber, was man bekommt."
+    }
+  },
+  {
+    "photo": "/photos/second.svg",
+    "price": 40,
+    "name": { "en": "The second thing you offer", "de": "Das zweite Angebot" },
+    "text": {
+      "en": "One sentence about what makes it different.",
+      "de": "Ein Satz darüber, was es besonders macht."
+    }
+  },
+  {
+    "photo": "/photos/third.svg",
+    "price": 120.5,
+    "name": { "en": "The third thing you offer", "de": "Das dritte Angebot" },
+    "text": {
+      "en": "Delete it if two are enough.",
+      "de": "Löschen, wenn zwei genügen."
+    }
+  }
+]

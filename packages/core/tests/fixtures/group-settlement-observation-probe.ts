@@ -1,9 +1,12 @@
+import { mock } from 'bun:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
+import * as identity from '../../src/internal/process-identity';
 import { waitForProcessGroupExit } from '../../src/process/group-settlement';
+import * as processes from '../../src/process/process-table';
 
 const root = await mkdtemp(join(tmpdir(), 'group-observation-'));
 const table = join(root, 'table');
@@ -16,9 +19,17 @@ if [ -f '${failed}' ]; then exit 73; fi
 `,
   { mode: 0o700 },
 );
-await writeFile(table, ' 123 S\n');
-const originalPath = process.env.PATH;
-process.env.PATH = `${root}:${originalPath}`;
+const row = (state: string, group = 123) => `9 1 ${group} ${state} then\n`;
+await writeFile(table, row('S'));
+// The list a machine without the addon reads: here every answer of it can be written.
+mock.module('../../src/process/process-table', () => ({
+  ...processes,
+  readProcessTable: processes.processTableByPs,
+}));
+mock.module('../../src/internal/process-identity', () => ({
+  ...identity,
+  psProgram: () => join(root, 'ps'),
+}));
 const realKill = process.kill;
 const realNow = performance.now;
 let clock = 0;
@@ -45,7 +56,7 @@ try {
     clock += 1000;
     throw Object.assign(new Error('denied'), { code: 'EPERM' });
   };
-  await writeFile(table, ' 123 ?E\n');
+  await writeFile(table, row('?E'));
   await assert.rejects(
     waitForProcessGroupExit(123, performance.now() + 3000),
     (error: unknown) => {
@@ -64,9 +75,9 @@ try {
     },
   );
   // A known zombie is dead even when the kernel still exposes its group.
-  await writeFile(table, ' 123 Z\n 456 S\n');
+  await writeFile(table, row('Z') + row('S', 456));
   await waitForProcessGroupExit(123, performance.now() + 3000);
-  await writeFile(table, Array(32).fill(' 123 R').join('\n'));
+  await writeFile(table, row('R').repeat(32));
   await assert.rejects(
     waitForProcessGroupExit(123, performance.now() + 3000),
     (error: unknown) => {
@@ -99,6 +110,5 @@ try {
 } finally {
   process.kill = realKill;
   Object.defineProperty(performance, 'now', { value: realNow });
-  process.env.PATH = originalPath;
   await rm(root, { recursive: true, force: true });
 }

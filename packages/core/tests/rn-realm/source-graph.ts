@@ -21,7 +21,10 @@ export function computedImports(code: string): string[] {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       !(node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]))
     )
-      found.push(node.getText(source));
+      // Without the comments, which a bundler keeps or drops as it likes.
+      found.push(
+        `import(${node.arguments.map((one) => one.getText(source)).join(', ')})`,
+      );
     ts.forEachChild(node, visit);
   };
   const source = ts.createSourceFile('bundle.js', code, ts.ScriptTarget.Latest, true);

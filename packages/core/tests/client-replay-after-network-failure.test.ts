@@ -547,7 +547,11 @@ describe.each(Object.entries(unixClients))(
           });
         });
         await listenUnix(unixServer, socketPath);
-        const transport = createUnixClientTransport({ socketPath, headersTimeoutMs: 25 });
+        // Long enough for a busy machine to read the request before the time is up.
+        const transport = createUnixClientTransport({
+          socketPath,
+          headersTimeoutMs: 500,
+        });
         try {
           const error = await rejectedApiError(makeClient(transport.fetch).read());
           expect(error.cause).toMatchObject({

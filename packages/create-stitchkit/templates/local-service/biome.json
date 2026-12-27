@@ -1,6 +1,5 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "extends": ["stitchdevkit/quality/biome", "./.devkit/plugins/restricted-imports.json"],
   "files": {
     "includes": [
       "**",
@@ -11,6 +10,48 @@
       "!!**/.build.noindex"
     ]
   },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    },
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "formatter": {
+    "enabled": true,
+    "formatWithErrors": false,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineEnding": "lf",
+    "lineWidth": 90,
+    "attributePosition": "auto",
+    "bracketSameLine": false,
+    "bracketSpacing": true,
+    "useEditorconfig": true
+  },
+  "javascript": {
+    "globals": ["Bun"],
+    "formatter": {
+      "jsxQuoteStyle": "single",
+      "quoteProperties": "asNeeded",
+      "trailingCommas": "all",
+      "semicolons": "always",
+      "arrowParentheses": "always",
+      "bracketSameLine": false,
+      "quoteStyle": "single",
+      "attributePosition": "auto",
+      "bracketSpacing": true
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
@@ -19,20 +60,5 @@
         "noReExportAll": "off"
       }
     }
-  },
-  "plugins": [
-    "./node_modules/stitchdevkit/quality/plugins/no-domain-empty-default.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-inline-contract-schema.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-mkdir-mode.grit",
-    "./.devkit/plugins/no-native-inline-style.grit",
-    "./.devkit/plugins/no-raw-ui-primitives.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-shadowed-global-process.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-sparkles.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-type-assertions.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-unapproved-dynamic-import.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-useless-type-alias.grit",
-    "./node_modules/stitchdevkit/quality/plugins/no-write-file-mode.grit",
-    "./node_modules/stitchdevkit/quality/plugins/require-query-invalidation-reason.grit",
-    "./.devkit/plugins/stitchkit-consumer-contract.grit"
-  ]
+  }
 }

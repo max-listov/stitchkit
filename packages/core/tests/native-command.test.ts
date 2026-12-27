@@ -212,16 +212,17 @@ test('an option the type never saw is refused by name, a removed one with its re
 });
 
 test('onLeaderStarted reports the pid of the leader itself, once, before it exits', async () => {
-  const pids: number[] = [];
+  const started: unknown[] = [];
   const result = await runNativeCommand({
     executable: '/bin/sh',
     args: ['-c', 'echo $$'],
     timeoutMs: 5000,
     capture: true,
     maxOutputBytes: 64,
-    onLeaderStarted: ({ pid }) => pids.push(pid),
+    onLeaderStarted: (event) => started.push(event),
   });
-  expect(pids).toEqual([Number(new TextDecoder().decode(result.stdout).trim())]);
+  const pid = Number(new TextDecoder().decode(result.stdout).trim());
+  expect(started).toEqual([{ pid, commandPid: pid }]);
 });
 
 test('a throwing onLeaderStarted stops the command with that error', async () => {

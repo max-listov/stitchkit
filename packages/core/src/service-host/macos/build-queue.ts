@@ -12,11 +12,17 @@ import { type MacosCommandResult, macosCommandEnv } from './runner';
 
 /** `0` starts every compiler at once, also where there is a queue. */
 export const BUILD_QUEUE_VARIABLE = 'STITCHKIT_NODE_QUEUE';
-const WAIT_SECONDS = 2 * 60 * 60;
+const DEFAULT_WAIT_MS = 2 * 60 * 60_000;
 const PROBE_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-/** What `devkit run` ends with when the command never got its turn. */
-const NOT_STARTED_EXIT = 75;
+const MAX_HEARD = 64 * 1024;
+const MAX_REASON = 2_000;
+/**
+ * What the compiler's own shell says first, by which its time and a refusal of the queue are known.
+ * It is put together there: a queue may print the command it was given long before it runs it.
+ */
+const COMPILER = 'stitchkit-compiler';
+const STARTED = `${COMPILER}: started`;
 const NOT_STARTED = /^.*command not started: .*$/m;
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -82,13 +88,20 @@ const labelOf = (name: string) =>
  * Runs a compiler in the queue of this machine, or answers `undefined` when there is none. The
  * queue gets the whole environment, by which it sees that the caller already holds a place; the
  * compiler gets the declared one, as without the queue.
+ *
+ * Only the queue ends the wait. It adds the time of runs that went ahead out of turn, so a deadline
+ * of ours over the whole would cut the wait short and look like a compiler that is stuck. The time
+ * of the compiler begins when it starts.
  */
 export async function runInBuildQueue(input: {
   /** The Swift module that is compiled, by which the queue shows the run. */
   readonly moduleName: string;
   readonly executable: string;
   readonly args: readonly string[];
+  /** How long the compiler may work, without the wait. */
   readonly timeoutMs: number;
+  /** How long to wait for a place. Default two hours. */
+  readonly waitMs?: number;
   /** Where the queue is looked for. */
   readonly directories?: readonly string[];
   /** How long a queue may take to answer that it is one. */
@@ -99,30 +112,55 @@ export async function runInBuildQueue(input: {
     input.probeTimeoutMs ?? PROBE_TIMEOUT_MS,
   );
   if (queue === undefined) return undefined;
+  const waitSeconds = Math.ceil((input.waitMs ?? DEFAULT_WAIT_MS) / 1_000);
+  const compiler = new AbortController();
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let heard = '';
   const result = await runNativeCommand({
     executable: queue,
     args: [
       ...['run', '--label', labelOf(input.moduleName), '--kind', 'build'],
-      ...['--wait', String(WAIT_SECONDS), '--', '/usr/bin/env', '-i'],
+      ...['--wait', String(waitSeconds), '--', '/usr/bin/env', '-i'],
       ...Object.entries(macosCommandEnv(undefined)).map(
         ([name, value]) => `${name}=${value}`,
       ),
+      ...['/bin/sh', '-c', 'echo "$0: started" >&2; exec "$@"', COMPILER],
       input.executable,
       ...input.args,
     ],
     envPolicy: 'ambient',
     ownerLoss: 'terminate',
     capture: true,
-    // The time of the compiler begins only after the wait.
-    timeoutMs: WAIT_SECONDS * 1_000 + input.timeoutMs,
+    signal: compiler.signal,
     maxOutputBytes: MAX_OUTPUT_BYTES,
-  });
+    onOutput(bytes, channel) {
+      if (channel !== 'stderr' || deadline !== undefined) return;
+      // The words of the queue can come in the same piece, and ours can come in two.
+      heard = (heard + decode(bytes)).slice(-MAX_HEARD);
+      if (!heard.includes(STARTED)) return;
+      deadline = setTimeout(
+        () =>
+          compiler.abort(
+            new MacosAppError(
+              'COMMAND_FAILED',
+              `The compiler did not finish within ${input.timeoutMs / 1_000} s`,
+            ),
+          ),
+        input.timeoutMs,
+      );
+    },
+  }).finally(() => clearTimeout(deadline));
   const stderr = decode(result.stderr);
-  const refused = NOT_STARTED.exec(stderr)?.[0];
-  if (result.exitCode === NOT_STARTED_EXIT && refused !== undefined)
+  if (deadline === undefined) {
+    const why = NOT_STARTED.exec(stderr)?.[0] ?? stderr.trim().slice(-MAX_REASON);
     throw new MacosAppError(
       'BUILD_NOT_STARTED',
-      `The compiler got no place in the queue of this machine: ${refused.trim()}`,
+      `The compiler got no place in the queue of this machine${why && `: ${why.trim()}`}`,
     );
-  return { exitCode: result.exitCode ?? 1, stdout: decode(result.stdout), stderr };
+  }
+  return {
+    exitCode: result.exitCode ?? 1,
+    stdout: decode(result.stdout),
+    stderr: stderr.replace(`${STARTED}\n`, ''),
+  };
 }

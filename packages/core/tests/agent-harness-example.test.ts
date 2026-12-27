@@ -10,6 +10,7 @@ import { fromAiSdkModel } from '../src/entrypoints/agent-runtime/ai-sdk';
 import {
   type AgentHarnessProfileEvent,
   createHeadlessAgentHarness,
+  loadAgentInstructions,
 } from '../src/entrypoints/agent-runtime/harness';
 
 const usage = {
@@ -18,8 +19,7 @@ const usage = {
 };
 
 describe('executable headless agent harness example', () => {
-  test('isolates scoped resources and reports their diagnostics', async () => {
-    const diagnostics: string[] = [];
+  test('isolates scoped instructions across concurrent sessions and emits profile evidence', async () => {
     const profiles: AgentHarnessProfileEvent[] = [];
     const model = new MockLanguageModelV4({
       doStream: async () => ({
@@ -51,23 +51,10 @@ describe('executable headless agent harness example', () => {
           driver: fromAiSdkModel(model),
         }),
       },
-      resources: {
-        load: ({ context }) => ({
-          resources: [
-            {
-              kind: 'instruction',
-              name: 'instructions',
-              text: context.resource,
-              provenance: 'fixture:injected',
-            },
-          ],
-          diagnostics: [
-            { resource: 'instructions', severity: 'warning', message: context.resource },
-          ],
-        }),
-        onDiagnostics: ({ diagnostics: received }) => {
-          diagnostics.push(...received.map(({ message }) => message));
-        },
+      instructions: {
+        load: () => loadAgentInstructions({}),
+        preamble: ({ context }) => context.resource,
+        estimateTokens: () => ({ value: 1, provenance: 'measured' }),
       },
       promptBudget: ({ contextWindow }) => ({
         contextWindow,
@@ -76,7 +63,6 @@ describe('executable headless agent harness example', () => {
         attachments: { value: 0, provenance: 'measured' },
         providerOverhead: { provenance: 'unavailable' },
       }),
-      estimateResourceTokens: () => ({ value: 1, provenance: 'measured' }),
       tools: () => ({}),
       onProfile: (event) => {
         profiles.push(event);
@@ -107,13 +93,12 @@ describe('executable headless agent harness example', () => {
         (value) => !(value.includes('RESOURCE_A') && value.includes('RESOURCE_B')),
       ),
     ).toBe(true);
-    expect(diagnostics.sort()).toEqual(['RESOURCE_A', 'RESOURCE_B']);
     expect(profiles).toHaveLength(2);
     expect(profiles.map(({ model }) => model.modelId)).toEqual(['headless', 'headless']);
     expect(
       profiles.every(
-        ({ resources, toolNames }) =>
-          resources[0]?.provenance === 'fixture:injected' && toolNames.length === 0,
+        ({ instructions, toolNames }) =>
+          instructions.revision.length === 64 && toolNames.length === 0,
       ),
     ).toBe(true);
     await runtime.close();

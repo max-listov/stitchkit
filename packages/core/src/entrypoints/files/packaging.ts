@@ -4,7 +4,7 @@ export {
   type ClientArtifactOptions,
 } from '../../files/client-artifact';
 export { type ForbiddenModule, ForbiddenModuleError } from '../../files/client-build';
-export { buildClientPackage } from '../../files/client-package';
+export { buildClientPackage, checkClientPackage } from '../../files/client-package';
 export {
   type ClientPackage,
   ClientPackageError,

@@ -40,10 +40,6 @@
       "maxLines": 511,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
-    "service-host/macos/bundle-swap.ts": {
-      "maxLines": 501,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
     "service-host/macos/launch-services.ts": {
       "maxLines": 518,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
@@ -52,24 +48,12 @@
       "maxLines": 516,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
-    "tools/cli/command.ts": {
-      "maxLines": 511,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
     "tools/cli/distribution-deltas.ts": {
       "maxLines": 521,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
-    "tools/cli/invoke.ts": {
-      "maxLines": 503,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     }
   },
   "functions": {
-    "agent-executor/claude-sdk/session.ts#openClaudeSdkSession": {
-      "maxLines": 202,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
     "agent-executor/codex/session.ts#openCodexSession": {
       "maxLines": 205,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
@@ -118,10 +102,6 @@
       "maxLines": 201,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
-    "spend/gateway.ts#createSpendGateway": {
-      "maxLines": 210,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
     "tools/execute.ts#runToolMethod": {
       "maxLines": 208,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
@@ -145,16 +125,12 @@
       "reason": "The Node smoke lane: one script that loads every built entrypoint under Node; it should split by entrypoint family."
     },
     "scripts/gen-llms.ts": {
-      "maxLines": 648,
+      "maxLines": 646,
       "reason": "The llms bundle generator: parsing, rendering and checking of every public entrypoint in one script; it should split by phase."
     },
     "scripts/lane-processes.test.ts": {
       "maxLines": 614,
       "reason": "Tests of the lane process supervisor; they share one fixture process and should split by behaviour next to lane-processes.ts."
-    },
-    "scripts/publication-privacy.test.ts": {
-      "maxLines": 507,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
     "scripts/release-validate.test.ts": {
       "maxLines": 513,

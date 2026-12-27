@@ -2,6 +2,7 @@
  * What an endpoint may declare for its tool surfaces: the UI resource, the annotations, and the MCP input rounds with their resolver.
  */
 import type { z } from 'zod';
+import type { ToolShown } from './tool-shown';
 import type { DeclaredToolView } from './tool-view';
 
 /**
@@ -106,6 +107,7 @@ export interface EndpointMcpPolicy<
 export type OperationToolOption =
   | 'ui'
   | 'annotations'
+  | 'shown'
   | 'mcp'
   | 'inputRecursionDepth'
   | 'inputNestingDepth';
@@ -123,6 +125,8 @@ export interface EndpointToolOptions {
   ui?: EndpointUiMeta;
   /** MCP behavioural hints (read-only / destructive / title) for hosts. */
   annotations?: EndpointToolAnnotations;
+  /** What a person may see of one call: its name, the place, the main value, the result. */
+  shown?: ToolShown;
   /** Opt-in multi-round input gate; ignored by HTTP, Agent and CLI. */
   mcp?: EndpointMcpPolicy;
   /**

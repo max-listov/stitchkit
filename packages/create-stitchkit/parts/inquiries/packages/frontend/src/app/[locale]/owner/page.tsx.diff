@@ -1,0 +1,6 @@
+@@ the import
++import { InquiryList } from '@/features/inquiries/inquiry-list';
+ import { OwnerPage } from '@/features/owner/owner-page';
+@@ the list
+       {/* What the owner works with. It is on the page only after the sign-in. */}
++      <InquiryList />

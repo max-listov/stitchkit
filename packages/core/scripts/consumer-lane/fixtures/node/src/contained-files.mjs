@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
-import { createAgentHarnessFileResources } from 'stitchkit/agent-runtime/harness';
+import { loadAgentInstructions } from 'stitchkit/agent-runtime/harness';
 import { mountAgent } from 'stitchkit/tools/agent';
 import { entryBoundaryControls } from './contained-entry-controls.mjs';
 
@@ -108,36 +108,30 @@ async function ordinaryOperations() {
   );
   assert.equal(await readFile(path.join(root, 'literal.txt'), 'utf8'), literalExpected);
 
-  const instructions = path.join(root, 'instructions');
+  const ruleFile = path.join(root, 'AGENTS.md');
   const skills = path.join(root, 'skills');
-  await mkdir(instructions);
   await mkdir(path.join(skills, 'inspect'), { recursive: true });
-  await writeFile(path.join(instructions, 'AGENTS.md'), 'Use contained resources.');
+  await writeFile(ruleFile, 'Use contained resources.');
   await writeFile(
     path.join(skills, 'inspect', 'SKILL.md'),
     '---\nname: inspect\ndescription: Inspect contained files.\n---\n\nExact body.',
   );
-  const resources = createAgentHarnessFileResources({
-    roots: [
-      { id: 'instructions', path: instructions, kind: 'instruction' },
-      { id: 'skills', path: skills, kind: 'skill' },
-    ],
+  const loaded = await loadAgentInstructions({
+    rules: [{ path: ruleFile }],
+    skills: [{ path: skills }],
   });
-  const loaded = await resources.load();
-  assert.equal(loaded.resources.length, 2);
-  assert.equal(
-    loaded.resources.find(({ name }) => name === 'inspect')?.text.includes('Exact body'),
-    false,
-  );
-  const readResource = resources.runtimeTools.find(
-    ({ name }) => name === 'read_resource',
-  );
-  assert.ok(readResource);
-  const exact = await readResource.handler({
+  assert.equal(loaded.rules.length, 1);
+  assert.equal(loaded.catalog.length, 1);
+  assert.equal(loaded.systemMessages()[0]?.content.includes('Exact body'), false);
+  const readSkill = loaded.runtimeTools.find(({ name }) => name === 'read_skill');
+  assert.ok(readSkill);
+  const receipt = await readSkill.handler({
     params: undefined,
     input: { name: 'inspect' },
   });
-  assert.equal(exact.text.includes('Exact body'), true);
+  assert.equal(receipt.skill, 'inspect');
+  assert.equal(receipt.file, 'SKILL.md');
+  assert.equal(loaded.systemMessages()[1]?.content.includes('Exact body'), true);
   assert.ok(authorizations.includes('read'));
   assert.ok(authorizations.includes('write'));
   assert.ok(authorizations.includes('edit'));

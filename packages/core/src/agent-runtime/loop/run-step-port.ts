@@ -28,6 +28,10 @@ import type { ContinuationOutcome } from './run-step-prepare';
 import type { HeldStepTextSegmentOverride } from './run-stream-step-text';
 import type { StepToolExecutionMode } from './run-tool-executor';
 import type { StepToolExecutionResult } from './run-tool-slots';
+import type {
+  AgentToolSwitchOffPolicy,
+  ToolSwitchOffTracker,
+} from './run-tool-switch-off';
 
 /**
  * How long a provider stream may produce nothing before the call ends as `timeout`, when the
@@ -79,6 +83,7 @@ export type StepCallOutcome =
 /** A discarded call, as `onAttemptDiscarded` and the port's records describe it. */
 export interface DiscardedStepCall {
   readonly attempt: number;
+  readonly model?: StepModel;
   readonly error: unknown;
   readonly failure: AgentProviderFailure;
   readonly usage?: AgentUsage;
@@ -96,6 +101,10 @@ export interface StepLoopState {
   lastFinishReason: AgentModelFinishReason;
   carriedInstructions: AgentInstructions;
   continuationInstructions: AgentInstructions | undefined;
+  /** The spare that answered after a failover; later steps stay with it. */
+  committedDriver?: AgentModelDriver | undefined;
+  /** Per-answer consecutive failure tracker when `switchOffTool` is configured. */
+  toolSwitchOff?: ToolSwitchOffTracker | undefined;
 }
 
 /** The finished step the port publishes. */
@@ -117,10 +126,15 @@ export interface StepLoopPort<CONTEXT, TOOLS extends AgentToolSet> {
   readonly initialInstructions: AgentInstructions;
   readonly signal: AbortSignal;
   readonly repairToolCall: AgentToolCallRepairFunction | undefined;
+  readonly switchOffTool?: AgentToolSwitchOffPolicy;
   readonly retry: AgentRetryPolicy | undefined;
+  /** Spare drivers tried in order while {@link StepLoopPort.canTakeOver} allows it. */
+  readonly fallbackDrivers?: readonly AgentModelDriver[];
   readonly onAttemptDiscarded?: (input: {
     readonly attempt: number;
+    readonly model?: StepModel;
     readonly reason: AgentProviderFailure['reason'];
+    readonly error: unknown;
     readonly usage?: AgentUsage;
   }) => void | Promise<void>;
   readonly toolMode: StepToolExecutionMode<CONTEXT, TOOLS>;
@@ -153,6 +167,16 @@ export interface StepLoopPort<CONTEXT, TOOLS extends AgentToolSet> {
   streamCall(call: StepCall): Promise<StepCallOutcome>;
   /** Whether the call in flight already carried a provider-executed tool call or a tool result. */
   callInvokedTool(): boolean;
+  /** Whether a spare may still take this step over: `false` once a reader has part of the answer. */
+  canTakeOver?(stepNumber: number): boolean;
+  /** Whether this failure is one a spare model can help with. */
+  canFallbackOnError?(error: unknown): boolean;
+  /** Why the text a model finished with is not the answer asked for; read while a spare is left. */
+  refuseAnswer?(answer: {
+    readonly consumed: ConsumedStepStream;
+    readonly finishPart: Extract<AgentModelStreamPart, { type: 'finish' }>;
+    readonly steps: readonly AgentStepResult[];
+  }): Error | undefined;
   /** A call that ended without `finish`: the port ends the run, or throws the cut. */
   missingFinish(consumed: ConsumedStepStream, driver: AgentModelDriver): Promise<'ended'>;
   decideRetry(input: {

@@ -1458,11 +1458,12 @@ describe('managedSubprocessResource', () => {
     // Case B: live COMMAND_CLEANUP inside createApplication.shutdown() fails both close() and force(), reporting cleanupComplete: false and lifecycle: 'failed'.
     const cleanupHolderPidFile = join(root, 'cleanup-holder.pid');
     const cleanupReadyFile = join(root, 'cleanup-ready');
+    const cleanupExitFile = join(root, 'cleanup-exit');
     trackPidFile(cleanupHolderPidFile);
     const cleanupScript = `
       const fs = require('node:fs');
       const { spawn } = require('node:child_process');
-      const [pidPath, readyPath] = process.argv.slice(1);
+      const [pidPath, readyPath, exitPath] = process.argv.slice(1);
       const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], {
         detached: true,
         stdio: ['ignore', 1, 'ignore'],
@@ -1470,7 +1471,7 @@ describe('managedSubprocessResource', () => {
       holder.unref();
       fs.writeFileSync(pidPath, String(holder.pid));
       fs.writeFileSync(readyPath, 'ok');
-      setTimeout(() => process.exit(19), 50);
+      setInterval(() => fs.existsSync(exitPath) && process.exit(19), 5);
     `;
     const cleanupActivity = createActivityProjection({
       id: 'cleanup-fail-act',
@@ -1480,7 +1481,13 @@ describe('managedSubprocessResource', () => {
       id: 'cleanup-bound-worker',
       command: {
         executable: process.execPath,
-        args: ['-e', cleanupScript, cleanupHolderPidFile, cleanupReadyFile],
+        args: [
+          '-e',
+          cleanupScript,
+          cleanupHolderPidFile,
+          cleanupReadyFile,
+          cleanupExitFile,
+        ],
       },
       readiness: {
         timeoutMs: 5_000,
@@ -1500,8 +1507,13 @@ describe('managedSubprocessResource', () => {
         cleanupHandle = context.use(cleanupWorker);
       },
       async drain() {
-        // Keep shutdown in drain phase long enough for leader exit (50ms) + drainTimeoutMs (120ms) to settle COMMAND_CLEANUP.
-        await new Promise((resolve) => setTimeout(resolve, 280));
+        // The leader leaves only now, so shutdown has begun. The two limits of its cleanup (120 and
+        // 150 ms) run on this event loop from its exit, so they are over before this wait is.
+        const pid = cleanupHandle?.getSnapshot().pid;
+        if (!pid) throw new Error('The worker has no process');
+        await writeFile(cleanupExitFile, 'now');
+        await until(() => !processAlive(pid), 'the exit of the leader');
+        await new Promise((resolve) => setTimeout(resolve, 400));
       },
     });
     const cleanupApp = createApplication({

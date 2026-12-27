@@ -97,7 +97,6 @@ describe('headless harness: a question left open while the person writes on', ()
           driver,
         }),
       },
-      resources: { load: () => ({ resources: [], diagnostics: [] }) },
       promptBudget: ({ contextWindow }) => ({
         contextWindow,
         reservedOutput: 512,

@@ -154,7 +154,7 @@ const watch = createWatchClient(notesContract, {
 
 const handle = watch.list({ folder: 'inbox' });
 const stop = handle.subscribe({
-  value: (notes) => render(notes),
+  value: (value) => render(value),
   state: (state) => {
     if (state.phase === 'unavailable') showBanner(state.message);
   },
@@ -166,6 +166,29 @@ question is `(service, action, digest of arguments)`, and the digest is
 order-independent — `{a, b}` and `{b, a}` are the same question, which a plain
 `JSON.stringify` key would get wrong exactly when two components happen to build
 their argument object in a different order.
+
+### Read the value by its contract
+
+`value` is `unknown`: a watched read carries the answer and does not check it. Read it by the `output`
+of the operation, through `forgivingSchema`. The author's schema alone would refuse an answer that
+gained a field, and a released app would lose the screen instead of the field.
+
+```ts
+import { forgivingSchema } from 'stitchkit/contract';
+
+const Notes = forgivingSchema(notesContract.endpoints.list.output);
+
+handle.subscribe({
+  value: (value) => {
+    const notes = Notes.safeParse(value);
+    if (notes.success) render(notes.data);
+    else report(notes.error); // a required field is missing, and its path is in `issues`
+  },
+});
+```
+
+`createClient` and a client on a socket read by this rule already. The same call serves any answer that
+reaches the application unread: one carried by another transport, or a copy kept from an earlier run.
 
 ### Narrow the topic to the arguments
 

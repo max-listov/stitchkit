@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { PRESET_FORMAT } from '../src/format';
 
 /**
  * The generator formats a project with its own Biome, and the project then
@@ -16,6 +15,7 @@ const templates = [
   'templates/agent',
   'templates/telegram-bot',
   'templates/local-service',
+  'templates/site',
 ];
 
 function lockedBiome(lockfile: string): string | undefined {
@@ -45,16 +45,16 @@ for (const template of templates) {
   });
 }
 
-test('the generator formats as the preset every template extends', () => {
-  const preset = JSON.parse(
-    readFileSync(
-      join(repository, 'node_modules/stitchdevkit/quality/configs/biome.json'),
-      'utf8',
-    ),
-  );
-  expect(preset).toMatchObject(PRESET_FORMAT);
-  expect(Object.keys(preset.formatter)).toEqual(Object.keys(PRESET_FORMAT.formatter));
-  expect(Object.keys(preset.javascript.formatter)).toEqual(
-    Object.keys(PRESET_FORMAT.javascript.formatter),
-  );
+test.each(templates)('%s is formatted as StitchDevKit formats', (template) => {
+  // Otherwise adding it would rewrite every file of a project.
+  const read = (...path: string[]) =>
+    JSON.parse(readFileSync(join(repository, ...path), 'utf8'));
+  const preset = read('node_modules/stitchdevkit/quality/configs/biome.json');
+  const own = read('packages/create-stitchkit', template, 'biome.json');
+  expect(own.formatter).toEqual(preset.formatter);
+  // A template may name more globals than the preset, and nothing else may differ.
+  const { globals, ...javascript } = own.javascript;
+  const { globals: known, ...expected } = preset.javascript;
+  expect(javascript).toEqual(expected);
+  expect(globals).toEqual(expect.arrayContaining(known));
 });

@@ -71,7 +71,7 @@ async function fixture() {
     await handler.close();
   });
   const url = new URL('/mcp', server.url);
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: 'entries',
       transport: { url: url.href },
@@ -231,7 +231,7 @@ test('OpenAPI restores the same verdict without changing query arguments or erro
   stops.push(async () => {
     await server.stop(true);
   });
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineOpenApiConnection({
       name: 'entries',
       expose: ['CLI'],

@@ -1,0 +1,19 @@
+## Start
+
+```bash
+bun run env:ensure   # writes .env; replace USER:PASSWORD in DATABASE_URL
+bun run db:setup     # once, and after a new migration
+bun run dev
+```
+
+Bun and a PostgreSQL server are all it needs. `dev` runs both roles in this terminal,
+starts one again when it dies, prints the address to open once both answer, and stops them
+on Ctrl-C.
+
+## Database
+
+PostgreSQL, through Prisma. The database named in `DATABASE_URL` has to exist:
+`createdb <name>`. In production run `bun run db:deploy` between `build` and `start`.
+`acceptance:local` needs a database of its own in `ACCEPTANCE_DATABASE_URL`.
+[`docs/DATABASE.md`](docs/DATABASE.md) has the tables, the rights a user needs and the
+backup.

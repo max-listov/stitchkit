@@ -16,6 +16,17 @@ import type { AgentStoreMutationResult } from '../stores/store';
 import { AgentRuntimeConflictError, appliedSnapshot } from '../terminal-commit';
 import type { RuntimeAdmissionReservation } from './admission-lanes';
 import type { AgentInputPolicy } from './coordinator';
+import {
+  assertAgentQuietWindow,
+  bridgeSubmissionResult,
+  failOpenedQuietWindow,
+  type QuietWindowHandle,
+  type QuietWindowWrite,
+  reserveSubmissionLanes,
+  resolveJoinedCompletion,
+  resolveSubmissionCoalesceRunId,
+  settleQuietWindow,
+} from './quiet-window';
 import type { AgentRuntimeAdmission, AgentRuntimeInput } from './runtime';
 import { closedError, refuse } from './runtime-admission-gate';
 import type { AgentRuntimeState, RuntimeTicket } from './runtime-state';
@@ -45,8 +56,13 @@ interface Submission<CONTEXT> {
   userMessage: AgentMessage;
   queuedRun: AgentRun;
   reservation?: RuntimeAdmissionReservation;
+  openedWindow?: QuietWindowHandle;
+  joinedWindow?: QuietWindowHandle;
+  coalesceIntoRunId?: string;
   previousAcceptance: Promise<void>;
   acceptanceDone: PromiseWithResolvers<void>;
+  previousWindowWrite?: Promise<void>;
+  windowWriteDone?: QuietWindowWrite;
   outerAccepted: PromiseWithResolvers<void>;
   outerAdmission: PromiseWithResolvers<AgentRuntimeAdmission>;
   outerResult: PromiseWithResolvers<AgentRuntimeResult>;
@@ -167,10 +183,25 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
   const outerAdmission = Promise.withResolvers<AgentRuntimeAdmission>();
   void outerAdmission.promise.catch(() => undefined);
   const outerResult = Promise.withResolvers<AgentRuntimeResult>();
-  const reservation =
-    input.role !== 'tool' && config.runs?.coalescePending && policy !== 'interrupt-next'
-      ? state.admissionLanes.reserve(key, runId)
+
+  // Validate quietWindow synchronously BEFORE changing any lane or window state.
+  const declaredWindow =
+    input.role !== 'tool' && config.runs?.quietWindow
+      ? assertAgentQuietWindow(config.runs.quietWindow(input))
       : undefined;
+  const lanes = reserveSubmissionLanes({
+    key,
+    runId,
+    conversationId: input.conversationId,
+    role: input.role,
+    policy,
+    coalescePending: config.runs?.coalescePending === true,
+    declaredWindow,
+    quietWindows: state.quietWindows,
+    admissionLanes: state.admissionLanes,
+    nowMs: performance.now(),
+  });
+  const { reservation } = lanes;
   const previousAcceptance = reservation?.lane.acceptanceTail ?? Promise.resolve();
   const acceptanceDone = Promise.withResolvers<void>();
   if (reservation) {
@@ -186,7 +217,7 @@ function createSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     runId,
     userMessage,
     queuedRun,
-    ...(reservation && { reservation }),
+    ...lanes,
     previousAcceptance,
     acceptanceDone,
     outerAccepted,
@@ -234,9 +265,10 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
   handedOff: () => void,
 ): Promise<void> {
   const { config } = state;
-  const { input, reservation, key } = submission;
+  const { input, reservation, openedWindow, joinedWindow, key } = submission;
   try {
     await submission.previousAcceptance.catch(() => undefined);
+    await submission.previousWindowWrite?.catch(() => undefined);
     await config.models.preflight?.({
       context: submission.context,
       conversationId: input.conversationId,
@@ -245,15 +277,18 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     // to a provider, and a close arriving inside it would otherwise be
     // followed by this write.
     if (state.gate.closed) throw closedError();
+    const coalesceIntoRunId = resolveSubmissionCoalesceRunId(joinedWindow, reservation);
+    submission.coalesceIntoRunId = coalesceIntoRunId;
     const acceptance = await config.store.acceptInputAndAssignRun({
       idempotencyKey: input.idempotencyKey,
       input: submission.userMessage,
       run: submission.queuedRun,
-      ...(reservation &&
-        !reservation.shouldSchedule && {
-          coalesceIntoRunId: reservation.admission.runId,
-        }),
+      ...(coalesceIntoRunId !== undefined && { coalesceIntoRunId }),
     });
+    if (openedWindow) {
+      if (acceptance.outcome === 'duplicate') openedWindow.close();
+      else openedWindow.firstAccepted = true;
+    }
     const admission = projectAdmission(submission, acceptance);
     submission.outerAdmission.resolve(admission);
     await publishAdmission(state, admission);
@@ -270,12 +305,19 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     // very next boundary, and offered for a coalesced input too — a
     // successor is absorbed whole or not at all, so every one of its
     // inputs has to be on the table.
-    if (submission.policy === 'inject') {
+    const joinedByQuietWindow =
+      joinedWindow !== undefined && coalesceIntoRunId === joinedWindow.runId;
+    if (submission.policy === 'inject' && !joinedByQuietWindow) {
       submission.offeredRunId = admission.run.id;
       state.injection?.offer(key, { runId: admission.run.id, input: admission.input });
     }
-    if (reservation && !reservation.shouldSchedule) {
-      void reservation.admission.completion.promise.then(
+    const joinedCompletion = resolveJoinedCompletion(
+      joinedWindow,
+      reservation,
+      coalesceIntoRunId,
+    );
+    if (joinedCompletion) {
+      void joinedCompletion.promise.then(
         submission.outerResult.resolve,
         submission.outerResult.reject,
       );
@@ -286,11 +328,14 @@ async function admitSubmission<CONTEXT, TOOLS extends AgentToolSet>(
     submission.outerAccepted.reject(error);
     submission.outerAdmission.reject(error);
     submission.outerResult.reject(error);
+    if (openedWindow)
+      failOpenedQuietWindow(openedWindow, error, reservation !== undefined);
     if (reservation?.shouldSchedule) {
       reservation.admission.completion.reject(error);
       state.admissionLanes.settle(key, reservation.admission);
     }
   } finally {
+    submission.windowWriteDone?.resolve();
     submission.acceptanceDone.resolve();
     handedOff();
   }
@@ -305,7 +350,7 @@ function projectAdmission<CONTEXT>(
   const assignedRunId =
     acceptance.outcome === 'duplicate'
       ? acceptance.runId
-      : (submission.reservation?.admission.runId ?? submission.runId);
+      : (submission.coalesceIntoRunId ?? submission.runId);
   const acceptedRun =
     acceptance.outcome === 'duplicate'
       ? acceptance.run
@@ -425,11 +470,14 @@ function handOffToCoordinator<CONTEXT, TOOLS extends AgentToolSet>(
   submission: Submission<CONTEXT>,
   acceptedRun: AgentRun,
 ): void {
-  const { reservation, key, context, outerResult } = submission;
+  const { reservation, openedWindow, key, context, outerResult } = submission;
   const ticket = state.coordinator.submit({
     key,
     policy: submission.policy,
     create: async (signal) => {
+      const closed = () => state.gate.closed;
+      if (openedWindow && !(await settleQuietWindow(openedWindow, signal, closed)))
+        throw closedError();
       if (reservation) await state.admissionLanes.waitForAcceptances(reservation.lane);
       return {
         runId: acceptedRun.id,
@@ -441,22 +489,12 @@ function handOffToCoordinator<CONTEXT, TOOLS extends AgentToolSet>(
   // rejection nobody observes becomes an unhandled one. The result is
   // reported through `outerResult` below; this is only the guard.
   void ticket.accepted.catch(() => undefined);
-  if (reservation) {
-    void ticket.result.then(
-      reservation.admission.completion.resolve,
-      reservation.admission.completion.reject,
-    );
-    void reservation.admission.completion.promise.then(
-      (value) => {
-        state.admissionLanes.settle(key, reservation.admission);
-        outerResult.resolve(value);
-      },
-      (error) => {
-        state.admissionLanes.settle(key, reservation.admission);
-        outerResult.reject(error);
-      },
-    );
-  } else {
-    void ticket.result.then(outerResult.resolve, outerResult.reject);
-  }
+  bridgeSubmissionResult({
+    ticketResult: ticket.result,
+    outerResult,
+    key,
+    reservation,
+    openedWindow,
+    admissionLanes: state.admissionLanes,
+  });
 }

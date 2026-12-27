@@ -106,8 +106,9 @@ export async function assertLiveSurface(
   apiOrigin: string,
   root = process.cwd(),
 ): Promise<void> {
-  const { services, socket, hub, board } = await createSurface();
+  const surface = await createSurface();
   try {
+    const { services } = surface;
     const manifest = buildAppSurfaceManifest(services);
     const snapshot = SurfaceManifestSchema.parse(
       JSON.parse(await readFile(join(root, SURFACE_SNAPSHOT_PATH), 'utf8')),
@@ -129,13 +130,14 @@ export async function assertLiveSurface(
       CLI: await discoverCliCommands(root),
     });
   } finally {
-    await Promise.allSettled([hub.close(), board.close(), socket.close()]);
+    await surface.close();
   }
 }
 
 if (import.meta.main) {
-  const { services, socket, hub, board } = await createSurface();
+  const surface = await createSurface();
   try {
+    const { services } = surface;
     const manifest = buildAppSurfaceManifest(services);
     const target = join(process.cwd(), SURFACE_SNAPSHOT_PATH);
     await writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -143,6 +145,6 @@ if (import.meta.main) {
       `Wrote ${manifest.operations.length} operation(s) to ${SURFACE_SNAPSHOT_PATH}`,
     );
   } finally {
-    await Promise.allSettled([hub.close(), board.close(), socket.close()]);
+    await surface.close();
   }
 }

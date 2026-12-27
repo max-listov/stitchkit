@@ -120,9 +120,9 @@ describe('the conformance kit can be given a fixture', () => {
     expect(parents.size).toBe(0);
     // Six normalized scenarios, ledger, archive, once-seeding, three branch
     // identities, two event-once identities, the archive and history-restore
-    // capabilities and the commit conflict.
-    expect(announced.length).toBe(17);
-    expect(new Set(announced).size).toBe(17);
+    // capabilities, concurrent writers, and the commit conflict.
+    expect(announced.length).toBe(18);
+    expect(new Set(announced).size).toBe(18);
     for (const id of announced) expect(id).toStartWith('conformance-');
   });
 

@@ -115,12 +115,24 @@ export {
   type ResolvedCliProfile,
 } from '../tools/cli/profile';
 export {
+  defineRegisterCommand,
+  defineUninstallCommand,
+  type ProgramCommandsOptions,
+  type UninstallCommandOptions,
+} from '../tools/cli/program-commands';
+export {
   type ReadSecretFileOptions,
   type ReadSecretOptions,
   readSecret,
   readSecretFile,
   type SecretInputStream,
 } from '../tools/cli/secret';
+export {
+  defineSettingsCommand,
+  type SettingsCommandOptions,
+  SettingsCommandOutputSchema,
+} from '../tools/cli/settings-command';
+export { defineShownCommand, type ShownCommandOptions } from '../tools/cli/shown-command';
 export {
   type CliBuildSignature,
   CliBuildSignatureSchema,
@@ -133,6 +145,17 @@ export {
   signCliManifest,
   verifyCliManifest,
 } from '../tools/cli/signature';
+export {
+  defineStatusCommand,
+  type ProfileServersConfig,
+  profileServers,
+  type StatusCommandOptions,
+} from '../tools/cli/status-command';
+export {
+  type CliStep,
+  type CliStepOptions,
+  startCliStep,
+} from '../tools/cli/steps';
 export {
   type CliBatchCommandConfig,
   type CliStreamAnswer,

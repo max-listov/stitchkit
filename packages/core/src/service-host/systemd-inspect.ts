@@ -1,5 +1,5 @@
 import { readdir } from 'node:fs/promises';
-import { dirname, join, posix } from 'node:path';
+import { dirname } from 'node:path';
 import { errnoOf } from '../internal/errno';
 import { computeSha256Hex } from './artifact-manifest';
 import {
@@ -8,6 +8,7 @@ import {
   type ServiceHostPathState,
   sameHostPath,
 } from './host-adapter';
+import { findForeignDropIns } from './systemd-drop-ins';
 import {
   type SystemdScope,
   SystemdScopeSchema,
@@ -55,6 +56,12 @@ export interface SystemdHostAdapter {
   /** `path` with every symbolic link in its directories resolved; the last component as given. */
   canonicalPath(path: string): Promise<string>;
   listDir(path: string): Promise<string[] | null>;
+  /**
+   * Whether a process still runs the program that stands at its path now: an update puts another file
+   * there. `path` is that program when the process was started by another name of it. Default: what
+   * `/proc` says, so only an adapter whose processes are not real has it.
+   */
+  runsWhatStands?(pid: number, path?: string): Promise<boolean>;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -73,6 +80,12 @@ export interface CheckSystemdUnitOptions {
   scope: SystemdScope;
   /** Additional directories to scan for `<unitName>.d/*.conf` drop-ins. */
   unitSearchDirs?: readonly string[];
+  /**
+   * Accept what the owner of the machine set beside the unit in `<unitName>.d/*.conf`: limits, a slice,
+   * the environment. One that sets `ExecStart=` stays foreign, because it starts another program.
+   * Default `false`: every drop-in is foreign.
+   */
+  acceptDropIns?: boolean;
   /** Custom host adapter; defaults to the real Linux systemd adapter. */
   adapter?: SystemdHostAdapter;
 }
@@ -218,37 +231,6 @@ function parseUnitPathDirs(stdout: string): string[] {
     .filter((entry) => entry.startsWith('/'));
 }
 
-function normalizePosixDir(dir: string): string {
-  const normalized = posix.normalize(dir);
-  return normalized.length > 1 && normalized.endsWith('/')
-    ? normalized.slice(0, -1)
-    : normalized;
-}
-
-function isAllowedHostServiceDropIn(
-  unitName: string,
-  dropInPath: string,
-  trustedSearchDirs: ReadonlySet<string>,
-): boolean {
-  if (!unitName.endsWith('.service')) return false;
-  if (!dropInPath.startsWith('/')) return false;
-  if (dropInPath.includes('..')) return false;
-  if (posix.normalize(dropInPath) !== dropInPath) return false;
-  if (!dropInPath.endsWith('.conf')) return false;
-  const parentDir = posix.dirname(dropInPath);
-  if (posix.basename(parentDir) !== 'service.d') return false;
-  const grandParentDir = posix.dirname(parentDir);
-  return trustedSearchDirs.has(grandParentDir);
-}
-
-function templateUnitNameOf(unitName: string): string | null {
-  const atIndex = unitName.indexOf('@');
-  if (atIndex <= 0) return null;
-  const dotIndex = unitName.lastIndexOf('.');
-  if (dotIndex <= atIndex + 1) return null;
-  return `${unitName.slice(0, atIndex + 1)}${unitName.slice(dotIndex)}`;
-}
-
 /** `dirname(unitPath)`, every directory of the manager's `UnitPath`, and `extraSearchDirs`. */
 export async function resolveUnitSearchDirs(
   unitPath: string,
@@ -280,49 +262,6 @@ export async function resolveUnitSearchDirs(
   }
   for (const dir of extraSearchDirs ?? []) searchDirs.add(dir);
   return [...searchDirs];
-}
-
-async function collectForeignDropIns(
-  unitName: string,
-  unitPath: string,
-  scope: SystemdScope,
-  dropInPathsProp: string | undefined,
-  extraSearchDirs: readonly string[] | undefined,
-  adapter: SystemdHostAdapter,
-): Promise<string[]> {
-  const searchDirs = await resolveUnitSearchDirs(
-    unitPath,
-    scope,
-    extraSearchDirs,
-    adapter,
-  );
-  const trustedSearchDirs = new Set(searchDirs.map(normalizePosixDir));
-  const found = new Set<string>();
-  if (dropInPathsProp) {
-    for (const token of dropInPathsProp.trim().split(/\s+/)) {
-      if (token.length === 0) continue;
-      if (isAllowedHostServiceDropIn(unitName, token, trustedSearchDirs)) continue;
-      found.add(token);
-    }
-  }
-
-  const templateUnitName = templateUnitNameOf(unitName);
-  const dropInDirNames =
-    templateUnitName !== null
-      ? [`${unitName}.d`, `${templateUnitName}.d`]
-      : [`${unitName}.d`];
-
-  for (const dir of searchDirs) {
-    for (const dropInDirName of dropInDirNames) {
-      const dropInDir = join(dir, dropInDirName);
-      const entries = await adapter.listDir(dropInDir);
-      if (!entries) continue;
-      for (const entry of entries) {
-        if (entry.endsWith('.conf')) found.add(join(dropInDir, entry));
-      }
-    }
-  }
-  return [...found].sort();
 }
 
 /**
@@ -414,14 +353,18 @@ export async function checkSystemdUnit(
   const unitFileState = props.get('UnitFileState') || null;
   const needsReload = props.get('NeedDaemonReload') === 'yes';
 
-  const foreignDropIns = await collectForeignDropIns(
-    options.unitName,
-    options.unitPath,
-    options.scope,
-    props.get('DropInPaths'),
-    options.unitSearchDirs,
+  const foreignDropIns = await findForeignDropIns({
+    unitName: options.unitName,
+    searchDirs: await resolveUnitSearchDirs(
+      options.unitPath,
+      options.scope,
+      options.unitSearchDirs,
+      adapter,
+    ),
+    loaded: props.get('DropInPaths')?.trim().split(/\s+/) ?? [],
+    acceptOthers: options.acceptDropIns ?? false,
     adapter,
-  );
+  });
 
   let status: SystemdUnitCheckResult['status'];
   if (foreignDropIns.length > 0) status = 'foreign-drop-in';

@@ -88,7 +88,7 @@ export async function probeWorkBoundaryWith(
 
 /**
  * Asks the host, without launching anything, whether it can make a boundary: a transient scope
- * needs Linux, a `systemd-run` of version 254 or newer, a manager that answers and — for
+ * needs Linux, a `systemd-run` of version 236 or newer, a manager that answers and — for
  * `slice: 'caller'` — a slice of the caller's own; a process root needs Linux or macOS and a
  * runtime that can replace its process image. Whether the manager then admits one particular
  * scope is answered by the launch itself.

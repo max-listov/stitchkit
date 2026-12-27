@@ -14,6 +14,7 @@ import { normalizeClaudeSdkUsageRead, unpublishedClaudeSdkUsageRead } from './co
 import type { ClaudeSdkDriverConfig, ClaudeSdkRun, ClaudeSdkUsageRead } from './driver';
 import { closeQuerySafely } from './query-loop';
 import { buildClaudeSdkSpawnHook } from './query-options';
+import { extractRemoteControlAvailable } from './remote-control';
 import { waitForClaudeSdkEngineExits } from './session';
 
 const DEFAULT_PROBE_TIMEOUT_MS = 30_000;
@@ -32,6 +33,7 @@ export interface ClaudeSdkProbeCapabilitiesInput {
 /** Result of a non-inference {@link ClaudeSdkDriver.probeCapabilities} call. */
 export interface ClaudeSdkCapabilitiesProbe {
   readonly initializationResult?: SDKControlInitializeResponse;
+  readonly remoteControlAvailable?: boolean;
   readonly models?: ModelInfo[];
   readonly commands?: SlashCommand[];
   readonly account?: AccountInfo;
@@ -217,8 +219,13 @@ export async function probeClaudeSdkCapabilities(
                 })
               : unpublishedClaudeSdkUsageRead();
         }
+        const remoteControlAvailable =
+          initializationResult !== undefined
+            ? extractRemoteControlAvailable(initializationResult)
+            : undefined;
         return {
           ...(initializationResult !== undefined && { initializationResult }),
+          ...(remoteControlAvailable !== undefined && { remoteControlAvailable }),
           ...(models !== undefined && { models }),
           ...(commands !== undefined && { commands }),
           ...(account !== undefined && { account }),

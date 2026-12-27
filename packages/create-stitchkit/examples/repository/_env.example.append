@@ -1,10 +1,3 @@
-# THE CROSS-ORIGIN HTTP VARIANT — unset, and unnecessary for this example.
-# Set it only for a frontend that dials the API role itself instead of calling
-# its own `/api`: separate hostnames with nothing in front of them. Setting it
-# changes nothing on its own; switching is one import in
-# packages/frontend/src/lib/api/queries.ts. See lib/api/cross-origin.ts.
-# PUBLIC_API_ORIGIN=https://api.example
-
 GITHUB_REPOSITORY=max-listov/stitchkit
 GITHUB_CACHE_TTL_SECONDS=900
 # Optional. Defaults to the public GitHub API and supports GitHub Enterprise.

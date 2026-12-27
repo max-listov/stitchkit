@@ -1,0 +1,6 @@
+## Database
+
+SQLite: one file, `.data/app.sqlite`, made on the first start. Nothing to install and no
+command to run: the server applies new migrations when it starts. On a server name a path
+outside the project in `DATABASE_PATH`. [`docs/DATABASE.md`](docs/DATABASE.md) has the
+tables, the backup and the way to PostgreSQL.

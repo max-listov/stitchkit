@@ -35,6 +35,7 @@ export {
   waitForDirectory,
 } from '../files/directory-appearance';
 export { type JsonFileReading, readJsonOnce } from '../files/json-file-reading';
+export { ensurePrivateDirectorySync, isOwnerOnly } from '../files/owner-only';
 export {
   MAX_POLLED_JSON_CACHE_BYTES,
   MAX_POLLED_JSON_PATHS,

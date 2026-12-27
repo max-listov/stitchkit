@@ -7,6 +7,7 @@ import type {
   EndpointToolAnnotations,
   EndpointUiMeta,
 } from '../../contract/tool-options';
+import type { ToolShown } from '../../contract/tool-shown';
 import type { MethodDef, ServiceDef } from '../../server/types';
 import {
   assertToolName,
@@ -37,6 +38,7 @@ export interface SurfaceRuntimeToolDefinition {
   output?: ZodType;
   expose?: readonly ToolTransport[];
   annotations?: EndpointToolAnnotations;
+  shown?: ToolShown;
   ui?: EndpointUiMeta;
   mcp?: EndpointMcpPolicy;
 }

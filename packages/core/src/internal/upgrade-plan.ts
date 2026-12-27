@@ -16,6 +16,7 @@ import {
   stepIndentedFence,
   type UpgradeAffectsTarget,
 } from './upgrade-affects';
+import { compareCliVersions, versionOrder } from './version-order';
 
 /** One `- ` item of a release section, with its machine line when it declares one. */
 export interface UpgradeItem {
@@ -176,24 +177,29 @@ function sectionItems(
   }));
 }
 
-function semverParts(version: string): readonly [number, number, number] {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) throw new Error(`Expected an exact semver, received "${version}"`);
-  const [, major, minor, patch] = match;
-  if (major === undefined || minor === undefined || patch === undefined) {
-    throw new Error(`Expected an exact semver, received "${version}"`);
-  }
-  return [Number(major), Number(minor), Number(patch)];
+/** A build made before its release, such as `1.2.0-rc.1` or an archive of a working tree. */
+function isPrerelease(version: string): boolean {
+  return version.split('+', 1)[0]?.includes('-') ?? false;
 }
 
-function compareSemver(left: string, right: string): number {
-  const a = semverParts(left);
-  const b = semverParts(right);
-  for (const index of [0, 1, 2] as const) {
-    const difference = a[index] - b[index];
-    if (difference !== 0) return difference;
+/** `1.2.0` of `1.2.0-rc.1`. */
+function releaseOf(version: string): string {
+  return version.replace(/[-+].*$/, '');
+}
+
+function assertUpgradeRange(from: string, to: string): void {
+  for (const version of [from, to]) {
+    if (compareCliVersions(version, version) === undefined)
+      throw new Error(`Expected an exact semver, received "${version}"`);
   }
-  return 0;
+  // Two builds before one release have no order of their own: their suffix is a digest of the tree.
+  const buildsOfOneRelease =
+    from !== to &&
+    isPrerelease(from) &&
+    isPrerelease(to) &&
+    releaseOf(from) === releaseOf(to);
+  if (!buildsOfOneRelease && versionOrder(from, to) >= 0)
+    throw new Error(`Upgrade range must increase: ${from} → ${to}`);
 }
 
 const WHO_MUST_ACT_BLOCK =
@@ -220,17 +226,16 @@ export function extractBreakingSection(body: string): string | undefined {
   return collecting ? collected.join('\n').trim() : undefined;
 }
 
-/** The changelog bodies of the releases in the exact range `from` (exclusive) → `to` (inclusive). */
+/**
+ * The changelog bodies of the releases in the exact range `from` (exclusive) → `to` (inclusive). A
+ * build made before its release has its changes under `[Unreleased]`, and they are given its version.
+ */
 function releasesInRange(
   changelog: string,
   from: string,
   to: string,
 ): { version: string; body: string }[] {
-  semverParts(from);
-  semverParts(to);
-  if (compareSemver(from, to) >= 0) {
-    throw new Error(`Upgrade range must increase: ${from} → ${to}`);
-  }
+  assertUpgradeRange(from, to);
   const lines = changelog.split('\n');
   const releases: { version: string; startLine: number }[] = [];
   let fence: IndentedFenceState | null = null;
@@ -239,19 +244,20 @@ function releasesInRange(
     const stepped = stepIndentedFence(line, fence);
     fence = stepped.fence;
     if (stepped.isDelimiter || fence !== null) continue;
-    const match = /^## \[(\d+\.\d+\.\d+)\].*$/.exec(line);
+    const match = /^## \[(\d+\.\d+\.\d+|Unreleased)\].*$/.exec(line);
     if (match?.[1] !== undefined) releases.push({ version: match[1], startLine: index });
   }
   const found: { version: string; body: string }[] = [];
   for (const [index, release] of releases.entries()) {
-    if (
-      compareSemver(release.version, from) <= 0 ||
-      compareSemver(release.version, to) > 0
-    )
-      continue;
+    const unreleased = release.version === 'Unreleased';
+    const crossed = unreleased
+      ? isPrerelease(to)
+      : versionOrder(release.version, from) > 0 &&
+        versionOrder(release.version, releaseOf(to)) <= 0;
+    if (!crossed) continue;
     const endLine = releases[index + 1]?.startLine ?? lines.length;
     found.push({
-      version: release.version,
+      version: unreleased ? to : release.version,
       body: lines.slice(release.startLine + 1, endLine).join('\n'),
     });
   }
@@ -277,7 +283,7 @@ export function planUpgrade(
       items: sectionItems(version, markdown, whoMustAct),
     });
   }
-  return changes.sort((left, right) => compareSemver(left.version, right.version));
+  return changes.sort((left, right) => versionOrder(left.version, right.version));
 }
 
 /** The items of every `### Fixed` section of a release body. */
@@ -297,7 +303,7 @@ export interface UpgradeFixes {
 
 export function planFixes(changelog: string, from: string, to: string): UpgradeFixes {
   const releases = releasesInRange(changelog, from, to).sort((left, right) =>
-    compareSemver(left.version, right.version),
+    versionOrder(left.version, right.version),
   );
   const all = releases.flatMap(({ version, body }) => fixedItems(version, body));
   return {

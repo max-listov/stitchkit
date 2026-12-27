@@ -15,42 +15,45 @@ with custom message projections can keep its transport and UI. No consumer migra
 required. Model selection, storage, compaction, approvals and recovery stay with their
 existing owners.
 
-## Resources and tools
+## Instructions and tools
 
 ```ts
 import {
-  createAgentHarnessFileResources,
   createHeadlessAgentHarness,
+  loadAgentInstructions,
 } from 'stitchkit/agent-runtime/harness';
 import { composeToolLifecycle } from 'stitchkit/tools';
 import { mountAgent } from 'stitchkit/tools/agent';
 
-const resources = createAgentHarnessFileResources({
-  roots: [{ id: 'guide', kind: 'instruction', path: instructionRoot }],
-  limits: { maxTotalBytes: 256 * 1024 },
-});
 const harness = createHeadlessAgentHarness({
   protocol, store, models, promptBudget,
-  resources,
-  tools: ({ context, run, toolFenceLifecycle }) =>
+  instructions: {
+    load: () =>
+      loadAgentInstructions({
+        rules: [{ path: ruleFilePath, optional: true }],
+        skills: [{ path: skillsRoot, optional: true }],
+        limits: { maxTotalBytes: 256 * 1024 },
+      }),
+  },
+  tools: ({ context, run, toolFenceLifecycle, instructions }) =>
     mountAgent([catalogService], {
       context: { ...context, messageId: run.assistantMessageId },
-      runtimeTools: resources.runtimeTools,
+      runtimeTools: instructions.runtimeTools,
       access: { gate: composeToolLifecycle(authorizeTools, toolFenceLifecycle) },
       hooks: observeTools,
     }),
 });
 ```
 
-`tools` is called for each run with its validated context. Mount through `mountAgent` and
-compose your authorization with the run's `toolFenceLifecycle` by `composeToolLifecycle`: the
-fence rejects a call from a run that no longer owns the conversation, and it must run exactly
-once. Every mount option remains available, including registry, runtime tools, extension,
-coercion, output stripping, hooks and durability, and the callback may be async. The same callback
-still accepts arbitrary typed AI SDK tools and prepareStep. `mountAgent` comes from `stitchkit/tools/agent`, which needs only the `ai` peer the
-harness already has; the base harness stays AI-only.
-The resource reader is explicitly selected: filtered allowlists do not gain tools merely
-because a loader exists. Root IDs, kinds, provenance and limits are unchanged.
+`tools` is called for each run with its validated context and that run's loaded `instructions`
+snapshot. Mount through `mountAgent` and compose your authorization with the run's
+`toolFenceLifecycle` by `composeToolLifecycle`: the fence rejects a call from a run that no
+longer owns the conversation, and it must run exactly once. Every mount option remains available,
+including registry, runtime tools, extension, coercion, output stripping, hooks and durability,
+and the callback may be async. `instructions.runtimeTools` exposes `read_skill` only when the
+skill catalog is non-empty, so filtered allowlists do not gain tools implicitly. Opened skill
+bodies are injected into the step system message on the next step (after the stable cache
+breakpoint) and survive history compaction into later runs.
 
 ## Server and browser
 

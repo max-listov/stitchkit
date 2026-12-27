@@ -49,7 +49,7 @@ async function fixture(
       calls.push(command);
     },
     output: async (command) => {
-      if (command[1] === 'branch') return 'master';
+      if (command[1] === 'branch') return 'main';
       if (command[1] === 'status' || command[1] === 'for-each-ref') return '';
       if (command[1] === 'rev-parse') return SHA;
       throw new Error(`Unexpected command ${command.join(' ')}`);

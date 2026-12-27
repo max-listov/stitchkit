@@ -1,0 +1,30 @@
+{
+  "language": "English",
+  "pages": {
+    "home": {
+      "title": "What you do, in a few words",
+      "description": "One or two sentences for a search engine and for a link in a messenger: what this is, for whom and where."
+    },
+    "privacy": {
+      "title": "Privacy",
+      "description": "What this site knows about you and what happens to it."
+    },
+    "notFound": {
+      "title": "This page does not exist",
+      "description": "The address is wrong, or the page has moved."
+    }
+  },
+  "home": {
+    "lead": "Say for whom it is and why they should stay on this page.",
+    "action": "Write to us",
+    "offers": "What we offer",
+    "contact": "Contact",
+    "contactLead": "We answer on the same day."
+  },
+  "privacy": [
+    "This site sets no cookies and counts no visitors.",
+    "When you write or call, we keep your message to answer it. Say here how long, and whom to ask to delete it."
+  ],
+  "toHome": "To the first page",
+  "languages": "Languages"
+}

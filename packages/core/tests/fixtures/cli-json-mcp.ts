@@ -6,7 +6,7 @@ import {
 
 const [url, ...argv] = process.argv.slice(2);
 if (!url) throw new Error('A synthetic MCP URL is required');
-const runtimeTools = await mountConnections([
+const { tools: runtimeTools } = await mountConnections([
   defineMcpClientConnection({ name: 'fixture', transport: { url }, expose: ['CLI'] }),
 ]);
 await createCli({

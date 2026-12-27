@@ -132,7 +132,6 @@ describe.skipIf(process.platform !== 'darwin')(
           config: {
             targetExecutable: '/bin/echo',
             fixedArgs: ['fixed-only'],
-            forwardArgv: false,
             requireLaunchdParent: false,
           },
           outputPath: permissiveBin,

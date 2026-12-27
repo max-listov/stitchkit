@@ -1,0 +1,1 @@
+{ "scripts": { "owner:password": "bun scripts/owner-password.ts" } }

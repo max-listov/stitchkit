@@ -183,6 +183,11 @@ function recordPath(partialPath: string): string {
   return `${partialPath}.json`;
 }
 
+/** Everything a download into `partialPath` can leave: the part, its record and its lock. */
+export function partialFiles(partialPath: string): string[] {
+  return [partialPath, recordPath(partialPath), `${partialPath}.lock`];
+}
+
 function forgetPart(partialPath: string): void {
   rmSync(partialPath, { force: true });
   rmSync(recordPath(partialPath), { force: true });

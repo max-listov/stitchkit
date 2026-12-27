@@ -141,8 +141,11 @@ export const NativeCommandOptionsSchema = z
         >((v) => typeof v === 'function')
         .optional(),
       // Called once, right after the leader exists, with its pid; a throw stops the command with it.
+      // `commandPid` is the command itself, which is not the leader under `ownerLoss`.
       onLeaderStarted: z
-        .custom<(event: { pid: number }) => void>((v) => typeof v === 'function')
+        .custom<(event: { pid: number; commandPid: number }) => void>(
+          (v) => typeof v === 'function',
+        )
         .optional(),
       // Bounds how long the output pipes may stay open after the leader exited; without it a
       // holder outside the group keeps the command waiting until `timeoutMs` or the signal.
@@ -154,12 +157,16 @@ export const NativeCommandOptionsSchema = z
       // A package-owned guard holds a private inherited control socket. Kernel EOF after an
       // abrupt caller death makes it KILL the command's group without caller cleanup code.
       ownerLoss: z.enum(['terminate']).optional(),
+      // macOS gives every process below the launcher of a service what the person allowed the
+      // service. `'own'`: the command has only what it was allowed itself. For somebody else's code.
+      rights: z.enum(['own']).optional(),
       // `'inherit'` hands the caller's stdin, stdout and stderr to the command: a TTY stays a TTY.
       stdio: z.enum(['pipe', 'inherit']).default('pipe'),
       // Omitted: TERM to the group for `group: 'own'`, to the leader for `'caller'`, 100 ms, KILL.
       stop: NativeCommandStopPolicySchema.optional(),
       // Safe default (I9): what the leader left in its group is killed once it has exited. A
-      // daemon that has left the group (setsid) is not a member and is never touched.
+      // daemon that has left the session (setsid) is not a member and is never touched. A stop by
+      // deadline, cancellation or owner loss ends the whole session, other groups included.
       descendants: z.enum(['terminate-after-leader', 'leave']).optional(),
       cleanupTimeoutMs: z
         .number()
@@ -268,8 +275,8 @@ const NativeCommandLimitReasonSchema = z.enum([
 /**
  * Thrown by `runNativeCommand`; `code` is `COMMAND_LIMIT` (see `reason`),
  * `COMMAND_UNAVAILABLE` (could not start) or `COMMAND_CLEANUP` (the command's resources were not
- * proven closed): handles stayed open past `cleanupTimeoutMs` after a stop, or the output pipes
- * stayed open past `drainTimeoutMs` after the leader exited. `cause` holds the failure of the
+ * proven closed): after a stop a process was not gone or handles stayed open past
+ * `cleanupTimeoutMs`, or the output pipes stayed open past `drainTimeoutMs` after the leader exited. `cause` holds the failure of the
  * bound that tripped.
  */
 export class NativeCommandError extends Error {

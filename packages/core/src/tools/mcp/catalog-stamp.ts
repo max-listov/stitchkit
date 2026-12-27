@@ -28,7 +28,7 @@ export const MCP_CATALOG_HEADER = 'stitchkit-catalog';
  * What the server says its advertised catalog currently is.
  *
  * `digest` changes whenever any advertised tool's name, description, input
- * schema, output schema, annotations or UI resource change — and only then. `tools` is the
+ * schema, output schema, annotations, UI resource or shown description change — and only then. `tools` is the
  * count, carried because it makes a mismatch legible without a second lookup
  * ("they advertise 41, I hold 39").
  */

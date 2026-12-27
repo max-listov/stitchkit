@@ -193,6 +193,29 @@ describe('a successful call survives a failed CLI presentation', () => {
       expect(result.err).not.toContain('private presenter failure');
     });
   }
+
+  test.each([
+    ['read', ''],
+    ['write', `${JSON.stringify(payload)}\n`],
+  ] as const)(
+    'a native command with effect %s that cannot be presented',
+    async (effect, out) => {
+      const command = defineCliCommand({
+        name: 'native_list',
+        description: 'Lists',
+        input: z.object({}),
+        output: CreateOutput,
+        effect,
+        handler: () => payload,
+        present: () => {
+          throw new Error('no');
+        },
+      });
+      const result = await run(['native_list', '--json'], { commands: [command] });
+      expect(result).toMatchObject({ code: 8, out });
+      expect(JSON.parse(result.err).details.resultOnStdout).toBe(effect === 'write');
+    },
+  );
 });
 
 // Open record schema: unknown columns are only discoverable from runtime data,

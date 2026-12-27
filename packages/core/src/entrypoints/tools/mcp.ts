@@ -1,4 +1,5 @@
 export type { McpServer } from '@modelcontextprotocol/server';
+export { MCP_SHOWN_META_KEY } from '../../contract/tool-shown';
 export type { ToolSurfaceProjection } from '../../tools/internal/surface-projector';
 export {
   EXT_APPS_BUNDLE_PLACEHOLDER,
@@ -51,6 +52,7 @@ export {
 } from '../../tools/mcp/stdio';
 export {
   bindStdioProcessSignals,
+  type StdioCloseReason,
   type StdioCloseTarget,
   type StdioProcessSignalsBinding,
   type StdioProcessSignalsErrorPhase,

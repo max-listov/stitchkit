@@ -85,6 +85,7 @@ export interface OperationSource {
   expose?: readonly string[];
   toolName?: string;
   annotations?: unknown;
+  shown?: unknown;
   ui?: unknown;
   mcp?: EndpointMcpPolicy;
   toolView?: EndpointToolView;
@@ -201,6 +202,7 @@ export function operationFingerprint(source: OperationSource): string {
     toolName: source.toolName ?? null,
     annotations: source.annotations ?? null,
     ui: source.ui ?? null,
+    ...(source.shown !== undefined && { shown: source.shown }),
     mcp,
     toolView: toolViewOf(source),
     refusals: source.refuses ? refusalsOf(source.refuses) : null,
@@ -247,6 +249,7 @@ export function runtimeOperationSource(
     toolName: source.name,
     expose: source.expose,
     ...(source.annotations !== undefined && { annotations: source.annotations }),
+    ...(source.shown !== undefined && { shown: source.shown }),
     ...(source.ui !== undefined && { ui: source.ui }),
     ...(source.identity.meta !== undefined && { meta: source.identity.meta }),
     ...(source.mcp !== undefined && { mcp: source.mcp }),

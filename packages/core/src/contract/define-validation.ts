@@ -141,6 +141,7 @@ const TOOL_OPTION_KEYS = {
   view: true,
   ui: true,
   annotations: true,
+  shown: true,
   mcp: true,
   inputRecursionDepth: true,
   inputNestingDepth: true,

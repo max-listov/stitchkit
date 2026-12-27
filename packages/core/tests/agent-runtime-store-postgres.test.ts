@@ -791,7 +791,6 @@ describe.skipIf(!sql)('the Postgres agent store', () => {
             driver,
           }),
         },
-        resources: { load: () => ({ resources: [], diagnostics: [] }) },
         promptBudget: ({ contextWindow }) => ({
           contextWindow,
           reservedOutput: 512,

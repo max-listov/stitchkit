@@ -91,6 +91,7 @@ const installer = (options: Partial<ProductInstallerOptions> = {}) =>
       },
     ],
     fetch,
+    gh: false,
     ...options,
   });
 

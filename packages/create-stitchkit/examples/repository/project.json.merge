@@ -1,0 +1,30 @@
+{
+  "env": {
+    "variables": [
+      {
+        "name": "GITHUB_API_URL",
+        "shape": "url",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "GITHUB_CACHE_TTL_SECONDS",
+        "shape": "integer",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "GITHUB_REPOSITORY",
+        "shape": "string",
+        "required": true,
+        "secret": false
+      },
+      {
+        "name": "GITHUB_TOKEN",
+        "shape": "string",
+        "required": false,
+        "secret": true
+      }
+    ]
+  }
+}

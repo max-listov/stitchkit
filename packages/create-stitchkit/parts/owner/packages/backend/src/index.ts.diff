@@ -1,0 +1,9 @@
+@@ the import
+   createServer,
+   generateOpenApiDocument,
++  isLoopbackAddress,
+   openApiRoute,
+@@ whom to believe
+     logging: { format: env.LOG_FORMAT },
++    // The web role on this machine says who the visitor is, and nobody else may.
++    ...(env.TRUSTED_PROXIES && { trustProxy: { trustedPeer: isLoopbackAddress } }),

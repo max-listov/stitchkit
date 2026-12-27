@@ -599,7 +599,7 @@ describe('stitchkit/agent-runtime/ai-sdk adapter', () => {
       type: 'json',
       value: { at: '1970-01-01T00:00:00.000Z', list: [1, null], ratio: null },
     });
-    expect(
+    await expect(
       Promise.resolve(
         adapted.big?.toModelOutput?.({ toolCallId: 'c2', input: {}, output: 'ok' }),
       ),

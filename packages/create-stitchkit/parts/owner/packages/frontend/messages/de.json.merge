@@ -1,0 +1,14 @@
+{
+  "Owner": {
+    "title": "Inhaber",
+    "password": "Passwort",
+    "signIn": "Anmelden",
+    "signOut": "Abmelden",
+    "noPassword": "Noch kann sich niemand anmelden. Diesen Befehl im Projekt ausführen und es neu starten:",
+    "passwordMissing": "Bitte das Passwort eingeben",
+    "passwordWrong": "Das Passwort ist falsch",
+    "tooMany": "Zu viele Versuche. Bitte einige Minuten warten.",
+    "noAnswer": "Der Server hat nicht geantwortet. Bitte noch einmal versuchen.",
+    "again": "Noch einmal versuchen"
+  }
+}

@@ -8,6 +8,7 @@ const stdio = await createStdioMcpServer({
   services: [],
 });
 const binding = bindStdioProcessSignals(stdio, {
+  onClose: (reason) => console.error(`REASON ${reason}`),
   onError: (phase) => console.error(`ERROR ${phase}`),
   onComplete: () => console.error('CLOSED'),
 });

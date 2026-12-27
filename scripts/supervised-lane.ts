@@ -1,7 +1,5 @@
 /**
- * The supervised lane — the roles started directly in their own directories
- * (the exact execution shape DevKit systemd units use), explained by DevKit,
- * verified serving, and cleanly drained on SIGTERM.
+ * The supervised lane: a new project run by somebody else, and by itself.
  *
  * Everything this repository knows about supervised behaviour was found by
  * running it, not by reading it: a launcher between a supervisor and the role
@@ -9,16 +7,20 @@
  * 1.3 ms; a workspace filter swallowed the signal entirely. Not one of those
  * is visible in a diff, and each one shipped.
  *
- * This lane scaffolds a project, builds it, validates its `devkit.config.ts`
- * with `bun run release:explain` and `bun run dev:explain`, starts each
- * declared production role directly in its own working directory with `PORT`
- * injected, sends `SIGTERM`, and requires both roles to exit 0 with the API
- * reporting a clean drain.
+ * First each declared production role is started directly in its own working
+ * directory, the way a systemd unit starts it, on ports `.env` does not name and
+ * with the addresses in the variables a supervisor passes. The page, the API and
+ * the socket must answer, and `SIGTERM` must end both roles with exit 0 and the
+ * API reporting a clean drain. Then the project starts itself with `bun run
+ * start` and `bun run dev` (`starter-stand.ts`), and takes StitchDevKit and
+ * gives it back.
  */
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseProjectDeclaration } from '../packages/core/src/entrypoints/declaration';
+import { readEnvFile } from '../packages/core/src/entrypoints/env/file';
+import { ephemeralPort } from '../packages/create-stitchkit/template/scripts/free-ports';
 import { builtByVerify } from './lane-build';
 import {
   assertNothingSurvives,
@@ -31,7 +33,7 @@ import {
   sweepAbandonedTemporaryDirectories,
 } from './lane-processes';
 import { buildStarter } from './starter-build';
-import { createStarterLaneDatabase } from './starter-database';
+import { expectAnswers, proveDevKitAdded, proveStandAlone } from './starter-stand';
 
 const repositoryRoot = resolve(import.meta.dir, '..');
 
@@ -69,17 +71,6 @@ async function run(
   return result.stdout;
 }
 
-function freePort(): number {
-  const listener = Bun.listen({
-    hostname: '127.0.0.1',
-    port: 0,
-    socket: { data: () => undefined },
-  });
-  const port = listener.port;
-  listener.stop(true);
-  return port;
-}
-
 async function waitFor(url: string, label: string): Promise<void> {
   const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
@@ -110,20 +101,13 @@ if (reclaimed.length > 0) {
 const workspace = await mkdtemp(join(tmpdir(), 'supervised-lane-'));
 await claimLaneDirectory(workspace);
 
-function laneEnvironment(): Record<string, string | undefined> {
-  const bin = join(repositoryRoot, 'node_modules', '.bin');
-  const path = Bun.env.PATH ? `${bin}:${Bun.env.PATH}` : bin;
-  return { ...Bun.env, PATH: path };
-}
-
-const generated = join(workspace, 'supervised-lane');
+const generated = join(workspace, `supervised-lane-${process.pid}`);
 let runningRoles: Array<{
   name: string;
   process: ReturnType<typeof Bun.spawn>;
   stdout: Promise<string>;
   stderr: Promise<string>;
 }> = [];
-let database: Awaited<ReturnType<typeof createStarterLaneDatabase>> | undefined;
 let laneFailure: { error: unknown } | undefined;
 
 const stopRunningRoles = async (): Promise<void> => {
@@ -138,47 +122,35 @@ reapOnTermination(async () => {
 });
 
 try {
-  database = await createStarterLaneDatabase('target');
-  const env = laneEnvironment();
+  const env = { ...Bun.env };
 
   if (!builtByVerify(env)) {
     await run(['bun', '--filter', 'create-stitchkit', 'build'], repositoryRoot, env);
   }
+  const generator = join(repositoryRoot, 'packages/create-stitchkit/dist/cli.js');
   await run(
-    [
-      'bun',
-      join(repositoryRoot, 'packages/create-stitchkit/dist/cli.js'),
-      generated,
-      '--no-install',
-      '--display-name',
-      'Supervised Lane',
-    ],
+    ['bun', generator, generated, '--no-install', '--display-name', 'Supervised Lane'],
     repositoryRoot,
     env,
   );
 
-  const apiPort = freePort();
-  const webPort = freePort();
+  const apiPort = ephemeralPort();
+  const webPort = ephemeralPort([apiPort]);
   const apiOrigin = `http://127.0.0.1:${apiPort}`;
   const webOrigin = `http://127.0.0.1:${webPort}`;
   await writeFile(
     join(generated, '.env'),
     [
       'NODE_ENV=production',
-      `DATABASE_URL=${database.url}`,
-      `API_PORT=${apiPort}`,
-      `WEB_PORT=${webPort}`,
-      `INTERNAL_API_URL=${apiOrigin}`,
-      `SMOKE_API_ORIGIN=${apiOrigin}`,
-      `SMOKE_WEB_ORIGIN=${webOrigin}`,
-      `PUBLIC_WEB_HOSTS=127.0.0.1:${webPort}`,
+      // Ports of nobody: a role answers where its supervisor put it.
+      `API_PORT=${ephemeralPort([apiPort, webPort])}`,
+      `WEB_PORT=${ephemeralPort([apiPort, webPort])}`,
       'LOG_FORMAT=json',
       '',
     ].join('\n'),
   );
 
   await run(['bun', 'install'], generated, env);
-  await run(['bun', 'run', 'db:setup'], generated, env);
   const build = await buildStarter(
     async () => {
       const result = await capture(['bun', 'run', 'build'], generated, env);
@@ -191,10 +163,6 @@ try {
       `bun run build failed with exit code ${build.exitCode}\n${build.output}`,
     );
   }
-
-  // Validate the DevKit release and development declarations expand cleanly.
-  await run(['bun', 'run', 'release:explain'], generated, env);
-  await run(['bun', 'run', 'dev:explain'], generated, env);
 
   const declaration = parseProjectDeclaration(
     JSON.parse(await readFile(join(generated, 'project.json'), 'utf8')),
@@ -210,15 +178,14 @@ try {
       throw new Error(`Unexpected role "${role.name}" in declaration`);
     const roleEnv: Record<string, string | undefined> = {
       ...env,
-      NODE_ENV: 'production',
-      DATABASE_URL: database.url,
+      ...readEnvFile(join(generated, '.env'), { required: true }).values,
       BIND_HOST: '127.0.0.1',
       PORT: String(port),
-      API_PORT: String(apiPort),
-      WEB_PORT: String(webPort),
-      INTERNAL_API_URL: apiOrigin,
-      PUBLIC_WEB_HOSTS: `127.0.0.1:${webPort}`,
-      LOG_FORMAT: 'json',
+      PUBLIC_URL: `http://127.0.0.1:${port}`,
+      API_URL: apiOrigin,
+      API_PUBLIC_URL: apiOrigin,
+      WEB_URL: webOrigin,
+      WEB_PUBLIC_URL: webOrigin,
     };
     const child = Bun.spawn([command.executable, ...command.args], {
       cwd: join(generated, role.workingDirectory ?? '.'),
@@ -239,6 +206,7 @@ try {
     waitFor(`${apiOrigin}/health`, 'supervised API role'),
     waitFor(`${webOrigin}/en`, 'supervised web role'),
   ]);
+  await expectAnswers(webOrigin, apiOrigin);
 
   // THE POINT OF THE LANE. A stop asked via SIGTERM must run each role's own
   // shutdown directly and end with exit code 0.
@@ -278,8 +246,11 @@ try {
     );
   }
 
+  await proveStandAlone({ generated, env });
+  await proveDevKitAdded({ generated, generator, env });
+
   console.log(
-    `Supervised lane passed: ${startedRoles.map((role) => role.name).join(' and ')} validated with DevKit, answered, and stopped clean on SIGTERM with exit code 0`,
+    `Supervised lane passed: ${startedRoles.map((role) => role.name).join(' and ')} answered under a supervisor and stopped clean on SIGTERM with exit code 0; \`bun run start\` and \`bun run dev\` ran them alone on free ports; StitchDevKit was added and removed`,
   );
 } catch (error) {
   laneFailure = { error };
@@ -288,7 +259,6 @@ try {
 const cleanupFailures: unknown[] = [];
 for (const step of [
   stopRunningRoles,
-  async () => database?.dispose(),
   () => reapProcessesUnder(workspace),
   () => assertNothingSurvives(workspace),
 ]) {

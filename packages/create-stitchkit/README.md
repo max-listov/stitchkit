@@ -1,22 +1,28 @@
 # create-stitchkit
 
-Create the canonical StitchKit application. Before you start it needs
-**Bun ≥ 1.4** and a reachable **PostgreSQL** server (the project owns its
-schema, never the database process). `bun run dev` drives the local stand via
-the unified `devkit` CLI (`devkit dev up`), `bun run dev:logs` follows role
-output and `bun run dev:down` stops only this project's stand.
+Create the canonical StitchKit application. It needs **Bun ≥ 1.4** and nothing else.
 
 ```bash
 bun create stitchkit my-app
 cd my-app
-bun run env:ensure   # writes .env from .env.example
-# Replace USER:PASSWORD in DATABASE_URL in .env with your PostgreSQL role.
-bun run dev
+bun run dev          # prints the address to open; Ctrl-C stops it
 ```
 
 The generated Bun workspace contains a Next.js frontend, a separate StitchKit
-API, Prisma/PostgreSQL, typed shared contracts, Socket.IO, MCP, CLI tools and a
-complete production UI system.
+API, typed shared contracts, Socket.IO, MCP, CLI tools and a complete production UI
+system.
+
+The command asks where the application keeps its data. A script or an agent answers with
+a parameter, and without one gets SQLite:
+
+| `--database` | Fits | To install |
+|---|---|---|
+| `none` | pages, or data that another service keeps | nothing |
+| `sqlite` | one server: a site with a form, a small product, an internal tool | nothing |
+| `postgres` | several servers or several programs over the same data | a PostgreSQL server |
+
+The product code is the same with each of them. `docs/DATABASE.md` in the generated
+project has the tables, the backup and the way from SQLite to PostgreSQL.
 
 To start from a terminal coding agent instead:
 
@@ -69,39 +75,77 @@ SQLite. On a Mac, `bun run mac install` builds, signs and starts it under launch
 and `bun run mac app` adds a menu bar app for the owner. There is no website and
 no Postgres in it.
 
+To start from a few public pages:
+
+```bash
+bun create stitchkit my-site --template site
+cd my-site
+bun run dev
+```
+
+It is a plain React project on Vite. Every page is built into a file with its text in
+it, in several languages, with a sitemap and a card for messengers, and `dist` goes to
+any file hosting. Texts, prices and photos stand apart from the layout, and `AGENTS.md`
+says where. There is no StitchKit in it until it needs a server: `--with inquiries`, or
+`bunx create-stitchkit add inquiries` later, adds a contact form, and the site then runs
+as one process that keeps its inquiries in SQLite.
+
 The default template uses one conventional `packages/*` namespace: `backend`, `frontend`,
-`config`, `db` and `shared`. The destination name becomes the generated slug;
+`config` and `shared`, and `db` with PostgreSQL. The destination name becomes the generated slug;
 `--display-name` sets the human title. Both are recorded once in
 `project.json` — the generated project's **declaration**, the single
 machine-readable statement it makes about itself — and drive package, process,
 transport, UI and SEO identity.
 
-The default scaffold carries no product of its own, but it is not empty. Its home
-page holds one reference vertical feature — a notes board: schema, contract,
-service, live channel, panel and the end-to-end check that a note posted in one
-tab reaches another through the socket — beside the `/ui` catalogue and an admin
-panel on fixture data that runs in development only. Replace the board with your
-first feature; `docs/ADDING_A_FEATURE.md` in the generated project walks the same
-slice, and its README lists what depends on the board.
+The project is empty: one page with its name and a line that says whether the server
+answers, pushed over the socket. There is nothing to delete before you begin.
+`docs/ADDING_A_FEATURE.md` in the generated project says what each part is for and
+builds the first page, table and form.
 
-To add the runnable repository example:
+Two ready parts bring what most applications need, at the start or later:
 
 ```bash
-bun create stitchkit my-app --example repository
+bun create stitchkit corner-shop --with owner,inquiries
+bunx create-stitchkit add inquiries
 ```
 
-The optional example uses one configurable GitHub repository persisted through a
-server-side PostgreSQL cache, including a Prisma-backed
-visibility enum that flows through the shared schema and typed client. `/en/ui`
-presents every reusable primitive and composition. Every public page ships with
-localized metadata, canonical and language alternatives, sitemap coverage and a
-generated Open Graph card.
+| Part | What it brings |
+|---|---|
+| `owner` | `/en/owner`, a page only you open, with one password and limited guessing |
+| `inquiries` | `/en/contact` with a form, the list for the owner, and a message about a new one by Telegram, mail or to an address of yours. Needs a database, and brings `owner` |
 
-The included `devkit.config.ts` declares the API and web roles with `defineApp`
-(`stitchdevkit/app`) — without hardcoded ports or host paths — for both local
-stands (`devkit dev`) and production releases (`devkit check`, `devkit deploy`).
-PostgreSQL is supplied by the application environment through `DATABASE_URL`;
-the generated project does not package or start a database runtime.
+The code is yours from then on: the fields, the words and the look are changed in the
+project. In a project you already changed, the command finds the places by the lines around
+them. When one is gone it writes nothing and prints the change for you to make.
+
+A finished product to look at is a project of its own:
+
+```bash
+bun create stitchkit example-app --example showcase
+bun create stitchkit example-app --example repository
+```
+
+`showcase` holds a notes board that every open tab sees at once, a catalogue of every
+component under `/en/ui`, and an admin panel on invented data that runs in development
+only. `repository` keeps one configurable GitHub repository in PostgreSQL, with a
+Prisma-backed visibility enum that flows through the shared schema and the typed
+client.
+
+Every public page ships with localized metadata, canonical and language alternatives,
+sitemap coverage and a generated Open Graph card.
+
+A project of any template starts, checks, builds and runs in production by itself.
+[StitchDevKit](https://github.com/max-listov/stitchdevkit) adds strict code rules to any
+of them, and to the application also a development stand of its roles and releases. Take
+it from the start with `--devkit`, or change your mind later:
+
+```bash
+bunx create-stitchkit devkit add
+bunx create-stitchkit devkit remove
+```
+
+With PostgreSQL the server is yours, named in `DATABASE_URL`; the generated project does
+not package or start one.
 
 The generated workspace uses the StitchKit range declared once in the template
 catalog and ships with the exact lockfile validated by this package. Framework

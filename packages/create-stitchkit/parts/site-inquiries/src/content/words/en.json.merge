@@ -1,0 +1,16 @@
+{
+  "form": {
+    "title": "Write to us",
+    "name": "Name",
+    "contact": "Phone or email",
+    "message": "Message",
+    "send": "Send",
+    "thanks": "Thank you. Your message has arrived.",
+    "nameMissing": "Write your name",
+    "contactMissing": "Write how to reach you",
+    "messageMissing": "Write a message",
+    "tooLong": "This is too long",
+    "tooMany": "Too many messages. Wait a few minutes, or write by mail.",
+    "noAnswer": "It was not sent. Your message is still here: try again, or write by mail."
+  }
+}

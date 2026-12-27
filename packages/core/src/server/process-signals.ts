@@ -10,7 +10,9 @@
  * `process.on` already suppressed. → ADR 0076
  */
 
+import { holdProcess } from '../internal/timers';
 import {
+  createPress,
   DEFAULT_PROCESS_SIGNALS,
   defaultSignalSource,
   guardSignalCallback,
@@ -113,6 +115,9 @@ export interface ProcessSignalsBinding<TResult = ShutdownResult> {
    * closed before any signal arrived. Rejects only when the shutdown itself
    * failed. Already handled internally, so ignoring it never raises
    * `unhandledRejection`.
+   *
+   * Reading it keeps the process running until it settles: an application that does nothing but
+   * wait for its signal has no work of its own to stay alive for.
    */
   readonly promise: Promise<TResult | undefined>;
   /** Remove the listeners. Idempotent. */
@@ -132,9 +137,10 @@ const bound = new WeakSet<ShutdownTarget<unknown>>();
  *
  * - The first signal runs `onShutdown`, then one `shutdown()`.
  * - A later signal aborts that chain's signal, forcing it — the same chain,
- *   never a second one. Signals delivered in the same turn as the first (a
- *   supervisor sending `SIGINT` and `SIGTERM` together) are not that second
- *   press, so the declared grace period is not collapsed to zero.
+ *   never a second one. Signals that come within 100 ms of the first are not that
+ *   second press but the same one: `bun run` passes on the Ctrl-C the terminal has
+ *   sent already, and a supervisor may send `SIGINT` and `SIGTERM` together. The
+ *   declared grace period is not collapsed to zero by either.
  * - Any signal after the force, or one arriving while `onComplete` still runs,
  *   removes the listeners and re-delivers the signal so its default disposition
  *   applies. That works only while nothing else in the process listens for it;
@@ -195,8 +201,7 @@ export function bindProcessSignals<TResult = ShutdownResult>(
   const controller = new AbortController();
   const handlers: [ProcessSignalName, () => void][] = [];
   let started = false;
-  /** The first signal's delivery turn — a repeat inside it is the same press. */
-  let sameTurnAsStart = false;
+  const press = createPress();
   let settled = false;
   let closed = false;
 
@@ -208,6 +213,15 @@ export function bindProcessSignals<TResult = ShutdownResult>(
   });
   // The caller may ignore `promise`; the rejection is still observed here.
   void promise.catch(() => undefined);
+
+  let release: (() => void) | null = null;
+  let chainSettled = false;
+  const letGo = (): void => {
+    chainSettled = true;
+    release?.();
+    release = null;
+  };
+  void promise.then(letGo, letGo);
 
   const removeListeners = (): void => {
     if (closed) return;
@@ -262,12 +276,7 @@ export function bindProcessSignals<TResult = ShutdownResult>(
   const onSignal = (signal: ProcessSignalName): void => {
     if (!started) {
       started = true;
-      sameTurnAsStart = true;
-      // A supervisor may deliver two different signals in one turn; only a later
-      // turn counts as a second press.
-      queueMicrotask(() => {
-        sameTurnAsStart = false;
-      });
+      press.begin();
       // `run` never rejects on its own, but a callback reached through it might.
       void run(signal).catch((error) =>
         reportSignalError('shutdown', error, options.onError),
@@ -275,7 +284,7 @@ export function bindProcessSignals<TResult = ShutdownResult>(
       return;
     }
 
-    if (sameTurnAsStart) return;
+    if (press.isRepeat()) return;
 
     // The controller exists before `onShutdown`, so a signal during preparation
     // still lands: `shutdown()` handles an already-aborted signal and forces.
@@ -318,5 +327,11 @@ export function bindProcessSignals<TResult = ShutdownResult>(
     source.on(signal, handler);
   }
 
-  return { promise, close };
+  return {
+    get promise() {
+      if (!chainSettled) release ??= holdProcess();
+      return promise;
+    },
+    close,
+  };
 }

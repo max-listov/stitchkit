@@ -2,6 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { errnoOf } from '../../internal/errno';
 import { runNativeCommand } from '../../process/command';
+import { runTextCommand } from '../../process/text-command';
 
 /** Absolute path to macOS `codesign`. */
 export const CODESIGN_PATH = '/usr/bin/codesign';
@@ -23,9 +24,6 @@ export const ICONUTIL_PATH = '/usr/bin/iconutil';
 
 /** Absolute path to macOS `hdiutil`. */
 export const HDIUTIL_PATH = '/usr/bin/hdiutil';
-
-/** Absolute path to macOS `ps`. */
-export const PS_PATH = '/bin/ps';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -151,23 +149,18 @@ export function createDefaultMacosCommandRunner(): MacosCommandRunner {
         };
       }
 
-      const result = await runNativeCommand({
+      const { exitCode, stdout, stderr } = await runTextCommand({
         executable,
-        args: [...args],
+        args,
         envPolicy: 'declared-only',
         env,
-        capture: true,
+        exitCodes: 'any',
         maxOutputBytes: options?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
         timeoutMs,
         ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
         ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
       });
-
-      return {
-        exitCode: result.exitCode ?? 1,
-        stdout: decoder.decode(result.stdout),
-        stderr: decoder.decode(result.stderr),
-      };
+      return { exitCode: exitCode ?? 1, stdout, stderr };
     },
   };
 }

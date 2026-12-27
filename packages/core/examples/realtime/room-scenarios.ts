@@ -36,14 +36,14 @@ const ATTEMPT = 'a'.repeat(32);
 const generations: RoomScenario = {
   id: 'contract-generations',
   expected:
-    'an empty room hides the new field, a used one does not; the number ends it first',
+    'an empty room hides the new value, a used one does not; the number ends it first',
   run: async (context) => {
     const join = { invitation: 'guest-invitation', attempt: ATTEMPT };
     const rows: Record<string, string> = {};
     for (const [name, items] of [
       ['empty', []],
-      ['legacy-item', [['ball', { x: 1 }]]],
-      ['new-field', [['ball', { x: 1, angle: 0 }]]],
+      ['legacy-item', [['ball', { x: 1, face: 'up' }]]],
+      ['new-value', [['ball', { x: 1, face: 'side' }]]],
     ] as const) {
       await staged(context, { defects: { anyProtocol: true } }, async (room) => {
         for (const [id, item] of items) room.store.items.set(id, item);
@@ -67,8 +67,8 @@ const generations: RoomScenario = {
       'current/empty': 'accepted',
       'previous/legacy-item': 'accepted',
       'current/legacy-item': 'accepted',
-      'previous/new-field': 'incompatible',
-      'current/new-field': 'accepted',
+      'previous/new-value': 'incompatible',
+      'current/new-value': 'accepted',
     });
     return rows;
   },
@@ -80,7 +80,7 @@ const agreement: RoomScenario = {
     'an outdated client stops once with an action and leaves the invitation unspent',
   run: (context) =>
     staged(context, {}, async (room) => {
-      room.store.items.set('ball', { x: 1, angle: 0 });
+      room.store.items.set('ball', { x: 1, face: 'side' });
       const joins: RequestRecord[] = [];
       const stops: Record<string, unknown> = {};
       for (const [name, protocol] of [
@@ -327,7 +327,11 @@ const slowParticipant: RoomScenario = {
         assert.equal(reply.category, 'accepted');
         const ackMs = performance.now() - requested;
         const expected = {
-          items: { runner: { x: 40 }, cart: { x: -40 }, ball: { x: 7, angle: 0 } },
+          items: {
+            runner: { x: 40 },
+            cart: { x: -40 },
+            ball: { x: 7, face: 'side' as const },
+          },
         };
         await agree(host.entry, guest.entry, expected);
         const stats = room.stats();

@@ -5,9 +5,11 @@
  * name reads as one (`isSecretVariableName`, the rule log masking uses too).
  */
 import { z } from 'zod';
+// Not through `z.core`: a bundler keeps a nested namespace whole, with every locale of Zod.
+import { $ZodType } from 'zod/v4/core';
 import { isSecretVariableName, SECRET_MASK } from '../internal/secret-shapes';
 
-const MARKED = new WeakSet<z.core.$ZodType>();
+const MARKED = new WeakSet<$ZodType>();
 
 /**
  * How many related schemas are visited looking for the mark. One variable's
@@ -29,14 +31,14 @@ export function secret<T extends z.ZodType>(schema: T): T {
   return schema;
 }
 
-function schemasIn(value: unknown): z.core.$ZodType[] {
-  if (value instanceof z.core.$ZodType) return [value];
+function schemasIn(value: unknown): $ZodType[] {
+  if (value instanceof $ZodType) return [value];
   const items = Array.isArray(value)
     ? value
     : typeof value === 'object' && value !== null
       ? Object.values(value)
       : [];
-  return items.filter((item): item is z.core.$ZodType => item instanceof z.core.$ZodType);
+  return items.filter((item): item is $ZodType => item instanceof $ZodType);
 }
 
 /**
@@ -45,8 +47,8 @@ function schemasIn(value: unknown): z.core.$ZodType[] {
  * sides of a pipe, a union's options, an object's fields, a lazy schema's
  * target.
  */
-function sourcesOf(schema: z.core.$ZodType): z.core.$ZodType[] {
-  const sources: z.core.$ZodType[] = [];
+function sourcesOf(schema: $ZodType): $ZodType[] {
+  const sources: $ZodType[] = [];
   // Zod clones a schema for every refinement and check, and the clone keeps the original here.
   if (schema._zod.parent !== undefined) sources.push(schema._zod.parent);
   for (const value of Object.values(schema._zod.def)) sources.push(...schemasIn(value));
@@ -55,9 +57,9 @@ function sourcesOf(schema: z.core.$ZodType): z.core.$ZodType[] {
 }
 
 /** Whether the schema, or a schema it was built from, carries the {@link secret} mark. */
-export function isMarkedSecret(schema: z.core.$ZodType): boolean {
+export function isMarkedSecret(schema: $ZodType): boolean {
   const pending = [schema];
-  const visited = new Set<z.core.$ZodType>();
+  const visited = new Set<$ZodType>();
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     if (MARKED.has(next)) return true;
     if (visited.has(next)) continue;

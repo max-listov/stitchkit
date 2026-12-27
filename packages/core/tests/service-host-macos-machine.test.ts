@@ -21,8 +21,9 @@ import {
   type MacosServiceOptions,
   macosServiceAppPath,
 } from '../src/entrypoints/service-host/macos';
+import { createTestMac } from '../src/entrypoints/testing/macos';
 import { createServiceOn } from '../src/service-host/macos/service';
-import { fakeLaunchd, fakeMac, TEAM } from './support/fake-mac';
+import { TEAM } from './support/named-service';
 
 const LABEL = 'com.example.vault';
 const ACCOUNT = '_vault';
@@ -49,10 +50,12 @@ function setup(uid = process.getuid?.()) {
     chmodSync(at, 0o755);
   writeFileSync(program, 'one');
   chmodSync(program, 0o755);
-  const mac = fakeMac();
-  const launchd = fakeLaunchd();
+  const mac = createTestMac();
   /** What the system keeps of the account; its home is never the one of the service. */
-  const known = { uid: rootUid, gid: process.getgid?.() ?? 0, exitCode: 0 };
+  const known = {
+    ...{ uid: rootUid, gid: process.getgid?.() ?? 0, exitCode: 0 },
+    home: '/var/empty',
+  };
   const commands: string[][] = [];
   const runner = {
     async runCommand(executable: string, args: readonly string[]) {
@@ -60,7 +63,7 @@ function setup(uid = process.getuid?.()) {
       if (executable === '/bin/chmod') spawnSync('chmod', args);
       if (executable !== '/usr/bin/id') return mac.runner.runCommand(executable, args);
       const { uid: own, gid, exitCode } = known;
-      const stdout = `${args[1]}:*:${own}:${gid}::0:0::/var/empty:/usr/bin/false\n`;
+      const stdout = `${args[1]}:*:${own}:${gid}::0:0::${known.home}:/usr/bin/false\n`;
       return { stdout: exitCode === 0 ? stdout : '', stderr: '', exitCode };
     },
   };
@@ -74,7 +77,7 @@ function setup(uid = process.getuid?.()) {
         program: { path: program, args: ['serve'] },
         logPath: join(home, 'vault.log'),
         ready: async () => 'current',
-        adapter: launchd.adapter,
+        adapter: mac.launchd,
         runner,
         ...options,
       },
@@ -84,7 +87,6 @@ function setup(uid = process.getuid?.()) {
     root,
     home,
     program,
-    launchd,
     mac,
     runner,
     known,
@@ -96,7 +98,7 @@ function setup(uid = process.getuid?.()) {
 
 describe('a service of the machine', () => {
   test('starts with the Mac under its account, from a definition only root writes', async () => {
-    const { service, plistPath, launchd, program, home } = setup();
+    const { service, plistPath, mac, program, home } = setup();
     expect(await service().install()).toMatchObject({ action: 'installed', plistPath });
     const plist = readFileSync(plistPath, 'utf8').replace(/\s+/g, '');
     expect(plist).toContain(`<key>UserName</key><string>${ACCOUNT}</string>`);
@@ -105,24 +107,24 @@ describe('a service of the machine', () => {
     expect(statSync(plistPath).mode & 0o777).toBe(0o644);
     // Nobody had to make the directory, and nobody else looks into it.
     expect(statSync(home).mode & 0o777).toBe(0o700);
-    expect(launchd.state.job).toMatchObject({ program, path: plistPath });
+    expect(mac.job).toMatchObject({ program, path: plistPath });
     expect((await service().status()).running).toBe(true);
     expect(await service().uninstall()).toBe(true);
     expect(existsSync(plistPath)).toBe(false);
   });
 
   test('is changed by root alone, and read by everybody', async () => {
-    const { service, launchd } = setup(-1);
+    const { service, mac } = setup(-1);
     const refused = { code: 'ROOT_REQUIRED' };
     const { install, restart, stop, uninstall, status } = service();
     for (const call of [install, restart, stop, uninstall])
       await expect(call()).rejects.toMatchObject(refused);
-    expect(launchd.state.bootstraps).toBe(0);
+    expect(mac.starts.length).toBe(0);
     expect(await status()).toMatchObject({ installed: false, running: false });
   });
 
   test('does not start a program that somebody else can replace', async () => {
-    const { service, program, root, launchd } = setup();
+    const { service, program, root, mac } = setup();
     const refusal = (at: string) => `${at} can be changed by somebody else than root`;
     chmodSync(program, 0o775);
     await expect(service().install()).rejects.toThrow(refusal(program));
@@ -132,7 +134,7 @@ describe('a service of the machine', () => {
     // Its files are safe there when the directory is one like /tmp.
     chmodSync(dirname(program), 0o1777);
     await service().install();
-    expect(launchd.state.bootstraps).toBe(1);
+    expect(mac.starts.length).toBe(1);
     await service().uninstall();
     // The account has to open it, whatever the umask of the build was.
     await service().uninstall();
@@ -152,7 +154,7 @@ describe('a service of the machine', () => {
   });
 
   test('has its app where only root writes, and the installer gives it to root', async () => {
-    const { service, root, mac, runner, commands, launchd } = setup();
+    const { service, root, mac, runner, commands } = setup();
     // However strict the build was, the account can open the app afterwards.
     process.umask(0o077);
     const { appPath } = await buildMacosApp({
@@ -182,7 +184,7 @@ describe('a service of the machine', () => {
       program: { executable: 'VaultService' },
     });
     await vault.install();
-    expect(launchd.state.job?.program).toBe(join(place, 'Contents/MacOS/VaultService'));
+    expect(mac.job?.program).toBe(join(place, 'Contents/MacOS/VaultService'));
     const given = commands.filter(([command]) => /ch(own|mod)$/.test(command ?? ''));
     expect(given.map((command) => command.slice(0, 3))).toEqual([
       ['/usr/sbin/chown', '-Rh', 'root:wheel'],
@@ -193,8 +195,22 @@ describe('a service of the machine', () => {
     );
   });
 
+  test('has no other home than the one its launcher gives it', async () => {
+    const { service, known, home, program } = setup();
+    known.home = '/Users/example-user';
+    const install = async () => ({ state: 'current' });
+    const bundle = { name: 'Vault', identifier: LABEL, teamIdentifier: TEAM, install };
+    const launched = service({ bundle, program: { path: program, args: ['serve'] } });
+    await expect(launched.install()).rejects.toThrow('/Users/example-user, the home');
+    known.home = home;
+    await expect(launched.install()).rejects.toMatchObject({ code: 'NOT_INSTALLED' });
+    // Without a launcher the program gets the one of the definition.
+    known.home = '/Users/example-user';
+    await service().install();
+  });
+
   test('needs an account that is known, a directory of it, and not root', async () => {
-    const { service, known, home, launchd } = setup();
+    const { service, known, home, mac } = setup();
     known.exitCode = 1;
     await expect(service().install()).rejects.toThrow('does not know _vault');
     known.exitCode = 0;
@@ -206,7 +222,7 @@ describe('a service of the machine', () => {
     mkdirSync(home);
     known.uid += 1;
     await expect(service().install()).rejects.toThrow('is not a directory of _vault');
-    expect(launchd.state.bootstraps).toBe(0);
+    expect(mac.starts.length).toBe(0);
     expect(() => service({ runAs: 'root' })).toThrow(expect.objectContaining(invalid));
     expect(() => service({ runAs: '-x' })).toThrow(expect.objectContaining(invalid));
     expect(() => service({ homeDirectory: undefined })).toThrow('needs homeDirectory');

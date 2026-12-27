@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createTrustFenceFromEnv } from 'stitchkit/server';
 
 function proxied(origin: string): Request {
-  return new Request('http://127.0.0.1:3211/api/board', {
-    method: 'POST',
+  return new Request('http://127.0.0.1:3211/api/system/status', {
     headers: { host: '127.0.0.1:3211', origin },
   });
 }
@@ -13,7 +12,6 @@ describe('a fenced API role behind the web role', () => {
     {
       TRUSTED_HOSTS: '127.0.0.1:3211',
       CORS_ORIGIN: 'https://tools.example',
-      PUBLIC_WEB_ORIGIN: 'https://app.example',
       PUBLIC_WEB_HOSTS: 'app.example, www.app.example:8443',
     },
     { onRefused: () => undefined },

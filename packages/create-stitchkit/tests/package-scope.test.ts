@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run } from '../src/cli';
+import { DatabaseSchema, ExampleSchema } from '../src/options';
 
 const created: string[] = [];
 
@@ -22,16 +23,27 @@ async function placeholderFiles(directory: string): Promise<string[]> {
   return matches;
 }
 
-for (const example of [undefined, 'repository']) {
-  test(`the CLI materialises the project scope throughout ${example ?? 'blank'} files`, async () => {
+const variants = [
+  ...DatabaseSchema.options.map((database) => ['--database', database]),
+  ...ExampleSchema.options.map((example) => ['--example', example]),
+];
+
+for (const flags of variants) {
+  test(`the CLI materialises the project scope with ${flags.join(' ')}`, async () => {
     const parent = await mkdtemp(join(tmpdir(), 'stitchkit-package-scope-'));
     created.push(parent);
     const destination = join(parent, 'demo-shop');
-    const args = [destination, '--no-install'];
-    if (example) args.push('--example', example);
-    expect(await run(args)).toBe(0);
+    expect(await run([destination, '--no-install', ...flags])).toBe(0);
+    const has = (name: string) => flags.includes(name);
+    const server = has('postgres') || has('repository');
     expect(await placeholderFiles(destination)).toEqual([]);
-    for (const name of ['backend', 'frontend', 'shared', 'db', 'config']) {
+    for (const name of [
+      'backend',
+      'frontend',
+      'shared',
+      'config',
+      ...(server ? ['db'] : []),
+    ]) {
       expect(
         JSON.parse(
           await readFile(join(destination, 'packages', name, 'package.json'), 'utf8'),
@@ -44,13 +56,18 @@ for (const example of [undefined, 'repository']) {
     const rootManifest = JSON.parse(
       await readFile(join(destination, 'package.json'), 'utf8'),
     );
-    expect(rootManifest.scripts['db:generate']).toContain('--filter @demo-shop/db');
+    if (server)
+      expect(rootManifest.scripts['db:generate']).toContain('--filter @demo-shop/db');
     expect(rootManifest.scripts.build).toContain('--filter @demo-shop/backend');
-    const dependency = example
-      ? 'packages/backend/src/transport/repository-service.ts'
-      : 'packages/backend/src/surface.ts';
-    expect(await readFile(join(destination, dependency), 'utf8')).toContain(
-      '@demo-shop/',
-    );
+    for (const dependency of [
+      'packages/backend/src/surface.ts',
+      ...(has('showcase') ? ['packages/backend/src/lib/board.ts'] : []),
+      ...(has('repository')
+        ? ['packages/backend/src/transport/repository-service.ts']
+        : []),
+    ])
+      expect(await readFile(join(destination, dependency), 'utf8')).toContain(
+        '@demo-shop/',
+      );
   });
 }

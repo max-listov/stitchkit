@@ -302,11 +302,17 @@ function installedPackage(): InstalledPackage {
   };
 }
 
-function embedNative(
-  input: z.infer<typeof EmbeddedOptionsSchema>,
-): NativePackagingEmbeddedResult {
+/**
+ * The embedded delivery, and the verified bytes of the addon by the path Bun asks for it. A build
+ * that signs its addons takes them from here and not from the installed package a second time.
+ */
+export function embedNative(input: z.infer<typeof EmbeddedOptionsSchema>): {
+  readonly result: NativePackagingEmbeddedResult;
+  readonly addons: ReadonlyMap<string, Uint8Array>;
+} {
+  const refused = (result: Refusal) => ({ result, addons: new Map() });
   const resolved = resolveTargets(input.platform, [input.architecture]);
-  if ('refusal' in resolved) return resolved.refusal;
+  if ('refusal' in resolved) return refused(resolved.refusal);
   const [architecture] = resolved.targets;
   const installed = installedPackage();
   const verified = readVerifiedAsset(
@@ -315,20 +321,19 @@ function embedNative(
     input.platform,
     architecture,
   );
-  if ('refusal' in verified) return verified.refusal;
+  if ('refusal' in verified) return refused(verified.refusal);
   const { sourcePath, bytes, size, sha256 } = verified;
+  const addons = new Map([[sourcePath, new Uint8Array(bytes)]]);
   return {
-    state: 'ready',
-    platform: 'darwin',
-    architecture,
-    packageVersion: installed.version,
-    assets: [{ size, sha256, bytes }],
-    plugin: nativePlugin(
-      installed,
-      { [architecture]: sourcePath },
-      new Map([[sourcePath, new Uint8Array(bytes)]]),
-      undefined,
-    ),
+    addons,
+    result: {
+      state: 'ready',
+      platform: 'darwin',
+      architecture,
+      packageVersion: installed.version,
+      assets: [{ size, sha256, bytes }],
+      plugin: nativePlugin(installed, { [architecture]: sourcePath }, addons, undefined),
+    },
   };
 }
 
@@ -413,6 +418,6 @@ export function createNativePackaging(
   options: NativePackagingOptions<boolean> | NativePackagingEmbeddedOptions,
 ): NativePackagingResult<boolean> | NativePackagingEmbeddedResult {
   return options.delivery === 'embedded'
-    ? embedNative(EmbeddedOptionsSchema.parse(options))
+    ? embedNative(EmbeddedOptionsSchema.parse(options)).result
     : packageCompanion(CompanionOptionsSchema.parse(options));
 }

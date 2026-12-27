@@ -1,0 +1,90 @@
+{
+  "manifestVersion": 3,
+  "digestVersion": 1,
+  "operations": [
+    {
+      "kind": "contract",
+      "service": "board",
+      "action": "list",
+      "method": "GET",
+      "scope": "public",
+      "description": "Read the board",
+      "schemas": {
+        "params": null,
+        "input": null,
+        "output": "771e802403156382",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/board"
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "service": "board",
+      "action": "post",
+      "method": "POST",
+      "scope": "public",
+      "description": "Add a note to the board",
+      "schemas": {
+        "params": null,
+        "input": "c23c53a4b15afe81",
+        "output": "771e802403156382",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "POST",
+          "path": "/api/board"
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "service": "system",
+      "action": "status",
+      "method": "GET",
+      "scope": "public",
+      "description": "Read application readiness",
+      "schemas": {
+        "params": null,
+        "input": null,
+        "output": "1c1de412d58d669d",
+        "multipart": null
+      },
+      "mcp": null,
+      "http": [
+        {
+          "method": "GET",
+          "path": "/api/system/status"
+        }
+      ]
+    }
+  ],
+  "toolSurfaces": [
+    {
+      "transport": "AGENT",
+      "surface": null,
+      "tools": []
+    },
+    {
+      "transport": "CLI",
+      "surface": null,
+      "tools": []
+    },
+    {
+      "transport": "MCP",
+      "surface": null,
+      "tools": []
+    }
+  ],
+  "realtimeContracts": [],
+  "realtime": [],
+  "cliOnly": [],
+  "extensions": []
+}

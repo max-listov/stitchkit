@@ -89,6 +89,8 @@ export interface CliDistributionRoutesOptions {
   readonly binaryName?: string;
   /** Default `INSTALL_DIR` in `install.sh` (default `'$HOME/.local/bin'`). */
   readonly installDir?: string;
+  /** What `install.sh` starts the installed program with, `['register-program']` to have it register itself. */
+  readonly afterInstall?: readonly string[];
   /** Maximum byte size read for any manifest file (default `256 * 1024`). */
   readonly maxManifestBytes?: number;
   /** Optional `RawRoute.serviceName` attached to every returned route for observability. */
@@ -117,6 +119,7 @@ export interface ResolvedDistributionConfig {
   readonly basePath: string;
   readonly binaryName: string;
   readonly installDir: string;
+  readonly afterInstall: readonly string[];
   readonly maxManifestBytes: number;
   readonly serviceName: string | undefined;
   readonly onUnavailable: ((event: CliDistributionUnavailableEvent) => void) | undefined;
@@ -352,6 +355,7 @@ export function resolveDistributionConfig(
     basePath,
     binaryName,
     installDir,
+    afterInstall: options.afterInstall ?? [],
     maxManifestBytes,
     serviceName: options.serviceName,
     onUnavailable: options.onUnavailable,

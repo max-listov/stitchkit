@@ -9,8 +9,8 @@ import {
 } from 'stitchkit/agent-runtime';
 import { createAgentCodingTools } from 'stitchkit/agent-runtime/coding-tools';
 import {
-  createAgentHarnessFileResources,
   createHeadlessAgentHarness,
+  loadAgentInstructions,
 } from 'stitchkit/agent-runtime/harness';
 import { openRouterProvider } from 'stitchkit/agent-runtime/openrouter';
 import { createBunSqliteAgentRuntimeStore } from 'stitchkit/agent-runtime/sqlite/bun';
@@ -57,16 +57,6 @@ export async function createStarterHarness(
 ) {
   const stateDirectory = path.join(workspace, '.stitchkit');
   await mkdir(stateDirectory, { recursive: true });
-  const resources = createAgentHarnessFileResources({
-    roots: [
-      {
-        id: 'instructions',
-        path: path.join(workspace, 'instructions'),
-        kind: 'instruction',
-      },
-      { id: 'skills', path: path.join(workspace, 'skills'), kind: 'skill' },
-    ],
-  });
   const codingTools = createAgentCodingTools({
     root: workspace,
     authorize: () => true,
@@ -108,7 +98,13 @@ export async function createStarterHarness(
         };
       },
     },
-    resources: { load: () => resources.load() },
+    instructions: {
+      load: () =>
+        loadAgentInstructions({
+          rules: [{ path: path.join(workspace, 'AGENTS.md'), optional: true }],
+          skills: [{ path: path.join(workspace, 'skills'), optional: true }],
+        }),
+    },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: Math.min(8_192, Math.floor(contextWindow / 4)),
@@ -118,7 +114,7 @@ export async function createStarterHarness(
     }),
     tools: (context) =>
       mountAgentTools({
-        runtimeTools: [...codingTools, ...resources.runtimeTools],
+        runtimeTools: [...codingTools, ...context.instructions.runtimeTools],
         access: { gate: context.toolFenceLifecycle },
       }),
     loop: {
@@ -129,7 +125,7 @@ export async function createStarterHarness(
         search_files: 'approved',
         list_directory: 'approved',
         glob: 'approved',
-        read_resource: 'approved',
+        read_skill: 'approved',
         write_file: 'user-approval',
         edit_file: 'user-approval',
         run_command: 'user-approval',

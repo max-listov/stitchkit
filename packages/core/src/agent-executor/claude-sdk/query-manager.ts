@@ -1,6 +1,6 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { raceAbort } from '../../internal/abort-race';
-import { loseEngineTurn } from '../engine-requests';
+import type { EngineTurnLiveness } from '../engine-requests';
 import type { PlanLimits } from '../hello';
 import {
   emitStartupPhase,
@@ -19,7 +19,7 @@ import {
   pushablePrompt,
   type RunningQueryHandle,
   runSdkQueryLoop,
-  type SdkTurnSlot,
+  type SdkTurnCoordinator,
   stoppedPermission,
 } from './query-loop';
 import {
@@ -28,6 +28,7 @@ import {
   replayClaudeSdkFlagSettings,
   verifyClaudeSdkDelegation,
 } from './query-options';
+import { extractRemoteControlAvailable } from './remote-control';
 
 /** Launch, verify, and replay live settings for one Claude SDK query handle. */
 async function launchSingleSdkQuery(input: {
@@ -44,13 +45,14 @@ async function launchSingleSdkQuery(input: {
   activePermissionMode: NonNullable<Options['permissionMode']>;
   flagSettingsOverlay: ClaudeSdkFlagSettings | undefined;
   signal: AbortSignal;
+  liveness: EngineTurnLiveness;
   canUseTool: NonNullable<Options['canUseTool']>;
   isClosed: () => boolean;
   ensureAlive: () => void;
-  getTurn: () => SdkTurnSlot | undefined;
-  clearTurn: () => void;
+  coordinator: SdkTurnCoordinator;
   setInFlightClose: (fn: (() => void) | undefined) => void;
   recordPid: (pid: number | undefined) => void;
+  recordRemoteControlAvailable: (available: boolean | undefined) => void;
   onPidExit: (pid: number) => void;
   trackExit: (exited: Promise<void>) => void;
   onStartupPhase?: (phase: ExecutorStartupPhase) => void;
@@ -108,12 +110,16 @@ async function launchSingleSdkQuery(input: {
       loopStarted = true;
       runSdkQueryLoop({
         handle,
+        sessionId: input.sessionId,
         profileId: input.profileId,
         limits: input.limits,
+        liveness: input.liveness,
         isClosed: input.isClosed,
-        getTurn: input.getTurn,
-        clearTurn: input.clearTurn,
+        coordinator: input.coordinator,
         ...(input.config.onEvent !== undefined && { onEvent: input.config.onEvent }),
+        ...(input.config.onTurnStarted !== undefined && {
+          onTurnStarted: input.config.onTurnStarted,
+        }),
         ...(input.config.onTurnUsage !== undefined && {
           onTurnUsage: input.config.onTurnUsage,
         }),
@@ -132,7 +138,13 @@ async function launchSingleSdkQuery(input: {
     }
     if (hasDelegationVerification(input.config.verifyDelegation)) {
       emitStartupPhase(input.onStartupPhase, 'verifying', input.config.onObserverError);
-      await verifyClaudeSdkDelegation(query, input.config.verifyDelegation, input.signal);
+      await verifyClaudeSdkDelegation(
+        query,
+        input.config.verifyDelegation,
+        input.signal,
+        (initialized) =>
+          input.recordRemoteControlAvailable(extractRemoteControlAvailable(initialized)),
+      );
     }
     if (input.flagSettingsOverlay !== undefined) {
       await replayClaudeSdkFlagSettings(query, input.flagSettingsOverlay, input.signal);
@@ -166,6 +178,7 @@ export function createSdkQueryManager(state: {
   readonly limits: Map<string, PlanLimits>;
   readonly sessionId: string;
   readonly signal: AbortSignal;
+  readonly liveness: EngineTurnLiveness;
   readonly canUseTool: NonNullable<Options['canUseTool']>;
   readonly onStartupPhase?: (phase: ExecutorStartupPhase) => void;
   readonly isOpened: () => boolean;
@@ -182,13 +195,13 @@ export function createSdkQueryManager(state: {
     readonly activePermissionMode: NonNullable<Options['permissionMode']>;
     readonly flagSettingsOverlay: ClaudeSdkFlagSettings | undefined;
   };
-  readonly getTurn: () => SdkTurnSlot | undefined;
-  readonly clearTurn: () => void;
+  readonly coordinator: SdkTurnCoordinator;
   readonly getRunning: () => RunningQueryHandle | undefined;
   readonly setRunning: (handle: RunningQueryHandle | undefined) => void;
   readonly getInFlightClose: () => (() => void) | undefined;
   readonly setInFlightClose: (fn: (() => void) | undefined) => void;
   readonly recordPid: (pid: number | undefined) => void;
+  readonly recordRemoteControlAvailable: (available: boolean | undefined) => void;
   readonly onPidExit: (pid: number) => void;
   readonly trackExit: (exited: Promise<void>) => void;
 }): (startLoopImmediately: boolean) => Promise<RunningQueryHandle> {
@@ -196,14 +209,14 @@ export function createSdkQueryManager(state: {
   const onExit = (exited: RunningQueryHandle, error: unknown) => {
     const ownsSession = state.getRunning() === exited;
     const shouldNotify = ownsSession && state.isOpened() && !state.isClosed();
-    const turn = ownsSession ? state.getTurn() : undefined;
-    const duringTurn = turn !== undefined;
+    const duringTurn = ownsSession && state.coordinator.isBusy();
     if (ownsSession) {
       state.setRunning(undefined);
-      state.clearTurn();
       state.recordPid(undefined);
+      state.recordRemoteControlAvailable(undefined);
+      state.coordinator.settleAll(error, stoppedPermission('The Claude SDK query ended'));
+      state.coordinator.resetQueryState();
     }
-    loseEngineTurn(turn, stoppedPermission('The Claude SDK query ended'), error);
     exited.close();
     if (shouldNotify) {
       notifyQueryExit(
@@ -244,13 +257,14 @@ export function createSdkQueryManager(state: {
             activePermissionMode: liveConfig.activePermissionMode,
             flagSettingsOverlay: liveConfig.flagSettingsOverlay,
             signal: state.signal,
+            liveness: state.liveness,
             canUseTool: state.canUseTool,
             isClosed: state.isClosed,
             ensureAlive: state.ensureAlive,
-            getTurn: state.getTurn,
-            clearTurn: state.clearTurn,
+            coordinator: state.coordinator,
             setInFlightClose: state.setInFlightClose,
             recordPid: state.recordPid,
+            recordRemoteControlAvailable: state.recordRemoteControlAvailable,
             onPidExit: state.onPidExit,
             trackExit: state.trackExit,
             ...(state.onStartupPhase !== undefined && {

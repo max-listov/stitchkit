@@ -1,0 +1,30 @@
+{
+  "language": "Deutsch",
+  "pages": {
+    "home": {
+      "title": "Was Sie tun, in wenigen Worten",
+      "description": "Ein oder zwei Sätze für die Suchmaschine und für den Link im Messenger: was es ist, für wen und wo."
+    },
+    "privacy": {
+      "title": "Datenschutz",
+      "description": "Was diese Seite über Sie weiß und was damit geschieht."
+    },
+    "notFound": {
+      "title": "Diese Seite gibt es nicht",
+      "description": "Die Adresse ist falsch, oder die Seite ist umgezogen."
+    }
+  },
+  "home": {
+    "lead": "Sagen Sie, für wen es ist und warum man auf dieser Seite bleiben soll.",
+    "action": "Schreiben Sie uns",
+    "offers": "Unser Angebot",
+    "contact": "Kontakt",
+    "contactLead": "Wir antworten am selben Tag."
+  },
+  "privacy": [
+    "Diese Seite setzt keine Cookies und zählt keine Besucher.",
+    "Wenn Sie schreiben oder anrufen, bewahren wir Ihre Nachricht auf, um sie zu beantworten. Nennen Sie hier die Dauer und wen man um die Löschung bittet."
+  ],
+  "toHome": "Zur Startseite",
+  "languages": "Sprachen"
+}

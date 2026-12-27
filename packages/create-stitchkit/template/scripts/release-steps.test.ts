@@ -7,10 +7,6 @@ import {
 } from './release-steps';
 
 describe('release steps come from the declaration', () => {
-  test('the declared engine resolves to this project one command', () => {
-    expect(migrationCommandFor()).toEqual(['bun', 'run', 'db:deploy']);
-  });
-
   test('no declared migrations means no migration step, not a skipped one', () => {
     expect(migrationCommandFor({ ...appDeclaration, release: {} })).toBeUndefined();
   });

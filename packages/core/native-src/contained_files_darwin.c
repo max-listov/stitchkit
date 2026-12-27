@@ -455,6 +455,7 @@ static napi_value process_identity(napi_env env, napi_callback_info info) {
   return result;
 }
 
+#include "process_table_darwin.h"
 #include "service_host_darwin.h"
 
 static napi_value initialize(napi_env env, napi_value exports) {
@@ -473,6 +474,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
       {"renameSwapAt", NULL, rename_swap_at, NULL, NULL, NULL, napi_default, NULL},
       {"responsiblePid", NULL, responsible_pid, NULL, NULL, NULL, napi_default, NULL},
       {"processPath", NULL, process_path, NULL, NULL, NULL, napi_default, NULL},
+      {"processTable", NULL, process_table, NULL, NULL, NULL, napi_default, NULL},
   };
   napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
   return exports;

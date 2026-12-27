@@ -15,7 +15,9 @@ export type MacosAppErrorCode =
   /** The running app did not quit in time. Nothing was replaced. */
   | 'STILL_RUNNING'
   | 'NOT_INSTALLED'
-  /** The service was started and did not become ready. */
+  /** There is nothing to install: no file at `source`, or this program was built without it. */
+  | 'SOURCE_MISSING'
+  /** The service was started and did not stay running, or did not become ready. */
   | 'NOT_READY'
   /** Apple checked the app and did not accept it. */
   | 'NOTARIZATION_REFUSED'
@@ -35,17 +37,27 @@ export class MacosAppError extends Error {
   readonly owner: string | undefined;
   /** What Apple calls the submission, with `NOTARIZATION_REFUSED` and `NOTARIZATION_PENDING`. */
   readonly submissionId: string | undefined;
+  /**
+   * With `NOT_READY` of a service that ran before, whether that one is in its place again. Absent
+   * when there was no other build to go back to.
+   */
+  readonly earlierIsBack: boolean | undefined;
 
   constructor(
     code: MacosAppErrorCode,
     message: string,
-    options: ErrorOptions & { owner?: string; submissionId?: string } = {},
+    options: ErrorOptions & {
+      owner?: string;
+      submissionId?: string;
+      earlierIsBack?: boolean;
+    } = {},
   ) {
-    const { owner, submissionId, ...cause } = options;
+    const { owner, submissionId, earlierIsBack, ...cause } = options;
     super(message, cause);
     this.name = 'MacosAppError';
     this.code = code;
     this.owner = owner;
     this.submissionId = submissionId;
+    this.earlierIsBack = earlierIsBack;
   }
 }

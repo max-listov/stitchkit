@@ -1,9 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { ForbiddenModuleError } from '../src/files/client-build';
-import { buildClientPackage } from '../src/files/client-package';
+import { buildClientPackage, checkClientPackage } from '../src/files/client-package';
 import { ClientPackageError } from '../src/files/client-package-contract';
 import {
   clientPackageOptions,
@@ -327,6 +336,42 @@ describe('what a client package refuses', () => {
     );
     expect(refusal.reason).toBe('build');
     expect(String(refusal.details.output)).toContain('bun:sqlite');
+  }, 120_000);
+
+  test('the archive appears once it is proven, and a check leaves none', async () => {
+    await rm(join(project, 'dist'), { recursive: true, force: true });
+    // Runs in the middle of the proof and says what stands in the output folder then.
+    const seen = join(project, 'seen-during-proof');
+    const node = join(project, 'looking-node');
+    await writeFile(
+      node,
+      `#!/bin/sh\n[ -e '${tarball}' ] && echo archive >> '${seen}' || echo nothing >> '${seen}'\nexec node "$@"\n`,
+    );
+    await chmod(node, 0o755);
+    const { outDir, ...source } = {
+      ...clientPackageOptions(project),
+      executables: { node },
+    };
+
+    const { sha256, files } = await checkClientPackage(source);
+    expect(existsSync(outDir)).toBe(false);
+
+    const built = await buildClientPackage({ ...source, outDir });
+    expect(built).toMatchObject({ tarball, files });
+    expect(sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Set((await readFile(seen, 'utf8')).trim().split('\n'))).toEqual(
+      new Set(['nothing']),
+    );
+    expect(await readdir(outDir)).toEqual(['example-control-client-1.4.0.tgz']);
+    // Its rights are those of any new file, so another account can take what was made for it.
+    expect((await stat(tarball)).mode & 0o777).toBe(0o666 & ~process.umask());
+
+    const refused = await checkClientPackage({
+      ...source,
+      proof: { exports: { '.': ['noSuchExport'] } },
+    }).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ reason: 'missing-export' });
+    expect(existsSync(tarball)).toBe(true);
   }, 120_000);
 
   test('executables, timeoutMs and signal bound every tool of the package build', async () => {

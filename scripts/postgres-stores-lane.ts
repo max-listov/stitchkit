@@ -74,6 +74,7 @@ try {
     'examples/agent-store-prisma/adapter.test.ts',
     'packages/core/tests/postgres-prisma-pg.test.ts',
     'packages/core/tests/agent-runtime-store-postgres.test.ts',
+    'packages/core/tests/agent-runtime-table-store-postgres.test.ts',
     'packages/core/tests/agent-runtime-companions-postgres.test.ts',
     'packages/core/tests/agent-runtime-event-search-backends.test.ts',
     'packages/core/tests/telegram-update-store.test.ts',

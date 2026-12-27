@@ -16,11 +16,13 @@ import { stringifyJsonSafe } from '../internal/json-projection';
 import { formatToolError } from '../mount';
 import type { CliRunOptions } from './args';
 import type { CliResultPolicy } from './command';
-import { cliExitCode, emitResult } from './format';
+import { cliExitCode, emitOptionsFor, emitResult } from './format';
 import type { ManagedSurface } from './managed-surface';
 import { cliResultPolicy } from './policy';
+import { refuseCommandLine } from './refusal';
 import { createCliToolRunner } from './runner';
-import { type CliRoute, type CliSession, emitOptionsFor } from './session';
+import type { CliRoute, CliSession } from './session';
+import type { CommandStep } from './steps';
 import type { CliStreamOperation } from './stream-surface';
 import { projectCliUnixFailure } from './unix-outcome';
 
@@ -47,17 +49,29 @@ export async function runStreamCommand<
   route: CliRoute<TGlobals>,
   managed: ResolvedManagedSurface<TAuth>,
   stream: CliStreamOperation,
-  { toolArgs, options }: { toolArgs: Record<string, unknown>; options: CliRunOptions },
+  {
+    toolArgs,
+    options,
+    step,
+  }: { toolArgs: Record<string, unknown>; options: CliRunOptions; step: CommandStep },
 ): Promise<void> {
   const { config } = session;
   const { stdout, stderr, exit } = session.io;
   const command = stream.tool.name;
   if (options.wait || options.outputDir !== undefined || options.view !== undefined) {
-    stderr(
-      `--wait, --output-dir and aggregate views do not apply to stream command "${command}"\n`,
+    step.refuse();
+    return exit(
+      refuseCommandLine(
+        config,
+        { stdout, stderr },
+        { command, json: options.json },
+        {
+          message: `--wait, --output-dir and aggregate views do not apply to stream command "${command}"`,
+        },
+      ),
     );
-    return exit(2);
   }
+  step.start(toolArgs);
   const abort = new AbortController();
   let cancelled = false;
   const cancel = (): void => {
@@ -98,24 +112,28 @@ export async function runStreamCommand<
     );
   }
   config.signal?.removeEventListener('abort', cancel);
-  if (outcome === 'completed' || outcome === 'reader-gone') return exit(0);
+  if (outcome === 'completed' || outcome === 'reader-gone') {
+    step.end({ ok: true, data: undefined }, 0);
+    return exit(0);
+  }
   // The application cancelled the invocation: nothing failed and nothing is
   // printed; the exit code is the one a cancelled call earns everywhere else.
   if (outcome === 'cancelled' || cancelled) {
-    return exit(
-      cliExitCode(
-        applyToolErrorMapping({ ok: false, code: 'REQUEST_ABORTED' }, config.errors),
-        config.exitCodes,
-      ),
+    const failure: ToolFailure = { ok: false, code: 'REQUEST_ABORTED' };
+    const exitCode = cliExitCode(
+      applyToolErrorMapping(failure, config.errors),
+      config.exitCodes,
     );
+    step.end(failure, exitCode);
+    return exit(exitCode);
   }
-  return exit(
-    emitResult(
-      outcome,
-      { stdout, stderr },
-      emitOptionsFor(config, options.json, command),
-    ),
+  const exitCode = emitResult(
+    outcome,
+    { stdout, stderr },
+    emitOptionsFor(config, options.json, command),
   );
+  step.end(outcome, exitCode);
+  return exit(exitCode);
 }
 
 /** One item as its stdout line: the command's own presentation, else compact JSON. */

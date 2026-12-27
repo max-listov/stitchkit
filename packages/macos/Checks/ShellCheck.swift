@@ -2,21 +2,33 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// Runs the parts that need AppKit, on a Mac with a signed-in person. It puts an item into the menu
-/// bar and shows a panel for a moment.
+/// Runs the parts that need AppKit, on a Mac with a signed-in person, who sees no window and no Dock icon
+/// of it. An item without a picture stands in the menu bar for a moment.
 @main @MainActor
-enum ShellCheck {
+enum ShellCheck: StitchChecks {
+    /// For a Mac where nobody works: the windows are seen, so it can also be asked which one stands before
+    /// the others, and the Dock icon is the real one.
+    static let isOnScreen = CommandLine.arguments.contains("--on-screen")
+
     static func main() {
         NSApplication.shared.setActivationPolicy(.accessory)
-        layout()
-        panel()
-        session()
-        quitting()
-        waysOut()
-        loginItem()
-        hover()
-        start()
-        print("ok")
+        if !isOnScreen { StitchApp.viewer = .nobody }
+        // A second run of the same program: how it was started cannot change while it runs.
+        if StitchApp.startedBehind { group("behind", behind) } else { everything() }
+        finish()
+    }
+
+    static func everything() {
+        group("layout", layout)
+        group("panel", panel)
+        group("session", session)
+        group("quitting", quitting)
+        group("ways out", waysOut)
+        group("login item", loginItem)
+        group("hover", hover)
+        windows()
+        data()
+        group("start", start)
     }
 
     static func layout() {
@@ -153,8 +165,31 @@ enum ShellCheck {
     /// This program was started with the argument, and not by the login.
     static func start() {
         expect(StitchApp.startedQuietly && !StitchApp.startedAtLogin, "started without a window")
-        let app = StitchApp { app in app.open = { expect(false, "the window stays closed") } }
+        let app = StitchApp { app in app.open = { _ in expect(false, "the window stays closed") } }
         app.applicationDidFinishLaunching(.init(name: NSApplication.didFinishLaunchingNotification))
+        var arrivals = [StitchArrival]()
+        app.open = { arrivals.append($0) }
+        _ = app.applicationShouldHandleReopen(.shared, hasVisibleWindows: false)
+        expect(arrivals == [.person], "a click on the Dock icon is the person")
+    }
+
+    /// The window can open later than the start, and still leaves the keyboard where it is.
+    static func behind() {
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        var arrivals = [StitchArrival]()
+        let app = StitchApp { app in app.open = { arrivals.append($0) } }
+        app.applicationDidFinishLaunching(.init(name: NSApplication.didFinishLaunchingNotification))
+        expect(arrivals == [.behind], "nobody asked for it: \(arrivals)")
+        settle()
+        let window = StitchWindow(.init(size: .init(width: 300, height: 200))) {
+            .stitchHosted(Text("later"))
+        }
+        arrivals.forEach { window.show(as: $0) }
+        settle()
+        expect(window.window?.isVisible == true, "the window is there")
+        expect(
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == front, "and nobody is disturbed")
+        window.close()
     }
 
     static func waysOut() {
@@ -164,7 +199,7 @@ enum ShellCheck {
         app.words.quitCompletely = "Ganz beenden"
         expect(app.quitItems(windowIsOpen: false).count == 1, "nothing to close without a window")
         expect(app.quitItems(windowIsOpen: true).count == 2, "both ways out")
-        let options = app.quitItems(windowIsOpen: false)[0].submenu?.items.map(\.title)
+        let options = app.quitItems(windowIsOpen: false).first?.submenu?.items.map(\.title)
         expect(options == ["Ganz beenden"], "the app's own words")
     }
 
@@ -231,11 +266,5 @@ enum ShellCheck {
         expect(updated.state == .needsApproval, "forbidden in System Settings")
         updated.startQuietly()
         expect(calls.isEmpty, "which a start does not touch")
-    }
-
-    static func expect(_ passed: Bool, _ what: String) {
-        guard !passed else { return }
-        print("FAIL \(what)")
-        exit(1)
     }
 }

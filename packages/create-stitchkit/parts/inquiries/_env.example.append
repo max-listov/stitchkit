@@ -1,0 +1,5 @@
+
+# Who is told about a new inquiry; unset, it is only kept. docs/INQUIRIES.md says how to get each.
+# NOTIFY_URL=telegram://<bot token>@<chat>
+# NOTIFY_URL=smtps://<user>:<password>@<server>?from=<address>&to=<address>
+# NOTIFY_URL=https://<an address of yours>

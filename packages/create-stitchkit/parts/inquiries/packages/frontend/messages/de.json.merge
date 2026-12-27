@@ -1,0 +1,28 @@
+{
+  "Inquiries": {
+    "title": "Kontakt",
+    "lead": "Schreiben Sie uns, wir antworten Ihnen.",
+    "name": "Name",
+    "contact": "Telefon oder E-Mail",
+    "message": "Nachricht",
+    "send": "Senden",
+    "thanks": "Vielen Dank. Ihre Nachricht ist angekommen.",
+    "nameMissing": "Bitte den Namen eingeben",
+    "contactMissing": "Bitte angeben, wie wir Sie erreichen",
+    "messageMissing": "Bitte eine Nachricht eingeben",
+    "tooLong": "Das ist zu lang",
+    "tooMany": "Zu viele Nachrichten. Bitte einige Minuten warten.",
+    "noAnswer": "Nicht gesendet. Ihre Nachricht steht noch hier, bitte noch einmal versuchen.",
+    "list": "Anfragen",
+    "empty": "Noch hat niemand geschrieben.",
+    "more": "Mehr anzeigen",
+    "again": "Noch einmal versuchen",
+    "listFailed": "Die Liste wurde nicht geladen.",
+    "notice": {
+      "none": "Nur hier gespeichert",
+      "waiting": "Wird gesendet",
+      "failing": "Noch nicht gesendet, neuer Versuch folgt",
+      "sent": "Gesendet"
+    }
+  }
+}

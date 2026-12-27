@@ -3,17 +3,18 @@
 /** Exit code of a launcher that was given a program it must not run (EX_NOPERM). */
 export const LAUNCHER_EXIT_FOREIGN_PROGRAM = 77;
 
-/** How the names begin that a launcher without a target keeps from its program. */
-const CODE_VARIABLES = ['BUN_', 'DYLD_', 'NODE_OPTIONS'];
+/** How the names begin that a launcher keeps from its program. */
+const CODE_VARIABLES = ['BUN_', 'DYLD_', 'NODE_OPTIONS', 'NODE_PATH'];
 
-/** Whether a launcher without a target drops this variable instead of passing it on. */
+/** Whether a launcher drops this variable instead of passing it on. */
 export const isDroppedByLauncher = (name: string) =>
   CODE_VARIABLES.some((prefix) => name.startsWith(prefix));
 
-/** Reads the signature of the program that is about to run; only for a launcher without a target. */
-export const TRUST_SOURCE = `/*
+/** Takes away the variables that would run other code with the rights of the launcher. */
+export const DROP_SOURCE = `/*
  * Variables that make a runtime or the loader run other code before the program, or instead of it.
- * BUN_BE_BUN=1, for one, turns every program compiled by Bun into Bun itself.
+ * BUN_BE_BUN=1 turns every program compiled by Bun into Bun itself, and NODE_PATH names a directory
+ * for a package the program does not contain.
  */
 static void drop_code_variables(void) {
   static const char *const prefixes[] = { ${CODE_VARIABLES.map((name) => JSON.stringify(name)).join(', ')} };
@@ -27,8 +28,10 @@ static void drop_code_variables(void) {
   }
   *kept = NULL;
 }
+`;
 
-/* A requirement on the program: signed by one of these developers. */
+/** Reads the signature of the program that is about to run; only for a launcher without a target. */
+export const TRUST_SOURCE = `/* A requirement on the program: signed by one of these developers, and as one of these programs. */
 static SecRequirementRef create_requirement(void) {
   SecCodeRef self = NULL;
   SecStaticCodeRef file = NULL;
@@ -48,6 +51,11 @@ static SecRequirementRef create_requirement(void) {
   );
   for (size_t i = 0; k_other_teams[i] != NULL; i++) {
     CFStringAppendFormat(text, NULL, CFSTR(" or certificate leaf[subject.OU] = \\"%s\\""), k_other_teams[i]);
+  }
+  CFStringAppend(text, CFSTR(")"));
+  /* Every other product of the same developer would have the rights of this one too. */
+  for (size_t i = 0; k_programs[i] != NULL; i++) {
+    CFStringAppendFormat(text, NULL, CFSTR(" %s identifier \\"%s\\""), i == 0 ? "and (" : "or", k_programs[i]);
   }
   CFStringAppend(text, CFSTR(")"));
   if (SecRequirementCreateWithString(text, kSecCSDefaultFlags, &requirement) != errSecSuccess) requirement = NULL;
@@ -191,7 +199,7 @@ static int supervise(char *program, char **child_argv) {
 
 /** Lets the program run only when its signature is trusted; until then it has run nothing. */
 export const CHECK_BEFORE_RUN = `if (!is_trusted(child)) {
-    (void)fprintf(stderr, "launcher: refused %s: it is not signed by the developer of this app\\n", program);
+    (void)fprintf(stderr, "launcher: refused %s: it is not signed as the program of this app\\n", program);
     return abandon_child(child, ${LAUNCHER_EXIT_FOREIGN_PROGRAM});
   }
   if (kill(child, SIGCONT) != 0) return abandon_child(child, 126);`;

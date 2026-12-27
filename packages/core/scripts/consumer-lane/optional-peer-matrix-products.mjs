@@ -1,6 +1,7 @@
 /**
  * The `stitchkit/products` family of the optional-peer matrix: the contract in a browser, and the
- * installer reading this machine from Node. Beside it `stitchkit/local-service`, on `node:sqlite`.
+ * installer reading this machine from Node. Beside it `stitchkit/local-service`, on `node:sqlite`,
+ * and `stitchkit/program`, which keeps the settings of a program in files.
  */
 export function productsPeerCases({ minimalPeers }) {
   return [
@@ -63,6 +64,26 @@ if (!clients.authenticate(key).policy.write || runs !== 1 || !again.repeated || 
   throw new Error('local-service execution failed');
 }
 console.log('local-service: ok');`,
+      runtimePeers: [],
+      declarationPeers: [],
+      execute: true,
+    },
+    {
+      id: 'program',
+      subpath: './program',
+      fixture: 'minimal',
+      installedPeers: minimalPeers,
+      target: 'node',
+      source: `import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { defineSettings, programFolders } from 'stitchkit/program';
+const folders = programFolders({ name: 'demo', kind: 'user', root: mkdtempSync(join(tmpdir(), 'demo-')) });
+const settings = defineSettings({ folders, settings: { places: { schema: z.int(), default: 2, changes: 'Places' } } });
+await settings.change([{ name: 'places', value: 3 }], { why: 'the lane' });
+if (settings.read().places !== 3 || settings.list()[0].last.why !== 'the lane') throw new Error('program execution failed');
+console.log('program: ok');`,
       runtimePeers: [],
       declarationPeers: [],
       execute: true,

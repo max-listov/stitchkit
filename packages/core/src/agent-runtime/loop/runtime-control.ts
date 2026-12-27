@@ -41,10 +41,9 @@ export async function interruptAgentRun<CONTEXT, TOOLS extends AgentToolSet>(
       state: interruptedRun.state,
       emittedAt: state.now().toISOString(),
     });
-    state.coordinator.stop(
-      input.conversationKey ?? input.conversationId,
-      'user-interrupt',
-    );
+    const key = input.conversationKey ?? input.conversationId;
+    state.quietWindows.closeKey(key);
+    state.coordinator.stop(key, 'user-interrupt');
   }
   return requested;
 }
@@ -110,6 +109,7 @@ export async function closeAgentRuntime<CONTEXT, TOOLS extends AgentToolSet>(
   // *permission* to absorb, and a closing runtime grants none. Every entry
   // dropped here is still a queued run in the store, so recovery answers it.
   state.injection?.clear();
+  state.quietWindows.closeAll();
   const stranded = await state.gate.drain(options.forceTimeoutMs);
   const spent = Math.max(0, Math.round(performance.now() - startedAt));
   const remainingBudget = (value: number | undefined): number | undefined =>

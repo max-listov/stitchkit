@@ -737,6 +737,9 @@
     "annotations": {
       "test": "MCP tools/list, catalog stamp, and CLI refused-view honor effect across contract and runtime tools"
     },
+    "shown": {
+      "test": "is told with the description its server declared, from the kept catalog too"
+    },
     "mcp": {
       "test": "runs ordered rounds and exposes one typed aggregate only to the final handler"
     },
@@ -1690,6 +1693,70 @@
       "test": "attaches before snapshot settlement so a concurrent Agent event is not missed"
     }
   },
+  "AgentInstructionsConfig": {
+    "rules": {
+      "test": "loads rules and skills, skips absent optional sources and non-skill folders, and tracks revision without body text"
+    },
+    "skills": {
+      "test": "loads rules and skills, skips absent optional sources and non-skill folders, and tracks revision without body text"
+    },
+    "limits": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    }
+  },
+  "AgentInstructionSource": {
+    "path": {
+      "test": "loads rules and skills, skips absent optional sources and non-skill folders, and tracks revision without body text"
+    },
+    "optional": {
+      "test": "loads rules and skills, skips absent optional sources and non-skill folders, and tracks revision without body text"
+    }
+  },
+  "AgentInstructionLimits": {
+    "maxFileBytes": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    },
+    "maxTotalBytes": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    },
+    "maxSkills": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    },
+    "maxSkillFiles": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    },
+    "maxDepth": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    }
+  },
+  "AgentInstructionSystemMessagesOptions": {
+    "preamble": {
+      "test": "readSkill enforces SKILL.md first, keeps snapshot SKILL.md text, reads sub-files fresh from disk, and keeps cache breakpoint between stable and step blocks"
+    },
+    "stepSuffix": {
+      "test": "readSkill enforces SKILL.md first, keeps snapshot SKILL.md text, reads sub-files fresh from disk, and keeps cache breakpoint between stable and step blocks"
+    },
+    "cacheControl": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    }
+  },
+  "HeadlessAgentInstructionsConfig": {
+    "load": {
+      "test": "delivers updated rules across runs, installs read_skill body on next step, and preserves opened skills across compaction into the next run"
+    },
+    "preamble": {
+      "test": "delivers updated rules across runs, installs read_skill body on next step, and preserves opened skills across compaction into the next run"
+    },
+    "stepInstructions": {
+      "test": "delivers updated rules across runs, installs read_skill body on next step, and preserves opened skills across compaction into the next run"
+    },
+    "cacheControl": {
+      "test": "refuses missing required rules, empty/binary/oversized/unreadable optional rules, and duplicate skill names"
+    },
+    "estimateTokens": {
+      "test": "isolates scoped instructions across concurrent sessions and emits profile evidence"
+    }
+  },
   "CanonicalJsonOptions": {
     "maxDepth": {
       "test": "canonical JSON depth, nodes and UTF-8 bytes limits change admission"
@@ -1722,6 +1789,9 @@
     }
   },
   "NativeCommandOptions": {
+    "rights": {
+      "test": "goes through this program only where it has rights to lose"
+    },
     "group": {
       "test": "the command joins the caller’s group; by default it leads one of its own"
     },
@@ -1842,6 +1912,9 @@
     },
     "trust": {
       "test": "separates unpublished 503 for missing channel from unavailable 503 for unconfigured root, empty trust, or invalid/untrusted manifest"
+    },
+    "afterInstall": {
+      "test": "supports custom channels, installerChannel, basePath, binaryName, and installDir"
     }
   },
   "CliDistributionDeltasOptions": {
@@ -1988,6 +2061,31 @@
       "test": "the second start lists nothing; a changed catalog lists again"
     }
   },
+  "McpHttpConnectionTransport": {
+    "url": {
+      "test": "discovery mounts one tool per advertised tool and a call reaches the server"
+    },
+    "headers": {
+      "test": "discovery mounts one tool per advertised tool and a call reaches the server"
+    }
+  },
+  "McpStdioConnectionTransport": {
+    "command": {
+      "test": "spawns one persistent process with declared-only env, reuses it across calls, and stops process and descendants on close"
+    },
+    "args": {
+      "test": "spawns one persistent process with declared-only env, reuses it across calls, and stops process and descendants on close"
+    },
+    "cwd": {
+      "test": "spawns one persistent process with declared-only env, reuses it across calls, and stops process and descendants on close"
+    },
+    "env": {
+      "test": "spawns one persistent process with declared-only env, reuses it across calls, and stops process and descendants on close"
+    },
+    "onStderr": {
+      "test": "spawns one persistent process with declared-only env, reuses it across calls, and stops process and descendants on close"
+    }
+  },
   "McpConnectionLimits": {
     "discovery": {
       "test": "discovery.maxResponseBytes admits a large catalog while call keeps its default ceiling"
@@ -2067,6 +2165,9 @@
     }
   },
   "ClientPackageOptions": {
+    "outDir": {
+      "test": "two entries share one module graph in Node and Bun"
+    },
     "name": {
       "test": "two entries share one module graph in Node and Bun"
     },
@@ -2090,9 +2191,6 @@
     },
     "runtime": {
       "test": "runtime selects the platform the package is built for and where it is proven"
-    },
-    "outDir": {
-      "test": "two entries share one module graph in Node and Bun"
     },
     "manifest": {
       "test": "manifest fields and extra files are packed, and a field the package owns is refused"
@@ -2188,6 +2286,9 @@
     },
     "delta": {
       "test": "delta option patches an existing binary and symlinked binary end-to-end with delivery delta"
+    },
+    "afterInstall": {
+      "test": "once it is in its place"
     }
   },
   "CliUpdateDeltaConfig": {
@@ -2237,6 +2338,9 @@
     "maxActiveChildren": {
       "test": "refuses a child past maxActiveChildren, with no budget, and from a spent parent"
     },
+    "authorizeSpawn": {
+      "test": "stopping the parent stops all its helpers, and permissions/model/count limits are enforced by the application"
+    },
     "now": {
       "exempt": "A test clock seam: it changes only the timestamps a record carries, which every child test reads from the same clock."
     }
@@ -2276,6 +2380,15 @@
     },
     "run": {
       "test": "a run context built by hand is refused by every factory"
+    },
+    "validateSpawn": {
+      "test": "stopping the parent stops all its helpers, and permissions/model/count limits are enforced by the application"
+    },
+    "readResult": {
+      "test": "spawn_agent starts helpers without waiting, requestKey is idempotent, wait_agents collects settled and pending with readResult and describe"
+    },
+    "describe": {
+      "test": "spawn_agent starts helpers without waiting, requestKey is idempotent, wait_agents collects settled and pending with readResult and describe"
     }
   },
   "AgentScheduleToolsConfig": {
@@ -2463,6 +2576,120 @@
     },
     "maxAttempts": {
       "test": "maxAttempts bounds the retries of a conflicting transaction"
+    }
+  },
+  "AgentStoreTransactionRunnerConfig": {
+    "open": {
+      "test": "transaction runner locks once per write transaction, skips read locks, and retries conflicts up to maxAttempts"
+    },
+    "lockConversation": {
+      "test": "transaction runner locks once per write transaction, skips read locks, and retries conflicts up to maxAttempts"
+    },
+    "maxAttempts": {
+      "test": "transaction runner locks once per write transaction, skips read locks, and retries conflicts up to maxAttempts"
+    },
+    "firstPauseMs": {
+      "test": "transaction runner validates maxAttempts, firstPauseMs, lastPauseMs, and custom isRetryable"
+    },
+    "lastPauseMs": {
+      "test": "transaction runner validates maxAttempts, firstPauseMs, lastPauseMs, and custom isRetryable"
+    },
+    "isRetryable": {
+      "test": "transaction runner validates maxAttempts, firstPauseMs, lastPauseMs, and custom isRetryable"
+    },
+    "onRetriesExhausted": {
+      "test": "transaction runner locks once per write transaction, skips read locks, and retries conflicts up to maxAttempts"
+    }
+  },
+  "AgentTableStorePort": {
+    "transaction": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "lockConversation": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "codecs": {
+      "test": "base64url + positioned + soft-compacted table adapter passes full conformance including branching"
+    },
+    "isEventSeqConflict": {
+      "test": "passes through optional conversations, archive, history.restore, and custom isEventSeqConflict"
+    },
+    "head": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "runs": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "admissions": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "seeds": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "events": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "history": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "conversations": {
+      "test": "passes through optional conversations, archive, history.restore, and custom isEventSeqConflict"
+    },
+    "archive": {
+      "test": "passes through optional conversations, archive, history.restore, and custom isEventSeqConflict"
+    }
+  },
+  "AgentTableHistoryPort": {
+    "insertStrategy": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "compactionAnchor": {
+      "test": "base64url + positioned + soft-compacted table adapter passes full conformance including branching"
+    },
+    "load": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "hasMessage": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "hasCompactedMessage": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "findExisting": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "admit": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "upsertAssistant": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "minPosition": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "insertSeed": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "updateExisting": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "findActivePosition": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "shiftPositions": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "insertSettled": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "findActiveRange": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "replaceRange": {
+      "test": "autoincrement + locked + JSON table adapter passes full conformance including concurrent writers"
+    },
+    "restore": {
+      "test": "passes through optional conversations, archive, history.restore, and custom isEventSeqConflict"
     }
   },
   "PostgresAgentEventSearchConfig": {
@@ -2686,6 +2913,9 @@
     },
     "onEvent": {
       "test": "onEvent receives task lifecycle, background_tasks_changed, tool_progress, api_retry and elicitation_complete during and after turns, while compact_boundary emits window reset"
+    },
+    "onTurnStarted": {
+      "test": "delivers a background task wake turn via onTurnStarted with deltas, usage, turn-end, and capabilities"
     },
     "onTurnUsage": {
       "test": "onTurnUsage computes additive per-turn modelUsage deltas and otherUsage, resets baseline on query restart, and emits undefined on backwards counters or missing baseline"
@@ -3220,6 +3450,9 @@
     "successExitStatus": {
       "test": "renders StartLimitIntervalSec=0 and SuccessExitStatus= with validation and omission defaults"
     },
+    "readWritePaths": {
+      "test": "renders hardened system daemon, dynamic-user collector, isolated backup/prune oneshots, and timer units"
+    },
     "bindReadOnlyPaths": {
       "test": "renders hardened system daemon, dynamic-user collector, isolated backup/prune oneshots, and timer units"
     },
@@ -3261,6 +3494,9 @@
     }
   },
   "CheckSystemdUnitOptions": {
+    "acceptDropIns": {
+      "test": "acceptDropIns accepts what the owner set beside a unit, and refuses another program"
+    },
     "adapter": {
       "test": "checkSystemdUnit verifies digest, fragment path, UnitPath drop-ins at not-found, and fails on non-zero systemctl show"
     },
@@ -3284,6 +3520,9 @@
     }
   },
   "ApplySystemdUnitOptions": {
+    "acceptDropIns": {
+      "test": "acceptDropIns accepts what the owner set beside a unit, and refuses another program"
+    },
     "adapter": {
       "test": "installAndStartSystemdUnit removes the links enable made on fresh-install rollback, succeeds when stable, and validates wait bounds"
     },
@@ -3536,6 +3775,9 @@
     }
   },
   "MacosLauncherConfig": {
+    "programIdentifiers": {
+      "test": "takes a new identifier of its program with a launcher that names it"
+    },
     "otherTeams": {
       "test": "takes the program at the start only when nothing is written into it"
     },
@@ -3545,17 +3787,23 @@
     "fixedArgs": {
       "test": "encodes every string as C byte arrays (zero raw string injection), uses posix_spawn, enforces getppid()==1, and ignores runtime argv by default"
     },
-    "forwardArgv": {
-      "test": "supports opt-in forwardArgv and requireLaunchdParent: false"
+    "commands": {
+      "test": "starts its program with its own commands and nothing else"
+    },
+    "variables": {
+      "test": "gives its program no variable and no directory that a job chose"
     },
     "requireLaunchdParent": {
-      "test": "supports opt-in forwardArgv and requireLaunchdParent: false"
+      "test": "gives the program the arguments of its commands, and runs without launchd when told so"
     },
     "targetExecutable": {
       "test": "encodes every string as C byte arrays (zero raw string injection), uses posix_spawn, enforces getppid()==1, and ignores runtime argv by default"
     },
     "workingDirectory": {
       "test": "encodes every string as C byte arrays (zero raw string injection), uses posix_spawn, enforces getppid()==1, and ignores runtime argv by default"
+    },
+    "appIdentifier": {
+      "test": "two apps do not get the same launcher"
     }
   },
   "GenerateAppIconIcnsOptions": {
@@ -3906,6 +4154,40 @@
     },
     "onError": {
       "test": "a pass settles what the provider now knows, leaves the rest pending, and counts failures"
+    }
+  },
+  "MarkSpendDiscardedOptions": {
+    "store": {
+      "test": "markSpendDiscarded discards only succeeded attempts of a run idempotently and preserves rank-3 reconciliation"
+    },
+    "runId": {
+      "test": "markSpendDiscarded discards only succeeded attempts of a run idempotently and preserves rank-3 reconciliation"
+    },
+    "attemptIds": {
+      "test": "markSpendDiscarded supports attemptIds, limit, spooled store forwarding, and rejects invalid arguments"
+    },
+    "limit": {
+      "test": "markSpendDiscarded supports attemptIds, limit, spooled store forwarding, and rejects invalid arguments"
+    },
+    "now": {
+      "test": "markSpendDiscarded discards only succeeded attempts of a run idempotently and preserves rank-3 reconciliation"
+    }
+  },
+  "DeepgramSpendReconcilerOptions": {
+    "apiKey": {
+      "test": "createDeepgramSpendReconciler searches projects, skips 404 and HTTP 200 null, and parses both response shapes"
+    },
+    "baseUrl": {
+      "test": "createDeepgramSpendReconciler searches projects, skips 404 and HTTP 200 null, and parses both response shapes"
+    },
+    "projectId": {
+      "test": "createDeepgramSpendReconciler skips /v1/projects when projectId is configured"
+    },
+    "fetch": {
+      "test": "createDeepgramSpendReconciler searches projects, skips 404 and HTTP 200 null, and parses both response shapes"
+    },
+    "timeoutMs": {
+      "test": "createDeepgramSpendReconciler searches projects, skips 404 and HTTP 200 null, and parses both response shapes"
     }
   },
   "DeferredAgentToolCommonConfig": {
@@ -4470,6 +4752,9 @@
     },
     "volumeName": {
       "test": "buildSignedDmg stages into *.noindex with /Applications symlink, signs and verifies temp DMG before atomic rename, hashes in O(1) RAM, and cleans staging"
+    },
+    "window": {
+      "test": "has the size, the places of the icons and the picture"
     }
   },
   "RenderAppleSquircleSvgOptions": {
@@ -5289,6 +5574,9 @@
     "driver": {
       "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
     },
+    "fallback": {
+      "test": "does not fall back or abort after the first substantive part arrives"
+    },
     "headers": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
     },
@@ -5343,6 +5631,9 @@
     "stopPolicies": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
     },
+    "switchOffTool": {
+      "test": "switches off one broken tool after consecutive identical AppError failures while keeping it in specs and finishing with other tools"
+    },
     "toolChoice": {
       "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
     },
@@ -5362,6 +5653,9 @@
     },
     "driver": {
       "test": "completeText runs peer-free with multimodal messages, settings, cacheControl, ping, and timings"
+    },
+    "fallback": {
+      "test": "does not fall back or abort after the first substantive part arrives"
     },
     "headers": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
@@ -5420,6 +5714,9 @@
     "stopPolicies": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
     },
+    "switchOffTool": {
+      "test": "switches off one broken tool after consecutive identical AppError failures while keeping it in specs and finishing with other tools"
+    },
     "toolChoice": {
       "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
     },
@@ -5439,6 +5736,9 @@
     },
     "driver": {
       "test": "completeObject enforces draft-2020-12 strict schema and supports multi-step tool loop"
+    },
+    "fallback": {
+      "test": "exhausts retries of the primary before switching to the spare and keeps the winning model on later steps"
     },
     "headers": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
@@ -5499,6 +5799,9 @@
     },
     "stopPolicies": {
       "test": "completeText enforces stopPolicies, idleTimeoutMs, and per-request headers"
+    },
+    "switchOffTool": {
+      "test": "switches off one broken tool after consecutive identical AppError failures while keeping it in specs and finishing with other tools"
     },
     "strict": {
       "test": "defineAgentTool and completeText/completeObject honor cacheControl, providerOptions, strict, flattenUnionInput, toModelOutput, toolChoice, repairToolCall, signal, and responseFormat"
@@ -5577,6 +5880,15 @@
     },
     "denyPaths": {
       "test": "buildSeatbeltProfile denies writes to workspace in workspace-readonly and enforces denyPaths and network policy"
+    },
+    "denyWritePaths": {
+      "test": "macOS Seatbelt allowlist profile denies reads by default, scopes file literals, blocks external signals, and enforces denyPaths last"
+    },
+    "inMountDenyPolicy": {
+      "test": "preserves default StitchKit behavior when readPolicy and inMountDenyPolicy are omitted"
+    },
+    "readPolicy": {
+      "test": "macOS Seatbelt allowlist profile denies reads by default, scopes file literals, blocks external signals, and enforces denyPaths last"
     },
     "envAllowlist": {
       "test": "workspace-strict preserves real workspace path and streaming stdio while hiding sibling space, control socket, host secrets and unallowed env"
@@ -5743,6 +6055,67 @@
     },
     "threshold": {
       "test": "structuredCompaction forwards tools and context into threshold and summarize (and leaves threshold context undefined when omitted)"
+    }
+  },
+  "CompactionPolicyConfig": {
+    "createSummaryMessage": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "enabled": {
+      "test": "enabled: false refuses with AgentContextOverflowError only past overflowThreshold in threshold mode, always in manual mode, never in idle mode"
+    },
+    "evidencePolicy": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "keepRecentTurns": {
+      "test": "a new message arriving during compaction is preserved via CAS retry and both calls report usage"
+    },
+    "manualKeepRecentTurns": {
+      "test": "idle mode respects active runs, minNonSummaryMessages, and minGain"
+    },
+    "maxAttempts": {
+      "test": "a new message arriving during compaction is preserved via CAS retry and both calls report usage"
+    },
+    "measure": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "minGain": {
+      "test": "idle mode respects active runs, minNonSummaryMessages, and minGain"
+    },
+    "minNonSummaryMessages": {
+      "test": "idle mode respects active runs, minNonSummaryMessages, and minGain"
+    },
+    "onUsage": {
+      "test": "multi-step cascade reports every call usage via onUsage and keeps cost unavailable when any call omits cost"
+    },
+    "overflowMessage": {
+      "test": "enabled: false refuses with AgentContextOverflowError only past overflowThreshold in threshold mode, always in manual mode, never in idle mode"
+    },
+    "overflowThreshold": {
+      "test": "enabled: false refuses with AgentContextOverflowError only past overflowThreshold in threshold mode, always in manual mode, never in idle mode"
+    },
+    "readPreviousSummary": {
+      "test": "multi-step cascade reports every call usage via onUsage and keeps cost unavailable when any call omits cost"
+    },
+    "schema": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "summarize": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "threshold": {
+      "test": "a full window with one huge finished turn is compacted, and the question stays"
+    },
+    "toolResultBounds": {
+      "test": "boundCompactionToolResults discloses omitted tool-result size with preview and toolResultBounds option controls boundedMessages"
+    }
+  },
+  "BoundCompactionToolResultsOptions": {
+    "maxChars": {
+      "test": "boundCompactionToolResults discloses omitted tool-result size with preview and toolResultBounds option controls boundedMessages"
+    },
+    "previewChars": {
+      "test": "boundCompactionToolResults discloses omitted tool-result size with preview and toolResultBounds option controls boundedMessages"
     }
   },
   "AnthropicThinkingPolicy": {
@@ -6921,6 +7294,9 @@
     }
   },
   "ManagedSubprocessCommandSpec": {
+    "rights": {
+      "test": "every way to start a command honours it"
+    },
     "executable": {
       "test": "mounts in createApplication, gates downstream dependsOn and activate() strictly after Unix-socket readiness, and honours envPolicy/cwd/args"
     },
@@ -7293,6 +7669,9 @@
     },
     "fetch": {
       "test": "rewrites internal Location safely, blocks // SSRF and // open redirects, handles gzip and files"
+    },
+    "trustedProxies": {
+      "test": "trustedProxies takes the entry the proxy wrote and nothing left of it"
     }
   },
   "ForwardToApiOptions": {
@@ -7304,6 +7683,9 @@
     },
     "fetch": {
       "test": "rewrites internal Location safely, blocks // SSRF and // open redirects, handles gzip and files"
+    },
+    "trustedProxies": {
+      "test": "trustedProxies takes the entry the proxy wrote and nothing left of it"
     }
   },
   "TrustFenceFromEnvConfig": {
@@ -7409,6 +7791,9 @@
     },
     "installTimeoutMs": {
       "test": "a step past its time fails and is stopped"
+    },
+    "gh": {
+      "test": "is read with the account of gh, the newest version too"
     }
   },
   "ProductStatusOptions": {
@@ -7663,6 +8048,9 @@
     },
     "flags": {
       "test": "compiles sources and generated files into a signed app"
+    },
+    "queueWaitMs": {
+      "test": "many files wait for a place and few do not, with the processors of each"
     }
   },
   "InstallMacosAppOptions": {
@@ -7786,6 +8174,9 @@
     "processType": {
       "test": "the process type is in the definition only when it is given, and a new one restarts"
     },
+    "earlierInstallations": {
+      "test": "is taken over only when the mark is named, and loses it"
+    },
     "installation": {
       "test": "two checkouts with one app path are told apart by the installation they name"
     },
@@ -7797,6 +8188,9 @@
     },
     "runAs": {
       "test": "starts with the Mac under its account, from a definition only root writes"
+    },
+    "processes": {
+      "test": "are links to the one program, started by the launcher"
     }
   },
   "LocalServiceConfig": {
@@ -7882,6 +8276,9 @@
     }
   },
   "ServiceLogOptions": {
+    "onError": {
+      "test": "a log that cannot be cut is told once and does not end the service"
+    },
     "path": {
       "test": "cuts its own log to the newest whole lines, again and again"
     },
@@ -7952,6 +8349,638 @@
     },
     "runner": {
       "test": "a program that is no app is compiled from the same sources with flags of its own"
+    },
+    "queueWaitMs": {
+      "test": "many files wait for a place and few do not, with the processors of each"
+    }
+  },
+  "BuildBunProgramOptions": {
+    "entry": {
+      "test": "reads no file of the directory it starts in"
+    },
+    "outputPath": {
+      "test": "reads no file of the directory it starts in"
+    },
+    "define": {
+      "test": "reads no file of the directory it starts in"
+    },
+    "external": {
+      "test": "leaves out what it is told to and can be small"
+    },
+    "files": {
+      "test": "carries files under the names it was given"
+    },
+    "minify": {
+      "test": "leaves out what it is told to and can be small"
+    },
+    "bytecode": {
+      "test": "starts from bytecode, with an await at the top"
+    },
+    "splitting": {
+      "test": "reads a part when it gets there"
+    },
+    "plugins": {
+      "test": "a plugin that fails leaves the previous program"
+    },
+    "target": {
+      "test": "is built for the system that is named, and signed for a Mac only"
+    },
+    "signing": {
+      "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    },
+    "runner": {
+      "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    }
+  },
+  "MacosWindowAsksOptions": {
+    "describe": {
+      "test": "a window that shows something else is a refusal in the words of the product"
+    },
+    "startHint": {
+      "test": "a look without an app finds a closed window, and a place needs the app"
+    },
+    "answerMs": {
+      "test": "an app that does not answer is given up, and its late answer hurts nobody"
+    }
+  },
+  "AskMacosWindowOptions": {
+    "ask": {
+      "test": "an app that listens is only asked"
+    },
+    "app": {
+      "test": "a closed app is started behind, without its window, and asked again"
+    },
+    "quietArgs": {
+      "test": "a closed app is started behind, without its window, and asked again"
+    },
+    "updateHint": {
+      "test": "an app that runs is waited for and never started"
+    },
+    "startMs": {
+      "test": "an app that runs is waited for and never started"
+    }
+  },
+  "MapConcurrentlyOptions": {
+    "limit": {
+      "test": "no more than the limit runs at once, and the answers keep the order"
+    },
+    "signal": {
+      "test": "the caller stops the work and gets its own reason"
+    },
+    "run": {
+      "test": "every item runs once, an undefined one and an undefined answer included"
+    }
+  },
+  "MacosOwnerAsksOptions": {
+    "app": {
+      "test": "another program neither hears a question nor answers one"
+    },
+    "teamIdentifier": {
+      "test": "a service that does not know its own developer trusts no app"
+    },
+    "quietArgs": {
+      "test": "it is started with other arguments"
+    },
+    "installHint": {
+      "test": "an app that is missing, does not start or does not listen says which"
+    },
+    "answerMs": {
+      "test": "nobody answers in time, and the late answer allows nothing"
+    },
+    "startMs": {
+      "test": "an app that is missing, does not start or does not listen says which"
+    }
+  },
+  "MacosWindowOptions": {
+    "screens": {
+      "test": "a name goes only with a screen that opens something by its name"
+    },
+    "place": {
+      "test": "carries a place to the app and what is open then back"
+    },
+    "item": {
+      "test": "carries a place to the app and what is open then back"
+    }
+  },
+  "InstallMacosProgramOptions": {
+    "source": {
+      "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    },
+    "path": {
+      "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    },
+    "identifier": {
+      "test": "changes nothing when it is signed as something else or by somebody else"
+    },
+    "teamIdentifier": {
+      "test": "changes nothing when it is signed as something else or by somebody else"
+    },
+    "runner": {
+      "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    }
+  },
+  "ServiceProcesses": {
+    "product": {
+      "test": "are links to the one program, started by the launcher"
+    },
+    "role": {
+      "test": "of two services in one app have directories of their own"
+    },
+    "helpers": {
+      "test": "follow a new build, and names nobody uses any more go away"
+    }
+  },
+  "InstallProgramOptions": {
+    "source": {
+      "test": "replaces another build in one step and leaves the same one alone"
+    },
+    "path": {
+      "test": "replaces another build in one step and leaves the same one alone"
+    }
+  },
+  "SystemdServiceOptions": {
+    "name": {
+      "test": "is installed, updated only when something changed, stopped, started and removed"
+    },
+    "unit": {
+      "test": "is installed, updated only when something changed, stopped, started and removed"
+    },
+    "program": {
+      "test": "has its names, and comes back as it was when the next build fails"
+    },
+    "processes": {
+      "test": "has its names, and comes back as it was when the next build fails"
+    },
+    "scope": {
+      "test": "is asked for by an installation and never by a look"
+    },
+    "ready": {
+      "test": "has its names, and comes back as it was when the next build fails"
+    },
+    "movedFrom": {
+      "test": "takes over the program it is told of, and one that is gone"
+    },
+    "readyTimeoutMs": {
+      "test": "that %s leaves the one from before"
+    },
+    "homeDirectory": {
+      "test": "is asked for by an installation and never by a look"
+    },
+    "adapter": {
+      "test": "is asked for by an installation and never by a look"
+    }
+  },
+  "ProductPauseOptions": {
+    "file": {
+      "test": "service running, app not running: pause stops only service and resume starts only service"
+    },
+    "parts": {
+      "test": "service running, app not running: pause stops only service and resume starts only service"
+    },
+    "lockPath": {
+      "test": "corrupt record, unknown part, concurrent lock, and invalid config fail loudly"
+    },
+    "lockTimeoutMs": {
+      "test": "corrupt record, unknown part, concurrent lock, and invalid config fail loudly"
+    }
+  },
+  "MacosAppPausePartOptions": {
+    "bundlePath": {
+      "test": "createMacosService status.stopped and macosAppPart work with createProductPause"
+    },
+    "bundleIdentifier": {
+      "test": "createMacosService status.stopped and macosAppPart work with createProductPause"
+    },
+    "runner": {
+      "test": "createMacosService status.stopped and macosAppPart work with createProductPause"
+    },
+    "quitTimeoutMs": {
+      "test": "createMacosService status.stopped and macosAppPart work with createProductPause"
+    },
+    "quietArgs": {
+      "test": "createMacosService status.stopped and macosAppPart work with createProductPause"
+    }
+  },
+  "ProductUpdatesOptions": {
+    "record": {
+      "test": "keep what they knew when the newest release cannot be read, and say so once"
+    },
+    "installed": {
+      "test": "restore a program whose file is gone, unless that failed a moment ago"
+    },
+    "latest": {
+      "test": "keep what they knew when the newest release cannot be read, and say so once"
+    },
+    "mayInstall": {
+      "test": "wait until nobody is disturbed, and say how long"
+    },
+    "install": {
+      "test": "two runs at once are one, and a stop is not a failure"
+    },
+    "lookEveryMs": {
+      "test": "look every quarter of an hour or as often as the product says, also after a new start"
+    },
+    "retryMs": {
+      "test": "do not try a version that did not install again at once, but a newer one"
+    },
+    "onEvent": {
+      "test": "keep what they knew when the newest release cannot be read, and say so once"
+    },
+    "now": {
+      "test": "look every quarter of an hour or as often as the product says, also after a new start"
+    }
+  },
+  "ServiceSearchPathOptions": {
+    "first": {
+      "test": "the folders of the product come first, and none is there twice"
+    },
+    "homeDirectory": {
+      "test": "it finds what the person installed only when it is given the home folder"
+    },
+    "platform": {
+      "test": "the PATH of a service has the folders of the system, and of Homebrew on a Mac"
+    }
+  },
+  "TestMacOptions": {
+    "team": {
+      "test": "has the Developer ID it was given"
+    }
+  },
+  "ProgramFoldersOptions": {
+    "name": {
+      "test": "a name that is not one folder and a socket that is too long are refused"
+    },
+    "kind": {
+      "test": "a machine service has one folder a kind, named on every system"
+    },
+    "root": {
+      "test": "a user program has the same folders on Linux and on a Mac"
+    }
+  },
+  "DefineSettingsOptions": {
+    "folders": {
+      "test": "a program that reads another folder than was written gets a refusal"
+    },
+    "settings": {
+      "test": "a value nobody set is the default, and reading makes nothing"
+    },
+    "confirm": {
+      "test": "a program that did not take the value gets the one before it back"
+    }
+  },
+  "SettingDefinition": {
+    "schema": {
+      "test": "one refused change leaves all of them out"
+    },
+    "default": {
+      "test": "a value nobody set is the default, and reading makes nothing"
+    },
+    "changes": {
+      "test": "shows all the settings, one, and one entry"
+    },
+    "restart": {
+      "test": "the value of a secret is in its file and nowhere else"
+    },
+    "check": {
+      "test": "a check sees every value as it will be, warns or refuses"
+    }
+  },
+  "SettingsCommandOptions": {
+    "name": {
+      "test": "the command has the name the program gives it"
+    },
+    "input": {
+      "test": "a secret is piped or typed, never on the line, and never shown"
+    }
+  },
+  "ShownCommandOptions": {
+    "name": {
+      "test": "has the name the program gives it"
+    },
+    "services": {
+      "test": "is the same from the operations and from what the server listed"
+    },
+    "runtimeTools": {
+      "test": "has the tools of a definition, and the first of two with one name"
+    },
+    "listed": {
+      "test": "a catalog that is absent or broken lists nothing"
+    }
+  },
+  "MoveProgramFoldersOptions": {
+    "folders": {
+      "test": "a place outside the folders of the program is refused"
+    },
+    "moves": {
+      "test": "everything is in the new place, and the old files are kept with a date"
+    },
+    "keepDays": {
+      "test": "kept files are deleted when their time is over, files without a record are not"
+    }
+  },
+  "StatusCommandOptions": {
+    "tool": {
+      "test": "two servers with a key for one of them are told apart"
+    },
+    "version": {
+      "test": "two servers with a key for one of them are told apart"
+    },
+    "build": {
+      "test": "two servers with a key for one of them are told apart"
+    },
+    "servers": {
+      "test": "two servers with a key for one of them are told apart"
+    },
+    "mcp": {
+      "test": "two servers with a key for one of them are told apart"
+    }
+  },
+  "ProfileServersConfig": {
+    "url": {
+      "test": "two servers with a key for one of them are told apart"
+    },
+    "key": {
+      "test": "two servers with a key for one of them are told apart"
+    }
+  },
+  "ProgramPlace": {
+    "directory": {
+      "test": "an installation puts one file, a second one renews it, a removal takes it away"
+    },
+    "id": {
+      "test": "an installation puts one file, a second one renews it, a removal takes it away"
+    }
+  },
+  "ProgramCommandsOptions": {
+    "directory": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "id": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "name": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "program": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "socket": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "icon": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    }
+  },
+  "UninstallCommandOptions": {
+    "links": {
+      "test": "uninstall takes its other names and what the updates left, and nothing of others"
+    },
+    "update": {
+      "test": "uninstall takes its other names and what the updates left, and nothing of others"
+    },
+    "keeps": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "directory": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "id": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "name": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "program": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "socket": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "icon": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    }
+  },
+  "SentenceCutterOptions": {
+    "clauseAfter": {
+      "test": "clauseAfter cuts the first phrase early at clause marks and later phrases only past their threshold"
+    },
+    "maxLength": {
+      "test": "maxLength cuts unpunctuated text at the last space and matches across chunk sizes"
+    }
+  },
+  "SentenceCutterClauseAfter": {
+    "first": {
+      "test": "clauseAfter cuts the first phrase early at clause marks and later phrases only past their threshold"
+    },
+    "later": {
+      "test": "clauseAfter cuts the first phrase early at clause marks and later phrases only past their threshold"
+    }
+  },
+  "AgentCompleteFallbackPolicy": {
+    "drivers": {
+      "test": "falls back when primary stalls past firstPartTimeoutMs and records both attempts in stitchkit/spend"
+    },
+    "firstPartTimeoutMs": {
+      "test": "falls back when primary stalls past firstPartTimeoutMs and records both attempts in stitchkit/spend"
+    }
+  },
+  "AgentToolSwitchOffPolicy": {
+    "afterFailures": {
+      "test": "switches off one broken tool after consecutive identical AppError failures while keeping it in specs and finishing with other tools"
+    },
+    "failureOf": {
+      "test": "supports custom failureOf for tools returning failure envelopes as normal results"
+    }
+  },
+  "AgentQuietWindow": {
+    "quietMs": {
+      "test": "joins two messages within quietMs into one run without coalescePending enabled"
+    },
+    "maxMs": {
+      "test": "extends up to maxMs from first submit, does not wait after queue delay, and extends pending run under coalescePending"
+    }
+  },
+  "TelegramAnswerConfig": {
+    "call": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    },
+    "budget": {
+      "test": "pauses chat on 429 during edit, treats not-modified as success, and resends a deleted message"
+    },
+    "chatId": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    },
+    "replyTo": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    },
+    "render": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    },
+    "view": {
+      "test": "draft view uses sendRichMessageDraft with thinking pill, heartbeat, ignores draft failures, and waits before final send"
+    },
+    "everyMs": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    },
+    "sent": {
+      "test": "reuses sent messages after a restart without creating duplicate messages"
+    },
+    "remember": {
+      "test": "reuses sent messages after a restart without creating duplicate messages"
+    },
+    "onFrameError": {
+      "test": "draft view uses sendRichMessageDraft with thinking pill, heartbeat, ignores draft failures, and waits before final send"
+    },
+    "now": {
+      "test": "grows one message at everyMs pace, renders only on display, marks multi-part preview with ellipsis, and delivers all parts on finish"
+    }
+  },
+  "TelegramAnswerShowOptions": {
+    "thinking": {
+      "test": "draft view uses sendRichMessageDraft with thinking pill, heartbeat, ignores draft failures, and waits before final send"
+    }
+  },
+  "AgentCodingWriteHooks": {
+    "beforeWrite": {
+      "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"
+    },
+    "afterWrite": {
+      "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"
+    }
+  },
+  "AgentFileCheckpointsConfig": {
+    "store": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "recoveryRoot": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "authorizePath": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "limits": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "observe": {
+      "test": "a concurrent target appearing after withdrawal is preserved and a partial restore image is rebuilt"
+    }
+  },
+  "AgentFileCheckpointLimits": {
+    "maxWritesPerRun": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "maxFileBytes": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    },
+    "maxRunBytes": {
+      "test": "enforces authorizePath, limits, and symlink redirection refusals"
+    }
+  },
+  "AgentTypeScriptDiagnosticsConfig": {
+    "extensions": {
+      "test": "createTypeScriptDiagnosticsHook respects extensions, unavailableMessage, and custom loadTypeScript compiler API"
+    },
+    "maxDiagnostics": {
+      "test": "createTypeScriptDiagnosticsHook reports plain-text TS errors on write_file and edit_file and clears when fixed"
+    },
+    "timeoutMs": {
+      "test": "createTypeScriptDiagnosticsHook reports plain-text TS errors on write_file and edit_file and clears when fixed"
+    },
+    "tscPath": {
+      "test": "createTypeScriptDiagnosticsHook reports plain-text TS errors on write_file and edit_file and clears when fixed"
+    },
+    "unavailableMessage": {
+      "test": "createTypeScriptDiagnosticsHook respects extensions, unavailableMessage, and custom loadTypeScript compiler API"
+    },
+    "loadTypeScript": {
+      "test": "createTypeScriptDiagnosticsHook respects extensions, unavailableMessage, and custom loadTypeScript compiler API"
+    }
+  },
+  "SandboxedCommandEnvOptions": {
+    "source": {
+      "test": "buildSandboxedCommandEnv strips secrets, applies scratchDir, extra vars, and isolateBunEnvFile"
+    },
+    "inherit": {
+      "test": "buildSandboxedCommandEnv strips secrets, applies scratchDir, extra vars, and isolateBunEnvFile"
+    },
+    "extra": {
+      "test": "buildSandboxedCommandEnv strips secrets, applies scratchDir, extra vars, and isolateBunEnvFile"
+    },
+    "scratchDir": {
+      "test": "buildSandboxedCommandEnv strips secrets, applies scratchDir, extra vars, and isolateBunEnvFile"
+    },
+    "isolateBunEnvFile": {
+      "test": "buildSandboxedCommandEnv strips secrets, applies scratchDir, extra vars, and isolateBunEnvFile"
+    }
+  },
+  "WorkspacePathPolicyConfig": {
+    "workspace": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "protectedPaths": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "readOnlyRoots": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "privateDirectories": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "privateFiles": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "privateSuffixes": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "privateSubtrees": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "publicEnvTemplates": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "scanTimeoutMs": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    },
+    "maxScanEntries": {
+      "test": "shared WorkspacePathPolicy protects secrets, templates, subtrees, backslashes, symlinks, hardlinks, and readOnlyRoots for both file tools and commands"
+    }
+  },
+  "CommandSandboxConfig": {
+    "policy": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "network": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "readOnlyPaths": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "writableDirs": {
+      "exempt": "Forwarded to ProcessSandboxSpec.writableDirs; verified directly in ProcessSandboxSpec tests"
+    },
+    "denyWritePaths": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "scratchDir": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "homeDir": {
+      "exempt": "Forwarded to ProcessSandboxSpec.homeDir; verified directly in ProcessSandboxSpec tests"
+    },
+    "env": {
+      "test": "live Linux bwrap blocks nested secrets, foreign workspace, symlinks, hardlinks, parent dirs, external signals, and network while allowing workspace writes"
+    },
+    "bwrapExecutable": {
+      "test": "fails closed without fallback when sandbox binary is missing or platform is unsupported, and re-probes negative grades"
+    },
+    "sandboxExecExecutable": {
+      "test": "fails closed without fallback when sandbox binary is missing or platform is unsupported, and re-probes negative grades"
+    },
+    "systemReadOnlyPaths": {
+      "exempt": "Forwarded to ProcessSandboxSpec.systemReadOnlyPaths overriding OS default read-only runtime roots"
+    },
+    "platform": {
+      "test": "fails closed without fallback when sandbox binary is missing or platform is unsupported, and re-probes negative grades"
     }
   }
 }

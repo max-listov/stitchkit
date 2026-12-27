@@ -33,8 +33,8 @@ bun run lint      # Biome (warnings fail) and the working-tree publication-priva
 bun run check     # tsc — framework, scaffolder and canonical template
 bun run test      # the test suite
 bun run build     # build dist/ (bun build + tsc declarations)
-bun --filter stitchkit build:native-contained-files --arch arm64  # compile Darwin addon on macOS (repeat for x64)
-bun --filter stitchkit fetch:native-contained-files               # hydrate verified Darwin addons on Linux when native-src/ is unchanged from the last release tag
+bun --filter stitchkit build:native-contained-files --arch arm64 --output /tmp/darwin.node  # compile the Darwin addon on macOS to try it
+bun --filter stitchkit sign:native-contained-files --identity "Developer ID Application: …"  # after a change in native-src/: build and sign both on a Mac, keep them in the tree
 bun run consumer-lane  # install the packed tarball into a fixture app and use it
 bun run starter-lane       # both scaffold variants against the published StitchKit target
 bun run starter-head-lane  # both scaffold variants against packed framework HEAD
@@ -57,7 +57,7 @@ devDependency, so `bun install` is all it takes. `bun run verify:fast` needs
 none of them.
 
 A release candidate on `release/X.Y.Z` runs lockfile/lint/types at push. Complete selected
-CI must pass for that exact SHA before master and tag. A direct unproven master
+CI must pass for that exact SHA before main and tag. A direct unproven main
 release requires `bun scripts/verify.ts --release`; this profile includes every
 fast check and the selected heavy lanes. The local green memo covers the fast
 subset only, keyed by tree and toolchain. Scheduled/manual CI owns the complete
@@ -210,8 +210,8 @@ root `prepare` script):
 - **`pre-push`** — runs the release metadata preflight for every pushed release
   tag first, then picks the local gate by what a red CI run would cost on the
   commit being pushed: `verify:fast` for ordinary branches, structural candidate checks for release branches,
-  the package-aware `verify --release` DAG for an unproven master release,
-  metadata only for a master fast-forward already proved by exact-SHA CI, and
+  the package-aware `verify --release` DAG for an unproven main release,
+  metadata only for a main fast-forward already proved by exact-SHA CI, and
   nothing further for a tag-only push. The table and the reasoning are
   in [`AGENTS.md`](./AGENTS.md#what-runs-where). The preflight checks the
   package version, the release notes, the calibre (a `### ⚠️ Breaking changes`

@@ -8,6 +8,17 @@ export interface DarwinEntry {
   size: number;
 }
 
+/** One process as the kernel lists it. */
+export interface DarwinProcess {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly pgid: number;
+  readonly sid?: number;
+  readonly leadsSession: boolean;
+  readonly state: string;
+  readonly started: string;
+}
+
 export interface DarwinBinding {
   processIdentity(pid: number): unknown;
   openDirectoryAt(directory: number, name: string, searchOnly: boolean): number;
@@ -32,6 +43,7 @@ export interface DarwinBinding {
   ): void;
   responsiblePid?(pid: number): number;
   processPath?(pid: number): string;
+  processTable?(): DarwinProcess[];
 }
 
 export type DarwinServiceHostMethodName =

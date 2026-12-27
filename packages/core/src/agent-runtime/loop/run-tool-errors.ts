@@ -84,6 +84,30 @@ export class AgentInvalidToolInputError extends Error {
 }
 
 /**
+ * Raised when a tool has been switched off for the rest of the current answer after repeated
+ * identical failures (`switchOffTool`). The tool remains declared to preserve prompt caching,
+ * and subsequent calls fail immediately without executing.
+ */
+export class AgentToolSwitchedOffError extends Error {
+  readonly toolName: string;
+  readonly reason: string;
+  readonly failures: number;
+
+  constructor(
+    toolName: string,
+    options: { readonly reason: string; readonly failures: number },
+  ) {
+    super(
+      `Tool "${toolName}" is switched off for the rest of this answer after ${options.failures} consecutive "${options.reason}" failures`,
+    );
+    this.name = 'AgentToolSwitchedOffError';
+    this.toolName = toolName;
+    this.reason = options.reason;
+    this.failures = options.failures;
+  }
+}
+
+/**
  * Model-safe tool error text, the same in the step that follows and in the durable record a later
  * turn reads back: echoes only typed tool/validation errors, never raw internal throws.
  */
@@ -91,7 +115,8 @@ export function safeToolErrorMessage(error: unknown): string {
   if (
     isAgentToolError(error) ||
     error instanceof AgentUnknownToolError ||
-    error instanceof AgentInvalidToolInputError
+    error instanceof AgentInvalidToolInputError ||
+    error instanceof AgentToolSwitchedOffError
   ) {
     return error.message;
   }

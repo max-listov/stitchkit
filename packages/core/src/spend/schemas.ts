@@ -48,13 +48,17 @@ export type SpendCostStatus = z.infer<typeof SpendCostStatusSchema>;
 
 /**
  * How the attempt ended. `pending` — written before the call, not closed yet;
- * `succeeded`; `failed` — the provider or the transport refused; `aborted` — the
- * caller cancelled the request or the stream; `refused` — refused before anything
- * was sent; `orphaned` — closed by a sweep, its process never came back to it.
+ * `succeeded`; `discarded` — the call succeeded and was billed by the provider,
+ * but the application later discarded its result (for example, a superseded run
+ * or unpublished action); `failed` — the provider or the transport refused;
+ * `aborted` — the caller cancelled the request or the stream; `refused` —
+ * refused before anything was sent; `orphaned` — closed by a sweep, its process
+ * never came back to it.
  */
 export const SpendOutcomeSchema = z.enum([
   'pending',
   'succeeded',
+  'discarded',
   'failed',
   'aborted',
   'refused',
@@ -132,6 +136,13 @@ export const SpendRecordSchema = z.strictObject({
 /** An attempt and its merged receipt, as a ledger keeps it. */
 export type SpendRecord = z.infer<typeof SpendRecordSchema>;
 
+/** Filter for querying recorded spend attempts by run or attempt IDs. */
+export interface SpendRecordFilter {
+  readonly runId?: string;
+  readonly attemptIds?: readonly string[];
+  readonly limit?: number;
+}
+
 /**
  * The application's ledger. Both writes are idempotent on `attemptId`: a spool
  * replays at least once. `settle` merges with {@link mergeSpendReceipt} — or the
@@ -148,4 +159,6 @@ export interface SpendLedgerStore {
     startedBefore: string;
     limit: number;
   }): Promise<readonly SpendAttempt[]>;
+  /** Look up recorded attempts by `runId` and/or `attemptIds`, for post-hoc transitions such as `markSpendDiscarded`. */
+  findRecords?(input: SpendRecordFilter): Promise<readonly SpendRecord[]>;
 }

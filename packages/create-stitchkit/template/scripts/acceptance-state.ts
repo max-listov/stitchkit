@@ -1,11 +1,9 @@
 /**
  * The directory one local acceptance run keeps its file-backed state in.
  *
- * A role writes more than its database: the board keeps its notes in an SQLite
- * file whose default path is inside the checkout. Left there, a gate writes
- * rows into the board a developer is using, or — where `.env` names one — into
- * a deployment's; and a file added to the source changes the digest the build
- * was stamped with, so the artifact just proved is refused as stale.
+ * A role may write more than its database: a feature can keep rows in an SQLite
+ * file whose default path is inside the checkout. Left there, a gate writes into
+ * the file a developer is using, or — where `.env` names one — into a deployment's.
  *
  * A directory and not a file: SQLite puts its `-wal` and `-shm` beside the
  * database, and removing the directory removes whatever it made.

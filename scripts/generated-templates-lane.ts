@@ -6,7 +6,7 @@
  * scaffolder rewrites that dependency, writes a fresh project and installs it
  * from the registry. Both templates shipped a manifest that `bun install`
  * refused — `catalog:` outside a workspace — and no lane saw it, because none
- * installed a generated project. This one does, then checks and tests it.
+ * installed a generated project. This one does, then checks, tests and builds it.
  *
  * It resolves the published StitchKit the starter catalog names, so it runs in
  * the scaffolder's release profile, after that version is on the registry.
@@ -21,9 +21,10 @@ const root = resolve(import.meta.dir, '..');
 const cli = join(root, 'packages/create-stitchkit/src/cli.ts');
 /** `needs` is the first StitchKit a template runs on, while that version may still be unpublished. */
 const TEMPLATES: readonly { name: string; needs?: string }[] = [
-  { name: 'agent' },
+  { name: 'agent', needs: '0.152.0' },
   { name: 'telegram-bot' },
-  { name: 'local-service', needs: '0.151.0' },
+  { name: 'local-service', needs: '0.152.0' },
+  { name: 'site' },
 ];
 
 /** The range the scaffolder writes into a project, from the starter's catalog. */
@@ -76,8 +77,9 @@ try {
     await run(['bun', 'run', 'check'], destination);
     await run(['bun', 'run', 'lint'], destination);
     await run(['bun', 'test'], destination);
+    await run(['bun', 'run', 'build'], destination);
     console.log(
-      `[generated-templates-lane] ${template}: generated, installed, checked, linted, tested in ${Math.round(performance.now() - started)} ms`,
+      `[generated-templates-lane] ${template}: generated, installed, checked, linted, tested, built in ${Math.round(performance.now() - started)} ms`,
     );
   }
 } finally {

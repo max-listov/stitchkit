@@ -14,7 +14,7 @@ or {
   } as $element where {
     // The boundary that owns the primitives is declared by the project, not
     // guessed here; this line is materialised from that declaration.
-    not $filename <: r".*/(?:packages/tui)(?:/.*)?$",
+    not $filename <: r".*/(?:packages/create-stitchkit/parts/site-inquiries/src/ui|packages/tui)(?:/.*)?$",
     register_diagnostic(span=$element, message="Use the project UI primitive instead of a raw interactive element.")
   }
 }

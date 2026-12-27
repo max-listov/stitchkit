@@ -254,7 +254,7 @@ describe('remote outputSchema verdict across executeToolMethod, mountMcp and mou
   test('uri-reference relative path succeeds through executeToolMethod, re-exposed mountMcp, and mountAgent with presenter', async () => {
     const payload = { link: '/relative/path', count: 1 };
     const url = startRemoteMcp(() => payload);
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'upstream',
         transport: { url },
@@ -343,7 +343,7 @@ describe('remote outputSchema verdict across executeToolMethod, mountMcp and mou
 
   test('mixed uri-reference and structural output violation reports only the structural field', async () => {
     const url = startRemoteMcp(() => ({ link: '/relative/path', count: 'bad' }));
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'upstream',
         transport: { url },

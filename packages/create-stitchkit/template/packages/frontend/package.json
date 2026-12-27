@@ -2,6 +2,10 @@
   "name": "@app/frontend",
   "private": true,
   "type": "module",
+  "exports": {
+    "./ui": "./src/components/ui/index.ts",
+    "./data-table": "./src/features/data-table/index.ts"
+  },
   "scripts": {
     "dev": "bun scripts/serve.ts development",
     "build": "next build",
@@ -36,7 +40,6 @@
     "react-dom": "^19.3.1",
     "react-query-kit": "^3.4.1",
     "recharts": "^3.11.3",
-    "shiki": "^4.6.1",
     "socket.io-client": "^4.8.4",
     "sonner": "^2.0.8",
     "stitchkit": "catalog:",

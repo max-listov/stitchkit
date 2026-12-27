@@ -29,7 +29,7 @@ describe('the local acceptance environment', () => {
   const addresses = {
     apiPort: 41001,
     webPort: 41002,
-    databaseUrl: 'postgres://a',
+    database: { OWN_DATABASE: 'acceptance' },
     stateDirectory: '/tmp/acceptance-state-test',
   };
   const environment = acceptanceEnvironment(Object.fromEntries(variables), addresses);
@@ -37,11 +37,7 @@ describe('the local acceptance environment', () => {
   test('reads the deployment ports and the variables that carry them', () => {
     // Proves the scan works before anything is judged by it.
     expect(defaultPorts).toHaveLength(2);
-    expect(
-      [...variables].filter(([, value]) =>
-        defaultPorts.some((port) => value.includes(`:${port}`)),
-      ).length,
-    ).toBeGreaterThan(3);
+    expect([...variables.keys()]).toContain('API_PUBLIC_URL');
   });
 
   test('no address copied from .env names a port this run does not own', () => {
@@ -52,8 +48,12 @@ describe('the local acceptance environment', () => {
   });
 
   test('the browser dials the realtime socket on the API role this run started', () => {
-    expect(environment.PUBLIC_REALTIME_ORIGIN).toBe('http://127.0.0.1:41001');
-    expect(environment.CORS_ORIGIN).toBe('http://127.0.0.1:41002');
-    expect(environment.ACCEPTANCE_DATABASE_URL).toBeUndefined();
+    expect(environment.API_PUBLIC_URL).toBe('http://127.0.0.1:41001');
+    expect(environment.WEB_PUBLIC_URL).toBe('http://127.0.0.1:41002');
+  });
+
+  test('the database is this run’s own, whatever the deployment names', () => {
+    const base = { OWN_DATABASE: 'deployment' };
+    expect(acceptanceEnvironment(base, addresses).OWN_DATABASE).toBe('acceptance');
   });
 });

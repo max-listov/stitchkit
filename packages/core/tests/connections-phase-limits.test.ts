@@ -11,7 +11,7 @@ import { mcpFixture } from './connections-fixture';
 
 const MiB = 1024 * 1024;
 async function mounted(url: URL, limits?: McpConnectionLimits) {
-  return mountConnections([
+  const { tools } = await mountConnections([
     defineMcpClientConnection({
       name: 'phase-fixture',
       transport: { url: url.href },
@@ -19,6 +19,7 @@ async function mounted(url: URL, limits?: McpConnectionLimits) {
       ...(limits && { limits }),
     }),
   ]);
+  return tools;
 }
 function client(url: URL, limits?: McpConnectionLimits) {
   return new McpHttpClient('phase-fixture', 'test-instance', {

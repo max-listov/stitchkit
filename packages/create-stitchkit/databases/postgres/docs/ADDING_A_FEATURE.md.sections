@@ -1,0 +1,56 @@
+### 3. Where it is kept
+
+`DATABASE_URL` in `.env` names the database. If there is none yet, create it with
+`createdb <name>`, or `CREATE DATABASE <name>` in any PostgreSQL client. Then describe the
+table at the end of the schema:
+
+```diff packages/db/schema.prisma
+@@ -6,3 +6,10 @@ generator client {
+ datasource db {
+   provider = "postgresql"
+ }
++
++model GuestbookEntry {
++  id        String   @id @default(uuid(7))
++  name      String
++  message   String
++  createdAt DateTime @default(now())
++}
+```
+
+```bash
+bun run db:migrate --name guestbook
+```
+
+The command writes a migration into `packages/db/migrations`, applies it and
+regenerates the typed client. Commit the migration: `bun run db:deploy` applies the
+same one in production. A field that may stay empty is `String @default("")`,
+and yes or no is `Boolean @default(false)`: the rows that are already there need a default.
+
+The two functions of the next file are all that the feature knows about the database, so
+another database changes this file and nothing after it.
+
+```ts packages/backend/src/lib/guestbook-store.ts
+import type { Guestbook, SignGuestbook } from '@app/shared';
+import { prisma } from './db';
+
+const SHOWN = 50;
+
+export async function readGuestbook(): Promise<Guestbook> {
+  const [entries, total] = await Promise.all([
+    prisma.guestbookEntry.findMany({ orderBy: { id: 'desc' }, take: SHOWN }),
+    prisma.guestbookEntry.count(),
+  ]);
+  return {
+    items: entries.map((entry) => ({
+      ...entry,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+    total,
+  };
+}
+
+export async function addEntry(entry: SignGuestbook): Promise<void> {
+  await prisma.guestbookEntry.create({ data: entry });
+}
+```

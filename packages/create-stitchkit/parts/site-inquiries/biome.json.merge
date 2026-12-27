@@ -1,0 +1,16 @@
+{
+  "overrides": [
+    {
+      "includes": [
+        "server/dev.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    }
+  ]
+}

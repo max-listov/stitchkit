@@ -10,7 +10,7 @@ import type { MachineFacts } from './machine-reading';
 import { MACHINE_PATH, MACHINE_SHA256, MACHINE_WORKDIR } from './machine-script';
 import { violation } from './reason';
 import { ProductVersionSchema } from './release';
-import { download, ProductReleaseError } from './sealed-release';
+import { download, jsonAnswer, ProductReleaseError } from './release-download';
 
 const RELEASES = 'https://github.com/oven-sh/bun/releases/download';
 const LATEST = 'https://api.github.com/repos/oven-sh/bun/releases/latest';
@@ -26,31 +26,21 @@ export interface BunRelease {
 }
 
 /** GitHub's answer, down to the one field used here: the tag is `bun-v<version>`. */
-const LatestReleaseSchema = z
-  .string()
-  .transform((text, ctx): unknown => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      ctx.addIssue({ code: 'custom', message: 'not JSON' });
-      return z.NEVER;
-    }
-  })
-  .pipe(
-    z.object({
-      tag_name: z
-        .string()
-        .transform((tag) => tag.replace(/^bun-v/, ''))
-        .pipe(ProductVersionSchema),
-    }),
-  );
+const LatestReleaseSchema = jsonAnswer(
+  z.object({
+    tag_name: z
+      .string()
+      .transform((tag) => tag.replace(/^bun-v/, ''))
+      .pipe(ProductVersionSchema),
+  }),
+);
 
 export async function newestBunVersion(
   fetch: SafeFetch,
   signal: AbortSignal,
 ): Promise<string> {
   const body = await download(fetch, LATEST, signal);
-  const release = LatestReleaseSchema.safeParse(new TextDecoder().decode(body));
+  const release = LatestReleaseSchema.safeParse(body);
   if (release.success) return release.data.tag_name;
   throw new ProductReleaseError(
     'release-invalid',

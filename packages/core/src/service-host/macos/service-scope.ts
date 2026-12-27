@@ -9,6 +9,7 @@ import { errnoOf } from '../../internal/errno';
 import type { LaunchdDomainTarget } from '../launchd-inspect';
 import { accountHome, accountOf } from './account-home';
 import { MacosAppError } from './app-error';
+import { NO_HOME } from './launcher-job';
 import type { MacosCommandRunner } from './runner';
 import type { MacosServiceOptions } from './service-options';
 
@@ -103,7 +104,13 @@ export function scopeOf(
           'ROOT_REQUIRED',
           `The service ${label} runs as ${runAs} for the whole machine, so only root may change it`,
         );
-      await accountOf(runner, runAs);
+      const account = await accountOf(runner, runAs);
+      const hasLauncher = options.bundle && !('executable' in options.program);
+      if (hasLauncher && account.home !== NO_HOME && account.home !== home)
+        throw new MacosAppError(
+          'INVALID_CONFIG',
+          `The launcher gives the program ${account.home}, the home the system keeps for ${runAs}: make that ${NO_HOME} or homeDirectory`,
+        );
     },
     async prepare() {
       const { uid, gid } = await accountOf(runner, runAs);

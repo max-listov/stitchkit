@@ -1,0 +1,3 @@
+# The file the application keeps its data in. On a server name a path outside the
+# project, so that a new version finds the data of the old one.
+# DATABASE_PATH=/var/lib/my-app/app.sqlite

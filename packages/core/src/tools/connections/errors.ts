@@ -266,3 +266,71 @@ export class ConnectionResponseTooLargeError
     });
   }
 }
+
+/** Why a local stdio MCP child process failed or ended an operation. */
+export type ConnectionProcessFailureReason =
+  | 'start-failed'
+  | 'exited'
+  | 'invalid-frame'
+  | 'process-reset'
+  | 'closed';
+
+/** Diagnostics attached to a {@link ConnectionProcessError}. */
+export interface ConnectionProcessErrorContext extends ConnectionFailureContext {
+  reason: ConnectionProcessFailureReason;
+  stderrTail?: string;
+  exitCode?: number | null;
+  signal?: string | null;
+  cause?: unknown;
+}
+
+/** A local stdio MCP server process failed to start, crashed, spoke invalid JSON-RPC, or was closed. */
+export class ConnectionProcessError extends Error implements ToolErrorProjection {
+  readonly connectionName: string;
+  readonly reason: ConnectionProcessFailureReason;
+  readonly operation: ConnectionOperation;
+  readonly phase: ConnectionPhase;
+  readonly stderrTail: string | undefined;
+  readonly exitCode: number | null | undefined;
+  readonly signal: string | null | undefined;
+
+  constructor(
+    connectionName: string,
+    message: string,
+    context: ConnectionProcessErrorContext,
+  ) {
+    const tail = context.stderrTail?.trim();
+    const fullMessage = tail ? `${message} (stderr: ${tail})` : message;
+    super(
+      fullMessage,
+      context.cause !== undefined ? { cause: context.cause } : undefined,
+    );
+    this.name = 'ConnectionProcessError';
+    this.connectionName = connectionName;
+    this.reason = context.reason;
+    this.operation = context.operation ?? 'request';
+    this.phase = context.phase ?? 'call';
+    this.stderrTail = tail || undefined;
+    this.exitCode = context.exitCode;
+    this.signal = context.signal;
+  }
+
+  [TOOL_ERROR_PROJECTION](): AppError {
+    const message = 'Connection process failed';
+    return new AppError('CONNECTION_REQUEST_FAILED', {
+      message,
+      status: STITCH_ERROR_STATUS.CONNECTION_REQUEST_FAILED,
+      details: {
+        message,
+        reason: this.reason,
+        operation: this.operation,
+        phase: this.phase,
+      },
+      hint:
+        this.reason === 'closed'
+          ? 'Remount the connection before calling its tools.'
+          : 'Inspect the local MCP process and verify any side effects before retrying.',
+      retryable: false,
+    });
+  }
+}

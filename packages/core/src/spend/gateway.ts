@@ -51,9 +51,49 @@ export interface SpendGatewayConfig {
   newAttemptId?: () => string;
 }
 
-/** The SDK-facing door: `createOpenRouter({ fetch: gateway.fetchFor('openrouter') })`. */
+/** Descriptor of one paid non-HTTP stream (such as a WebSocket) opened through {@link SpendGateway.beginStream}. */
+export interface SpendStreamBeginInput {
+  /** Upstream path recorded on the attempt (for example `'/v1/listen'`). */
+  readonly path: string;
+  /** Protocol/method label recorded on the attempt. Default `'WS'`. */
+  readonly method?: string;
+}
+
+/** Closing observation for an accounted stream started by {@link SpendGateway.beginStream}. */
+export interface SpendStreamSettleInput {
+  readonly outcome: SpendOutcome;
+  readonly facts?: Partial<SpendFacts>;
+  readonly rank?: 1 | 2;
+}
+
+/** Active accounted stream handle returned by {@link SpendGateway.beginStream}. */
+export interface SpendStreamHandle {
+  readonly attemptId: string;
+  readonly attempt: SpendAttempt;
+  /** Pinned HTTP(S) origin of the provider. */
+  readonly origin: string;
+  /** WebSocket origin matching the provider's pinned HTTP(S) origin (`https:` → `wss:`, `http:` → `ws:`). */
+  readonly webSocketOrigin: string;
+  /** Fresh credential headers for opening the stream to the provider's origin. */
+  headers(): Promise<Record<string, string>>;
+  /**
+   * Close the stream attempt once with observed facts (`workUnit`, `workAmount`,
+   * `providerRequestId`, `costStatus`). Repeated calls are idempotent no-ops,
+   * unknown costs stay `unknown`/`pending` (never coerced to `0`), and ledger
+   * failures route to `onLedgerError` without throwing.
+   */
+  settle(input: SpendStreamSettleInput): Promise<void>;
+}
+
+/** The SDK-facing door: `createOpenRouter({ fetch: gateway.fetchFor('openrouter') })` and `gateway.beginStream(...)`. */
 export interface SpendGateway {
   fetchFor(provider: string): typeof fetch;
+  /**
+   * Admit and record a paid non-HTTP stream (such as a live WebSocket) before
+   * opening the connection: enforces attribution, `admit`, and fail-closed
+   * `store.begin`, then returns a handle whose `settle()` closes the attempt.
+   */
+  beginStream(provider: string, input: SpendStreamBeginInput): Promise<SpendStreamHandle>;
 }
 
 /**
@@ -107,6 +147,13 @@ function fallbackFailureMessage(
   return redacted.length > 0 ? redacted : undefined;
 }
 
+function webSocketOriginOf(httpOrigin: string): string {
+  const parsed = new URL(httpOrigin);
+  if (parsed.protocol === 'https:') parsed.protocol = 'wss:';
+  else if (parsed.protocol === 'http:') parsed.protocol = 'ws:';
+  return parsed.origin;
+}
+
 function outcomeOf(
   end: ObservedEnd,
   response: Response,
@@ -115,6 +162,126 @@ function outcomeOf(
   if (end.kind === 'cancel') return 'aborted';
   if (end.kind === 'error') return signal?.aborted ? 'aborted' : 'failed';
   return response.ok ? 'succeeded' : 'failed';
+}
+
+function readSafeFacts(read: () => Partial<SpendFacts> | undefined): Partial<SpendFacts> {
+  try {
+    // Field by field: one fact out of bounds (an over-long id) drops that fact,
+    // never the reported cost beside it.
+    const kept: Partial<SpendFacts> = {};
+    for (const [field, value] of Object.entries(withoutUndefined(read() ?? {}))) {
+      const parsed = PartialFactsSchema.safeParse({ [field]: value });
+      if (parsed.success) Object.assign(kept, withoutUndefined(parsed.data));
+    }
+    return kept;
+  } catch {
+    return {};
+  }
+}
+
+async function admitAndBeginAttempt(
+  config: SpendGatewayConfig,
+  now: () => Date,
+  attempt: SpendAttempt,
+): Promise<void> {
+  let refusal: unknown;
+  try {
+    await config.admit?.(attempt);
+  } catch (error) {
+    refusal = error ?? new Error('refused');
+  }
+  if (refusal !== undefined) {
+    try {
+      await config.store.begin(attempt);
+      await config.store.settle({
+        attemptId: attempt.attemptId,
+        rank: 1,
+        at: now().toISOString(),
+        outcome: 'refused',
+        facts: { costStatus: 'free', costUsd: 0, failureCode: 'refused' },
+      });
+    } catch (error) {
+      config.onLedgerError?.({ error, attemptId: attempt.attemptId });
+    }
+    throw new SpendGatewayError('refused', 'The call was refused before it was sent', {
+      cause: refusal,
+    });
+  }
+  try {
+    await config.store.begin(attempt);
+  } catch (error) {
+    throw new SpendGatewayError(
+      'intent-unrecorded',
+      'The spend ledger refused the attempt; the call was not sent',
+      { cause: error },
+    );
+  }
+}
+
+async function openAccountedStream(
+  config: SpendGatewayConfig,
+  now: () => Date,
+  newAttemptId: () => string,
+  provider: SpendProvider,
+  attribution: SpendAttribution,
+  input: SpendStreamBeginInput,
+): Promise<SpendStreamHandle> {
+  const attemptId = newAttemptId();
+  const origin = new URL(provider.origin).origin;
+  const startedAt = now();
+  const attempt: SpendAttempt = {
+    attemptId,
+    gateway: provider.name,
+    startedAt: startedAt.toISOString(),
+    attribution,
+    request: {
+      method: input.method ?? 'WS',
+      origin,
+      path: input.path,
+    },
+  };
+  await admitAndBeginAttempt(config, now, attempt);
+  let settled = false;
+  return {
+    attemptId,
+    attempt,
+    origin,
+    webSocketOrigin: webSocketOriginOf(origin),
+    headers: async () => ({ ...(await provider.headers()) }),
+    async settle(settlement) {
+      if (settled) return;
+      settled = true;
+      const at = now();
+      const observed = readSafeFacts(() => settlement.facts);
+      const { costUsd, costStatus: reportedStatus, ...restFacts } = observed;
+      const costStatus =
+        reportedStatus ??
+        (settlement.outcome === 'succeeded' && restFacts.providerRequestId !== undefined
+          ? ('pending' as const)
+          : ('unknown' as const));
+      const rank =
+        settlement.rank ?? (costStatus === 'reported' ? (2 as const) : (1 as const));
+      const receipt = {
+        attemptId,
+        rank,
+        at: at.toISOString(),
+        outcome: settlement.outcome,
+        facts: {
+          provider: provider.name,
+          ...restFacts,
+          costStatus,
+          ...(costUsd !== undefined &&
+            (costStatus === 'reported' || costStatus === 'free') && { costUsd }),
+          durationMs: Math.max(0, at.getTime() - startedAt.getTime()),
+        },
+      };
+      try {
+        await config.store.settle(receipt);
+      } catch (error) {
+        config.onLedgerError?.({ error, attemptId });
+      }
+    },
+  };
 }
 
 /**
@@ -145,25 +312,24 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
     return parsed.data;
   };
 
-  /** A reader's facts, kept only when they are facts the schema accepts; a throwing reader adds none. */
-  const readFacts = (
-    read: () => Partial<SpendFacts> | undefined,
-  ): Partial<SpendFacts> => {
-    try {
-      // Field by field: one fact out of bounds (an over-long id) drops that fact,
-      // never the reported cost beside it.
-      const kept: Partial<SpendFacts> = {};
-      for (const [field, value] of Object.entries(withoutUndefined(read() ?? {}))) {
-        const parsed = PartialFactsSchema.safeParse({ [field]: value });
-        if (parsed.success) Object.assign(kept, withoutUndefined(parsed.data));
-      }
-      return kept;
-    } catch {
-      return {};
-    }
-  };
-
   return {
+    async beginStream(name, input) {
+      const provider = providers.get(name);
+      if (!provider) {
+        throw new SpendGatewayError(
+          'unknown-provider',
+          `No spend provider is named ${name}`,
+        );
+      }
+      return openAccountedStream(
+        config,
+        now,
+        newAttemptId,
+        provider,
+        attributionNow(),
+        input,
+      );
+    },
     fetchFor(name) {
       const provider = providers.get(name);
       if (!provider)
@@ -204,42 +370,7 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
           attribution,
           request: { method: request.method, origin: url.origin, path: url.pathname },
         };
-        let refusal: unknown;
-        try {
-          await config.admit?.(attempt);
-        } catch (error) {
-          refusal = error ?? new Error('refused');
-        }
-        if (refusal !== undefined) {
-          try {
-            await config.store.begin(attempt);
-            await config.store.settle({
-              attemptId,
-              rank: 1,
-              at: now().toISOString(),
-              outcome: 'refused',
-              facts: { costStatus: 'free', costUsd: 0, failureCode: 'refused' },
-            });
-          } catch (error) {
-            config.onLedgerError?.({ error, attemptId });
-          }
-          throw new SpendGatewayError(
-            'refused',
-            'The call was refused before it was sent',
-            {
-              cause: refusal,
-            },
-          );
-        }
-        try {
-          await config.store.begin(attempt);
-        } catch (error) {
-          throw new SpendGatewayError(
-            'intent-unrecorded',
-            'The spend ledger refused the attempt; the call was not sent',
-            { cause: error },
-          );
-        }
+        await admitAndBeginAttempt(config, now, attempt);
         let facts: Partial<SpendFacts> = {};
         let firstAt: number | undefined;
         let settled = false;
@@ -296,7 +427,7 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
         facts = {
           provider: provider.name,
           httpStatus: response.status,
-          ...readFacts(() => provider.facts?.headers?.(response.headers)),
+          ...readSafeFacts(() => provider.facts?.headers?.(response.headers)),
           ...(!response.ok && { failureCode: `http-${response.status}` }),
         };
         if (response.body === null) {
@@ -311,7 +442,7 @@ export function createSpendGateway(config: SpendGatewayConfig): SpendGateway {
             firstAt = now().getTime();
           },
           onEvent: (value) => {
-            facts = { ...facts, ...readFacts(() => provider.facts?.event?.(value)) };
+            facts = { ...facts, ...readSafeFacts(() => provider.facts?.event?.(value)) };
           },
           onEnd: (end, failureBodyPrefix) => {
             const fallback = !response.ok

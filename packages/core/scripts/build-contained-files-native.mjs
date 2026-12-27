@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-const { values } = parseArgs({ options: { arch: { type: 'string' } } });
+const { values } = parseArgs({
+  options: { arch: { type: 'string' }, output: { type: 'string' } },
+});
 const arch = values.arch ?? process.arch;
 if (arch !== 'arm64' && arch !== 'x64')
   throw new Error('Expected --arch arm64 or --arch x64');
@@ -29,9 +31,9 @@ if (!include)
 const layout = JSON.parse(readFileSync(path.join(root, 'native-layout.json'), 'utf8'));
 const asset = layout.assets[arch];
 if (typeof asset !== 'string') throw new Error('Unsupported native build architecture');
-const output = path.resolve(root, asset);
-if (!output.startsWith(`${root}/`))
+if (!path.resolve(root, asset).startsWith(`${root}/`))
   throw new Error('Native output must remain in its package');
+const output = values.output ? path.resolve(values.output) : path.resolve(root, asset);
 const outputDirectory = path.dirname(output);
 mkdirSync(outputDirectory, { recursive: true });
 execFileSync(

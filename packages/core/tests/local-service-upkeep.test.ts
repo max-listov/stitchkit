@@ -11,10 +11,16 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  keepAwake,
   keepServiceLogShort,
   onWake,
   type ServiceLogOptions,
 } from '../src/entrypoints/local-service';
+import {
+  caffeinate,
+  createKeepAwake,
+  inhibitSleep,
+} from '../src/local-service/keep-awake';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 import { until } from './support/until';
 
@@ -31,16 +37,17 @@ function scratch(): string {
 }
 
 /** Runs the writer as launchd does: its output is appended to a file. */
-async function write(output: string, options: ServiceLogOptions) {
+async function write(output: string, options: ServiceLogOptions, tells = '') {
   const child = Bun.spawn(
     [
       'sh',
       '-c',
-      'exec "$0" "$1" "$3" >> "$2" 2>&1',
+      'exec "$0" "$1" "$3" "$4" >> "$2" 2>&1',
       process.execPath,
       join(import.meta.dir, 'fixtures/service-log-writer.ts'),
       output,
       JSON.stringify(options),
+      tells,
     ],
     { stdout: 'inherit', stderr: 'inherit' },
   );
@@ -82,12 +89,95 @@ describe('keepServiceLogShort', () => {
     expect(readFileSync(output, 'utf8').split('\n')).toHaveLength(402);
   });
 
+  test('a log that cannot be cut is told once and does not end the service', async () => {
+    // No file has such a name, so every look at it fails.
+    const options = { path: `/${'x'.repeat(300)}`, checkEveryMs: 5 };
+    for (const [tells, first] of [
+      ['', /^\/x+ could not be cut: ENAMETOOLONG/],
+      ['onError', /^told: .*ENAMETOOLONG/],
+    ] as const) {
+      const output = join(scratch(), 'home.log');
+      await write(output, options, tells);
+      const lines = readFileSync(output, 'utf8').trimEnd().split('\n');
+      expect(lines[0]).toMatch(first);
+      expect(lines.slice(1)).toHaveLength(401);
+      expect(lines.at(-1)).toBe('last');
+    }
+  });
+
   test('limits that cannot be kept are refused', () => {
     const path = '/tmp/home.log';
     expect(() => keepServiceLogShort({ path, maxBytes: 10, keepBytes: 11 })).toThrow(
       'keepBytes',
     );
     expect(() => keepServiceLogShort({ path, checkEveryMs: 0 })).toThrow('checkEveryMs');
+  });
+});
+
+describe('keepAwake', () => {
+  test('holds from the first caller to the last, over one child', () => {
+    const calls: string[] = [];
+    let end: () => void = () => undefined;
+    const hold = createKeepAwake((onEnd) => {
+      calls.push('awake');
+      end = onEnd;
+      return { stop: () => calls.push('may sleep') };
+    });
+    const coffee = hold();
+    const camera = hold();
+    coffee();
+    coffee();
+    expect(calls).toEqual(['awake']);
+    camera();
+    camera();
+    expect(calls).toEqual(['awake', 'may sleep']);
+    // Somebody ended the child: whoever asks next gets another one.
+    const first = hold();
+    end();
+    const second = hold();
+    first();
+    second();
+    expect(calls.slice(2)).toEqual(['awake', 'awake', 'may sleep']);
+  });
+
+  test('tells the child to end with this process, and survives one that does not start', async () => {
+    const directory = scratch();
+    const said = join(directory, 'args');
+    const program = join(directory, 'caffeinate');
+    writeFileSync(program, `#!/bin/sh\necho "$@" > '${said}'\n`, { mode: 0o755 });
+    for (const [executable, args] of [
+      [program, `-i -w ${process.pid}\n`],
+      [join(directory, 'none'), undefined],
+    ] as const) {
+      const ended = Promise.withResolvers<void>();
+      const child = caffeinate(executable)(ended.resolve);
+      await ended.promise;
+      child.stop();
+      if (args) expect(readFileSync(said, 'utf8')).toBe(args);
+    }
+  });
+
+  test('asks systemd for as long as this process runs', async () => {
+    const directory = scratch();
+    const said = join(directory, 'args');
+    const program = join(directory, 'inhibit');
+    writeFileSync(program, `#!/bin/sh\necho "$@" > '${said}'\n`, { mode: 0o755 });
+    const ended = Promise.withResolvers<void>();
+    inhibitSleep(program)(ended.resolve);
+    await ended.promise;
+    expect(readFileSync(said, 'utf8')).toMatch(
+      new RegExp(`^--what=idle --who=.+ tail --pid=${process.pid} -f /dev/null\n$`),
+    );
+  });
+
+  test.skipIf(process.platform !== 'darwin')('is what macOS is asked for', async () => {
+    const mine = `/usr/bin/caffeinate -i -w ${process.pid}`;
+    const asked = () =>
+      Bun.spawnSync(['/bin/ps', '-axo', 'command=']).stdout.toString().split('\n');
+    const release = keepAwake();
+    await until(() => asked().includes(mine), 'the request');
+    release();
+    await until(() => !asked().includes(mine), 'its end');
   });
 });
 

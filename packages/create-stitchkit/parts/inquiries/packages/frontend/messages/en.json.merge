@@ -1,0 +1,28 @@
+{
+  "Inquiries": {
+    "title": "Contact us",
+    "lead": "Write to us, and we will answer you.",
+    "name": "Name",
+    "contact": "Phone or email",
+    "message": "Message",
+    "send": "Send",
+    "thanks": "Thank you. Your message has arrived.",
+    "nameMissing": "Write your name",
+    "contactMissing": "Write how to reach you",
+    "messageMissing": "Write a message",
+    "tooLong": "This is too long",
+    "tooMany": "Too many messages. Wait a few minutes.",
+    "noAnswer": "It was not sent. Your message is still here, try again.",
+    "list": "Inquiries",
+    "empty": "Nobody has written yet.",
+    "more": "Show more",
+    "again": "Try again",
+    "listFailed": "The list did not load.",
+    "notice": {
+      "none": "Kept here only",
+      "waiting": "Being sent",
+      "failing": "Not sent yet, trying again",
+      "sent": "Sent"
+    }
+  }
+}

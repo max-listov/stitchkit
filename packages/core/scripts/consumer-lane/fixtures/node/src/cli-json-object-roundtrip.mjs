@@ -118,7 +118,7 @@ async function run(runtimeTools, argv) {
 }
 
 try {
-  const runtimeTools = await mountConnections([
+  const { tools: runtimeTools } = await mountConnections([
     defineMcpClientConnection({
       name: 'fixture',
       transport: { url: `http://127.0.0.1:${address.port}/mcp` },

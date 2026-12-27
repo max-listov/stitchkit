@@ -1,71 +1,60 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { runNativeCommand } from 'stitchkit/process';
 
-/** Deterministic refusal, not a reproduction of a historical Darwin state. */
-export async function verifySettlementDiagnostics(root) {
-  const ps = join(root, 'ps');
+/** One more than a diagnostic names, with the leader more still. */
+const HELPERS = 20;
+const NAMED = 16;
+
+/**
+ * A command whose processes outlive SIGKILL is refused, and the refusal names what is left.
+ *
+ * Every process here is real and is listed by the system. Only the last signal is held back, which
+ * is what the package sees when the kernel does not let a process go.
+ */
+export async function verifySettlementDiagnostics() {
   let group;
-  let killed = false;
+  let held = false;
   const realKill = process.kill;
-  const originalPath = process.env.PATH;
   const controller = new AbortController();
-  process.env.PATH = `${root}:${originalPath}`;
   process.kill = (target, signal) => {
-    // The first KILL really terminates our child. Further group probes and
-    // re-signals model the same synthetic live group until ps refuses it;
-    // they must not signal a now-reusable id of a child we already killed.
-    if (target === -group && signal === 0) return true;
-    if (target === -group && signal === 'SIGKILL' && killed) return true;
-    const sent = realKill(target, signal);
-    if (target === -group && signal === 'SIGKILL') killed = true;
-    return sent;
+    if (target !== -group || signal !== 'SIGKILL') return realKill(target, signal);
+    held = true;
+    return true;
   };
   try {
     const pending = runNativeCommand({
-      executable: process.execPath,
-      args: ['-e', "process.stdout.write('ready');setInterval(()=>{},1000)"],
-      timeoutMs: 3000,
-      cleanupTimeoutMs: 2000,
+      executable: '/bin/sh',
+      args: [
+        '-c',
+        `i=0; while [ $i -lt ${HELPERS} ]; do /bin/sleep 30 & i=$((i+1)); done; echo ready; wait`,
+      ],
+      timeoutMs: 10_000,
+      cleanupTimeoutMs: 1000,
       signal: controller.signal,
-      // Skip SIGTERM: a cooperative exit before SIGKILL legitimately bypasses
-      // settlement observation. This control must reach the injected observer.
+      // No SIGTERM first: a cooperative exit would leave nothing to name.
       stop: { target: 'group', graceMs: 0, killOn: controller.signal },
       onLeaderStarted({ pid }) {
         group = pid;
-        const rows = Array(32).fill(`${pid} R`).join('\n');
-        writeFileSync(
-          ps,
-          `#!/bin/sh\nif [ -f "$0.once" ]; then exit 73; fi\n: > "$0.once"\n/bin/cat <<'STATES'\n${rows}\nSTATES\n`,
-          {
-            mode: 0o755,
-          },
-        );
       },
       onOutput() {
         controller.abort(new Error('diagnostic control cancelled'));
       },
     });
     await assert.rejects(pending, (error) => {
-      assert.equal(killed, true, 'the real owned child received SIGKILL');
+      assert.equal(held, true, 'the package sent SIGKILL to the group');
       assert.equal(error.code, 'COMMAND_CLEANUP');
       const rendered = inspect(error);
-      assert.match(rendered, /"failure":"observation"/);
+      assert.match(rendered, /"failure":"deadline"/);
       assert.ok(rendered.includes(`"groupId":${group}`));
-      assert.match(rendered, /"lastStates":\["R"/);
       assert.match(rendered, /"elapsedMs":/);
-      assert.ok(rendered.includes(Array(16).fill('"R"').join(',')));
-      assert.ok(!rendered.includes(Array(17).fill('"R"').join(',')));
+      const [, states] = /"lastStates":(\[[^\]]*\])/.exec(rendered) ?? [];
+      assert.equal(JSON.parse(states ?? '[]').length, NAMED);
       return true;
     });
     console.log('packed bounded settlement diagnostics: ok');
   } finally {
     process.kill = realKill;
-    process.env.PATH = originalPath;
-    await rm(ps, { force: true });
-    await rm(`${ps}.once`, { force: true });
+    if (group !== undefined) realKill(-group, 'SIGKILL');
   }
 }

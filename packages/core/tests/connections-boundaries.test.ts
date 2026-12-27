@@ -58,7 +58,7 @@ test('credentials follow each call context and never another mount', async () =>
     seen.push(request.headers.get('authorization'));
     return Response.json({ ok: true });
   });
-  const definitions = await mountConnections([
+  const { tools: definitions } = await mountConnections([
     defineOpenApiConnection({
       name: 'same',
       baseUrl: url.href,
@@ -69,7 +69,7 @@ test('credentials follow each call context and never another mount', async () =>
   ]);
   await call(definitions, { context: { principal: 'A' } });
   await call(definitions, { context: { principal: 'B' } });
-  const second = await mountConnections([
+  const { tools: second } = await mountConnections([
     defineOpenApiConnection({
       name: 'same',
       baseUrl: url.href,
@@ -87,7 +87,7 @@ test('mounted reauthorization retains its typed cause and lifecycle runs once', 
   let after = 0;
   let status = 401;
   const url = server(() => Response.json({ ok: true }, { status }));
-  const definitions = await mountConnections([
+  const { tools: definitions } = await mountConnections([
     defineOpenApiConnection({ name: 'auth', baseUrl: url.href, spec }),
   ]);
   const config: AgentMountConfig = {
@@ -132,7 +132,7 @@ test('redirect and remote-spec server cannot authorize a foreign host', async ()
   const redirect = server(
     () => new Response(null, { status: 307, headers: { location: foreign.href } }),
   );
-  const definitions = await mountConnections([
+  const { tools: definitions } = await mountConnections([
     defineOpenApiConnection({ name: 'redirect', baseUrl: redirect.href, spec }),
   ]);
   const failure = await call(definitions).catch((error: unknown) => error);
@@ -146,7 +146,7 @@ test('redirect and remote-spec server cannot authorize a foreign host', async ()
     mountConnections([defineOpenApiConnection({ name: 'spec', spec: document.href })]),
   ).rejects.toBeInstanceOf(ConnectionUrlError);
   expect(hits).toBe(0);
-  const allowed = await mountConnections([
+  const { tools: allowed } = await mountConnections([
     defineOpenApiConnection({
       name: 'spec',
       spec: document.href,

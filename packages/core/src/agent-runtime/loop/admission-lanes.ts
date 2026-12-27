@@ -3,10 +3,10 @@ import type { AgentRuntimeResult } from '../runtime-result';
 /**
  * Process-local admission for one conversation key.
  *
- * At most two submissions are live per key: the one executing (`head`) and one
- * successor (`pending`). A third submission coalesces onto the successor
- * instead of queueing, so a key cannot accumulate work faster than it retires
- * it. `acceptanceTail` serialises acceptance so a caller never observes its
+ * Live submissions are the one executing (`head`) and one successor per conversation
+ * (`pending`): conversations may share a key, and a run answers only its own. A further
+ * submission of a conversation coalesces onto its successor instead of queueing, so it
+ * cannot accumulate work faster than the key retires it. `acceptanceTail` serialises acceptance so a caller never observes its
  * ticket before the durable record it refers to exists.
  */
 export interface RuntimeAdmission {
@@ -20,7 +20,8 @@ export interface RuntimeAdmission {
 
 export interface RuntimeAdmissionLane {
   head?: RuntimeAdmission;
-  pending?: RuntimeAdmission;
+  /** By conversation, in the order they run. */
+  readonly pending: Map<string, RuntimeAdmission>;
   acceptanceTail: Promise<void>;
 }
 
@@ -31,7 +32,11 @@ export interface RuntimeAdmissionReservation {
 }
 
 export interface RuntimeAdmissionLanes {
-  reserve(key: string, runId: string): RuntimeAdmissionReservation;
+  reserve(
+    key: string,
+    conversationId: string,
+    runId: string,
+  ): RuntimeAdmissionReservation;
   settle(key: string, admission: RuntimeAdmission): void;
   waitForAcceptances(lane: RuntimeAdmissionLane): Promise<void>;
 }
@@ -48,9 +53,10 @@ export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
   };
 
   return {
-    reserve(key, runId) {
+    reserve(key, conversationId, runId) {
       const existing = lanes.get(key);
       const lane: RuntimeAdmissionLane = existing ?? {
+        pending: new Map(),
         acceptanceTail: Promise.resolve(),
       };
       if (!existing) lanes.set(key, lane);
@@ -58,23 +64,26 @@ export function createRuntimeAdmissionLanes(): RuntimeAdmissionLanes {
         lane.head = admit(runId);
         return { lane, admission: lane.head, shouldSchedule: true };
       }
-      if (!lane.pending) {
-        lane.pending = admit(runId);
-        return { lane, admission: lane.pending, shouldSchedule: true };
-      }
-      return { lane, admission: lane.pending, shouldSchedule: false };
+      const pending = lane.pending.get(conversationId);
+      if (pending) return { lane, admission: pending, shouldSchedule: false };
+      const admission = admit(runId);
+      lane.pending.set(conversationId, admission);
+      return { lane, admission, shouldSchedule: true };
     },
 
     settle(key, admission) {
       const lane = lanes.get(key);
       if (!lane) return;
       if (lane.head?.runId === admission.runId) {
-        lane.head = lane.pending;
-        lane.pending = undefined;
-      } else if (lane.pending?.runId === admission.runId) {
-        lane.pending = undefined;
+        const next = lane.pending.entries().next().value;
+        lane.head = next?.[1];
+        if (next) lane.pending.delete(next[0]);
+      } else {
+        for (const [conversationId, pending] of lane.pending) {
+          if (pending.runId === admission.runId) lane.pending.delete(conversationId);
+        }
       }
-      if (!lane.head && !lane.pending) lanes.delete(key);
+      if (!lane.head) lanes.delete(key);
     },
 
     async waitForAcceptances(lane) {

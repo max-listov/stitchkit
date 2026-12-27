@@ -582,6 +582,70 @@ describe('service-host/macos replaceAppBundle', () => {
     }
   });
 
+  test('removes what a killed installation left, and nothing of one that still runs or was marked', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-killed-'));
+    try {
+      const appsDir = join(dir, 'Applications');
+      const cachesDir = join(dir, 'Library', 'Caches');
+      const bundlePath = join(appsDir, 'Example.app');
+      const root = join(cachesDir, 'com.example.killed', 'install.noindex');
+      const beside = `${bundlePath}.install.noindex`;
+      await mkdir(cachesDir, { recursive: true });
+      const killed = Bun.spawn(['/bin/sh', '-c', 'exit 0']);
+      await killed.exited;
+      const left = async (directory: string, pid: number, app = 'Example.app') => {
+        const candidate = join(directory, `candidate-${pid}-abc123`);
+        await mkdir(join(candidate, app, 'Contents'), { recursive: true });
+        return candidate;
+      };
+      const forgotten: string[] = [];
+      const install = () =>
+        replaceAppBundle({
+          bundlePath,
+          bundleIdentifier: 'com.example.killed',
+          staging: { watchedDirs: [appsDir], cachesDir },
+          stage: async (path) => {
+            await mkdir(join(path, 'Contents'), { recursive: true });
+          },
+          adapter: {
+            swapDirectories: swapTwoDirs,
+            forgetRegistration: async (path) => {
+              forgotten.push(path);
+            },
+            registerBundle: async () => undefined,
+          },
+        });
+
+      const abandoned = [
+        await left(root, killed.pid),
+        await left(root, killed.pid, join('backup', 'example.app')),
+        await left(beside, killed.pid),
+      ];
+      const running = await left(root, process.pid);
+      await install();
+      for (const path of abandoned) expect(await exists(path)).toBe(false);
+      expect(await exists(beside)).toBe(false);
+      expect(await exists(running)).toBe(true);
+      expect(forgotten).toContain(
+        join(root, `candidate-${killed.pid}-abc123`, 'Example.app'),
+      );
+      expect(forgotten).toContain(
+        join(root, `candidate-${killed.pid}-abc123`, 'backup', 'example.app'),
+      );
+      await rm(running, { recursive: true });
+      await install();
+      expect(await exists(dirname(root))).toBe(false);
+
+      // The only copy of an app is somebody's to look at.
+      const marked = await left(root, killed.pid);
+      await writeFile(join(marked, MACOS_BUNDLE_RECOVERY_MARKER), 'look here');
+      await expect(install()).rejects.toMatchObject({ code: 'RECOVERY_REQUIRED' });
+      expect(await exists(marked)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('handles APFS case-only rename with two-step rename, rollback, double failure, and canonical LaunchServices ordering', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-case-rename-'));
     try {

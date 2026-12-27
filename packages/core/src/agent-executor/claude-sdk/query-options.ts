@@ -261,6 +261,7 @@ export async function verifyClaudeSdkDelegation(
   query: ClaudeSdkRun,
   check: ClaudeSdkDelegationCheck,
   signal: AbortSignal,
+  onInitializationResult?: (initialized: unknown) => void,
 ): Promise<void> {
   const timeoutMs = check.timeoutMs ?? DEFAULT_DELEGATION_TIMEOUT_MS;
   await withSignalDeadline(
@@ -278,6 +279,7 @@ export async function verifyClaudeSdkDelegation(
           query.initializationResult(),
           deadlineSignal,
         );
+        onInitializationResult?.(initialized);
         if (
           typeof initialized !== 'object' ||
           initialized === null ||

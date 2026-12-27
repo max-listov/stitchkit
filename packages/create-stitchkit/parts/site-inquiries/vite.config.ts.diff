@@ -1,0 +1,6 @@
+@@ the import
+ import { readyPages } from './scripts/ready-pages.ts';
++import { formServer } from './server/dev.ts';
+@@ the plugin
+-    plugins: [react(), tailwind(), readyPages()],
++    plugins: [react(), tailwind(), readyPages(), formServer()],

@@ -56,38 +56,8 @@ function authority(host: string, port: string): string {
   return `${literal ? `[${host}]` : host}:${port}`;
 }
 
-/**
- * Wait until every role answers — because starting is not running.
- *
- * A supervisor returns as soon as it has SPAWNED a process, and a role needs
- * seconds after that before it listens. Printing "running" at the moment of the
- * spawn is a claim nobody checked: the next command can dial the declared port
- * before it listens and get a connection reset, which reads as a broken check
- * rather than an application still booting.
- */
-export async function awaitRolesAnswering(
-  roles: readonly RoleReadiness[],
-  { timeoutMs = 120_000 }: { timeoutMs?: number } = {},
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  const pending = [...roles];
-  while (pending.length > 0) {
-    const role = pending[0];
-    if (!role) break;
-    if (await answers(role.url)) {
-      pending.shift();
-      continue;
-    }
-    if (Date.now() >= deadline) {
-      throw new Error(
-        `${role.name} did not answer at ${role.url} within ${Math.round(timeoutMs / 1000)}s. It is under supervision but not serving — read its output with \`bun run dev:logs\`.`,
-      );
-    }
-    await Bun.sleep(250);
-  }
-}
-
-async function answers(url: string): Promise<boolean> {
+/** Whether a role answers now. Starting is not running: a role listens seconds later. */
+export async function answers(url: string): Promise<boolean> {
   try {
     return (await fetch(url, { signal: AbortSignal.timeout(5_000) })).ok;
   } catch {

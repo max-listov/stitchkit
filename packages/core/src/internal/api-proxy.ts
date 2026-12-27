@@ -7,6 +7,8 @@
  * so it stays clean on `stitchkit/http` across Bun, Node, Edge, browsers, and
  * React Native / Hermes (ADR 0060, PRINCIPLES I6).
  */
+import { assertPositiveSafeInteger } from './positive-integer';
+import { forwardedClient } from './request';
 
 /** Default request headers forwarded to the API role. */
 export const DEFAULT_PROXY_REQUEST_HEADERS: readonly string[] = [
@@ -80,6 +82,17 @@ export interface ForwardToApiOptions {
   readonly extraRequestHeaders?: readonly string[];
   /** Additional response header names allowed beyond {@link DEFAULT_PROXY_RESPONSE_HEADERS}. */
   readonly extraResponseHeaders?: readonly string[];
+  /**
+   * How many proxies you run stand between the visitor and this server. Each one
+   * appends the address it was called from to `x-forwarded-for`, so the entry this
+   * many places from the right is the visitor, and it goes to the API role as the
+   * whole header. The API reads it when its `trustProxy` accepts this server.
+   *
+   * Unset, the API role gets no address: a web server without a proxy in front hands
+   * its route the header exactly as the visitor wrote it. Set it only when this server
+   * cannot be reached around those proxies.
+   */
+  readonly trustedProxies?: number;
   /** Optional custom `fetch` implementation for tests or instrumented transports. */
   readonly fetch?: ProxyFetch;
 }
@@ -185,6 +198,10 @@ function compileProxy(config: ApiProxyConfig): (request: Request) => Promise<Res
     false,
     'extraResponseHeaders',
   );
+  const { trustedProxies } = config;
+  if (trustedProxies !== undefined) {
+    assertPositiveSafeInteger('ForwardToApiOptions.trustedProxies', trustedProxies);
+  }
   const fetcher: ProxyFetch =
     config.fetch ?? ((input, init) => globalThis.fetch(input, init));
 
@@ -205,6 +222,8 @@ function compileProxy(config: ApiProxyConfig): (request: Request) => Promise<Res
       const value = request.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
+    const visitor = trustedProxies && forwardedClient(request, trustedProxies);
+    if (visitor) headers.set('x-forwarded-for', visitor);
 
     const init: RequestInit & { duplex?: 'half' } = {
       method: request.method,

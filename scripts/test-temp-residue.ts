@@ -22,6 +22,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isProcessRunning } from '../packages/core/src/internal/process-identity';
 
 /**
  * Where the run's directory is made: `/tmp` (resolved: `/private/tmp` on macOS) when it exists,
@@ -38,7 +39,26 @@ export function runTempBase(): string {
   return tmpdir();
 }
 
-/** The run directory's name before `mkdtemp`'s six characters: short, and no test's prefix. */
+/**
+ * A fresh directory that says whose it is: `<prefix><pid>-XXXXXX`. A run that is killed removes
+ * nothing, so the next one with this prefix takes away the directories whose process has ended.
+ * Without that two killed runs held 1.5 GB of `/tmp`.
+ */
+export function createOwnedTempDir(prefix: string, base = runTempBase()): string {
+  for (const name of readdirSync(base)) {
+    if (!name.startsWith(prefix)) continue;
+    const owner = /^(\d+)-[A-Za-z0-9]{6}$/.exec(name.slice(prefix.length))?.[1];
+    if (owner === undefined || isProcessRunning(Number(owner))) continue;
+    try {
+      removeRunTempDir(join(base, name));
+    } catch {
+      // It belongs to another user, or another run removes it at this moment.
+    }
+  }
+  return mkdtempSync(join(base, `${prefix}${process.pid}-`));
+}
+
+/** The run directory's name before its owner and `mkdtemp`'s six characters: short, and no test's prefix. */
 export const RUN_TEMP_PREFIX = 'sk-run-';
 
 /**
@@ -47,7 +67,7 @@ export const RUN_TEMP_PREFIX = 'sk-run-';
  * directory under it, as it does under `/tmp`.
  */
 export function createRunTempDir(base = runTempBase()): string {
-  const directory = mkdtempSync(join(base, RUN_TEMP_PREFIX));
+  const directory = createOwnedTempDir(RUN_TEMP_PREFIX, base);
   chmodSync(directory, 0o1777);
   return directory;
 }

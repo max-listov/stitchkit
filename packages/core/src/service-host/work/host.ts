@@ -1,13 +1,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import { errnoOf } from '../../internal/errno';
-import { probeLiveness } from '../../internal/process-identity';
+import { PS_PATH, probeLiveness } from '../../internal/process-identity';
 import {
   observeProcessInstance,
   type ProcessInstanceObservation,
 } from '../../internal/process-instance';
-import { runNativeCommand } from '../../process/command';
+import { runTextCommand } from '../../process/text-command';
 import { hostCommandEnv } from '../host-adapter';
-import { createDefaultMacosCommandRunner, PS_PATH } from '../macos/runner';
+import { createDefaultMacosCommandRunner } from '../macos/runner';
 import type { SystemdCommandResult } from '../systemd-inspect';
 
 const HOST_COMMAND_TIMEOUT_MS = 30_000;
@@ -97,27 +97,22 @@ async function darwinLineage(pid: number): Promise<WorkProcessLineage | null> {
 
 /** The real host: procfs and systemd on Linux, the process table through `ps` on macOS. */
 export function createDefaultWorkHost(): WorkHost {
-  const decoder = new TextDecoder();
   return {
     platform: process.platform,
     uid: typeof process.getuid === 'function' ? process.getuid() : null,
     env: process.env,
     canReplaceProcess: typeof process.execve === 'function',
     async runCommand(executable, args, options) {
-      const result = await runNativeCommand({
+      const { exitCode, stdout, stderr } = await runTextCommand({
         executable,
-        args: [...args],
+        args,
         envPolicy: 'declared-only',
         env: { ...hostCommandEnv(), ...options?.env },
-        capture: true,
         maxOutputBytes: HOST_COMMAND_MAX_OUTPUT_BYTES,
         timeoutMs: HOST_COMMAND_TIMEOUT_MS,
+        exitCodes: 'any',
       });
-      return {
-        exitCode: result.exitCode ?? 1,
-        stdout: decoder.decode(result.stdout),
-        stderr: decoder.decode(result.stderr),
-      };
+      return { exitCode: exitCode ?? 1, stdout, stderr };
     },
     readText,
     async directoryOwner(path) {

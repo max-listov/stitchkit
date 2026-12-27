@@ -757,7 +757,8 @@ describe('managed application kernel', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.gracePeriodMs).toBe(0);
     expect(calls[0]?.forceTimeoutMs).toBeGreaterThan(0);
-    expect(calls[0]?.forceTimeoutMs).toBeLessThanOrEqual(100);
+    // The millisecond of grace that nobody used is still in the budget.
+    expect(calls[0]?.forceTimeoutMs).toBeLessThanOrEqual(101);
     finishStart();
     await expect(starting).rejects.toThrow('interrupted by shutdown');
   });

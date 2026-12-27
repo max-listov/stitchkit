@@ -87,7 +87,9 @@ export async function closeWithinBudget(
  * running out of time usually means — and a process holding one waits for the
  * event loop to drain, which is precisely the wait the supervisor answers with
  * SIGKILL. So an unfinished step is not a note to log on the way out; it is the
- * reason to leave now.
+ * reason to leave now. A cleanup that completed leaves as well: `bun --watch`,
+ * which runs this role in development, waits for the next change of a file and
+ * never ends by itself, however little is left to do.
  *
  * `exit` is a parameter so this decision can be exercised without ending the
  * test runner — but the regression that matters runs a real process
@@ -109,11 +111,6 @@ export function concludeShutdown(
   }
   const cleanupCompleted = result.unfinished.length === 0 && result.failed.length === 0;
   const code = drainWasClean && cleanupCompleted ? 0 : 1;
-  process.exitCode = code;
-  // A cleanup that did not complete does not get to wait. Either a step ran out
-  // of time — so something is still held — or closing it threw, which says the
-  // same thing with less certainty about what. A shutdown that completed exits
-  // on its own, and letting it do so keeps the ordinary path ordinary.
   // Last on purpose: nothing after this line runs.
-  if (!cleanupCompleted) exit(code);
+  exit(code);
 }

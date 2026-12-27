@@ -9,8 +9,6 @@ next-env.d.ts
 .dev
 .stitchkit
 *.tgz
-packages/core/native/*.node
-packages/core/native/.source-stamp.json
 # the published native manifest: `build` writes it from native-layout.json with the size and
 # SHA256 of every addon present at build time
 packages/core/native-assets.json

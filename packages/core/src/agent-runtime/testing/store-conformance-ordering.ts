@@ -335,3 +335,81 @@ export async function assertAbsorptionIsAtomic(
     throw new Error('A retried absorbed key must still name its own input');
   }
 }
+
+/**
+ * Concurrent writers targeting one conversation lose no inputs, keep exact
+ * causal run-to-message alignment, and leave contiguous event sequence numbers.
+ */
+export async function assertConcurrentWritersOrder(
+  store: AgentRuntimeStore,
+  conversationId: string,
+): Promise<void> {
+  const writerCount = 2;
+  const turnsPerWriter = 6;
+  const totalInputs = writerCount * turnsPerWriter;
+
+  const jobs: Array<Promise<unknown>> = [];
+  for (let writer = 0; writer < writerCount; writer += 1) {
+    for (let index = 0; index < turnsPerWriter; index += 1) {
+      const label = `writer-${writer}-turn-${index}`;
+      const input = userMessage(conversationId, `${label}-input`);
+      const run = queuedRun(conversationId, input.id, `${label}-run`);
+      jobs.push(
+        store
+          .acceptInputAndAssignRun({
+            idempotencyKey: `${label}-key`,
+            input,
+            run,
+          })
+          .then((result) => requireOutcome(result, 'applied')),
+      );
+      jobs.push(
+        store.appendEvent({
+          conversationId,
+          kind: 'state/set',
+          payload: { writer, index },
+        }),
+      );
+    }
+  }
+  await Promise.all(jobs);
+
+  const snapshot = await store.loadSnapshot(conversationId);
+  if (snapshot.messages.length !== totalInputs || snapshot.runs.length !== totalInputs) {
+    throw new Error(
+      `Concurrent writers expected ${totalInputs} messages and runs, received ${snapshot.messages.length} messages and ${snapshot.runs.length} runs`,
+    );
+  }
+  const active = await store.listActiveRuns(conversationId);
+  if (active.length !== totalInputs) {
+    throw new Error(
+      `Concurrent writers expected ${totalInputs} active runs, received ${active.length}`,
+    );
+  }
+  const messageOrder = snapshot.messages.map((message) => message.id).join(',');
+  const activeInputOrder = active.map((run) => run.inputMessageIds[0]).join(',');
+  if (messageOrder !== activeInputOrder) {
+    throw new Error(
+      `Concurrent writers active run order (${activeInputOrder}) diverged from history order (${messageOrder})`,
+    );
+  }
+  const uniqueMessageIds = new Set(snapshot.messages.map((message) => message.id));
+  if (uniqueMessageIds.size !== totalInputs) {
+    throw new Error('Concurrent writers duplicated or dropped an admitted message');
+  }
+
+  const events = await store.readEvents({ conversationId, limit: 100 });
+  const expectedEvents = totalInputs * 2;
+  if (events.items.length !== expectedEvents) {
+    throw new Error(
+      `Concurrent writers expected ${expectedEvents} ledger events, received ${events.items.length}`,
+    );
+  }
+  for (let index = 0; index < events.items.length; index += 1) {
+    if (events.items[index]?.seq !== index + 1) {
+      throw new Error(
+        `Concurrent writers produced non-contiguous event seq at index ${index}: ${events.items[index]?.seq}`,
+      );
+    }
+  }
+}

@@ -163,6 +163,25 @@ of the application's existing async operation. The input, scope, metadata and to
 change. The application creates bytes and owns operation persistence; the managed-file boundary
 streams them.
 
+## At most N at once
+
+```ts
+import { mapConcurrently } from 'stitchkit/primitives'
+
+const posters = await mapConcurrently(films, {
+  limit: 4,
+  signal: request.signal,
+  run: (film, { signal }) => fetchPoster(film.id, { signal }),
+})
+```
+
+The answers keep the order of the items, and so does a failure: the caller gets the error of the
+first item in the list that fails, as from a loop, whichever failed first by the clock. After a
+failure nothing further starts, the open calls of later items are told through their `signal`, and
+those of earlier items run to their end. Pass that `signal` on, or the caller waits for work nobody
+needs. When every item should be
+tried whatever happens to the others, let `run` return the failure as a value.
+
 ## Canonical JSON
 
 ```ts

@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { AppError } from '../contract/errors';
 import { normalizeError } from '../contract/normalize';
 import { safeJsonParse } from '../internal/safe-json';
+import { holdProcess } from '../internal/timers';
 import { isAsyncIterable } from '../internal/typed';
 import {
   MAX_CALL_BYTES,
@@ -91,6 +92,20 @@ function stopSignal(): AbortSignal {
 export async function runOperationProcess(
   services: readonly OperationProcessService[],
   io: OperationProcessIo = {},
+): Promise<number> {
+  // A handler may wait for nothing but its signal. Node, and Bun since 1.5, end a process that has
+  // no work left, and the caller would read a crash instead of the deadline or its own cancellation.
+  const release = holdProcess();
+  try {
+    return await answerCall(services, io);
+  } finally {
+    release();
+  }
+}
+
+async function answerCall(
+  services: readonly OperationProcessService[],
+  io: OperationProcessIo,
 ): Promise<number> {
   const write = io.write ?? writeStdout;
   const signal = io.signal ?? stopSignal();

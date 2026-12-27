@@ -7,6 +7,7 @@ import type {
   EndpointToolAnnotations,
   EndpointUiMeta,
 } from '../contract/tool-options';
+import type { ToolShown } from '../contract/tool-shown';
 import type { LocalStepDurability } from '../durability/contract';
 
 export interface RuntimeToolIdentity {
@@ -66,6 +67,8 @@ export interface RuntimeToolDefinitionBase<
   /** Default: MCP and AGENT. CLI is always explicit opt-in. */
   expose?: readonly ToolTransport[];
   annotations?: EndpointToolAnnotations;
+  /** What a person may see of one call: its name, the place, the main value, the result. */
+  shown?: ToolShown;
   ui?: EndpointUiMeta;
   /** Opt-in multi-round input gate on the MCP transport only. */
   mcp?: TMcp;

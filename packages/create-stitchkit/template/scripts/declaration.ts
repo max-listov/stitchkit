@@ -4,10 +4,8 @@ import {
   PROJECT_DECLARATION_SCHEMA_VERSION,
   type ProjectDeclaration,
   type ProjectEnvVariable,
-  type ProjectRole,
   parseProjectDeclaration,
 } from 'stitchkit/declaration';
-import * as shutdownBudgets from '../packages/config/src/shutdown';
 import { applicationEnv } from '../packages/config/src/variables';
 import source from '../project.json' with { type: 'json' };
 
@@ -19,47 +17,13 @@ import source from '../project.json' with { type: 'json' };
  * variables or leak internal topology into client bundles. The gate refuses a
  * checked-in file that does not match what this module renders.
  *
- * Roles, commands, readiness and the drain floor come from the declaration,
- * because they are true of the code. Stop timeouts live in `devkit.config.ts`,
- * and `assertSupervisionAllowsShutdown` enforces that no role's stop timeout is
- * shorter than its full shutdown budget.
+ * Roles, commands, readiness and the drain floor are authored there, because they
+ * are true of the code.
  */
 const root = resolve(import.meta.dir, '..');
 
 /** The declaration on disk, read in the schema version this StitchKit accepts. */
 const current = parseProjectDeclaration(source);
-
-interface SupervisionPolicy {
-  restart: boolean;
-  /** Must cover every role's FULL termination budget — `assertSupervisionAllowsShutdown`. */
-  killTimeoutMs: number;
-}
-
-/**
- * Default supervision stop budget checked against `devkit.config.ts` and the
- * declared drain floor.
- */
-export const LOCAL_SUPERVISION: SupervisionPolicy = {
-  restart: true,
-  killTimeoutMs: 30_000,
-};
-
-/**
- * What a role spends after its drain floor before the process can exit.
- *
- * The server forces for `forceTimeoutMs` (5s by default) once the grace period
- * ends, and `onComplete` then closes MCP and the database. A supervisor sized to
- * the drain floor alone can kill the role in the middle of that tail. A 15s
- * drain plus 5s of forcing already spends a 20s timeout before cleanup begins.
- */
-// Imported, not restated: the role enforces these, and a number in two places
-// is two numbers that can disagree about how long shutdown needs.
-const { FORCE_BUDGET_MS, CLEANUP_BUDGET_MS } = shutdownBudgets;
-
-/** The shortest time a supervisor may allow this role and still see it finish. */
-export function terminationBudgetMs(role: ProjectRole): number {
-  return role.drainFloorMs + FORCE_BUDGET_MS + CLEANUP_BUDGET_MS;
-}
 
 /**
  * The variables a deployment must supply, described by StitchKit from the one
@@ -86,26 +50,6 @@ function renderProjectJson(): string {
     env: { variables: renderEnvVariables() },
   };
   return `${JSON.stringify(declaration, undefined, 2)}\n`;
-}
-
-/**
- * The rule the drain floor exists for: a supervisor must allow at least as long
- * as the role needs to finish — the drain, the force that follows it, and the
- * cleanup after that. A 15s kill timeout against a 30s drain floor cannot allow
- * orderly shutdown, even before forcing and cleanup take their own time.
- */
-export function assertSupervisionAllowsShutdown(
-  declaration: ProjectDeclaration,
-  killTimeoutMs: number,
-): void {
-  for (const role of declaration.roles) {
-    const budget = terminationBudgetMs(role);
-    if (budget > killTimeoutMs) {
-      throw new Error(
-        `Role "${role.name}" needs up to ${budget}ms to finish shutting down (${role.drainFloorMs}ms drain + ${FORCE_BUDGET_MS}ms force + ${CLEANUP_BUDGET_MS}ms cleanup) but supervision allows ${killTimeoutMs}ms — it would be killed mid-shutdown.`,
-      );
-    }
-  }
 }
 
 const IDENTITY_BANNER = `// GENERATED FILE — do not edit.

@@ -5,6 +5,7 @@ import {
   requireDarwinServiceHostMethod,
 } from '../../internal/darwin-binding';
 import { errnoOf } from '../../internal/errno';
+import { PS_PATH } from '../../internal/process-identity';
 import {
   observeProcessInstance,
   type ProcessInstanceObservation,
@@ -16,7 +17,6 @@ import {
   createDefaultMacosCommandRunner,
   type MacosCommandRunner,
   macosPathKey,
-  PS_PATH,
 } from './runner';
 
 const MAX_PID = 2 ** 31 - 1;

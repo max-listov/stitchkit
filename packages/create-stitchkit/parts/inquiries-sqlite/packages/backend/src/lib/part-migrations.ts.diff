@@ -1,0 +1,6 @@
+@@ the import
+ import type { defineSqliteMigrations } from 'stitchkit/application';
++import { inquiryMigrations } from './inquiries-tables';
+@@ the tables
+ export const partMigrations: Record<string, ReturnType<typeof defineSqliteMigrations>> = {
++  inquiries: inquiryMigrations,

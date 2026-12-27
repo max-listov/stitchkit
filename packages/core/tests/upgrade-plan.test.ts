@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   fixedItems,
   leadingEntrypoints,
+  planFixes,
   planUpgrade,
   renderUpgradePlan,
 } from '../src/internal/upgrade-plan';
@@ -62,6 +63,51 @@ describe('upgrade plan', () => {
   test('rejects backwards and malformed ranges', () => {
     expect(() => planUpgrade(changelog, '0.3.0', '0.2.0')).toThrow('must increase');
     expect(() => planUpgrade(changelog, 'latest', '0.3.0')).toThrow('exact semver');
+  });
+
+  test('a build before its release is planned with what is not released yet', () => {
+    const unreleased = changelog.replace(
+      '# Changelog\n',
+      `# Changelog
+
+## [Unreleased]
+
+### ⚠️ Breaking changes
+
+**Who must act:** users of newThing.
+
+- newThing takes one object.
+
+### Fixed
+
+- \`stitchkit/cli\` — a fix to come.
+  **Affects:** \`stitchkit/cli\` behaviour
+`,
+    );
+    const versions = (from: string, to: string) =>
+      planUpgrade(unreleased, from, to).map(({ version }) => version);
+    const build = '0.4.0-dev.sda9de535de47';
+    expect(versions('0.2.0', build)).toEqual(['0.3.0', build]);
+    expect(planUpgrade(unreleased, '0.3.0', build)[0]?.items[0]?.title).toBe(
+      'newThing takes one object.',
+    );
+    expect(planFixes(unreleased, '0.3.0', build).declared[0]?.version).toBe(build);
+    // A release never lists what came after it.
+    expect(versions('0.2.0', '0.3.0')).toEqual(['0.3.0']);
+    // Two builds before one release have no order, so both directions show the whole of it.
+    expect(versions('0.4.0-dev.sb', '0.4.0-dev.sa')).toEqual(['0.4.0-dev.sa']);
+    expect(() => versions('0.4.0', build)).toThrow('must increase');
+    expect(() => versions(build, build)).toThrow('must increase');
+  });
+
+  test('from a build to its release crosses that release', () => {
+    expect(
+      planUpgrade(changelog, '0.3.0-dev.s1', '0.3.0').map(({ version }) => version),
+    ).toEqual(['0.3.0']);
+    // The section is already named, as in an archive made between the notes and the release.
+    expect(
+      planUpgrade(changelog, '0.2.1', '0.3.0-dev.s1').map(({ version }) => version),
+    ).toEqual(['0.3.0']);
   });
 
   test('plans two known ranges from the repository changelog', async () => {

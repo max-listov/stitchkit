@@ -1,0 +1,16 @@
+{
+  "form": {
+    "title": "Schreiben Sie uns",
+    "name": "Name",
+    "contact": "Telefon oder E-Mail",
+    "message": "Nachricht",
+    "send": "Senden",
+    "thanks": "Vielen Dank. Ihre Nachricht ist angekommen.",
+    "nameMissing": "Bitte den Namen eingeben",
+    "contactMissing": "Bitte angeben, wie wir Sie erreichen",
+    "messageMissing": "Bitte eine Nachricht eingeben",
+    "tooLong": "Das ist zu lang",
+    "tooMany": "Zu viele Nachrichten. Bitte einige Minuten warten oder eine E-Mail schreiben.",
+    "noAnswer": "Nicht gesendet. Ihre Nachricht steht noch hier: bitte noch einmal versuchen oder eine E-Mail schreiben."
+  }
+}

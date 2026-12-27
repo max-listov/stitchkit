@@ -56,6 +56,12 @@ export const STITCHKIT_EXEMPTIONS: readonly PublicationPrivacyExemption[] = [
       'The scanner states that shape as a literal pattern, so it matches itself. A rule cannot be written without writing it down.',
   },
   {
+    file: 'packages/create-stitchkit/parts/inquiries/packages/backend/src/lib/receivers.test.ts',
+    rule: 'credential embedded in a URL',
+    because:
+      'Synthetic addresses of a receiver: the test proves how a token is read out of one and handed to a server on this machine.',
+  },
+  {
     file: 'packages/core/tests/error-hook.test.ts',
     rule: 'credential embedded in a URL',
     because:
@@ -97,13 +103,7 @@ export const STITCHKIT_EXEMPTIONS: readonly PublicationPrivacyExemption[] = [
       'A synthetic database URL password, asserted to be masked in a provider error before it leaves the process.',
   },
   {
-    file: 'packages/create-stitchkit/template/scripts/local-env.test.ts',
-    rule: 'credential embedded in a URL',
-    because:
-      'Synthetic local database URLs written to a temporary .env to prove which variables the dev command refuses.',
-  },
-  {
-    file: 'packages/create-stitchkit/template/scripts/acceptance-database.test.ts',
+    file: 'packages/create-stitchkit/databases/postgres/scripts/acceptance-database.test.ts',
     rule: 'credential embedded in a URL',
     because:
       'A throwaway local database URL the acceptance script parses; never reachable off the machine.',

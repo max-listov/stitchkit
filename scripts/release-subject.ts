@@ -196,7 +196,7 @@ function assertTrainSelects(
 export function assertTagOnReleaseHead(tagSha: string, remoteHeadSha: string): void {
   if (!tagSha || !remoteHeadSha || tagSha !== remoteHeadSha) {
     throw new Error(
-      `release tag must point at the current origin/master SHA (tag ${tagSha || '(none)'}, master ${remoteHeadSha || '(none)'})`,
+      `release tag must point at the current origin/main SHA (tag ${tagSha || '(none)'}, main ${remoteHeadSha || '(none)'})`,
     );
   }
 }

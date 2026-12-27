@@ -41,6 +41,7 @@ export {
   type LocalServiceContracts,
 } from '../local-service/connect';
 export { LOCAL_SERVICE_MIGRATIONS, SERVICE_INTERRUPTED } from '../local-service/database';
+export { keepAwake } from '../local-service/keep-awake';
 export {
   type CommandCall,
   type CommandOutcome,

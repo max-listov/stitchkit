@@ -12,6 +12,52 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+A new project starts empty and with nothing to install, on SQLite, on PostgreSQL or without a database.
+
+### Added
+
+- `--database none|sqlite|postgres` chooses where a new application keeps its data. On a terminal the command asks.
+  The default is SQLite: one file, no server, migrations applied when the application starts. [`docs/DATABASE.md`](template/docs/DATABASE.md) compares them and describes the way from SQLite to PostgreSQL. ([ADR 0399](../../docs/decisions/0399-a-new-project-chooses-its-database.md))
+- An application on PostgreSQL that cannot have it says why in one sentence with the step to take, and does not start.
+  It covers a server that does not answer, a refused user, a missing database and a migration that has not run.
+- `bun run start` runs the built application, both roles in one terminal.
+- `--devkit` creates a project with StitchDevKit, and `create-stitchkit devkit add` and `devkit remove` change one that exists.
+  They write the strict rules, `devkit.config.ts` and `.passport.json`, and take them out again. The code and `.env` stay as they are.
+- `--template site` creates a few public pages: plain React, built into ready files that any web server gives out.
+  Every page has its text in the HTML, in several languages, with a sitemap, a card for messengers and a page for an unknown address. `--with inquiries` or `create-stitchkit add inquiries` adds a contact form, and the site then runs as one process. ([ADR 0402](../../docs/decisions/0402-a-site-of-a-few-pages-is-ready-files.md))
+- `--example showcase` creates the notes board, the catalogue of components and the admin panel, which a new project had in it before.
+- The home page of a new project says whether the server answers, and hears it over the socket. A server that stops says so before it goes.
+- `bun run env:ports` moves a project to two free ports.
+- `--with owner,inquiries` and `create-stitchkit add <part>` bring ready parts, to a new project or to one you already changed.
+  `owner` is a page one person opens with a password. `inquiries` is a contact form, its list for the owner, and a message about a new one by Telegram, mail or to an address of yours. A message that does not go out is tried again, also after a restart. ([ADR 0401](../../docs/decisions/0401-a-ready-part-is-code-a-project-owns.md))
+- `useForm` in a new project checks a form by the schema of the server and puts each error beside its field.
+  It moves the focus to the first wrong one, keeps what was typed, and sends the same key again when an answer was lost.
+
+### Changed
+
+- A new application no longer needs PostgreSQL. To get what the previous version created, add `--database postgres`.
+- `--template telegram-bot` changes its tables by migrations. `CREATE TABLE IF NOT EXISTS` could not change one that exists.
+- A new project has no demo in it: one page with its name, no board, no catalogue and no admin panel.
+  [`docs/ADDING_A_FEATURE.md`](template/docs/ADDING_A_FEATURE.md) says what each part is for and builds the first page, table and form. A feature is one entry in `packages/backend/src/features.ts`.
+- A new project has no StitchDevKit in it. Every template starts, checks, builds and runs without it.
+  `bun run lint` applies the recommended rules of Biome; `--devkit` brings the strict ones back. The scripts that only called `devkit` are gone: call `devkit dev up`, `devkit check` and `devkit deploy` directly.
+- `bun run dev` runs both roles in the terminal, without services and without root on Linux.
+  It starts a role again when it dies, prints the addresses once both answer and stops them on Ctrl-C. It does not start on a port that another program holds, and names what to do.
+- `.env` of a new application holds two ports and no address. The addresses follow from them.
+  A deployment names its own in `API_URL`, `WEB_PUBLIC_URL` and `API_PUBLIC_URL`, in place of `INTERNAL_API_URL`, `PUBLIC_WEB_ORIGIN`, `PUBLIC_API_ORIGIN`, `PUBLIC_REALTIME_ORIGIN` and `CORS_ORIGIN`.
+- `--template local-service` starts the service as `<slug>-service` under a `<slug>-launcher` that holds its rights in macOS and starts nothing but `serve`.
+  The service was the main program of its app, and `BUN_BE_BUN=1` made it run any file with those rights. `bun run mac install` moves an installed service.
+
+### Fixed
+
+- A new application answers at its own address when a supervisor gives its roles other ports than `.env` names.
+  The page refused its address and `/api` answered 500.
+- A role of a new application ends at once when it is stopped in development. It waited 30 seconds, because the API closed everything and `bun --watch` went on.
+- A new application keeps its build after it ran. A file that a role writes to `.data` made the build look older than the source.
+- The roles of an acceptance run never get one port for both.
+- The font of a new project has Cyrillic letters.
+- The application opens at `localhost` as well as at `127.0.0.1`, with its live channel.
+
 ## [0.11.2] - 2026-12-25
 
 The Mac app of a new local service builds on a Mac without Xcode.
@@ -400,7 +446,7 @@ Generate projects with StitchKit 0.143.0 and run agent and Telegram type checks 
 
 - `/en/admin`: an admin panel on fixture for development, with sections, roles, a table and a dialog, and no
   database. A production build drops it and its rows, which `bun run acceptance:local` proves on the built
-  files. [`docs/ADMIN_MOCK.md`](template/docs/ADMIN_MOCK.md) holds its addresses and the way off fixture.
+  files. [`docs/ADMIN_MOCK.md`](examples/showcase/docs/ADMIN_MOCK.md) holds its addresses and the way off fixture.
 
 ### Fixed
 

@@ -1,0 +1,12 @@
+{
+  "env": {
+    "variables": [
+      {
+        "name": "NOTIFY_URL",
+        "shape": "string",
+        "required": false,
+        "secret": true
+      }
+    ]
+  }
+}

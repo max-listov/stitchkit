@@ -1,31 +1,25 @@
 import type { ZodObject, ZodType, z } from 'zod';
-import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { validateDeclaredOutput } from '../../contract/normalize';
+import type { OperationEffect } from '../../contract/operation-effect';
+import type { ToolShown } from '../../contract/tool-shown';
 import { formatZodError } from '../../internal/zod-issues';
-import type { ErrorHintFn } from '../execute-hooks';
 import {
-  applyToolErrorMapping,
   type ToolFailure,
   type ToolResult,
-  toolErrorFromResult,
   toolResultFromError,
 } from '../execute-result';
-import { projectJsonSafe } from '../internal/json-projection';
 import { coerceJsonArgs } from '../schema/coerce';
 import { buildToolPresentationSchema } from '../schema/presentation';
 import type { CliRunOptions } from './args';
 import { CliArgumentError } from './argument-error';
 import {
   type CliWriters,
-  cliExitCode,
   type EmitOptions,
-  type ExitCodeMap,
   emitPresentationFailure,
   emitResult,
 } from './format';
 import { projectCliNativeFailure } from './unix-outcome';
 import { renderCliView, stringifyGroups } from './view';
-import { assertViewColumns } from './view-columns';
 
 export interface CliCommandContext<TInput extends ZodObject> extends CliWriters {
   input: z.output<TInput>;
@@ -43,6 +37,15 @@ export interface CliCommandDefinitionBase<TInput extends ZodObject> {
   name: string;
   description: string;
   input: TInput;
+  /** Whether it only reads. A result of a command that reads is withheld when its view is refused. */
+  effect?: OperationEffect;
+  /** What a person may see of one call: its name, the place, the main value, the result. */
+  shown?: ToolShown;
+  /**
+   * It keeps a server running until somebody stops it, as `mcp` and `serve` do. The environment of
+   * an agent starts such a command itself and keeps it for a whole session, so it is no step.
+   */
+  serves?: boolean;
 }
 
 /**
@@ -85,6 +88,13 @@ export interface CliCommandDefinitionWithOutput<
   handler: (
     context: CliCommandContext<TInput>,
   ) => z.output<TOutput> | Promise<z.output<TOutput>>;
+  /**
+   * Runs instead of `handler` for `--dry-run`, and answers what the command would do. Its answer has
+   * the same schema and presentation. Without it `--dry-run` prints the arguments that were read.
+   */
+  dryRun?: (
+    context: CliCommandContext<TInput>,
+  ) => z.output<TOutput> | Promise<z.output<TOutput>>;
 }
 
 export interface CliCommandDefinitionWithoutOutput<TInput extends ZodObject>
@@ -93,6 +103,8 @@ export interface CliCommandDefinitionWithoutOutput<TInput extends ZodObject>
   present?: never;
   exitCode?: never;
   handler: (context: CliCommandContext<TInput>) => void | Promise<void>;
+  /** Runs instead of `handler` for `--dry-run`. Without it `--dry-run` prints the arguments that were read. */
+  dryRun?: (context: CliCommandContext<TInput>) => void | Promise<void>;
 }
 
 export type CliCommandDefinition =
@@ -241,6 +253,11 @@ export function cliCommandPresentationSchema(
   });
 }
 
+/** The caller answers `--dry-run` for a command without a plan, so the handler never runs for it. */
+function refuseDryRun(): never {
+  throw new Error('[stitchkit] CLI command has no plan for --dry-run');
+}
+
 /** Execute a CLI-only definition without inventing a tool operation identity. */
 export async function executeCliCommand(
   definition: CliCommandDefinition,
@@ -267,7 +284,8 @@ export async function executeCliCommand(
   }
 
   try {
-    const data: unknown = await definition.handler({
+    const run = options.dryRun ? (definition.dryRun ?? refuseDryRun) : definition.handler;
+    const data: unknown = await run({
       input: parsed.data,
       options,
       globals,
@@ -336,176 +354,4 @@ export function emitCliViewOrResult(
     shown,
   );
   return mediaExitCode || exitCode;
-}
-
-const IN_PROCESS_RUN_OPTIONS: Readonly<CliRunOptions> = Object.freeze({
-  json: false,
-  wait: false,
-  quiet: true,
-  dryRun: false,
-  help: false,
-  schema: false,
-});
-
-export interface NativeTerminalExecution {
-  mode: 'terminal';
-  options: CliRunOptions;
-  writers: CliWriters;
-  emit: EmitOptions & { repeatable: boolean };
-}
-
-export interface NativeInProcessExecution {
-  mode: 'in-process';
-  errorHint?: ErrorHintFn;
-  exitCodes?: ExitCodeMap;
-  errors?: ErrorCodeMapping;
-}
-
-export interface NativeInvocationOutcome {
-  ok: boolean;
-  exitCode: number;
-  data?: unknown;
-  error?: {
-    code: string;
-    message: string;
-    details?: unknown;
-    hint?: string;
-    retryable?: boolean;
-  };
-  written?: { stdout?: string; stderr?: string };
-}
-
-/** Shape a `ToolResult` into an invocation result without writing to stdout/stderr. */
-export function shapeCliInvocationResult(
-  result: ToolResult,
-  toolName: string,
-  config: { errorHint?: ErrorHintFn; exitCodes?: ExitCodeMap; errors?: ErrorCodeMapping },
-  policy?: CliResultPolicy<unknown>,
-): NativeInvocationOutcome {
-  if (!result.ok) {
-    const mapped = applyToolErrorMapping(result, config.errors);
-    const normalized = toolErrorFromResult(mapped);
-    const hints: string[] = [];
-    if (mapped.hint) hints.push(mapped.hint);
-    const global = config.errorHint?.(toolName, mapped.code);
-    if (global) hints.push(global);
-    return {
-      ok: false,
-      exitCode: cliExitCode(mapped, config.exitCodes),
-      error: {
-        code: mapped.code,
-        message: normalized.message,
-        ...(mapped.details !== undefined && { details: mapped.details }),
-        ...(hints.length > 0 && { hint: hints.join(' ') }),
-        ...(mapped.retryable !== undefined && { retryable: mapped.retryable }),
-      },
-    };
-  }
-  const data = result.data === undefined ? undefined : projectJsonSafe(result.data).value;
-  if (policy === undefined) return { ok: true, exitCode: 0, data };
-  try {
-    return {
-      ok: true,
-      exitCode: cliCommandSuccessExitCode(policy, result.data),
-      data,
-    };
-  } catch (error) {
-    return shapeCliInvocationResult(
-      toolResultFromError(new Error('CLI result policy failed', { cause: error })),
-      toolName,
-      config,
-    );
-  }
-}
-
-/**
- * Single execution path for native CLI commands across terminal (`createCli`)
- * and in-process (`createCliInvoker`) callers.
- *
- * Terminal invocations validate view compatibility before running the handler:
- * a native command without `output` refuses view flags with exit code 2, and a
- * command with an unambiguous collection `output` checks requested columns first.
- */
-export async function executeNativeCommand(
-  definition: CliCommandDefinition,
-  rawArgs: Record<string, unknown>,
-  coerceJson: boolean,
-  globals: Readonly<Record<string, unknown>>,
-  target: NativeTerminalExecution,
-): Promise<number>;
-export async function executeNativeCommand(
-  definition: CliCommandDefinition,
-  rawArgs: Record<string, unknown>,
-  coerceJson: boolean,
-  globals: Readonly<Record<string, unknown>>,
-  target: NativeInProcessExecution,
-): Promise<NativeInvocationOutcome>;
-export async function executeNativeCommand(
-  definition: CliCommandDefinition,
-  rawArgs: Record<string, unknown>,
-  coerceJson: boolean,
-  globals: Readonly<Record<string, unknown>>,
-  target: NativeTerminalExecution | NativeInProcessExecution,
-): Promise<number | NativeInvocationOutcome> {
-  if (target.mode === 'terminal') {
-    if (target.options.view !== undefined) {
-      if (!cliCommandReturnsResult(definition)) {
-        target.writers.stderr(
-          `aggregate views do not apply to native command "${definition.name}" without an output schema\n`,
-        );
-        return 2;
-      }
-      try {
-        assertViewColumns(target.options.view, definition.output);
-      } catch (error) {
-        if (!(error instanceof CliArgumentError)) throw error;
-        target.writers.stderr(`${error.message}\n`);
-        return 2;
-      }
-    }
-    const result = await executeCliCommand(
-      definition,
-      rawArgs,
-      target.options,
-      target.writers,
-      coerceJson,
-      globals,
-    );
-    return emitCliViewOrResult(
-      cliCommandResultPolicy(definition),
-      result,
-      target.options,
-      target.writers,
-      target.emit,
-    );
-  }
-
-  let out = '';
-  let err = '';
-  const result = await executeCliCommand(
-    definition,
-    rawArgs,
-    IN_PROCESS_RUN_OPTIONS,
-    {
-      stdout: (text) => {
-        out += text;
-      },
-      stderr: (text) => {
-        err += text;
-      },
-    },
-    coerceJson,
-    globals,
-  );
-  const invocation = shapeCliInvocationResult(
-    result,
-    definition.name,
-    target,
-    cliCommandResultPolicy(definition),
-  );
-  if (out === '' && err === '') return invocation;
-  return {
-    ...invocation,
-    written: { ...(out !== '' && { stdout: out }), ...(err !== '' && { stderr: err }) },
-  };
 }

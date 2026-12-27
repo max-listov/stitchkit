@@ -48,6 +48,7 @@ export async function consumeStandaloneDriverStream(input: {
       stream: markProviderParts(input.modelStream.parts),
       abort: input.abortAttempt,
       onCleanupFailure: input.onCleanupFailure ?? (() => undefined),
+      ...(input.signal !== undefined && { signal: input.signal }),
     })) {
       input.onChunk?.();
       input.onProviderPart?.(part);

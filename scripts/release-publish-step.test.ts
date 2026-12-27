@@ -102,7 +102,8 @@ echo '${sha}  fixture'
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-});
+  // Three real runs of the step, each with ten seconds of its own.
+}, 35_000);
 
 test('a package waits on npm for the siblings of its train before it is published', () => {
   const { steps } = WorkflowSchema.parse(

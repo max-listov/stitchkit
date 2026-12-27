@@ -1,6 +1,11 @@
 import { createChildBlockingRelay } from './child-blocking';
 import type { AgentChildManager } from './children-contract';
-import { interruptChild, sendMessage, stopChildren } from './children-control';
+import {
+  interruptChild,
+  recoverChildren,
+  sendMessage,
+  stopChildren,
+} from './children-control';
 import { spawnChild } from './children-spawn';
 import {
   type AgentChildManagerConfig,
@@ -59,6 +64,8 @@ export function createAgentChildManager(
   return {
     spawnChild: (request) => spawnChild(state, retireChildBlocking, request),
     listChildren: list,
+    recoverChildren: (parentConversationId) =>
+      recoverChildren(state, retireChildBlocking, parentConversationId),
     recordStepUsage: (request) => recordStepUsage(state, retireChildBlocking, request),
     stopChildren: (parentConversationId) =>
       stopChildren(state, retireChildBlocking, parentConversationId),

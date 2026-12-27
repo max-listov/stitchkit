@@ -131,7 +131,8 @@ export type ProductReleaseManifest = z.infer<typeof ProductReleaseManifestSchema
 export const ProductInstallReportSchema = z
   .looseObject({
     tool: ProductIdSchema,
-    action: z.enum(['installed', 'updated', 'noop']),
+    /** `returned`: the version kept from before was put back, whichever of the two is newer. */
+    action: z.enum(['installed', 'updated', 'returned', 'noop']),
     /** The version that was there before; `null` for a first installation. */
     fromVersion: ProductVersionSchema.nullable(),
     toVersion: ProductVersionSchema,
@@ -147,8 +148,11 @@ export const ProductInstallReportSchema = z
       });
     if (action === 'installed' && fromVersion !== null)
       refuse('"installed" had no version before');
-    if (action === 'updated' && (fromVersion === null || fromVersion === toVersion))
-      refuse('"updated" names the other version it replaced');
+    if (
+      (action === 'updated' || action === 'returned') &&
+      (fromVersion === null || fromVersion === toVersion)
+    )
+      refuse(`"${action}" names the other version it replaced`);
     if (action === 'noop' && fromVersion !== toVersion)
       refuse('"noop" left the version as it was');
   });
@@ -173,6 +177,47 @@ export const ProductDaemonStateSchema = z.enum([
 /** The state of a product's background process. */
 export type ProductDaemonState = z.infer<typeof ProductDaemonStateSchema>;
 
+/** The build of the installed files. */
+export const ProductBuildSchema = z.object({
+  /** `development` for one made from a working tree, whatever its version says. */
+  kind: z.enum(['release', 'development']),
+  commit: z.string().min(1).optional(),
+  /** When it was built. */
+  at: z.iso.datetime().optional(),
+});
+/** What the installed files were built from, and when. */
+export type ProductBuild = z.infer<typeof ProductBuildSchema>;
+
+/** A server the product is set up to talk to. Whether its key is accepted nobody asked. */
+export const ProductServerSchema = z.object({
+  /** The name of the profile: `prod`, `dev`. */
+  name: z.string().min(1),
+  /** The address, without a password and a query; `null` when the profile does not say it. */
+  url: z.url().nullable(),
+  /** Whether a key for it is kept here. Never the key or a part of it. */
+  key: z.enum(['kept', 'absent', 'unknown']),
+  /** Whether a command that names no server goes to this one. */
+  selected: z.boolean(),
+  /** Why the profile cannot be used, in one sentence. */
+  problem: z.string().min(1).optional(),
+});
+/** One server of a product, and whether this machine has a key for it. */
+export type ProductServer = z.infer<typeof ProductServerSchema>;
+
+/** Where an agent reaches the tools of the product over MCP. */
+export const ProductMcpSchema = z.object({
+  /** What the server is called in the settings of an agent. */
+  name: z.string().min(1),
+  /** The server of the product it belongs to, when there are several. */
+  server: z.string().min(1).optional(),
+  at: z.union([
+    z.object({ url: z.url() }),
+    z.object({ command: z.array(z.string().min(1)).min(1).readonly() }),
+  ]),
+});
+/** An MCP server of a product: an address, or the command that starts it. */
+export type ProductMcp = z.infer<typeof ProductMcpSchema>;
+
 /** The one line `<command> status --brief --json` prints, with exit code 0 in every state. */
 export const ProductBriefStatusSchema = z.looseObject({
   tool: ProductIdSchema,
@@ -184,6 +229,11 @@ export const ProductBriefStatusSchema = z.looseObject({
   daemonState: ProductDaemonStateSchema,
   /** `null` when the product may be updated to any version. */
   update: ProductUpdateLimitSchema.nullable(),
+  build: ProductBuildSchema.optional(),
+  servers: z.array(ProductServerSchema).optional(),
+  mcp: z.array(ProductMcpSchema).optional(),
+  /** Why something here is not known, in one sentence for a person. */
+  problem: z.string().min(1).optional(),
 });
 /** What an installed product says about itself. */
 export type ProductBriefStatus = z.infer<typeof ProductBriefStatusSchema>;

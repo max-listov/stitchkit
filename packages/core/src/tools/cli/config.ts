@@ -8,6 +8,17 @@ import type { CliInvokerConfig } from './invoke';
 interface CliTerminalConfig {
   /** Program version — printed by `--version`. */
   version: string;
+  /**
+   * What the program is called for a person (`Shop bot`, not `shop-bot`). The steps told to the
+   * environment that started an agent carry it; the default is `name`.
+   */
+  title?: string;
+  /**
+   * How to work with this program as a whole, for the person or the agent that reads its help: what
+   * to give with every call, where to begin. `--help` shows it above the commands, and the help of
+   * one command points there. The same text can be the `instructions` of an MCP server.
+   */
+  instructions?: string;
   /** Name a result's URL files for `--output-dir`; files inline in `content` need no callback. */
   download?: (result: unknown) => Array<{ url: string; name: string }>;
   /**

@@ -1,26 +1,18 @@
+import { apiPublicUrl, apiUrl } from '@app/config/addresses';
 import { env } from '@/env';
 
-/**
- * The addresses this example reads from the place.
- *
- * `INTERNAL_API_URL` is REQUIRED — see `packages/config/src/features.ts` — and
- * the declaration a deployment reads says so, because the web role dereferences
- * it on every proxied request and on every server render.
- *
- * The two public ones are optional and independent, because the questions they
- * answer are independent: HTTP can be forwarded by the web role, and a
- * WebSocket upgrade cannot. A deployment behind one routing layer sets neither.
- */
+/** Where the web role reaches the API role: every proxied request and server render. */
 export function internalApiUrl(): string {
-  return env.INTERNAL_API_URL;
+  return apiUrl(env);
 }
 
-/** Where the browser dials the API role over HTTP — the cross-origin variant. */
-export function publicApiOrigin(): string | undefined {
-  return env.PUBLIC_API_ORIGIN;
-}
-
-/** Where the browser opens the realtime socket, when it is not this origin. */
-export function publicRealtimeOrigin(): string | undefined {
-  return env.PUBLIC_REALTIME_ORIGIN;
+/**
+ * Where the browser reaches the API role itself, when it is not this origin.
+ *
+ * The realtime socket always asks, because a WebSocket upgrade cannot be
+ * forwarded by the web role. HTTP asks only in the variant `cross-origin.ts`
+ * describes. A deployment behind one routing layer names no such address.
+ */
+export function publicApiUrl(): string | undefined {
+  return apiPublicUrl(env);
 }

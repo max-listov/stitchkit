@@ -1,0 +1,6 @@
+@@ the variables
+ export const featureServerSchema = {
++  ...inquiryVariables,
+@@ the import
++import { inquiryVariables } from './inquiries';
+ import { ownerVariables } from './owner';

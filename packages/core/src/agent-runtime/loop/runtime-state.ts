@@ -12,6 +12,7 @@ import {
   createAgentSessionCoordinator,
 } from './coordinator';
 import { type AgentInjectionRegistry, createAgentInjectionRegistry } from './injection';
+import { createQuietWindowRegistry, type QuietWindowRegistry } from './quiet-window';
 import { assertAgentRetryPolicy } from './retry-policy';
 import { assertHmacSecret, assertToolApprovalSecret } from './run-approval-signature';
 import { createRunExecutor } from './run-execution';
@@ -19,6 +20,7 @@ import type { RunExecutionInput } from './run-execution-state';
 import { assertStepBarriers } from './run-step-barriers';
 import { resolveIdleTimeoutMs } from './run-step-port';
 import { DEFAULT_STEP_SPEND_TIMEOUT_MS } from './run-step-spend';
+import { assertToolSwitchOffPolicy } from './run-tool-switch-off';
 import type { AgentRuntimeAdmission, AgentRuntimeConfig } from './runtime';
 import {
   createRuntimeAdmissionGate,
@@ -46,6 +48,7 @@ export interface AgentRuntimeState<CONTEXT, TOOLS extends AgentToolSet> {
   generateId(): string;
   now(): Date;
   admissionLanes: RuntimeAdmissionLanes;
+  quietWindows: QuietWindowRegistry;
   gate: RuntimeAdmissionGate;
   injection?: AgentInjectionRegistry;
   publish(event: AgentRuntimeEvent): Promise<void>;
@@ -80,6 +83,7 @@ function resolveLoopLimits<CONTEXT, TOOLS extends AgentToolSet>(
   assertTimerMs('stepSpendTimeoutMs', stepSpendTimeoutMs);
   if (config.loop?.retry) assertAgentRetryPolicy('loop.retry', config.loop.retry);
   assertStepBarriers(config.loop?.stepBarriers);
+  assertToolSwitchOffPolicy('loop.switchOffTool', config.loop?.switchOffTool);
   assertToolApprovalSecret(config.loop?.toolApprovalSecret);
   assertHmacSecret(config.loop?.toolInputSecret, 'loop.toolInputSecret');
   const policyNames = new Set<string>(['max-steps']);
@@ -106,6 +110,7 @@ export function createAgentRuntimeState<CONTEXT, TOOLS extends AgentToolSet>(
   const now = config.now ?? (() => new Date());
   const runtimeEpoch = generateId();
   const admissionLanes = createRuntimeAdmissionLanes();
+  const quietWindows = createQuietWindowRegistry();
   /**
    * Whether this runtime can ever inject, decided once from the configuration.
    *
@@ -160,6 +165,7 @@ export function createAgentRuntimeState<CONTEXT, TOOLS extends AgentToolSet>(
     generateId,
     now,
     admissionLanes,
+    quietWindows,
     gate: createRuntimeAdmissionGate(),
     ...(injection && { injection }),
     publish,

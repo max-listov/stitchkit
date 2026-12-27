@@ -119,11 +119,19 @@ export function privateShapes(
       pattern: new RegExp(`\\b${literal(conventions.packageName)}-dev\\b`, 'i'),
     },
     {
+      // `<password>` in a document names what goes there and is not one.
       rule: 'credential embedded in a URL',
       pattern: new RegExp(
-        `[a-z][a-z0-9+.-]*:\\/\\/(?!${conventions.credentialPairs.map(literal).join('|')}@)[^\\s/:@]+:[^\\s/@]+@`,
+        `[a-z][a-z0-9+.-]*:\\/\\/(?!${conventions.credentialPairs.map(literal).join('|')}@)[^\\s/:@]+:(?!<[^<>\\s]+>@)[^\\s/@]+@`,
         'i',
       ),
+    },
+    {
+      // A package shows its author by name: whatever is in `package.json` goes into every
+      // installation, and a published version cannot be taken back.
+      rule: 'personal mailbox',
+      pattern:
+        /[\w.%+-]+@(?:gmail|googlemail|icloud|outlook|hotmail|yahoo|proton|protonmail|yandex)\.[a-z]{2,}\b/i,
     },
   ];
 }

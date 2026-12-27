@@ -1,0 +1,12 @@
+{
+  "env": {
+    "variables": [
+      {
+        "name": "DATABASE_PATH",
+        "shape": "string",
+        "required": false,
+        "secret": false
+      }
+    ]
+  }
+}

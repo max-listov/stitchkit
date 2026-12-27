@@ -27,11 +27,13 @@ import type { AppBundleSigningComponent } from './bundle-sign-plan';
 import type { VerifiedBundleSignature } from './codesign-verify';
 import { generateAppIconIcns, type MacosIconSource } from './icon';
 import { compileMacosLauncher } from './launcher';
+import type { MacosLauncherCommands } from './launcher-job';
 import {
   createDefaultMacosCommandRunner,
   isMacosForbiddenBuildRoot,
   type MacosCommandRunner,
 } from './runner';
+import { launcherName } from './service-programs';
 import {
   assertSwiftProgram,
   assertSystemVersion,
@@ -42,6 +44,8 @@ import {
 } from './swift-program';
 
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
+/** A person reads this one, so it may be in any language. */
+const APP_NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u;
 
 /** A program that is already built, such as the output of `bun build --compile`. */
 export interface MacosBuiltProgram {
@@ -51,13 +55,61 @@ export interface MacosBuiltProgram {
 }
 
 /**
- * A small program that starts another one, for the app of a service whose program is a file outside
- * it. The app is built once for every Mac: launchd gives it the path of the program, and it runs
- * only one that is signed by the same developer. Until then macOS would lend the rights of the app
- * to any program.
+ * A small program that starts another one and stays beside it, for the app of a service. macOS gives
+ * its rights to the launcher, so a program that can be made to run other code, as every one compiled
+ * by Bun can, gets them only from here: with the commands named here, without the variables that do
+ * that, and only when it is signed by the same developer. The app is built once for every Mac: launchd
+ * gives it the path of the program.
+ *
+ * The program stands outside the app. macOS takes every program inside an app for the app, whatever it
+ * is signed as, so one started there without the launcher would have the rights of the service. The same
+ * goes for `helpers`.
  */
 export interface MacosLauncherProgram {
   readonly kind: 'launcher';
+  /**
+   * The product in small letters, for example `home`: the launcher is then called `home-launcher`,
+   * which `createMacosService` expects with `processes`. Without it `executableName` applies.
+   */
+  readonly product?: string;
+  /**
+   * What the program is started with, each command as its arguments: `[['serve']]`. Any program of the
+   * person can write a launchd job for the app, so every other command ends with code 77 before the
+   * program runs. A part that differs from one Mac to another is
+   *
+   * - `{ home: '.config/home/settings.json' }`: this one file of the account;
+   * - `{ any: 'word' }`: one value that is no option, such as a name or a number;
+   * - `{ any: 'path' }`: any absolute path, for a place nobody can know before. The program then reads,
+   *   or runs, what somebody else wrote there, unless it checks the file itself.
+   *
+   * `any` is for an app whose purpose is to run commands of others, and takes the variables and the
+   * directory of the job too. Every program of the person can then run any code with what macOS allows
+   * the app: give such an app no rights.
+   */
+  readonly commands: MacosLauncherCommands;
+  /**
+   * What the program is signed as: `signing.identifier` of `buildBunProgram`. The launcher ends with
+   * code 77 for any other program, also for one of yours: each could be given the commands above and
+   * would run them with the rights of this app. To change the identifier, name the new one; name both
+   * while programs signed as the old one are still installed without a new app.
+   */
+  readonly programIdentifiers: readonly string[];
+  /**
+   * Variables the launcher sets for the program, signed with it. Without one here `PATH`, `HOME`,
+   * `TMPDIR`, `USER` and `SHELL` are those of the system, and never those of the job.
+   */
+  readonly environment?: Readonly<Record<string, string>>;
+  /**
+   * Names of further variables the program gets from the job, such as those in `environment` of
+   * `createMacosService`. Any program of the person can write them: the program must not start what
+   * one of them names.
+   */
+  readonly variables?: readonly string[];
+  /**
+   * The directory the program starts in, signed with the launcher. Default `/`. `{ any: 'path' }`
+   * takes the one of the job, for a program that runs nothing it finds there.
+   */
+  readonly workingDirectory?: string | { readonly any: 'path' };
   /**
    * Team IDs of other developers whose programs it may run too. For an interpreter, such as a Bun
    * that is not signed again, this means every script this account can write.
@@ -84,12 +136,15 @@ export interface BuildMacosAppOptions {
    * Spotlight from showing the build as a second installed app.
    */
   readonly outputDirectory: string;
-  /** What the person reads under the icon. */
+  /** What the person reads under the icon, in any language. */
   readonly name: string;
   readonly bundleIdentifier: string;
   readonly version: string;
   readonly program: MacosSwiftProgram | MacosBuiltProgram | MacosLauncherProgram;
-  /** The program's file name in the app. Default: `name` without spaces and signs. */
+  /**
+   * The program's file name in the app. Default: `name` without spaces and signs, or the last part
+   * of `bundleIdentifier` when `name` has letters beyond the Latin ones.
+   */
   readonly executableName?: string;
   /** Further programs by file name. */
   readonly helpers?: Readonly<Record<string, MacosAppHelper>>;
@@ -131,9 +186,17 @@ export interface BuiltMacosApp {
   readonly signature: VerifiedBundleSignature;
 }
 
+/** The file name of a program with this name: no spaces and no signs. */
+export const programFileName = (name: string) => name.replace(/[^A-Za-z0-9_]/g, '');
+
 /** The file name of the main program when nobody names one. */
-export const defaultExecutableName = (appName: string) =>
-  appName.replace(/[^A-Za-z0-9_]/g, '');
+export function defaultExecutableName({
+  name,
+  bundleIdentifier,
+}: Pick<BuildMacosAppOptions, 'name' | 'bundleIdentifier'>): string {
+  const isLatin = /^[\x20-\x7e]*$/.test(name);
+  return programFileName(isLatin ? name : (bundleIdentifier.split('.').at(-1) ?? ''));
+}
 
 function invalid(message: string): never {
   throw new MacosAppError('INVALID_CONFIG', `buildMacosApp: ${message}`);
@@ -157,8 +220,8 @@ function assertResourceName(name: string): void {
 }
 
 /** A file name that stays inside the directory it is joined to. */
-function assertFileName(what: string, name: string): void {
-  if (!FILE_NAME.test(name) || name.endsWith(' '))
+function assertFileName(what: string, name: string, allowed = FILE_NAME): void {
+  if (!allowed.test(name) || name.endsWith(' '))
     invalid(`${what} must be a plain file name, got ${JSON.stringify(name)}`);
 }
 
@@ -166,7 +229,7 @@ function assertOptions(options: BuildMacosAppOptions, executableName: string): v
   assertAbsolute('outputDirectory', options.outputDirectory);
   if (isMacosForbiddenBuildRoot(options.outputDirectory))
     invalid(`outputDirectory is not a place to build in: ${options.outputDirectory}`);
-  assertFileName('name', options.name);
+  assertFileName('name', options.name, APP_NAME);
   assertFileName('executableName', executableName);
   assertSystemVersion(options.minimumSystemVersion, invalid);
   // The file system of a Mac does not tell the case of letters apart.
@@ -215,7 +278,17 @@ async function assemble(input: {
   if (program.kind === 'file') await copyFile(program.path, executable);
   else if (program.kind === 'launcher')
     await compileMacosLauncher({
-      config: { otherTeams: [...(program.otherTeams ?? [])] },
+      config: {
+        commands: program.commands,
+        programIdentifiers: [...program.programIdentifiers],
+        ...(program.variables && { variables: program.variables }),
+        ...(program.environment && { envOverrides: { ...program.environment } }),
+        ...(program.workingDirectory !== undefined && {
+          workingDirectory: program.workingDirectory,
+        }),
+        otherTeams: [...(program.otherTeams ?? [])],
+        appIdentifier: options.bundleIdentifier,
+      },
       architectures: ['arm64', 'x86_64'],
       minimumSystemVersion: minimumSystem,
       outputPath: executable,
@@ -288,6 +361,15 @@ async function assemble(input: {
   });
 }
 
+const nameOf = (options: BuildMacosAppOptions) => {
+  const { executableName, program } = options;
+  if (program.kind !== 'launcher' || program.product === undefined)
+    return executableName ?? defaultExecutableName(options);
+  if (executableName !== undefined)
+    invalid('executableName is given by `product` of the launcher');
+  return launcherName(program.product);
+};
+
 /**
  * Builds and signs `<outputDirectory>/<name>.app`. The app is made beside its place and moved there
  * when it is signed and verified, so a build that fails leaves the previous one as it was.
@@ -295,7 +377,7 @@ async function assemble(input: {
 export async function buildMacosApp(
   options: BuildMacosAppOptions,
 ): Promise<BuiltMacosApp> {
-  const executableName = options.executableName ?? defaultExecutableName(options.name);
+  const executableName = nameOf(options);
   assertOptions(options, executableName);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const signing = options.signing ?? {};

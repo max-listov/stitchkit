@@ -1,4 +1,16 @@
 export {
+  openTelegramAnswer,
+  type TelegramAnswer,
+  type TelegramAnswerConfig,
+  type TelegramAnswerShowOptions,
+  type TelegramAnswerView,
+  telegramDraftId,
+} from '../telegram/answer';
+export type {
+  TelegramAnswerCall,
+  TelegramAnswerMessage,
+} from '../telegram/answer-delivery';
+export {
   callTelegramBotApi,
   redactTelegramBotToken,
   TELEGRAM_BOT_TOKEN_PATTERN,

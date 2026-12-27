@@ -80,6 +80,15 @@ export interface EmitOptions {
   errors?: ErrorCodeMapping;
 }
 
+/** The emit options every result path shares; only `json` and the tool name vary. */
+export function emitOptionsFor(
+  { errorHint, exitCodes, errors }: Omit<EmitOptions, 'json' | 'toolName'>,
+  json: boolean,
+  toolName: string,
+): EmitOptions {
+  return { json, toolName, errorHint, exitCodes, errors };
+}
+
 /**
  * The exit code a result earns, without writing anything.
  *

@@ -97,6 +97,9 @@ export function createSpooledSpendStore(
       openAttempts: (input: { startedBefore: string; limit: number }) =>
         config.store.openAttempts?.(input) ?? Promise.resolve([]),
     }),
+    ...(config.store.findRecords && {
+      findRecords: (input) => config.store.findRecords?.(input) ?? Promise.resolve([]),
+    }),
     flush: () => spool.flush(),
     recover: () => spool.recover(),
     pending: () => spool.pending(),

@@ -3,6 +3,7 @@ title: "ADR 0069 — Realtime contracts validate without owning delivery"
 description: Keep realtime as a separate Zod contract over Socket.IO with asymmetric, owner-aware rejection semantics.
 type: decision
 status: accepted
+amendedBy: ["0404"]
 created: 2026-08-10
 updated: 2026-08-10
 ---
@@ -35,6 +36,8 @@ arguments and acknowledgement values. The registry is closed at runtime:
 unknown event names are contract violations, not best-effort emissions.
 
 Inbound rejection is reported through `onRejected` and the message is dropped.
+(amended by ADR 0404: an unknown key is no reason to reject what a client receives;
+it is dropped, unless the event asks the client for an acknowledgement)
 Outbound rejection throws `REALTIME_CONTRACT_VIOLATION` because the application
 owns that defect. A bad local acknowledgement is reported and dropped rather
 than thrown into a peer-controlled listener frame. Every rejection names event,

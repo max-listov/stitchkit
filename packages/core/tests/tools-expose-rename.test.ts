@@ -270,7 +270,7 @@ describe('expose replaces transports in tool and connection declarations', () =>
     ]);
     stops.push(server.stop);
 
-    const cliTools = await mountConnections([
+    const { tools: cliTools } = await mountConnections([
       defineMcpClientConnection({
         name: 'remote',
         transport: { url: server.url },

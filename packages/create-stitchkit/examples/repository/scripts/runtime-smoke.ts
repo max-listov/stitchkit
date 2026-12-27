@@ -7,6 +7,7 @@ import {
 } from 'stitchkit/testing';
 import { z } from 'zod';
 import { assertDeploymentIsAnswering } from './deployment-preflight';
+import { assertLiveSocket } from './live-smoke';
 import { assertLiveSurface } from './surface-snapshot';
 import { loadToolingEnv } from './tooling-env';
 import {
@@ -35,6 +36,7 @@ async function json(path: string, init?: RequestInit): Promise<unknown> {
 z.object({ status: z.literal('ok') }).parse(await json('/health'));
 
 await assertLiveSurface(apiOrigin);
+await assertLiveSocket(apiOrigin, toolingEnv.SMOKE_WEB_ORIGIN);
 
 interface RepositoryProbeFixture {
   path: '/api/repository/refresh';
@@ -194,14 +196,15 @@ await runSurfaceProbes<RepositoryProbeFixture>({
 });
 
 {
-  const corsResponse = await fetch(`${apiOrigin}/api/repository/`, {
-    headers: { Origin: 'http://localhost:58302' },
-  });
-  if (
-    corsResponse.headers.get('access-control-allow-origin') !==
-    new URL(toolingEnv.SMOKE_WEB_ORIGIN).origin
-  ) {
-    throw new Error('API CORS origin differs from the configured web origin');
+  const web = new URL(toolingEnv.SMOKE_WEB_ORIGIN).origin;
+  for (const [origin, admitted] of [
+    [web, web],
+    ['https://elsewhere.example', null],
+  ] as const) {
+    const answer = await fetch(`${apiOrigin}/api/repository/`, { headers: { origin } });
+    if (answer.headers.get('access-control-allow-origin') !== admitted) {
+      throw new Error(`The API role answered a page of ${origin} with another origin`);
+    }
   }
   const openApi = z
     .object({ paths: z.record(z.string(), z.unknown()) })
@@ -230,7 +233,7 @@ await runSurfaceProbes<RepositoryProbeFixture>({
 
 await assertPublicWebSurface(toolingEnv.SMOKE_WEB_ORIGIN);
 await assertArtifactIsPlacementFree(toolingEnv.SMOKE_WEB_ORIGIN, {
-  origin: toolingEnv.PUBLIC_WEB_ORIGIN,
+  origin: toolingEnv.WEB_PUBLIC_URL,
   hosts: toolingEnv.PUBLIC_WEB_HOSTS,
 });
 

@@ -46,6 +46,11 @@ export interface MacosSwiftProgram {
   readonly configuration?: 'release' | 'local' | 'debug';
   /** Further arguments of `swiftc`, for example `['-warnings-as-errors']`. */
   readonly flags?: readonly string[];
+  /**
+   * How long the compiler waits for its turn on a machine that has a queue for heavy runs. Default
+   * two hours. When it ends, the build is refused with `BUILD_NOT_STARTED`.
+   */
+  readonly queueWaitMs?: number;
 }
 
 /** Where the compiler keeps what it made for the programs of a directory. */
@@ -75,6 +80,8 @@ export function assertSwiftProgram(
     if (!path.startsWith('/'))
       refuse(`a Swift source must be an absolute path, got ${path}`);
   if (program.architectures?.length === 0) refuse('architectures must name at least one');
+  if (program.queueWaitMs !== undefined && !(program.queueWaitMs > 0))
+    refuse(`queueWaitMs must be more than 0, got ${program.queueWaitMs}`);
   for (const name of Object.keys(program.generated ?? {})) {
     if (!SWIFT_FILE_NAME.test(name))
       refuse(
@@ -131,8 +138,12 @@ async function compileSlice(
 ): Promise<void> {
   const { program, moduleName, minimumSystem, work } = input;
   const { configuration = 'release', flags = [], generated = {} } = program;
+  // Swift starts a program in `main.swift`, and otherwise at `@main`, for which one file needs the flag.
+  const isScript = [...program.sources, ...Object.keys(generated)].some(
+    (file) => basename(file) === 'main.swift',
+  );
   const common = [
-    ...['swiftc', '-swift-version', '6', '-parse-as-library'],
+    ...['swiftc', '-swift-version', '6', ...(isScript ? [] : ['-parse-as-library'])],
     ...['-target', `${architecture}-apple-macosx${minimumSystem}`],
     ...['-module-name', moduleName, ...OPTIMISATION[configuration], ...flags],
   ];
@@ -164,7 +175,12 @@ async function compileSlice(
  * when little has to be compiled, or with a runner of the caller.
  */
 export async function runSwiftCompiler(
-  input: Pick<CompileSwiftInput, 'moduleName' | 'runner' | 'isWatched' | 'onLargeBuild'>,
+  input: Pick<
+    CompileSwiftInput,
+    'moduleName' | 'runner' | 'isWatched' | 'onLargeBuild'
+  > & {
+    readonly program?: Pick<MacosSwiftProgram, 'queueWaitMs'>;
+  },
   args: readonly string[],
   { byFile, isSmall = false }: { byFile: boolean; isSmall?: boolean },
 ): Promise<void> {
@@ -174,8 +190,11 @@ export async function runSwiftCompiler(
   if (input.runner === undefined && !isSmall) {
     const queued = withJobs(queuedCompilerJobs());
     const { moduleName } = input;
-    const command = { moduleName, executable: XCRUN_PATH, args: queued, ...options };
-    const result = await runInBuildQueue(command);
+    const waitMs = input.program?.queueWaitMs;
+    const result = await runInBuildQueue({
+      ...{ moduleName, executable: XCRUN_PATH, args: queued, ...options },
+      ...(waitMs !== undefined && { waitMs }),
+    });
     if (result) return void outputOf(XCRUN_PATH, queued, result);
   }
   const runner = input.runner ?? createDefaultMacosCommandRunner();

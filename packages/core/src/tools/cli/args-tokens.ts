@@ -2,6 +2,13 @@
 import { isUnsafeKey } from '../../internal/safe-json';
 import type { CliRunOptions } from './args';
 import {
+  appendCliFieldValue,
+  type CliAssignedFields,
+  type CliAssignment,
+  cliFieldOption,
+  noCliAssignments,
+} from './args-assignment';
+import {
   classifyLongOptionToken,
   isOptionToken,
   looksLikeOption,
@@ -14,7 +21,6 @@ import {
   separateBoolValue,
 } from './args-fields';
 import { consumeFrameworkOptionToken, type FrameworkFlagState } from './args-framework';
-import { appendCliFieldValue, cliFieldOption } from './args-json';
 import { CliArgumentError } from './argument-error';
 
 type CliConfigForParse = {
@@ -29,7 +35,7 @@ export interface CliTokens {
   options: CliRunOptions;
   /** Raw values per flag, in order; only an array field may have several. */
   flags: Map<string, string[]>;
-  jsonFields: Set<string>;
+  assigned: CliAssignedFields;
   /** Boolean presence and aliases name exact fields, even when the name has a dot. */
   literalBooleanFlags: Set<string>;
   viewFlags: Map<string, string>;
@@ -63,13 +69,14 @@ export function readCliTokens(
   };
 
   const flags = new Map<string, string[]>();
-  const jsonFields = new Set<string>();
+  const assigned = noCliAssignments();
   const literalBooleanFlags = new Set<string>();
   const positionals: string[] = [];
 
-  const pushFlag = (name: string, value: string, json = false): void => {
-    appendCliFieldValue(flags, jsonFields, name, value, fieldFor(name), json);
-  };
+  const push = (assignment: CliAssignment, value: string): void =>
+    appendCliFieldValue(flags, assigned, assignment, value, fieldFor(assignment.name));
+  const pushFlag = (name: string, value: string): void =>
+    push({ name, json: false, file: false }, value);
   const adjacent = (index: number): boolean => !config.separatedBefore?.has(index);
 
   let optionsEnded = false;
@@ -92,7 +99,19 @@ export function readCliTokens(
       const match = /^-([A-Za-z])(?:=(.*))?$/.exec(tok);
       const alias = match?.[1];
       const field = alias === undefined ? undefined : config.aliases?.get(alias);
-      if (!alias || !field) throw new CliArgumentError(`Unknown option "${tok}"`);
+      if (match === null) {
+        // What follows the letter may be a value, and a value is never repeated.
+        const letter = tok.slice(1, 2);
+        throw new CliArgumentError(
+          `Unknown option "-${letter}…": a short option is one letter, and its value follows after a space or "="`,
+          { unknownOption: letter },
+        );
+      }
+      if (!alias || !field) {
+        throw new CliArgumentError(`Unknown option "-${alias}"`, {
+          unknownOption: alias,
+        });
+      }
       const inline = match?.[2];
       const info = fieldFor(field);
       if (info?.kind === 'boolean') {
@@ -122,13 +141,14 @@ export function readCliTokens(
       continue;
     }
     const option = classifyLongOptionToken(tok);
-    if (!option) throw new CliArgumentError(`Unknown option "${tok}"`);
-    const { name, json } = cliFieldOption(option, fields);
+    if (!option) throw new Error('[stitchkit] CLI long option invariant failed');
+    const assignment = cliFieldOption(option, fields);
+    const { name, json, file } = assignment;
     let { value } = option;
     if (name.length === 0) throw new CliArgumentError('Invalid empty option name');
-    if (json && RESERVED_CLI_OPTIONS.has(name)) {
+    if ((json || file) && RESERVED_CLI_OPTIONS.has(name)) {
       throw new CliArgumentError(
-        `--${name} is a framework option and does not accept :=JSON`,
+        `--${name} is a framework option and does not accept :=JSON or @=FILE`,
       );
     }
 
@@ -162,7 +182,7 @@ export function readCliTokens(
     const info = fieldFor(name);
     const rootName = name.split('.')[0] ?? name;
     if (!fields.has(rootName) && !config.allowUnknown) {
-      throw new CliArgumentError(`Unknown option "--${name}"`);
+      throw new CliArgumentError(`Unknown option "--${name}"`, { unknownOption: name });
     }
     if (value === undefined) {
       if (info?.kind === 'boolean') {
@@ -182,7 +202,7 @@ export function readCliTokens(
         throw new CliArgumentError(`--${name} requires a value`);
       }
     }
-    pushFlag(name, value, json);
+    push(assignment, value);
     if (option.inline && !json && info?.kind === 'boolean' && info.pureBoolean === true) {
       parseReservedBool(name, value);
     }
@@ -201,7 +221,7 @@ export function readCliTokens(
   return {
     options,
     flags,
-    jsonFields,
+    assigned,
     literalBooleanFlags,
     viewFlags: fwState.viewFlags,
     ascending: fwState.ascending,

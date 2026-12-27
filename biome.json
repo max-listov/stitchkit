@@ -30,6 +30,7 @@
       "!!packages/create-stitchkit/templates/agent",
       "!!packages/create-stitchkit/templates/telegram-bot",
       "!!packages/create-stitchkit/templates/local-service",
+      "!!packages/create-stitchkit/templates/site",
       "!!packages/create-stitchkit/examples/*/project.json"
     ]
   },
@@ -82,7 +83,8 @@
         "!packages/core/src/server/bun.ts",
         "!packages/core/src/server/file.ts",
         "!packages/core/src/process/bun-child.ts",
-        "!packages/core/src/internal/bun-command.ts"
+        "!packages/core/src/internal/bun-command.ts",
+        "!packages/core/src/internal/bun-compile.ts"
       ],
       "linter": {
         "rules": {
@@ -91,7 +93,7 @@
               "level": "error",
               "options": {
                 "deniedGlobals": {
-                  "Bun": "Fetch-clean source cannot use the Bun global; keep it in server/bun.ts, server/file.ts, process/bun-child.ts or internal/bun-command.ts."
+                  "Bun": "Fetch-clean source cannot use the Bun global; keep it in server/bun.ts, server/file.ts, process/bun-child.ts, internal/bun-command.ts or internal/bun-compile.ts."
                 }
               }
             }

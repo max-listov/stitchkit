@@ -45,7 +45,7 @@ const ECHO = {
 };
 
 function runCli(
-  runtimeTools: Awaited<ReturnType<typeof mountConnections>>,
+  runtimeTools: Awaited<ReturnType<typeof mountConnections>>['tools'],
   argv: string[],
   exitCodes?: Record<string, number>,
 ) {
@@ -59,7 +59,7 @@ function runCli(
 describe('discovered tools on the CLI surface', () => {
   test('a connection that opts in contributes commands with no per-definition rewriting', async () => {
     const url = serveMcp([ECHO]);
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { out, code } = await runCli(discovered, ['--help']);
@@ -70,7 +70,7 @@ describe('discovered tools on the CLI surface', () => {
 
   test('a discovered command actually runs', async () => {
     const url = serveMcp([ECHO]);
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { out, code } = await runCli(discovered, [
@@ -180,7 +180,7 @@ describe('discovered tools on the CLI surface', () => {
         structuredContent: { echoed: args },
       };
     });
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const value = '{"email":"cli-json@example.invalid","nested":{"code":"007"}}';
@@ -304,7 +304,7 @@ describe('discovered tools on the CLI surface', () => {
 
   test('a connection without the opt-in contributes nothing to the CLI', async () => {
     const url = serveMcp([ECHO]);
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url } }),
     ]);
     expect(discovered).toHaveLength(1);
@@ -326,7 +326,7 @@ describe('discovered tools on the CLI surface', () => {
       },
     ]);
     const skipped: SkippedConnectionTool[] = [];
-    const discovered = await mountConnections(
+    const { tools: discovered } = await mountConnections(
       [defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] })],
       { onSkippedTool: (report) => skipped.push(report) },
     );
@@ -350,7 +350,7 @@ describe('discovered tools on the CLI surface', () => {
         },
       ],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     // Before the unwrap this answered: no record carries the field "status" —
@@ -371,7 +371,7 @@ describe('discovered tools on the CLI surface', () => {
       content: [{ type: 'text', text: '"the text part"' }],
       structuredContent: { answer: 'the structured one' },
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { out } = await runCli(discovered, ['echo', '--value', 'x', '--json']);
@@ -382,7 +382,7 @@ describe('discovered tools on the CLI surface', () => {
     const prose = serveMcp([ECHO], () => ({
       content: [{ type: 'text', text: 'all good' }],
     }));
-    const proseTools = await mountConnections([
+    const { tools: proseTools } = await mountConnections([
       defineMcpClientConnection({
         name: 'api',
         transport: { url: prose },
@@ -400,7 +400,7 @@ describe('discovered tools on the CLI surface', () => {
         { type: 'text', text: 'second' },
       ],
     }));
-    const manyTools = await mountConnections([
+    const { tools: manyTools } = await mountConnections([
       defineMcpClientConnection({
         name: 'api',
         transport: { url: many },
@@ -422,7 +422,7 @@ describe('discovered tools on the CLI surface', () => {
       _meta: { 'stitchkit/catalog': { digest: 'd1', tools: 237 } },
       content: [],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     for (const argv of [
@@ -461,7 +461,7 @@ describe('discovered tools on the CLI surface', () => {
       _meta: { 'stitchkit/catalog': { digest: 'd1', tools: 237 } },
       content: [],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { err, code } = await runCli(discovered, ['echo', '--value', 'x', '--json']);
@@ -475,7 +475,9 @@ describe('discovered tools on the CLI surface', () => {
       content: [{ type: 'text', text: '{"n":1}' }],
       structuredContent: { n: 1 },
     }));
-    const [tool] = await mountConnections([
+    const {
+      tools: [tool],
+    } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url } }),
     ]);
     if (!tool) throw new Error('nothing mounted');
@@ -502,7 +504,7 @@ describe('discovered tools on the CLI surface', () => {
         },
       ],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { err, code } = await runCli(discovered, ['echo', '--value', 'x', '--json'], {
@@ -521,7 +523,7 @@ describe('discovered tools on the CLI surface', () => {
       isError: true,
       content: [{ type: 'text', text: 'the tool said no' }],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { err, code } = await runCli(discovered, ['echo', '--value', 'x', '--json']);
@@ -537,7 +539,7 @@ describe('discovered tools on the CLI surface', () => {
       isError: true,
       content: [{ type: 'text', text: JSON.stringify({ error: 'FORBIDDEN' }) }],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const lines: unknown[] = [];
@@ -574,7 +576,7 @@ describe('a relayed refusal carries the remote answer, not one derived from 502'
     body: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
     const url = serveMcp([ECHO], refusal(body));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { err, code } = await runCli(discovered, ['echo', '--value', 'x', '--json']);
@@ -644,7 +646,7 @@ describe('a relayed refusal carries the remote answer, not one derived from 502'
       isError: true,
       content: [{ type: 'text', text: 'the tool said no' }],
     }));
-    const discovered = await mountConnections([
+    const { tools: discovered } = await mountConnections([
       defineMcpClientConnection({ name: 'api', transport: { url }, expose: ['CLI'] }),
     ]);
     const { err } = await runCli(discovered, ['echo', '--value', 'x', '--json']);

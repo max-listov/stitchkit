@@ -167,9 +167,11 @@ function accumulateResultUsage(
   };
 }
 
-function satisfiedUserMessageUuids(
-  record: Extract<ClaudeRecord, { type: 'result' }>,
-): readonly string[] | undefined {
+/** Extract non-empty echoed client prompt UUIDs from a Claude record that carries them. */
+export function satisfiedUserMessageUuids(record: {
+  readonly user_message_uuid?: string | null | undefined;
+  readonly user_message_uuids?: unknown;
+}): readonly string[] | undefined {
   if (Array.isArray(record.user_message_uuids)) {
     const ids = record.user_message_uuids.filter(
       (entry): entry is string => typeof entry === 'string' && entry.length > 0,
@@ -188,8 +190,9 @@ function satisfiedUserMessageUuids(
 /**
  * Classify a Claude `result` record. When mid-turn steers are still pending on this turn and the
  * `result` only settled an earlier prompt phase (proven by `user_message_uuids`, open
- * `command_lifecycle` steer entries, or an unrequested preemption abort), accumulate its usage
- * and return `continue` so the active turn stream stays open for the steered continuation.
+ * `command_lifecycle` steer entries, a non-human autonomous origin, or an unrequested preemption
+ * abort), accumulate its usage and return `continue` so the active turn stream stays open for
+ * the steered continuation.
  */
 export function classifyClaudeResult(
   record: Extract<ClaudeRecord, { type: 'result' }>,
@@ -210,6 +213,10 @@ export function classifyClaudeResult(
         return { kind: 'continue' };
       }
     } else if (state.lifecyclePendingSteers.size > 0) {
+      state.accumulatedUsage = combined;
+      state.assistantError = undefined;
+      return { kind: 'continue' };
+    } else if (record.origin?.kind !== undefined && record.origin.kind !== 'human') {
       state.accumulatedUsage = combined;
       state.assistantError = undefined;
       return { kind: 'continue' };

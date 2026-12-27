@@ -17,8 +17,7 @@ export async function assertDefaultBranchAtOrigin(
   commands: ReleaseCommands,
 ): Promise<{ branch: string; head: string }> {
   const branch = await commands.output(['git', 'branch', '--show-current']);
-  if (branch !== 'master' && branch !== 'main')
-    throw new Error('Releases must run from master or main');
+  if (branch !== 'main') throw new Error('Releases must run from main');
   await commands.run(['git', 'fetch', 'origin', branch]);
   const head = await commands.output(['git', 'rev-parse', 'HEAD']);
   if (head !== (await commands.output(['git', 'rev-parse', `origin/${branch}`])))

@@ -154,14 +154,11 @@ final class StitchMenuPanelController {
         hosting.rootView = AnyView(
             StitchFittingLayout(maxHeight: maxHeight) { content().frame(width: layout.width) })
         layOut()
-        window.alphaValue = layout.fadeIn > 0 ? 0 : 1
+        window.stitchFollowViewer()
+        window.alphaValue = layout.fadeIn > 0 ? 0 : StitchApp.viewer.alpha
         window.orderFrontRegardless()
-        window.makeKey()
-        guard layout.fadeIn > 0 else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = layout.fadeIn
-            window.animator().alphaValue = 1
-        }
+        if StitchApp.viewer.isPerson { window.makeKey() }
+        window.stitchFadeIn(over: layout.fadeIn)
     }
 
     func close() {

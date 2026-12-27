@@ -1,0 +1,19 @@
+@@ the colour of an error
+   --color-muted: light-dark(#5c5c5c, #a8a8a8);
++  --color-danger: light-dark(#b3261e, #ff9a92);
+@@ the look of a field
+ @layer components {
++  .field {
++    width: 100%;
++    border: 1px solid var(--color-muted);
++    border-radius: 0.75rem;
++    background: transparent;
++    padding: 0.75rem 1rem;
++  }
++  .field[aria-invalid] {
++    border-color: var(--color-danger);
++  }
++  .field:focus-visible {
++    outline: 2px solid currentcolor;
++    outline-offset: 2px;
++  }

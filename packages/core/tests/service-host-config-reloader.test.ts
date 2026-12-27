@@ -19,6 +19,7 @@ import {
   DEFAULT_CONFIG_STOP_TIMEOUT_MS,
   startConfigReloader,
 } from '../src/entrypoints/service-host';
+import { ONE_PRESS_MS } from '../src/server/process-signal-common';
 import { expectTimerRejection } from './support/timer-refusal';
 
 interface FakeTimer {
@@ -700,7 +701,8 @@ describe('service-host config-reloader', () => {
     await flushMicrotasks();
     expect(sigReloader.status().state).toBe('closing');
 
-    // Second SIGTERM on a later turn forces shutdown via AbortSignal
+    // A second SIGTERM forces the shutdown via AbortSignal; one that comes sooner is the same press
+    await Bun.sleep(ONE_PRESS_MS + 10);
     signals.emit('SIGTERM');
     const sigResult = await binding.promise;
     expect(stopSignalAborted).toBe(true);

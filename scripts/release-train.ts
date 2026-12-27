@@ -60,7 +60,7 @@ export const RELEASE_TARGETS = {
     directory: 'packages/macos',
     changelog: 'packages/macos/CHANGELOG.md',
     migration: { guidePath: 'packages/macos/UPGRADING.md', floor: '0.1.0' },
-    unpackedPaths: ['tests', 'Checks', 'CHANGELOG.md', 'UPGRADING.md'],
+    unpackedPaths: ['tests', 'Checks', 'CHANGELOG.md'],
     externalInputs: [],
     publishesSiblingRange: false,
   },

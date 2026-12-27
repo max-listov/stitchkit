@@ -1,0 +1,2 @@
+export * from './contracts/owner';
+export * from './schemas/owner';

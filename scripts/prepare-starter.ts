@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
-import { copyFile, readdir, readFile, rm, symlink } from 'node:fs/promises';
+import { readdir, rm, symlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { parse } from 'dotenv';
 import { clearStaleStore } from './starter-store';
 
 const repositoryRoot = resolve(import.meta.dir, '..');
@@ -18,18 +17,10 @@ const localServiceTemplateRoot = resolve(
   repositoryRoot,
   'packages/create-stitchkit/templates/local-service',
 );
-
-// The DEV WORKSPACE keeps the example under its pre-scaffold name
-// (`_env.example` — the scaffolder renames it to `.env.example` in generated
-// projects), so the template's own `local-env.ts` cannot self-heal here. A
-// fresh checkout gets `.env` copied verbatim: the workspace identity IS the
-// neutral one, so there is nothing to substitute. An existing `.env` (a
-// developer's local credentials) is never touched.
-const environmentPath = resolve(templateRoot, '.env');
-if (!existsSync(environmentPath)) {
-  await copyFile(resolve(templateRoot, '_env.example'), environmentPath);
-}
-const environment = parse(await readFile(environmentPath, 'utf8'));
+const siteTemplateRoot = resolve(
+  repositoryRoot,
+  'packages/create-stitchkit/templates/site',
+);
 
 async function run(command: string[], cwd: string, env = Bun.env): Promise<void> {
   const child = Bun.spawn(command, {
@@ -76,7 +67,7 @@ for (const templateCore of templateCoreLinks) {
   await rm(templateCore, { force: true, recursive: true });
   await symlink(localCore, templateCore, 'dir');
 }
-await run(['bun', 'run', 'db:generate'], templateRoot, { ...Bun.env, ...environment });
 await installFrozen(agentTemplateRoot);
 await installFrozen(telegramBotTemplateRoot);
 await installFrozen(localServiceTemplateRoot);
+await installFrozen(siteTemplateRoot);

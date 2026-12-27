@@ -31,6 +31,27 @@ export const ProcessSandboxNetworkSchema = z.enum(['allow', 'deny']);
 /** Outbound network policy inferred from {@link ProcessSandboxNetworkSchema}. */
 export type ProcessSandboxNetwork = z.infer<typeof ProcessSandboxNetworkSchema>;
 
+/**
+ * Read-access policy for the OS sandbox (`'default-allow'` by default to preserve existing callers).
+ * `'allowlist'` denies all filesystem reads except explicitly admitted roots (workspace,
+ * `readOnlyPaths`, `writableDirs`, `privateTmpDir`, `homeDir`, `unixSockets`, and system runtime
+ * paths), with `denyPaths` still overriding every allow.
+ */
+export const ProcessSandboxReadPolicySchema = z.enum(['default-allow', 'allowlist']);
+/** Read-access policy inferred from {@link ProcessSandboxReadPolicySchema}. */
+export type ProcessSandboxReadPolicy = z.infer<typeof ProcessSandboxReadPolicySchema>;
+
+/**
+ * How Linux Bubblewrap handles a `denyPaths` entry that resolves strictly inside a mounted host
+ * directory (`'refuse'` by default for long-lived processes; `'mask'` overlays existing files with
+ * `--ro-bind /dev/null` and existing directories with `--perms 0000 --tmpfs`).
+ */
+export const ProcessSandboxInMountDenyPolicySchema = z.enum(['refuse', 'mask']);
+/** In-mount deny policy inferred from {@link ProcessSandboxInMountDenyPolicySchema}. */
+export type ProcessSandboxInMountDenyPolicy = z.infer<
+  typeof ProcessSandboxInMountDenyPolicySchema
+>;
+
 /** OS backend used to enforce a long-lived process sandbox. */
 export const ProcessSandboxBackendKindSchema = z.enum([
   'bwrap',
@@ -149,8 +170,14 @@ export const ProcessSandboxSpecSchema = z
     readOnlyPaths: z.array(AbsolutePathSchema).optional(),
     /** Explicit host paths masked or denied inside the sandbox (for example host control sockets). */
     denyPaths: z.array(AbsolutePathSchema).optional(),
+    /** Explicit host paths denied for writes while remaining readable (for example `.git/hooks`). */
+    denyWritePaths: z.array(AbsolutePathSchema).optional(),
     /** Explicit Unix domain sockets exposed inside the sandbox. */
     unixSockets: z.array(ProcessSandboxUnixSocketSchema).optional(),
+    /** Read-access policy (`'default-allow'` by default; `'allowlist'` enforces deny-all reads). */
+    readPolicy: ProcessSandboxReadPolicySchema.optional(),
+    /** Linux Bubblewrap handling of `denyPaths` inside mounted directories (`'refuse'` by default; `'mask'` overlays them). */
+    inMountDenyPolicy: ProcessSandboxInMountDenyPolicySchema.optional(),
     /** Network access policy: `'deny'` (default, fail-closed) or `'allow'`. */
     network: ProcessSandboxNetworkSchema.optional(),
     /** Optional allowlist of environment variable names forwarded to the wrapped process. */

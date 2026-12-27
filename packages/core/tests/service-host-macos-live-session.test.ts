@@ -20,7 +20,7 @@ import {
   type RunMacosAppLiveOptions,
   runMacosAppLive,
 } from '../src/entrypoints/service-host/macos';
-import { fakeMac } from './support/fake-mac';
+import { createTestMac } from '../src/entrypoints/testing/macos';
 
 const roots: string[] = [];
 const sessions: { stop: AbortController; running: Promise<void> }[] = [];
@@ -72,7 +72,7 @@ function setup(options: Partial<RunMacosAppLiveOptions> = {}) {
   write('Home.swift', 'let shape = 1\nfunc body() { one }\n');
   write('Other.swift', 'func foot() { one }\n');
 
-  const mac = fakeMac();
+  const mac = createTestMac();
   const compiled: { program: string[]; replacement: string[] } = {
     program: [],
     replacement: [],
@@ -298,7 +298,7 @@ test('refuses what cannot work', async () => {
   const run = runMacosAppLive({
     workDirectory: join(root, 'other.noindex'),
     signal: stop.signal,
-    runner: fakeMac().runner,
+    runner: createTestMac().runner,
     onEvent: (event) => failed.push(event),
     app: () => ({
       name: 'Home Dev',

@@ -196,10 +196,19 @@ function mountCoveredByDeny(mount: HostMount, realDenied: string): boolean {
  * entry present at start, which a host rename over it or a later create would bypass — so it is
  * refused instead of being masked best-effort.
  */
+interface PlannedDenyMasks {
+  readonly wholeMountMasks: ReadonlyMap<string, boolean>;
+  readonly inMountMasks: readonly {
+    readonly mountPath: string;
+    readonly isDirectory: boolean;
+  }[];
+}
+
 function planDenyMasks(
   denyPaths: readonly string[],
   hostMounts: readonly HostMount[],
-): ReadonlyMap<string, boolean> {
+  inMountDenyPolicy: 'refuse' | 'mask',
+): PlannedDenyMasks {
   // A path that does not exist yet resolves through its deepest existing ancestor, because a file
   // created there after start must stay denied too; an unresolvable entry fails closed.
   const resolvedDenies = denyPaths.map((denied) => ({
@@ -222,23 +231,51 @@ function planDenyMasks(
       masks.set(mount.mountPath, mount.isDirectory);
     }
   }
+  const inMountMap = new Map<string, boolean>();
   for (const { denied, realDenied } of resolvedDenies) {
     for (const mount of hostMounts) {
       if (!mount.isDirectory || masks.has(mount.mountPath)) continue;
       const relInsideMount = relativeIfUnder(realDenied, mount.realRoot);
       if (relInsideMount === undefined || relInsideMount.length === 0) continue;
-      throw new SandboxError(
-        'SANDBOX_UNAVAILABLE',
-        `Linux sandbox cannot keep denyPath "${denied}" hidden: it resolves to "${realDenied}" ` +
-          `inside the mounted host directory "${mount.mountPath}". A Bubblewrap mask there covers ` +
-          'only the directory entry present at start, so a host rename over it or a file created ' +
-          'there later would be readable. Move the path out of every mounted tree (workspace, ' +
-          'readOnlyPaths, writableDirs, privateTmpDir, unixSockets, system roots) or deny the ' +
-          'whole mounted path.',
-      );
+      if (inMountDenyPolicy === 'refuse') {
+        throw new SandboxError(
+          'SANDBOX_UNAVAILABLE',
+          `Linux sandbox cannot keep denyPath "${denied}" hidden: it resolves to "${realDenied}" ` +
+            `inside the mounted host directory "${mount.mountPath}". A Bubblewrap mask there covers ` +
+            'only the directory entry present at start, so a host rename over it or a file created ' +
+            'there later would be readable. Move the path out of every mounted tree (workspace, ' +
+            'readOnlyPaths, writableDirs, privateTmpDir, unixSockets, system roots) or deny the ' +
+            'whole mounted path.',
+        );
+      }
+      const targetMountPath = posix.join(mount.mountPath, relInsideMount);
+      try {
+        const entryStat = statSync(realDenied);
+        inMountMap.set(targetMountPath, entryStat.isDirectory());
+      } catch (error) {
+        if (errnoOf(error) !== 'ENOENT') {
+          throw sandboxUnavailable(
+            `Failed to stat Linux in-mount denyPath "${denied}"`,
+            error,
+          );
+        }
+      }
     }
   }
-  return masks;
+  const sortedInMount = [...inMountMap.entries()]
+    .sort(([a], [b]) => a.length - b.length || a.localeCompare(b))
+    .map(([mountPath, isDirectory]) => ({ mountPath, isDirectory }));
+  const prunedInMount: { readonly mountPath: string; readonly isDirectory: boolean }[] =
+    [];
+  for (const entry of sortedInMount) {
+    const coveredByMaskedDir = prunedInMount.some(
+      (parent) =>
+        parent.isDirectory &&
+        relativeIfUnder(entry.mountPath, parent.mountPath) !== undefined,
+    );
+    if (!coveredByMaskedDir) prunedInMount.push(entry);
+  }
+  return { wholeMountMasks: masks, inMountMasks: prunedInMount };
 }
 
 function pushBindOrMask(
@@ -275,6 +312,53 @@ function appendSystemMounts(
   }
 }
 
+function isPathCoveredByMasks(
+  targetMountPath: string,
+  planned: PlannedDenyMasks,
+): boolean {
+  for (const [maskedPath, isDir] of planned.wholeMountMasks) {
+    if (maskedPath === targetMountPath) return true;
+    if (isDir && relativeIfUnder(targetMountPath, maskedPath) !== undefined) return true;
+  }
+  return planned.inMountMasks.some(
+    (mask) =>
+      mask.mountPath === targetMountPath ||
+      (mask.isDirectory &&
+        relativeIfUnder(targetMountPath, mask.mountPath) !== undefined),
+  );
+}
+
+function appendDenyWriteOverlays(
+  args: string[],
+  spec: ProcessSandboxSpec,
+  planned: PlannedDenyMasks,
+): void {
+  if (!spec.denyWritePaths || spec.denyWritePaths.length === 0) return;
+  const writableMounts = [
+    ...(spec.profile === 'workspace-strict' ? [spec.workspace] : []),
+    ...(spec.writableDirs ?? []),
+    ...(spec.privateTmpDir !== undefined ? [spec.privateTmpDir] : []),
+  ].map((raw) => ({
+    mountPath: normalizeAbsolute(raw),
+    realRoot: resolveRealOrAncestor(raw),
+  }));
+  const emitted = new Set<string>();
+  for (const rawDeniedWrite of spec.denyWritePaths) {
+    const realDenied = resolveRealOrAncestor(rawDeniedWrite);
+    if (!existsSync(realDenied)) continue;
+    for (const mount of writableMounts) {
+      const relInside = relativeIfUnder(realDenied, mount.realRoot);
+      if (relInside === undefined) continue;
+      const targetMountPath =
+        relInside.length === 0 ? mount.mountPath : posix.join(mount.mountPath, relInside);
+      if (emitted.has(targetMountPath)) continue;
+      if (isPathCoveredByMasks(targetMountPath, planned)) continue;
+      emitted.add(targetMountPath);
+      args.push('--ro-bind', realDenied, targetMountPath);
+    }
+  }
+}
+
 /** Build the Bubblewrap CLI arguments for a long-lived streaming process. */
 export function buildLinuxBubblewrapArgs(
   rawSpec: ProcessSandboxSpec,
@@ -285,12 +369,15 @@ export function buildLinuxBubblewrapArgs(
   const args: string[] = [...BUBBLEWRAP_ISOLATION_ARGS];
   if (network === 'allow') args.push('--share-net');
 
-  // denyPaths replace whole host mounts with masks (see planDenyMasks) and refuse paths that
-  // only a mask on a host directory entry could cover, before any argument is emitted.
-  const masks =
+  const plannedDenies: PlannedDenyMasks =
     spec.denyPaths !== undefined && spec.denyPaths.length > 0
-      ? planDenyMasks(spec.denyPaths, collectHostMounts(spec, network))
-      : new Map<string, boolean>();
+      ? planDenyMasks(
+          spec.denyPaths,
+          collectHostMounts(spec, network),
+          spec.inMountDenyPolicy ?? 'refuse',
+        )
+      : { wholeMountMasks: new Map<string, boolean>(), inMountMasks: [] };
+  const masks = plannedDenies.wholeMountMasks;
   appendSystemMounts(args, spec, network, masks);
 
   // Mount virtual filesystems and a private /tmp BEFORE real-path workspace/allowlist mounts
@@ -328,6 +415,14 @@ export function buildLinuxBubblewrapArgs(
   for (const sock of spec.unixSockets ?? []) {
     pushBindOrMask(args, masks, '--bind', sock.hostPath, sock.mountPath ?? sock.hostPath);
   }
+  for (const entry of plannedDenies.inMountMasks) {
+    if (entry.isDirectory) {
+      args.push('--perms', '0000', '--tmpfs', entry.mountPath);
+    } else {
+      args.push('--ro-bind', '/dev/null', entry.mountPath);
+    }
+  }
+  appendDenyWriteOverlays(args, spec, plannedDenies);
 
   const allMountedRoots =
     homeDir !== undefined ? [...mountedRoots, homeDir] : mountedRoots;

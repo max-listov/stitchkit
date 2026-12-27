@@ -52,11 +52,11 @@ describe('pre-push classification', () => {
     const other = '2'.repeat(40);
     expect(
       classifyPrePush(
-        `HEAD ${SHA} refs/heads/master ${ZERO}\nHEAD ${other} refs/heads/topic ${ZERO}\n`,
+        `HEAD ${SHA} refs/heads/main ${ZERO}\nHEAD ${other} refs/heads/topic ${ZERO}\n`,
       ).branchHeads,
     ).toEqual([SHA, other]);
     expect(
-      classifyPrePush(`refs/heads/master ${SHA} refs/heads/master ${ZERO}\n`.repeat(2))
+      classifyPrePush(`refs/heads/main ${SHA} refs/heads/main ${ZERO}\n`.repeat(2))
         .branchHeads,
     ).toEqual([SHA]);
   });
@@ -82,7 +82,7 @@ describe('the local gate runs where a red CI run cannot be paid for', () => {
     expect(localGateProfile(toMaster, [])).toBe('fast');
   });
 
-  test('a release commit pushed to master runs everything', () => {
+  test('a release commit pushed to main runs everything', () => {
     // This is the one commit whose red run cannot be repaired in place: the tag
     // must sit on a `release(...)` commit AND on the branch head, so a red run
     // costs a whole new release commit. That asymmetry is the entire argument
@@ -91,7 +91,7 @@ describe('the local gate runs where a red CI run cannot be paid for', () => {
   });
 
   test('the same commit pushed to a release branch leaves the gate to CI', () => {
-    // Nothing is published by that push. CI runs on the exact SHA, master is
+    // Nothing is published by that push. CI runs on the exact SHA, main is
     // fast-forwarded to it only once that run is green, and a red one is
     // repaired by a new candidate commit before tagging. It
     // is the same commit and the same tree; only where it lands differs, and
@@ -99,7 +99,7 @@ describe('the local gate runs where a red CI run cannot be paid for', () => {
     expect(localGateProfile(toReleaseBranch, [SHA])).toBe('candidate');
   });
 
-  test('a release commit riding along to master still runs everything', () => {
+  test('a release commit riding along to main still runs everything', () => {
     // Pushing several branches at once must not let the release commit's own
     // landing go ungated because a topic branch was in the same push.
     expect(
@@ -328,12 +328,12 @@ test('only release tips in the remote release namespace earn the candidate prefl
   );
   expect(localGateProfile(sameShaTopic, [SHA])).toBe('fast');
   const landing = classifyPrePush(
-    `HEAD ${SHA} refs/heads/release/9.9.0 ${ZERO}\nHEAD ${SHA} refs/heads/master ${ZERO}\n`,
+    `HEAD ${SHA} refs/heads/release/9.9.0 ${ZERO}\nHEAD ${SHA} refs/heads/main ${ZERO}\n`,
   );
   expect(localGateProfile(landing, [SHA])).toBe('full');
 });
 
-test('atomic master + local release tag push still resolves the release commit as full profile', async () => {
+test('atomic main + local release tag push still resolves the release commit as full profile', async () => {
   const root = mkdtempSync(join(tmpdir(), 'stitchkit-prepush-atomic-'));
   const git = (...args: string[]): string => {
     const child = Bun.spawnSync(['git', '-C', root, ...args], {
@@ -346,7 +346,7 @@ test('atomic master + local release tag push still resolves the release commit a
     return child.stdout.toString().trim();
   };
   try {
-    git('init', '--quiet', '-b', 'master');
+    git('init', '--quiet', '-b', 'main');
     git('config', 'user.email', 'gate@example.invalid');
     git('config', 'user.name', 'gate');
     writeFileSync(join(root, 'CHANGELOG.md'), '# Changelog\n');
@@ -359,10 +359,10 @@ test('atomic master + local release tag push still resolves the release commit a
     // Without excluding the tag being pushed, HEAD looks already tagged and falls back to fast.
     expect(await releaseCommitsIn(root, [head])).toEqual([]);
 
-    // In an atomic master + tag push, excluding pushedTags keeps the release commit visible
+    // In an atomic main + tag push, excluding pushedTags keeps the release commit visible
     // so localGateProfile selects 'full' and ciAlreadyAnsweredFor can authorise the push.
     const plan = classifyPrePush(
-      `refs/heads/master ${head} refs/heads/master ${ZERO}\nrefs/tags/v9.9.0 ${tagObj} refs/tags/v9.9.0 ${ZERO}\n`,
+      `refs/heads/main ${head} refs/heads/main ${ZERO}\nrefs/tags/v9.9.0 ${tagObj} refs/tags/v9.9.0 ${ZERO}\n`,
     );
     const pushedTags = new Set(plan.releaseTags.map((entry) => entry.tag));
     const found = await releaseCommitsIn(root, plan.branchHeads, pushedTags);

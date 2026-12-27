@@ -16,6 +16,7 @@ const nestedRoots = [
   'packages/create-stitchkit/templates/agent/',
   'packages/create-stitchkit/templates/telegram-bot/',
   'packages/create-stitchkit/templates/local-service/',
+  'packages/create-stitchkit/templates/site/',
 ];
 const repository = new URL('..', import.meta.url).pathname;
 

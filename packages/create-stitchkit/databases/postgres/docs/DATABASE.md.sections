@@ -1,0 +1,21 @@
+## This project
+
+This project keeps its data in PostgreSQL. The project owns its schema and migrations; the
+server is yours, in development and in production.
+
+- **The address** is `DATABASE_URL` in `.env`. The file is written on the first run with
+  the name of the database filled in and `USER:PASSWORD` left for you to replace.
+- **The tables** are `packages/db/schema.prisma`. `bun run db:migrate --name <what>` writes
+  a migration, applies it and regenerates the client. `bun run db:deploy` applies the same
+  ones elsewhere.
+- **A query** goes through `prisma` from `packages/backend/src/lib/db.ts`.
+- **The API role asks the database before it answers.** If the server is not there, the
+  user is refused, the database is missing or a migration has not run, it says which one and
+  what to do, and does not start.
+- **`db:migrate` needs `CREATEDB`.** Prisma compares with a database that it creates and
+  drops, so a user without that right gets `P3014`. Grant it to the development user:
+  `ALTER ROLE <user> CREATEDB`. `db:deploy` does not need it.
+- **Always use the `db:*` scripts.** The `prisma` command alone does not know the address.
+- **The acceptance run has a database of its own,** `ACCEPTANCE_DATABASE_URL`. It writes,
+  so it refuses to start when the variable is missing or names your database.
+- **A backup** is `pg_dump`.

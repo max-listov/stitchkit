@@ -14,10 +14,10 @@ const ZERO = '0'.repeat(40);
 const BREAKING = '### \u26a0\ufe0f Breaking changes';
 
 describe('release plan', () => {
-  test('classifies by the REMOTE ref: HEAD:master and sha:refs/tags forms are covered', () => {
+  test('classifies by the REMOTE ref: HEAD:main and sha:refs/tags forms are covered', () => {
     // Regression: the classifier read the LOCAL ref, so `git push origin
-    // HEAD:master` ran zero gates and `<sha>:refs/tags/v9` skipped preflight.
-    expect(classifyPrePush(`HEAD ${SHA} refs/heads/master ${ZERO}\n`)).toEqual({
+    // HEAD:main` ran zero gates and `<sha>:refs/tags/v9` skipped preflight.
+    expect(classifyPrePush(`HEAD ${SHA} refs/heads/main ${ZERO}\n`)).toEqual({
       verify: true,
       releaseTags: [],
       branchHeads: [SHA],
@@ -33,7 +33,7 @@ describe('release plan', () => {
     });
     expect(
       classifyPrePush(
-        `HEAD ${SHA} refs/heads/master ${ZERO}\nHEAD ${SHA} refs/tags/create-stitchkit-v1.0.0 ${ZERO}\n`,
+        `HEAD ${SHA} refs/heads/main ${ZERO}\nHEAD ${SHA} refs/tags/create-stitchkit-v1.0.0 ${ZERO}\n`,
       ),
     ).toEqual({
       verify: true,
@@ -109,9 +109,9 @@ describe('release plan', () => {
   test('a stale tag SHA is refused before any publication step', () => {
     expect(() => assertTagOnReleaseHead(SHA, SHA)).not.toThrow();
     expect(() => assertTagOnReleaseHead(SHA, '2'.repeat(40))).toThrow(
-      /current origin\/master/,
+      /current origin\/main/,
     );
-    expect(() => assertTagOnReleaseHead('', SHA)).toThrow(/current origin\/master/);
+    expect(() => assertTagOnReleaseHead('', SHA)).toThrow(/current origin\/main/);
   });
 });
 

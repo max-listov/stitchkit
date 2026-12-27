@@ -11,24 +11,35 @@ export {
   ProductDescriptionSchema,
   type ProductSource,
   ProductSourceSchema,
+  productCommand,
 } from '../products/description';
+export {
+  type ProgramRegistration,
+  ProgramRegistrationSchema,
+} from '../products/registration';
 export {
   PRODUCT_INSTALLER_EXIT,
   PRODUCT_RELEASE_FILES,
   PRODUCT_RELEASE_SCHEMA,
   type ProductBriefStatus,
   ProductBriefStatusSchema,
+  type ProductBuild,
+  ProductBuildSchema,
   type ProductDaemonState,
   ProductDaemonStateSchema,
   ProductIdSchema,
   type ProductInstallReport,
   ProductInstallReportSchema,
+  type ProductMcp,
+  ProductMcpSchema,
   type ProductReleaseAsset,
   ProductReleaseAssetSchema,
   type ProductReleaseManifest,
   ProductReleaseManifestSchema,
   type ProductRequirement,
   ProductRequirementSchema,
+  type ProductServer,
+  ProductServerSchema,
   type ProductUpdateLimit,
   ProductUpdateLimitSchema,
   ProductVersionSchema,
@@ -53,3 +64,7 @@ export {
   type ProductStepOutcome,
   ProductStepOutcomeSchema,
 } from '../products/result';
+export {
+  type ProductUpdateRecord,
+  ProductUpdateRecordSchema,
+} from '../products/update-record';

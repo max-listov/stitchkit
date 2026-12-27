@@ -37,6 +37,7 @@
  * stampede a shared budget exists to prevent.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { abortReason } from '../internal/abort-race';
 import { argumentsDigest } from '../internal/stable-digest';
@@ -152,6 +153,9 @@ export interface TelegramOutboundBudget {
    * does; several chats refused at once, or a call with no chat, pause the token.
    * A 429 on a non-send method pauses nothing. The error is rethrown, or the
    * response returned, unchanged and the call is not repeated.
+   *
+   * `send` may reach a client that carries this budget itself: its `run` for the
+   * same method and chat is this same message, so it is neither counted nor paced again.
    */
   run<T>(
     method: string,
@@ -238,6 +242,13 @@ function createBudget(
     }
   };
 
+  // The message `run` is sending right now, until the client below it claims it.
+  const sending = new AsyncLocalStorage<{
+    readonly method: string;
+    readonly chat: string | undefined;
+    claimed: boolean;
+  }>();
+
   const run = async <T>(
     method: string,
     payload: unknown,
@@ -249,6 +260,13 @@ function createBudget(
     const cost = sendCost(method, payload);
     const chatId = options?.chatId ?? chatOf(payload);
     const call = chatId === undefined ? {} : { chatId };
+    const chat = chatId === undefined ? undefined : String(chatId);
+    const outer = sending.getStore();
+    if (outer && !outer.claimed && outer.method === method && outer.chat === chat) {
+      // Claimed once: a repeat below is one more message, and is counted.
+      outer.claimed = true;
+      return await send();
+    }
     if (cost > 0) await queue.acquire(cost, signal, { ...options, ...call });
     if (signal?.aborted) throw abortReason(signal);
     // Only a call counted as a sent message can pause the outbound budget.
@@ -257,7 +275,7 @@ function createBudget(
     };
     let result: T;
     try {
-      result = await send();
+      result = await sending.run({ method, chat, claimed: false }, send);
     } catch (error) {
       pauseOnRefusal(error);
       throw error;

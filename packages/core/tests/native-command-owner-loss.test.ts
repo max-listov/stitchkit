@@ -173,6 +173,28 @@ test('ownerLoss terminates the complete group before the target listens', () =>
 test('ownerLoss terminates the complete group after target initialization', () =>
   proveOwnerLossPhase('after-initialize'));
 
+test('a command held by its commandPid ends with its owner', async () => {
+  const owner = startOwner('guarded', 'after-initialize');
+  const fact = (name: string) =>
+    observe(
+      whileOwnerLives(owner, () => numberFile(name)),
+      name,
+    );
+  const [leader, command, target] = await Promise.all([
+    fact('leader.pid'),
+    fact('command.pid'),
+    fact('target.pid'),
+  ]);
+  trackGroupLeader({ pid: leader });
+  expect(command).toBe(target);
+  process.kill(command, 'SIGSTOP');
+  process.kill(owner.pid, 'SIGKILL');
+  await until(
+    () => !processAlive(leader) && !processAlive(command),
+    'the end of a held command',
+  );
+});
+
 test('ownerLoss terminates the complete group during a hanging RPC', () =>
   proveOwnerLossPhase('hanging-rpc'));
 

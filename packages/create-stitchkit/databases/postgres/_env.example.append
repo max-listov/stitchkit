@@ -1,0 +1,8 @@
+# The database. Replace USER:PASSWORD with a user of your PostgreSQL server. The user
+# also needs CREATEDB if it will run `db:migrate`: `prisma migrate dev` compares
+# against a database that it creates and drops.
+DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/stitchkit_starter
+# The throwaway database `bun run acceptance:local` creates and writes to. The
+# runtime gates WRITE, so they get one of their own: the harness refuses to
+# start if this is unset or names the database above.
+ACCEPTANCE_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/stitchkit_starter_acceptance

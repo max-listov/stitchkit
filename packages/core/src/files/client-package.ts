@@ -23,6 +23,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,6 +36,7 @@ import {
   relative,
   resolve,
 } from 'node:path';
+import { writeFileAtomic } from '../internal/atomic-file';
 import { isBunVirtualEntry, packageSelfEntry } from '../process/package-entry';
 import {
   type ClientBuildGraph,
@@ -83,6 +85,10 @@ function assertRegistrySpecifiers(
   }
 }
 
+/** What is built and proven, wherever the archive goes. */
+type ClientPackageSource = Omit<ClientPackageOptions, 'outDir'>;
+type CheckedClientPackage = Omit<ClientPackage, 'tarball'>;
+
 /** What the options resolve to before anything runs. */
 interface ClientPackagePlan {
   /** The tsconfig's directory: the build root. */
@@ -101,11 +107,12 @@ interface ClientPackagePlan {
   replacements: ReadonlyMap<string, string>;
   /** Snapshot of declared externals whose strict prerelease may match by base release. */
   allowPrerelease: ReadonlySet<string>;
-  tarball: string;
+  /** File name of the archive. */
+  archive: string;
 }
 
 /** Refuse malformed options before any tool runs; a caller's mistake is a `TypeError`. */
-function plan(options: ClientPackageOptions): ClientPackagePlan {
+function plan(options: ClientPackageSource): ClientPackagePlan {
   if (!PACKAGE_NAME.test(options.name)) {
     throw new TypeError(
       `Client package name ${JSON.stringify(options.name)} is not a package name`,
@@ -182,16 +189,13 @@ function plan(options: ClientPackageOptions): ClientPackagePlan {
     exportedFiles: planExportedFiles(options, entries, files),
     replacements: planReplacements(options),
     allowPrerelease,
-    tarball: join(
-      resolve(options.outDir),
-      `${options.name.replace(/^@/, '').replaceAll('/', '-')}-${options.version}.tgz`,
-    ),
+    archive: `${options.name.replace(/^@/, '').replaceAll('/', '-')}-${options.version}.tgz`,
   };
 }
 
 /** Each exported file subpath → the packed file it names; a subpath is one thing. */
 function planExportedFiles(
-  options: ClientPackageOptions,
+  options: ClientPackageSource,
   entries: ReadonlyMap<string, string>,
   files: ReadonlyMap<string, string>,
 ): Map<string, string> {
@@ -214,7 +218,7 @@ function planExportedFiles(
 }
 
 /** Each replaced module, by its absolute path → its contents. */
-function planReplacements(options: ClientPackageOptions): Map<string, string> {
+function planReplacements(options: ClientPackageSource): Map<string, string> {
   const replacements = new Map<string, string>();
   for (const [module, contents] of Object.entries(options.replaceModules ?? {})) {
     const path = resolve(module);
@@ -252,7 +256,7 @@ async function refuseBundledExternals(
 
 /** Write the manifest and the extra files beside the built `dist/`. */
 async function stage(
-  options: ClientPackageOptions,
+  options: ClientPackageSource,
   planned: ClientPackagePlan,
   graph: ClientBuildGraph,
   staged: string,
@@ -343,20 +347,44 @@ export async function resolveClientTscCommand(input: {
  * value, and a strict consumer is typechecked under both resolutions.
  *
  * A refusal is a `ClientPackageError` with a `reason`, or a
- * `ForbiddenModuleError`. No archive is left at the output path when the build
- * or the proof refuses: one from an earlier build is removed first.
+ * `ForbiddenModuleError`. The archive appears at the output path whole, once it
+ * is proven. None is left there when the build or the proof refuses: one from an
+ * earlier build is removed first.
  */
 export async function buildClientPackage(
   options: ClientPackageOptions,
 ): Promise<ClientPackage> {
   const planned = plan(options);
+  const tarball = join(resolve(options.outDir), planned.archive);
+  await rm(tarball, { force: true });
+  const { archive, mode, checked } = await proveSource(options, planned);
+  await mkdir(dirname(tarball), { recursive: true });
+  await writeFileAtomic(tarball, archive, { mode });
+  return { tarball, ...checked };
+}
+
+/**
+ * Do all that `buildClientPackage` does and leave no archive: for the checks of a
+ * project, which ask whether its client can be published.
+ */
+export async function checkClientPackage(
+  options: Omit<ClientPackageOptions, 'outDir'>,
+): Promise<Omit<ClientPackage, 'tarball'>> {
+  return (await proveSource(options, plan(options))).checked;
+}
+
+/** Build, pack and prove the package in a folder of its own. */
+async function proveSource(
+  options: ClientPackageSource,
+  planned: ClientPackagePlan,
+): Promise<{ archive: Buffer; mode: number; checked: CheckedClientPackage }> {
   const step: ClientBuildStep = {
     timeoutMs: options.timeoutMs ?? 120_000,
     signal: options.signal,
   };
   const bun = options.executables?.bun ?? 'bun';
   const work = await mkdtemp(join(tmpdir(), 'stitchkit-client-package-'));
-  await rm(planned.tarball, { force: true });
+  const tarball = join(work, planned.archive);
   try {
     const browserEntries = planBrowserEntries(
       options.proof?.browserEntries,
@@ -405,11 +433,10 @@ export async function buildClientPackage(
       runtime: options.runtime ?? 'node',
     });
 
-    await mkdir(dirname(planned.tarball), { recursive: true });
     const packed = await runClientTool(
       step,
       bun,
-      ['pm', 'pack', '--filename', planned.tarball, '--ignore-scripts', '--quiet'],
+      ['pm', 'pack', '--filename', tarball, '--ignore-scripts', '--quiet'],
       staged,
     );
     if (!packed.ok) {
@@ -427,25 +454,24 @@ export async function buildClientPackage(
       tools: { bun, node: options.executables?.node ?? 'node', tsc },
       consumer,
       staged,
-      tarball: planned.tarball,
+      tarball,
       externals,
       root: planned.root,
       exportedFiles: planned.exportedFiles,
       allowPrerelease: planned.allowPrerelease,
       browserEntries,
     });
-    const archive = await readFile(planned.tarball);
+    const archive = await readFile(tarball);
     return {
-      tarball: planned.tarball,
-      sha256: createHash('sha256').update(archive).digest('hex'),
-      bytes: archive.byteLength,
-      modules: [...graph.modules.keys()].sort(),
-      ...proven,
+      archive,
+      mode: (await stat(tarball)).mode & 0o777,
+      checked: {
+        sha256: createHash('sha256').update(archive).digest('hex'),
+        bytes: archive.byteLength,
+        modules: [...graph.modules.keys()].sort(),
+        ...proven,
+      },
     };
-  } catch (error) {
-    // An archive that could not be proven leaves nothing that looks proven.
-    await rm(planned.tarball, { force: true });
-    throw error;
   } finally {
     await rm(work, { recursive: true, force: true });
   }

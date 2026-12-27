@@ -13,5 +13,8 @@ await runNativeCommand({
   args: [target, phase, root],
   timeoutMs: 30_000,
   ...(mode === 'guarded' && { ownerLoss: 'terminate' as const }),
-  onLeaderStarted: ({ pid }) => writeFileSync(join(root, 'leader.pid'), String(pid)),
+  onLeaderStarted: ({ pid, commandPid }) => {
+    writeFileSync(join(root, 'leader.pid'), String(pid));
+    writeFileSync(join(root, 'command.pid'), String(commandPid));
+  },
 });

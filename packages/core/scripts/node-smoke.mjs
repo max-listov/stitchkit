@@ -20,51 +20,10 @@ import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NODE_SMOKE_ENTRYPOINTS } from './node-smoke-entrypoints.mjs';
 
 // 1 — every server-side entrypoint must IMPORT cleanly under Node.
-const entrypoints = [
-  'stitchkit',
-  'stitchkit/contract',
-  'stitchkit/server',
-  'stitchkit/tools',
-  'stitchkit/tools/mcp',
-  'stitchkit/tools/agent',
-  'stitchkit/tools/toolkit',
-  'stitchkit/remote',
-  'stitchkit/node',
-  'stitchkit/observability',
-  'stitchkit/application',
-  'stitchkit/application/grammy',
-  'stitchkit/application/opentelemetry',
-  'stitchkit/agent-runtime',
-  'stitchkit/agent-runtime/testing',
-  'stitchkit/agent-runtime/harness',
-  'stitchkit/agent-runtime/coding-tools',
-  'stitchkit/agent-runtime/openrouter',
-  'stitchkit/agent-runtime/openai',
-  'stitchkit/agent-runtime/anthropic',
-  'stitchkit/agent-runtime/ai-sdk',
-  'stitchkit/agent-runtime/postgres',
-  'stitchkit/postgres',
-  'stitchkit/env',
-  'stitchkit/agent-executor',
-  'stitchkit/agent-executor/acp',
-  'stitchkit/agent-executor/claude',
-  'stitchkit/agent-executor/claude-sdk',
-  'stitchkit/agent-executor/codex',
-  'stitchkit/agent-executor/testing',
-  'stitchkit/spend',
-  'stitchkit/spend/testing',
-  'stitchkit/agent-runtime/sqlite/node',
-  'stitchkit/testing',
-  'stitchkit/files',
-  'stitchkit/telegram/grammy',
-  'stitchkit/react/keyboard/testing',
-  'stitchkit/telegram/screens',
-  'stitchkit/telegram/html',
-  'stitchkit/telegram/voice',
-];
-for (const name of entrypoints) {
+for (const name of NODE_SMOKE_ENTRYPOINTS) {
   await import(name);
   console.log(`import ${name}: OK`);
 }

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import databasePackage from '../packages/db/package.json';
-import { inspect } from './check-authored';
+import { databasePackage, inspect } from './check-authored';
 
 describe('check:authored — assertions', () => {
   test('lets a const assertion through: it narrows and cannot launder a type', () => {
@@ -43,8 +42,8 @@ describe('check:authored — assertions', () => {
   });
 });
 
-test('the manifest names the database dependency forbidden to client code', () => {
-  for (const dependency of [databasePackage.name, `${databasePackage.name}/client`]) {
+test('client code does not reach the database package', () => {
+  for (const dependency of [databasePackage, `${databasePackage}/client`]) {
     expect(
       inspect('packages/shared/src/index.ts', `export * from '${dependency}';\n`),
     ).toHaveLength(1);
@@ -52,7 +51,7 @@ test('the manifest names the database dependency forbidden to client code', () =
   expect(
     inspect(
       'packages/shared/src/index.ts',
-      `export * from '${databasePackage.name}-external';\n`,
+      `export * from '${databasePackage}-external';\n`,
     ),
   ).toEqual([]);
 });

@@ -39,7 +39,7 @@ import type {
   ReplyParameters,
 } from 'grammy/types';
 import { z } from 'zod';
-import { grammySignal } from './grammy-signal';
+import { callGrammy } from './grammy-call';
 import { classifyTelegramEditRefusal } from './send-failure';
 import {
   TelegramWidgetDataSchema,
@@ -288,22 +288,6 @@ function payloadOf(params: object): Record<string, unknown> {
   );
 }
 
-/** Hand one request to the client's transformer chain, unless it is cancelled already. */
-async function dispatch(
-  api: Pick<Api<RawApi>, 'raw'>,
-  method: string,
-  payload: Record<string, unknown>,
-  signal: AbortSignal | undefined,
-): Promise<unknown> {
-  // First: an aborted signal refuses the call as not dispatched before anything else is looked at.
-  const bridged = grammySignal(signal);
-  const call: unknown = Reflect.get(api.raw, method);
-  if (typeof call !== 'function') {
-    throw new TypeError(`This grammY client has no ${method} method`);
-  }
-  return await Reflect.apply(call, api.raw, [payload, bridged]);
-}
-
 /** Telegram's answer to a request that was sent, or an error that says the outcome is unknown. */
 function answered<T>(method: string, schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -334,7 +318,7 @@ export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidget
   ): Promise<TelegramWidgetMessage> {
     const payload = payloadOf(params);
     const input = SendInputSchema.parse(payload);
-    const value = await dispatch(api, 'sendWidget', payload, options?.signal);
+    const value = await callGrammy(api, 'sendWidget', payload, options?.signal);
     return input.is_shared === true
       ? answered('sendWidget', SharedWidgetMessageSchema, value)
       : answered('sendWidget', TelegramWidgetMessageSchema, value);
@@ -344,7 +328,7 @@ export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidget
     async sendSharedWidget(params, options) {
       const payload = payloadOf(params);
       const input = SendSharedInputSchema.parse(payload);
-      const value = await dispatch(api, 'sendSharedWidget', payload, options?.signal);
+      const value = await callGrammy(api, 'sendSharedWidget', payload, options?.signal);
       return answered(
         'sendSharedWidget',
         sentSharedWidgetMessageSchema(input.widget_id),
@@ -356,7 +340,7 @@ export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidget
       EditInputSchema.parse(payload);
       let value: unknown;
       try {
-        value = await dispatch(api, 'editMessageWidgetData', payload, options?.signal);
+        value = await callGrammy(api, 'editMessageWidgetData', payload, options?.signal);
       } catch (error) {
         if (classifyTelegramEditRefusal(error) === 'not-modified') return;
         throw error;
@@ -366,13 +350,18 @@ export function telegramWidgetApi(api: Pick<Api<RawApi>, 'raw'>): TelegramWidget
     async editSharedWidgetData(params, options) {
       const payload = payloadOf(params);
       EditSharedInputSchema.parse(payload);
-      const value = await dispatch(api, 'editSharedWidgetData', payload, options?.signal);
+      const value = await callGrammy(
+        api,
+        'editSharedWidgetData',
+        payload,
+        options?.signal,
+      );
       answered('editSharedWidgetData', TrueSchema, value);
     },
     async answerWidgetQuery(params, options) {
       const payload = payloadOf(params);
       AnswerInputSchema.parse(payload);
-      const value = await dispatch(api, 'answerWidgetQuery', payload, options?.signal);
+      const value = await callGrammy(api, 'answerWidgetQuery', payload, options?.signal);
       answered('answerWidgetQuery', TrueSchema, value);
     },
   };

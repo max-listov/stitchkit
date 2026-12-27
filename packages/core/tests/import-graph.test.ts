@@ -85,10 +85,13 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   files: ['contract', 'internal', 'process'],
   spend: ['internal', 'observability'],
   process: ['application', 'contract', 'internal'],
-  'service-host': ['files', 'internal', 'process'],
-  products: ['internal', 'process'],
+  'service-host': ['contract', 'files', 'internal', 'live', 'process'],
+  products: ['files', 'internal', 'process'],
   'local-service': ['application', 'browser', 'contract', 'files', 'internal', 'server'],
+  // A setting is secret by the mark of `env`, and canonical JSON tells whether a value is the same.
+  program: ['env', 'files', 'internal', 'primitives'],
   voice: ['internal'],
+  'voice-providers': ['internal', 'spend', 'voice'],
   sync: ['internal'],
   observability: ['contract', 'internal', 'server', 'tools'],
   realtime: ['contract', 'internal', 'server'],
@@ -121,6 +124,10 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'json-schema',
     'observability',
     'process',
+    // The status command gives the brief status of a product.
+    'products',
+    // The settings command stands over the settings of a program.
+    'program',
     'server',
   ],
   testing: [
@@ -131,6 +138,8 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'json-schema',
     'realtime',
     'server',
+    // The Mac of `testing/macos` and the systemd beside it answer as the host adapters of the service ask.
+    'service-host',
     'tools',
   ],
   'agent-runtime': [

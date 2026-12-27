@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { z } from 'zod';
 import { conflict } from '../../contract/errors';
 import {
@@ -28,6 +29,7 @@ import {
   refuseWriteConflict,
 } from './coding-tool-refusals';
 import { createSearchCodingTool } from './coding-tool-search';
+import { runAfterWriteHooks, runBeforeWriteHooks } from './coding-tool-write-hooks';
 
 /**
  * One exact-snippet edit.
@@ -58,6 +60,8 @@ const EditOutputSchema = z
     replacements: z.int().positive(),
     bytes: z.int().nonnegative(),
     applied: z.boolean(),
+    /** Optional post-write feedback returned by configured `writeHooks` (e.g. compiler diagnostics). */
+    diagnostics: z.string().optional(),
   })
   .strict();
 
@@ -70,6 +74,7 @@ async function editFile(
   config: AgentCodingToolConfig,
   limits: AgentCodingToolLimits,
   input: z.output<typeof EditInputSchema>,
+  signal?: AbortSignal,
 ): Promise<z.input<typeof EditOutputSchema>> {
   return withCodingRoot(config.root, async (root, rootPath) => {
     const relative = boundedCodingRelativePath(rootPath, input.path, limits.maxPathBytes);
@@ -162,6 +167,7 @@ async function editFile(
         await assertContainedParentCurrent(root, relative, parent.handle).catch(
           (error: unknown) => refuseWriteConflict(error, relative),
         );
+        let diagnostics: string | undefined;
         if (!input.dryRun) {
           // The host may have taken minutes; `run_command` and other processes do not hold this lock.
           if (sha256((await readCurrent()).text) !== baseSha256) {
@@ -170,12 +176,24 @@ async function editFile(
               path: relative,
             });
           }
+          const writeContext = {
+            operation: 'edit_file' as const,
+            root: rootPath,
+            path: relative,
+            absolutePath: path.join(rootPath, relative),
+            content: changed,
+            bytes,
+            mode: read.mode & 0o777,
+            ...(signal && { signal }),
+          };
+          await runBeforeWriteHooks(config.writeHooks, writeContext);
           await writeContainedFile({
             parent,
             content: changed,
             replace: true,
             mode: read.mode,
           }).catch((error: unknown) => refuseWriteConflict(error, relative));
+          diagnostics = await runAfterWriteHooks(config.writeHooks, writeContext);
         }
         return {
           path: relative,
@@ -184,6 +202,7 @@ async function editFile(
           replacements,
           bytes,
           applied: !input.dryRun,
+          ...(diagnostics !== undefined && { diagnostics }),
         };
       });
     } finally {
@@ -203,7 +222,7 @@ export function createSearchAndPatchCodingTools(
     input: EditInputSchema,
     output: EditOutputSchema,
     expose: ['AGENT'],
-    handler: ({ input }) => editFile(config, limits, input),
+    handler: ({ input, signal }) => editFile(config, limits, input, signal),
   });
   return [createSearchCodingTool(config, limits), edit];
 }

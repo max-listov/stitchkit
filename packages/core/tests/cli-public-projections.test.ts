@@ -20,6 +20,7 @@ import {
   routeCliArgv,
   scanCliInvocation,
 } from '../src/entrypoints/cli';
+import { shaped } from './support/narrow';
 
 const appGlobals = z.object({
   profile: z.string().optional(),
@@ -107,6 +108,13 @@ const COMMAND_NAMES = new Set(['inspect', 'lookup']);
 
 const isHelpToken = (token: string): boolean =>
   token === 'help' || token === '--help' || token === '-h';
+
+/** The sentence of a refusal, which `--json` puts into a record. */
+const refusalText = (stderr: string): string =>
+  stderr.startsWith('{')
+    ? shaped(JSON.parse(stderr), z.object({ details: z.object({ message: z.string() }) }))
+        .details.message
+    : stderr;
 
 /** The documented chain an entry point that parses argv itself writes. */
 async function viaPublicChain(argv: string[]): Promise<Answer> {
@@ -296,7 +304,7 @@ describe('every public CLI projection answers like createCli', () => {
         if (printed.code !== 0) {
           const reason = chained.stderr.trim();
           expect(reason.length).toBeGreaterThan(0);
-          expect(printed.stderr).toContain(reason);
+          expect(refusalText(printed.stderr)).toContain(reason);
         }
       });
     }

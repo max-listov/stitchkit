@@ -1,3 +1,4 @@
+import { raceAbort } from '../../internal/abort-race';
 import { withDeadline } from '../../internal/deadline';
 
 const DEFAULT_CLEANUP_TIMEOUT_MS = 1_000;
@@ -27,12 +28,16 @@ export async function* ownedProviderStream<T>(input: {
   abort: () => void;
   onCleanupFailure: (error: unknown) => void;
   cleanupTimeoutMs?: number;
+  /** Optional abort signal raced against each read so stalled streams exit even if the driver ignores signals. */
+  signal?: AbortSignal;
 }): AsyncGenerator<T, void, undefined> {
   const iterator = input.stream[Symbol.asyncIterator]();
   let completed = false;
   try {
     for (;;) {
-      const next = await iterator.next();
+      const next = input.signal
+        ? await raceAbort(iterator.next(), input.signal)
+        : await iterator.next();
       if (next.done) {
         completed = true;
         return;

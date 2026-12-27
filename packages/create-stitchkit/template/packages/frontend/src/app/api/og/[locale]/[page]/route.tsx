@@ -36,7 +36,6 @@ export async function GET(
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 26, maxWidth: 940 }}>
-        <div style={{ color: '#a3a7b2', fontSize: 28 }}>{metadata.eyebrow}</div>
         <div
           style={{ fontSize: 74, fontWeight: 500, letterSpacing: -3, lineHeight: 1.05 }}
         >
@@ -45,9 +44,11 @@ export async function GET(
         <div style={{ color: '#c7cad1', fontSize: 31, lineHeight: 1.35 }}>
           {metadata.description}
         </div>
-        <div style={{ color: '#8d929e', display: 'flex', fontSize: 24, marginTop: 10 }}>
-          {SITE_NAME}
-        </div>
+        {metadata.title === SITE_NAME ? null : (
+          <div style={{ color: '#8d929e', display: 'flex', fontSize: 24, marginTop: 10 }}>
+            {SITE_NAME}
+          </div>
+        )}
       </div>
     </div>,
     size,

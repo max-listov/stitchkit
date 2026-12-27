@@ -6,7 +6,7 @@
  * Reading it takes one C call, so this works on Bun, which has `bun:ffi`; on Node there is no
  * reader and the answer is `undefined`.
  */
-import { readlinkSync } from 'node:fs';
+import { readFileSync, readlinkSync } from 'node:fs';
 import type { Socket } from 'node:net';
 import { bunFfi, DARWIN_PATH_BYTES, type Ffi, SYSTEM_LIBRARY } from './bun-ffi';
 import { errnoOf } from './errno';
@@ -15,6 +15,8 @@ import type { UnixPeer } from './local-peer';
 /** Reads the peer of an accepted connection; `undefined` when the system does not name one. */
 export type UnixPeerReader = (socket: Socket) => UnixPeer | undefined;
 
+/** `2 * MAXCOMLEN` of `<sys/param.h>` and a zero, rounded up. */
+const DARWIN_NAME_BYTES = 64;
 /** `<sys/un.h>` on macOS. */
 const SOL_LOCAL = 0;
 const LOCAL_PEERTOKEN = 0x006;
@@ -41,12 +43,16 @@ function descriptorOf(socket: Socket): number | undefined {
 
 function darwinReader(ffi: Ffi): UnixPeerReader {
   const { FFIType, ptr } = ffi;
-  const { getsockopt, proc_pidpath } = ffi.dlopen(SYSTEM_LIBRARY, {
+  const { getsockopt, proc_pidpath, proc_name } = ffi.dlopen(SYSTEM_LIBRARY, {
     getsockopt: {
       args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr],
       returns: FFIType.i32,
     },
     proc_pidpath: {
+      args: [FFIType.i32, FFIType.ptr, FFIType.u32],
+      returns: FFIType.i32,
+    },
+    proc_name: {
       args: [FFIType.i32, FFIType.ptr, FFIType.u32],
       returns: FFIType.i32,
     },
@@ -65,17 +71,26 @@ function darwinReader(ffi: Ffi): UnixPeerReader {
     if (pidVersion === undefined) return undefined;
     const path = new Uint8Array(DARWIN_PATH_BYTES);
     const written = proc_pidpath(pid, ptr(path), path.byteLength);
+    const name = new Uint8Array(DARWIN_NAME_BYTES);
+    const named = proc_name(pid, ptr(name), name.byteLength);
     return {
       ...{ pid, uid, pidVersion },
       executable:
         written > 0 ? new TextDecoder().decode(path.subarray(0, written)) : null,
+      name: named > 0 ? new TextDecoder().decode(name.subarray(0, named)) : null,
     };
   };
 }
 
-export function linuxExecutable(pid: number): string | null {
+export const linuxExecutable = (pid: number): string | null =>
+  shownTo(() => readlinkSync(`/proc/${pid}/exe`));
+
+const linuxName = (pid: number): string | null =>
+  shownTo(() => readFileSync(`/proc/${pid}/comm`, 'utf8').trimEnd());
+
+function shownTo(read: () => string): string | null {
   try {
-    return readlinkSync(`/proc/${pid}/exe`);
+    return read();
   } catch (error) {
     const code = errnoOf(error);
     // Gone, or a process of another user.
@@ -112,7 +127,11 @@ function linuxReader(ffi: Ffi): UnixPeerReader | undefined {
     if (read(fd, SOL_SOCKET, SO_PEERCRED, ptr(value), ptr(size)) !== 0) return undefined;
     const [pid, uid] = value;
     if (!pid || uid === undefined) return undefined;
-    return { pid, uid, pidVersion: null, executable: linuxExecutable(pid) };
+    return {
+      ...{ pid, uid, pidVersion: null },
+      executable: linuxExecutable(pid),
+      name: linuxName(pid),
+    };
   };
 }
 

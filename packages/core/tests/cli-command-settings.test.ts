@@ -11,9 +11,9 @@ import {
 } from '../src/entrypoints/cli';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement, type ServiceDef } from '../src/entrypoints/server';
-import { buildCliSurface } from '../src/tools/cli/invoke';
 import { createCliIo } from '../src/tools/cli/io';
 import { createCliSession } from '../src/tools/cli/session';
+import { buildCliSurface } from '../src/tools/cli/surface';
 
 const OutputSchema = z.object({ ok: z.boolean() });
 

@@ -1,0 +1,15 @@
+## This project
+
+This project keeps its data in SQLite: one file, no server and nothing to install.
+
+- **The tables** are the list in `packages/backend/src/lib/migrations.ts`. The server
+  applies what is new when it starts. Each entry runs in one transaction: a failed or
+  interrupted one leaves no trace, and the server says which one it was and does not start.
+- **A query** goes through `database()` from `packages/backend/src/lib/db.ts`.
+- **The file** is `.data/app.sqlite` in the project, or what `DATABASE_PATH` names. On a
+  server give it a path outside the project, or a new version starts with an empty one.
+- **A backup** of a running server is
+  `sqlite3 <file> "VACUUM INTO '<copy>'"`. A plain copy is right only when the server is
+  stopped, because the latest changes stand in a second file beside it.
+- **One server writes.** Several processes of one machine can share the file; two machines
+  cannot. That is the moment for PostgreSQL.

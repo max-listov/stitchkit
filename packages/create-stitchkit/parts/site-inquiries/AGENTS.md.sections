@@ -1,0 +1,9 @@
+## Check
+
+```bash
+bun run check   # types, and a word that a language misses
+bun run lint    # `bun run lint:fix` repairs what it can
+bun run test    # builds the site, reads it without JavaScript, sends an inquiry
+```
+
+Then open it at the width of a phone and of a computer, in every language, and send the form.

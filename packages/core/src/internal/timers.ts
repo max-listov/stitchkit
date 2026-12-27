@@ -8,6 +8,15 @@ export function clampTimerMs(ms: number): number {
   return Math.min(Math.max(0, ms), MAX_TIMER_MS);
 }
 
+/**
+ * Keep the process alive until the returned function is called. Bun 1.5 and Node end a process
+ * with no work left even while something awaits, and a signal listener is not work to them.
+ */
+export function holdProcess(): () => void {
+  const timer = setInterval(() => undefined, MAX_TIMER_MS);
+  return () => clearInterval(timer);
+}
+
 /** A clock that can also arm a one-shot timer — the seam `scheduleAt` steps on. */
 export interface SteppedTimerClock {
   now(): number;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AgentInstructions } from '../agent-parts/model';
+import { assertNonNegativeSafeInteger } from '../internal/positive-integer';
 import { dropPrefixBoundReasoning } from './history-reasoning';
 import { type AgentMessage, AgentProvenanceSchema } from './schemas';
 import {
@@ -107,6 +108,7 @@ export interface AgentHistoryBudgetResult {
 export interface SelectAgentHistoryOptions {
   messages: readonly AgentMessage[];
   availableTokens: number;
+  /** Complete turns that are never removed, counted from the newest. `0` protects none. Default `1`. */
   keepRecentTurns?: number;
   evidencePolicy?: AgentHistoryEvidencePolicy;
   estimateMessage(message: AgentMessage): AgentTokenCount | Promise<AgentTokenCount>;
@@ -154,9 +156,7 @@ export async function selectAgentHistory(
     throw new TypeError('availableTokens must be a non-negative safe integer');
   }
   const keepRecentTurns = options.keepRecentTurns ?? 1;
-  if (!Number.isSafeInteger(keepRecentTurns) || keepRecentTurns < 0) {
-    throw new TypeError('keepRecentTurns must be a non-negative safe integer');
-  }
+  assertNonNegativeSafeInteger('keepRecentTurns', keepRecentTurns);
   // A record the model never hears is not conversation the budget has anything
   // to say about. Left in, it is worse than merely counted: `completeTurn` reads
   // it as an incomplete turn, which is the one class the eviction loop refuses
@@ -209,7 +209,10 @@ export async function selectAgentHistory(
     .map((turn, index) => ({ turn, index }))
     .filter(({ turn }) => turn.complete && !turn.protectedSystem)
     .map(({ index }) => index);
-  const protectedRecent = new Set(completeIndexes.slice(-keepRecentTurns));
+  const protectedRecent = new Set(
+    // Not `slice(-keepRecentTurns)`: with 0 that is every turn.
+    completeIndexes.slice(Math.max(0, completeIndexes.length - keepRecentTurns)),
+  );
   const removed = new Set<string>();
   for (
     let index = 0;

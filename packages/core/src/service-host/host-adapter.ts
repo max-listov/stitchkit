@@ -1,9 +1,10 @@
+import { statSync } from 'node:fs';
 import { lstat, readlink, realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { RegularFileError, readRegularFile } from '../files/regular-file';
 import { writeFileAtomic } from '../internal/atomic-file';
 import { errnoOf } from '../internal/errno';
-import { runNativeCommand } from '../process/command';
+import { runTextCommand } from '../process/text-command';
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -27,11 +28,36 @@ const HOST_COMMAND_SESSION_KEYS: readonly string[] = [
 
 /** The declared environment of a host command: the fixed `PATH` plus the session keys set now. */
 export function hostCommandEnv(): Record<string, string> {
+  return sessionEnv(process.env, process.getuid?.(), ownerOf);
+}
+
+function ownerOf(path: string): number | undefined {
+  return statSync(path, { throwIfNoEntry: false })?.uid;
+}
+
+/**
+ * A login names the directory a user's manager listens in. A shell of `sudo -u` names none, and one of
+ * `su` that of whoever typed it: there the directory of this user is taken, when it stands.
+ */
+export function sessionEnv(
+  from: Readonly<Record<string, string | undefined>>,
+  uid: number | undefined,
+  owner: (path: string) => number | undefined,
+): Record<string, string> {
   const env: Record<string, string> = { PATH: HOST_COMMAND_PATH };
   for (const key of HOST_COMMAND_SESSION_KEYS) {
-    const value = process.env[key];
+    const value = from[key];
     if (value !== undefined) env[key] = value;
   }
+  const declared = env.XDG_RUNTIME_DIR;
+  const isOthers = declared !== undefined && (owner(declared) ?? uid) !== uid;
+  if (uid === undefined || (declared && !isOthers)) return env;
+  if (isOthers) {
+    delete env.XDG_RUNTIME_DIR;
+    delete env.DBUS_SESSION_BUS_ADDRESS;
+  }
+  const own = `/run/user/${uid}`;
+  if (owner(own) === uid) env.XDG_RUNTIME_DIR = own;
   return env;
 }
 
@@ -131,25 +157,20 @@ function isNonRegularFileError(error: unknown): boolean {
 export function createBaseServiceHostAdapter(
   adapterOptions: BaseServiceHostAdapterOptions,
 ): BaseServiceHostAdapter {
-  const decoder = new TextDecoder();
   const nullOnNonRegular = adapterOptions.nullOnNonRegularFile ?? false;
   return {
     async runCommand(executable, args, options) {
-      const result = await runNativeCommand({
+      const { exitCode, stdout, stderr } = await runTextCommand({
         executable,
-        args: [...args],
+        args,
         envPolicy: 'declared-only',
         env: hostCommandEnv(),
-        capture: true,
         maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
         timeoutMs: options?.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS,
         ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
+        exitCodes: 'any',
       });
-      return {
-        exitCode: result.exitCode ?? 1,
-        stdout: decoder.decode(result.stdout),
-        stderr: decoder.decode(result.stderr),
-      };
+      return { exitCode: exitCode ?? 1, stdout, stderr };
     },
     async readFile(path) {
       try {

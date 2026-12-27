@@ -11,6 +11,7 @@ import type {
   EndpointToolAnnotations,
   EndpointUiMeta,
 } from '../../contract/tool-options';
+import { MCP_SHOWN_META_KEY } from '../../contract/tool-shown';
 import { isRecord } from '../../internal/typed';
 import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import { inspectOnlyError } from '../access';
@@ -132,6 +133,9 @@ export function registerMcpTool(
       'ui/resourceUri': presentation.ui.resourceUri,
     };
   }
+  // A client that runs this tool as a command tells a person about it in these words.
+  const { shown } = mountable.method;
+  if (shown) toolConfig._meta = { ...toolConfig._meta, [MCP_SHOWN_META_KEY]: shown };
   const { name } = presentation;
   const format = config.formatResult;
 

@@ -19,6 +19,12 @@ export function createStubClaudeSdkSession(
       overrides?.providerPid,
       undefined,
     ),
+    remoteControlAvailable: pickOptional(
+      overrides,
+      'remoteControlAvailable',
+      overrides?.remoteControlAvailable,
+      undefined,
+    ),
     startTurn: overrides?.startTurn ?? unexpected(stubName, 'startTurn'),
     steerTurn: overrides?.steerTurn ?? unexpected(stubName, 'steerTurn'),
     setModel: overrides?.setModel ?? unexpected(stubName, 'setModel'),
@@ -47,6 +53,8 @@ export function createStubClaudeSdkSession(
     backgroundTasks:
       overrides?.backgroundTasks ?? unexpected(stubName, 'backgroundTasks'),
     rewindFiles: overrides?.rewindFiles ?? unexpected(stubName, 'rewindFiles'),
+    enableRemoteControl:
+      overrides?.enableRemoteControl ?? unexpected(stubName, 'enableRemoteControl'),
     close: overrides?.close ?? noopClose,
   };
 }

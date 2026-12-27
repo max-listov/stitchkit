@@ -1,4 +1,4 @@
-/** Building, installing and running a signed app, on a Mac made of files (`support/fake-mac.ts`). */
+/** Building, installing and running a signed app, on a Mac made of files (`stitchkit/testing/macos`). */
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   cpSync,
@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
@@ -27,12 +27,14 @@ import {
   installMacosApp,
   type MacosServiceOptions,
   macosServiceAppPath,
+  readMacosSignature,
   renderBundleInfoPlist,
   uninstallMacosApp,
   verifyPeerApp,
 } from '../src/entrypoints/service-host/macos';
+import { createTestMac } from '../src/entrypoints/testing/macos';
 import { verifyPeerWith } from '../src/service-host/macos/peer-app';
-import { fakeLaunchd, fakeMac, TEAM } from './support/fake-mac';
+import { TEAM } from './support/named-service';
 
 const BUNDLE = 'com.example.home';
 const roots: string[] = [];
@@ -45,7 +47,7 @@ function scratch(): string {
   return root;
 }
 
-function setup(mac = fakeMac()) {
+function setup(mac = createTestMac()) {
   const root = scratch();
   const source = join(root, 'Main.swift');
   writeFileSync(source, 'print("one")');
@@ -182,6 +184,17 @@ describe('buildMacosApp', () => {
     );
     const compile = mac.calls.find((call) => call[1] === 'swiftc') ?? [];
     expect(compile.join(' ')).toContain('-module-name HomeSnapshots -Onone -D CHECKS');
+    expect(compile).toContain('-parse-as-library');
+    // Such a file is the program itself, and Swift refuses its statements in a library.
+    await buildSwiftProgram({
+      ...program,
+      outputPath: join(root, 'tools', 'HomeScript'),
+      sources: [],
+      generated: { 'main.swift': 'print("two")' },
+    });
+    const script = mac.calls.findLast((call) => call[1] === 'swiftc');
+    expect(script).not.toContain('-parse-as-library');
+    rmSync(join(root, 'tools', 'HomeScript'));
     expect(mac.calls.some((call) => call.includes('--sign'))).toBe(false);
     writeFileSync(source, 'SYNTAX ERROR');
     await expect(buildSwiftProgram(program)).rejects.toMatchObject({
@@ -304,10 +317,9 @@ describe('buildMacosApp', () => {
       entitlementsPath,
       '<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>',
     );
-    // This Mac does not read entitlements back, so the audit after signing refuses the build.
-    await expect(
-      build({ signing: { entitlementsPath, timestamp: false, teamIdentifier: TEAM } }),
-    ).rejects.toThrow(/entitlement/i);
+    await build({
+      signing: { entitlementsPath, timestamp: false, teamIdentifier: TEAM },
+    });
     const sign = mac.calls.find((call) => call.includes('--sign')) ?? [];
     expect(sign).toContain('--timestamp=none');
     expect(sign).toContain('--entitlements');
@@ -328,6 +340,30 @@ describe('buildMacosApp', () => {
     await expect(build()).rejects.toMatchObject({ code: 'COMMAND_FAILED' });
     expect(readFileSync(first.executablePath, 'utf8')).toContain('print("one")');
     expect(readdirSync(join(root, 'build.noindex'))).toEqual(['Home.app']);
+  });
+
+  test('an app has a name in the language of its reader, and a program macOS can name', async () => {
+    const { build } = setup();
+    for (const name of ['Übersicht', 'カフェ', 'Cafe\u0301 2']) {
+      const { appPath, executablePath } = await build({ name });
+      expect(appPath).toEndWith(`/${name}.app`);
+      expect(executablePath).toEndWith(`/${name}.app/Contents/MacOS/home`);
+      expect(readFileSync(join(appPath, 'Contents/Info.plist'), 'utf8')).toContain(
+        `<string>${name}</string>`,
+      );
+    }
+    const named = await build({ name: 'カフェ', executableName: 'Cafe' });
+    expect(named.executablePath).toEndWith('/Contents/MacOS/Cafe');
+    for (const name of [
+      '',
+      ' カフェ',
+      'カフェ ',
+      'カ/フ',
+      'カ:フ',
+      '.カフェ',
+      'カ\u202eフ',
+    ])
+      await expect(build({ name })).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
   });
 
   test('a name that leaves the app and a place that is no build place are refused', async () => {
@@ -373,6 +409,7 @@ describe('installMacosApp', () => {
     const { build, install, root, bundlePath } = setup();
     const { appPath } = await build();
     const archive = join(root, 'Home.zip');
+    writeFileSync(archive, '');
     mkdirSync(`${archive}.contents`);
     cpSync(appPath, join(`${archive}.contents`, 'Home.app'), { recursive: true });
     await install(archive);
@@ -383,7 +420,7 @@ describe('installMacosApp', () => {
     const own = setup();
     const { appPath } = await own.build();
     await own.install(appPath);
-    const foreign = setup(fakeMac({ team: 'Z9Y8X7W6V5' }));
+    const foreign = setup(createTestMac({ team: 'Z9Y8X7W6V5' }));
     const other = await foreign.build();
     own.mac.processes.set(process.pid, {
       command: join(own.bundlePath, 'Contents/MacOS/Home'),
@@ -406,6 +443,41 @@ describe('installMacosApp', () => {
     await expect(inspectMacosApp(place)).rejects.toMatchObject(foreign);
     await expect(uninstallMacosApp(place)).rejects.toMatchObject(foreign);
     expect(existsSync(bundlePath)).toBe(true);
+  });
+
+  test('is taken from the developer who signed this program when nobody names one', async () => {
+    const { build, install, mac } = setup();
+    const { appPath } = await build();
+    const own = { command: '/x/home', signature: { identifier: 'x', runtime: true } };
+    const signedBy = (team: string) =>
+      mac.processes.set(process.pid, {
+        ...own,
+        signature: { ...own.signature, team },
+      });
+    const asOwn = () => install(appPath, { teamIdentifier: undefined });
+    await expect(asOwn()).rejects.toMatchObject({
+      code: 'INVALID_CONFIG',
+      message: expect.stringContaining('no signature of a developer'),
+    });
+    // What codesign says of a program that was signed only for this Mac.
+    signedBy('not set');
+    expect(await readMacosSignature(undefined, mac.runner)).toEqual({
+      identifier: 'x',
+      teamIdentifier: null,
+    });
+    await expect(asOwn()).rejects.toMatchObject({ code: 'INVALID_CONFIG' });
+    signedBy('Z9Y8X7W6V5');
+    await expect(asOwn()).rejects.toMatchObject({ code: 'VERIFICATION_FAILED' });
+    signedBy(TEAM);
+    expect((await asOwn()).state).toBe('installed');
+  });
+
+  test('says when there is nothing to install', async () => {
+    const { install, root } = setup();
+    for (const name of ['None.app', 'None.app.zip'])
+      await expect(install(join(root, name))).rejects.toMatchObject({
+        code: 'SOURCE_MISSING',
+      });
   });
 
   test('the running app quits before the update, unless it is left to launchd', async () => {
@@ -471,12 +543,23 @@ describe('installMacosApp', () => {
     // With a window behind the app the person works in, it stays there.
     const behindArgs = ['--behind'];
     const behind = ['/usr/bin/open', '-g', bundlePath];
-    mac.front.pid = 1;
+    mac.front = 1;
     expect(await update(['Foreground'], { behindArgs })).toEqual([
       [...behind, '--args', '--behind'],
     ]);
     expect(await update(['Foreground'], {})).toEqual([behind]);
-    mac.front.pid = null;
+    // Told to stay behind, it does so also when nothing of it ran; only what was in front comes back there.
+    const stays = { behindArgs, open: 'behind' } as const;
+    const quietBehind = [...behind, '--args', '--behind'];
+    expect(await update([], stays)).toEqual([quietBehind]);
+    expect(await update(['UIElement'], stays)).toEqual([quietBehind]);
+    expect(await update(['UIElement'], { ...stays, quietArgs })).toEqual([quietly]);
+    expect(await update([], { ...stays, running: 'leave' })).toEqual([quietBehind]);
+    mac.front = null;
+    expect(await update(['Foreground'], stays)).toEqual([asPerson]);
+    mac.calls.length = 0;
+    expect((await install(appPath, stays)).state).toBe('current');
+    expect(opened()).toEqual([quietBehind]);
 
     mac.processes.set(1, {
       command: join(bundlePath, 'Contents/MacOS/Home'),
@@ -522,6 +605,60 @@ describe('installMacosApp', () => {
     expect(await uninstallMacosApp(place)).toBe(false);
     expect(existsSync(bundlePath)).toBe(false);
   });
+
+  test('a trial in another home does not find the app of the person', async () => {
+    const { source } = setup();
+    // The home of this process is the one of `person`; for any other account it is a trial.
+    const homes: Record<string, string> = {
+      person: homedir(),
+      root: '/var/another',
+    };
+    let account = 'root';
+    let commands: string[] = [];
+    const place = {
+      bundlePath: '/Applications/Home.app',
+      bundleIdentifier: BUNDLE,
+      runner: {
+        async runCommand(executable: string, args: readonly string[]) {
+          commands.push(executable);
+          const name = args[1] ?? account;
+          const stdout = `${name}:********:501:20::0:0:A Person:${homes[name]}:/bin/zsh\n`;
+          return { stdout, stderr: '', exitCode: 0 };
+        },
+      },
+    };
+    const install = (bundlePath: string) =>
+      installMacosApp({ ...place, bundlePath, source, teamIdentifier: TEAM });
+    const before = process.env.SUDO_USER;
+    try {
+      delete process.env.SUDO_USER;
+      for (const path of [place.bundlePath, '/Applications/../Applications/Home.app'])
+        await expect(install(path)).rejects.toMatchObject({ code: 'FOREIGN_HOME' });
+      expect(await inspectMacosApp(place)).toMatchObject({ installed: false, pids: [] });
+      expect(await uninstallMacosApp(place)).toBe(false);
+      // Nothing but the account was asked for: the app was not read and not told to quit.
+      expect(new Set(commands)).toEqual(new Set(['/usr/bin/id']));
+      // Someone else who called `sudo` changes nothing, and an app in the home of the trial is its own.
+      process.env.SUDO_USER = 'root';
+      await expect(install(place.bundlePath)).rejects.toMatchObject({
+        code: 'FOREIGN_HOME',
+      });
+      commands = [];
+      await inspectMacosApp({ ...place, bundlePath: join(scratch(), 'Home.app') });
+      expect(commands).toEqual([]);
+
+      // Root that the person called, and the person: the app is reached, and refused for its source.
+      const reached = { name: 'MacosCodesignError' };
+      process.env.SUDO_USER = 'person';
+      await expect(install(place.bundlePath)).rejects.toMatchObject(reached);
+      delete process.env.SUDO_USER;
+      account = 'person';
+      await expect(install(place.bundlePath)).rejects.toMatchObject(reached);
+    } finally {
+      if (before === undefined) delete process.env.SUDO_USER;
+      else process.env.SUDO_USER = before;
+    }
+  });
 });
 
 describe('verifyPeerApp', () => {
@@ -529,7 +666,7 @@ describe('verifyPeerApp', () => {
   const signed = { identifier: BUNDLE, team: TEAM, runtime: true };
 
   test('asks about the running process and accepts the app', async () => {
-    const mac = fakeMac();
+    const mac = createTestMac();
     mac.processes.set(700, { command: '/x', signature: signed });
     expect(
       await verifyPeerApp({ pid: 700 }, { ...app, runner: mac.runner }),
@@ -550,7 +687,7 @@ describe('verifyPeerApp', () => {
     ],
     ['no signature', undefined],
   ])('refuses a process with %s', async (_case, signature) => {
-    const mac = fakeMac();
+    const mac = createTestMac();
     // It says it is the app: the same path, the same name.
     const command = '/Users/example-user/Applications/Home.app/Contents/MacOS/Home';
     mac.processes.set(700, { command, ...(signature && { signature }) });
@@ -560,7 +697,7 @@ describe('verifyPeerApp', () => {
   });
 
   test('refuses a process that has started another program since it connected', async () => {
-    const mac = fakeMac();
+    const mac = createTestMac();
     mac.processes.set(700, { command: '/x', signature: signed });
     const peer = { pid: 700, pidVersion: 41 };
     const options = { ...app, runner: mac.runner };
@@ -584,7 +721,7 @@ describe('verifyPeerApp', () => {
   });
 
   test('gives codesign the time it is given', async () => {
-    const mac = fakeMac();
+    const mac = createTestMac();
     mac.processes.set(700, { command: '/x', signature: signed });
     const times: unknown[] = [];
     await verifyPeerApp(
@@ -604,7 +741,7 @@ describe('verifyPeerApp', () => {
   });
 
   test('refuses a number that is no process', async () => {
-    const { runner } = fakeMac();
+    const { runner } = createTestMac();
     await expect(verifyPeerApp({ pid: 0 }, { ...app, runner })).rejects.toMatchObject({
       code: 'VERIFICATION_FAILED',
     });
@@ -616,7 +753,7 @@ const HOME_APP = { name: 'Home', identifier: BUNDLE, teamIdentifier: TEAM };
 describe('createMacosService', () => {
   function service(options: Partial<MacosServiceOptions> = {}) {
     const home = scratch();
-    const launchd = fakeLaunchd();
+    const mac = createTestMac();
     const homeDirectory = options.homeDirectory ?? home;
     const bundlePath = macosServiceAppPath({ name: 'Home', homeDirectory });
     const app = { state: 'installed' };
@@ -635,19 +772,19 @@ describe('createMacosService', () => {
       program: { executable: 'home-service', args: ['serve'] },
       environment: { HOME_STATE: '/state' },
       logPath: join(home, 'Library', 'Logs', 'home.log'),
-      ready: async (_signal, { pid }) => {
+      ready: async () => {
         asked += 1;
-        pids.push(pid);
+        pids.push((await created.status()).pid);
         return answers.shift() ?? 'current';
       },
       homeDirectory: home,
-      adapter: launchd.adapter,
+      adapter: mac.launchd,
       runner: { runCommand: async () => ({ stdout: '[]', stderr: '', exitCode: 0 }) },
       ...options,
     });
     return {
       home,
-      launchd,
+      mac,
       app,
       created,
       program: join(bundlePath, 'Contents', 'MacOS', 'home-service'),
@@ -659,7 +796,7 @@ describe('createMacosService', () => {
   }
 
   test('one call installs, one restarts, one removes', async () => {
-    const { created, launchd, app, program, plistPath, asked } = service();
+    const { created, mac, app, program, plistPath, asked } = service();
     expect(await created.status()).toMatchObject({ installed: false, running: false });
     const installed = await created.install();
     expect(installed).toMatchObject({
@@ -667,7 +804,7 @@ describe('createMacosService', () => {
       installed: true,
       running: true,
     });
-    expect(launchd.state.job?.program).toBe(program);
+    expect(mac.job?.program).toBe(program);
     expect(statSync(plistPath).mode & 0o777).toBe(0o600);
     expect(readFileSync(plistPath, 'utf8')).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
 
@@ -676,7 +813,7 @@ describe('createMacosService', () => {
       action: 'unchanged',
       pid: installed.pid,
     });
-    expect(launchd.state.bootstraps).toBe(1);
+    expect(mac.starts.length).toBe(1);
     expect((await created.install({ force: true })).action).toBe('updated');
     const { pid } = await created.status();
     expect((await created.restart()).pid).not.toBe(pid);
@@ -712,7 +849,7 @@ describe('createMacosService', () => {
     plain.app.state = 'current';
     const interactive = service({
       homeDirectory: plain.home,
-      adapter: plain.launchd.adapter,
+      adapter: plain.mac.launchd,
       bundle: {
         ...HOME_APP,
         install: async () => plain.app,
@@ -724,12 +861,12 @@ describe('createMacosService', () => {
     expect(readFileSync(plain.plistPath, 'utf8')).toMatch(
       /<key>ProcessType<\/key>\s*<string>Interactive<\/string>/,
     );
-    expect(plain.launchd.state.bootstraps).toBe(2);
+    expect(plain.mac.starts.length).toBe(2);
   });
 
   test('a service that runs and does not answer is started again', async () => {
     let hangs = false;
-    const { created, launchd, app } = service({
+    const { created, mac, app } = service({
       readyTimeoutMs: 30,
       ready: () => (hangs ? new Promise(() => undefined) : Promise.resolve('current')),
     });
@@ -737,15 +874,15 @@ describe('createMacosService', () => {
     app.state = 'current';
     hangs = true;
     // The new process answers; the old one never did.
-    launchd.started = () => {
+    mac.started = () => {
       hangs = false;
     };
     expect(await created.install()).toMatchObject({ action: 'updated', running: true });
-    expect(launchd.state.bootstraps).toBe(2);
-    launchd.started = undefined;
+    expect(mac.starts.length).toBe(2);
+    mac.started = undefined;
     hangs = true;
     await expect(created.install()).rejects.toMatchObject({ code: 'NOT_READY' });
-    expect(launchd.state.bootstraps).toBe(3);
+    expect(mac.starts.length).toBe(3);
   });
 
   test('two checkouts with one app path are told apart by the installation they name', async () => {
@@ -754,7 +891,7 @@ describe('createMacosService', () => {
     const beside = (installation?: string) =>
       service({
         homeDirectory: mine.home,
-        adapter: mine.launchd.adapter,
+        adapter: mine.mac.launchd,
         bundle: {
           ...HOME_APP,
           install: async () => ({ state: 'current' }),
@@ -776,11 +913,11 @@ describe('createMacosService', () => {
       ])
         await expect(call()).rejects.toMatchObject(foreign);
     }
-    expect(mine.launchd.state.bootstraps).toBe(1);
+    expect(mine.mac.starts.length).toBe(1);
     expect((await beside('/work/one').status()).running).toBe(true);
     // The other checkout was deleted, so it cannot remove its service itself.
     expect(await beside('/work/two').uninstall({ owner: 'any' })).toBe(true);
-    expect(mine.launchd.state.job).toBeUndefined();
+    expect(mine.mac.job).toBeUndefined();
     expect(existsSync(mine.plistPath)).toBe(false);
     expect((await beside('/work/two').install()).action).toBe('installed');
 
@@ -789,7 +926,7 @@ describe('createMacosService', () => {
     await old.created.install();
     const adopting = service({
       homeDirectory: old.home,
-      adapter: old.launchd.adapter,
+      adapter: old.mac.launchd,
       bundle: {
         ...HOME_APP,
         install: async () => ({ state: 'current' }),
@@ -801,7 +938,7 @@ describe('createMacosService', () => {
   });
 
   test('a process of another build is replaced, and asked until the new one answers', async () => {
-    const { created, launchd, app, answers, pids } = service();
+    const { created, mac, app, answers, pids } = service();
     await created.install();
     app.state = 'current';
     expect((await created.install()).action).toBe('unchanged');
@@ -809,7 +946,7 @@ describe('createMacosService', () => {
     answers.push('outdated', 'outdated', 'current');
     const updated = await created.install();
     expect(updated.action).toBe('updated');
-    expect(launchd.state.bootstraps).toBe(2);
+    expect(mac.starts.length).toBe(2);
     expect(answers).toEqual([]);
     expect(pids.at(-1)).toBe(updated.pid);
     expect(pids.at(0)).not.toBe(updated.pid);
@@ -837,23 +974,32 @@ describe('createMacosService', () => {
         },
       },
     });
-    for (const call of [created.install, created.restart, created.stop, created.status])
+    for (const call of [created.install, created.restart, created.stop])
       await expect(call()).rejects.toMatchObject({ code: 'FOREIGN_HOME' });
+    // A question about it has an answer: there is none here.
+    expect(await created.status()).toMatchObject({
+      ...{ installed: false, running: false, pid: null, unfinished: false },
+    });
+    expect([await created.isCurrent(), await created.owns(process.pid)]).toEqual([
+      false,
+      false,
+    ]);
     expect(await created.uninstall()).toBe(false);
     expect(new Set(commands)).toEqual(new Set(['/usr/bin/id']));
     mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
     writeFileSync(join(home, 'Library', 'LaunchAgents', `${BUNDLE}.plist`), '');
-    await expect(created.uninstall()).rejects.toMatchObject({ code: 'FOREIGN_HOME' });
+    for (const call of [created.uninstall, created.status])
+      await expect(call()).rejects.toMatchObject({ code: 'FOREIGN_HOME' });
   });
 
   test('a stopped service stays installed until it is started again', async () => {
-    const { created, launchd, app, plistPath } = service();
+    const { created, mac, app, plistPath } = service();
     await expect(created.stop()).rejects.toMatchObject({ code: 'NOT_INSTALLED' });
     await created.install();
     app.state = 'current';
     const stopped = { installed: true, running: false, pid: null };
     expect(await created.stop()).toMatchObject(stopped);
-    expect(launchd.state.job).toBeUndefined();
+    expect(mac.job).toBeUndefined();
     expect(existsSync(plistPath)).toBe(true);
     expect(await created.stop()).toMatchObject(stopped);
     expect(await created.restart()).toMatchObject({ installed: true, running: true });
@@ -866,11 +1012,11 @@ describe('createMacosService', () => {
   });
 
   test('a new build restarts the service although its definition is the same', async () => {
-    const { created, launchd, app } = service();
+    const { created, mac, app } = service();
     await created.install();
     app.state = 'updated';
     expect((await created.install()).action).toBe('updated');
-    expect(launchd.state.bootstraps).toBe(2);
+    expect(mac.starts.length).toBe(2);
   });
 
   test('a service that does not answer fails with the place of its log', async () => {
@@ -884,14 +1030,38 @@ describe('createMacosService', () => {
     });
   });
 
+  test('a service that refuses while it starts is asked again, and the last reason is told', async () => {
+    let refusals = 2;
+    const starting = service({
+      ready: async () => {
+        if (refusals-- > 0) throw new Error('connection refused');
+        return 'current';
+      },
+    });
+    expect((await starting.created.install()).action).toBe('installed');
+    expect(starting.mac.starts.length).toBe(1);
+    for (const [ready, reason] of [
+      [
+        () => Promise.reject(new Error('the database is locked')),
+        'the database is locked',
+      ],
+      [async () => 'outdated' as const, 'an earlier build still answers'],
+    ] as const) {
+      const { created } = service({ ready, readyTimeoutMs: 250 });
+      await expect(created.install()).rejects.toMatchObject({
+        ...{ code: 'NOT_READY', message: expect.stringContaining(reason) },
+      });
+    }
+  });
+
   test('the label of another installation is refused, loaded or waiting for the login', async () => {
     const mine = service();
     await mine.created.install();
     const other = service({
       homeDirectory: mine.home,
-      adapter: mine.launchd.adapter,
+      adapter: mine.mac.launchd,
       bundle: { ...HOME_APP, name: 'Other', install: async () => ({ state: 'current' }) },
-      runner: fakeMac().runner,
+      runner: createTestMac().runner,
     });
     const foreign = {
       code: 'FOREIGN_OWNER',
@@ -900,8 +1070,8 @@ describe('createMacosService', () => {
     };
     await expect(other.created.install()).rejects.toMatchObject(foreign);
     await expect(other.created.stop()).rejects.toMatchObject(foreign);
-    expect(mine.launchd.state.job).toBeDefined();
-    mine.launchd.state.job = undefined;
+    expect(mine.mac.job).toBeDefined();
+    mine.mac.jobs.clear();
     await expect(other.created.uninstall()).rejects.toMatchObject(foreign);
     expect(existsSync(mine.plistPath)).toBe(true);
   });
@@ -919,9 +1089,9 @@ describe('createMacosService', () => {
 
     test('is installed, updated, restarted and removed, and the file stays', async () => {
       const placed = { state: 'installed' };
-      const { created, launchd, plistPath, program } = alone({}, async () => placed);
+      const { created, mac, plistPath, program } = alone({}, async () => placed);
       expect((await created.install()).action).toBe('installed');
-      expect(launchd.state.job?.program).toBe(program);
+      expect(mac.job?.program).toBe(program);
       const plist = readFileSync(plistPath, 'utf8').replace(/\s+/g, '');
       expect(plist).toContain(`<string>${program}</string><string>serve</string>`);
       expect(plist).not.toContain('AssociatedBundleIdentifiers');
@@ -943,12 +1113,12 @@ describe('createMacosService', () => {
     });
 
     test('is restarted when `ready` finds the old build after an update from elsewhere', async () => {
-      const { created, answers, launchd } = alone();
+      const { created, answers, mac } = alone();
       await created.install();
       expect((await created.install()).action).toBe('unchanged');
       answers.push('outdated', 'current');
       expect((await created.install()).action).toBe('updated');
-      expect(launchd.state.bootstraps).toBe(2);
+      expect(mac.starts.length).toBe(2);
     });
 
     test('names an app that is not on this Mac, and an app of its own when it has one', async () => {
@@ -968,7 +1138,7 @@ describe('createMacosService', () => {
     test('does not replace the service of another program with the same label', async () => {
       const mine = alone();
       await mine.created.install();
-      const other = alone({ homeDirectory: mine.home, adapter: mine.launchd.adapter });
+      const other = alone({ homeDirectory: mine.home, adapter: mine.mac.launchd });
       const foreign = {
         code: 'FOREIGN_OWNER',
         message: expect.stringContaining(mine.program),
@@ -980,12 +1150,12 @@ describe('createMacosService', () => {
         other.created.uninstall,
       ])
         await expect(call()).rejects.toMatchObject(foreign);
-      expect(mine.launchd.state.bootstraps).toBe(1);
-      expect(mine.launchd.state.job?.program).toBe(mine.program);
+      expect(mine.mac.starts.length).toBe(1);
+      expect(mine.mac.job?.program).toBe(mine.program);
     });
 
     test('is refused before launchd hears of it when there is nothing to run', async () => {
-      const { created, launchd, program } = alone();
+      const { created, mac, program } = alone();
       rmSync(program);
       const missing = {
         code: 'NOT_INSTALLED',
@@ -994,7 +1164,7 @@ describe('createMacosService', () => {
       await expect(created.install()).rejects.toMatchObject(missing);
       writeFileSync(program, 'one', { mode: 0o600 });
       await expect(created.install()).rejects.toMatchObject(missing);
-      expect(launchd.state.bootstraps).toBe(0);
+      expect(mac.starts.length).toBe(0);
     });
 
     test('is told apart from a program in an app when it is described', () => {

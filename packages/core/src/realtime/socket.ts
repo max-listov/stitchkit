@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { StitchLogger } from '../internal/logger';
 import { zodIssues } from '../internal/zod-issues';
+import { parseArrived, parseArrivedArguments } from './arrived';
 import type {
   RealtimeEmitArguments,
   RealtimeEventDefinition,
@@ -241,7 +242,7 @@ export function parseRealtimeRequestAcknowledgement<TAck extends z.ZodType>(
       refusal.issues,
     );
   }
-  const parsed = schema.safeParse(value);
+  const parsed = parseArrived(schema, value, direction);
   if (parsed.success) return parsed.data;
   const rejected = realtimeContractViolation({
     event,
@@ -328,7 +329,8 @@ export function createValidatedRealtimeEmitter<
           );
           return;
         }
-        const ack = definition.ack?.safeParse(value);
+        const ack =
+          definition.ack && parseArrived(definition.ack, value, inboundDirection);
         if (!ack?.success) {
           if (ack) {
             reportRejected(
@@ -401,7 +403,7 @@ export function createValidatedRealtimeSocket<
           definition,
           wireArgs,
         );
-        const parsed = definition.args.safeParse(values);
+        const parsed = parseArrivedArguments(definition, values, inboundDirection);
         if (!parsed.success) {
           const rejected = realtimeContractViolation({
             event,

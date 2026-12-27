@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 2,
+  "kind": "application",
+  "identity": {
+    "slug": "stitchkit-site-starter",
+    "name": "StitchKit Site Starter",
+    "description": {
+      "en": "A site of ready pages in several languages."
+    }
+  },
+  "roles": [
+    {
+      "name": "web",
+      "workingDirectory": ".",
+      "commands": {
+        "development": {
+          "executable": "bun",
+          "args": [
+            "node_modules/vite/bin/vite.js"
+          ]
+        },
+        "production": {
+          "executable": "bun",
+          "args": [
+            "node_modules/vite/bin/vite.js",
+            "preview"
+          ]
+        }
+      },
+      "listener": {
+        "portVariable": "PORT",
+        "bindVariable": "BIND_HOST",
+        "readinessPath": "/"
+      },
+      "drainFloorMs": 0
+    }
+  ],
+  "build": {
+    "command": {
+      "executable": "bun",
+      "args": [
+        "node_modules/vite/bin/vite.js",
+        "build"
+      ]
+    },
+    "artifacts": [
+      "dist"
+    ]
+  },
+  "requires": [],
+  "release": {},
+  "env": {
+    "variables": [
+      {
+        "name": "BIND_HOST",
+        "shape": "string",
+        "required": false,
+        "secret": false
+      },
+      {
+        "name": "PORT",
+        "shape": "integer",
+        "required": false,
+        "secret": false
+      }
+    ]
+  }
+}

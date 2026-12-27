@@ -122,7 +122,7 @@ test('mounted expected failures are quiet on the invoker and CLI JSON/text paths
     reply: (message) =>
       message.method === 'tools/call' && status !== 200 ? { status, raw: secret } : {},
   });
-  const definitions = await mountConnections([
+  const { tools: definitions } = await mountConnections([
     defineMcpClientConnection({
       name: secret,
       transport: { url: fixture.url.href },
@@ -251,7 +251,7 @@ test('unknown tool errors scrub console and public output while observers keep e
     expect(logger).not.toHaveBeenCalled();
     let fail = false;
     const fixture = mcpFixture();
-    const definitions = await mountConnections([
+    const { tools: definitions } = await mountConnections([
       defineMcpClientConnection({
         name: 'unknown',
         transport: { url: fixture.url.href },
@@ -310,7 +310,7 @@ test('remote isError envelopes retain code, details, hint and declared retryabil
           }
         : {},
   });
-  const definitions = await mountConnections([
+  const { tools: definitions } = await mountConnections([
     defineMcpClientConnection({
       name: 'remote',
       transport: { url: fixture.url.href },

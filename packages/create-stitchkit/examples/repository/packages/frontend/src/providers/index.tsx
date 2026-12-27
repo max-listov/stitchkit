@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { publicApiOrigin, publicRealtimeOrigin } from '@/lib/api/place';
+import { publicApiUrl } from '@/lib/api/place';
 import { ClientProviders } from './client-providers';
 
 /**
@@ -12,14 +12,8 @@ import { ClientProviders } from './client-providers';
  * build time is what lets one artifact serve every address it is routed to; a
  * `NEXT_PUBLIC_` variable would have frozen one into the bundle.
  *
- * `undefined` for both is the normal answer for a single-origin deployment.
+ * `undefined` is the normal answer for a single-origin deployment.
  */
 export function Providers({ children }: { children: ReactNode }) {
-  return (
-    <ClientProviders
-      origins={{ api: publicApiOrigin(), realtime: publicRealtimeOrigin() }}
-    >
-      {children}
-    </ClientProviders>
-  );
+  return <ClientProviders apiPublicUrl={publicApiUrl()}>{children}</ClientProviders>;
 }

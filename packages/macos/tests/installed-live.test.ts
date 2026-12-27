@@ -84,6 +84,8 @@ test.skipIf(process.platform !== 'darwin')(
       const bundle = join(root, 'Check.app');
       await run('/usr/bin/codesign', '--force', '--sign', '-', bundle);
       offer(first);
+      // macOS says "Class … is implemented in both one.dylib and two.dylib" for every class of the app.
+      // That is meant: each build brings its own, and only plain values and objects of macOS go across.
       child = Bun.spawn([program], { stdout: 'ignore', stderr: 'inherit' });
       await until('the first build runs', () => read('log').includes('first |'), state);
 

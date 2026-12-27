@@ -7,6 +7,7 @@ import {
   type WorkScopeLimits,
   type WorkScopePlacement,
 } from '../src/entrypoints/service-host/work';
+import { carriedEnv } from '../src/process/carried-env';
 import { WORK_ROOT_FLAG, workRootEntry } from '../src/process/work-root';
 import { workCommandWith } from '../src/service-host/work/command';
 import { launchWorkWith } from '../src/service-host/work/launch';
@@ -215,7 +216,7 @@ describe('service-host/work scope command', () => {
       ).toBe('user-manager-unreachable');
   });
 
-  test('a systemd older than 254, an absent one and another platform are refused by name', async () => {
+  test('a systemd without `--collect`, an absent one and another platform are refused by name', async () => {
     const placement = {
       kind: 'transient-scope',
       manager: 'system',
@@ -224,7 +225,7 @@ describe('service-host/work scope command', () => {
     const old = scopeHost();
     old.state.answer = () => ({
       exitCode: 0,
-      stdout: 'systemd 253 (253.5-1)\n',
+      stdout: 'systemd 235 (235)\n',
       stderr: '',
     });
     expect(await reasonOf(placed(placement, old.host))).toBe('systemd-too-old');
@@ -232,10 +233,20 @@ describe('service-host/work scope command', () => {
       { executable: '/usr/bin/systemd-run', args: ['--version'], env: {} },
     ]);
     const edge = scopeHost();
-    edge.state.answer = () => ({ exitCode: 0, stdout: 'systemd 254\n', stderr: '' });
-    expect((await placed(placement, edge.host)).args).toContain(
-      '--expand-environment=no',
-    );
+    // The option is one an older systemd-run does not know, and does not need.
+    for (const [version, told] of [
+      [236, false],
+      [253, false],
+      [254, true],
+    ] as const) {
+      const stdout = `systemd ${version}\n`;
+      edge.state.answer = () => ({ exitCode: 0, stdout, stderr: '' });
+      const { args } = await placed(placement, edge.host);
+      expect([version, args.includes('--expand-environment=no')]).toEqual([
+        version,
+        told,
+      ]);
+    }
 
     const absent = scopeHost();
     absent.state.answer = () => {
@@ -365,7 +376,7 @@ describe('service-host/work scope command', () => {
     ]);
     expect(root.unit).toBeNull();
     // The root writes the variable itself, once it knows its own instance.
-    expect(root.env).toEqual({ PATH: '/usr/bin' });
+    expect(carriedEnv(root.env)).toEqual({ PATH: '/usr/bin' });
     expect(fake.state.commands).toEqual([]);
 
     const scope = await placed({

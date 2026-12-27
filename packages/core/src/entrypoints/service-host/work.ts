@@ -10,6 +10,10 @@ export {
   workCommand,
 } from '../../service-host/work/command';
 export {
+  type DetachedCommandOptions,
+  startDetachedCommand,
+} from '../../service-host/work/detached';
+export {
   WorkLaunchError,
   type WorkLaunchErrorReason,
 } from '../../service-host/work/errors';

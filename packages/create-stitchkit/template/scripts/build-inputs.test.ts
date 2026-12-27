@@ -16,7 +16,7 @@ function withInput(path: string, digest: string): ProjectDeclaration {
   if (!build) throw new Error('the template declares a build');
   return {
     ...appDeclaration,
-    build: { ...build, inputs: [{ name: 'catalogue', path, digest }] },
+    build: { ...build, inputs: [{ name: 'prices', path, digest }] },
   };
 }
 
@@ -31,14 +31,14 @@ test('this template declares no build inputs, and that is the answer', () => {
 test('a declared input whose bytes changed is refused by name', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'starter-inputs-'));
   try {
-    await writeFile(join(directory, 'catalogue.json'), '{"items":2}');
+    await writeFile(join(directory, 'prices.json'), '{"items":2}');
     // The digest of what the author froze — not of what is on disk now. This is
     // the whole failure mode: the filename still resolves, so nothing else in
     // the build notices that two builds of one source now differ.
     const stale = digestOf('{"items":1}');
     expect(() =>
-      assertDeclaredBuildInputs(withInput('catalogue.json', stale), directory),
-    ).toThrow(/"catalogue".*no longer matches its digest/s);
+      assertDeclaredBuildInputs(withInput('prices.json', stale), directory),
+    ).toThrow(/"prices".*no longer matches its digest/s);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -48,9 +48,9 @@ test('a declared input that matches its digest passes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'starter-inputs-'));
   try {
     const frozen = '{"items":2}';
-    await writeFile(join(directory, 'catalogue.json'), frozen);
+    await writeFile(join(directory, 'prices.json'), frozen);
     expect(() =>
-      assertDeclaredBuildInputs(withInput('catalogue.json', digestOf(frozen)), directory),
+      assertDeclaredBuildInputs(withInput('prices.json', digestOf(frozen)), directory),
     ).not.toThrow();
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -61,8 +61,8 @@ test('a declared input that is not there names itself', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'starter-inputs-'));
   try {
     expect(() =>
-      assertDeclaredBuildInputs(withInput('catalogue.json', digestOf('{}')), directory),
-    ).toThrow(/Declared build input "catalogue" is missing/);
+      assertDeclaredBuildInputs(withInput('prices.json', digestOf('{}')), directory),
+    ).toThrow(/Declared build input "prices" is missing/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

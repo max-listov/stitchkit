@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { STARTER_LANE_VARIANTS } from './starter-lane-options';
 import {
   PROFILES,
   releaseProfile,
@@ -68,18 +69,11 @@ function workflowCoverageProblems(source: string): string[] {
     supervised: 'supervised',
     starter: 'starter',
   };
-  // A lane that proves a shared leaf waits for that leaf and for nothing else.
-  const leafConsumers: Record<string, string> = {
-    'darwin-contained-files': 'darwin-native',
-  };
   for (const [name, selector] of Object.entries(selectors)) {
     const job = jobs[name];
     if (job?.if !== `needs.plan.outputs.${selector} == 'true'`)
       problems.push(`${name}: selector`);
-    const leaf = leafConsumers[name];
-    const planned = leaf === undefined ? 'plan' : JSON.stringify(['plan', leaf]);
-    const needs = typeof job?.needs === 'string' ? job.needs : JSON.stringify(job?.needs);
-    if (needs !== planned) problems.push(`${name}: planning dependency`);
+    if (job?.needs !== 'plan') problems.push(`${name}: planning dependency`);
   }
   for (const [name, job] of Object.entries(jobs)) {
     if (job['continue-on-error'] !== undefined && job['continue-on-error'] !== false)
@@ -128,7 +122,7 @@ function workflowCoverageProblems(source: string): string[] {
   const starter = jobs.starter?.strategy?.matrix;
   if (
     starter?.mode !== '${{ fromJSON(needs.plan.outputs.starter-modes) }}' ||
-    JSON.stringify(starter?.variant) !== JSON.stringify(['blank', 'repository']) ||
+    JSON.stringify(starter?.variant) !== JSON.stringify(STARTER_LANE_VARIANTS) ||
     JSON.stringify(starter?.browser) !== JSON.stringify(['chromium', 'webkit'])
   )
     problems.push('starter: incomplete matrix');
@@ -136,16 +130,15 @@ function workflowCoverageProblems(source: string): string[] {
   if (!Array.isArray(darwin?.include) || darwin.include.length !== 2)
     problems.push('darwin: incomplete matrix');
   if (JSON.stringify(jobs['darwin-native']?.strategy?.matrix) !== JSON.stringify(darwin))
-    problems.push('darwin: leaf matrix differs from its proofs');
-  for (const [name, dependency] of [
-    ['universal-native-build', 'darwin-native'],
-    ['universal-native-run', 'universal-native-build'],
-  ]) {
-    if (!name || !dependency) throw new Error('Invalid universal evidence edge');
+    problems.push('darwin: source matrix differs from its proofs');
+  for (const [name, needs] of Object.entries({
+    'universal-native-build': 'plan',
+    'universal-native-run': ['plan', 'universal-native-build'],
+  })) {
     const job = jobs[name];
     if (job?.if !== "needs.plan.outputs.darwin == 'true'")
       problems.push(`${name}: selector`);
-    if (JSON.stringify(job?.needs) !== JSON.stringify(['plan', dependency]))
+    if (JSON.stringify(job?.needs) !== JSON.stringify(needs))
       problems.push(`${name}: shared dependency`);
   }
   if (
@@ -347,11 +340,11 @@ describe('CI evidence parity', () => {
     }
   });
 
-  test('a release commit is gated on its own branch before master sees it', () => {
+  test('a release commit is gated on its own branch before main sees it', () => {
     // The push trigger is what makes the branch run a PUSH run for the exact
     // SHA, which is the only kind `select-ci-run` accepts. Without it the
     // release branch produces no evidence and the local gate is the only gate.
-    expect(CI).toContain("branches: [master, main, 'release/**']");
+    expect(CI).toContain("branches: [main, 'release/**']");
     expect(PLAN).toContain('ciAlreadyAnsweredFor');
     expect(CI).toContain('bun --filter stitchkit test');
     expect(CI).toContain("bun scripts/test-suites.ts scripts 'scripts orphans'");
@@ -373,8 +366,10 @@ describe('CI evidence parity', () => {
     ).toContain('universal-native-run: shared dependency');
     expect(
       workflowCoverageProblems(
-        // The first such edge in the file is the packed lane's.
-        CI.replace('needs: [plan, darwin-native]', 'needs: plan'),
+        CI.replace(
+          /( {2}darwin-contained-files:\n(?: {4}.*\n)*? {4}needs: )plan\n/,
+          '$1[plan, portable]\n',
+        ),
       ),
     ).toContain('darwin-contained-files: planning dependency');
     expect(
@@ -386,8 +381,8 @@ describe('CI evidence parity', () => {
     expect(
       workflowCoverageProblems(
         CI.replace(
-          'needs: [plan, darwin-native]\n    runs-on: ubuntu-latest',
-          'needs: [plan, darwin-contained-files]\n    runs-on: ubuntu-latest',
+          /( {2}universal-native-build:\n(?: {4}.*\n)*? {4}needs: )plan\n/,
+          '$1[plan, darwin-contained-files]\n',
         ),
       ),
     ).toContain('universal-native-build: shared dependency');

@@ -442,7 +442,7 @@ describe('MCP connections over Streamable HTTP', () => {
     const server = startJsonMcp({
       onCall: (name, args) => ({ structuredContent: { tool: name, args } }),
     });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({ name: 'weather', transport: { url: server.url } }),
     ]);
     expect(tools.map((tool) => tool.name).sort()).toEqual(['blocked', 'echo', 'sum']);
@@ -455,7 +455,7 @@ describe('MCP connections over Streamable HTTP', () => {
 
   test('tools.allow keeps only the whitelist and tools.block removes from it', async () => {
     const server = startJsonMcp({});
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'filtered',
         transport: { url: server.url },
@@ -477,7 +477,7 @@ describe('MCP connections over Streamable HTTP', () => {
 
   test('a 404 falls back to legacy HTTP+SSE and still discovers and calls', async () => {
     const server = startSseMcp();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({ name: 'legacy', transport: { url: server.url } }),
     ]);
     expect(tools.map((tool) => tool.name).sort()).toEqual(['blocked', 'echo', 'sum']);
@@ -488,7 +488,7 @@ describe('MCP connections over Streamable HTTP', () => {
   test('400 and 405 open the SSE fallback exactly as 404 does', async () => {
     for (const status of [400, 405]) {
       const server = startSseMcp({ postStatus: status });
-      const tools = await mountConnections([
+      const { tools } = await mountConnections([
         defineMcpClientConnection({
           name: `legacy-${status}`,
           transport: { url: server.url },
@@ -509,7 +509,7 @@ describe('MCP connections over Streamable HTTP', () => {
           : undefined,
       onCall: (name) => ({ structuredContent: { name } }),
     });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'guarded',
         transport: { url: server.url },
@@ -537,7 +537,7 @@ describe('MCP connections over Streamable HTTP', () => {
     const server = startJsonMcp({
       deny: (_request, body) => (body.method === 'tools/call' ? 403 : undefined),
     });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'forbidden',
         transport: { url: server.url },
@@ -569,7 +569,7 @@ describe('MCP connections over Streamable HTTP', () => {
   test('mount lifecycle gates and transforms foreign tool results', async () => {
     const server = startJsonMcp({ onCall: () => ({ structuredContent: { ok: true } }) });
     const seen: string[] = [];
-    const definitions = await mountConnections([
+    const { tools: definitions } = await mountConnections([
       defineMcpClientConnection({ name: 'gated', transport: { url: server.url } }),
     ]);
     const tools = mountAgent([], {
@@ -614,7 +614,7 @@ describe('MCP connections over Streamable HTTP', () => {
 
   test('a CRLF-framed legacy SSE server still discovers and calls', async () => {
     const server = startSseMcp({ crlf: true });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({ name: 'crlf-legacy', transport: { url: server.url } }),
     ]);
     expect(tools.map((tool) => tool.name).sort()).toEqual(['blocked', 'echo', 'sum']);
@@ -624,7 +624,7 @@ describe('MCP connections over Streamable HTTP', () => {
 
   test('a CRLF-framed Streamable HTTP SSE response still discovers and calls', async () => {
     const server = startStreamableSseMcp();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'crlf-streamable',
         transport: { url: server.url },
@@ -670,7 +670,7 @@ describe('MCP connections over Streamable HTTP', () => {
 
   test('a non-2xx SSE POST leaves no unhandled rejection after teardown', async () => {
     const server = startFlakySseMcp();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({ name: 'flaky', transport: { url: server.url } }),
     ]);
     const rejections: unknown[] = [];

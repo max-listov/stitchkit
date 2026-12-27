@@ -9,6 +9,7 @@
  * `/usr/bin/ss` or `/usr/sbin/ss`; without it the check answers `socket-unverifiable`.
  */
 
+export { embeddedFile } from '../internal/bun-command';
 export {
   freezeManifestTrustRoot,
   type ManifestSignature,
@@ -50,6 +51,14 @@ export {
   DEFAULT_ARTIFACT_MAX_FILES,
 } from '../service-host/artifact-manifest';
 export {
+  type BuildBunProgramOptions,
+  type BuiltBunProgram,
+  type BunProgramPlugin,
+  type BunProgramTarget,
+  buildBunProgram,
+} from '../service-host/bun-program';
+export { BunProgramError } from '../service-host/bun-program-error';
+export {
   type ConfigReloader,
   type ConfigReloaderClock,
   type ConfigReloaderError,
@@ -69,6 +78,11 @@ export {
   startConfigReloader,
 } from '../service-host/config-reloader';
 export type { ServiceHostPathState } from '../service-host/host-adapter';
+export {
+  explainHostRefusal,
+  type HostRefusalCode,
+  type HostRefusalHints,
+} from '../service-host/host-refusal';
 export {
   type ArgvMatchMode,
   createDefaultProcessIdentityAdapter,
@@ -121,6 +135,27 @@ export {
   LaunchdSessionTypeSchema,
   renderLaunchdPlist,
 } from '../service-host/launchd-render';
+export type { ServiceProcesses } from '../service-host/process-names';
+export {
+  createProductPause,
+  type PausableService,
+  type ProductPause,
+  ProductPauseError,
+  type ProductPauseErrorCode,
+  type ProductPauseOptions,
+  type ProductPausePart,
+  type ProductPauseRecord,
+  ProductPauseRecordSchema,
+  type ProductPauseResult,
+  type ProductResumeResult,
+  servicePart,
+} from '../service-host/product-pause';
+export {
+  type InstalledProgram,
+  type InstallProgramOptions,
+  installProgram,
+} from '../service-host/program-place';
+export type { ServiceReady } from '../service-host/service-readiness';
 export {
   type ApplySystemdUnitOptions,
   installAndStartSystemdUnit,
@@ -151,6 +186,12 @@ export {
   SystemdUnitError,
   type SystemdUnitErrorCode,
 } from '../service-host/systemd-render-shared';
+export { createSystemdService } from '../service-host/systemd-service';
+export type {
+  SystemdService,
+  SystemdServiceOptions,
+  SystemdServiceStatus,
+} from '../service-host/systemd-service-contract';
 export {
   type CheckSystemdTimerPairOptions,
   checkSystemdTimerPair,

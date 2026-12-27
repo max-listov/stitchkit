@@ -1,0 +1,40 @@
+@import "@fontsource-variable/montserrat";
+@import "tailwindcss";
+
+/* The look of the site: its font and colours, once for light and once for dark. */
+@theme {
+  --font-sans: "Montserrat Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: light-dark(#ffffff, #121212);
+  --color-ink: light-dark(#161616, #f2f2f2);
+  --color-muted: light-dark(#5c5c5c, #a8a8a8);
+  --color-line: light-dark(#e4e4e4, #2e2e2e);
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+}
+
+@layer components {
+  .link {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .button {
+    border-radius: 0.75rem;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    padding: 0.75rem 1.25rem;
+    font-weight: 500;
+  }
+  .link:focus-visible,
+  .button:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: 4px;
+  }
+}

@@ -1,15 +1,14 @@
-import { appDeclaration } from '@app/config/declaration';
+import { appIdentity } from '@app/config/app-identity';
 import { dehydrate, HydrationBoundary } from '@tanstack/react-query';
 import type { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
-import { catalogueIsOpen } from '@/env';
+import { HomePage } from '@/components/home-page';
+import { RepositorySummary } from '@/components/repository-summary';
 import { localeParam } from '@/i18n/locale-param';
-import { publicRealtimeOrigin } from '@/lib/api/place';
+import { publicApiUrl } from '@/lib/api/place';
 import { useRepository } from '@/lib/api/queries';
 import { createServerRepositoryApi } from '@/lib/api/server-client';
 import { getQueryClient } from '@/lib/query-client';
 import { createPageMetadata } from '@/lib/seo/metadata';
-import { StarterPage } from './starter-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,27 +22,23 @@ export async function generateMetadata({
 }
 
 export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const appLocale = localeParam(locale);
+  const locale = localeParam((await params).locale);
   const queryClient = getQueryClient();
   const api = createServerRepositoryApi();
-  const t = await getTranslations('App');
   await queryClient.prefetchQuery({
     queryKey: useRepository.getKey(),
     queryFn: () => api.read(),
   });
 
   return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <StarterPage
-        applicationName={appDeclaration.identity.name}
-        applicationDescription={appDeclaration.identity.description[appLocale]}
-        heroTitle={t('heroTitle')}
-        catalogueLabel={t('ui')}
-        catalogueOpen={catalogueIsOpen()}
-        locale={appLocale}
-        realtimeOrigin={publicRealtimeOrigin()}
-      />
-    </HydrationBoundary>
+    <HomePage
+      description={appIdentity.description[locale]}
+      name={appIdentity.name}
+      realtimeOrigin={publicApiUrl()}
+    >
+      <HydrationBoundary state={dehydrate(queryClient)}>
+        <RepositorySummary />
+      </HydrationBoundary>
+    </HomePage>
   );
 }

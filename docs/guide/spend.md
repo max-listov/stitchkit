@@ -120,9 +120,25 @@ left on disk. Only a record that could be neither spooled nor stored refuses the
 
 ## Afterwards
 
-- `reconcilePendingSpend({ store, reconcilers, maxPendingAgeMs })` asks each provider for
-  the cost of attempts still `pending` (OpenRouter: `GET /api/v1/generation?id=`) and
-  settles rank-3 receipts. Pass `maxPendingAgeMs` so an attempt whose reconciler still
+- **`gateway.beginStream(provider, { path, method? })`** admits and records paid
+  non-HTTP streams (such as live voice WebSockets) through the exact same
+  attribution, `admit` refusal and fail-closed `store.begin` door as HTTP calls.
+  The returned `SpendStreamHandle` exposes `attemptId`, `attempt`, `origin`,
+  `webSocketOrigin` (`https:` → `wss:`, `http:` → `ws:`), `headers()`, and an
+  idempotent `settle({ outcome, facts, rank })` that preserves unknown cost as
+  `unknown`/`pending` (never `0`) and routes ledger failures to `onLedgerError`.
+- **`reconcilePendingSpend({ store, reconcilers, maxPendingAgeMs })`** asks each provider for
+  the cost of attempts still `pending` (OpenRouter via `createOpenRouterSpendReconciler`,
+  Deepgram via `createDeepgramSpendReconciler`) and settles rank-3 receipts.
+  Qualified pre-execution HTTP 402 credit refusals (`qualifyPreExecutionCreditRefusal`:
+  failed HTTP 402 with zero observed usage/cost/work facts) settle immediately as
+  `costStatus: 'unknown'` with `failureCode: 'pre-execution-credit-refusal'` without
+  calling the provider billing API and without fabricating a zero cost.
+  Use `planSpendReconcileFailure` for bounded exponential backoff and structured failure
+  classification across delayed receipts, access errors and missing request IDs, and
+  `calculateSpendRunway` to compute remaining provider credit runway in days (`null`
+  when trailing spend is zero).
+  Pass `maxPendingAgeMs` so an attempt whose reconciler still
   returns `undefined` (for example a 404 or missing `total_cost`) after that age — measured
   from `record.receipt.at`, or `record.attempt.startedAt` when no receipt exists — settles
   as `costStatus: 'unknown'` with `failureCode: 'price-never-reported'` instead of staying
@@ -133,6 +149,13 @@ left on disk. Only a record that could be neither spooled nor stored refuses the
   came back to them as `orphaned`, cost `unknown`. The store needs `openAttempts`, which
   returns attempts with no closing receipt (no receipt yet or a receipt whose `outcome` is
   still `pending`, such as after `reconcilePendingSpend`).
+- `markSpendDiscarded({ store, runId, attemptIds, limit })` marks `succeeded` paid calls
+  whose output was later discarded by the application (for example, a superseded run or
+  unpublished action) as `outcome: 'discarded'` without erasing observed tokens, `costUsd`,
+  or `costStatus: 'pending'`. Non-`succeeded` attempts (`aborted`, `failed`, `refused`,
+  `pending`, `orphaned`, or already `discarded`) are left untouched so repeated calls are
+  idempotent, and late rank-3 reconciliation updates the price without rolling `discarded`
+  back to `succeeded`. The store needs `findRecords` (forwarded by `createSpooledSpendStore`).
 
 ## The coverage guard
 

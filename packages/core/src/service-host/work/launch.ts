@@ -97,7 +97,7 @@ async function stopUnit(
 }
 
 /** Waits until the started process is inside its scope, or the command has ended first. */
-async function enteredScope(
+export async function enteredScope(
   host: WorkHost,
   pid: number,
   boundary: WorkBoundary,
@@ -145,7 +145,7 @@ export async function launchWorkWith(
   host: WorkHost,
   input: WorkLaunchInput,
 ): Promise<WorkLaunch> {
-  const { executable, args, env, ...rest } = input.command;
+  const { executable, args, env, rights, ...rest } = input.command;
   const ambientProcessRoot =
     input.placement.kind === 'process-root' && rest.envPolicy === 'ambient';
   const placed = await workCommandWith(host, {
@@ -153,6 +153,7 @@ export async function launchWorkWith(
     placement: input.placement,
     executable,
     args,
+    rights,
     env: ambientProcessRoot ? { ...definedProcessEnv(), ...(env ?? {}) } : (env ?? {}),
   });
   if (placed.unit !== null) {

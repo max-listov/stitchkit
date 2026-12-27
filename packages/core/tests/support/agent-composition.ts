@@ -57,7 +57,6 @@ export function compositionHarness(
         },
       }),
     },
-    resources: { load: async () => ({ resources: [], diagnostics: [] }) },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: 1_000,

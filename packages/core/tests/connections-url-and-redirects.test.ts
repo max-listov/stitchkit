@@ -229,7 +229,7 @@ describe('tools/connections 304 Not Modified vs HTTP redirect handling', () => {
     }
 
     // 2. OpenAPI operation call hitting 304 throws AgentToolError caused by ConnectionRequestError(304).
-    const defs = await mountConnections([
+    const { tools: defs } = await mountConnections([
       defineOpenApiConnection({
         name: 'api304',
         baseUrl: server304.href,
@@ -720,7 +720,7 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
     expect(networkHits).toBe(0);
 
     // 3. OpenAPI operation-level servers with embedded credentials are refused before network I/O.
-    const credOpDefs = await mountConnections([
+    const { tools: credOpDefs } = await mountConnections([
       defineOpenApiConnection({
         name: 'op-server-cred',
         baseUrl: live.href,
@@ -749,7 +749,7 @@ describe('tools/connections embedded credentials refusal and URL sanitization', 
     expect(networkHits).toBe(0);
 
     // 4. OpenAPI query apiKey on a 302 redirect NEVER leaks into ConnectionUrlError.url or .message.
-    const queryRedirectDefs = await mountConnections([
+    const { tools: queryRedirectDefs } = await mountConnections([
       defineOpenApiConnection({
         name: 'query-redir',
         baseUrl: live.href,

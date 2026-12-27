@@ -1,6 +1,8 @@
 import type { ToolTransport } from '../../contract/define';
 import type { EndpointToolAnnotations } from '../../contract/tool-options';
+import type { ToolShown } from '../../contract/tool-shown';
 import type { McpCatalogStamp } from '../mcp/catalog-stamp';
+import type { RuntimeToolDefinition } from '../runtime-tool';
 import type { ConnectionTokenProvider, ConnectionToolSkipReporter } from './runtime';
 
 /** One tool discovered from an external MCP server's `tools/list`. */
@@ -11,13 +13,34 @@ export interface DiscoveredMcpTool {
   outputSchema?: Record<string, unknown>;
   /** The server's own hints about the tool; whether it only reads is the one the CLI acts on. */
   annotations?: EndpointToolAnnotations;
+  /** What the server says a person may see of a call. */
+  shown?: ToolShown;
 }
 
-/** Where one external MCP server lives, plus static request headers. */
-export interface McpConnectionTransport {
+/** Where one remote HTTP MCP server lives, plus static request headers. */
+export interface McpHttpConnectionTransport {
   url: string;
   headers?: Record<string, string>;
 }
+
+/** Local stdio MCP server spawned directly without a shell and stopped via `close()`. */
+export interface McpStdioConnectionTransport {
+  /** Absolute path to the MCP server executable. */
+  command: string;
+  /** Arguments passed to the executable. */
+  args?: readonly string[];
+  /** Absolute working directory for the child process. */
+  cwd: string;
+  /** Declared-only environment variables for the child process (defaults to `{}`). */
+  env?: Record<string, string>;
+  /** Receives decoded `stderr` chunks from the child process; omitted keeps a bounded tail in failures. */
+  onStderr?: (chunk: string) => void;
+}
+
+/** Either remote HTTP or local stdio transport for an MCP client connection. */
+export type McpConnectionTransport =
+  | McpHttpConnectionTransport
+  | McpStdioConnectionTransport;
 
 /** Discovered-tool filter: `allow` is a whitelist, `block` removes from it. */
 export interface McpToolFilter {
@@ -64,31 +87,21 @@ export interface McpConnectionLimits {
   call?: ConnectionOperationLimits;
 }
 
-/** Declarative MCP client connection, before it is mounted. */
-export interface McpClientConnectionConfig {
+/** Declarative remote HTTP MCP client connection, before it is mounted. */
+export interface McpHttpClientConnectionConfig {
   name: string;
-  transport: McpConnectionTransport;
   tools?: McpToolFilter;
-  token?: ConnectionTokenProvider;
-  /** Non-secret diagnostic discriminator when the same name/url is mounted twice. */
+  /** Non-secret diagnostic discriminator when the same connection is mounted twice. */
   instanceKey?: string;
-  /** Extra hosts a request may name, beside the connection URL's own host. */
-  allowHosts?: readonly string[];
   /**
    * Shared logical-operation deadline for both phases. Unset, discovery allows 300_000
    * milliseconds (its idle deadline ends a dead one) and a call 30_000.
    */
   timeoutMs?: number;
-  /** Response body ceiling in bytes; defaults to 1 MiB. */
+  /** Response body or stdio line ceiling in bytes; defaults to 1 MiB. */
   maxResponseBytes?: number;
   /** Discovery and call overrides; omitted fields inherit the shared bounds. */
   limits?: McpConnectionLimits;
-  /**
-   * Where the discovered catalog is kept between processes. When the server stamps its
-   * catalog (a StitchKit server does), a stored catalog with the live stamp is mounted without
-   * asking for `tools/list`; any other answer lists and stores again.
-   */
-  catalog?: McpConnectionCatalogStore;
   /**
    * Which surfaces this server's discovered tools appear on; default MCP and
    * AGENT. Naming `['CLI']` is how a whole server becomes a set of commands,
@@ -97,7 +110,34 @@ export interface McpClientConnectionConfig {
    * is explicit everywhere else in the framework too.
    */
   expose?: readonly ToolTransport[];
+  transport: McpHttpConnectionTransport;
+  token?: ConnectionTokenProvider;
+  /** Extra hosts a request may name, beside the connection URL's own host. */
+  allowHosts?: readonly string[];
+  /**
+   * Where the discovered catalog is kept between processes. When the server stamps its
+   * catalog (a StitchKit server does), a stored catalog with the live stamp is mounted without
+   * asking for `tools/list`; any other answer lists and stores again.
+   */
+  catalog?: McpConnectionCatalogStore;
 }
+
+/** Declarative local stdio MCP client connection, before it is mounted. */
+export interface McpStdioClientConnectionConfig
+  extends Omit<
+    McpHttpClientConnectionConfig,
+    'transport' | 'token' | 'allowHosts' | 'catalog'
+  > {
+  transport: McpStdioConnectionTransport;
+  token?: never;
+  allowHosts?: never;
+  catalog?: never;
+}
+
+/** Declarative MCP client connection, before it is mounted. */
+export type McpClientConnectionConfig =
+  | McpHttpClientConnectionConfig
+  | McpStdioClientConnectionConfig;
 
 /** One stored `tools/list` result and the catalog stamp it was listed under. */
 export interface McpConnectionCatalogEntry {
@@ -120,9 +160,9 @@ export interface McpConnectionCatalogStore {
 }
 
 /** A defined MCP connection. */
-export interface McpClientConnection extends McpClientConnectionConfig {
-  kind: 'mcp';
-}
+export type McpClientConnection =
+  | (McpHttpClientConnectionConfig & { kind: 'mcp' })
+  | (McpStdioClientConnectionConfig & { kind: 'mcp' });
 
 /** Declarative OpenAPI connection; `spec` is an object, JSON text or JSON URL. */
 export interface OpenApiConnectionConfig {
@@ -164,4 +204,14 @@ export interface ConnectionMountOptions {
    * surface is mounted either way.
    */
   onSkippedTool?: ConnectionToolSkipReporter;
+}
+
+/** Mounted foreign tools together with a handle that stops any local MCP child processes. */
+export interface MountedConnections {
+  readonly tools: readonly RuntimeToolDefinition[];
+  /**
+   * Stop every local stdio MCP process spawned by these connections and their process groups.
+   * Idempotent; safe to call when only HTTP or OpenAPI connections were mounted.
+   */
+  close(): Promise<void>;
 }

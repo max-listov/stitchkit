@@ -128,7 +128,6 @@ function makeHarness<TOOLS extends AgentToolSet>(options: {
         driver: options.driver,
       }),
     },
-    resources: { load: () => ({ resources: [], diagnostics: [] }) },
     promptBudget: ({ contextWindow }) => ({
       contextWindow,
       reservedOutput: 512,

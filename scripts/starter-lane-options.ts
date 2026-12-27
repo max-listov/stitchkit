@@ -1,6 +1,51 @@
+import {
+  type Database,
+  DatabaseSchema,
+  EXAMPLE_DATABASE,
+  type Example,
+  ExampleSchema,
+} from '../packages/create-stitchkit/src/options';
+
 export type StarterLaneMode = 'target' | 'head';
-export type StarterLaneVariant = 'blank' | 'repository';
+/** A clean application with each database, and each example. */
+export type ApplicationVariant = Database | Example;
+/** Another template, with a proof of its own: a site has no roles, no database and no socket. */
+export const SITE = 'site';
+export type StarterLaneVariant = ApplicationVariant | typeof SITE;
+export const STARTER_LANE_VARIANTS: readonly StarterLaneVariant[] = [
+  ...DatabaseSchema.options,
+  ...ExampleSchema.options,
+  SITE,
+];
+/** What a variant is made of, and how it is asked for on the command line. */
+export function variantLayers(variant: ApplicationVariant): {
+  database: Database;
+  example?: Example;
+  flags: string[];
+} {
+  const example = ExampleSchema.options.find((name) => name === variant);
+  if (example)
+    return {
+      database: EXAMPLE_DATABASE[example],
+      example,
+      flags: ['--example', example],
+    };
+  const database = DatabaseSchema.parse(variant);
+  return { database, flags: ['--database', database] };
+}
+
 export type StarterLaneBrowser = 'all' | 'chromium' | 'webkit';
+
+/** What `playwright install` is told. */
+export function browserEngines(browser: StarterLaneBrowser): string[] {
+  return browser === 'all' ? ['chromium', 'webkit'] : [browser];
+}
+
+/** What `playwright test` of a generated project is told, so that it opens only this one. */
+export function browserProjects(browser: StarterLaneBrowser): string[] {
+  if (browser === 'chromium') return ['--project=chromium', '--project=mobile-chromium'];
+  return browser === 'webkit' ? ['--project=webkit'] : [];
+}
 
 export interface StarterLaneOptions {
   mode: StarterLaneMode;
@@ -38,13 +83,14 @@ export function parseStarterLaneOptions(args: string[]): StarterLaneOptions {
   }
 
   const mode = readNamedArgument(args, 'mode');
-  const variant = readNamedArgument(args, 'variant');
+  const requestedVariant = readNamedArgument(args, 'variant');
+  const variant = STARTER_LANE_VARIANTS.find((name) => name === requestedVariant);
   const browser = readNamedArgument(args, 'browser');
   if (mode !== 'target' && mode !== 'head') {
     throw new Error(`Unknown starter lane mode: ${mode}`);
   }
-  if (variant !== 'blank' && variant !== 'repository') {
-    throw new Error(`Unknown starter lane variant: ${variant}`);
+  if (!variant) {
+    throw new Error(`Unknown starter lane variant: ${requestedVariant}`);
   }
   if (browser !== 'all' && browser !== 'chromium' && browser !== 'webkit') {
     throw new Error(`Unknown starter lane browser: ${browser}`);

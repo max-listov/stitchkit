@@ -13,19 +13,45 @@ import {
 } from './systemd-links';
 import { type SystemdScope, SystemdUnitError } from './systemd-render-shared';
 
+/** systemd bounds a start and a stop by the timeouts of the unit; this only ends what never answers. */
+const JOB_TIMEOUT_MS = 10 * 60_000;
+
 /** Execute a `systemctl` command and fail closed on non-zero exit status. */
 export async function runSystemctlChecked(
   adapter: SystemdHostAdapter,
   scope: SystemdScope,
   args: readonly string[],
 ): Promise<void> {
-  const result = await adapter.runCommand(SYSTEMCTL_PATH, systemdScopeArgs(scope, args));
+  const result = await adapter.runCommand(SYSTEMCTL_PATH, systemdScopeArgs(scope, args), {
+    timeoutMs: JOB_TIMEOUT_MS,
+  });
   if (result.exitCode !== 0) {
     throw new SystemdUnitError(
       'COMMAND_FAILED',
       `systemctl ${args.join(' ')} failed (exit ${result.exitCode}): ${result.stderr.trim()}`,
     );
   }
+}
+
+/**
+ * Starts a unit again. systemd says so itself when the program ends before the command returns, and
+ * that is the same failure as an end a moment later.
+ */
+export async function restartSystemdUnit(
+  adapter: SystemdHostAdapter,
+  scope: SystemdScope,
+  unitName: string,
+): Promise<void> {
+  const args = ['restart', '--', unitName];
+  const result = await adapter.runCommand(SYSTEMCTL_PATH, systemdScopeArgs(scope, args), {
+    timeoutMs: JOB_TIMEOUT_MS,
+  });
+  if (result.exitCode === 0) return;
+  const said = result.stderr.trim();
+  throw new SystemdUnitError(
+    said.startsWith('Job for ') ? 'UNSTABLE_CANDIDATE' : 'COMMAND_FAILED',
+    `systemctl ${args.join(' ')} failed (exit ${result.exitCode}): ${said}`,
+  );
 }
 
 /** Refuse to overwrite a symlink or non-regular file at a managed unit destination path. */

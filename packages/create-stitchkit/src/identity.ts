@@ -114,6 +114,12 @@ export function withIdentity(
   const copied = parseProjectDeclaration(declaration);
   return ProjectDeclarationSchema.parse({
     ...copied,
+    // A layer adds its variables at the end; the project's own generator keeps them by name.
+    env: {
+      variables: copied.env.variables.toSorted((left, right) =>
+        left.name.localeCompare(right.name),
+      ),
+    },
     identity,
     ...(starterVersion !== undefined && { starter: { version: starterVersion } }),
   });

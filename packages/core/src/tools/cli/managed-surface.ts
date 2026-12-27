@@ -6,11 +6,11 @@ import {
 } from '../execute-result';
 import type { MountableTool } from '../mount';
 import { commandShapeIssue } from './command-shape';
-import { buildCliSurface } from './invoke';
 import type { CliCommandPresentation } from './policy';
 import { resolveCliIdentity } from './runner';
 import type { CliSession } from './session';
 import type { CliStreamOperation } from './stream-surface';
+import { buildCliSurface } from './surface';
 import { projectCliNativeFailure } from './unix-outcome';
 
 /**

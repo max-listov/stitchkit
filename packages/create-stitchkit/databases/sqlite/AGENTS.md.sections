@@ -1,0 +1,9 @@
+## Database
+
+SQLite, through `database()` in `packages/backend/src/lib/db.ts`; the tables are the list in
+`packages/backend/src/lib/migrations.ts`.
+
+- A change of a table is a new entry at the end of that list. Never edit one that has run,
+  and never create a table anywhere else.
+- Values go into a query as parameters, never into its text.
+- Do not add an ORM or a second database file.

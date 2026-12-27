@@ -187,7 +187,7 @@ function buildSpec(base: string, other?: string) {
 describe('OpenAPI connections', () => {
   test('one tool per operation, qualified and collision-suffixed', async () => {
     const server = startApiServer();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({ name: 'pets', spec: buildSpec(server.base) }),
     ]);
     expect(tools.map((tool) => tool.name).sort()).toEqual([
@@ -203,7 +203,7 @@ describe('OpenAPI connections', () => {
 
   test('path and query parameters are substituted and a bearer token is placed in the header', async () => {
     const server = startApiServer();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({
         name: 'pets',
         spec: buildSpec(server.base),
@@ -222,7 +222,7 @@ describe('OpenAPI connections', () => {
 
   test('apiKey, basic and oauth2 placements resolve to header, basic and bearer', async () => {
     const server = startApiServer();
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({
         name: 'pets',
         spec: buildSpec(server.base),
@@ -249,7 +249,7 @@ describe('OpenAPI connections', () => {
   test('the token never appears in the tool result or the resolved URL', async () => {
     const server = startApiServer();
     const token = 'sekret-token-value';
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({
         name: 'pets',
         spec: buildSpec(server.base),
@@ -267,14 +267,14 @@ describe('OpenAPI connections', () => {
     const other = startApiServer();
     const spec = buildSpec(main.base, other.base);
 
-    const refused = await mountConnections([
+    const { tools: refused } = await mountConnections([
       defineOpenApiConnection({ name: 'pets', spec }),
     ]);
     const remote = refused.find((tool) => tool.name === 'pets__remoteCall');
     if (!remote) throw new Error('remoteCall was not mounted');
     await expect(callRaw(remote, {})).rejects.toBeInstanceOf(ConnectionUrlError);
 
-    const allowed = await mountConnections([
+    const { tools: allowed } = await mountConnections([
       defineOpenApiConnection({ name: 'pets', spec, allowHosts: [other.host] }),
     ]);
     const permitted = allowed.find((tool) => tool.name === 'pets__remoteCall');
@@ -305,7 +305,7 @@ describe('OpenAPI connections', () => {
         }),
     });
     servers.push({ stop: () => forbidden.stop(true) });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({
         name: 'pets',
         spec: {
@@ -358,7 +358,7 @@ describe('OpenAPI connections', () => {
         }),
     });
     servers.push({ stop: () => big.stop(true) });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineOpenApiConnection({
         name: 'oversized',
         spec: { openapi: '3.1.0', paths: { '/x': { get: { operationId: 'x' } } } },

@@ -1,0 +1,29 @@
+{
+  "name": "@app/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/generated/client.ts",
+    "./enums": "./src/generated/enums.ts",
+    "./ready": "./src/ready.ts"
+  },
+  "scripts": {
+    "check": "bun x tsc --noEmit",
+    "db:generate": "bunx prisma generate",
+    "db:migrate": "bun src/before-prisma.ts && bunx prisma generate && bunx prisma migrate dev",
+    "db:deploy": "bun src/before-prisma.ts && bunx prisma migrate deploy",
+    "db:studio": "bunx prisma studio"
+  },
+  "dependencies": {
+    "@app/config": "workspace:*",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "typescript": "^7.0.2"
+  }
+}

@@ -14,7 +14,6 @@ import {
   sqliteDialect,
 } from '../src/agent-runtime/stores/sqlite-transactions';
 import {
-  type AgentRuntimeStore,
   type AgentRuntimeStoreDriver,
   createAgentRuntimeStore,
   createMemoryAgentRuntimeStore,
@@ -185,14 +184,15 @@ describe('store driver contract and conformance capabilities', () => {
   });
 
   test('passes conformance when optional branch capabilities are honestly declared false', async () => {
-    const base = createMemoryAgentRuntimeStore();
-    const {
-      branchConversation: _branch,
-      planConversationBranch: _plan,
-      ...withoutBoth
-    } = base;
     await runAgentStoreConformance({
-      createStore: () => withoutBoth,
+      createStore: () => {
+        const {
+          branchConversation: _branch,
+          planConversationBranch: _plan,
+          ...withoutBoth
+        } = createMemoryAgentRuntimeStore();
+        return withoutBoth;
+      },
       capabilities: {
         branch: false,
         planBranch: false,
@@ -202,12 +202,12 @@ describe('store driver contract and conformance capabilities', () => {
       commitConflict: { impossible: 'single-writer' },
     });
 
-    const withBranchOnly: AgentRuntimeStore = {
-      ...withoutBoth,
-      branchConversation: base.branchConversation,
-    };
     await runAgentStoreConformance({
-      createStore: () => withBranchOnly,
+      createStore: () => {
+        const { planConversationBranch: _plan, ...withBranchOnly } =
+          createMemoryAgentRuntimeStore();
+        return withBranchOnly;
+      },
       capabilities: {
         branch: true,
         planBranch: false,

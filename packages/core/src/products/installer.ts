@@ -28,13 +28,14 @@ import {
   ProductUpdateLimitSchema,
   ProductVersionSchema,
 } from './release';
+import { ProductReleaseError } from './release-download';
 import type {
   ProductInstallEvent,
   ProductOutcome,
   ProductPlan,
   ProductState,
 } from './result';
-import { newestVersion, ProductReleaseError } from './sealed-release';
+import { newestVersion } from './sealed-release';
 import { runSteps, type StepOptions } from './step';
 
 const DEFAULT_READ_TIMEOUT_MS = 20_000;
@@ -50,6 +51,11 @@ export interface ProductInstallerOptions {
   readonly bunLocation?: BunLocation;
   /** Replaces the HTTPS client that reads releases. Default: one that takes only public HTTPS addresses. */
   readonly fetch?: SafeFetch;
+  /**
+   * The `gh` that reads the releases of a private repository, asked only when GitHub refuses without an
+   * account. Default: the one of the person. `false` asks nobody.
+   */
+  readonly gh?: string | false;
   /** How long one read of the machine may take. Default 20 000. */
   readonly readTimeoutMs?: number;
   /** How long one step may take, its download included. Default 900 000 (15 minutes). */
@@ -149,7 +155,8 @@ export function createProductInstaller(
       timeoutMs: readTimeoutMs,
       signal,
     });
-  const context: PlannerContext = { machine, products, fetch };
+  const { gh = 'gh' } = options;
+  const context: PlannerContext = { machine, products, fetch, gh };
   const stepOptions: StepOptions = {
     machine,
     read,
@@ -178,7 +185,7 @@ export function createProductInstaller(
     const entry = products.get(id);
     try {
       const version = entry
-        ? await newestVersion({ ...entry, fetch, signal })
+        ? await newestVersion({ ...entry, fetch, gh, signal })
         : await newestBunVersion(fetch, signal);
       return { latestVersion: version, latestReason: null };
     } catch (error) {

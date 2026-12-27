@@ -15,9 +15,10 @@ import type {
   SDKUserMessage,
   SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
 import type { ClaudeRuntimeEvent } from '../claude/events';
 import { findTranscriptInput } from '../claude/transcript';
-import type { AgentEngineDriver, AgentEngineSession } from '../engine';
+import type { AgentEngineDriver, AgentEngineSession, AgentEngineTurn } from '../engine';
 import type { EngineProcessWrapCommand } from '../engine-process';
 import type { ExecutorDriverCapabilities, PlanLimits } from '../hello';
 import { type ExecutorProfileConfig, engineProfile } from '../profile';
@@ -29,6 +30,10 @@ import {
 } from './probe';
 import type { ClaudeSdkPermissionRequestMeta } from './query-loop';
 import { validateClaudeSdkConfig } from './query-options';
+import type {
+  ClaudeSdkRemoteControlOptions,
+  ClaudeSdkRemoteControlResult,
+} from './remote-control';
 import { openClaudeSdkSession } from './session';
 import type { ClaudeSdkSteerTurnInput, ClaudeSdkSteerTurnResult } from './steer';
 import type { ClaudeSdkTurnUsage } from './turn-usage';
@@ -66,6 +71,20 @@ export interface ClaudeSdkRun extends AsyncIterable<unknown> {
     userMessageId: string,
     options?: { dryRun?: boolean },
   ): Promise<RewindFilesResult>;
+  /**
+   * Internal control RPC present on `@anthropic-ai/claude-agent-sdk` `Query` in `sdk.mjs`
+   * (stripped from upstream `sdk.d.ts`). Checked at runtime before invocation.
+   */
+  enableRemoteControl?(
+    enabled: boolean,
+    name?: string,
+    options?: {
+      readonly reattachSessionId?: string;
+      readonly keepSessionOnExit?: boolean;
+      readonly startBranch?: string;
+      readonly titleGenerated?: boolean;
+    },
+  ): Promise<unknown>;
 }
 
 /** The SDK's `query`, as the application imported it: the leaf never imports the SDK itself. */
@@ -92,6 +111,33 @@ export interface ClaudeSdkDelegationCheck {
   readonly requireNoMcpServers?: boolean | undefined;
   /** Maximum milliseconds to wait for delegation verification RPCs. Default 30 000 ms. */
   readonly timeoutMs?: number | undefined;
+}
+
+/** Why Claude Code started a turn on its own without a host `startTurn()` call. */
+export const ClaudeSdkTurnStartReasonSchema = z.enum(['task-notification', 'autonomous']);
+
+/** Inferred from {@link ClaudeSdkTurnStartReasonSchema}. */
+export type ClaudeSdkTurnStartReason = z.infer<typeof ClaudeSdkTurnStartReasonSchema>;
+
+/** Payload delivered to {@link ClaudeSdkDriverConfig.onTurnStarted} when Claude begins a turn itself. */
+export interface ClaudeSdkTurnStarted {
+  /** Generated turn identifier matching every `ExecutorDelta.turnId`, `ClaudeSdkPermissionRequestMeta.turnId`, `ClaudeSdkTurnUsage.turnId`, and `steerTurn({ expectedTurnId })`. */
+  readonly turnId: string;
+  /** Session identifier of the {@link ClaudeSdkSession} that opened this turn. */
+  readonly nativeThreadId: string;
+  /** Live turn handle (`deltas`, `interrupt`, `respond`) — identical to the handle returned by `startTurn()`. */
+  readonly turn: AgentEngineTurn;
+  /**
+   * Why Claude started this turn without a host `startTurn()`:
+   * - `'task-notification'`: preceded by a root `task_notification` event or a `result` whose `origin.kind` is `'task-notification'`
+   * - `'autonomous'`: started without a preceding `task_notification` (for example a Monitor event, scheduled timer/cron wakeup, or auto-continuation)
+   */
+  readonly reason: ClaudeSdkTurnStartReason;
+  /** Preceding root `task_notification` events observed before this wake turn, when `reason` is `'task-notification'`. */
+  readonly taskNotifications?: readonly Extract<
+    ClaudeRuntimeEvent,
+    { readonly type: 'task_notification' }
+  >[];
 }
 
 /** Context passed to {@link ClaudeSdkDriverConfig.onQueryExit} when a live query exits unexpectedly. */
@@ -161,6 +207,13 @@ export interface ClaudeSdkDriverConfig {
    */
   onEvent?: ((event: ClaudeRuntimeEvent) => void) | undefined;
   /**
+   * Optional observer invoked whenever Claude Code begins a turn on its own (for example after a
+   * background command, subagent `task_notification`, Monitor event, or scheduled timer wakeup).
+   * Delivers a full {@link AgentEngineTurn} handle (`deltas`, `interrupt`, `respond`) that can
+   * also be steered via {@link ClaudeSdkSession.steerTurn}. Not called for host `startTurn()` runs.
+   */
+  onTurnStarted?: ((started: ClaudeSdkTurnStarted) => void) | undefined;
+  /**
    * Optional observer receiving additive per-turn `modelUsage` deltas and non-primary
    * (`otherUsage`) token totals at the end of each turn while preserving cumulative `modelUsage`.
    */
@@ -218,9 +271,10 @@ export interface ClaudeSdkDriverConfig {
   /**
    * Receives every failure of a host callback the driver contained to keep reading its query:
    * `hook` is the option that threw or rejected (`'onPermissionRequest'`, `'onEvent'`,
-   * `'onTurnUsage'`, `'onQueryExit'`, `'onStartupPhase'`, `'onProviderPid'` when the driver spawns
-   * the engine itself), or `'query.close'` for the SDK query's own `close()`. Without this option
-   * such failures are contained and dropped; a handler that itself throws is ignored.
+   * `'onTurnStarted'`, `'onTurnUsage'`, `'onQueryExit'`, `'onStartupPhase'`, `'onProviderPid'`
+   * when the driver spawns the engine itself), or `'query.close'` for the SDK query's own
+   * `close()`. Without this option such failures are contained and dropped; a handler that itself
+   * throws is ignored.
    */
   onObserverError?: ((error: unknown, hook: string) => void) | undefined;
   /** Fail-closed startup verification run at `open()` and on every query restart. */
@@ -237,6 +291,12 @@ export interface ClaudeSdkDriverConfig {
 export interface ClaudeSdkSession extends AgentEngineSession {
   /** PID of the active spawned Claude Code child when observed via a spawner, else `undefined`. */
   readonly providerPid: number | undefined;
+  /**
+   * Whether the active query's `initializationResult()` reported `remote_control_available`.
+   * `undefined` until `initializationResult()` has been read (or when the CLI omits the field);
+   * resets to `undefined` when the query exits or restarts.
+   */
+  readonly remoteControlAvailable: boolean | undefined;
   /**
    * Steer the currently running turn by pushing an `SDKUserMessage` onto the open prompt stream
    * without closing or interrupting the session. Rejects if no turn is active, the session is
@@ -293,6 +353,17 @@ export interface ClaudeSdkSession extends AgentEngineSession {
     userMessageId: string,
     options?: { readonly dryRun?: boolean | undefined },
   ): Promise<RewindFilesResult>;
+  /**
+   * Explicitly enable or disable Remote Control on the active Claude SDK query.
+   * Never invoked automatically (even when Claude reports `remote_control_auto_enable: true`).
+   * Throws {@link ClaudeSdkRemoteControlUnsupportedError} when the installed SDK omits
+   * `Query.enableRemoteControl()`. Access URLs (`sessionUrl`, `connectUrl`, `environmentId`)
+   * are returned only to the caller and never logged or emitted in runtime events.
+   */
+  enableRemoteControl(
+    enabled: boolean,
+    options?: ClaudeSdkRemoteControlOptions,
+  ): Promise<ClaudeSdkRemoteControlResult>;
 }
 
 /** Input for {@link ClaudeSdkDriver.open}, adding Claude truncating-resume controls. */
@@ -354,7 +425,8 @@ export function createClaudeSdkDriver(config: ClaudeSdkDriverConfig): ClaudeSdkD
     revert: false,
     compact: false,
     injectItems: false,
-    backgroundWorkOutlivesTurn: config.onEvent !== undefined,
+    backgroundWorkOutlivesTurn:
+      config.onEvent !== undefined || config.onTurnStarted !== undefined,
     multiThreadPerProcess: false,
     images: config.resolveFile !== undefined,
     planLimits: 'pull',

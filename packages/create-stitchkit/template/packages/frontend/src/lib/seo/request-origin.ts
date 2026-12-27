@@ -1,3 +1,4 @@
+import { webHosts } from '@app/config/addresses';
 import { headers } from 'next/headers';
 import { env } from '@/env';
 
@@ -14,53 +15,33 @@ import { env } from '@/env';
  * whoever is in front of this process, and a request that reaches the role
  * directly can set it too. An unchecked value would put an attacker's host into
  * canonical URLs, the sitemap and OG metadata — the artifact would be portable
- * and also forgeable. So a forwarded host is honoured only when the deployment
- * has said which hosts it serves, and `PUBLIC_WEB_ORIGIN` remains the way to
- * state a single one.
+ * and also forgeable. So a forwarded host is honoured only when it is one the
+ * deployment serves: `PUBLIC_WEB_HOSTS` lists several, `WEB_PUBLIC_URL` states a
+ * single one, and with neither the names of this machine are the whole list.
  *
- * Both are read at RUNTIME (no `NEXT_PUBLIC_` prefix, so nothing is substituted
+ * All are read at RUNTIME (no `NEXT_PUBLIC_` prefix, so nothing is substituted
  * at build time).
  */
 export async function requestOrigin(): Promise<string> {
-  const configured = env.PUBLIC_WEB_ORIGIN;
-  if (configured) return new URL(configured).origin;
+  if (env.WEB_PUBLIC_URL && env.PUBLIC_WEB_HOSTS === undefined) {
+    return new URL(env.WEB_PUBLIC_URL).origin;
+  }
 
   const incoming = await headers();
   const host = firstValue(incoming.get('x-forwarded-host') ?? incoming.get('host'));
   if (!host) {
     throw new Error(
-      'Cannot determine the public origin: the request carried no Host header. Set PUBLIC_WEB_ORIGIN.',
+      'Cannot determine the public origin: the request carried no Host header. Set WEB_PUBLIC_URL.',
     );
   }
-  if (!isAllowedHost(host)) {
+  // No wildcard: a deployment that answers for any host has no canonical origin,
+  // and every answer this module gives is one.
+  if (!webHosts(env).includes(host.toLowerCase())) {
     throw new Error(
-      `Refusing to answer for host "${host}": it is not in PUBLIC_WEB_HOSTS. Set PUBLIC_WEB_ORIGIN for a single address, or PUBLIC_WEB_HOSTS for several.`,
+      `Refusing to answer for host "${host}": this deployment does not serve it. Set WEB_PUBLIC_URL for a single address, or PUBLIC_WEB_HOSTS for several.`,
     );
   }
   return new URL(`${protocolOf(incoming.get('x-forwarded-proto'))}://${host}`).origin;
-}
-
-/**
- * Which hosts this deployment serves.
- *
- * Empty means "only what `PUBLIC_WEB_ORIGIN` says", and since that short-circuits
- * above, an empty list with no origin set is a deployment that has not been told
- * where it lives — which is an error, not a licence to believe the caller.
- *
- * There is deliberately no wildcard: serving any host is the same as having no
- * canonical origin, and every answer this module gives is a canonical origin.
- */
-function isAllowedHost(host: string): boolean {
-  const allowed = env.PUBLIC_WEB_HOSTS?.split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => entry.length > 0);
-  if (!allowed || allowed.length === 0) return false;
-  // No wildcard. `*` read as "serve any host" — which is the same as having no
-  // canonical origin at all, and therefore no meaningful answer to give for a
-  // canonical URL, a sitemap or an OG card. A deployment that genuinely serves
-  // many addresses lists them; one that does not know which it serves has a
-  // configuration problem, not a licence to believe the caller.
-  return allowed.includes(host.toLowerCase());
 }
 
 /**
@@ -79,7 +60,7 @@ function protocolOf(header: string | null): 'http' | 'https' {
   if (forwarded === undefined) return 'http';
   if (forwarded === 'http' || forwarded === 'https') return forwarded;
   throw new Error(
-    `Refusing to answer for forwarded protocol "${forwarded}": x-forwarded-proto must be http or https. Fix the proxy, or set PUBLIC_WEB_ORIGIN to state the public origin outright.`,
+    `Refusing to answer for forwarded protocol "${forwarded}": x-forwarded-proto must be http or https. Fix the proxy, or set WEB_PUBLIC_URL to state the public origin outright.`,
   );
 }
 

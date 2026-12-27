@@ -2,60 +2,91 @@ import type { RuntimeToolDefinition } from '../runtime-tool';
 import { ConnectionBudgetExceededError } from './errors';
 import { connectionInstanceId } from './instance';
 import { mountMcpConnection } from './mcp';
+import { isMcpStdioTransport } from './mcp-stdio-process';
 import { mountOpenApiConnection } from './openapi';
 import { reportSkippedConnectionTool } from './runtime';
 import { foreignSchemaBytes } from './schema-budget';
-import type { ConnectionDefinition, ConnectionMountOptions } from './types';
+import type {
+  ConnectionDefinition,
+  ConnectionMountOptions,
+  MountedConnections,
+} from './types';
+
+async function closeAll(closers: readonly (() => Promise<void>)[]): Promise<void> {
+  const results = await Promise.allSettled(closers.map((close) => close()));
+  const rejected = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected',
+  );
+  if (rejected) throw rejected.reason;
+}
 
 /**
  * Mount external MCP servers and OpenAPI specs as the same
  * `RuntimeToolDefinition`s our own operations produce, so `mountAgent` runs
  * them through the canonical lifecycle, hooks and approval path.
  *
- * Discovery is a network read, so the returned promise resolves once every
- * connection has answered its `tools/list` or `processes` its document.
+ * Discovery reads each server's `tools/list` or OpenAPI document; for local stdio
+ * MCP connections, the spawned server process stays alive until `close()` is called.
  */
 export async function mountConnections(
   connections: readonly ConnectionDefinition[],
   options: ConnectionMountOptions = {},
-): Promise<readonly RuntimeToolDefinition[]> {
+): Promise<MountedConnections> {
   const tools: RuntimeToolDefinition[] = [];
+  const closers: Array<() => Promise<void>> = [];
   const onSkipped = options.onSkippedTool ?? reportSkippedConnectionTool;
-  for (const connection of connections) {
-    const instanceId = instanceIdOf(connection);
-    const mounted =
-      connection.kind === 'mcp'
-        ? await mountMcpConnection(connection, instanceId, onSkipped)
-        : await mountOpenApiConnection(connection, instanceId, onSkipped);
-    tools.push(...mounted);
-  }
-  const limit = options.budget?.maxTools;
-  if (limit !== undefined && tools.length > limit) {
-    throw new ConnectionBudgetExceededError(limit, tools.length);
-  }
-  const schemaLimit = options.budget?.maxSchemaBytes;
-  if (schemaLimit !== undefined) {
-    const schemaBytes = tools.reduce(
-      (total, tool) => total + foreignSchemaBytes(tool),
-      0,
-    );
-    if (schemaBytes > schemaLimit) {
-      throw new ConnectionBudgetExceededError(schemaLimit, schemaBytes, 'schema bytes');
+  try {
+    for (const connection of connections) {
+      const instanceId = instanceIdOf(connection);
+      if (connection.kind === 'mcp') {
+        const mounted = await mountMcpConnection(connection, instanceId, onSkipped);
+        closers.push(mounted.close);
+        tools.push(...mounted.tools);
+      } else {
+        const mounted = await mountOpenApiConnection(connection, instanceId, onSkipped);
+        tools.push(...mounted);
+      }
     }
+    const limit = options.budget?.maxTools;
+    if (limit !== undefined && tools.length > limit) {
+      throw new ConnectionBudgetExceededError(limit, tools.length);
+    }
+    const schemaLimit = options.budget?.maxSchemaBytes;
+    if (schemaLimit !== undefined) {
+      const schemaBytes = tools.reduce(
+        (total, tool) => total + foreignSchemaBytes(tool),
+        0,
+      );
+      if (schemaBytes > schemaLimit) {
+        throw new ConnectionBudgetExceededError(schemaLimit, schemaBytes, 'schema bytes');
+      }
+    }
+  } catch (error) {
+    await closeAll(closers).catch(() => undefined);
+    throw error;
   }
-  return tools;
+  let closing: Promise<void> | undefined;
+  return {
+    tools,
+    close: () => {
+      closing ??= closeAll(closers);
+      return closing;
+    },
+  };
 }
 
 function instanceIdOf(connection: ConnectionDefinition): string {
-  let url: string;
+  let target: string;
   if (connection.kind === 'mcp') {
-    url = connection.transport.url;
+    target = isMcpStdioTransport(connection.transport)
+      ? `stdio:${connection.transport.command}:${connection.transport.cwd}`
+      : connection.transport.url;
   } else if (connection.baseUrl) {
-    url = connection.baseUrl;
+    target = connection.baseUrl;
   } else if (typeof connection.spec === 'string') {
-    url = connection.spec;
+    target = connection.spec;
   } else {
-    url = JSON.stringify(connection.spec);
+    target = JSON.stringify(connection.spec);
   }
-  return connectionInstanceId(connection.name, url, connection.instanceKey);
+  return connectionInstanceId(connection.name, target, connection.instanceKey);
 }

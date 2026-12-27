@@ -41,7 +41,9 @@ stays in the group.
 
 **A real daemon is unaffected.** A daemon detaches into a session of its own with `setsid` (as
 `daemon(3)` does), so it is no member of the command's group and no group signal reaches it. The
-default stops only what the leader left behind inside the group it was given.
+default stops only what the leader left behind inside the group it was given (amended by ADR 0394: a
+deadline, a cancellation and the loss of the owner end the whole session, also a member with a group
+of its own).
 
 Within the package, no call needs `'leave'`: the coding shell, the sandbox launch and the release
 scripts all want their leftovers stopped. The coding shell keeps its explicit

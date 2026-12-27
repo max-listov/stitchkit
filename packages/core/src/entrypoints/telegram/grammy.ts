@@ -1,4 +1,5 @@
 export { telegramBudgetTransformer } from '../../telegram/budget-transformer';
+export { telegramAnswerCall } from '../../telegram/grammy-call';
 export {
   grammySignal,
   type PlatformSignal,

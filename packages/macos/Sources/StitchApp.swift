@@ -11,7 +11,10 @@ import Carbon
 ///     }
 @MainActor
 final class StitchApp: NSObject, NSApplicationDelegate {
-    static let name =
+    /// nil: it does not run from its bundle.
+    nonisolated static let version =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    nonisolated static let name =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
         ?? ProcessInfo.processInfo.processName
 
@@ -24,8 +27,9 @@ final class StitchApp: NSObject, NSApplicationDelegate {
     }
 
     /// Shows the app's window: a click on the Dock icon, the Finder, or a start by the person.
-    /// An app without a window leaves it out.
-    var open: (() -> Void)?
+    /// It is told for whom the window comes, and gives that to `show(as:)` of the window, also when it
+    /// opens only later, after the first answer of a service. An app without a window leaves it out.
+    var open: ((StitchArrival) -> Void)?
     /// Closes the window. With it, Quit leaves the app in the menu bar, and Quit Completely ends it.
     var leave: (() -> Void)?
     /// Called once before the process ends, whoever ended it.
@@ -41,11 +45,17 @@ final class StitchApp: NSObject, NSApplicationDelegate {
 
     /// Runs the app until it ends. `start` is called when macOS has finished launching it.
     static func run(_ start: @escaping (StitchApp) -> Void) {
+        // `NSApplication` does not keep its delegate.
+        let life = StitchApp(start: start)
+        life.run()
+    }
+
+    /// The same for one that the app made itself, because its live build names it as the `delegate`.
+    func run() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        let life = StitchApp(start: start)
-        app.delegate = life
-        withExtendedLifetime(life) { app.run() }
+        app.delegate = self
+        withExtendedLifetime(self) { app.run() }
     }
 
     /// The app was started by the login and not by the person, so no window should open.
@@ -65,18 +75,15 @@ final class StitchApp: NSObject, NSApplicationDelegate {
     /// The app was started with `--behind`, as after an update while the person works in another app: its
     /// window opens, and the other app keeps the keyboard.
     static var startedBehind: Bool { CommandLine.arguments.contains("--behind") }
-    private static var isStarting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Self.isStarting = true
-        defer { Self.isStarting = false }
         let quietly = Self.startedQuietly
         start(self)
-        if !quietly { open?() }
+        if !quietly { open?(Self.startedBehind ? .behind : .person) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        open?()
+        open?(.person)
         return true
     }
 
@@ -125,13 +132,38 @@ final class StitchApp: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    /// Checks set `.nobody` and programs that take pictures `.camera`, before the first window. A person may
+    /// work at this Mac meanwhile: the app gets no Dock icon then, and its windows neither take the keyboard
+    /// nor come before the others. `hasDockIcon` still says what the person would have.
+    static var viewer: StitchViewer = .person {
+        didSet { if !viewer.isPerson { NSApplication.shared.setActivationPolicy(.accessory) } }
+    }
+    private(set) static var hasDockIcon = false
+
     /// The Dock icon stands for an open window.
-    static func showInDock() {
-        NSApp.setActivationPolicy(.regular)
-        if !(isStarting && startedBehind) { NSApp.activate() }
+    static func showInDock(as arrival: StitchArrival = .person) {
+        setDockIcon(true)
+        // Only a person who opens a window goes to it with the keyboard.
+        if arrival == .person { comeForward() }
     }
 
-    static func hideInDock() { NSApp.setActivationPolicy(.accessory) }
+    static func hideInDock() { setDockIcon(false) }
+
+    static func comeForward() { if viewer.isPerson { NSApp.activate() } }
+
+    private static func setDockIcon(_ isThere: Bool) {
+        hasDockIcon = isThere
+        if viewer.isPerson { NSApp.setActivationPolicy(isThere ? .regular : .accessory) }
+    }
+
+    /// The icon stays while another window of the app is open, also one in the Dock.
+    static func hideInDock(afterClosing window: NSWindow) {
+        let isLast = !NSApp.windows.contains {
+            $0 !== window && !($0 is NSPanel) && $0.styleMask.contains(.titled)
+                && ($0.isVisible || $0.isMiniaturized)
+        }
+        if isLast { hideInDock() }
+    }
 
     /// The ways out, for the app's own menu and the context menu of the menu bar item. Without a
     /// window the plain Quit has nothing to close and is left out.

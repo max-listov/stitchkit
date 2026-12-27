@@ -445,7 +445,7 @@ describe('a tool discovered from a server', () => {
       await server.stop(true);
       await handler.close();
     });
-    const tools = await mountConnections([
+    const { tools } = await mountConnections([
       defineMcpClientConnection({
         name: 'remote',
         transport: { url: `http://127.0.0.1:${server.port}/mcp` },

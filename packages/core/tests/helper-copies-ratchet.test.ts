@@ -40,9 +40,8 @@ const INLINE_INTEGER_RULE =
 
 /** The inline copies left, by file. Remove an entry when its file moves to the owner. */
 const INLINE_INTEGER_COPIES: Record<string, number> = {
-  'agent-runtime/history/compaction.ts': 1,
   'agent-runtime/loop/runtime-recovery.ts': 1,
-  'agent-runtime/prompt.ts': 4,
+  'agent-runtime/prompt.ts': 3,
   'agent-runtime/providers/models.ts': 1,
   'agent-runtime/runtime-internals.ts': 1,
   'agent-runtime/stores/sql-reads.ts': 2,

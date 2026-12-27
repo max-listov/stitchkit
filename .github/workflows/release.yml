@@ -62,10 +62,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The tagged head is the master head; the checkout holds the full history,
+          # The tagged head is the main head; the checkout holds the full history,
           # so the subject rule finds the release commit below any fix commits.
-          git fetch origin master
-          bun scripts/release-plan.ts assert-head "$GITHUB_SHA" "$(git rev-parse origin/master)"
+          git fetch origin main
+          bun scripts/release-plan.ts assert-head "$GITHUB_SHA" "$(git rev-parse origin/main)"
           bun scripts/release-plan.ts assert-subject "$GITHUB_SHA" "$GITHUB_REF_NAME"
           RUN_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=completed" \
             --jq ".workflow_runs" \

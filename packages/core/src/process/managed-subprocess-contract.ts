@@ -176,6 +176,8 @@ export const ManagedSubprocessCommandSpecSchema = z.strictObject(
     cwd: z.string().min(1).optional(),
     env: z.record(z.string(), z.string()).optional(),
     envPolicy: z.enum(NATIVE_COMMAND_ENV_POLICIES).default('declared-only'),
+    /** As `rights` of `runNativeCommand`: without what macOS allowed the service. */
+    rights: z.enum(['own']).optional(),
   },
   {
     error: (issue) =>
