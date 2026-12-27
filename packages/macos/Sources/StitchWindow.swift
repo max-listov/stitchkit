@@ -95,6 +95,7 @@ final class StitchWindow: NSObject, NSWindowDelegate {
     }
 
     private func adopt(_ window: NSWindow) {
+        window.isReleasedWhenClosed = false
         window.contentMinSize = layout.minSize
         window.delegate = self
         self.window = window
@@ -105,7 +106,9 @@ final class StitchWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let window else { return }
         StitchHints.shared.detach(from: window)
+        window.toolbar?.delegate = nil
         window.toolbar = nil
+        window.delegate = nil
         window.contentViewController = nil
         self.window = nil
         didRelease?()

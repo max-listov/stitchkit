@@ -9,6 +9,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  watch,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -278,4 +279,46 @@ describe('the code of a program compiled by Bun', () => {
       }
     }
   }, 120_000);
+
+  test('never creates .bun-build temporary files in the caller working directory', async () => {
+    const callerCwd = path('caller-repo');
+    mkdirSync(callerCwd, { recursive: true });
+    const previousCwd = process.cwd();
+    const seenInCwd = new Set<string>();
+    const watcher = watch(callerCwd, (_, filename) => {
+      if (filename?.endsWith('.bun-build')) seenInCwd.add(filename);
+    });
+    try {
+      process.chdir(callerCwd);
+      const [first, second] = await Promise.all([
+        build('clean-cwd-1'),
+        build('clean-cwd-2'),
+      ]);
+      expect(first.inputs).toEqual(
+        ['large.js', 'main.ts', 'ready.ts', 'shared.ts', 'status.ts'].map((name) =>
+          path(name),
+        ),
+      );
+      expect(second.inputs).toEqual(first.inputs);
+      const broken: BunPlugin = {
+        name: 'broken-cwd',
+        setup(b) {
+          b.onLoad({ filter: /status\.ts$/ }, () => {
+            throw new Error('forced failure');
+          });
+        },
+      };
+      await expect(
+        build('clean-cwd-fail', { plugins: [words, broken] }),
+      ).rejects.toMatchObject({ code: 'COMPILE_FAILED' });
+      expect(process.cwd()).toBe(callerCwd);
+      expect(
+        readdirSync(callerCwd).filter((name) => name.endsWith('.bun-build')),
+      ).toEqual([]);
+      expect([...seenInCwd]).toEqual([]);
+    } finally {
+      watcher.close();
+      process.chdir(previousCwd);
+    }
+  }, 60_000);
 });

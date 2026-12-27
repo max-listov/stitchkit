@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+Closing a window taken over from another owner no longer crashes the app on release.
+
+### Fixed
+
+- `stitchkit-macos`: `StitchWindow.take(_:)` now disables `isReleasedWhenClosed` on adopted windows and `windowWillClose(_:)` detaches `toolbar?.delegate` and `delegate`, preventing AppKit double-release crashes when closing an adopted `NSWindow`.
+  **Affects:** `stitchkit-macos` `StitchWindow`
+
 ## [0.2.0] - 2026-12-27
 
 The window, its menu, hints and notifications of a menu bar app no longer have to be written again.

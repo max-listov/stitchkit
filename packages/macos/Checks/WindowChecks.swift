@@ -139,6 +139,26 @@ extension ShellCheck {
         expect(!window.isVisible && window.attachedSheet == nil, "a sheet goes with it")
         expect(window.contentViewController == nil && !next.isOpen, "its views are taken out")
         expect(hasIcon(false), "the last window takes the icon with it")
+
+        // Taking a freshly created NSWindow (whose AppKit default is isReleasedWhenClosed == true)
+        // disables release-when-closed and clears toolbar/window delegates when closing.
+        let raw = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 240, height: 160),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+        expect(raw.isReleasedWhenClosed == true, "fresh NSWindow starts with AppKit default isReleasedWhenClosed")
+        let bar = StitchToolbar("Check.take", [])
+        raw.toolbar = bar
+        let adopted = StitchWindow(.init(size: .init(width: 240, height: 160))) { label("taken") }
+        adopted.take(raw)
+        expect(raw.isReleasedWhenClosed == false, "take disables isReleasedWhenClosed")
+        adopted.close()
+        autoreleasepool { settle() }
+        expect(
+            bar.delegate == nil && raw.toolbar == nil && raw.delegate == nil,
+            "windowWillClose detaches toolbar and window delegates")
+        expect(!adopted.isOpen, "taken window closes cleanly")
     }
 
     private final class Kept { weak var controller: NSViewController? }

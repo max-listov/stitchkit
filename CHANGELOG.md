@@ -15,6 +15,13 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Building a standalone program no longer leaves temporary build files in the caller's working directory.
+
+### Fixed
+
+- `stitchkit/service-host`: `buildBunProgram` now runs `Bun.build` inside an isolated temporary working directory so Bun's intermediate `.<hash>.bun-build` files never appear in the caller's repository root or linger after an interrupted build.
+  **Affects:** `stitchkit/service-host` buildBunProgram
+
 ## [0.152.0] - 2026-12-27
 
 The launcher of a Mac service starts only its own program with its own commands, and each process of the service has a name.
