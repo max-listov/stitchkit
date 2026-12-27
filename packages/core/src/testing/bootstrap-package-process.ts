@@ -28,7 +28,7 @@ export interface BootstrapPackageProcessProbeOptions {
   /** Working directory for the spawned process (defaults to the current directory). */
   readonly cwd?: string;
   /** Environment delivered to `executable` alone, never to the intermediate guard (defaults to `process.env`). */
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env?: Readonly<Record<string, string | undefined>>;
   /** Maximum milliseconds to wait for the guarded command to settle (default 15 000). */
   readonly timeoutMs?: number;
 }
