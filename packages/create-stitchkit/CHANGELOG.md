@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-27
+
 New projects start on StitchKit 0.153.0 and stitchkit-tui 0.6.4, with the AI Gateway documented in the feature guide.
 
 ### Changed
