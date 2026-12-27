@@ -22,6 +22,7 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | local-first Bot API route (`local -> cloud`) with safe pre-dispatch failover and pinned update methods | `createTelegramApiRoute` — [below](#local-first-bot-api-route-and-file-downloads) |
 | bounded incoming file download (`getFile` -> local disk or HTTPS, token-redacted) | `downloadTelegramBotFile` — [below](#local-first-bot-api-route-and-file-downloads) |
 | the waveform of a voice message: packed for `sendVoice`, drawn in a page | `readTelegramVoiceWaveform`, `stitchkit/telegram/voice` — [below](#voice-waveforms) |
+| video faststart, rotation/SAR probing, cover/thumbnail rendering and voice duration + waveform preparation | `hasMp4Faststart`, `probeTelegramVideo`, `prepareTelegramVideo`, `prepareTelegramVoice` — [below](#preparing-video-and-voice-for-delivery) |
 | why a send was refused | `classifyTelegramSendFailure` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | Mini App `initData` | `verifyTelegramInitData` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | one Bot API call without a bot library | `callTelegramBotApi` |
@@ -1189,3 +1190,45 @@ within `localFiles` when configured (refusing oversized files before loading the
 or streams `<apiRoot>/file/bot<token>/<file_path>` with `redirect: 'manual'`, checking
 `file_size`, `Content-Length`, and streamed bytes against `maxBytes` while redacting the bot
 token on every error.
+
+## Preparing video and voice for delivery
+
+`stitchkit/telegram` provides four peer-free helpers over optional `ffmpeg` and `ffprobe`
+binaries (no `grammy`, no `sharp`):
+
+```ts
+import {
+  hasMp4Faststart,
+  prepareTelegramVideo,
+  prepareTelegramVoice,
+  probeTelegramVideo,
+} from 'stitchkit/telegram'
+
+await using prepared = await prepareTelegramVideo(videoPath, {
+  coverAt: 1.5,
+  startTimestamp: 2,
+  signal,
+})
+// Send prepared.path with prepared.width, prepared.height, prepared.duration,
+// prepared.supports_streaming, prepared.cover, prepared.thumbnail, prepared.startTimestamp.
+
+const voice = await prepareTelegramVoice(oggPath, { signal })
+// Send voice.path (untouched) with voice.duration and voice.waveform.
+```
+
+- **Streaming MP4 faststart check (`hasMp4Faststart`).** Scans top-level ISO BMFF boxes
+  (including 64-bit extended `size === 1` and EOF `size === 0` boxes) in 16-byte header reads
+  without loading multi-gigabyte files into RAM.
+- **Honest display dimensions (`probeTelegramVideo`).** Runs `ffprobe` with
+  `-protocol_whitelist file,pipe` and computes display `width`/`height` from both
+  `sample_aspect_ratio` and right-angle container rotation (`side_data_list.rotation` and
+  `tags.rotate`).
+- **Conditional lossless remux and bounded stills (`prepareTelegramVideo`).** Validates
+  `coverAt` and `startTimestamp` against duration, remuxes with `-c copy -movflags +faststart`
+  only when `moov` is not first, renders `cover` (`<= 2560px`, `< 5 MiB`) from the video frame
+  or a custom `coverImage` and derives `thumbnail` (`<= 320px`, `< 200 KB`) from that cover,
+  and cleans up its scratch directory on `dispose()` / `await using`.
+- **Non-destructive voice preparation (`prepareTelegramVoice`).** Probes audio duration and
+  decodes a temporary mono 8 kHz `s16le` side copy into `readTelegramVoiceWaveform`, leaving
+  the source file byte-for-byte untouched. All tool, timeout, format, and range refusals throw
+  `TelegramMediaError` with a typed `reason`.

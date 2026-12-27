@@ -9149,6 +9149,60 @@
       "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
     }
   },
+  "ProbeTelegramVideoOptions": {
+    "ffprobePath": {
+      "test": "honors both side_data_list.rotation and tags.rotate, non-square SAR, timeouts, and structured errors"
+    },
+    "timeoutMs": {
+      "test": "honors both side_data_list.rotation and tags.rotate, non-square SAR, timeouts, and structured errors"
+    },
+    "signal": {
+      "test": "honors both side_data_list.rotation and tags.rotate, non-square SAR, timeouts, and structured errors"
+    }
+  },
+  "PrepareTelegramVideoOptions": {
+    "ffmpegPath": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "ffprobePath": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "coverAt": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "coverImage": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "startTimestamp": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "tempDir": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "timeoutMs": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    },
+    "signal": {
+      "test": "prepareTelegramVideo remuxes non-faststart MP4, skips remux when already faststart, builds cover/thumbnail, validates offsets, and cleans up on dispose"
+    }
+  },
+  "PrepareTelegramVoiceOptions": {
+    "ffmpegPath": {
+      "test": "prepareTelegramVoice computes duration and 63-byte packed waveform without touching source bytes"
+    },
+    "ffprobePath": {
+      "test": "prepareTelegramVoice computes duration and 63-byte packed waveform without touching source bytes"
+    },
+    "tempDir": {
+      "test": "prepareTelegramVoice computes duration and 63-byte packed waveform without touching source bytes"
+    },
+    "timeoutMs": {
+      "test": "prepareTelegramVoice computes duration and 63-byte packed waveform without touching source bytes"
+    },
+    "signal": {
+      "test": "prepareTelegramVoice computes duration and 63-byte packed waveform without touching source bytes"
+    }
+  },
   "AgentCodingWriteHooks": {
     "beforeWrite": {
       "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"

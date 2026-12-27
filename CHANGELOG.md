@@ -15,7 +15,7 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Telegram gets forum topic primitives and thread failure classification alongside dynamic OpenRouter speech catalog caching.
+Telegram adds forum topics, album batching, send ledger, local-first routing, file downloads, and video/voice prep alongside OpenRouter speech catalog.
 
 ### ⚠️ Breaking changes
 
@@ -37,6 +37,8 @@ Telegram gets forum topic primitives and thread failure classification alongside
 
 ### Added
 
+- `stitchkit/telegram`: added peer-free video and voice preparation helpers (`hasMp4Faststart`, `probeTelegramVideo`, `prepareTelegramVideo`, `prepareTelegramVoice`, and `TelegramMediaError`).
+  - Streams top-level ISO BMFF headers without buffering whole videos, computes display dimensions from `sample_aspect_ratio` plus both `side_data_list.rotation` and `tags.rotate`, remuxes `-c copy -movflags +faststart` only when needed, renders bounded `cover`/`thumbnail` JPEGs with `dispose()`, and computes voice duration + 63-byte waveforms without altering source bytes.
 - `stitchkit/telegram`: added `createTelegramApiRoute` for local-first Bot API routing (`local -> cloud`) with TTL-cached `getMe` probes and safe failover.
   - Exposes `state`, `resolve`, `markLocalDegraded`, `call`, and pinned `callUpdateBound` for `TELEGRAM_UPDATE_BOUND_METHODS` (`getUpdates`, `deleteWebhook`, `getWebhookInfo`, `getFile`, `answerCallbackQuery`).
   - Fails over to cloud only before dispatch or on `TelegramNotDispatchedError` (never after uncertain mid-request drops), tracks `fileLimitBytes`, `degraded`, and `readTelegramVoiceWaveformSupport`, and reports changes via `onStateChange`.

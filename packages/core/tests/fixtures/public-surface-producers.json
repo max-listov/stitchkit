@@ -547,6 +547,8 @@
   "stitchkit/telegram": {
     "DownloadedTelegramBotFile": ["downloadTelegramBotFile"],
     "EnsureTelegramForumTopicResult": ["ensureTelegramForumTopic"],
+    "PreparedTelegramVideo": ["prepareTelegramVideo"],
+    "PreparedTelegramVoice": ["prepareTelegramVoice"],
     "TelegramAnswer": ["openTelegramAnswer"],
     "TelegramApiRoute": ["createTelegramApiRoute"],
     "TelegramBroadcastReport": ["runTelegramBroadcast"],
@@ -569,6 +571,7 @@
       "sqliteTelegramUpdateStore"
     ],
     "TelegramUpdateIntake": ["createTelegramUpdateIntake"],
+    "TelegramVideoProbe": ["probeTelegramVideo"],
     "TelegramWebhookClaim": ["claimTelegramWebhook"],
     "TelegramWebhookState": ["checkTelegramWebhook"]
   },

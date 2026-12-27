@@ -88,6 +88,10 @@ export {
   type TelegramLocalFilesConfig,
 } from '../telegram/local-files';
 export {
+  TelegramMediaError,
+  type TelegramMediaRefusal,
+} from '../telegram/media-command';
+export {
   buildTelegramMediaGroupBatches,
   type SendTelegramMediaGroupsInput,
   sendTelegramMediaGroups,
@@ -102,6 +106,20 @@ export {
   type TelegramMediaGroupItemType,
   type TelegramMediaGroupSendResult,
 } from '../telegram/media-groups';
+export {
+  type PreparedTelegramVideo,
+  type PreparedTelegramVoice,
+  type PrepareTelegramVideoOptions,
+  type PrepareTelegramVoiceOptions,
+  prepareTelegramVideo,
+  prepareTelegramVoice,
+} from '../telegram/media-prepare';
+export {
+  type ProbeTelegramVideoOptions,
+  probeTelegramVideo,
+  type TelegramVideoProbe,
+} from '../telegram/media-probe';
+export { hasMp4Faststart } from '../telegram/mp4-faststart';
 export {
   TelegramNotDispatchedError,
   type TelegramNotDispatchedStage,
