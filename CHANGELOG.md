@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.152.2] - 2026-12-27
+
 Standalone builds avoid leaking home paths, parallel non-coalesced agent submits stay ordered, and forgiving union schemas run cleanly on Hermes.
 
 ### Fixed
