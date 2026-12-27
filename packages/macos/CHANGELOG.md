@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
 Closing a window taken over from another owner no longer crashes the app on release.
 
 ### Fixed

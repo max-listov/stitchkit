@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.152.1] - 2026-12-27
+
 Standalone builds keep temporary files out of the working directory, and tests can verify package process bootstrap without internal protocol details.
 
 ### Added
