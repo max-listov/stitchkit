@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 Controls with hints no longer allocate hidden AppKit views or tracking areas until the pointer hovers over them.
 
 ### Changed

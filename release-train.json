@@ -3,7 +3,15 @@
   "releases": [
     {
       "target": "core",
-      "version": "0.152.2"
+      "version": "0.153.0"
+    },
+    {
+      "target": "macos",
+      "version": "0.2.2"
+    },
+    {
+      "target": "tui",
+      "version": "0.6.4"
     }
   ]
 }

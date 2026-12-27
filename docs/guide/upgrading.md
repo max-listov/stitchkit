@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: telegram-forum-topic-send-failures
+## Released migration: 0.153.0
+
+### telegram-forum-topic-send-failures
 
 **Who must act:** code with an exhaustive `switch` or `Record` over
 `TelegramSendFailureReason` or `TELEGRAM_SEND_FAILURE_REASONS`. Code that only

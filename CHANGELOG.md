@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-27
+
 Adds the three-layer AI Gateway, request lifecycle inheritance, a native POSIX owner-loss guard, and full Telegram forum, streaming, and media primitives.
 
 ### ⚠️ Breaking changes
