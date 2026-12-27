@@ -344,9 +344,12 @@ describe('the code of a program compiled by Bun', () => {
       const bytes = readFileSync(outputPath);
       expect(parentSegment.length).toBeGreaterThan(0);
       expect(bytes.includes(Buffer.from(parentSegment))).toBe(false);
+      expect(bytes.includes(Buffer.from(parentSegment, 'utf16le'))).toBe(false);
       if (homeSegment.length > 0 && repoRoot.startsWith(`${home}/`)) {
         expect(bytes.includes(Buffer.from(home))).toBe(false);
+        expect(bytes.includes(Buffer.from(home, 'utf16le'))).toBe(false);
         expect(bytes.includes(Buffer.from(homeSegment))).toBe(false);
+        expect(bytes.includes(Buffer.from(homeSegment, 'utf16le'))).toBe(false);
       }
       expect([...seenInRepoRoot]).toEqual([]);
       const cacheDir = join(repoRoot, 'node_modules', '.cache');
@@ -379,6 +382,7 @@ describe('the code of a program compiled by Bun', () => {
       expect(built.inputs).toContain(entry);
       const bytes = readFileSync(outputPath);
       expect(bytes.includes(Buffer.from('fake-home/alice'))).toBe(false);
+      expect(bytes.includes(Buffer.from('fake-home/alice', 'utf16le'))).toBe(false);
       expect([...seenInAppRoot]).toEqual([]);
       expect(
         readdirSync(srcDir).filter((name) => name.startsWith('.stitchkit-bun-build-')),
