@@ -12,8 +12,8 @@ import {
   watch,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import type { BunPlugin } from 'bun';
 import {
   type BuildBunProgramOptions,
@@ -316,6 +316,73 @@ describe('the code of a program compiled by Bun', () => {
         readdirSync(callerCwd).filter((name) => name.endsWith('.bun-build')),
       ).toEqual([]);
       expect([...seenInCwd]).toEqual([]);
+    } finally {
+      watcher.close();
+      process.chdir(previousCwd);
+    }
+  }, 60_000);
+
+  test('never leaks ancestor or home paths into a compiled binary when built from a repository with node_modules', async () => {
+    const repoRoot = realpathSync(resolve(import.meta.dir, '../../..'));
+    const entry = realpathSync(
+      resolve(import.meta.dir, '../src/entrypoints/process/bootstrap.ts'),
+    );
+    const parentOfRepo = dirname(repoRoot);
+    const parentSegment = parentOfRepo.replace(/^\/+/, '');
+    const home = realpathSync(homedir());
+    const homeSegment = home.replace(/^\/+/, '');
+    const outputPath = path('out', 'no-home-leak-repo');
+    const previousCwd = process.cwd();
+    const seenInRepoRoot = new Set<string>();
+    const watcher = watch(repoRoot, (_, filename) => {
+      if (filename?.endsWith('.bun-build')) seenInRepoRoot.add(filename);
+    });
+    try {
+      process.chdir(repoRoot);
+      const built = await buildBunProgram({ entry, outputPath });
+      expect(built.inputs).toContain(entry);
+      const bytes = readFileSync(outputPath);
+      expect(parentSegment.length).toBeGreaterThan(0);
+      expect(bytes.includes(Buffer.from(parentSegment))).toBe(false);
+      if (homeSegment.length > 0 && repoRoot.startsWith(`${home}/`)) {
+        expect(bytes.includes(Buffer.from(home))).toBe(false);
+        expect(bytes.includes(Buffer.from(homeSegment))).toBe(false);
+      }
+      expect([...seenInRepoRoot]).toEqual([]);
+      const cacheDir = join(repoRoot, 'node_modules', '.cache');
+      if (existsSync(cacheDir)) {
+        expect(
+          readdirSync(cacheDir).filter((name) => name.startsWith('stitchkit-bun-build-')),
+        ).toEqual([]);
+      }
+    } finally {
+      watcher.close();
+      process.chdir(previousCwd);
+    }
+  }, 60_000);
+
+  test('never leaks ancestor paths into a compiled binary even without node_modules', async () => {
+    const appRoot = path('fake-home', 'alice', 'projects', 'plain-app');
+    const srcDir = join(appRoot, 'src');
+    mkdirSync(srcDir, { recursive: true });
+    const entry = join(srcDir, 'index.ts');
+    writeFileSync(entry, 'console.log("plain-app-ok");\n');
+    const outputPath = path('out', 'no-home-leak-plain');
+    const previousCwd = process.cwd();
+    const seenInAppRoot = new Set<string>();
+    const watcher = watch(appRoot, (_, filename) => {
+      if (filename?.endsWith('.bun-build')) seenInAppRoot.add(filename);
+    });
+    try {
+      process.chdir(appRoot);
+      const built = await buildBunProgram({ entry, outputPath });
+      expect(built.inputs).toContain(entry);
+      const bytes = readFileSync(outputPath);
+      expect(bytes.includes(Buffer.from('fake-home/alice'))).toBe(false);
+      expect([...seenInAppRoot]).toEqual([]);
+      expect(
+        readdirSync(srcDir).filter((name) => name.startsWith('.stitchkit-bun-build-')),
+      ).toEqual([]);
     } finally {
       watcher.close();
       process.chdir(previousCwd);

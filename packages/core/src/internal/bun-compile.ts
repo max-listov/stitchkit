@@ -3,10 +3,10 @@
  * file: a Node project without the types of Bun would not typecheck.
  */
 
-import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 /** What of the code gets smaller. */
 export interface ProgramMinify {
@@ -37,14 +37,85 @@ export type ProgramCompiler = (program: ProgramParts) => Promise<{
   readonly inputs: readonly string[];
 }>;
 
+function safeRealpath(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return resolve(target);
+  }
+}
+
+function isInside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+function isSameOrInside(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function findNearestNodeModules(startDir: string, stopAt: string): string | undefined {
+  let current = startDir;
+  while (true) {
+    const parent = dirname(current);
+    if (parent === current || current === stopAt) return undefined;
+    const candidate = join(current, 'node_modules');
+    if (existsSync(candidate)) {
+      try {
+        if (statSync(candidate).isDirectory()) return candidate;
+      } catch {
+        // Ignore racing or unreadable directories and keep walking upward.
+      }
+    }
+    current = parent;
+  }
+}
+
+/**
+ * Create a short-lived build working directory that keeps Bun's intermediate `.<hash>.bun-build`
+ * file out of the caller's repository root while staying inside the project tree so relative
+ * module paths recorded by `Bun.build({ compile })` never climb above the project and embed the
+ * operator's home directory into the compiled binary.
+ */
+async function createBuildScratchDir(entry: string, callerCwd: string): Promise<string> {
+  const entryDir = safeRealpath(dirname(resolve(entry)));
+  const cwdDir = safeRealpath(callerCwd);
+  const homeDir = safeRealpath(homedir());
+  const tempDir = safeRealpath(tmpdir());
+
+  const nodeModules =
+    findNearestNodeModules(entryDir, homeDir) ?? findNearestNodeModules(cwdDir, homeDir);
+  if (nodeModules !== undefined) {
+    const cacheDir = join(nodeModules, '.cache');
+    try {
+      await mkdir(cacheDir, { recursive: true });
+      return await mkdtemp(join(cacheDir, 'stitchkit-bun-build-'));
+    } catch {
+      // Fall through when `node_modules` is read-only.
+    }
+  }
+
+  if (isInside(cwdDir, entryDir) || !isSameOrInside(tempDir, entryDir)) {
+    try {
+      return await mkdtemp(join(entryDir, '.stitchkit-bun-build-'));
+    } catch {
+      // Fall through when the entry directory is not writable.
+    }
+  }
+
+  return await mkdtemp(join(tmpdir(), 'stitchkit-bun-build-'));
+}
+
 /**
  * Serialises `process.chdir` across concurrent `compileWithBun` calls in one process so
- * Bun's intermediate `.<hash>.bun-build` file always lands inside a temporary directory
- * rather than the caller's working directory.
+ * Bun's intermediate `.<hash>.bun-build` file always lands inside an isolated scratch directory
+ * rather than the caller's working directory, without leaking ancestor/home paths into binaries.
  */
 let compileQueue: Promise<void> = Promise.resolve();
 
 async function withIsolatedBuildCwd<T>(
+  entry: string,
   work: (buildCwd: string) => Promise<T>,
 ): Promise<T> {
   let release = (): void => undefined;
@@ -57,7 +128,7 @@ async function withIsolatedBuildCwd<T>(
   let scratch: string | undefined;
   const previous = process.cwd();
   try {
-    scratch = await mkdtemp(join(tmpdir(), 'stitchkit-bun-build-'));
+    scratch = await createBuildScratchDir(entry, previous);
     process.chdir(scratch);
     return await work(process.cwd());
   } finally {
@@ -77,7 +148,7 @@ export const compileWithBun: ProgramCompiler | undefined =
   typeof Bun === 'undefined'
     ? undefined
     : async ({ entry, outfile, target, define, external, plugins, assets, ...how }) =>
-        withIsolatedBuildCwd(async (from) => {
+        withIsolatedBuildCwd(entry, async (from) => {
           const { success, logs, metafile } = await Bun.build({
             entrypoints: [entry],
             target: 'bun',

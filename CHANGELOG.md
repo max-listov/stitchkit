@@ -15,10 +15,13 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Parallel agent submissions to the same conversation without coalescing now reach the coordinator in storage order instead of conflicting on run acquisition.
+Standalone builds stay inside the project tree so compiled binaries never embed the operator's home path, and parallel non-coalesced agent submits stay ordered.
 
 ### Fixed
 
+- `stitchkit/service-host`: `buildBunProgram` now places its temporary build directory inside the project's `node_modules/.cache` (or the entry directory when no `node_modules` exists) instead of `os.tmpdir()`.
+  Keeps `.bun-build` files out of the repository root while preventing `Bun.build({ compile })` from climbing above the project and embedding the operator's home directory into compiled binaries.
+  **Affects:** `stitchkit/service-host` buildBunProgram
 - `stitchkit/agent-runtime`: `createAgentRuntime().submit()` now serializes durable write, admission publication and coordinator handoff per key even when `coalescePending` is `false`.
   Prevents parallel submissions to the same conversation from overtaking each other and failing with `AgentRunUnsettledError` during run acquisition.
   **Affects:** `stitchkit/agent-runtime` createAgentRuntime
