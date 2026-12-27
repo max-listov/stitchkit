@@ -127,6 +127,7 @@
     "OpenRouterRerankResult": ["openRouterRerank"],
     "OpenRouterRouteResolver": ["createOpenRouterRouteResolver"],
     "OpenRouterRouteStore": ["createMemoryOpenRouterRouteStore"],
+    "OpenRouterSpeechCatalogCache": ["createOpenRouterSpeechCatalogCache"],
     "OpenRouterStreamResponse": ["openRouterDownloadVideo", "openRouterRequestStream"],
     "OpenRouterSystemOneResult": ["openRouterSystemOne"],
     "OpenRouterVideoStatusResult": ["openRouterGetVideo"],

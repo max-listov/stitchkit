@@ -542,6 +542,12 @@ discovering models, checking pricing ceilings, and keeping a cached catalog in s
   callers can narrow on `res.status !== 'unavailable'` and observe stale or unavailable catalog
   state explicitly; the convenience helpers `getModel` and `listModels` map `'unavailable'` to
   `undefined` and `[]`.
+- `loadOpenRouterSpeechCatalogSnapshot` and `createOpenRouterSpeechCatalogCache` apply the same
+  public-read snapshot and single-flight cache contract to `/audio/speech/models` (no API key
+  required), capturing enumerated vs free-form voices (`voices`, `voiceInput`), `responseFormats`,
+  `streamFormats`, `speedRange`, `languages`, `providers`, and explicit-zero-only `isFree` without
+  coercing absent or unknown prices to `0`. Query snapshots with `findOpenRouterSpeechModel` and
+  `listOpenRouterSpeechModels`.
 
 ```ts
 import {

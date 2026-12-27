@@ -15,6 +15,15 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+OpenRouter text-to-speech models and voices can now be loaded and cached dynamically from the speech catalog endpoint.
+
+### Added
+
+- `stitchkit/agent-runtime/openrouter`: `loadOpenRouterSpeechCatalogSnapshot` and `createOpenRouterSpeechCatalogCache` read and cache OpenRouter's public `/audio/speech/models` TTS catalog without an API key.
+  - Also exports `findOpenRouterSpeechModel`, `listOpenRouterSpeechModels`, `OpenRouterSpeechModelSchema`, `OpenRouterSpeechCatalogSnapshotSchema`, `OpenRouterSpeechVoiceInputModeSchema`, and `OpenRouterSpeechSpeedRangeSchema`.
+  - Preserves enum voices vs free-form voice input (`voices`, `voiceInput`), `responseFormats`, `streamFormats`, `speedRange`, `languages`, `providers`, and honest pricing where unknown prices stay omitted and `isFree` is `true` only when every stated price is explicitly `0`.
+  - Uses the shared OpenRouter transport (redirect refusal, bounded response size, pagination/duplicate-id guards) and single-flight TTL/backoff/store caching (`current` / `stale` / `unavailable`).
+
 ## [0.152.2] - 2026-12-27
 
 Standalone builds avoid leaking home paths, parallel non-coalesced agent submits stay ordered, and forgiving union schemas run cleanly on Hermes.

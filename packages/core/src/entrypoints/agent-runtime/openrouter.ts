@@ -131,6 +131,28 @@ export {
   openRouterAudioSpeech,
 } from '../../agent-runtime/providers/openrouter-speech';
 export {
+  findOpenRouterSpeechModel,
+  listOpenRouterSpeechModels,
+  loadOpenRouterSpeechCatalogSnapshot,
+  type OpenRouterSpeechCatalogSnapshot,
+  OpenRouterSpeechCatalogSnapshotSchema,
+  type OpenRouterSpeechModel,
+  type OpenRouterSpeechModelFilter,
+  OpenRouterSpeechModelSchema,
+  type OpenRouterSpeechSnapshotOptions,
+  type OpenRouterSpeechSpeedRange,
+  OpenRouterSpeechSpeedRangeSchema,
+  type OpenRouterSpeechVoiceInputMode,
+  OpenRouterSpeechVoiceInputModeSchema,
+} from '../../agent-runtime/providers/openrouter-speech-catalog';
+export {
+  createOpenRouterSpeechCatalogCache,
+  type OpenRouterSpeechCatalogCache,
+  type OpenRouterSpeechCatalogCacheOptions,
+  type OpenRouterSpeechCatalogCacheReadResult,
+  type OpenRouterSpeechCatalogStore,
+} from '../../agent-runtime/providers/openrouter-speech-catalog-cache';
+export {
   type OpenRouterSpeechAudioFormat,
   type OpenRouterSpeechFormat,
   OpenRouterSpeechFormatError,

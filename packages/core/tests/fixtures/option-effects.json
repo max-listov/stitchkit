@@ -6205,6 +6205,78 @@
       "test": "validates timer, concurrency and maxResponseBytes options eagerly before any fetch or store read"
     }
   },
+  "OpenRouterSpeechSnapshotOptions": {
+    "apiKey": {
+      "test": "supports optional apiKey, baseUrl, timeoutMs, maxResponseBytes, signal, and fails closed on redirects, invalid JSON, duplicate ids, pagination, and oversized bodies"
+    },
+    "baseUrl": {
+      "test": "supports optional apiKey, baseUrl, timeoutMs, maxResponseBytes, signal, and fails closed on redirects, invalid JSON, duplicate ids, pagination, and oversized bodies"
+    },
+    "fetch": {
+      "test": "loads /audio/speech/models without an API key and parses enum, free-form, absent voices, formats, speed, providers, and honest pricing"
+    },
+    "maxResponseBytes": {
+      "test": "supports optional apiKey, baseUrl, timeoutMs, maxResponseBytes, signal, and fails closed on redirects, invalid JSON, duplicate ids, pagination, and oversized bodies"
+    },
+    "now": {
+      "test": "loads /audio/speech/models without an API key and parses enum, free-form, absent voices, formats, speed, providers, and honest pricing"
+    },
+    "signal": {
+      "test": "supports optional apiKey, baseUrl, timeoutMs, maxResponseBytes, signal, and fails closed on redirects, invalid JSON, duplicate ids, pagination, and oversized bodies"
+    },
+    "timeoutMs": {
+      "test": "supports optional apiKey, baseUrl, timeoutMs, maxResponseBytes, signal, and fails closed on redirects, invalid JSON, duplicate ids, pagination, and oversized bodies"
+    }
+  },
+  "OpenRouterSpeechCatalogCacheOptions": {
+    "apiKey": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "baseUrl": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "fetch": {
+      "test": "coalesces concurrent speech catalog reads, honours freshMs TTL, isolates caller aborts, and supports getModel/listModels"
+    },
+    "freshMs": {
+      "test": "coalesces concurrent speech catalog reads, honours freshMs TTL, isolates caller aborts, and supports getModel/listModels"
+    },
+    "maxResponseBytes": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "now": {
+      "test": "coalesces concurrent speech catalog reads, honours freshMs TTL, isolates caller aborts, and supports getModel/listModels"
+    },
+    "onError": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "retryBackoffMs": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "store": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    },
+    "timeoutMs": {
+      "test": "falls back to unavailable and stale on upstream errors, obeys retryBackoffMs, hydrates from store, and notifies onError"
+    }
+  },
+  "OpenRouterSpeechModelFilter": {
+    "author": {
+      "test": "findOpenRouterSpeechModel and listOpenRouterSpeechModels filter by author, language, responseFormat, voiceInput, and freeOnly"
+    },
+    "freeOnly": {
+      "test": "findOpenRouterSpeechModel and listOpenRouterSpeechModels filter by author, language, responseFormat, voiceInput, and freeOnly"
+    },
+    "language": {
+      "test": "findOpenRouterSpeechModel and listOpenRouterSpeechModels filter by author, language, responseFormat, voiceInput, and freeOnly"
+    },
+    "responseFormat": {
+      "test": "findOpenRouterSpeechModel and listOpenRouterSpeechModels filter by author, language, responseFormat, voiceInput, and freeOnly"
+    },
+    "voiceInput": {
+      "test": "findOpenRouterSpeechModel and listOpenRouterSpeechModels filter by author, language, responseFormat, voiceInput, and freeOnly"
+    }
+  },
   "OpenRouterModelCatalogOptions": {
     "apiKey": {
       "test": "openRouterModelCatalog accepts optional and dynamic apiKey factories and AgentModelProviderOptionsSchema handles optional undefined fields"

@@ -6,6 +6,7 @@ import * as openRouterEntrypoint from '../src/entrypoints/agent-runtime/openrout
 import {
   createOpenRouterSpendReconciler,
   loadOpenRouterCatalogSnapshot,
+  loadOpenRouterSpeechCatalogSnapshot,
   type OpenRouterFetch,
   openRouterModelCatalog,
   openRouterProvider,
@@ -118,6 +119,10 @@ describe('OpenRouter: one transport for chat, catalog, spend and non-chat', () =
       ],
       ['catalog', (fetch) => openRouterModelCatalog({ fetch: fetch }).load()],
       ['snapshot', (fetch) => loadOpenRouterCatalogSnapshot({ fetch: fetch })],
+      [
+        'speech-snapshot',
+        (fetch) => loadOpenRouterSpeechCatalogSnapshot({ fetch: fetch }),
+      ],
       [
         'spend',
         (fetch) =>
