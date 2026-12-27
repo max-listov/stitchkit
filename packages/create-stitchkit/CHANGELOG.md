@@ -12,6 +12,13 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+New projects start on StitchKit 0.153.0 and stitchkit-tui 0.6.4, with the AI Gateway documented in the feature guide.
+
+### Changed
+
+- A new project starts on StitchKit 0.153.0 and `--template agent` on `stitchkit-tui` 0.6.4.
+- [`docs/ADDING_A_FEATURE.md`](template/docs/ADDING_A_FEATURE.md) documents wiring `stitchkit/ai` and `stitchkit/ai/openrouter` for TTS, STT, and text tasks.
+
 ## [0.11.3] - 2026-12-27
 
 A new project starts empty and with nothing to install, on SQLite, on PostgreSQL or without a database.
