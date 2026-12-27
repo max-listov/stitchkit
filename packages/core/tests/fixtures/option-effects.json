@@ -8991,6 +8991,103 @@
       "test": "recovers cleanly from thread-not-found via replaceThreadId without marking the chat unreachable or creating duplicates"
     }
   },
+  "TelegramPlainTextSplitOptions": {
+    "limit": {
+      "test": "uses TELEGRAM_TEXT_LIMIT by default and honors exact boundary lengths"
+    }
+  },
+  "TelegramMediaGroupBatchOptions": {
+    "chatId": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "caption": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "parseMode": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "messageThreadId": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "replyToMessageId": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "disableNotification": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "protectContent": {
+      "test": "routes a single attachment to its direct single-item Bot API method without field collisions"
+    },
+    "maxBatchSize": {
+      "test": "chunks 10, 11, and 25 items into sendMediaGroup batches of 2..10 plus a single-item tail when remainder is 1"
+    }
+  },
+  "SendTelegramMediaGroupsInput": {
+    "token": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "items": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "chatId": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "caption": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "parseMode": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "messageThreadId": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "replyToMessageId": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "disableNotification": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "protectContent": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "maxBatchSize": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "apiRoot": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "fetch": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "signal": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "budget": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "lane": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    },
+    "maxWaitMs": {
+      "test": "sends multipart albums and trailing single item through callTelegramBotApi + telegramOutboundBudget"
+    }
+  },
+  "TelegramSendLedgerConfig": {
+    "store": {
+      "test": "executes prepared -> sending -> completed and replays cached receipt for identical requestId and fingerprint"
+    },
+    "now": {
+      "test": "executes prepared -> sending -> completed and replays cached receipt for identical requestId and fingerprint"
+    }
+  },
+  "SqliteTelegramSendLedgerStoreConfig": {
+    "database": {
+      "test": "sqliteTelegramSendLedgerStore accepts a custom table name, prunes old rows, and refuses invalid table names"
+    },
+    "table": {
+      "test": "sqliteTelegramSendLedgerStore accepts a custom table name, prunes old rows, and refuses invalid table names"
+    }
+  },
   "AgentCodingWriteHooks": {
     "beforeWrite": {
       "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"

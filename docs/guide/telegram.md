@@ -11,7 +11,7 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 |---|---|
 | the bot as resources: command menu, then long polling with updates admitted by batch | `grammyBotResources` — [application kernel](application-kernel.md#optional-grammy-adapter) |
 | a bot on a webhook: set only where it is this process's, updates recorded before Telegram is answered | `claimTelegramWebhook`, `createTelegramUpdateIntake`, `receiveTelegramWebhook` — [below](#a-bot-on-a-webhook) |
-| text for Telegram's HTML: Markdown converted, markup cleaned, cut to the limit, checked | `stitchkit/telegram/html` — [below](#message-markup) |
+| text for Telegram's HTML and plain text: Markdown converted, markup cleaned, plain text or HTML cut to the limit, checked | `stitchkit/telegram/html` — [below](#message-markup) |
 | widgets: send, change their data, answer their queries, under the token's budget | `telegramWidgetApi` from `stitchkit/telegram/grammy` — [below](#widgets) |
 | cancel a grammY call with a platform `AbortSignal` | `grammySignal` from `stitchkit/telegram/grammy` — [below](#cancelling-a-grammy-call) |
 | combine a transformer's caller signal with shutdown | `platformSignal` from `stitchkit/telegram/grammy` — [below](#cancelling-a-grammy-call) |
@@ -24,6 +24,8 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | Mini App `initData` | `verifyTelegramInitData` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | one Bot API call without a bot library | `callTelegramBotApi` |
 | supergroup forum topics: icon color allowlist, name validation, single-flight ensure and lost-topic replacement | `createTelegramForumTopic`, `ensureTelegramForumTopic`, `TELEGRAM_FORUM_TOPIC_ICON_COLORS` — [below](#forum-topics) |
+| album batching (`sendMediaGroup`) and single-item media sends over `callTelegramBotApi` + budget | `buildTelegramMediaGroupBatches`, `sendTelegramMediaGroups` — [below](#media-groups-and-idempotent-sends) |
+| idempotent outbound send ledger by `requestId` + `fingerprint` (`memory` / `sqlite`) | `createTelegramSendLedger`, `telegramSendFingerprint` — [below](#media-groups-and-idempotent-sends) |
 | menus: screens, buttons, actions, input and message editing | `stitchkit/telegram/screens` — [Telegram screens](telegram-screens.md) |
 
 ## The journal
@@ -1062,3 +1064,69 @@ const ensured = await ensureTelegramForumTopic({
   pass `replaceThreadId: staleThreadId` to `ensureTelegramForumTopic`: it unlinks and recreates
   the topic only if the store still holds `staleThreadId`, so concurrent recoveries create one
   replacement topic instead of two.
+
+## Media groups and idempotent sends
+
+When sending plain text without HTML parsing, `splitTelegramText(text, { limit })` from
+`stitchkit/telegram/html` splits on `\n`, then whitespace, then a hard cut that never splits a
+UTF-16 surrogate pair, emitting zero empty chunks (`TELEGRAM_TEXT_LIMIT` by default; pass
+`TELEGRAM_CAPTION_LIMIT` for captions).
+
+For multi-attachment delivery, `buildTelegramMediaGroupBatches` and `sendTelegramMediaGroups`
+split items into Telegram-valid `sendMediaGroup` albums of `2..10` attachments and route single
+items (or a 1-item tail after a 10-item album) to `sendPhoto`, `sendVideo`, `sendDocument`, or
+`sendAudio`:
+
+```ts
+import { sendTelegramMediaGroups } from 'stitchkit/telegram'
+
+const sent = await sendTelegramMediaGroups({
+  token: env.BOT_TOKEN,
+  chatId,
+  caption: '<b>Order attachments</b>',
+  parseMode: 'HTML',
+  items: attachments,
+})
+```
+
+- **Caption on the first item only.** The batch `caption` and `parseMode` land on item 0 of the
+  first batch (unless that item defines its own caption), and `replyToMessageId` attaches only to
+  the first batch.
+- **Automatic `attach://` wiring.** Binary parts for `media`, `thumbnail`, and `cover` are wired
+  to unique `attach://<key>` fields inside `params.media` and placed in `files` for
+  `callTelegramBotApi`, while incompatible album combinations (`photo`/`video` mixed with
+  `document` or `audio`) fail fast with `TypeError`.
+
+To prevent duplicate outbound deliveries across retries and restarts, wrap sends with
+`createTelegramSendLedger` backed by `sqliteTelegramSendLedgerStore` (over the application's
+existing SQLite handle) or `memoryTelegramSendLedgerStore`:
+
+```ts
+import {
+  createTelegramSendLedger,
+  sqliteTelegramSendLedgerStore,
+  telegramSendFingerprint,
+} from 'stitchkit/telegram'
+
+const ledger = createTelegramSendLedger({
+  store: sqliteTelegramSendLedgerStore({ database }),
+})
+await ledger.recover() // crash-orphaned `sending` -> `unknown`
+
+const result = await ledger.execute({
+  requestId,
+  fingerprint: telegramSendFingerprint({ chatId, threadId, text }),
+  send: () => sendTelegramMediaGroups({ token: env.BOT_TOKEN, chatId, items }),
+  serializeReceipt: (r) => JSON.stringify(r.messageIds),
+  parseReceipt: (raw) => z.array(z.number()).parse(JSON.parse(raw)),
+})
+```
+
+- **Deterministic replay and conflict refusal.** Replaying a `completed` `requestId` with the
+  same `fingerprint` returns the stored receipt without calling `send` again. Reusing a
+  `requestId` with a different `fingerprint` throws `TelegramSendLedgerError` with
+  `reason: 'request-reused'`.
+- **No blind retry on ambiguity.** Proven pre-dispatch or 4xx refusals transition `sending -> failed`
+  (retryable with the same `fingerprint`), whereas ambiguous network drops, 5xx responses, and
+  `recover()` after a process crash transition to `unknown` and refuse blind retries with
+  `reason: 'outcome-unknown'` (or `'in-flight'` while another worker is sending).

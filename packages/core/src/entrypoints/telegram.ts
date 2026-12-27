@@ -66,6 +66,21 @@ export {
   type TelegramLocalFilesConfig,
 } from '../telegram/local-files';
 export {
+  buildTelegramMediaGroupBatches,
+  type SendTelegramMediaGroupsInput,
+  sendTelegramMediaGroups,
+  TELEGRAM_MEDIA_GROUP_MAX_ITEMS,
+  TELEGRAM_MEDIA_GROUP_MIN_ITEMS,
+  type TelegramCaptionParseMode,
+  type TelegramMediaGroupBatch,
+  type TelegramMediaGroupBatchMethod,
+  type TelegramMediaGroupBatchOptions,
+  type TelegramMediaGroupBatchResult,
+  type TelegramMediaGroupItem,
+  type TelegramMediaGroupItemType,
+  type TelegramMediaGroupSendResult,
+} from '../telegram/media-groups';
+export {
   TelegramNotDispatchedError,
   type TelegramNotDispatchedStage,
 } from '../telegram/not-dispatched';
@@ -99,6 +114,27 @@ export {
   type TelegramSendFailure,
   type TelegramSendFailureReason,
 } from '../telegram/send-failure';
+export {
+  createTelegramSendLedger,
+  memoryTelegramSendLedgerStore,
+  TELEGRAM_SEND_LEDGER_STATES,
+  type TelegramSendLedger,
+  type TelegramSendLedgerClaim,
+  type TelegramSendLedgerConfig,
+  TelegramSendLedgerError,
+  type TelegramSendLedgerExecuteInput,
+  type TelegramSendLedgerExecuteResult,
+  type TelegramSendLedgerRecord,
+  type TelegramSendLedgerRefusal,
+  type TelegramSendLedgerState,
+  type TelegramSendLedgerStore,
+  type TelegramSendLedgerTransition,
+  telegramSendFingerprint,
+} from '../telegram/send-ledger';
+export {
+  type SqliteTelegramSendLedgerStoreConfig,
+  sqliteTelegramSendLedgerStore,
+} from '../telegram/send-ledger-sqlite';
 export {
   createTelegramBotTransport,
   type TelegramBotTransportOpen,

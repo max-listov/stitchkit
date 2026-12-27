@@ -37,6 +37,12 @@ Telegram gets forum topic primitives and thread failure classification alongside
 
 ### Added
 
+- `stitchkit/telegram/html`: added `splitTelegramText` (`TelegramPlainTextSplitOptions`) to split plain text within `TELEGRAM_TEXT_LIMIT` or a custom limit.
+  - Prefers newline then whitespace boundaries, preserves UTF-16 surrogate pairs, and emits zero empty chunks.
+- `stitchkit/telegram`: added `buildTelegramMediaGroupBatches` and `sendTelegramMediaGroups` for chunked album and single-item media delivery.
+  - Splits attachments into `2..10` item `sendMediaGroup` calls, routes single items and 1-item tails to `sendPhoto`/`sendVideo`/`sendDocument`/`sendAudio`, places batch captions on item 0 only, wires `attach://` multipart files, and paces through `telegramOutboundBudget`.
+- `stitchkit/telegram`: added `createTelegramSendLedger`, `telegramSendFingerprint`, `memoryTelegramSendLedgerStore`, and `sqliteTelegramSendLedgerStore` for idempotent outbound sends.
+  - Tracks `prepared -> sending -> completed | failed | unknown`, replays cached receipts on matching `completed` retries, refuses mismatched `requestId` reuse (`request-reused`), and moves crash-orphaned `sending` rows to `unknown` on `recover()`.
 - `stitchkit/telegram`: added forum topic primitives (`TELEGRAM_FORUM_TOPIC_ICON_COLORS`, `validateTelegramForumTopicName`, `createTelegramForumTopic`, `ensureTelegramForumTopic`, and `TelegramForumTopicSchema`).
   - Validates the six Bot API `icon_color` values and `1..128` character topic names before sending through `callTelegramBotApi` and `telegramOutboundBudget`.
   - Deduplicates concurrent `ensureTelegramForumTopic` calls per `(store, chatId, key)` with caller `AbortSignal` isolation, preserves existing topics without overwriting owner renames, and supports safe lost-topic replacement via `replaceThreadId`. See the [Telegram guide](docs/guide/telegram.md#forum-topics).

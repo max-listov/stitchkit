@@ -21,6 +21,10 @@ export {
 } from '../../telegram/html/nodes';
 export { parseTelegramHtml } from '../../telegram/html/parse';
 export {
+  splitTelegramText,
+  type TelegramPlainTextSplitOptions,
+} from '../../telegram/html/plain-split';
+export {
   escapeTelegramHtml,
   renderTelegramHtml,
   sanitizeTelegramHtml,

@@ -551,9 +551,16 @@
     "TelegramFetch": ["createTelegramBotTransport"],
     "TelegramInitDataVerification": ["verifyTelegramInitData"],
     "TelegramLocalFiles": ["createTelegramLocalFiles"],
+    "TelegramMediaGroupBatch": ["buildTelegramMediaGroupBatches"],
+    "TelegramMediaGroupSendResult": ["sendTelegramMediaGroups"],
     "TelegramOperatorChannel": ["createTelegramOperatorChannel"],
     "TelegramOutboundBudget": ["telegramOutboundBudget"],
     "TelegramSendFailure": ["classifyTelegramSendFailure"],
+    "TelegramSendLedger": ["createTelegramSendLedger"],
+    "TelegramSendLedgerStore": [
+      "memoryTelegramSendLedgerStore",
+      "sqliteTelegramSendLedgerStore"
+    ],
     "TelegramUpdateDurableStore": [
       "memoryTelegramUpdateStore",
       "postgresTelegramUpdateStore",
