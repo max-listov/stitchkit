@@ -328,7 +328,10 @@ describe('Claude SDK probeCapabilities settings delivery and child exit tracking
       const barePid = pidIn(pidFileBare);
       expect(barePid).toBeDefined();
       expect(typeof bare.seenOptions[0]?.spawnClaudeCodeProcess).toBe('function');
-      expect(elapsedBareMs).toBeGreaterThanOrEqual(150);
+      // Default `streamNativeCommand` group stop grace is 100 ms (`DEFAULT_GROUP_STOP.graceMs`);
+      // with the fast native C11 owner-loss guard (~10-20 ms startup), awaiting the full grace
+      // and SIGKILL settlement completes in ~115-145 ms instead of returning immediately.
+      expect(elapsedBareMs).toBeGreaterThanOrEqual(90);
       // Immediately upon probeCapabilities() resolving, the SIGTERM-trapping child must already be gone.
       expect(await probeLiveness(barePid ?? -1)).toBe('gone');
 
