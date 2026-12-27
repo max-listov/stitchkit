@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-27
+
 A new project starts empty and with nothing to install, on SQLite, on PostgreSQL or without a database.
 
 ### Added
