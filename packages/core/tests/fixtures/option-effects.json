@@ -426,6 +426,9 @@
     "apiRoot": {
       "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
     },
+    "responseTimeoutMs": {
+      "test": "honors per-call responseTimeoutMs (both longer and shorter than transport default) and forwards it through createTelegramApiRoute"
+    },
     "fetch": {
       "test": "sendPhoto uploads raw bytes, scalar params and JSON objects as multipart/form-data over createTelegramBotTransport"
     },
@@ -8925,6 +8928,9 @@
     "iconColor": {
       "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
     },
+    "icon": {
+      "test": "createTelegramForumTopic and ensureTelegramForumTopic accept typed icon keys/emojis and refuse icon conflicts"
+    },
     "iconCustomEmojiId": {
       "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
     },
@@ -8960,6 +8966,9 @@
     "iconColor": {
       "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
     },
+    "icon": {
+      "test": "createTelegramForumTopic and ensureTelegramForumTopic accept typed icon keys/emojis and refuse icon conflicts"
+    },
     "iconCustomEmojiId": {
       "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
     },
@@ -8989,6 +8998,70 @@
     },
     "replaceThreadId": {
       "test": "recovers cleanly from thread-not-found via replaceThreadId without marking the chat unreachable or creating duplicates"
+    }
+  },
+  "EditTelegramForumTopicInput": {
+    "token": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "chatId": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "messageThreadId": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "name": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "icon": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "iconCustomEmojiId": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "clearIcon": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "apiRoot": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "fetch": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "signal": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "budget": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "lane": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    },
+    "maxWaitMs": {
+      "test": "editTelegramForumTopic updates name, icon, iconCustomEmojiId, or clearIcon and fails closed on invalid calls"
+    }
+  },
+  "GetTelegramForumTopicIconStickersInput": {
+    "token": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "apiRoot": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "fetch": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "signal": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "budget": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "lane": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
+    },
+    "maxWaitMs": {
+      "test": "getTelegramForumTopicIconStickers calls getForumTopicIconStickers through callTelegramBotApi and validates stickers"
     }
   },
   "TelegramPlainTextSplitOptions": {
@@ -9135,6 +9208,9 @@
     },
     "maxBytes": {
       "test": "calls getFile and downloads bytes over HTTP while enforcing maxBytes on file_size, Content-Length, and stream"
+    },
+    "destinationPath": {
+      "test": "streams HTTP downloads directly to destinationPath, enforces Content-Length and stream maxBytes, redacts tokens, and removes incomplete staging files on failure"
     },
     "localFiles": {
       "test": "reads from createTelegramLocalFiles when configured, supports removeAfterRead, and enforces maxBytes on disk"
@@ -9367,6 +9443,101 @@
     },
     "timeoutMs": {
       "test": "enforces timeoutMs and kills the guarded process group without survivors"
+    }
+  },
+  "AiGatewayConfig": {
+    "providers": {
+      "test": "two tasks of one capability route independently across providers without changing consumer code"
+    },
+    "routing": {
+      "test": "two tasks of one capability route independently across providers without changing consumer code"
+    },
+    "validateModelParams": {
+      "test": "validates route and call parameters strictly against model capability metadata without model-name string checks"
+    },
+    "resolveModelInfo": {
+      "test": "validates route and call parameters strictly against model capability metadata without model-name string checks"
+    },
+    "defaultTimeoutMs": {
+      "test": "enforces defaultTimeoutMs, AbortSignal cancellation, and records aborted/failed outcomes in onCall"
+    },
+    "onCall": {
+      "test": "two tasks of one capability route independently across providers without changing consumer code"
+    }
+  },
+  "AiTaskRouterConfig": {
+    "registry": {
+      "test": "fails closed on missing route, unregistered provider, unsupported capability and duplicate registration without silent fallback"
+    },
+    "routing": {
+      "test": "fails closed on missing route, unregistered provider, unsupported capability and duplicate registration without silent fallback"
+    },
+    "validateModelParams": {
+      "test": "validates route and call parameters strictly against model capability metadata without model-name string checks"
+    },
+    "resolveModelInfo": {
+      "test": "validates route and call parameters strictly against model capability metadata without model-name string checks"
+    },
+    "defaultTimeoutMs": {
+      "test": "enforces defaultTimeoutMs, AbortSignal cancellation, and records aborted/failed outcomes in onCall"
+    },
+    "onCall": {
+      "test": "fails closed on missing route, unregistered provider, unsupported capability and duplicate registration without silent fallback"
+    }
+  },
+  "OpenRouterAiProviderOptions": {
+    "id": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "label": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "apiKey": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "baseUrl": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "headers": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "appName": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "appUrl": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "providerApiKeys": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "fetch": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "timeoutMs": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "catalogTimeoutMs": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "maxResponseBytes": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "maxErrorBytes": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    },
+    "access": {
+      "test": "wires tts, stt, text and live model catalogs over OpenRouter transport with honest cost tracking"
+    }
+  },
+  "AgentModelDriverAiProviderOptions": {
+    "id": {
+      "test": "bridges existing AgentModelDriver and AgentModelDriverFactory providers into AiGateway via fromAgentModelDriver"
+    },
+    "label": {
+      "test": "bridges existing AgentModelDriver and AgentModelDriverFactory providers into AiGateway via fromAgentModelDriver"
+    },
+    "listModels": {
+      "test": "bridges existing AgentModelDriver and AgentModelDriverFactory providers into AiGateway via fromAgentModelDriver"
     }
   }
 }

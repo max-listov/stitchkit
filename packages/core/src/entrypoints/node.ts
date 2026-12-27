@@ -28,6 +28,7 @@ export {
   type HttpRateLimitRule,
   type HttpRateLimitRuleContext,
 } from '../server/http-rate-limit';
+export { inheritRequestLifecycle } from '../server/http-stream-lifetime';
 export {
   createImplement,
   createMultipartStream,

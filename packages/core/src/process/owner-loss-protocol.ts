@@ -1,4 +1,5 @@
 import { carryEnv } from './carried-env';
+import { resolveNativeOwnerLossGuard } from './native-guard';
 import { packageSelfCommand } from './package-entry';
 import { serviceProgram } from './service-helper';
 
@@ -46,6 +47,34 @@ export function ownerLossGuardCommand(
     [...own, executable, ...args],
     serviceProgram('guard'),
   );
+}
+
+/**
+ * Build the guard invocation for a command, preferring a standalone native C11 guard when
+ * configured, placed beside the executable, or shipped in this package, and falling back to
+ * package self-invocation otherwise.
+ */
+export function resolveOwnerLossGuardInvocation(options: {
+  readonly fallbackEntry: string;
+  readonly signalTarget: 'group' | 'leader';
+  readonly cwdDescriptor?: number;
+}): OwnerLossGuardInvocation {
+  const nativeGuard = resolveNativeOwnerLossGuard({ entry: options.fallbackEntry });
+  if (nativeGuard !== undefined) {
+    return {
+      entry: nativeGuard,
+      compiled: true,
+      signalTarget: options.signalTarget,
+      ...(options.cwdDescriptor !== undefined && {
+        cwdDescriptor: options.cwdDescriptor,
+      }),
+    };
+  }
+  return {
+    entry: options.fallbackEntry,
+    signalTarget: options.signalTarget,
+    ...(options.cwdDescriptor !== undefined && { cwdDescriptor: options.cwdDescriptor }),
+  };
 }
 
 /** The argv of the guard and an environment that acts on the command and not on the guard. */

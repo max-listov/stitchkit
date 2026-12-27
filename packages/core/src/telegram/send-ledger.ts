@@ -130,6 +130,16 @@ export interface TelegramSendLedger {
   complete(requestId: string, receipt: string): Promise<TelegramSendLedgerRecord>;
   fail(requestId: string, error: string): Promise<TelegramSendLedgerRecord>;
   markUnknown(requestId: string, error?: string): Promise<TelegramSendLedgerRecord>;
+  /**
+   * Explicitly reconcile an `unknown` record to `completed` with a confirmed external receipt
+   * and matching `fingerprint`, without allowing `begin()` to blindly retry from `unknown`.
+   * Idempotent when already `completed` with the same `fingerprint` and `receipt`.
+   */
+  reconcileCompleted(
+    requestId: string,
+    fingerprint: string,
+    receipt: string,
+  ): Promise<TelegramSendLedgerRecord>;
   recover(): Promise<number>;
   get(requestId: string): Promise<TelegramSendLedgerRecord | undefined>;
   execute<T>(
@@ -219,6 +229,51 @@ export function memoryTelegramSendLedgerStore(): TelegramSendLedgerStore {
       return count;
     },
   };
+}
+
+async function reconcileUnknownRecord(
+  store: TelegramSendLedgerStore,
+  now: () => number,
+  requestId: string,
+  fingerprint: string,
+  receipt: string,
+): Promise<TelegramSendLedgerRecord> {
+  const id = assertNonEmptyString('requestId', requestId);
+  const fp = assertNonEmptyString('fingerprint', fingerprint);
+  const confirmedReceipt = assertNonEmptyString('receipt', receipt);
+
+  const existing = await store.get(id);
+  if (existing === undefined) {
+    throw new TelegramSendLedgerError('invalid-transition', id);
+  }
+  if (existing.fingerprint !== fp) {
+    throw new TelegramSendLedgerError('request-reused', id, existing.state);
+  }
+  if (existing.state === 'completed') {
+    if (existing.receipt === confirmedReceipt) return existing;
+    throw new TelegramSendLedgerError('invalid-transition', id, 'completed');
+  }
+  if (existing.state !== 'unknown') {
+    throw new TelegramSendLedgerError('invalid-transition', id, existing.state);
+  }
+  const ok = await store.transition({
+    requestId: id,
+    from: ['unknown'],
+    to: 'completed',
+    updatedAt: now(),
+    receipt: confirmedReceipt,
+  });
+  const latest = await store.get(id);
+  if (ok && latest !== undefined) return latest;
+  if (
+    latest !== undefined &&
+    latest.fingerprint === fp &&
+    latest.state === 'completed' &&
+    latest.receipt === confirmedReceipt
+  ) {
+    return latest;
+  }
+  throw new TelegramSendLedgerError('invalid-transition', id, latest?.state);
 }
 
 /** Create an idempotent outbound send ledger over any {@link TelegramSendLedgerStore}. */
@@ -337,11 +392,15 @@ export function createTelegramSendLedger(
       error: error ?? 'send outcome unknown',
     });
 
+  const reconcileCompleted = (requestId: string, fingerprint: string, receipt: string) =>
+    reconcileUnknownRecord(store, now, requestId, fingerprint, receipt);
+
   return {
     begin,
     complete,
     fail,
     markUnknown,
+    reconcileCompleted,
     recover: async () => await store.recoverSendingToUnknown(now()),
     get: async (requestId) =>
       await store.get(assertNonEmptyString('requestId', requestId)),

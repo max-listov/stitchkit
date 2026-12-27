@@ -401,6 +401,11 @@ run the same two commands again.
   runs. Everything here is public: before you store what belongs to one person, give its
   contract another `scope` and write its rule there. `bunx create-stitchkit add owner` brings
   one owner with a password.
+- **An AI task (text, speech synthesis, or transcription)** goes through `createAiGateway` from
+  `stitchkit/ai` with an isolated provider leaf (`createOpenRouterAiProvider` from
+  `stitchkit/ai/openrouter` or `fromAgentModelDriver` from `stitchkit/agent-runtime`) wired once in
+  the backend composition root; domain services receive only a narrow task port (`forTextTask`,
+  `forTtsTask`, `forSttTask`) and never import a provider leaf directly.
 - **A test of your feature** is a file `*.test.ts` beside the code it checks;
   `bun run test` finds it. A scenario in a browser goes to `e2e/starter.spec.ts`
   (`bun run e2e`), a check on a running deployment to `scripts/runtime-smoke.ts`.

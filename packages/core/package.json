@@ -43,6 +43,8 @@
   "files": [
     "dist",
     "native/*.node",
+    "native-guard/owner_loss_guard.c",
+    "native-guard/bin/*",
     "darwin-native.cjs",
     "darwin-native.d.cts",
     "llms.txt",
@@ -526,6 +528,16 @@
       "types": "./dist/entrypoints/program.d.ts",
       "import": "./dist/entrypoints/program.js",
       "default": "./dist/entrypoints/program.js"
+    },
+    "./ai": {
+      "types": "./dist/entrypoints/ai.d.ts",
+      "import": "./dist/entrypoints/ai.js",
+      "default": "./dist/entrypoints/ai.js"
+    },
+    "./ai/openrouter": {
+      "types": "./dist/entrypoints/ai/openrouter.d.ts",
+      "import": "./dist/entrypoints/ai/openrouter.js",
+      "default": "./dist/entrypoints/ai/openrouter.js"
     }
   },
   "publishConfig": {

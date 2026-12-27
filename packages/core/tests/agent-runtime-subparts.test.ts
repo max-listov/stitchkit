@@ -117,7 +117,7 @@ export const SUBPART_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   invocation: ['owned', 'provider', 'schemas'],
   observability: ['models', 'run', 'schemas'],
   openai: ['provider'],
-  openrouter: ['models', 'provider'],
+  openrouter: ['ai', 'models', 'provider'],
   projections: ['invocation', 'run', 'schemas', 'store'],
   prompt: ['run', 'schemas'],
   protocol: ['schemas'],

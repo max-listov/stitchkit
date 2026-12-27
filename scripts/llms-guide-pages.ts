@@ -186,4 +186,9 @@ export const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'Project declaration',
     'the optional machine-readable statement a repository makes about itself — identity, roles, build, requirements, release steps and the names of the values a deployment supplies',
   ],
+  [
+    'ai-gateway.md',
+    'AI Gateway',
+    'stitchkit/ai and stitchkit/ai/openrouter — three-layer capability-based model routing (Provider -> Capability -> Task Route) for tts, stt and text with honest cost metadata, fail-closed routing and metadata-driven parameter validation',
+  ],
 ];

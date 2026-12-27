@@ -11,6 +11,10 @@ import {
   isPositiveSafeInteger,
 } from '../internal/positive-integer';
 import { callTelegramBotApi } from './bot-api';
+import {
+  resolveTelegramForumTopicIconId,
+  type TelegramForumTopicIconInput,
+} from './forum-topic-icons';
 import type { TelegramChatId } from './operator-channel';
 import {
   type TelegramOutboundBudget,
@@ -71,11 +75,35 @@ export interface CreateTelegramForumTopicInput {
   readonly chatId: TelegramChatId;
   readonly name: string;
   readonly iconColor?: TelegramForumTopicIconColor;
+  /** Typed forum topic icon key, catalog emoji, or numeric `custom_emoji_id`. Mutually exclusive with `iconCustomEmojiId`. */
+  readonly icon?: TelegramForumTopicIconInput;
   readonly iconCustomEmojiId?: string;
   readonly apiRoot?: string;
   readonly fetch?: TelegramFetch;
   readonly signal?: AbortSignal;
   /** Outbound budget to run `createForumTopic` through. Default: the token's shared `telegramOutboundBudget`. */
+  readonly budget?: TelegramOutboundBudget;
+  /** Outbound budget lane. Default `'interactive'`. */
+  readonly lane?: TelegramOutboundLane;
+  /** Maximum time to wait in the outbound budget queue before failing closed. */
+  readonly maxWaitMs?: number;
+}
+
+/** Input for {@link editTelegramForumTopic}. */
+export interface EditTelegramForumTopicInput {
+  readonly token: string;
+  readonly chatId: TelegramChatId;
+  readonly messageThreadId: number;
+  readonly name?: string;
+  /** Typed forum topic icon key, catalog emoji, or numeric `custom_emoji_id`. Mutually exclusive with `iconCustomEmojiId` and `clearIcon`. */
+  readonly icon?: TelegramForumTopicIconInput;
+  readonly iconCustomEmojiId?: string;
+  /** When `true`, sends `icon_custom_emoji_id: ""` to remove the custom icon and revert to the topic's color icon. */
+  readonly clearIcon?: boolean;
+  readonly apiRoot?: string;
+  readonly fetch?: TelegramFetch;
+  readonly signal?: AbortSignal;
+  /** Outbound budget to run `editForumTopic` through. Default: the token's shared `telegramOutboundBudget`. */
   readonly budget?: TelegramOutboundBudget;
   /** Outbound budget lane. Default `'interactive'`. */
   readonly lane?: TelegramOutboundLane;
@@ -155,6 +183,19 @@ function isStoredThreadId(value: number | null | undefined): value is number {
   return isPositiveSafeInteger(value);
 }
 
+function resolveTopicIconCustomEmojiId(input: {
+  readonly icon?: TelegramForumTopicIconInput;
+  readonly iconCustomEmojiId?: string;
+}): string | undefined {
+  if (input.icon !== undefined && input.iconCustomEmojiId !== undefined) {
+    throw new TypeError('Pass either icon or iconCustomEmojiId, not both');
+  }
+  if (input.icon !== undefined) {
+    return resolveTelegramForumTopicIconId(input.icon);
+  }
+  return validateCustomEmojiId(input.iconCustomEmojiId);
+}
+
 /** Create one Telegram forum topic through `callTelegramBotApi` and `telegramOutboundBudget`. */
 export async function createTelegramForumTopic(
   input: CreateTelegramForumTopicInput,
@@ -164,7 +205,7 @@ export async function createTelegramForumTopic(
     input.iconColor !== undefined
       ? TelegramForumTopicIconColorSchema.parse(input.iconColor)
       : undefined;
-  const iconCustomEmojiId = validateCustomEmojiId(input.iconCustomEmojiId);
+  const iconCustomEmojiId = resolveTopicIconCustomEmojiId(input);
   if (input.signal?.aborted) throw abortReason(input.signal);
 
   const params: Record<string, unknown> = {
@@ -203,6 +244,58 @@ export async function createTelegramForumTopic(
       iconCustomEmojiId: parsed.icon_custom_emoji_id,
     }),
   });
+}
+
+/** Edit an existing Telegram forum topic's name and/or icon through `callTelegramBotApi` and `telegramOutboundBudget`. */
+export async function editTelegramForumTopic(
+  input: EditTelegramForumTopicInput,
+): Promise<true> {
+  assertPositiveSafeInteger('messageThreadId', input.messageThreadId, RangeError);
+  const name =
+    input.name !== undefined ? validateTelegramForumTopicName(input.name) : undefined;
+  if (
+    input.clearIcon === true &&
+    (input.icon !== undefined || input.iconCustomEmojiId !== undefined)
+  ) {
+    throw new TypeError('clearIcon cannot be combined with icon or iconCustomEmojiId');
+  }
+  const iconCustomEmojiId =
+    input.clearIcon === true ? '' : resolveTopicIconCustomEmojiId(input);
+  if (name === undefined && iconCustomEmojiId === undefined) {
+    throw new TypeError(
+      'editTelegramForumTopic requires at least one of name, icon, iconCustomEmojiId, or clearIcon',
+    );
+  }
+  if (input.signal?.aborted) throw abortReason(input.signal);
+
+  const params: Record<string, unknown> = {
+    chat_id: input.chatId,
+    message_thread_id: input.messageThreadId,
+    ...(name !== undefined && { name }),
+    ...(iconCustomEmojiId !== undefined && {
+      icon_custom_emoji_id: iconCustomEmojiId,
+    }),
+  };
+  const budget = input.budget ?? telegramOutboundBudget({ token: input.token });
+  const raw = await budget.run(
+    'editForumTopic',
+    params,
+    input.signal,
+    () =>
+      callTelegramBotApi({
+        token: input.token,
+        method: 'editForumTopic',
+        params,
+        ...(input.signal !== undefined && { signal: input.signal }),
+        ...(input.apiRoot !== undefined && { apiRoot: input.apiRoot }),
+        ...(input.fetch !== undefined && { fetch: input.fetch }),
+      }),
+    {
+      ...(input.lane !== undefined && { lane: input.lane }),
+      ...(input.maxWaitMs !== undefined && { maxWaitMs: input.maxWaitMs }),
+    },
+  );
+  return z.literal(true).parse(raw);
 }
 
 interface InFlightEnsure {
@@ -275,7 +368,7 @@ export async function ensureTelegramForumTopic(
     input.iconColor !== undefined
       ? TelegramForumTopicIconColorSchema.parse(input.iconColor)
       : undefined;
-  const iconCustomEmojiId = validateCustomEmojiId(input.iconCustomEmojiId);
+  const iconCustomEmojiId = resolveTopicIconCustomEmojiId(input);
   if (input.replaceThreadId !== undefined) {
     assertPositiveSafeInteger('replaceThreadId', input.replaceThreadId, RangeError);
   }

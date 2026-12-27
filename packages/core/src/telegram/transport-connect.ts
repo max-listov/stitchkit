@@ -12,11 +12,15 @@ import { TelegramNotDispatchedError } from './not-dispatched';
 export interface TelegramBotTransportSocket {
   readonly encrypted?: boolean;
   once(
-    event: 'connect' | 'secureConnect' | 'end' | 'close',
+    event: 'connect' | 'secureConnect' | 'end' | 'close' | 'drain',
     listener: () => void,
   ): unknown;
   once(event: 'error', listener: (error: Error) => void): unknown;
   on(event: 'data', listener: (chunk: Uint8Array) => void): unknown;
+  off?(
+    event: 'connect' | 'secureConnect' | 'end' | 'close' | 'drain',
+    listener: () => void,
+  ): unknown;
   write(data: Uint8Array): unknown;
   destroy(): unknown;
 }

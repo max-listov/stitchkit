@@ -187,20 +187,60 @@ extension ShellCheck {
     private final class Told { var words = "On the desk" }
 
     static func hintsOfSwiftUI() {
-        let told = Told()
-        let host = NSHostingView(rootView: Text("Lamp").frame(width: 80, height: 20).stitchHint(told.words))
-        host.frame = .init(x: 0, y: 0, width: 120, height: 40)
-        let panel = NSPanel(
-            contentRect: .init(x: 200, y: 300, width: 120, height: 40), styleMask: [.borderless],
-            backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.contentView = host
-        panel.stitchFollowViewer()
-        panel.orderBack(nil)
-        panel.layoutIfNeeded()
         func area(in view: NSView) -> StitchHintArea.Area? {
             (view as? StitchHintArea.Area) ?? view.subviews.lazy.compactMap { area(in: $0) }.first
         }
+        func mountInPanel<V: View>(_ rootView: V) -> (NSPanel, NSHostingView<V>) {
+            let host = NSHostingView(rootView: rootView)
+            host.frame = .init(x: 0, y: 0, width: 120, height: 40)
+            let panel = NSPanel(
+                contentRect: .init(x: 200, y: 300, width: 120, height: 40), styleMask: [.borderless],
+                backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.contentView = host
+            panel.stitchFollowViewer()
+            panel.orderBack(nil)
+            panel.layoutIfNeeded()
+            return (panel, host)
+        }
+
+        // Empty, nil, and unhovered hints must mount zero NSView / NSTrackingArea instances.
+        let absent: String? = nil
+        let (emptyPanel, emptyHost) = mountInPanel(
+            Text("Empty").frame(width: 80, height: 20).stitchHint(""))
+        let (nilPanel, nilHost) = mountInPanel(
+            Text("Nil").frame(width: 80, height: 20).stitchHint(absent))
+        let told = Told()
+        let (idlePanel, idleHost) = mountInPanel(
+            Text("Lamp").frame(width: 80, height: 20).stitchHint(told.words))
+        settle()
+        expect(area(in: emptyHost) == nil, "empty hint mounts no NSView")
+        expect(area(in: nilHost) == nil, "nil hint mounts no NSView")
+        expect(area(in: idleHost) == nil, "unhovered hint mounts no NSView at rest")
+        emptyPanel.close()
+        nilPanel.close()
+        idlePanel.close()
+
+        // Hover-mounted anchor shows on window attachment without an NSTrackingArea and leaves on unmount.
+        told.words = "On hover"
+        let (hoverPanel, hoverHost) = mountInPanel(
+            Text("Lamp").frame(width: 80, height: 20)
+                .background(StitchHintArea(words: { told.words }, enterOnWindow: true)))
+        var hoverFound: StitchHintArea.Area?
+        wait("the hover anchor") {
+            hoverFound = area(in: hoverHost)
+            return hoverFound != nil
+        }
+        expect(hoverFound?.trackingAreas.isEmpty == true, "hover anchor allocates no NSTrackingArea")
+        wait("the hover words") { StitchHints.shared.words == "On hover" }
+        hoverFound?.removeFromSuperview()
+        expect(StitchHints.shared.words == nil, "removing hover anchor clears the hint")
+        hoverPanel.close()
+
+        // Direct StitchHintArea reads updated words lazily and suppresses empty words.
+        let (panel, host) = mountInPanel(
+            Text("Lamp").frame(width: 80, height: 20)
+                .background(StitchHintArea(words: { told.words })))
         var found: StitchHintArea.Area?
         wait("the view of the words") {
             found = area(in: host)

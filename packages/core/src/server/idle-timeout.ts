@@ -4,6 +4,8 @@
  * Bun does this after ten seconds by default, also while a handler still works on the answer.
  */
 
+import { resolveLifecycleRequest } from './http-stream-lifetime';
+
 /**
  * Set the limit of the connection this request came on; `0` is none.
  *
@@ -20,7 +22,7 @@ export function applyIdleTimeout(
   const timeout = Reflect.get(server, 'timeout');
   if (typeof timeout !== 'function') return;
   try {
-    Reflect.apply(timeout, server, [request, seconds]);
+    Reflect.apply(timeout, server, [resolveLifecycleRequest(request), seconds]);
   } catch {
     // A runtime that has the method but refuses this request is not a reason to
     // fail the call. A subscription has its heartbeat as the portable half of the defence.

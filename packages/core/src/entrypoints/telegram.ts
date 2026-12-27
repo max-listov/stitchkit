@@ -51,16 +51,32 @@ export {
 export {
   DEFAULT_TELEGRAM_FILE_DOWNLOAD_MAX_BYTES,
   type DownloadedTelegramBotFile,
+  type DownloadedTelegramBotFileToDisk,
   type DownloadTelegramBotFileOptions,
   downloadTelegramBotFile,
   TelegramFileDownloadError,
   type TelegramFileDownloadRefusal,
 } from '../telegram/file-download';
 export {
+  type GetTelegramForumTopicIconStickersInput,
+  getTelegramForumTopicIconStickers,
+  resolveTelegramForumTopicIconId,
+  TELEGRAM_FORUM_TOPIC_ICON_KEYS,
+  TELEGRAM_FORUM_TOPIC_ICONS,
+  type TelegramForumTopicIconEntry,
+  type TelegramForumTopicIconInput,
+  type TelegramForumTopicIconKey,
+  TelegramForumTopicIconKeySchema,
+  type TelegramForumTopicIconSticker,
+  TelegramForumTopicIconStickerSchema,
+} from '../telegram/forum-topic-icons';
+export {
   type CreateTelegramForumTopicInput,
   createTelegramForumTopic,
+  type EditTelegramForumTopicInput,
   type EnsureTelegramForumTopicInput,
   type EnsureTelegramForumTopicResult,
+  editTelegramForumTopic,
   ensureTelegramForumTopic,
   TELEGRAM_FORUM_TOPIC_ICON_COLORS,
   TELEGRAM_FORUM_TOPIC_NAME_MAX,

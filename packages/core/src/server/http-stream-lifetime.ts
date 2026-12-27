@@ -9,6 +9,37 @@ interface RequestStreams {
 }
 
 const requests = new WeakMap<Request, RequestStreams>();
+const lifecycleOrigins = new WeakMap<Request, Request>();
+
+/** Resolve the underlying native request whose transport lifecycle backs `request`. */
+export function resolveLifecycleRequest(request: Request): Request {
+  let current = request;
+  const seen = new Set<Request>();
+  for (;;) {
+    const next = lifecycleOrigins.get(current);
+    if (next === undefined || seen.has(next)) return current;
+    seen.add(current);
+    current = next;
+  }
+}
+
+/**
+ * Bind a synthetic or wrapped `forwardedRequest` to `outerRequest`'s server transport lifecycle.
+ *
+ * Allows `ownHttpStream` (graceful shutdown cancellation and draining) and `applyIdleTimeout`
+ * (Bun `server.timeout`) to target the underlying native request even when middleware forwards
+ * a newly constructed `Request`. Does not copy `RequestIngress` trust attributes.
+ */
+export function inheritRequestLifecycle(
+  outerRequest: Request,
+  forwardedRequest: Request,
+): Request {
+  if (outerRequest === forwardedRequest) return forwardedRequest;
+  const root = resolveLifecycleRequest(outerRequest);
+  if (root === forwardedRequest) return forwardedRequest;
+  lifecycleOrigins.set(forwardedRequest, root);
+  return forwardedRequest;
+}
 
 /** Abort-aware I/O may reject with the signal reason or wrap it as its cause. */
 export function isStreamCancellation(error: unknown, signal: AbortSignal): boolean {
@@ -23,7 +54,7 @@ export function isStreamCancellation(error: unknown, signal: AbortSignal): boole
 
 /** Internal bridge between Fetch-clean streaming routes and their managed server. */
 export function ownHttpStream(request: Request, stream: StreamLifetime): void {
-  requests.get(request)?.add(stream);
+  requests.get(resolveLifecycleRequest(request))?.add(stream);
 }
 
 export async function settleStreamCleanup(

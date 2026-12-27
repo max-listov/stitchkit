@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
+import { chmodSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runNativeCommand } from '../src/entrypoints/process';
+import { nativeOwnerLossGuardBinaryPath } from '../src/process/native-guard';
 import { ownerLossAvailable } from '../src/process/owner-loss-protocol';
 import {
   reapAfterEachTest,
@@ -234,53 +236,69 @@ test('ownerLoss preserves command output, exit status, deadlines and caller canc
   ).rejects.toMatchObject({ code: 'COMMAND_LIMIT', reason: 'deadline' });
 
   // The guard's own start is not the command's time: a budget shorter than that start still
-  // runs a command that finishes well within it. Only runs whose guard start outlasted the
-  // budget prove it, so the check waits for one.
-  const measureGuardStart = async (): Promise<number> => {
-    let elapsed = 0;
-    const probeCreated = performance.now();
-    const probe = await runNativeCommand({
-      executable: '/usr/bin/true',
-      ownerLoss: 'terminate',
-      timeoutMs: 2_000,
-      onLeaderStarted: () => {
-        elapsed = performance.now() - probeCreated;
-      },
-    });
-    expect(probe.exitCode).toBe(0);
-    return elapsed;
-  };
-  await measureGuardStart();
-  const warmStarts = [
-    await measureGuardStart(),
-    await measureGuardStart(),
-    await measureGuardStart(),
-  ];
-  const minGuardStartMs = Math.min(...warmStarts);
-  expect(minGuardStartMs).toBeGreaterThanOrEqual(2);
-  const shortBudgetMs = Math.min(
-    40,
-    Math.max(
-      1,
-      Math.min(Math.floor(minGuardStartMs) - 1, Math.floor(minGuardStartMs * 0.6)),
-    ),
-  );
-  let informative = 0;
-  for (let attempt = 0; attempt < 20 && informative < 2; attempt += 1) {
-    const created = performance.now();
-    let startedAfter = 0;
-    const quick = await runNativeCommand({
-      executable: '/usr/bin/true',
-      ownerLoss: 'terminate',
-      timeoutMs: shortBudgetMs,
-      onLeaderStarted: () => {
-        startedAfter = performance.now() - created;
-      },
-    });
-    expect(quick.exitCode).toBe(0);
-    if (startedAfter > shortBudgetMs) informative += 1;
+  // runs a command that finishes well within it. Wrap the guard with a small pre-exec delay so
+  // the proof remains deterministic even when the native C11 guard starts in under 2 ms.
+  const delayedGuard = join(root, 'delayed-guard.sh');
+  const nativeGuard = nativeOwnerLossGuardBinaryPath();
+  if (nativeGuard) {
+    writeFileSync(
+      delayedGuard,
+      `#!/bin/sh\nsleep 0.03\nexec ${JSON.stringify(nativeGuard)} "$@"\n`,
+    );
+    chmodSync(delayedGuard, 0o755);
   }
-  expect(informative).toBe(2);
+  const savedGuardEnv = process.env.STITCHKIT_OWNER_LOSS_GUARD;
+  if (nativeGuard) process.env.STITCHKIT_OWNER_LOSS_GUARD = delayedGuard;
+  try {
+    const measureGuardStart = async (): Promise<number> => {
+      let elapsed = 0;
+      const probeCreated = performance.now();
+      const probe = await runNativeCommand({
+        executable: '/usr/bin/true',
+        ownerLoss: 'terminate',
+        timeoutMs: 2_000,
+        onLeaderStarted: () => {
+          elapsed = performance.now() - probeCreated;
+        },
+      });
+      expect(probe.exitCode).toBe(0);
+      return elapsed;
+    };
+    await measureGuardStart();
+    const warmStarts = [
+      await measureGuardStart(),
+      await measureGuardStart(),
+      await measureGuardStart(),
+    ];
+    const minGuardStartMs = Math.min(...warmStarts);
+    expect(minGuardStartMs).toBeGreaterThanOrEqual(2);
+    const shortBudgetMs = Math.min(
+      40,
+      Math.max(
+        1,
+        Math.min(Math.floor(minGuardStartMs) - 1, Math.floor(minGuardStartMs * 0.6)),
+      ),
+    );
+    let informative = 0;
+    for (let attempt = 0; attempt < 20 && informative < 2; attempt += 1) {
+      const created = performance.now();
+      let startedAfter = 0;
+      const quick = await runNativeCommand({
+        executable: '/usr/bin/true',
+        ownerLoss: 'terminate',
+        timeoutMs: shortBudgetMs,
+        onLeaderStarted: () => {
+          startedAfter = performance.now() - created;
+        },
+      });
+      expect(quick.exitCode).toBe(0);
+      if (startedAfter > shortBudgetMs) informative += 1;
+    }
+    expect(informative).toBe(2);
+  } finally {
+    if (savedGuardEnv === undefined) delete process.env.STITCHKIT_OWNER_LOSS_GUARD;
+    else process.env.STITCHKIT_OWNER_LOSS_GUARD = savedGuardEnv;
+  }
 
   const controller = new AbortController();
   const reason = new Error('caller cancelled');

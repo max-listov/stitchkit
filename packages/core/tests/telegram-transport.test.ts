@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { getEventListeners } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server, Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   callTelegramBotApi,
   classifyTelegramSendFailure,
   createTelegramBotTransport,
   createTelegramOperatorChannel,
   type TelegramBotTransportOpen,
+  type TelegramBotTransportSocket,
   TelegramNotDispatchedError,
 } from '../src/entrypoints/telegram';
 import { classifyBotBroadcastFailure } from '../src/telegram/broadcast-failure';
@@ -260,6 +264,145 @@ describe('createTelegramBotTransport', () => {
     const [request] = requests;
     expect(request).toMatch(/content-type: multipart\/form-data; boundary=/i);
     expect(request).toContain('name="chat_id"');
+  });
+
+  test('streams large multipart bodies in bounded chunks with drain backpressure and zero RAM buffering', async () => {
+    const receivedChunks: Buffer[] = [];
+    let expectedTotal = -1;
+    let receivedBytes = 0;
+    let headBytes = 0;
+    const rawServer = createServer((socket) => {
+      let headBuf = Buffer.alloc(0);
+      socket.on('data', (chunk: Buffer) => {
+        receivedChunks.push(chunk);
+        receivedBytes += chunk.byteLength;
+        if (expectedTotal < 0) {
+          headBuf = Buffer.concat([headBuf, chunk]);
+          const idx = headBuf.indexOf('\r\n\r\n');
+          if (idx >= 0) {
+            const headText = headBuf.subarray(0, idx).toString('latin1');
+            const cl = Number(/content-length:\s*(\d+)/i.exec(headText)?.[1] ?? 0);
+            headBytes = idx + 4;
+            expectedTotal = headBytes + cl;
+          }
+        }
+        if (expectedTotal >= 0 && receivedBytes >= expectedTotal) {
+          socket.end(
+            json(200, { ok: true, result: { received: receivedBytes - headBytes } }),
+          );
+        }
+      });
+    });
+    servers.push(rawServer);
+    await new Promise<void>((resolve) => rawServer.listen(0, '127.0.0.1', resolve));
+    const addr = rawServer.address();
+    if (addr === null || typeof addr === 'string') throw new Error('no port');
+
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-tg-backpressure-'));
+    try {
+      const payload = new Uint8Array(512 * 1024);
+      for (let i = 0; i < payload.byteLength; i += 1) payload[i] = (i * 17) & 0xff;
+      const diskPath = join(dir, 'big.bin');
+      await writeFile(diskPath, payload);
+
+      const writeSizes: number[] = [];
+      let drainCount = 0;
+      let underlyingSocket: Socket | undefined;
+
+      const backpressuredOpen: TelegramBotTransportOpen = ({ address, port }) => {
+        const sock = new Socket().connect(port, address);
+        underlyingSocket = sock;
+        let writes = 0;
+        const wrapper: TelegramBotTransportSocket = {
+          once: sock.once.bind(sock),
+          off: sock.off.bind(sock),
+          on: sock.on.bind(sock),
+          write(data) {
+            writeSizes.push(data.byteLength);
+            writes += 1;
+            sock.write(data);
+            if (writes % 3 === 0) {
+              drainCount += 1;
+              setTimeout(() => sock.emit('drain'), 1);
+              return false;
+            }
+            return true;
+          },
+          destroy() {
+            return sock.destroy();
+          },
+        };
+        return wrapper;
+      };
+
+      const transport = createTelegramBotTransport({ open: backpressuredOpen });
+      const result = await callTelegramBotApi({
+        token: '123:secret',
+        method: 'sendDocument',
+        apiRoot: `http://127.0.0.1:${addr.port}`,
+        fetch: transport,
+        params: { chat_id: 42 },
+        files: {
+          document: {
+            path: diskPath,
+            filename: 'big.bin',
+            contentType: 'application/octet-stream',
+          },
+        },
+      });
+
+      const fullRaw = Buffer.concat(receivedChunks);
+      const bodyStart = fullRaw.indexOf('\r\n\r\n') + 4;
+      const bodyLen = fullRaw.byteLength - bodyStart;
+      expect(result).toEqual({ received: bodyLen });
+      // Streaming wrote bounded chunks rather than buffering the 512 KiB file into one write.
+      expect(writeSizes.length).toBeGreaterThanOrEqual(8);
+      expect(Math.max(...writeSizes)).toBeLessThanOrEqual(64 * 1024);
+      expect(drainCount).toBeGreaterThan(0);
+      expect(underlyingSocket?.listenerCount('drain')).toBe(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('streams an unknown-length ReadableStream using HTTP/1.1 chunked transfer encoding', async () => {
+    const receivedChunks: Buffer[] = [];
+    const chunkedServer = createServer((socket) => {
+      let acc = '';
+      socket.on('data', (chunk: Buffer) => {
+        receivedChunks.push(chunk);
+        acc += chunk.toString('latin1');
+        if (acc.includes('0\r\n\r\n')) {
+          socket.end(json(200, { ok: true, result: 'chunked-ok' }));
+        }
+      });
+    });
+    servers.push(chunkedServer);
+    await new Promise<void>((resolve) => chunkedServer.listen(0, '127.0.0.1', resolve));
+    const addr = chunkedServer.address();
+    if (addr === null || typeof addr === 'string') throw new Error('no port');
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('hello '));
+        controller.enqueue(new TextEncoder().encode('stream'));
+        controller.close();
+      },
+    });
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: stream,
+      duplex: 'half',
+    };
+    const response = await createTelegramBotTransport({ open: plain })(
+      `http://127.0.0.1:${addr.port}/bot1:s/sendMessage`,
+      init,
+    );
+    expect(await response.json()).toEqual({ ok: true, result: 'chunked-ok' });
+    const raw = Buffer.concat(receivedChunks).toString('latin1');
+    expect(raw).toContain('Transfer-Encoding: chunked');
+    expect(raw).toContain('6\r\nhello \r\n6\r\nstream\r\n0\r\n\r\n');
   });
 
   test('a framed answer completes before the server closes the connection', async () => {

@@ -8,6 +8,7 @@ import { commandEnv } from './own-rights-args';
 import { spawnInheritedCommand, spawnOwnedCommand } from './owned-child';
 import { awaitCommandStart } from './owner-loss-control';
 import { ownerLossGuardEntry } from './owner-loss-guard';
+import { resolveOwnerLossGuardInvocation } from './owner-loss-protocol';
 import { createCommandTransport, type NativeCommandTransport } from './transport';
 
 /** A structural host launcher may supply pipes without importing Node ambient types. */
@@ -291,13 +292,13 @@ export function launchNativeCommand({
     group: options.group === 'own' && (driver?.group ?? true),
     ownerLoss:
       options.ownerLoss === 'terminate' || driver?.cwdDescriptor !== undefined
-        ? {
-            entry: ownerLossGuardEntry(),
+        ? resolveOwnerLossGuardInvocation({
+            fallbackEntry: ownerLossGuardEntry(),
             signalTarget: options.stop.target,
             ...(driver?.cwdDescriptor !== undefined && {
               cwdDescriptor: driver.cwdDescriptor,
             }),
-          }
+          })
         : undefined,
   };
   let inherited: NativeCommandLaunchedProcess | undefined;

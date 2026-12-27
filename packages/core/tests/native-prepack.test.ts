@@ -166,6 +166,8 @@ describe('the native modules that a package carries', () => {
     expect(scripts.prepack).toContain('generate-native-assets.ts --verify-manifest');
     expect(files.filter((path) => path.startsWith('native'))).toEqual([
       'native/*.node',
+      'native-guard/owner_loss_guard.c',
+      'native-guard/bin/*',
       'native-assets.json',
     ]);
   });

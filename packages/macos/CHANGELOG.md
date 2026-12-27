@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+Controls with hints no longer allocate hidden AppKit views or tracking areas until the pointer hovers over them.
+
+### Changed
+
+- `stitchkit-macos`: `.stitchHint(...)` accepts optional `String?` and mounts `StitchHintArea` lazily on hover.
+  Skips mounting any AppKit view when the hint text is empty or `nil`, eliminating idle `NSView`, `_NSViewLayoutAux`, and per-control `NSTrackingArea` allocations at rest.
+
 ## [0.2.1] - 2026-12-27
 
 Closing a window taken over from another owner no longer crashes the app on release.

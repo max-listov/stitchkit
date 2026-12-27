@@ -15,7 +15,7 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Telegram adds forum topics, album batching, send ledger, local-first routing, file downloads, and video/voice prep alongside OpenRouter speech catalog.
+Adds the three-layer AI Gateway, request lifecycle inheritance, a native POSIX owner-loss guard, and full Telegram forum, streaming, and media primitives.
 
 ### ⚠️ Breaking changes
 
@@ -37,6 +37,22 @@ Telegram adds forum topics, album batching, send ledger, local-first routing, fi
 
 ### Added
 
+- `stitchkit/telegram`: added a typed catalog of all 112 official free Telegram forum topic icons, `editTelegramForumTopic`, and `getTelegramForumTopicIconStickers`.
+  - Exports `TELEGRAM_FORUM_TOPIC_ICONS`, `TELEGRAM_FORUM_TOPIC_ICON_KEYS`, `TelegramForumTopicIconKeySchema`, fail-closed `resolveTelegramForumTopicIconId` (semantic key, `U+FE0F`-normalized emoji, or raw numeric `custom_emoji_id`), `editTelegramForumTopic` (with `clearIcon`), and typed `icon` support on `createTelegramForumTopic` and `ensureTelegramForumTopic`.
+- `stitchkit/ai`, `stitchkit/ai/openrouter`, `stitchkit/agent-runtime`: added a peer-free three-layer AI Gateway (`Provider -> Capability -> Task Route`) with honest cost reporting and parameter validation. See the [AI Gateway guide](docs/guide/ai-gateway.md).
+  - Exports browser-safe Zod schemas (`AiProviderIdSchema`, `AiCapabilitySchema`, `AiTaskRouteSchema`, `AiRoutingConfigSchema`, `AiCostSchema`, `AiModelInfoSchema`, `AiCallRecordSchema`), `createProviderRegistry`, `createAiTaskRouter`, `createAiGateway`, `validateAiModelParams`/`assertAiModelParams`, narrow task ports (`forTtsTask`, `forSttTask`, `forTextTask`), and fail-closed `AiGatewayError` from `stitchkit/ai`.
+  - Exports `fromAgentModelDriver` (`AgentModelDriverAiProviderOptions`) from `stitchkit/agent-runtime` to plug any existing `AgentModelDriver` or `AgentModelDriverFactory` (`openRouterProvider`, `openAiProvider`, `anthropicProvider`, `fromAiSdkModel`) directly into `AiGateway` over `completeText` without duplicating chat HTTP transports.
+  - Exports `createOpenRouterAiProvider` from `stitchkit/ai/openrouter`, delegating `tts` to `openRouterAudioSpeech`, `stt` to `openRouterAudioTranscription`, `text` to `openRouterProvider` + `completeText`, and `listModels` to OpenRouter's live speech and general catalogs (and makes `OpenRouterProviderSettings.apiKey` optional when a custom `fetch` such as `SpendGateway.fetchFor('openrouter')` supplies auth).
+- `stitchkit/server`, `stitchkit/node`: added `inheritRequestLifecycle(outerRequest, forwardedRequest)` to preserve Bun idle timeout and graceful stream shutdown across forwarded requests.
+  - Links a synthetic forwarded `Request` to the underlying native Bun request for `applyIdleTimeout` and `ownHttpStream` without copying `RequestIngress` trust attributes.
+- `stitchkit/process`: added a standalone POSIX C11 `owner-loss-guard` with prebuilt static musl Linux binaries and automatic discovery.
+  - Ships `native-guard/owner_loss_guard.c` plus prebuilt static musl `linux-x64`/`linux-arm64` binaries (~42–50 KiB, ~76 KiB PSS), discovers sibling `<program>-guard`, standalone `${STITCHKIT_SERVICE_PROGRAMS}-guard`, and `STITCHKIT_OWNER_LOSS_GUARD` without requiring inode equality with `process.execPath`.
+  - Exports `nativeOwnerLossGuardBinaryPath`, `nativeOwnerLossGuardSourcePath`, and `OWNER_LOSS_GUARD_ENV` from `stitchkit/process`, and updates `serviceProgramsIn` to hardlink a sibling native `<source>-guard` when present.
+- `stitchkit/telegram`: added streaming 2 GiB-safe multipart uploads, disk-streaming downloads, per-call `responseTimeoutMs`, and explicit `unknown -> completed` ledger reconciliation.
+  - `TelegramBotApiFile` accepts disk-backed `{ path, filename, contentType? }` entries streamed with exact `Content-Length` and O(1) RAM; `createTelegramBotTransport()` streams `FormData`, `Blob`, and `ReadableStream` bodies directly onto the socket with `drain` backpressure instead of buffering via `request.arrayBuffer()` / `Buffer.concat`.
+  - `callTelegramBotApi` and `TelegramApiRouteCallOptions` accept per-call `responseTimeoutMs` overriding the transport default (including longer deadlines for large uploads and long-polling `getUpdates`) and bounding external `fetch` calls.
+  - `downloadTelegramBotFile` accepts optional `destinationPath` (`DownloadedTelegramBotFileToDisk`) to stream HTTP and `localFiles` payloads directly to disk with atomic rename, staging cleanup on error/abort, `Content-Length` and streamed `maxBytes` enforcement, and bot-token redaction.
+  - `createTelegramSendLedger` adds idempotent `reconcileCompleted(requestId, fingerprint, receipt)` to settle `unknown -> completed` from a confirmed external receipt without weakening `begin()`'s refusal on `unknown`.
 - `stitchkit/telegram`: added peer-free video and voice preparation helpers (`hasMp4Faststart`, `probeTelegramVideo`, `prepareTelegramVideo`, `prepareTelegramVoice`, and `TelegramMediaError`).
   - Streams top-level ISO BMFF headers without buffering whole videos, computes display dimensions from `sample_aspect_ratio` plus both `side_data_list.rotation` and `tags.rotate`, remuxes `-c copy -movflags +faststart` only when needed, renders bounded `cover`/`thumbnail` JPEGs with `dispose()`, and computes voice duration + 63-byte waveforms without altering source bytes.
 - `stitchkit/telegram`: added `createTelegramApiRoute` for local-first Bot API routing (`local -> cloud`) with TTL-cached `getMe` probes and safe failover.

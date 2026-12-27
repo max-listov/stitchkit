@@ -19,6 +19,7 @@ import {
 } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { errnoOf } from '../internal/errno';
+import { isNativeOwnerLossGuardBinary } from '../process/native-guard';
 import { statOf } from './file-stat';
 import { processNames, type ServiceProcesses } from './process-names';
 
@@ -86,9 +87,15 @@ export function serviceProgramsIn({
         if (errnoOf(error) === 'ENOENT') return undefined;
         throw error;
       });
+      const guardName = `${product}-guard`;
+      const siblingGuard = `${source}-guard`;
+      const guardSource = isNativeOwnerLossGuardBinary(siblingGuard)
+        ? await stat(siblingGuard).catch(() => undefined)
+        : undefined;
       for (const name of names) {
+        const expected = name === guardName && guardSource ? guardSource : program;
         const there = await statOf(join(directory, name));
-        if (!program || there?.ino !== program.ino || there.dev !== program.dev)
+        if (!expected || there?.ino !== expected.ino || there.dev !== expected.dev)
           return false;
       }
       return true;
@@ -99,20 +106,32 @@ export function serviceProgramsIn({
       const file = await realpath(source);
       assertUsable?.(file);
       const { dev, ino } = await stat(file);
+      const guardName = `${product}-guard`;
+      const siblingGuard = `${file}-guard`;
+      const guardFile = isNativeOwnerLossGuardBinary(siblingGuard)
+        ? await realpath(siblingGuard).catch(() => undefined)
+        : undefined;
+      const guardStat = guardFile
+        ? await stat(guardFile).catch(() => undefined)
+        : undefined;
       await mkdir(directory, { recursive: true });
       // Whatever the umask was: the account of the service has to reach it, and nobody else change it.
       await chmod(directory, 0o755);
       let state: 'current' | 'changed' = 'current';
       for (const name of names) {
+        const targetFile =
+          name === guardName && guardFile && guardStat ? guardFile : file;
+        const targetDev = name === guardName && guardStat ? guardStat.dev : dev;
+        const targetIno = name === guardName && guardStat ? guardStat.ino : ino;
         const path = join(directory, name);
         const there = await statOf(path);
-        if (there?.dev === dev && there.ino === ino) continue;
+        if (there?.dev === targetDev && there.ino === targetIno) continue;
         const fresh = join(directory, `.${name}.new`);
         await rm(fresh, { force: true });
-        await link(file, fresh).catch((cause: unknown) => {
+        await link(targetFile, fresh).catch((cause: unknown) => {
           if (errnoOf(cause) !== 'EXDEV') throw cause;
           throw invalid(
-            `${file} is on another volume than ${directory}, so it cannot be started as ${name}`,
+            `${targetFile} is on another volume than ${directory}, so it cannot be started as ${name}`,
             cause,
           );
         });

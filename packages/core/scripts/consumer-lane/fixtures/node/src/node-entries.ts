@@ -18,6 +18,7 @@ export type * as agentRuntimeSandbox from 'stitchkit/agent-runtime/sandbox';
 export type * as agentRuntimeSqliteBun from 'stitchkit/agent-runtime/sqlite/bun';
 export type * as agentRuntimeSqliteNode from 'stitchkit/agent-runtime/sqlite/node';
 export type * as agentRuntimeTesting from 'stitchkit/agent-runtime/testing';
+export type * as aiOpenrouter from 'stitchkit/ai/openrouter';
 export type * as apple from 'stitchkit/apple';
 export type * as applicationDiagnosticJournal from 'stitchkit/application/diagnostic-journal';
 export type * as applicationDirectoryInbox from 'stitchkit/application/directory-inbox';

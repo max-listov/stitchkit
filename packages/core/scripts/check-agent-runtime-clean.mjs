@@ -34,6 +34,8 @@ export const PEER_FREE_AGENT_ENTRIES = [
   'entrypoints/tools/toolkit',
   'entrypoints/tools/contract',
   'entrypoints/tools/invoker',
+  'entrypoints/ai',
+  'entrypoints/ai/openrouter',
 ];
 
 const FORBIDDEN_EXACT_OR_SUBPATH = ['ai', 'openai', '@anthropic-ai/sdk'];

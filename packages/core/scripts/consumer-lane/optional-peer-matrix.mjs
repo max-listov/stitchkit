@@ -7,6 +7,7 @@ import {
 } from './optional-peer-inspection.mjs';
 import { agentExecutorPeerCases } from './optional-peer-matrix-agent-executor.mjs';
 import { agentRuntimePeerCases } from './optional-peer-matrix-agent-runtime.mjs';
+import { aiPeerCases } from './optional-peer-matrix-ai.mjs';
 import { productsPeerCases } from './optional-peer-matrix-products.mjs';
 import { serviceHostPeerCases } from './optional-peer-matrix-service-host.mjs';
 import { trackingPeerCases } from './optional-peer-matrix-tracking.mjs';
@@ -1111,6 +1112,7 @@ console.log('telegram-html: ok');
     declarationPeers: ['@socket.io/component-emitter', 'socket.io', 'srvx'],
     execute: true,
   },
+  ...aiPeerCases({ featureSource, minimalPeers: FIXTURE_PEERS.minimal }),
   {
     id: 'node-server',
     subpath: './node',

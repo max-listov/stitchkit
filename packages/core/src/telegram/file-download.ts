@@ -5,14 +5,30 @@
  * when configured (with optional `removeAfterRead`), or streams from
  * `<apiRoot>/file/bot<token>/<file_path>` enforcing `maxBytes` on `file_size`, `Content-Length`,
  * and streamed bytes while refusing redirects and redacting bot tokens from every error.
+ *
+ * When `destinationPath` is provided, bytes stream straight to a sibling temporary file on disk
+ * (O(1) RAM, safe for 2 GiB local Bot API files), atomically rename into `destinationPath` on
+ * completion, and unlink the incomplete staging file on any error or abort.
  */
 
-import { readFile, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
+import {
+  type FileHandle,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+} from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { abortReason } from '../internal/abort-race';
 import { readBoundedBody } from '../internal/bounded-body';
 import { messageOf } from '../internal/error-message';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
+import { chunksOf } from '../internal/stream-chunks';
 import { TELEGRAM_CLOUD_API_ROOT } from './api-route';
 import { callTelegramBotApi, redactTelegramBotToken } from './bot-api';
 import type { TelegramLocalFiles } from './local-files';
@@ -20,6 +36,8 @@ import type { TelegramFetch } from './transport';
 
 /** Default download byte ceiling (20 MiB — Telegram cloud Bot API download limit). */
 export const DEFAULT_TELEGRAM_FILE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
+
+const DISK_COPY_CHUNK_BYTES = 64 * 1024;
 
 /** Why {@link downloadTelegramBotFile} refused or failed to download a file. */
 export type TelegramFileDownloadRefusal =
@@ -65,6 +83,12 @@ export interface DownloadTelegramBotFileOptions {
   readonly apiRoot?: string;
   /** Hard byte ceiling enforced on `file_size`, `Content-Length`, and streamed bytes. Default `20 MiB`. */
   readonly maxBytes?: number;
+  /**
+   * Optional destination file path on disk. When set, streams bytes directly to a sibling
+   * staging file without buffering the file in RAM, atomically renames into `destinationPath`
+   * on completion, and removes the staging file on any error or abort.
+   */
+  readonly destinationPath?: string;
   /** Local Bot API files boundary (`createTelegramLocalFiles`); when set, reads from disk instead of HTTP. */
   readonly localFiles?: TelegramLocalFiles;
   /** Remove the local Bot API file after a successful disk read (applies only with `localFiles`). Default `false`. */
@@ -73,12 +97,22 @@ export interface DownloadTelegramBotFileOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Downloaded file payload returned by {@link downloadTelegramBotFile}. */
+/** Downloaded file payload returned by {@link downloadTelegramBotFile} in memory mode. */
 export interface DownloadedTelegramBotFile {
   readonly fileId: string;
   readonly fileUniqueId?: string;
   readonly filePath: string;
   readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly source: 'local-file' | 'http';
+}
+
+/** Downloaded file metadata returned by {@link downloadTelegramBotFile} when `destinationPath` is set. */
+export interface DownloadedTelegramBotFileToDisk {
+  readonly fileId: string;
+  readonly fileUniqueId?: string;
+  readonly filePath: string;
+  readonly destinationPath: string;
+  readonly sizeBytes: number;
   readonly source: 'local-file' | 'http';
 }
 
@@ -97,19 +131,171 @@ function scrubToken(text: string, token: string): string {
   return redactTelegramBotToken(text).replaceAll(token, replacement);
 }
 
+async function writeAll(handle: FileHandle, chunk: Uint8Array): Promise<void> {
+  let offset = 0;
+  while (offset < chunk.byteLength) {
+    const { bytesWritten } = await handle.write(chunk, offset, chunk.byteLength - offset);
+    if (bytesWritten <= 0) {
+      throw new Error('short write while saving downloaded Telegram file');
+    }
+    offset += bytesWritten;
+  }
+}
+
+async function writeStagedFile(
+  destinationPath: string,
+  writeBody: (handle: FileHandle) => Promise<number>,
+): Promise<number> {
+  const dir = dirname(destinationPath);
+  await mkdir(dir, { recursive: true });
+  const stagingPath = join(
+    dir,
+    `.${basename(destinationPath)}.part-${process.pid}-${randomBytes(8).toString('hex')}`,
+  );
+  const handle = await open(
+    stagingPath,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+    0o600,
+  );
+  let closed = false;
+  let published = false;
+  try {
+    const written = await writeBody(handle);
+    await handle.close();
+    closed = true;
+    await rename(stagingPath, destinationPath);
+    published = true;
+    return written;
+  } finally {
+    if (!closed) await handle.close().catch(() => undefined);
+    if (!published) await rm(stagingPath, { force: true }).catch(() => undefined);
+  }
+}
+
+async function copyLocalFileBounded(
+  sourcePath: string,
+  destinationPath: string,
+  maxBytes: number,
+  signal: AbortSignal | undefined,
+): Promise<number> {
+  const source = await open(sourcePath, 'r');
+  try {
+    const info = await source.stat();
+    if (info.size > maxBytes) {
+      throw new TelegramFileDownloadError('too-large', {
+        maxBytes,
+        observedBytes: info.size,
+      });
+    }
+    return await writeStagedFile(destinationPath, async (target) => {
+      const buffer = new Uint8Array(DISK_COPY_CHUNK_BYTES);
+      let written = 0;
+      for (;;) {
+        if (signal?.aborted) throw abortReason(signal);
+        const { bytesRead } = await source.read(buffer, 0, buffer.byteLength, null);
+        if (bytesRead === 0) break;
+        written += bytesRead;
+        if (written > maxBytes) {
+          throw new TelegramFileDownloadError('too-large', {
+            maxBytes,
+            observedBytes: written,
+          });
+        }
+        await writeAll(
+          target,
+          bytesRead === buffer.byteLength ? buffer : buffer.subarray(0, bytesRead),
+        );
+      }
+      return written;
+    });
+  } finally {
+    await source.close().catch(() => undefined);
+  }
+}
+
+async function streamResponseToDisk(
+  response: Response,
+  destinationPath: string,
+  maxBytes: number,
+  token: string,
+  signal: AbortSignal | undefined,
+): Promise<number> {
+  try {
+    return await writeStagedFile(destinationPath, async (target) => {
+      if (response.body === null) return 0;
+      let written = 0;
+      const iterator = chunksOf(response.body, signal)[Symbol.asyncIterator]();
+      try {
+        for (;;) {
+          let next: IteratorResult<Uint8Array>;
+          try {
+            next = await iterator.next();
+          } catch (error) {
+            if (signal?.aborted) throw abortReason(signal);
+            throw new TelegramFileDownloadError('network-error', {
+              detail: scrubToken(messageOf(error) || 'stream failed', token),
+            });
+          }
+          if (next.done) break;
+          const chunk = next.value;
+          if (!(chunk instanceof Uint8Array)) {
+            throw new TypeError(
+              'A bounded body source must yield bytes (Uint8Array chunks)',
+            );
+          }
+          written += chunk.byteLength;
+          if (written > maxBytes) {
+            throw new TelegramFileDownloadError('too-large', {
+              maxBytes,
+              observedBytes: written,
+            });
+          }
+          await writeAll(target, chunk);
+        }
+      } finally {
+        await iterator.return?.(undefined).catch(() => undefined);
+      }
+      return written;
+    });
+  } catch (error) {
+    void response.body?.cancel?.().catch(() => undefined);
+    throw error;
+  }
+}
+
 /**
- * Resolve `fileId` via `getFile` and return its bytes either from `localFiles`
- * or from `<apiRoot>/file/bot<token>/<file_path>`, enforcing `maxBytes`, refusing
- * redirects, and redacting the bot token on every error path.
+ * Resolve `fileId` via `getFile` and return its bytes (or stream them directly to
+ * `destinationPath` on disk) either from `localFiles` or from
+ * `<apiRoot>/file/bot<token>/<file_path>`, enforcing `maxBytes`, refusing redirects,
+ * and redacting the bot token on every error path.
  */
+export function downloadTelegramBotFile(
+  options: DownloadTelegramBotFileOptions & { readonly destinationPath: string },
+): Promise<DownloadedTelegramBotFileToDisk>;
+export function downloadTelegramBotFile(
+  options: DownloadTelegramBotFileOptions & { readonly destinationPath?: undefined },
+): Promise<DownloadedTelegramBotFile>;
+export function downloadTelegramBotFile(
+  options: DownloadTelegramBotFileOptions,
+): Promise<DownloadedTelegramBotFile | DownloadedTelegramBotFileToDisk>;
 export async function downloadTelegramBotFile(
   options: DownloadTelegramBotFileOptions,
-): Promise<DownloadedTelegramBotFile> {
+): Promise<DownloadedTelegramBotFile | DownloadedTelegramBotFileToDisk> {
   if (typeof options.token !== 'string' || options.token.trim().length === 0) {
     throw new TypeError('[stitchkit] telegram file download: token must be non-empty');
   }
   if (typeof options.fileId !== 'string' || options.fileId.trim().length === 0) {
     throw new TypeError('[stitchkit] telegram file download: fileId must be non-empty');
+  }
+  if (
+    options.destinationPath !== undefined &&
+    (typeof options.destinationPath !== 'string' ||
+      options.destinationPath.trim().length === 0 ||
+      options.destinationPath.includes('\0'))
+  ) {
+    throw new TypeError(
+      '[stitchkit] telegram file download: destinationPath must be a non-empty path without NUL bytes',
+    );
   }
   const maxBytes = options.maxBytes ?? DEFAULT_TELEGRAM_FILE_DOWNLOAD_MAX_BYTES;
   assertPositiveSafeInteger('maxBytes', maxBytes, RangeError);
@@ -138,6 +324,25 @@ export async function downloadTelegramBotFile(
   if (options.localFiles !== undefined) {
     const resolvedPath = await options.localFiles.resolve(filePath);
     if (options.signal?.aborted) throw abortReason(options.signal);
+    if (options.destinationPath !== undefined) {
+      const sizeBytes = await copyLocalFileBounded(
+        resolvedPath,
+        options.destinationPath,
+        maxBytes,
+        options.signal,
+      );
+      if (options.removeAfterRead === true) {
+        await options.localFiles.remove(filePath);
+      }
+      return {
+        fileId: options.fileId,
+        ...(meta.file_unique_id !== undefined && { fileUniqueId: meta.file_unique_id }),
+        filePath,
+        destinationPath: options.destinationPath,
+        sizeBytes,
+        source: 'local-file',
+      };
+    }
     const info = await stat(resolvedPath);
     if (info.size > maxBytes) {
       throw new TelegramFileDownloadError('too-large', {
@@ -205,6 +410,24 @@ export async function downloadTelegramBotFile(
         observedBytes: declared,
       });
     }
+  }
+
+  if (options.destinationPath !== undefined) {
+    const sizeBytes = await streamResponseToDisk(
+      response,
+      options.destinationPath,
+      maxBytes,
+      options.token,
+      options.signal,
+    );
+    return {
+      fileId: options.fileId,
+      ...(meta.file_unique_id !== undefined && { fileUniqueId: meta.file_unique_id }),
+      filePath,
+      destinationPath: options.destinationPath,
+      sizeBytes,
+      source: 'http',
+    };
   }
 
   const bytes = await readBoundedBody(response.body, {

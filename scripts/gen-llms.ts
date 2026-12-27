@@ -74,12 +74,9 @@ export const GUIDE_SLICES: GuideMap = {
   'mcp-and-agents.md': {
     primary: './tools',
     also: [
-      './tools/contract',
-      './tools/invoker',
-      './tools/mcp',
-      './tools/agent',
-      './tools/toolkit',
-      './tools/connections',
+      ...'contract invoker mcp agent toolkit connections'
+        .split(' ')
+        .map((sub) => `./tools/${sub}`),
       './remote',
     ],
   },
@@ -147,6 +144,7 @@ export const GUIDE_SLICES: GuideMap = {
   'telegram-screens.md': { primary: './telegram/screens', also: ['./telegram'] },
   'upgrading.md': UPGRADING,
   'declaration.md': { primary: './declaration' },
+  'ai-gateway.md': { primary: './ai', also: ['./ai/openrouter'] },
 };
 
 /** Reference sections for a package other than `stitchkit`, filed under the entrypoint they extend. */

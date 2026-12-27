@@ -216,6 +216,165 @@ function runLedgerSuite(
         close();
       }
     });
+
+    test('reconciles unknown -> completed idempotently with matching fingerprint and confirmed receipt without allowing begin() from unknown', async () => {
+      const { store, close } = makeStore();
+      try {
+        let clock = 1_700_000_000_000;
+        const ledger = createTelegramSendLedger({ store, now: () => (clock += 100) });
+        const fp = telegramSendFingerprint({
+          chatId: 42,
+          file: 'video.mp4',
+          size: 2_000_000_000,
+        });
+        const wrongFp = telegramSendFingerprint({ chatId: 42, file: 'other.mp4' });
+        const receipt = JSON.stringify({ message_id: 8081 });
+        const otherReceipt = JSON.stringify({ message_id: 9999 });
+
+        // Move prepared -> sending -> unknown via crash recovery.
+        await ledger.begin('req-reconcile', fp);
+        expect(await ledger.recover()).toBe(1);
+        expect((await ledger.get('req-reconcile'))?.state).toBe('unknown');
+
+        // Blind retry via begin() from unknown remains strictly refused.
+        let caughtBegin: unknown;
+        try {
+          await ledger.begin('req-reconcile', fp);
+        } catch (error) {
+          caughtBegin = error;
+        }
+        expect(instanceOf(caughtBegin, TelegramSendLedgerError).reason).toBe(
+          'outcome-unknown',
+        );
+
+        // Mismatched fingerprint is rejected and leaves the record unknown.
+        let caughtWrongFp: unknown;
+        try {
+          await ledger.reconcileCompleted('req-reconcile', wrongFp, receipt);
+        } catch (error) {
+          caughtWrongFp = error;
+        }
+        const wrongFpErr = instanceOf(caughtWrongFp, TelegramSendLedgerError);
+        expect(wrongFpErr.reason).toBe('request-reused');
+        expect(wrongFpErr.state).toBe('unknown');
+        expect((await ledger.get('req-reconcile'))?.state).toBe('unknown');
+
+        // Reconcile unknown -> completed stores receipt and clears error.
+        const reconciled = await ledger.reconcileCompleted('req-reconcile', fp, receipt);
+        expect(reconciled.state).toBe('completed');
+        expect(reconciled.receipt).toBe(receipt);
+        expect(reconciled.error).toBeUndefined();
+
+        // Idempotent repeat with same fingerprint and receipt returns the stored record unchanged.
+        const repeated = await ledger.reconcileCompleted('req-reconcile', fp, receipt);
+        expect(repeated).toEqual(reconciled);
+
+        // Conflicting receipt on an already-completed record is refused without overwriting.
+        let caughtConflictReceipt: unknown;
+        try {
+          await ledger.reconcileCompleted('req-reconcile', fp, otherReceipt);
+        } catch (error) {
+          caughtConflictReceipt = error;
+        }
+        expect(instanceOf(caughtConflictReceipt, TelegramSendLedgerError)).toMatchObject({
+          reason: 'invalid-transition',
+          state: 'completed',
+        });
+        expect((await ledger.get('req-reconcile'))?.receipt).toBe(receipt);
+
+        // Mismatched fingerprint on completed record is refused as request-reused.
+        let caughtCompletedWrongFp: unknown;
+        try {
+          await ledger.reconcileCompleted('req-reconcile', wrongFp, receipt);
+        } catch (error) {
+          caughtCompletedWrongFp = error;
+        }
+        expect(instanceOf(caughtCompletedWrongFp, TelegramSendLedgerError)).toMatchObject(
+          {
+            reason: 'request-reused',
+            state: 'completed',
+          },
+        );
+
+        // After reconciliation, execute() and begin() replay the stored receipt without resending.
+        let sends = 0;
+        const replayed = await ledger.execute({
+          requestId: 'req-reconcile',
+          fingerprint: fp,
+          send: async () => {
+            sends += 1;
+            return { message_id: 1 };
+          },
+          serializeReceipt: (v) => JSON.stringify(v),
+          parseReceipt: (raw) => JSON.parse(raw),
+        });
+        expect(replayed.replayed).toBe(true);
+        expect(replayed.receipt).toEqual({ message_id: 8081 });
+        expect(sends).toBe(0);
+
+        // Concurrent identical reconciliations both succeed cleanly.
+        const fpRace = telegramSendFingerprint({ chatId: 42, file: 'race.mp4' });
+        await ledger.begin('req-race', fpRace);
+        await ledger.markUnknown('req-race', 'anchor restarted');
+        const [r1, r2] = await Promise.all([
+          ledger.reconcileCompleted('req-race', fpRace, receipt),
+          ledger.reconcileCompleted('req-race', fpRace, receipt),
+        ]);
+        expect(r1.state).toBe('completed');
+        expect(r2.state).toBe('completed');
+        expect(r1.receipt).toBe(receipt);
+        expect(r2.receipt).toBe(receipt);
+
+        // Refuses non-unknown states (sending, failed) and missing records.
+        const fpSending = telegramSendFingerprint({ chatId: 42, file: 'sending.mp4' });
+        await ledger.begin('req-sending', fpSending);
+        let caughtSending: unknown;
+        try {
+          await ledger.reconcileCompleted('req-sending', fpSending, receipt);
+        } catch (error) {
+          caughtSending = error;
+        }
+        expect(instanceOf(caughtSending, TelegramSendLedgerError)).toMatchObject({
+          reason: 'invalid-transition',
+          state: 'sending',
+        });
+
+        await ledger.fail('req-sending', '400 bad request');
+        let caughtFailed: unknown;
+        try {
+          await ledger.reconcileCompleted('req-sending', fpSending, receipt);
+        } catch (error) {
+          caughtFailed = error;
+        }
+        expect(instanceOf(caughtFailed, TelegramSendLedgerError)).toMatchObject({
+          reason: 'invalid-transition',
+          state: 'failed',
+        });
+
+        let caughtMissing: unknown;
+        try {
+          await ledger.reconcileCompleted('req-does-not-exist', fp, receipt);
+        } catch (error) {
+          caughtMissing = error;
+        }
+        expect(instanceOf(caughtMissing, TelegramSendLedgerError).reason).toBe(
+          'invalid-transition',
+        );
+
+        // Rejects empty arguments with TypeError.
+        await expect(ledger.reconcileCompleted('', fp, receipt)).rejects.toThrow(
+          TypeError,
+        );
+        await expect(
+          ledger.reconcileCompleted('req-reconcile', '', receipt),
+        ).rejects.toThrow(TypeError);
+        await expect(
+          ledger.reconcileCompleted('req-reconcile', fp, '   '),
+        ).rejects.toThrow(TypeError);
+      } finally {
+        close();
+      }
+    });
   });
 }
 

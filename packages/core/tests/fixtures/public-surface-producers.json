@@ -164,6 +164,11 @@
     "AgentRaceTrace": ["createAgentRaceTrace"],
     "ScriptedModelDriver": ["createScriptedModelDriver"]
   },
+  "stitchkit/ai": {
+    "AiGateway": ["createAiGateway"],
+    "AiTaskRouter": ["createAiTaskRouter"],
+    "ProviderRegistry": ["createProviderRegistry"]
+  },
   "stitchkit/apple": {
     "AppleOidcClient": ["createAppleOidcClient"]
   },
@@ -546,6 +551,7 @@
   },
   "stitchkit/telegram": {
     "DownloadedTelegramBotFile": ["downloadTelegramBotFile"],
+    "DownloadedTelegramBotFileToDisk": ["downloadTelegramBotFile"],
     "EnsureTelegramForumTopicResult": ["ensureTelegramForumTopic"],
     "PreparedTelegramVideo": ["prepareTelegramVideo"],
     "PreparedTelegramVoice": ["prepareTelegramVoice"],

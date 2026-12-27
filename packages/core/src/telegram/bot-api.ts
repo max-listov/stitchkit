@@ -8,12 +8,20 @@
  * reads `error_code` and `parameters.retry_after` before it ever reads prose.
  */
 
-import { abortReason } from '../internal/abort-race';
+import { abortReason, raceAbort } from '../internal/abort-race';
+import { assertTimerMs, withSignalDeadline } from '../internal/deadline';
 import { BOT_TOKEN_SECRET, SECRET_MASK } from '../internal/secret-shapes';
 import { isRecord } from '../internal/typed';
-import { buildTelegramMultipartBody, type TelegramBotApiFile } from './bot-api-multipart';
+import {
+  prepareTelegramMultipartBody,
+  type TelegramBotApiFile,
+} from './bot-api-multipart';
 import { isTelegramNotDispatchedError } from './not-dispatched';
-import type { TelegramFetch } from './transport';
+import {
+  invokeTelegramBotTransport,
+  isTelegramBotTransport,
+  type TelegramFetch,
+} from './transport';
 
 /**
  * The secret half of a bot token — what follows the bot's numeric id and the
@@ -73,6 +81,13 @@ export interface TelegramBotApiCall {
   readonly files?: Readonly<Record<string, TelegramBotApiFile>>;
   /** A local Bot API server, e.g. `http://127.0.0.1:8081`. Default: Telegram's. */
   readonly apiRoot?: string;
+  /**
+   * Optional per-call response timeout in milliseconds. Overrides the transport's
+   * `responseTimeoutMs` when using `createTelegramBotTransport()` (including longer
+   * timeouts for large media uploads or long-polling `getUpdates`), and bounds
+   * external `fetch` calls with an abort deadline.
+   */
+  readonly responseTimeoutMs?: number;
   readonly signal?: AbortSignal;
   /**
    * Default: the global `fetch`. `createTelegramBotTransport()` separates a request that never
@@ -87,6 +102,39 @@ function numberField(value: unknown, key: string): number | undefined {
   return typeof field === 'number' && Number.isFinite(field) ? field : undefined;
 }
 
+function buildRequestInit(
+  multipart: Awaited<ReturnType<typeof prepareTelegramMultipartBody>>,
+  params: Readonly<Record<string, unknown>> | undefined,
+  signal: AbortSignal | undefined,
+): RequestInit {
+  if (multipart === undefined) {
+    return {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(params ?? {}),
+      ...(signal && { signal }),
+    };
+  }
+  if (multipart.kind === 'form-data') {
+    return {
+      method: 'POST',
+      body: multipart.body,
+      ...(signal && { signal }),
+    };
+  }
+  const init: RequestInit & { duplex: 'half' } = {
+    method: 'POST',
+    headers: {
+      'content-type': multipart.contentType,
+      'content-length': String(multipart.contentLength),
+    },
+    body: multipart.body,
+    duplex: 'half',
+    ...(signal && { signal }),
+  };
+  return init;
+}
+
 /**
  * Call one Bot API method and return its `result`.
  *
@@ -97,56 +145,101 @@ function numberField(value: unknown, key: string): number | undefined {
  */
 export async function callTelegramBotApi(call: TelegramBotApiCall): Promise<unknown> {
   if (call.signal?.aborted) throw abortReason(call.signal);
-  const multipartBody = buildTelegramMultipartBody(call.method, call.params, call.files);
+  assertTimerMs('responseTimeoutMs', call.responseTimeoutMs);
+
+  const multipart = await prepareTelegramMultipartBody(
+    call.method,
+    call.params,
+    call.files,
+  );
   const root = (call.apiRoot ?? DEFAULT_API_ROOT).replace(/\/+$/, '');
-  const requestInit: RequestInit =
-    multipartBody !== undefined
-      ? {
-          method: 'POST',
-          body: multipartBody,
-          ...(call.signal && { signal: call.signal }),
-        }
-      : {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(call.params ?? {}),
-          ...(call.signal && { signal: call.signal }),
-        };
-  let response: Response;
-  try {
-    response = await (call.fetch ?? fetch)(
-      `${root}/bot${call.token}/${call.method}`,
-      requestInit,
-    );
-  } catch (error) {
-    if (call.signal?.aborted) throw abortReason(call.signal);
-    // Its message names no URL; it is what tells a sender the request never left.
-    if (isTelegramNotDispatchedError(error)) throw error;
-    const kind = error instanceof Error ? error.name : 'Error';
-    throw new Error(`Telegram ${call.method} request failed (${kind})`);
-  }
-  let answer: unknown;
-  try {
-    answer = await response.json();
-  } catch {
+  const url = `${root}/bot${call.token}/${call.method}`;
+  const fetchFn = call.fetch ?? fetch;
+
+  const dispatch = async (
+    signal: AbortSignal | undefined,
+    timeoutError?: Error,
+  ): Promise<unknown> => {
+    const requestInit = buildRequestInit(multipart, call.params, signal);
+    let response: Response;
+    try {
+      const transportCall = invokeTelegramBotTransport(
+        fetchFn,
+        url,
+        requestInit,
+        call.responseTimeoutMs !== undefined
+          ? { responseTimeoutMs: call.responseTimeoutMs }
+          : undefined,
+      );
+      const pending = transportCall ?? fetchFn(url, requestInit);
+      response = await (timeoutError !== undefined && signal !== undefined
+        ? raceAbort(pending, signal)
+        : pending);
+    } catch (error) {
+      if (call.signal?.aborted) throw abortReason(call.signal);
+      if (timeoutError !== undefined && error === timeoutError) throw timeoutError;
+      if (
+        timeoutError !== undefined &&
+        signal?.aborted &&
+        signal.reason === timeoutError
+      ) {
+        throw timeoutError;
+      }
+      // Its message names no URL; it is what tells a sender the request never left.
+      if (isTelegramNotDispatchedError(error)) throw error;
+      const kind = error instanceof Error ? error.name : 'Error';
+      throw new Error(`Telegram ${call.method} request failed (${kind})`);
+    }
+    let answer: unknown;
+    try {
+      const pendingJson = response.json();
+      answer = await (timeoutError !== undefined && signal !== undefined
+        ? raceAbort(pendingJson, signal)
+        : pendingJson);
+    } catch (error) {
+      if (call.signal?.aborted) throw abortReason(call.signal);
+      if (
+        timeoutError !== undefined &&
+        (error === timeoutError || (signal?.aborted && signal.reason === timeoutError))
+      ) {
+        throw timeoutError;
+      }
+      throw new TelegramBotApiError(call.method, {
+        error_code: response.status,
+        description: 'response was not JSON',
+      });
+    }
+    if (isRecord(answer) && answer.ok === true) return answer.result;
+    const parameters = isRecord(answer) ? answer.parameters : undefined;
+    const retryAfter = numberField(parameters, 'retry_after');
+    const migrateTo = numberField(parameters, 'migrate_to_chat_id');
     throw new TelegramBotApiError(call.method, {
-      error_code: response.status,
-      description: 'response was not JSON',
+      error_code: numberField(answer, 'error_code') ?? response.status,
+      description:
+        isRecord(answer) && typeof answer.description === 'string'
+          ? answer.description
+          : 'no description',
+      parameters: {
+        ...(retryAfter !== undefined && { retry_after: retryAfter }),
+        ...(migrateTo !== undefined && { migrate_to_chat_id: migrateTo }),
+      },
     });
+  };
+
+  try {
+    if (call.responseTimeoutMs !== undefined && !isTelegramBotTransport(fetchFn)) {
+      const timeoutError = new Error(
+        `Telegram ${call.method} timed out after ${call.responseTimeoutMs} ms`,
+      );
+      return await withSignalDeadline(
+        call.responseTimeoutMs,
+        call.signal,
+        () => timeoutError,
+        (deadlineSignal) => dispatch(deadlineSignal, timeoutError),
+      );
+    }
+    return await dispatch(call.signal);
+  } finally {
+    await multipart?.dispose();
   }
-  if (isRecord(answer) && answer.ok === true) return answer.result;
-  const parameters = isRecord(answer) ? answer.parameters : undefined;
-  const retryAfter = numberField(parameters, 'retry_after');
-  const migrateTo = numberField(parameters, 'migrate_to_chat_id');
-  throw new TelegramBotApiError(call.method, {
-    error_code: numberField(answer, 'error_code') ?? response.status,
-    description:
-      isRecord(answer) && typeof answer.description === 'string'
-        ? answer.description
-        : 'no description',
-    parameters: {
-      ...(retryAfter !== undefined && { retry_after: retryAfter }),
-      ...(migrateTo !== undefined && { migrate_to_chat_id: migrateTo }),
-    },
-  });
 }

@@ -243,44 +243,90 @@ final class StitchHints: NSResponder {
 
 struct StitchHintArea: NSViewRepresentable {
     let words: () -> String
+    var enterOnWindow = false
 
     final class Area: NSView {
         /// Read when the pointer comes: what they tell may change without the view being drawn again.
         var read: () -> String = { "" }
         var words: String { read() }
+        var enterOnWindow = false
+        private var trackingArea: NSTrackingArea?
 
         override init(frame: NSRect) {
             super.init(frame: frame)
-            addTrackingArea(
-                NSTrackingArea(
-                    rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                    owner: self))
         }
         required init?(coder: NSCoder) { nil }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        private func installTrackingIfNeeded() {
+            guard !enterOnWindow, trackingArea == nil else { return }
+            let area = NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                owner: self)
+            addTrackingArea(area)
+            trackingArea = area
+        }
 
-        /// The panel of the menu bar is open while another app is the active one.
-        override func mouseEntered(with event: NSEvent) {
+        private func showIfNeeded() {
             let words = words
             guard !words.isEmpty, NSApp.isActive || window is NSPanel else { return }
             StitchHints.shared.enter(self, StitchHint(words: words))
         }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        /// The panel of the menu bar is open while another app is the active one.
+        override func mouseEntered(with event: NSEvent) { showIfNeeded() }
         override func mouseExited(with event: NSEvent) { StitchHints.shared.leave(self) }
         override func viewWillMove(toWindow window: NSWindow?) {
             if window == nil { StitchHints.shared.leave(self) }
             super.viewWillMove(toWindow: window)
         }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                installTrackingIfNeeded()
+                if enterOnWindow { showIfNeeded() }
+            }
+        }
     }
 
-    func makeNSView(context: Context) -> Area { Area() }
-    func updateNSView(_ area: Area, context: Context) { area.read = words }
+    func makeNSView(context: Context) -> Area {
+        let area = Area()
+        area.read = words
+        area.enterOnWindow = enterOnWindow
+        return area
+    }
+    func updateNSView(_ area: Area, context: Context) {
+        area.read = words
+        area.enterOnWindow = enterOnWindow
+    }
+}
+
+struct StitchHintModifier: ViewModifier {
+    let words: () -> String
+    @StitchState private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hovered = $0 }
+            .background {
+                if hovered {
+                    StitchHintArea(words: words, enterOnWindow: true)
+                }
+            }
+    }
 }
 
 extension View {
     /// `help`, said by `StitchHints`. Keys in brackets at the end, as in “Send (⌘⏎)”, stand quieter.
-    /// The words are read when the pointer comes.
-    func stitchHint(_ words: @escaping @autoclosure () -> String) -> some View {
-        background(StitchHintArea(words: words)).accessibilityHint(words())
+    /// The words are read when the pointer comes. Empty or `nil` hints mount no AppKit view.
+    @ViewBuilder
+    func stitchHint(_ words: @escaping @autoclosure () -> String?) -> some View {
+        let current = words() ?? ""
+        if current.isEmpty {
+            self
+        } else {
+            modifier(StitchHintModifier(words: { words() ?? "" })).accessibilityHint(current)
+        }
     }
 }

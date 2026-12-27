@@ -61,6 +61,10 @@ export {
   agentDurableEventId,
   createAgentRuntimeEventSink,
 } from '../agent-runtime/events';
+export {
+  type AgentModelDriverAiProviderOptions,
+  fromAgentModelDriver,
+} from '../agent-runtime/harness/ai-gateway-bridge';
 export * from '../agent-runtime/history/compaction';
 export * from '../agent-runtime/history/compaction-policy';
 export {
@@ -122,21 +126,7 @@ export {
   type AgentToolFenceContext,
   createAgentToolFenceLifecycle,
 } from '../agent-runtime/loop/managed-tools';
-export {
-  type AgentObservability,
-  type AgentRunEvent,
-  AgentRunEventSchema,
-  type AgentRunSinkConfig,
-  type AgentRunSinkDrop,
-  type AgentRunSinkError,
-  type AgentRunStartedEvent,
-  AgentRunStartedEventSchema,
-  type AgentRunTerminalEvent,
-  AgentRunTerminalEventSchema,
-  type AgentStepFinishedEvent,
-  AgentStepFinishedEventSchema,
-  createAgentObservability,
-} from '../agent-runtime/loop/observability';
+export * from '../agent-runtime/loop/observability';
 export type { AgentQuietWindow } from '../agent-runtime/loop/quiet-window';
 export {
   type AgentRetryPolicy,

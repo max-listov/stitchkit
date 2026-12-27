@@ -51,6 +51,11 @@ export {
   ManagedSubprocessStopPolicySchema,
 } from '../process/managed-subprocess-contract';
 export {
+  nativeOwnerLossGuardBinaryPath,
+  nativeOwnerLossGuardSourcePath,
+  OWNER_LOSS_GUARD_ENV,
+} from '../process/native-guard';
+export {
   createOperationProcesses,
   type OperationCallContext,
   type OperationProcesses,

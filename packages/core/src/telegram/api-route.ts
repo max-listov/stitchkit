@@ -88,6 +88,8 @@ export interface TelegramApiRouteConfig {
 export interface TelegramApiRouteCallOptions {
   readonly params?: Readonly<Record<string, unknown>>;
   readonly files?: Readonly<Record<string, TelegramBotApiFile>>;
+  /** Optional per-call response timeout in milliseconds forwarded to `callTelegramBotApi`. */
+  readonly responseTimeoutMs?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -294,6 +296,9 @@ export function createTelegramApiRoute(config: TelegramApiRouteConfig): Telegram
           ...(options?.files !== undefined && { files: options.files }),
           apiRoot: route.root,
           fetch: transport,
+          ...(options?.responseTimeoutMs !== undefined && {
+            responseTimeoutMs: options.responseTimeoutMs,
+          }),
           ...(options?.signal !== undefined && { signal: options.signal }),
         });
         return { result, route };
@@ -307,6 +312,9 @@ export function createTelegramApiRoute(config: TelegramApiRouteConfig): Telegram
             ...(options?.files !== undefined && { files: options.files }),
             apiRoot: fallback.root,
             fetch: transport,
+            ...(options?.responseTimeoutMs !== undefined && {
+              responseTimeoutMs: options.responseTimeoutMs,
+            }),
             ...(options?.signal !== undefined && { signal: options.signal }),
           });
           return { result, route: fallback };
@@ -329,6 +337,9 @@ export function createTelegramApiRoute(config: TelegramApiRouteConfig): Telegram
         ...(options?.files !== undefined && { files: options.files }),
         apiRoot,
         fetch: transport,
+        ...(options?.responseTimeoutMs !== undefined && {
+          responseTimeoutMs: options.responseTimeoutMs,
+        }),
         ...(options?.signal !== undefined && { signal: options.signal }),
       });
     },

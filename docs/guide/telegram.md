@@ -1032,14 +1032,17 @@ const messageIds = await answer.finish(finalHtmlParts)
 
 ## Forum topics
 
-Supergroup bots that route conversations or event streams into forum topics share three pieces
+Supergroup bots that route conversations or event streams into forum topics share four pieces
 of Bot API plumbing: the closed set of six `icon_color` values (`TELEGRAM_FORUM_TOPIC_ICON_COLORS`),
-the `1..128` character topic name rule (`validateTelegramForumTopicName`), and single-flight
-creation so two concurrent messages for a new key do not create duplicate topics.
+the complete catalog of all 112 official free forum topic icons (`TELEGRAM_FORUM_TOPIC_ICONS`,
+`resolveTelegramForumTopicIconId`, and live `getTelegramForumTopicIconStickers`), the `1..128`
+character topic name rule (`validateTelegramForumTopicName`), and single-flight creation/editing
+(`createTelegramForumTopic`, `ensureTelegramForumTopic`, `editTelegramForumTopic`) so two
+concurrent messages for a new key do not create duplicate topics.
 
 ```ts
 import {
-  classifyTelegramSendFailure,
+  editTelegramForumTopic,
   ensureTelegramForumTopic,
   TELEGRAM_FORUM_TOPIC_ICON_COLORS,
 } from 'stitchkit/telegram'
@@ -1049,8 +1052,16 @@ const ensured = await ensureTelegramForumTopic({
   chatId: env.FORUM_CHAT_ID,
   key: 'alerts',
   name: 'Alerts',
+  icon: 'alert', // semantic key, catalog emoji ('❗️' / '❗'), or raw numeric custom_emoji_id
   iconColor: TELEGRAM_FORUM_TOPIC_ICON_COLORS[0],
   store: topicStore,
+})
+
+await editTelegramForumTopic({
+  token: env.BOT_TOKEN,
+  chatId: env.FORUM_CHAT_ID,
+  messageThreadId: ensured.messageThreadId,
+  icon: '🔥', // U+FE0F variation selectors are normalized automatically
 })
 ```
 
@@ -1129,10 +1140,14 @@ const result = await ledger.execute({
   same `fingerprint` returns the stored receipt without calling `send` again. Reusing a
   `requestId` with a different `fingerprint` throws `TelegramSendLedgerError` with
   `reason: 'request-reused'`.
-- **No blind retry on ambiguity.** Proven pre-dispatch or 4xx refusals transition `sending -> failed`
+- **No blind retry on ambiguity, explicit reconciliation on proof.** Proven pre-dispatch or 4xx refusals transition `sending -> failed`
   (retryable with the same `fingerprint`), whereas ambiguous network drops, 5xx responses, and
   `recover()` after a process crash transition to `unknown` and refuse blind retries with
-  `reason: 'outcome-unknown'` (or `'in-flight'` while another worker is sending).
+  `reason: 'outcome-unknown'` (or `'in-flight'` while another worker is sending). When an
+  external confirmation arrives later (for example a remote local-direct sender returning a
+  `message_id` after an anchor restart), call `ledger.reconcileCompleted(requestId, fingerprint, receipt)`
+  to idempotently settle `unknown -> completed` with the confirmed receipt without relaxing
+  `begin()`'s refusal on `unknown`.
 
 ## Local-first Bot API route and file downloads
 
@@ -1189,7 +1204,16 @@ const file = await downloadTelegramBotFile({
 within `localFiles` when configured (refusing oversized files before loading them into memory),
 or streams `<apiRoot>/file/bot<token>/<file_path>` with `redirect: 'manual'`, checking
 `file_size`, `Content-Length`, and streamed bytes against `maxBytes` while redacting the bot
-token on every error.
+token on every error. Pass `destinationPath` to stream directly to a sibling temporary file on
+disk with O(1) RAM (for large local Bot API media up to 2 GiB), atomically renaming on success
+and unlinking the incomplete staging file on any error or abort.
+
+For large multipart uploads (up to 2 GiB against a local Bot API server), pass disk-backed file
+parts `{ path, filename, contentType? }` in `callTelegramBotApi({ files, responseTimeoutMs })`
+(or `route.call(...)` / `sendTelegramMediaGroups(...)`): `createTelegramBotTransport()` streams
+both disk files and `FormData`/`Blob` parts straight to the socket with backpressure and exact
+`Content-Length` without buffering the payload in RAM, and honors per-call `responseTimeoutMs`
+overrides (both longer and shorter than the transport default).
 
 ## Preparing video and voice for delivery
 

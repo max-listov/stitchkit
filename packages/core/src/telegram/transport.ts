@@ -14,7 +14,7 @@
  * no connection is repeated with new sockets inside a bounded budget.
  */
 
-import { abortReason, raceAbort } from '../internal/abort-race';
+import { abortReason } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { TelegramNotDispatchedError } from './not-dispatched';
@@ -26,6 +26,10 @@ import {
   type TelegramBotTransportResolve,
   type TelegramBotTransportSocket,
 } from './transport-connect';
+import {
+  type PreparedTransportRequest,
+  prepareTransportRequest,
+} from './transport-request';
 
 export type {
   TelegramBotTransportOpen,
@@ -35,6 +39,38 @@ export type {
 
 /** What the Bot API senders call: a URL and a request, answered by a `Response`. */
 export type TelegramFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Per-call overrides honoured internally when `callTelegramBotApi` invokes a transport directly. */
+export interface TelegramBotTransportCallOverrides {
+  readonly responseTimeoutMs?: number;
+}
+
+type TransportInvoker = (
+  url: string,
+  init: RequestInit,
+  overrides?: TelegramBotTransportCallOverrides,
+) => Promise<Response>;
+
+const TRANSPORT_INVOKERS = new WeakMap<TelegramFetch, TransportInvoker>();
+
+/** Whether `fetchFn` is a transport created by {@link createTelegramBotTransport}. */
+export function isTelegramBotTransport(fetchFn: TelegramFetch): boolean {
+  return TRANSPORT_INVOKERS.has(fetchFn);
+}
+
+/**
+ * Invoke a transport created by {@link createTelegramBotTransport} with per-call overrides.
+ * Returns `undefined` when `fetchFn` is an external or custom `fetch`.
+ */
+export function invokeTelegramBotTransport(
+  fetchFn: TelegramFetch,
+  url: string,
+  init: RequestInit,
+  overrides?: TelegramBotTransportCallOverrides,
+): Promise<Response> | undefined {
+  const invoker = TRANSPORT_INVOKERS.get(fetchFn);
+  return invoker?.(url, init, overrides);
+}
 
 export interface TelegramBotTransportOptions {
   /** Real milliseconds one connection round waits. Default 2000: one kernel SYN retry fits. */
@@ -162,22 +198,27 @@ function parseAnswer(raw: Buffer): Response {
   });
 }
 
-/** Writes the request on the connected socket and reads the answer to the connection's end. */
+/** Streams the request onto the connected socket with backpressure and reads the answer. */
 function exchange(
   socket: TelegramBotTransportSocket,
-  request: Buffer,
+  prepared: PreparedTransportRequest,
   limits: { maxResponseBytes: number; responseTimeoutMs: number },
   signal: AbortSignal | undefined,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
+    const stopListeners = new Set<() => void>();
     let bytes = 0;
     let done = false;
+    const isStopped = () => done;
+
     const finish = (error: unknown) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
+      for (const listener of stopListeners) listener();
+      stopListeners.clear();
       socket.destroy();
       if (error !== undefined) {
         reject(error);
@@ -189,6 +230,25 @@ function exchange(
         reject(parseError);
       }
     };
+
+    const writeChunk = async (chunk: Uint8Array): Promise<void> => {
+      if (done || chunk.byteLength === 0) return;
+      if (socket.write(chunk) !== false) return;
+      await new Promise<void>((resume) => {
+        if (done) {
+          resume();
+          return;
+        }
+        const onWake = () => {
+          stopListeners.delete(onWake);
+          socket.off?.('drain', onWake);
+          resume();
+        };
+        stopListeners.add(onWake);
+        socket.once('drain', onWake);
+      });
+    };
+
     // Never `undefined`: `finish` reads that as an answer that ended and parses it.
     const abort = () => finish(signal === undefined ? undefined : abortReason(signal));
     const timer = setTimeout(
@@ -216,52 +276,20 @@ function exchange(
     socket.once('close', () => finish(undefined));
     socket.once('error', (error) => finish(error));
     signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) abort();
-    else socket.write(request);
-  });
-}
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
 
-async function requestBytes(
-  url: URL,
-  init: RequestInit,
-  signal: AbortSignal | undefined,
-): Promise<{ head: string; body: Uint8Array }> {
-  let request: Request;
-  let headers: [string, string][];
-  let body: Uint8Array;
-  try {
-    // A Request serialises every body `fetch` accepts, multipart boundary included. Its headers
-    // are read before its body: Bun derives a body's content type lazily and loses it once the
-    // body has been consumed.
-    request = new Request(url, { ...init, signal: null });
-    // The transport frames the request itself: these are its own, never the caller's.
-    headers = [...request.headers].filter(
-      ([name]) =>
-        !['host', 'content-length', 'connection', 'transfer-encoding'].includes(name),
-    );
-    // A body the caller streams may never end: only the caller's signal bounds this read.
-    const read = request.arrayBuffer();
-    body = new Uint8Array(await (signal ? raceAbort(read, signal) : read));
-  } catch (cause) {
-    signal?.throwIfAborted();
-    throw new TelegramNotDispatchedError(
-      'request',
-      'Telegram request body could not be read',
-      {
-        cause,
-      },
-    );
-  }
-  const head = [
-    `${request.method} ${url.pathname}${url.search} HTTP/1.1`,
-    `Host: ${url.host}`,
-    ...headers.map(([name, value]) => `${name}: ${value}`),
-    `Content-Length: ${body.byteLength}`,
-    'Connection: close',
-    '',
-    '',
-  ].join('\r\n');
-  return { head, body };
+    void (async () => {
+      try {
+        await writeChunk(prepared.head);
+        await prepared.streamBody(writeChunk, signal, isStopped);
+      } catch (error) {
+        finish(error);
+      }
+    })();
+  });
 }
 
 /**
@@ -289,7 +317,10 @@ export function createTelegramBotTransport(
     attemptMs: connectAttemptMs,
     budgetMs: connectBudgetMs,
   };
-  return async (url, init) => {
+
+  const run: TransportInvoker = async (url, init, overrides) => {
+    const effectiveTimeoutMs = overrides?.responseTimeoutMs ?? responseTimeoutMs;
+    assertTimerMs('responseTimeoutMs', effectiveTimeoutMs);
     const signal = init.signal ?? undefined;
     signal?.throwIfAborted();
     const target = new URL(url);
@@ -299,20 +330,30 @@ export function createTelegramBotTransport(
         'request',
         `Telegram transport speaks http and https, not ${target.protocol}`,
       );
-    const { head, body } = await requestBytes(target, init, signal);
-    signal?.throwIfAborted();
-    const socket = await establish(
-      target.hostname.replace(/^\[|\]$/g, ''),
-      Number(target.port || (tls ? 443 : 80)),
-      tls,
-      policy,
-      signal,
-    );
+    const prepared = await prepareTransportRequest(target, init, signal);
+    let socket: TelegramBotTransportSocket;
+    try {
+      signal?.throwIfAborted();
+      socket = await establish(
+        target.hostname.replace(/^\[|\]$/g, ''),
+        Number(target.port || (tls ? 443 : 80)),
+        tls,
+        policy,
+        signal,
+      );
+    } catch (error) {
+      await prepared.cancel();
+      throw error;
+    }
     return exchange(
       socket,
-      Buffer.concat([Buffer.from(head, 'latin1'), body]),
-      { maxResponseBytes, responseTimeoutMs },
+      prepared,
+      { maxResponseBytes, responseTimeoutMs: effectiveTimeoutMs },
       signal,
     );
   };
+
+  const transport: TelegramFetch = (url, init) => run(url, init);
+  TRANSPORT_INVOKERS.set(transport, run);
+  return transport;
 }

@@ -62,6 +62,7 @@ export const AGENT_RUNTIME_ALLOWED: Readonly<Record<string, readonly string[]>> 
 /** Declared directions. A part not listed imports no other part. */
 export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   internal: [],
+  ai: ['internal'],
   'agent-parts': ['internal'],
   'agent-executor': [
     'agent-parts',
@@ -146,6 +147,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   ],
   'agent-runtime': [
     'agent-parts',
+    'ai',
     'process',
     'browser',
     'contract',

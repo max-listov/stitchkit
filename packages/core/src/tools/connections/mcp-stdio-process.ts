@@ -4,7 +4,10 @@ import type { OwnedChild } from '../../process/bun-child';
 import { commandCleanupError, waitForCommandClose } from '../../process/group';
 import { spawnOwnedCommand } from '../../process/owned-child';
 import { ownerLossGuardEntry } from '../../process/owner-loss-guard';
-import { ownerLossAvailable } from '../../process/owner-loss-protocol';
+import {
+  ownerLossAvailable,
+  resolveOwnerLossGuardInvocation,
+} from '../../process/owner-loss-protocol';
 import { signalCommandChild } from '../../process/terminate';
 import { ConnectionProcessError, type ConnectionProcessFailureReason } from './errors';
 import type { JsonRpcAnswer, JsonRpcRequest } from './json-rpc';
@@ -286,10 +289,10 @@ export function spawnStdioChild(transport: McpStdioConnectionTransport): {
     env: { ...(transport.env ?? {}) },
     group: process.platform !== 'win32',
     ...(guarded && {
-      ownerLoss: {
-        entry: ownerLossGuardEntry(),
+      ownerLoss: resolveOwnerLossGuardInvocation({
+        fallbackEntry: ownerLossGuardEntry(),
         signalTarget: 'group',
-      },
+      }),
     }),
   });
   return { child, guarded };

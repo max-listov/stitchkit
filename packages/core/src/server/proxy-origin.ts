@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BunServer } from './bun';
+import { inheritRequestLifecycle } from './http-stream-lifetime';
 
 /** One TCP ingress that overwrites Host/proto and strips competing URL headers. */
 export interface ProxyOriginConfig {
@@ -58,6 +59,7 @@ export function createProxyOrigin(policy: ProxyOriginConfig) {
       if (url.href === request.url) return request;
       const normalized = new Request(url, request);
       originals.set(normalized, request);
+      inheritRequestLifecycle(request, normalized);
       return normalized;
     },
   };

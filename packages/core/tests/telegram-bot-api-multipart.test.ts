@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import {
   createServer,
   type IncomingMessage,
@@ -6,11 +7,15 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { listenFetchable } from '../scripts/consumer-lane/fixture-support/listen-fetchable.mjs';
 import {
   callTelegramBotApi,
   classifyTelegramSendFailure,
+  createTelegramApiRoute,
   createTelegramBotTransport,
+  sendTelegramMediaGroups,
   TelegramBotApiError,
   type TelegramBotApiFile,
   TelegramNotDispatchedError,
@@ -717,5 +722,277 @@ describe('callTelegramBotApi multipart file uploads', () => {
       fetch: async () => Response.json({ ok: true, result: { ok: 1 } }),
     });
     expect(ok).toEqual({ ok: 1 });
+  });
+
+  test('streams disk { path, filename, contentType } files without RAM buffering over transport and fetch, preserving filenames and mixing with bytes/Blob', async () => {
+    const { apiRoot, requests } = await startServer((_, res) =>
+      sendJson(res, 200, { ok: true, result: { message_id: 99 } }),
+    );
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-tg-stream-upload-'));
+    try {
+      const videoBytes = new Uint8Array(300 * 1024);
+      for (let i = 0; i < videoBytes.byteLength; i += 1) videoBytes[i] = (i * 31) & 0xff;
+      const videoPath = join(dir, 'clip.mp4');
+      await writeFile(videoPath, videoBytes);
+
+      const transport = createTelegramBotTransport();
+      const result = await callTelegramBotApi({
+        token: '123456:AAH_disk_stream_secret',
+        method: 'sendVideo',
+        apiRoot,
+        fetch: transport,
+        params: {
+          chat_id: -100777,
+          caption: 'Streamed 2 GiB-capable upload',
+          supports_streaming: true,
+        },
+        files: {
+          video: {
+            path: videoPath,
+            filename: 'Žéñïçø-clip.mp4',
+            contentType: 'video/mp4',
+          },
+          thumbnail: { bytes: JPEG_A, filename: 'thumb.jpg', contentType: 'image/jpeg' },
+          extra: new Blob([JPEG_B], { type: 'image/jpeg' }),
+        },
+      });
+      expect(result).toEqual({ message_id: 99 });
+
+      const viaTransport = requireCaptured(requests, 0);
+      expect(viaTransport.contentType).toMatch(/^multipart\/form-data;\s*boundary=/i);
+      expect(viaTransport.contentLength).toBe(String(viaTransport.rawBody.byteLength));
+      expect(rawPartHeaders(viaTransport, 'video')).toContain(
+        `name="video"; filename="${Buffer.from('Žéñïçø-clip.mp4', 'utf8').toString('latin1')}"`,
+      );
+      expect(rawPartHeaders(viaTransport, 'video')).toMatch(
+        /content-type:\s*video\/mp4\b/i,
+      );
+      const formTransport = await parseMultipart(viaTransport);
+      expect(formTransport.get('chat_id')).toBe('-100777');
+      expect(formTransport.get('supports_streaming')).toBe('true');
+      expect(
+        new Uint8Array(await requireFile(formTransport, 'video').arrayBuffer()),
+      ).toEqual(videoBytes);
+      expect(
+        new Uint8Array(await requireFile(formTransport, 'thumbnail').arrayBuffer()),
+      ).toEqual(JPEG_A);
+      expect(
+        new Uint8Array(await requireFile(formTransport, 'extra').arrayBuffer()),
+      ).toEqual(JPEG_B);
+
+      // Standard fetch also streams the same disk file cleanly with exact Content-Length.
+      await callTelegramBotApi({
+        token: '123456:AAH_disk_stream_secret',
+        method: 'sendDocument',
+        apiRoot,
+        params: { chat_id: 1 },
+        files: {
+          document: { path: videoPath, filename: 'archive.bin' },
+        },
+      });
+      const viaFetch = requireCaptured(requests, 1);
+      expect(viaFetch.contentLength).toBe(String(viaFetch.rawBody.byteLength));
+      expect(rawPartHeaders(viaFetch, 'document')).toContain(
+        'name="document"; filename="archive.bin"',
+      );
+      expect(rawPartHeaders(viaFetch, 'document')).toMatch(
+        /content-type:\s*application\/octet-stream\b/i,
+      );
+      const formFetch = await parseMultipart(viaFetch);
+      expect(
+        new Uint8Array(await requireFile(formFetch, 'document').arrayBuffer()),
+      ).toEqual(videoBytes);
+
+      // Composes directly with sendTelegramMediaGroups.
+      const mediaResult = await sendTelegramMediaGroups({
+        token: '123456:AAH_disk_stream_secret',
+        chatId: -100777,
+        apiRoot,
+        fetch: transport,
+        items: [
+          {
+            type: 'video',
+            media: {
+              path: videoPath,
+              filename: 'group-clip.mp4',
+              contentType: 'video/mp4',
+            },
+          },
+        ],
+      });
+      expect(mediaResult.messageIds).toEqual([99]);
+      const viaGroup = requireCaptured(requests, 2);
+      expect(rawPartHeaders(viaGroup, 'video')).toContain(
+        'name="video"; filename="group-clip.mp4"',
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('fails closed before dispatch on invalid or missing disk { path } files without leaking token', async () => {
+    const token = '555999:AAH_disk_secret_token';
+    let fetchCalls = 0;
+    const spyFetch = async () => {
+      fetchCalls += 1;
+      return Response.json({ ok: true, result: true });
+    };
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-tg-bad-path-'));
+    try {
+      const existing = join(dir, 'ok.bin');
+      const subDir = join(dir, 'folder');
+      await writeFile(existing, JPEG_A);
+      await mkdir(subDir);
+
+      const callUntyped: (input: unknown) => Promise<unknown> = (input) =>
+        Reflect.apply(callTelegramBotApi, undefined, [input]);
+
+      for (const badFile of [
+        { path: '', filename: 'a.bin' },
+        { path: '   ', filename: 'a.bin' },
+        { path: '/tmp/bad\0name.bin', filename: 'a.bin' },
+        { path: existing, bytes: JPEG_A, filename: 'both.bin' },
+        { path: subDir, filename: 'dir.bin' },
+      ]) {
+        const error = await callUntyped({
+          token,
+          method: 'sendDocument',
+          files: { document: badFile },
+          fetch: spyFetch,
+        }).then(
+          () => null,
+          (thrown: unknown) => thrown,
+        );
+        expect(error).toBeInstanceOf(TypeError);
+        expect(String(error)).not.toContain(token);
+      }
+
+      const missingError = await callTelegramBotApi({
+        token,
+        method: 'sendDocument',
+        files: {
+          first: { path: existing, filename: 'ok.bin' },
+          missing: { path: join(dir, 'does-not-exist.bin'), filename: 'missing.bin' },
+        },
+        fetch: spyFetch,
+      }).then(
+        () => null,
+        (thrown: unknown) => thrown,
+      );
+      expect(missingError).toBeInstanceOf(Error);
+      expect(missingError).not.toBeInstanceOf(TelegramNotDispatchedError);
+      expect(String(missingError)).not.toContain(token);
+      expect(fetchCalls).toBe(0);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('honors per-call responseTimeoutMs (both longer and shorter than transport default) and forwards it through createTelegramApiRoute', async () => {
+    const token = '888111:AAH_timeout_secret_token';
+    const delayed = await startServer((captured, res) => {
+      if (captured.url.endsWith('/getMe')) {
+        sendJson(res, 200, { ok: true, result: { id: 1, is_bot: true, username: 'b' } });
+        return;
+      }
+      setTimeout(() => {
+        sendJson(res, 200, { ok: true, result: { waited: true } });
+      }, 140);
+    });
+    const silent = await startServer(() => undefined);
+
+    const shortDefaultTransport = createTelegramBotTransport({ responseTimeoutMs: 50 });
+
+    // Default 50 ms fails on a 140 ms server.
+    const defaultFailed = await callTelegramBotApi({
+      token,
+      method: 'getUpdates',
+      apiRoot: delayed.apiRoot,
+      fetch: shortDefaultTransport,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(defaultFailed).toBeInstanceOf(Error);
+    expect(defaultFailed).not.toBeInstanceOf(TelegramNotDispatchedError);
+    expect(String(defaultFailed)).not.toContain(token);
+
+    // Per-call responseTimeoutMs extends past the transport default and succeeds.
+    const extended = await callTelegramBotApi({
+      token,
+      method: 'getUpdates',
+      params: { timeout: 30 },
+      apiRoot: delayed.apiRoot,
+      fetch: shortDefaultTransport,
+      responseTimeoutMs: 1_500,
+    });
+    expect(extended).toEqual({ waited: true });
+
+    // createTelegramApiRoute forwards responseTimeoutMs on both call() and callUpdateBound().
+    const route = createTelegramApiRoute({
+      token,
+      localRoot: delayed.apiRoot,
+      fetch: shortDefaultTransport,
+      probeTimeoutMs: 1_000,
+    });
+    const routed = await route.call('sendVideo', {
+      params: { chat_id: 1 },
+      responseTimeoutMs: 1_500,
+    });
+    expect(routed.result).toEqual({ waited: true });
+    const routedUpdate = await route.callUpdateBound('local', 'getUpdates', {
+      params: { timeout: 30 },
+      responseTimeoutMs: 1_500,
+    });
+    expect(routedUpdate).toEqual({ waited: true });
+
+    // Per-call responseTimeoutMs shortens a long transport default.
+    const longDefaultTransport = createTelegramBotTransport({ responseTimeoutMs: 5_000 });
+    const started = performance.now();
+    const shortened = await callTelegramBotApi({
+      token,
+      method: 'sendVideo',
+      apiRoot: silent.apiRoot,
+      fetch: longDefaultTransport,
+      responseTimeoutMs: 50,
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(shortened).toBeInstanceOf(Error);
+    expect(shortened).not.toBeInstanceOf(TelegramNotDispatchedError);
+    expect(String(shortened)).not.toContain(token);
+
+    // External (non-transport) fetch is also bounded by responseTimeoutMs.
+    const externalStarted = performance.now();
+    const externalTimedOut = await callTelegramBotApi({
+      token,
+      method: 'sendVideo',
+      responseTimeoutMs: 50,
+      fetch: () => new Promise(() => undefined),
+    }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(performance.now() - externalStarted).toBeLessThan(1_000);
+    expect(String(externalTimedOut)).toContain('timed out after 50 ms');
+    expect(String(externalTimedOut)).not.toContain(token);
+    expect(classifyTelegramSendFailure(externalTimedOut)).toMatchObject({
+      reason: 'unknown',
+      retryable: false,
+    });
+
+    // Invalid responseTimeoutMs fails fast before dispatch.
+    await expect(
+      callTelegramBotApi({
+        token,
+        method: 'getMe',
+        responseTimeoutMs: 0,
+        fetch: async () => {
+          throw new Error('must not dispatch');
+        },
+      }),
+    ).rejects.toThrow(RangeError);
   });
 });

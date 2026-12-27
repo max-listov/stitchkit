@@ -12,10 +12,12 @@ import {
   openRouterCapabilities,
 } from './openrouter-benchmarks';
 import {
+  assertOpenRouterDirectAuth,
   assertValidOpenRouterApiKey,
   buildOpenRouterBaseHeaders,
   type OpenRouterFetch,
   openRouterRequestJson,
+  resolveOptionalOpenRouterApiKey,
 } from './openrouter-http';
 import {
   nonEmptyTrimmed,
@@ -38,11 +40,7 @@ import {
 import { openRouterSessionKey } from './openrouter-route';
 import { resolveOpenRouterUrl, validateOpenRouterBaseUrl } from './openrouter-url';
 import { openRouterAllowsInlineCacheControl } from './provider-cache';
-import {
-  assertNoExtraBodyClash,
-  readProviderStreamResponse,
-  resolveProviderApiKey,
-} from './provider-http';
+import { assertNoExtraBodyClash, readProviderStreamResponse } from './provider-http';
 import { buildOpenAiChatRequestBody } from './provider-openai-chat';
 import {
   decodeOpenAiChatJsonResponse,
@@ -199,7 +197,8 @@ export function openRouterModelCatalog(options: OpenRouterModelCatalogOptions = 
 
 /** Configuration for the native OpenRouter model driver factory. → ADR 0336. */
 export interface OpenRouterProviderSettings {
-  readonly apiKey: string | (() => string | Promise<string>);
+  /** Static API key or per-call resolver; omit when `fetch` injects credentials (for example `gateway.fetchFor('openrouter')`). */
+  readonly apiKey?: string | (() => string | Promise<string>);
   readonly baseUrl?: string;
   readonly headers?: Readonly<Record<string, string>>;
   readonly appName?: string;
@@ -283,7 +282,7 @@ function buildOpenRouterRequestBody(input: {
 /** Chat headers: JSON in, SSE out, attribution, then settings headers, then per-request headers (never `content-type`). */
 function chatHeaders(
   settings: OpenRouterProviderSettings,
-  apiKey: string,
+  apiKey: string | undefined,
   requestHeaders: Readonly<Record<string, string>> | undefined,
 ): Headers {
   const headers = new Headers({
@@ -305,6 +304,7 @@ export function openRouterProvider(
   settings: OpenRouterProviderSettings,
   access: OpenRouterProviderAccess = {},
 ): AgentModelDriverFactory {
+  assertOpenRouterDirectAuth(settings);
   assertNoExtraBodyClash(
     'openRouterProvider',
     settings.extraBody,
@@ -334,7 +334,7 @@ export function openRouterProvider(
             sessionPerConversation: access.sessionPerConversation === true,
             ...(settings.extraBody !== undefined && { extraBody: settings.extraBody }),
           });
-          const apiKey = await resolveProviderApiKey(settings.apiKey);
+          const apiKey = await resolveOptionalOpenRouterApiKey(settings.apiKey);
           const answer = await sendOpenRouterRequest({
             url: endpoint,
             method: 'POST',

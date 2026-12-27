@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -318,5 +318,278 @@ describe('downloadTelegramBotFile', () => {
     expect(httpErr.reason).toBe('http-error');
     expect(httpErr.status).toBe(404);
     expect(httpErr.message).not.toContain(secret);
+  });
+
+  test('streams HTTP downloads directly to destinationPath, enforces Content-Length and stream maxBytes, redacts tokens, and removes incomplete staging files on failure', async () => {
+    const secret = 'STREAM_DISK_SECRET_TOKEN_998877';
+    const token = `700405:${secret}`;
+    const bigPayload = new Uint8Array(200 * 1024);
+    for (let i = 0; i < bigPayload.byteLength; i += 1) bigPayload[i] = (i * 13) & 0xff;
+
+    const server = await startServer((req, res) => {
+      if (req.url === `/bot${token}/getFile`) {
+        const chunks: Buffer[] = [];
+        req.on('data', (c: Buffer) => chunks.push(c));
+        req.on('end', () => {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              ok: true,
+              result: {
+                file_id: parsed.file_id,
+                file_unique_id: `uniq-${parsed.file_id}`,
+                file_path: `videos/${parsed.file_id}.bin`,
+              },
+            }),
+          );
+        });
+        return;
+      }
+      if (req.url === `/file/bot${token}/videos/ok.bin`) {
+        res.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': bigPayload.byteLength,
+        });
+        // Write in multiple chunks to exercise streaming writes.
+        for (let offset = 0; offset < bigPayload.byteLength; offset += 32 * 1024) {
+          res.write(bigPayload.subarray(offset, offset + 32 * 1024));
+        }
+        res.end();
+        return;
+      }
+      if (req.url === `/file/bot${token}/videos/oversized-cl.bin`) {
+        res.writeHead(200, { 'content-length': 500_000 });
+        res.end(new Uint8Array(1024));
+        return;
+      }
+      if (req.url === `/file/bot${token}/videos/oversized-stream.bin`) {
+        res.writeHead(200, { 'content-type': 'application/octet-stream' });
+        res.write(new Uint8Array(64));
+        res.end(new Uint8Array(64));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-tg-disk-download-'));
+    try {
+      const destPath = join(dir, 'nested', 'downloaded.bin');
+      const saved = await downloadTelegramBotFile({
+        token,
+        fileId: 'ok',
+        apiRoot: server.url,
+        maxBytes: 256 * 1024,
+        destinationPath: destPath,
+      });
+      expect(saved).toEqual({
+        fileId: 'ok',
+        fileUniqueId: 'uniq-ok',
+        filePath: 'videos/ok.bin',
+        destinationPath: destPath,
+        sizeBytes: bigPayload.byteLength,
+        source: 'http',
+      });
+      expect('bytes' in saved).toBe(false);
+      expect(new Uint8Array(await readFile(destPath))).toEqual(bigPayload);
+      expect(await readdir(join(dir, 'nested'))).toEqual(['downloaded.bin']);
+
+      // Content-Length refusal creates no destination or staging file.
+      const clDest = join(dir, 'cl-fail.bin');
+      let caughtCl: unknown;
+      try {
+        await downloadTelegramBotFile({
+          token,
+          fileId: 'oversized-cl',
+          apiRoot: server.url,
+          maxBytes: 1024,
+          destinationPath: clDest,
+        });
+      } catch (error) {
+        caughtCl = error;
+      }
+      expect(instanceOf(caughtCl, TelegramFileDownloadError).reason).toBe('too-large');
+      await expect(stat(clDest)).rejects.toThrow();
+
+      // Stream maxBytes refusal cleans up its staging file and preserves any pre-existing destination.
+      const existingDest = join(dir, 'existing.bin');
+      await writeFile(existingDest, 'keep-me');
+      let caughtStreamLimit: unknown;
+      try {
+        await downloadTelegramBotFile({
+          token,
+          fileId: 'oversized-stream',
+          apiRoot: server.url,
+          maxBytes: 100,
+          destinationPath: existingDest,
+        });
+      } catch (error) {
+        caughtStreamLimit = error;
+      }
+      expect(instanceOf(caughtStreamLimit, TelegramFileDownloadError).reason).toBe(
+        'too-large',
+      );
+      expect(await readFile(existingDest, 'utf8')).toBe('keep-me');
+
+      // Mid-stream network error redacts the bot token and cleans up the partial staging file.
+      const errDest = join(dir, 'err-stream.bin');
+      let caughtStreamErr: unknown;
+      try {
+        await downloadTelegramBotFile({
+          token,
+          fileId: 'mid-error',
+          maxBytes: 1024,
+          destinationPath: errDest,
+          fetch: async (url) => {
+            const str = String(url);
+            if (str.endsWith('/getFile')) {
+              return Response.json({
+                ok: true,
+                result: { file_id: 'mid-error', file_path: 'videos/mid-error.bin' },
+              });
+            }
+            const failingStream = new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+              },
+              pull(controller) {
+                controller.error(new Error(`reset reading ${str}`));
+              },
+            });
+            return new Response(failingStream, { status: 200 });
+          },
+        });
+      } catch (error) {
+        caughtStreamErr = error;
+      }
+      const streamErr = instanceOf(caughtStreamErr, TelegramFileDownloadError);
+      expect(streamErr.reason).toBe('network-error');
+      expect(streamErr.message).not.toContain(secret);
+      expect(streamErr.message).toContain('700405:[redacted]');
+      await expect(stat(errDest)).rejects.toThrow();
+
+      // Mid-stream abort rejects with the abort reason and leaves no staging file behind.
+      const abortDest = join(dir, 'abort-stream.bin');
+      const controller = new AbortController();
+      const abortReasonError = new Error('download cancelled');
+      await expect(
+        downloadTelegramBotFile({
+          token,
+          fileId: 'mid-abort',
+          maxBytes: 1024,
+          destinationPath: abortDest,
+          signal: controller.signal,
+          fetch: async (url) => {
+            if (String(url).endsWith('/getFile')) {
+              return Response.json({
+                ok: true,
+                result: { file_id: 'mid-abort', file_path: 'videos/mid-abort.bin' },
+              });
+            }
+            let sent = false;
+            const hangingStream = new ReadableStream<Uint8Array>({
+              pull(ctrl) {
+                if (!sent) {
+                  sent = true;
+                  ctrl.enqueue(new Uint8Array([9, 8, 7]));
+                  setTimeout(() => controller.abort(abortReasonError), 10);
+                  return;
+                }
+                return new Promise(() => undefined);
+              },
+            });
+            return new Response(hangingStream, { status: 200 });
+          },
+        }),
+      ).rejects.toBe(abortReasonError);
+      await expect(stat(abortDest)).rejects.toThrow();
+
+      // Verify zero leftover staging files across the whole temp directory.
+      const topEntries = await readdir(dir);
+      expect(topEntries.filter((name) => name.includes('.part-'))).toEqual([]);
+
+      // Invalid destinationPath fails fast before calling getFile.
+      let getFileCalls = 0;
+      await expect(
+        downloadTelegramBotFile({
+          token,
+          fileId: 'bad-dest',
+          destinationPath: '   ',
+          fetch: async () => {
+            getFileCalls += 1;
+            return Response.json({ ok: true, result: {} });
+          },
+        }),
+      ).rejects.toThrow(TypeError);
+      expect(getFileCalls).toBe(0);
+    } finally {
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('streams createTelegramLocalFiles directly to destinationPath with maxBytes and removeAfterRead', async () => {
+    const token = '700406:LOCAL_DISK_STREAM_TOKEN_112233';
+    const root = await mkdtemp(join(tmpdir(), 'stitchkit-tg-local-disk-'));
+    try {
+      const botDir = join(root, token, 'videos');
+      await mkdir(botDir, { recursive: true });
+      const payload = new Uint8Array(150 * 1024);
+      for (let i = 0; i < payload.byteLength; i += 1) payload[i] = (i * 7) & 0xff;
+      const sourcePath = join(botDir, 'clip.mp4');
+      await writeFile(sourcePath, payload);
+
+      const localFiles = createTelegramLocalFiles({ root, token });
+      const stubFetch = async (): Promise<Response> =>
+        Response.json({
+          ok: true,
+          result: { file_id: 'local-clip', file_path: 'videos/clip.mp4' },
+        });
+
+      // Exceeding maxBytes refuses before copying and keeps the source file intact.
+      const failDest = join(root, 'out-fail.mp4');
+      let caughtBig: unknown;
+      try {
+        await downloadTelegramBotFile({
+          token,
+          fileId: 'local-clip',
+          localFiles,
+          maxBytes: 1024,
+          destinationPath: failDest,
+          removeAfterRead: true,
+          fetch: stubFetch,
+        });
+      } catch (error) {
+        caughtBig = error;
+      }
+      expect(instanceOf(caughtBig, TelegramFileDownloadError).reason).toBe('too-large');
+      await expect(stat(failDest)).rejects.toThrow();
+      expect((await stat(sourcePath)).size).toBe(payload.byteLength);
+
+      // Within maxBytes streams to destinationPath and removes source after atomic publish.
+      const okDest = join(root, 'out', 'clip.mp4');
+      const saved = await downloadTelegramBotFile({
+        token,
+        fileId: 'local-clip',
+        localFiles,
+        maxBytes: 256 * 1024,
+        destinationPath: okDest,
+        removeAfterRead: true,
+        fetch: stubFetch,
+      });
+      expect(saved).toEqual({
+        fileId: 'local-clip',
+        filePath: 'videos/clip.mp4',
+        destinationPath: okDest,
+        sizeBytes: payload.byteLength,
+        source: 'local-file',
+      });
+      expect(new Uint8Array(await readFile(okDest))).toEqual(payload);
+      await expect(stat(sourcePath)).rejects.toThrow();
+      expect(await readdir(join(root, 'out'))).toEqual(['clip.mp4']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
