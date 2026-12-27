@@ -14,6 +14,68 @@
         "packages/macos/src",
         "packages/create-stitchkit/src",
         "scripts"
+      ],
+      "outside": [
+        {
+          "path": "examples/agent-store-prisma",
+          "reason": "standalone Prisma adapter example checked by its own workspace test"
+        },
+        {
+          "path": "packages/core/examples",
+          "reason": "runnable framework examples outside the library source roots"
+        },
+        {
+          "path": "packages/core/scripts",
+          "reason": "internal benchmarks and verification helpers outside the shipped library"
+        },
+        {
+          "path": "packages/core/tests",
+          "reason": "core test suite and fixtures checked by bun test and Biome"
+        },
+        {
+          "path": "packages/create-stitchkit/databases",
+          "reason": "starter database overlays checked in isolation by scripts/lint-templates.ts"
+        },
+        {
+          "path": "packages/create-stitchkit/devkit/application",
+          "reason": "starter DevKit config template checked in isolation by scripts/lint-templates.ts"
+        },
+        {
+          "path": "packages/create-stitchkit/examples",
+          "reason": "starter example overlays checked in isolation by starter lanes and tests"
+        },
+        {
+          "path": "packages/create-stitchkit/parts",
+          "reason": "optional starter parts checked in isolation by scripts/lint-templates.ts"
+        },
+        {
+          "path": "packages/create-stitchkit/template",
+          "reason": "application starter template checked in isolation by scripts/lint-templates.ts"
+        },
+        {
+          "path": "packages/create-stitchkit/templates",
+          "reason": "additional starter templates checked in isolation by scripts/lint-templates.ts"
+        },
+        {
+          "path": "packages/create-stitchkit/tests",
+          "reason": "scaffolder test suite checked by bun test and Biome"
+        },
+        {
+          "path": "packages/macos/Checks",
+          "reason": "macOS native check helper outside the TypeScript package source"
+        },
+        {
+          "path": "packages/macos/tests",
+          "reason": "macOS package test suite checked by bun test and Biome"
+        },
+        {
+          "path": "packages/tui/examples",
+          "reason": "TUI demo programs outside the shipped library source"
+        },
+        {
+          "path": "packages/tui/tests",
+          "reason": "TUI test suite checked by bun test and Biome"
+        }
       ]
     },
     "biomeProfile": "strict",

@@ -17,7 +17,7 @@ import type { Template } from './options';
  */
 
 /** The release every template was proven with. */
-export const DEVKIT_VERSION = '0.329.0';
+export const DEVKIT_VERSION = '0.334.0';
 
 const PACKAGE = resolve(import.meta.dir, '..');
 const RECIPES = join(PACKAGE, 'devkit');

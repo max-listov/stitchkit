@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { appDeclaration } from '@app/config/declaration';
 import type { ApplicationHandle } from 'stitchkit/application';
+import { z } from 'zod';
 import { isFree } from './free-ports';
 import { ensureLocalEnvironment } from './local-env';
 import { declaredRoleReadiness, type RoleReadiness } from './readiness';
@@ -39,7 +41,15 @@ async function refuseTakenPorts(roles: readonly RoleReadiness[]): Promise<void> 
   );
 }
 
+const ManifestScriptsSchema = z.looseObject({
+  scripts: z.record(z.string(), z.string()).optional(),
+});
+
 async function generateCode(): Promise<void> {
+  const { scripts } = ManifestScriptsSchema.parse(
+    JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')),
+  );
+  if (!scripts?.generate) return;
   const child = Bun.spawn(['bun', 'run', 'generate'], {
     cwd: root,
     stdout: 'ignore',

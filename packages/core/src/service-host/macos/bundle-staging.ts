@@ -302,10 +302,12 @@ export async function resolveMacosBundleStagingRoot(
   );
   if (!isWatched) return sibling;
 
+  // program-folder: macOS LaunchServices staging cache outside watched Applications directories
+  const defaultCachesBase = join(homedir(), 'Library', 'Caches');
   const cachesBase =
     options.cachesDir !== undefined
       ? assertCleanAbsoluteDirPath('cachesDir', options.cachesDir)
-      : join(homedir(), 'Library', 'Caches');
+      : defaultCachesBase;
   const preferred = join(cachesBase, options.bundleIdentifier, 'install.noindex');
   let canonicalPreferred: string;
   try {

@@ -1,4 +1,4 @@
-import { readFile, rm } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stopProcessGroup } from './lane-processes';
 
@@ -217,7 +217,8 @@ export async function proveStandAlone(input: {
 
 /**
  * The same project with StitchDevKit, added by the command a person types: its
- * declaration expands into a stand and a release without an edit.
+ * declaration expands into a stand and a release without an edit, and the stand
+ * answers on ports somebody else holds before StitchDevKit is removed again.
  */
 export async function proveDevKitAdded(input: {
   generated: string;
@@ -230,10 +231,18 @@ export async function proveDevKitAdded(input: {
     ['bun', generator, 'devkit', 'add', generated],
     [...devkit, 'explain'],
     [...devkit, 'dev', 'explain'],
-    ['bun', generator, 'devkit', 'remove', generated],
   ]) {
     const { exitCode, output } = await ask(command, generated, env);
     if (exitCode !== 0) throw new Error(`${command.join(' ')} failed\n${output}`);
+  }
+  await proveDevKitStand({ generated, env });
+  const removed = await ask(
+    ['bun', generator, 'devkit', 'remove', generated],
+    generated,
+    env,
+  );
+  if (removed.exitCode !== 0) {
+    throw new Error(`devkit remove failed\n${removed.output}`);
   }
 }
 
@@ -247,13 +256,35 @@ export async function proveDevKitStand(input: {
   env: Environment;
 }): Promise<void> {
   const { generated, env } = input;
-  const devkit = (...args: string[]) =>
-    ask(['bun', 'x', '--no-install', 'devkit', 'dev', ...args], generated, env);
+  const linux = process.platform === 'linux';
+  const uid = process.getuid?.();
+  const ownerUid = linux ? (await stat(generated)).uid : undefined;
+  const baseCommand =
+    linux && uid !== 0
+      ? [
+          'sudo',
+          '--non-interactive',
+          'env',
+          `PATH=${env.PATH ?? Bun.env.PATH ?? ''}`,
+          `HOME=${env.HOME ?? Bun.env.HOME ?? ''}`,
+          process.execPath,
+          'x',
+          '--no-install',
+          'devkit',
+          'dev',
+        ]
+      : [process.execPath, 'x', '--no-install', 'devkit', 'dev'];
+  const devkit = (...args: string[]) => ask([...baseCommand, ...args], generated, env);
+  const upArgs = [
+    'up',
+    ...(linux ? ['--bun-path', process.execPath] : []),
+    ...(linux && ownerUid === 0 ? ['--allow-root'] : []),
+  ];
   const settings = () => readFile(join(generated, '.env'), 'utf8');
   const before = await settings();
   const neighbours = USUAL_PORTS.map(hold);
   try {
-    const up = await devkit('up');
+    const up = await devkit(...upArgs);
     const web = /^Open (http:\/\/\S+)$/m.exec(up.output)?.[1];
     if (up.exitCode !== 0 || !web)
       throw new Error(`devkit dev up printed no address to open\n${up.output}`);

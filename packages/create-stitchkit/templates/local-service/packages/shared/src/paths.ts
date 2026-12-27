@@ -1,5 +1,5 @@
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { programFolders } from 'stitchkit/program';
 import { requestedStateDirectory } from './env';
 import { identity } from './identity';
 
@@ -22,5 +22,5 @@ export type StatePaths = ReturnType<typeof statePaths>;
 
 /** Short on purpose: the path of a Unix socket has room for 103 bytes. */
 function defaultStateDirectory(): string {
-  return join(homedir(), '.local', 'state', identity.slug);
+  return programFolders({ name: identity.slug, kind: 'user' }).state;
 }

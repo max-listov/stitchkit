@@ -481,7 +481,9 @@ describe('scaffoldProject', () => {
     const { scripts } = JSON.parse(await read('package.json'));
 
     expect(scripts['db:setup']).toBe('bun run db:generate && bun run db:deploy');
-    expect(scripts.generate).toBe('bun run env:ensure && bun run db:generate');
+    expect(scripts.generate).toBe('bun run db:generate');
+    expect(scripts.check).not.toContain('env:ensure');
+    expect(scripts.build).not.toContain('env:ensure');
     expect(await read('scripts/release-steps.ts')).toContain(
       "prisma: ['bun', 'run', 'db:deploy']",
     );

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/server.ts",
+    "./load": "./src/load.ts",
     "./addresses": "./src/addresses.ts",
     "./variables": "./src/variables.ts",
     "./declaration": "./src/declaration.ts",

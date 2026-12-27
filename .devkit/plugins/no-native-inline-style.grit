@@ -39,12 +39,19 @@ pattern static_style_value() {
 // A module that renders for a target with no CSS pipeline is exempt, and it is
 // recognised by what it imports rather than by where it lives. Satori (`next/og`,
 // `@vercel/og`) rasterises JSX with no stylesheet and no Tailwind; an email
-// (`react-email`) is read by clients that support neither. In both, inline style
-// is the only expression available and the one the official examples use. The
-// boundary is the module, so helper components of the same render tree are
-// covered too. A directory name would have made the exemption a local secret and
-// left the next project to rediscover the same false diagnostic — which is
-// exactly what happened while the email case was a path.
+// (`react-email`) is read by clients that support neither; a terminal interface
+// (`@opentui/*`) renders boxes and text to a terminal with no CSS pipeline. In
+// all three, inline style is the only expression available and the one the
+// official examples use. The boundary is the module, so helper components of the
+// same render tree are covered too. A directory name would have made the
+// exemption a local secret and left the next project to rediscover the same
+// false diagnostic — which is exactly what happened while the email case was a
+// path.
+//
+// A module may also choose its renderer where this rule cannot look: in
+// `jsxImportSource` of `tsconfig.json`, or in a comment on its first line, which
+// the engine cuts off before a plugin sees the module. So the elements are
+// judged by name: `<box>` is no element of HTML, and no class will reach it.
 //
 // The attribute and its wrappers are matched on the tree, never on the source
 // text. Reading a span with `.` meant a newline ended the match, so an attribute
@@ -67,7 +74,8 @@ pattern static_style_value() {
 // cannot rely on the consuming application's CSS pipeline — its error fallback
 // renders exactly when that application has failed. Which directories those are
 // is not this package's business to guess.
-// Only a DOM element is judged. `style` on `<div>` is the CSS attribute, and a
+// Only a DOM element is judged, one of HTML or a drawn one of SVG. Its `<text>` is
+// left out: a terminal has an element of that name. `style` on `<div>` is the CSS attribute, and a
 // class reaches the same node; `style` on `<BaseHandle>` or `<Image>` is an
 // ordinary prop whose contract belongs to that component — it may be anchor
 // data, and `className` may land on a different node or nowhere. The rule
@@ -79,7 +87,7 @@ or {
   JsxOpeningElement(name=$tag),
   JsxSelfClosingElement(name=$tag)
 } as $element where {
-  $tag <: r"[a-z][A-Za-z0-9]*",
+  $tag <: r"(?:a|abbr|address|article|aside|audio|b|blockquote|body|button|canvas|caption|cite|code|col|colgroup|dd|del|details|dfn|dialog|div|dl|dt|em|embed|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|html|i|iframe|img|input|ins|kbd|label|legend|li|main|mark|menu|meter|nav|object|ol|optgroup|option|output|p|picture|pre|progress|q|s|samp|search|section|select|small|span|strong|sub|summary|sup|table|tbody|td|textarea|tfoot|th|thead|time|tr|u|ul|var|video|svg|g|path|circle|ellipse|rect|line|polyline|polygon|image|use)",
   $element <: contains JsxAttribute(name=$name) as $attr where {
   $name <: r"^style$",
   not $attr <: contains JsCallExpression(callee=$wrapper) where {
@@ -87,7 +95,7 @@ or {
   },
   not $attr <: within JsModule() as $module where {
     $module <: contains JsImport() as $import where {
-      $import <: r"[\s\S]*['\"](?:next/og|@vercel/og|react-email|@react-email/[^'\"]+)['\"][\s\S]*"
+      $import <: r"[\s\S]*['\"](?:next/og|@vercel/og|react-email|@react-email/[^'\"]+|@opentui(?:/[^'\"]+)?)['\"][\s\S]*"
     }
   },
   not $filename <: r".*/(?:packages/create-stitchkit/parts/site-inquiries/src/ui|packages/tui)(?:/.*)?$",

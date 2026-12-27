@@ -36,7 +36,7 @@ afterEach(async () => {
 });
 
 /** A new project with the two tools these commands run, and no network. */
-async function project(source: string): Promise<string> {
+async function project(source: string, overlays: string[] = []): Promise<string> {
   const parent = await mkdtemp(join(tmpdir(), 'stitchkit-devkit-'));
   created.push(parent);
   const destination = join(parent, 'talk-control');
@@ -45,12 +45,14 @@ async function project(source: string): Promise<string> {
     identityModule: own,
     lockfile: own,
     stitchkitCatalogTarget: '1.0.0',
+    overlays,
   });
   const modules = join(destination, 'node_modules');
   await mkdir(join(modules, '.bin'), { recursive: true });
-  for (const entry of ['@biomejs', 'stitchdevkit', '.bin/biome', '.bin/devkit']) {
+  for (const entry of ['@biomejs', 'stitchdevkit', 'zod', '.bin/biome', '.bin/devkit']) {
     await symlink(join(installed, entry), join(modules, entry));
   }
+  await symlink(resolve(generator, '../core'), join(modules, 'stitchkit'));
   return destination;
 }
 
@@ -169,3 +171,31 @@ test('a directory of another make is refused by name', async () => {
     'not a project of these templates',
   );
 });
+
+test.each([
+  ['postgres', 'prisma'],
+  ['sqlite', 'sqlite'],
+  ['none', undefined],
+] as const)(
+  'application devkit.config.ts declares %s migration as %s',
+  async (database, expectedKind) => {
+    const layer = join(generator, 'databases', database);
+    const destination = await project('template', existsSync(layer) ? [layer] : []);
+    await addDevKit(destination, { install: false });
+    const loaded = Bun.spawnSync(
+      [
+        process.execPath,
+        '-e',
+        'import config from "./devkit.config.ts"; console.log(JSON.stringify(config));',
+      ],
+      { cwd: destination, stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(loaded.exitCode, loaded.stderr.toString()).toBe(0);
+    const parsed = z
+      .looseObject({
+        migrate: z.looseObject({ kind: z.string() }).optional(),
+      })
+      .parse(JSON.parse(loaded.stdout.toString()));
+    expect(parsed.migrate?.kind).toBe(expectedKind);
+  },
+);

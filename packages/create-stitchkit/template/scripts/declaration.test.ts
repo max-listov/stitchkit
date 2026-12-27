@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PROJECT_DECLARATION_SCHEMA_VERSION } from 'stitchkit/declaration';
 import { readEnvFile } from 'stitchkit/env/file';
 import { appDeclaration } from '../packages/config/src/declaration';
 import { renderAppIdentity, renderEnvVariables } from './declaration';
-import { ensureLocalEnvironment } from './local-env';
 
 const root = resolve(import.meta.dir, '..');
 const read = (name: string) => readFileSync(resolve(root, name), 'utf8');
@@ -51,8 +50,13 @@ describe('the declaration is the source of what is derived from it', () => {
 describe('no repository file carries a value of the place', () => {
   // The real property, checked the same way the frontend build is checked: no
   // value that differs between two deployments may appear in a repository file.
-  ensureLocalEnvironment(root);
-  const environment = readEnvFile(resolve(root, '.env'), { required: true }).values;
+  // Never write `.env` from a test: release gates run with `.env` absent.
+  const envFile = existsSync(resolve(root, '.env'))
+    ? resolve(root, '.env')
+    : existsSync(resolve(root, '.env.example'))
+      ? resolve(root, '.env.example')
+      : resolve(root, '_env.example');
+  const environment = readEnvFile(envFile, { required: true }).values;
   const placementValues = Object.values(environment).filter(
     (value) =>
       /^\d+$/.test(value) || value.includes('://') || /\d+\.\d+\.\d+\.\d+/.test(value),

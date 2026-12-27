@@ -22,6 +22,7 @@ import {
 } from 'node:fs';
 import { availableParallelism, homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { programFolders } from '../packages/core/src/entrypoints/program';
 
 /** Pinned Hermes V1 release matching `hermes-compiler` in `fixtures/minimal/package.json`. */
 export const HERMES_V1_VERSION = '260318099.0.8';
@@ -40,9 +41,7 @@ export function defaultHermesVmPath(
 ): string {
   const binaryName = platform === 'win32' ? 'hermes.exe' : 'hermes';
   return join(
-    home,
-    '.cache',
-    'stitchkit',
+    programFolders({ name: 'stitchkit', kind: 'user', root: home }).cache,
     'hermes-vm',
     `${HERMES_V1_TAG}-${platform}-${arch}`,
     binaryName,

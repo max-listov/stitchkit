@@ -8,6 +8,8 @@ This project keeps its data in SQLite: one file, no server and nothing to instal
 - **A query** goes through `database()` from `packages/backend/src/lib/db.ts`.
 - **The file** is `.data/app.sqlite` in the project, or what `DATABASE_PATH` names. On a
   server give it a path outside the project, or a new version starts with an empty one.
+  When released with StitchDevKit, the file lives in the project's state directory and a
+  backup copy is made before every release.
 - **A backup** of a running server is
   `sqlite3 <file> "VACUUM INTO '<copy>'"`. A plain copy is right only when the server is
   stopped, because the latest changes stand in a second file beside it.

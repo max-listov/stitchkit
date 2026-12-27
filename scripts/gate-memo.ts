@@ -2,6 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { programFolders } from '../packages/core/src/entrypoints/program';
 import { writeFileAtomic } from '../packages/core/src/internal/atomic-file';
 import { withExclusiveLock } from '../packages/core/src/internal/with-exclusive-lock';
 import { git } from './local-git';
@@ -93,9 +94,13 @@ export function gateMemoPath(
 ): string {
   const override = environment.STITCHKIT_GATE_MEMO_DIR?.trim();
   if (override) return join(override, 'green-gates.json');
+  // program-folder: honours XDG_CACHE_HOME for the machine-local gate memo cache
   const cache = environment.XDG_CACHE_HOME?.trim();
-  const base = cache && cache.length > 0 ? cache : join(home, '.cache');
-  return join(base, 'stitchkit', 'green-gates.json');
+  if (cache && cache.length > 0) return join(cache, 'stitchkit', 'green-gates.json');
+  return join(
+    programFolders({ name: 'stitchkit', kind: 'user', root: home }).cache,
+    'green-gates.json',
+  );
 }
 
 export async function readGreenGates(

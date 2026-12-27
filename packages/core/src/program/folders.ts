@@ -37,9 +37,13 @@ export interface ProgramFolders {
 }
 
 const userFolders = (home: string, name: string) => ({
+  // program-folder: implementation of programFolders itself
   config: join(home, '.config', name),
+  // program-folder: implementation of programFolders itself
   data: join(home, '.local', 'share', name),
+  // program-folder: implementation of programFolders itself
   state: join(home, '.local', 'state', name),
+  // program-folder: implementation of programFolders itself
   cache: join(home, '.cache', name),
   libexec: join(home, '.local', 'libexec'),
 });

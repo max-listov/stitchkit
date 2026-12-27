@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.151.1"
+    "stitchkit": "^0.152.0"
   },
   "overrides": {
     "@playwright/test": "1.66.0",
@@ -23,16 +23,15 @@
   "scripts": {
     "dev": "bun scripts/run.ts development",
     "start": "bun scripts/run.ts production",
-    "check": "bun run generate && bun run check:authored && bun run check:guides && bun x tsc -p tsconfig.json --noEmit && bun run --filter '*' check",
+    "check": "bun run check:authored && bun run check:guides && bun x tsc -p tsconfig.json --noEmit && bun run --filter '*' check",
     "check:authored": "bun scripts/check-authored.ts",
     "check:guides": "bun scripts/guide-paths.ts",
     "test": "bun test ./scripts ./packages",
-    "build": "bun scripts/build-inputs.ts && bun run generate && bun --filter @app/backend build && bun --filter @app/frontend build && bun scripts/build-stamp.ts",
+    "build": "bun scripts/build-inputs.ts && bun --filter @app/backend build && bun --filter @app/frontend build && bun scripts/build-stamp.ts",
     "start:api": "bun --filter @app/backend start",
     "start:web": "bun --filter @app/frontend start",
     "env:ensure": "bun scripts/local-env.ts",
     "env:ports": "bun scripts/local-env.ts ports",
-    "generate": "bun run env:ensure",
     "cli": "bun packages/backend/src/cli.ts",
     "tools": "bun packages/backend/src/tools.ts",
     "runtime:smoke": "bun scripts/runtime-smoke.ts",

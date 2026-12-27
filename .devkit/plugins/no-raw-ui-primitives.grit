@@ -12,6 +12,17 @@ or {
     JsxSelfClosingElement(name="select"),
     JsxSelfClosingElement(name="textarea")
   } as $element where {
+    // A terminal interface (`@opentui/*`) provides its own `<input>`, `<select>`,
+    // `<textarea>` and `<button>` elements outside the browser DOM; there is no
+    // web UI primitive to replace them with. Like `no-native-inline-style`, the
+    // import text is matched with `[\s\S]` so wrapped imports survive formatting,
+    // and Biome's GritQL engine cannot see leading `/** @jsxImportSource ... */`
+    // trivia or `tsconfig.json`.
+    not $element <: within JsModule() as $module where {
+      $module <: contains JsImport() as $import where {
+        $import <: r"[\s\S]*['\"]@opentui(?:/[^'\"]+)?['\"][\s\S]*"
+      }
+    },
     // The boundary that owns the primitives is declared by the project, not
     // guessed here; this line is materialised from that declaration.
     not $filename <: r".*/(?:packages/create-stitchkit/parts/site-inquiries/src/ui|packages/tui)(?:/.*)?$",

@@ -250,7 +250,7 @@ try {
   await proveDevKitAdded({ generated, generator, env });
 
   console.log(
-    `Supervised lane passed: ${startedRoles.map((role) => role.name).join(' and ')} answered under a supervisor and stopped clean on SIGTERM with exit code 0; \`bun run start\` and \`bun run dev\` ran them alone on free ports; StitchDevKit was added and removed`,
+    `Supervised lane passed: ${startedRoles.map((role) => role.name).join(' and ')} answered under a supervisor and stopped clean on SIGTERM with exit code 0; \`bun run start\` and \`bun run dev\` ran them alone on free ports; StitchDevKit was added, its stand answered, and it was removed`,
   );
 } catch (error) {
   laneFailure = { error };

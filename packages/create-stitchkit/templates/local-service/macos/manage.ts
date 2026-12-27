@@ -34,6 +34,7 @@ const root = resolve(import.meta.dir, '..');
 /** Spotlight skips a `.noindex` directory, so a build is not shown as a second installed app. */
 const outputDirectory = join(root, 'macos', '.build.noindex');
 const paths = statePaths();
+// program-folder: macOS Console.app standard launchd log location
 const logPath = join(homedir(), 'Library', 'Logs', `${identity.slug}.log`);
 const ownerApp = {
   bundlePath: join(homedir(), 'Applications', `${identity.name}.app`),

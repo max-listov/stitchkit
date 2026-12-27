@@ -35,6 +35,7 @@ A new project starts empty and with nothing to install, on SQLite, on PostgreSQL
 
 ### Changed
 
+- A new project starts on StitchKit 0.152.0, `--template agent` on `stitchkit-tui` 0.6.3, and `--devkit` pins `stitchdevkit@0.334.0` with `sqlite()` release backups for SQLite applications.
 - A new application no longer needs PostgreSQL. To get what the previous version created, add `--database postgres`.
 - `--template telegram-bot` changes its tables by migrations. `CREATE TABLE IF NOT EXISTS` could not change one that exists.
 - A new project has no demo in it: one page with its name, no board, no catalogue and no admin panel.
@@ -50,6 +51,7 @@ A new project starts empty and with nothing to install, on SQLite, on PostgreSQL
 
 ### Fixed
 
+- `bun run check`, `bun run test` and `bun run build` in a new application no longer write `.env`, which stopped a StitchDevKit release during its gates.
 - A new application answers at its own address when a supervisor gives its roles other ports than `.env` names.
   The page refused its address and `/api` answered 500.
 - A role of a new application ends at once when it is stopped in development. It waited 30 seconds, because the API closed everything and `bun --watch` went on.
