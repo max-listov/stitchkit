@@ -8912,6 +8912,85 @@
       "test": "draft view uses sendRichMessageDraft with thinking pill, heartbeat, ignores draft failures, and waits before final send"
     }
   },
+  "CreateTelegramForumTopicInput": {
+    "token": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "chatId": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "name": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "iconColor": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "iconCustomEmojiId": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "apiRoot": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "fetch": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "signal": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "budget": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "lane": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    },
+    "maxWaitMs": {
+      "test": "calls createForumTopic through callTelegramBotApi + telegramOutboundBudget with validated payload"
+    }
+  },
+  "EnsureTelegramForumTopicInput": {
+    "token": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "chatId": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "name": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "iconColor": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "iconCustomEmojiId": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "apiRoot": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "fetch": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "signal": {
+      "test": "isolates caller AbortSignal while another waiter shares the in-flight creation"
+    },
+    "budget": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "lane": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "maxWaitMs": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "key": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "store": {
+      "test": "coalesces concurrent calls for the same (chatId, key) into one createForumTopic and preserves existing topic without renaming"
+    },
+    "replaceThreadId": {
+      "test": "recovers cleanly from thread-not-found via replaceThreadId without marking the chat unreachable or creating duplicates"
+    }
+  },
   "AgentCodingWriteHooks": {
     "beforeWrite": {
       "test": "writeHooks run beforeWrite and afterWrite in order for write_file and edit_file, abort on beforeWrite error, and skip dryRun"

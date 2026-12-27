@@ -545,6 +545,7 @@
     "SyncServerStore": ["createSyncServerStore", "memorySyncStore", "postgresSyncStore"]
   },
   "stitchkit/telegram": {
+    "EnsureTelegramForumTopicResult": ["ensureTelegramForumTopic"],
     "TelegramAnswer": ["openTelegramAnswer"],
     "TelegramBroadcastReport": ["runTelegramBroadcast"],
     "TelegramFetch": ["createTelegramBotTransport"],

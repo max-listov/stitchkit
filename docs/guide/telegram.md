@@ -23,6 +23,7 @@ way: [ADR 0201](../decisions/0201-a-telegram-bot-is-assembled-from-primitives.md
 | why a send was refused | `classifyTelegramSendFailure` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | Mini App `initData` | `verifyTelegramInitData` — [auth and errors](auth-and-errors.md#telegram-mini-apps) |
 | one Bot API call without a bot library | `callTelegramBotApi` |
+| supergroup forum topics: icon color allowlist, name validation, single-flight ensure and lost-topic replacement | `createTelegramForumTopic`, `ensureTelegramForumTopic`, `TELEGRAM_FORUM_TOPIC_ICON_COLORS` — [below](#forum-topics) |
 | menus: screens, buttons, actions, input and message editing | `stitchkit/telegram/screens` — [Telegram screens](telegram-screens.md) |
 
 ## The journal
@@ -1023,3 +1024,41 @@ const messageIds = await answer.finish(finalHtmlParts)
   `not-modified` is success, a deleted message is sent anew, malformed markup is skipped on
   preview and falls back to plain text via `telegramHtmlText` on `finish`, and an unreachable
   recipient ends quietly with `[]`.
+
+## Forum topics
+
+Supergroup bots that route conversations or event streams into forum topics share three pieces
+of Bot API plumbing: the closed set of six `icon_color` values (`TELEGRAM_FORUM_TOPIC_ICON_COLORS`),
+the `1..128` character topic name rule (`validateTelegramForumTopicName`), and single-flight
+creation so two concurrent messages for a new key do not create duplicate topics.
+
+```ts
+import {
+  classifyTelegramSendFailure,
+  ensureTelegramForumTopic,
+  TELEGRAM_FORUM_TOPIC_ICON_COLORS,
+} from 'stitchkit/telegram'
+
+const ensured = await ensureTelegramForumTopic({
+  token: env.BOT_TOKEN,
+  chatId: env.FORUM_CHAT_ID,
+  key: 'alerts',
+  name: 'Alerts',
+  iconColor: TELEGRAM_FORUM_TOPIC_ICON_COLORS[0],
+  store: topicStore,
+})
+```
+
+- **Preserves manual edits.** When `store.get(chatId, key)` already returns a thread ID,
+  `ensureTelegramForumTopic` returns `{ messageThreadId, created: false }` without calling
+  `editForumTopic`, so a topic renamed or restyled by the chat owner stays as they left it.
+- **Single-flight per `(store, chatId, key)`.** Concurrent callers share one `createForumTopic`
+  call through `callTelegramBotApi` and `telegramOutboundBudget`, while isolating each caller's
+  `AbortSignal` so one cancelled waiter does not abort the creation for another.
+- **Lost-topic recovery.** `classifyTelegramSendFailure` reports `thread-not-found` for
+  `message thread not found`, `TOPIC_DELETED` and `TOPIC_ID_INVALID`, and `topic-closed` for
+  `TOPIC_CLOSED` / `forum topic is closed`, both with `retryable: false` and
+  `recipientUnreachable: false` (the supergroup itself is still reachable). On `thread-not-found`,
+  pass `replaceThreadId: staleThreadId` to `ensureTelegramForumTopic`: it unlinks and recreates
+  the topic only if the store still holds `staleThreadId`, so concurrent recoveries create one
+  replacement topic instead of two.

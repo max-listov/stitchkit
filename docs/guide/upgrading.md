@@ -1,5 +1,38 @@
 # Upgrading stitchkit
 
+## Unreleased migration: telegram-forum-topic-send-failures
+
+**Who must act:** code with an exhaustive `switch` or `Record` over
+`TelegramSendFailureReason` or `TELEGRAM_SEND_FAILURE_REASONS`. Code that only
+reads `retryable` and `recipientUnreachable` needs no change.
+
+`classifyTelegramSendFailure` now returns `reason: 'thread-not-found'` for deleted
+or invalid forum topics (`message thread not found`, `TOPIC_DELETED`,
+`TOPIC_ID_INVALID`) and `reason: 'topic-closed'` for closed topics (`TOPIC_CLOSED`,
+`forum topic is closed`). Both are permanent (`retryable: false`) and leave the
+supergroup reachable (`recipientUnreachable: false`).
+
+1. Add both reasons to every exhaustive mapping:
+
+   ```ts
+   // Before
+   const code: Record<TelegramSendFailureReason, string> = {
+     /* … */ unknown: 'E_UNKNOWN',
+   }
+
+   // After
+   const code: Record<TelegramSendFailureReason, string> = {
+     /* … */
+     'thread-not-found': 'E_THREAD_NOT_FOUND',
+     'topic-closed': 'E_TOPIC_CLOSED',
+     unknown: 'E_UNKNOWN',
+   }
+   ```
+
+   Search pattern: `TelegramSendFailureReason`, `TELEGRAM_SEND_FAILURE_REASONS`
+   and every `switch` over a send-failure reason.
+2. Type-check: any exhaustive table missing the two new members fails to compile.
+
 ## Released migration: 0.152.0
 
 ### launcher-commands

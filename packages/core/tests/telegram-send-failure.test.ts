@@ -67,6 +67,34 @@ describe('a refused Telegram send is classified', () => {
     });
   });
 
+  test('missing and closed forum topics carry their own reasons without marking the chat unreachable', () => {
+    for (const description of [
+      'Bad Request: message thread not found',
+      'Bad Request: TOPIC_DELETED',
+      'Bad Request: TOPIC_ID_INVALID',
+    ]) {
+      expect(classifyTelegramSendFailure(botApiError(400, description))).toMatchObject({
+        reason: 'thread-not-found',
+        status: 400,
+        retryable: false,
+        recipientUnreachable: false,
+        evidence: 'description',
+      });
+    }
+    for (const description of [
+      'Bad Request: TOPIC_CLOSED',
+      'Bad Request: forum topic is closed',
+    ]) {
+      expect(classifyTelegramSendFailure(botApiError(400, description))).toMatchObject({
+        reason: 'topic-closed',
+        status: 400,
+        retryable: false,
+        recipientUnreachable: false,
+        evidence: 'description',
+      });
+    }
+  });
+
   test('a description field on an Error is read, and a cyclic Error does not throw', () => {
     const error = Object.assign(new Error('Call failed'), {
       error_code: 400,
@@ -212,6 +240,8 @@ describe('the reasons as a list', () => {
       'chat-not-found': 'E_CHAT',
       'not-started': 'E_START',
       'bot-to-bot-disabled': 'E_BOT_TO_BOT',
+      'thread-not-found': 'E_THREAD_GONE',
+      'topic-closed': 'E_TOPIC_CLOSED',
       'rate-limited': 'E_LIMIT',
       'message-invalid': 'E_MESSAGE',
       'server-error': 'E_TELEGRAM',

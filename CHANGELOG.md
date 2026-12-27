@@ -15,10 +15,31 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-OpenRouter text-to-speech models and voices can now be loaded and cached dynamically from the speech catalog endpoint.
+Telegram gets forum topic primitives and thread failure classification alongside dynamic OpenRouter speech catalog caching.
+
+### ⚠️ Breaking changes
+
+**Who must act:** code with an exhaustive `switch` or `Record` over `TelegramSendFailureReason` or `TELEGRAM_SEND_FAILURE_REASONS`.
+
+- `stitchkit/telegram`: `classifyTelegramSendFailure` adds `thread-not-found` and `topic-closed` to `TelegramSendFailureReason` and `TELEGRAM_SEND_FAILURE_REASONS`.
+  Exhaustive `switch` statements or `Record<TelegramSendFailureReason, …>` tables must handle both new reasons. Both report `retryable: false`, `recipientUnreachable: false`, and `evidence: 'description'` so bots can recover or unlink deleted/closed forum topics without marking the supergroup unreachable. See the [migration](docs/guide/upgrading.md).
+
+  ```ts
+  // Before
+  const codes: Record<TelegramSendFailureReason, string> = { /* … */ unknown: 'E_UNKNOWN' }
+  // After
+  const codes: Record<TelegramSendFailureReason, string> = {
+    /* … */ 'thread-not-found': 'E_THREAD_NOT_FOUND', 'topic-closed': 'E_TOPIC_CLOSED', unknown: 'E_UNKNOWN',
+  }
+  ```
+
+  **Affects:** `stitchkit/telegram` TelegramSendFailureReason, TELEGRAM_SEND_FAILURE_REASONS, classifyTelegramSendFailure(reason)
 
 ### Added
 
+- `stitchkit/telegram`: added forum topic primitives (`TELEGRAM_FORUM_TOPIC_ICON_COLORS`, `validateTelegramForumTopicName`, `createTelegramForumTopic`, `ensureTelegramForumTopic`, and `TelegramForumTopicSchema`).
+  - Validates the six Bot API `icon_color` values and `1..128` character topic names before sending through `callTelegramBotApi` and `telegramOutboundBudget`.
+  - Deduplicates concurrent `ensureTelegramForumTopic` calls per `(store, chatId, key)` with caller `AbortSignal` isolation, preserves existing topics without overwriting owner renames, and supports safe lost-topic replacement via `replaceThreadId`. See the [Telegram guide](docs/guide/telegram.md#forum-topics).
 - `stitchkit/agent-runtime/openrouter`: `loadOpenRouterSpeechCatalogSnapshot` and `createOpenRouterSpeechCatalogCache` read and cache OpenRouter's public `/audio/speech/models` TTS catalog without an API key.
   - Also exports `findOpenRouterSpeechModel`, `listOpenRouterSpeechModels`, `OpenRouterSpeechModelSchema`, `OpenRouterSpeechCatalogSnapshotSchema`, `OpenRouterSpeechVoiceInputModeSchema`, and `OpenRouterSpeechSpeedRangeSchema`.
   - Preserves enum voices vs free-form voice input (`voices`, `voiceInput`), `responseFormats`, `streamFormats`, `speedRange`, `languages`, `providers`, and honest pricing where unknown prices stay omitted and `isFree` is `true` only when every stated price is explicitly `0`.

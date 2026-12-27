@@ -39,6 +39,10 @@ import { isTelegramNotDispatched } from './not-dispatched';
  * recipient: Telegram disables bot-to-bot messaging when *either* bot has not
  * enabled its Bot to Bot setting, so the missing setting may be the sender's.
  * It is never retried, and it never marks the recipient unreachable.
+ *
+ * `thread-not-found` and `topic-closed` concern one forum topic in a supergroup,
+ * never the chat itself: the caller recreates, reopens or unlinks the topic
+ * without marking the chat unreachable.
  */
 export type TelegramSendFailureReason =
   | 'blocked-by-user'
@@ -46,6 +50,8 @@ export type TelegramSendFailureReason =
   | 'chat-not-found'
   | 'not-started'
   | 'bot-to-bot-disabled'
+  | 'thread-not-found'
+  | 'topic-closed'
   | 'rate-limited'
   | 'message-invalid'
   | 'server-error'
@@ -98,6 +104,8 @@ const BY_DESCRIPTION: readonly (readonly [RegExp, TelegramSendFailureReason])[] 
     /bot_to_bot_disabled|bot-to-bot messaging is disabled|bot to bot.*disabled/i,
     'bot-to-bot-disabled',
   ],
+  [/message thread not found|topic_deleted|topic_id_invalid/i, 'thread-not-found'],
+  [/topic_closed|forum topic is closed/i, 'topic-closed'],
   [/too many requests|retry later|flood/i, 'rate-limited'],
   [
     /message is too long|can'?t parse entities|message text is empty|wrong file identifier|button_url_invalid/i,
@@ -123,6 +131,8 @@ const TRAITS: {
   'chat-not-found': { retryable: false, recipientUnreachable: true },
   'not-started': { retryable: false, recipientUnreachable: true },
   'bot-to-bot-disabled': { retryable: false, recipientUnreachable: false },
+  'thread-not-found': { retryable: false, recipientUnreachable: false },
+  'topic-closed': { retryable: false, recipientUnreachable: false },
   'rate-limited': { retryable: true, recipientUnreachable: false },
   'message-invalid': { retryable: false, recipientUnreachable: false },
   'server-error': { retryable: true, recipientUnreachable: false },

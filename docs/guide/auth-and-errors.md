@@ -420,6 +420,12 @@ Telegram returns it when either bot has not enabled Bot to Bot messaging, so the
 missing setting may be the sender's. Do not retry it, and do not close the
 recipient's row on it.
 
+`thread-not-found` (`message thread not found`, `TOPIC_DELETED`, `TOPIC_ID_INVALID`)
+and `topic-closed` (`TOPIC_CLOSED`, `forum topic is closed`) are likewise permanent
+and not `recipientUnreachable`: the supergroup is still reachable, while the forum
+topic itself was deleted or closed. On `thread-not-found`, recover with
+`ensureTelegramForumTopic({ ..., replaceThreadId })`.
+
 `TELEGRAM_SEND_FAILURE_REASONS` lists every reason. A table keyed by
 `TelegramSendFailureReason` — error codes, the text a person reads — fails to
 compile when a release adds one, instead of falling through to a default:

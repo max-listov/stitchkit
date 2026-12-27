@@ -88,6 +88,8 @@ const exhaustive: Record<TelegramSendFailureReason, true> = {
   'chat-not-found': true,
   'not-started': true,
   'bot-to-bot-disabled': true,
+  'thread-not-found': true,
+  'topic-closed': true,
   'rate-limited': true,
   'message-invalid': true,
   'server-error': true,

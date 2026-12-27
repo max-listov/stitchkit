@@ -35,6 +35,22 @@ export {
   TelegramBroadcastFailureSchema,
 } from '../telegram/broadcast-failure';
 export {
+  type CreateTelegramForumTopicInput,
+  createTelegramForumTopic,
+  type EnsureTelegramForumTopicInput,
+  type EnsureTelegramForumTopicResult,
+  ensureTelegramForumTopic,
+  TELEGRAM_FORUM_TOPIC_ICON_COLORS,
+  TELEGRAM_FORUM_TOPIC_NAME_MAX,
+  TELEGRAM_FORUM_TOPIC_NAME_MIN,
+  type TelegramForumTopic,
+  type TelegramForumTopicIconColor,
+  TelegramForumTopicIconColorSchema,
+  TelegramForumTopicSchema,
+  type TelegramForumTopicStore,
+  validateTelegramForumTopicName,
+} from '../telegram/forum-topics';
+export {
   type TelegramInitData,
   type TelegramInitDataRefusal,
   type TelegramInitDataVerification,
