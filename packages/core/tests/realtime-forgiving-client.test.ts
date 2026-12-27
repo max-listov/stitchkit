@@ -4,7 +4,8 @@
  * server stays strict about what a client sends.
  */
 import { describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { io } from 'socket.io-client';
 import { z } from 'zod';
 import { silent, until } from '../examples/realtime/room-stage';
@@ -219,6 +220,81 @@ describe('a forgiving union keeps what both sides know', () => {
   test('an exclusive union still takes exactly one branch', () => {
     const schema = z.xor([Short, z.strictObject({ name: z.string() })]);
     expect(read(schema, { id: 'a', later: 1 })).toEqual({ id: 'a' });
+  });
+
+  test('works on z.union and z.json() when Array.prototype.toSorted is unavailable (Hermes)', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted');
+    try {
+      Object.defineProperty(Array.prototype, 'toSorted', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      const unionSchema = forgivingSchema(z.union([Short, Named]));
+      expect(z.parse(unionSchema, { id: 'a', name: 'b', later: 1 })).toEqual({
+        id: 'a',
+        name: 'b',
+      });
+      // z.json() wraps a ZodUnion inside ZodLazy; verify both first and subsequent parses succeed.
+      const feedSchema = forgivingSchema(
+        z.strictObject({
+          changes: z.array(z.record(z.string(), z.json())),
+        }),
+      );
+      const sample = {
+        changes: [{ id: '1', nested: { ok: true, count: 2 } }],
+        extraField: 'ignored',
+      };
+      expect(feedSchema.safeParse(sample)).toEqual({
+        success: true,
+        data: { changes: [{ id: '1', nested: { ok: true, count: 2 } }] },
+      });
+      expect(feedSchema.safeParse(sample)).toEqual({
+        success: true,
+        data: { changes: [{ id: '1', nested: { ok: true, count: 2 } }] },
+      });
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(Array.prototype, 'toSorted', descriptor);
+      }
+    }
+  });
+
+  test('client-reachable source modules contain no Array.prototype.toSorted calls', () => {
+    const srcRoot = resolve(import.meta.dir, '../src');
+    const clientParts = [
+      'internal',
+      'contract',
+      'http',
+      'realtime',
+      'sync',
+      'live',
+      'browser',
+      'react',
+      'tracking',
+    ];
+    const offenders: string[] = [];
+    const scanDir = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          scanDir(full);
+          continue;
+        }
+        if (!entry.endsWith('.ts')) continue;
+        const source = readFileSync(full, 'utf8');
+        if (source.includes('.toSorted(')) offenders.push(full);
+      }
+    };
+    for (const part of clientParts) {
+      const dir = join(srcRoot, part);
+      try {
+        if (statSync(dir).isDirectory()) scanDir(dir);
+      } catch {
+        // Optional part directory may not exist.
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });
 

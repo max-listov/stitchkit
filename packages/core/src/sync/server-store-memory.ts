@@ -110,7 +110,7 @@ export function memorySyncStore(
               row.version > (after ?? 0) &&
               !(read.full && row.deleted),
           )
-          .toSorted((left, right) => left.version - right.version);
+          .sort((left, right) => left.version - right.version);
         const page = rows.slice(0, read.limit);
         const hasMore = rows.length > read.limit;
         return {

@@ -157,9 +157,10 @@ function unionBranches(
     return [...forgiving];
   }
   // Counted on the author's branch: a forgiving one that contains this union again is not ready yet.
+  // Use `.sort` on the freshly mapped array rather than `.toSorted` for Hermes compatibility.
   const bySize = schema.def.options
     .map((option, index) => ({ required: requiredKeys(option), index }))
-    .toSorted((left, right) => right.required - left.required)
+    .sort((left, right) => right.required - left.required)
     .flatMap(({ index }) => forgiving[index] ?? []);
   return [...schema.def.options, ...bySize];
 }

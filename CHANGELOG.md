@@ -15,10 +15,12 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Standalone builds stay inside the project tree so compiled binaries never embed the operator's home path, and parallel non-coalesced agent submits stay ordered.
+Standalone builds avoid leaking home paths, parallel non-coalesced agent submits stay ordered, and forgiving union schemas run cleanly on Hermes.
 
 ### Fixed
 
+- `stitchkit/contract`: `forgivingSchema` (and the in-memory `stitchkit/sync` store) now use `.sort(...)` on freshly allocated arrays instead of `Array.prototype.toSorted`, fixing `TypeError` failures on Hermes for `z.union` and `z.json()` schemas.
+  **Affects:** `stitchkit/contract` forgivingSchema; `stitchkit/realtime` behaviour; `stitchkit/sync` behaviour
 - `stitchkit/service-host`: `buildBunProgram` now places its temporary build directory inside the project's `node_modules/.cache` (or the entry directory when no `node_modules` exists) instead of `os.tmpdir()`.
   Keeps `.bun-build` files out of the repository root while preventing `Bun.build({ compile })` from climbing above the project and embedding the operator's home directory into compiled binaries.
   **Affects:** `stitchkit/service-host` buildBunProgram
