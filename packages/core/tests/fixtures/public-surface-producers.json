@@ -577,6 +577,7 @@
     "TelegramVoiceWaveformSupport": ["readTelegramVoiceWaveformSupport"]
   },
   "stitchkit/testing": {
+    "BootstrapPackageProcessProbeResult": ["probeBootstrapPackageProcess"],
     "ManualClock": ["createManualClock"],
     "OperationCoverage": ["checkOperationCoverage"],
     "SurfaceProbe": ["defineRealtimeProbe"],

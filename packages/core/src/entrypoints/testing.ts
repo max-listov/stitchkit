@@ -3,6 +3,11 @@
  * generated-client and Fetch-handler pipelines without opening a TCP port.
  */
 
+export {
+  type BootstrapPackageProcessProbeOptions,
+  type BootstrapPackageProcessProbeResult,
+  probeBootstrapPackageProcess,
+} from '../testing/bootstrap-package-process';
 export * from '../testing/handler-clients';
 export {
   type ManagedResourceConformanceConfig,

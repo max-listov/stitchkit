@@ -3740,6 +3740,8 @@
     "readDiagnosticJournal"
   ],
   "stitchkit/testing": [
+    "BootstrapPackageProcessProbeOptions",
+    "BootstrapPackageProcessProbeResult",
     "ConformanceTransport",
     "CreateRealtimeProbeDriverConfig",
     "DefineRealtimeProbeConfig",
@@ -3857,6 +3859,7 @@
     "createRealtimeProbeDriver",
     "defineRealtimeProbe",
     "formatToolSurfaceReport",
+    "probeBootstrapPackageProcess",
     "runManagedResourceConformance",
     "runSurfaceProbes",
     "writeToolSurfaceBaseline"

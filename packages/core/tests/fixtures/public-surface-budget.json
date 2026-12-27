@@ -60,7 +60,7 @@
     "stitchkit/telegram/html": 24,
     "stitchkit/telegram/voice": 9,
     "stitchkit/telegram/screens": 77,
-    "stitchkit/testing": 120,
+    "stitchkit/testing": 123,
     "stitchkit/testing/macos": 6,
     "stitchkit/testing/systemd": 3,
     "stitchkit/tools": 197,

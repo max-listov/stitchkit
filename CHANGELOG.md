@@ -15,7 +15,12 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Building a standalone program no longer leaves temporary build files in the caller's working directory.
+Standalone builds keep temporary files out of the working directory, and tests can verify package process bootstrap without internal protocol details.
+
+### Added
+
+- `stitchkit/testing`: added `probeBootstrapPackageProcess` (`BootstrapPackageProcessProbeOptions`, `BootstrapPackageProcessProbeResult`) to verify `bootstrapPackageProcess()` on built bundles and compiled executables.
+  Invokes the built entry through the package's owner-loss guard protocol and reports structured `'started'`, `'unavailable'` or `'ignored'` outcomes so consumer tests never hard-code private flags, control descriptors or carried environment variables. See the [native I/O guide](docs/guide/native-io.md#verifying-a-built-entry).
 
 ### Fixed
 

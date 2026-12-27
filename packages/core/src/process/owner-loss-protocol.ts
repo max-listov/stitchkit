@@ -8,6 +8,8 @@ export interface OwnerLossGuardInvocation {
   readonly entry: string;
   readonly signalTarget: 'group' | 'leader';
   readonly cwdDescriptor?: number;
+  /** True when `entry` is an already-compiled executable rather than a JS/TS module run by the host runtime. */
+  readonly compiled?: boolean;
 }
 
 export interface OwnerLossGuardLaunch {
@@ -38,6 +40,7 @@ export function ownerLossGuardCommand(
     guard.signalTarget,
     ...(guard.cwdDescriptor === undefined ? [] : ['--stitchkit-cwd-fd', '4']),
   ];
+  if (guard.compiled) return [guard.entry, ...own, executable, ...args];
   return packageSelfCommand(
     guard.entry,
     [...own, executable, ...args],
@@ -54,7 +57,7 @@ export function prepareOwnerLossGuardLaunch(
 ): OwnerLossGuardLaunch {
   return {
     command: ownerLossGuardCommand(guard, executable, args),
-    env: carryEnv(guard.entry, env),
+    env: carryEnv(guard.compiled ? undefined : guard.entry, env),
   };
 }
 

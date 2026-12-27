@@ -69,6 +69,7 @@ const COVERED: Record<string, string> = {
   MarkSpendDiscardedOptions: 'entrypoints/spend.ts',
   DeepgramSpendReconcilerOptions: 'entrypoints/spend.ts',
   AgentStoreConformanceCapabilities: 'entrypoints/agent-runtime/testing.ts',
+  BootstrapPackageProcessProbeOptions: 'entrypoints/testing.ts',
   RegularFileReadOptions: 'entrypoints/files.ts',
   RegularFileAsyncReadOptions: 'entrypoints/files.ts',
   PolledJsonOptions: 'entrypoints/files.ts',

@@ -401,6 +401,33 @@ command, compiled or not: it has a few variables of the process that starts it, 
 application does not read a flag or filename. The built file is self-contained; no installed
 `node_modules` is needed beside it.
 
+#### Verifying a built entry
+
+Integration tests that check a built bundle or compiled executable for `bootstrapPackageProcess()`
+should call `probeBootstrapPackageProcess` from `stitchkit/testing` instead of passing private
+guard flags, control file descriptors or carried environment variables by hand:
+
+```ts
+import { probeBootstrapPackageProcess } from 'stitchkit/testing'
+
+const ok = await probeBootstrapPackageProcess({
+  entry: 'dist/index.js',
+  executable: '/bin/echo',
+  args: ['ready'],
+})
+// ok.outcome === 'started', ok.exitCode === 0, ok.stdout === 'ready\n'
+
+const missing = await probeBootstrapPackageProcess({
+  entry: 'dist/index.js',
+  executable: '/nonexistent-command',
+})
+// missing.outcome === 'unavailable', missing.exitCode === 127
+```
+
+Pass `kind: 'compiled'` when `entry` is a `bun build --compile` binary. If the built entry skips
+`bootstrapPackageProcess()`, the probe returns `outcome: 'ignored'` rather than `'started'` or
+`'unavailable'`.
+
 ### Stopping a command: the `stop` policy
 
 A caller abort, the `timeoutMs` deadline, an exceeded output budget and a failing sink all stop the

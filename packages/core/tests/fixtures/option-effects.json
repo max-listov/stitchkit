@@ -8982,5 +8982,28 @@
     "platform": {
       "test": "fails closed without fallback when sandbox binary is missing or platform is unsupported, and re-probes negative grades"
     }
+  },
+  "BootstrapPackageProcessProbeOptions": {
+    "entry": {
+      "test": "verifies a built JS bundle isolates bootstrapPackageProcess and forwards args, cwd and env"
+    },
+    "kind": {
+      "test": "verifies a compiled executable directly with kind: \"compiled\""
+    },
+    "executable": {
+      "test": "reports unavailable outcome when the guarded target executable does not exist"
+    },
+    "args": {
+      "test": "verifies a built JS bundle isolates bootstrapPackageProcess and forwards args, cwd and env"
+    },
+    "cwd": {
+      "test": "verifies a built JS bundle isolates bootstrapPackageProcess and forwards args, cwd and env"
+    },
+    "env": {
+      "test": "verifies a built JS bundle isolates bootstrapPackageProcess and forwards args, cwd and env"
+    },
+    "timeoutMs": {
+      "test": "enforces timeoutMs and kills the guarded process group without survivors"
+    }
   }
 }

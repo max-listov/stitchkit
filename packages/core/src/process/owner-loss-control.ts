@@ -22,9 +22,14 @@ interface GuardedChild {
   ): unknown;
 }
 
+export type OwnerLossHandshake =
+  | { readonly kind: 'started'; readonly pid: number }
+  | { readonly kind: 'unavailable'; readonly message: string; readonly code?: string }
+  | { readonly kind: 'missing'; readonly message: string; readonly cause?: unknown };
+
 interface GuardRegistration {
   readonly control: Duplex;
-  readonly started: Promise<number>;
+  readonly handshake: Promise<OwnerLossHandshake>;
 }
 
 const guards = new WeakMap<object, GuardRegistration>();
@@ -47,15 +52,14 @@ function unavailable(message: string, cause?: unknown): NativeCommandError {
 
 /** Bind one private inherited control socket to the guard process that owns it. */
 export function attachOwnerLossControl(child: GuardedChild, control: Duplex): void {
-  const settled = Promise.withResolvers<number>();
-  void settled.promise.catch(() => undefined);
+  const settled = Promise.withResolvers<OwnerLossHandshake>();
   let complete = false;
   let bytes = 0;
   let text = '';
   const decoder = new TextDecoder();
   const ignoreSettledError = () => undefined;
 
-  const finish = (outcome: { pid: number } | { error: NativeCommandError }) => {
+  const finish = (outcome: OwnerLossHandshake) => {
     if (complete) return;
     complete = true;
     control.off('data', onData);
@@ -64,19 +68,26 @@ export function attachOwnerLossControl(child: GuardedChild, control: Duplex): vo
     control.off('error', onError);
     control.on('error', ignoreSettledError);
     control.once('close', () => control.off('error', ignoreSettledError));
-    if ('pid' in outcome) settled.resolve(outcome.pid);
-    else settled.reject(outcome.error);
+    settled.resolve(outcome);
   };
   const onMissing = () =>
-    finish({ error: unavailable('Owner-loss guard exited before the command started') });
+    finish({
+      kind: 'missing',
+      message: 'Owner-loss guard exited before the command started',
+    });
   const onError = (cause: Error) =>
-    finish({ error: unavailable('Owner-loss guard control failed', cause) });
+    finish({
+      kind: 'missing',
+      message: 'Owner-loss guard control failed',
+      cause,
+    });
   const onData = (chunk: Uint8Array) => {
     if (complete) return;
     bytes += chunk.byteLength;
     if (bytes > MAX_GUARD_MESSAGE_BYTES) {
       finish({
-        error: unavailable('Owner-loss guard response exceeded its finite bound'),
+        kind: 'missing',
+        message: 'Owner-loss guard response exceeded its finite bound',
       });
       return;
     }
@@ -87,16 +98,18 @@ export function attachOwnerLossControl(child: GuardedChild, control: Duplex): vo
       const message = OwnerLossGuardMessageSchema.parse(
         JSON.parse(text.slice(0, newline)),
       );
-      if (message.kind === 'started') finish({ pid: message.pid });
-      else {
-        const cause = new Error(message.message);
-        if (message.code !== undefined)
-          Object.defineProperty(cause, 'code', { value: message.code });
-        finish({ error: unavailable(message.message, cause) });
-      }
+      if (message.kind === 'started') finish({ kind: 'started', pid: message.pid });
+      else
+        finish({
+          kind: 'unavailable',
+          message: message.message,
+          ...(message.code !== undefined ? { code: message.code } : {}),
+        });
     } catch (cause) {
       finish({
-        error: unavailable('Owner-loss guard returned an invalid response', cause),
+        kind: 'missing',
+        message: 'Owner-loss guard returned an invalid response',
+        cause,
       });
     }
   };
@@ -107,13 +120,28 @@ export function attachOwnerLossControl(child: GuardedChild, control: Duplex): vo
   control.once('error', onError);
   // Process exit can precede delivery of bytes already written to fd 3. Only the
   // control stream's end/close proves that its complete handshake has been read.
-  guards.set(child, { control, started: settled.promise });
+  guards.set(child, { control, handshake: settled.promise });
 }
 
 /** Preserve the guard registration when an inherited-stdio child gets its transport wrapper. */
 export function transferOwnerLossControl(source: object, target: object): void {
   const registration = guards.get(source);
   if (registration !== undefined) guards.set(target, registration);
+}
+
+/** Close the caller's end of the private control channel so the guard can exit cleanly. */
+export function closeOwnerLossControl(child: object): void {
+  const registration = guards.get(child);
+  if (registration !== undefined && !registration.control.destroyed) {
+    registration.control.destroy();
+  }
+}
+
+/** Read the structured handshake from a guarded child, or `undefined` if not guarded. */
+export async function awaitOwnerLossHandshake(
+  child: object,
+): Promise<OwnerLossHandshake | undefined> {
+  return await guards.get(child)?.handshake;
 }
 
 /**
@@ -123,7 +151,19 @@ export function transferOwnerLossControl(source: object, target: object): void {
 export async function awaitCommandStart(
   child: GuardedChild,
 ): Promise<{ readonly pid: number; readonly commandPid: number } | undefined> {
-  const commandPid = await guards.get(child)?.started;
+  const handshake = await awaitOwnerLossHandshake(child);
+  let commandPid: number | undefined;
+  if (handshake !== undefined) {
+    if (handshake.kind === 'started') commandPid = handshake.pid;
+    else if (handshake.kind === 'unavailable') {
+      const cause = new Error(handshake.message);
+      if (handshake.code !== undefined)
+        Object.defineProperty(cause, 'code', { value: handshake.code });
+      throw unavailable(handshake.message, cause);
+    } else {
+      throw unavailable(handshake.message, handshake.cause);
+    }
+  }
   const { pid } = child;
   return pid === undefined ? undefined : { pid, commandPid: commandPid ?? pid };
 }

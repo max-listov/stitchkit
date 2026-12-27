@@ -136,6 +136,8 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'contract',
     'internal',
     'json-schema',
+    // `probeBootstrapPackageProcess` invokes a built entry through the package's owner-loss guard.
+    'process',
     'realtime',
     'server',
     // The Mac of `testing/macos` and the systemd beside it answer as the host adapters of the service ask.
