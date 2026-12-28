@@ -9539,5 +9539,48 @@
     "listModels": {
       "test": "bridges existing AgentModelDriver and AgentModelDriverFactory providers into AiGateway via fromAgentModelDriver"
     }
+  },
+  "LookupServerCountryOptions": {
+    "database": {
+      "test": "honours resolveHost, resolveTimeoutMs, database, databasePath, and onError"
+    },
+    "databasePath": {
+      "test": "honours resolveHost, resolveTimeoutMs, database, databasePath, and onError"
+    },
+    "onError": {
+      "test": "honours resolveHost, resolveTimeoutMs, database, databasePath, and onError"
+    },
+    "resolveHost": {
+      "test": "honours resolveHost, resolveTimeoutMs, database, databasePath, and onError"
+    },
+    "resolveTimeoutMs": {
+      "test": "honours resolveHost, resolveTimeoutMs, database, databasePath, and onError"
+    }
+  },
+  "DetectMachineCountryOptions": {
+    "cacheTtlMs": {
+      "test": "caches within cacheTtlMs, refreshes immediately on timezone change, and honours clock, databasePath, cacheTtlMs: 0, onError, and clear()"
+    },
+    "clock": {
+      "test": "caches within cacheTtlMs, refreshes immediately on timezone change, and honours clock, databasePath, cacheTtlMs: 0, onError, and clear()"
+    },
+    "database": {
+      "test": "places a NAT laptop via system timezone and zone.tab without loading the IP database"
+    },
+    "databasePath": {
+      "test": "caches within cacheTtlMs, refreshes immediately on timezone change, and honours clock, databasePath, cacheTtlMs: 0, onError, and clear()"
+    },
+    "networkInterfaces": {
+      "test": "places a VPS with public IPv4 or IPv6 even when timezone is Etc/UTC"
+    },
+    "onError": {
+      "test": "caches within cacheTtlMs, refreshes immediately on timezone change, and honours clock, databasePath, cacheTtlMs: 0, onError, and clear()"
+    },
+    "timeZone": {
+      "test": "places a NAT laptop via system timezone and zone.tab without loading the IP database"
+    },
+    "zoneTab": {
+      "test": "places a NAT laptop via system timezone and zone.tab without loading the IP database"
+    }
   }
 }

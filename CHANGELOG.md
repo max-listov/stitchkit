@@ -15,6 +15,14 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+Adds offline machine country detection, server IP country lookup, and short name and flag helpers without external network calls or optional peers.
+
+### Added
+
+- `stitchkit/geo`, `stitchkit/geo/contract`: added an offline machine country detector, server IP/host country lookup, and machine identity/flag helpers with a bundled zero-dependency PDDL `server-country` MMDB v2 reader. See the [GeoIP guide](docs/guide/geo.md#offline-machine-and-server-country).
+  - Exports `detectMachineCountry`, `createMachineCountryDetector`, `lookupServerCountry`, `serverCountryDatabasePath`, and `SERVER_COUNTRY_EMBEDDED_FILE` from `stitchkit/geo` (public local NIC IP → bundled `server-country.mmdb.gz`, fallback to system timezone via `zone.tab` with TTL and immediate timezone-change refresh, or honest `{ country: null, source: null }`).
+  - Exports browser-safe `MachineCountrySchema`, `MachineCountrySourceSchema`, `machineShortName`, and `countryCodeToFlag` from `stitchkit/geo/contract` (re-exported on `stitchkit/geo`).
+
 ## [0.153.0] - 2026-12-27
 
 Adds the three-layer AI Gateway, request lifecycle inheritance, a native POSIX owner-loss guard, and full Telegram forum, streaming, and media primitives.

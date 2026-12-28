@@ -3490,14 +3490,19 @@ adapter is used.
 | `createMaxMindGeoIpLoader` / `MaxMindGeoIpLoaderOptions` / `MaxMindGeoIpPaths` | function / _type_ | lazy optional-peer loader accepting mutually exclusive `city` or `country` plus optional `asn`, with stable before/after file revision checks; refuses wrong or blank declared types (`City`, `Country`, `ASN`), reports each file's build date, and drops reader references on `close()` |
 | `GeoIpReader` / `GeoIpReaderLoader` / `GeoIpDatabase` | _type_ | peer-neutral reader/generation seam for adapters and tests; `GeoIpDatabase` is one file of a generation: `path`, declared `type`, vendor `builtAt` |
 | `GeoAttribution` / `mapGeoIpRecord` | _type_ / function | strict readonly sparse City, Country and ASN snapshot: continent, located and registered country as separate facts, GeoNames IDs, first region/city/postal, coordinates/timezone, `accuracyRadiusKm`, autonomous system and all source languages in five `localizedNames` groups; Country databases omit city and coordinate fields; each malformed field is omitted on its own; custom resolver mappers remain app-owned — [guide](../guide/geo.md#lookups) |
+| `detectMachineCountry` / `createMachineCountryDetector` / `MachineCountryDetector` / `DetectMachineCountryOptions` / `MachineNetworkAddress` / `MachineNetworkInterfaces` | function / _type_ | offline self-detection of the current host's country: checks non-internal public NIC IPs against the bundled PDDL `server-country` database first (works even in `Etc/UTC`), then resolves the system IANA timezone through `zone.tab` (with TTL caching and immediate refresh on timezone change), or returns `{ country: null, source: null }` — [guide](../guide/geo.md#offline-machine-and-server-country) |
+| `lookupServerCountry` / `LookupServerCountryOptions` / `ServerCountryDatabaseOptions` / `serverCountryDatabasePath` / `SERVER_COUNTRY_EMBEDDED_FILE` | function / const / _type_ | offline ISO-2 country lookup for a public IPv4/IPv6 literal or hostname using the bundled zero-dependency PDDL `server-country` MMDB reader; rejects private/loopback/CGNAT/link-local/ULA/malformed inputs; exports the embedded-file key and disk path for `buildBunProgram` |
+| `MachineCountrySchema` / `MachineCountry` / `MachineCountrySourceSchema` / `MachineCountrySource` / `machineShortName` / `countryCodeToFlag` | schema / function / _type_ | paired `{ country, source }` contract schema plus pure `machineShortName(id)` (`'m5'` → `'M5'`) and `countryCodeToFlag(code)` (`'AM'` → `'🇦🇲'`) helpers shared with `stitchkit/geo/contract` |
 
 ## `stitchkit/geo/contract`
 
-The place snapshot's schema, browser-safe, for a shared contract. Brings `zod`.
+Browser-safe geo schemas and pure formatting helpers, for shared contracts and UIs. Brings `zod`.
 
 | Export | Kind | Summary |
 |--------|------|---------|
 | `GeoAttributionSchema` / `GeoAttribution` | schema / _type_ | the strict readonly Zod owner of the snapshot `stitchkit/geo` resolves — [guide](../guide/geo.md#lookups) |
+| `MachineCountrySchema` / `MachineCountry` / `MachineCountrySourceSchema` / `MachineCountrySource` | schema / _type_ | strict readonly union of `{ country: 'XX', source: 'ip-database' | 'time-zone' }` and `{ country: null, source: null }` |
+| `machineShortName` / `countryCodeToFlag` | function | pure machine identifier formatter (`id.trim().toUpperCase()`) and ISO 3166-1 alpha-2 to emoji flag converter (`null` on invalid codes) |
 
 ---
 

@@ -269,3 +269,57 @@ their age and owns their close lifecycle.
 Download schedules, vendor credentials, database licenses, multi-node delivery,
 attribution persistence, UI presentation (such as rendering or updating room flags)
 and analytics policy belong to the operator and application.
+
+## Offline machine and server country
+
+For fleet daemons and hubs that need to place the current machine or a remote server
+without external API calls or the optional `maxmind` peer, `stitchkit/geo` bundles a
+zero-dependency MMDB v2 reader over the Open Data Commons PDDL 1.0 `server-country`
+database (`packages/core/geo-data/server-country.mmdb.gz`):
+
+```ts
+import {
+  countryCodeToFlag,
+  detectMachineCountry,
+  lookupServerCountry,
+  machineShortName,
+} from 'stitchkit/geo';
+
+const local = await detectMachineCountry();
+// { country: 'DE', source: 'ip-database' } on a public VPS (even in Etc/UTC)
+// { country: 'AM', source: 'time-zone' } on a NAT laptop via /usr/share/zoneinfo/zone.tab
+// { country: null, source: null } when behind NAT with Etc/UTC
+
+const remoteCountry = await lookupServerCountry('203.0.113.10'); // null (documentation range)
+const flag = countryCodeToFlag(local.country); // '🇩🇪' or null
+const label = machineShortName('dev'); // 'DEV'
+```
+
+`detectMachineCountry()` inspects non-internal public IPv4/IPv6 addresses on local network
+interfaces first so servers running in `Etc/UTC` are placed accurately offline. Hosts
+without a public interface IP skip decompressing the IP database completely and resolve
+the system timezone via `/usr/share/zoneinfo/zone.tab` (with single-country fallback to
+`zone1970.tab`), refreshing immediately when the timezone changes and re-checking after the
+5-minute cache TTL. Use `createMachineCountryDetector()` for an isolated instance with a
+custom `cacheTtlMs` or test seams.
+
+When compiling a standalone Bun executable with `buildBunProgram`, embed the bundled
+database so compiled binaries stay self-contained:
+
+```ts
+import {
+  SERVER_COUNTRY_EMBEDDED_FILE,
+  serverCountryDatabasePath,
+} from 'stitchkit/geo';
+import { buildBunProgram } from 'stitchkit/service-host';
+
+const dbPath = serverCountryDatabasePath();
+await buildBunProgram({
+  entry,
+  outputPath,
+  files: dbPath ? { [SERVER_COUNTRY_EMBEDDED_FILE]: dbPath } : {},
+});
+```
+
+Browser and shared-contract callers can import `MachineCountrySchema`, `machineShortName`,
+and `countryCodeToFlag` from the browser-safe `stitchkit/geo/contract` entrypoint.

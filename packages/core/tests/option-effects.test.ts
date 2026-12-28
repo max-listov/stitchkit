@@ -67,6 +67,8 @@ const COVERED: Record<string, string> = {
   AiTaskRouterConfig: 'entrypoints/ai.ts',
   OpenRouterAiProviderOptions: 'entrypoints/ai/openrouter.ts',
   AgentModelDriverAiProviderOptions: 'entrypoints/agent-runtime.ts',
+  LookupServerCountryOptions: 'entrypoints/geo.ts',
+  DetectMachineCountryOptions: 'entrypoints/geo.ts',
   SpendGatewayConfig: 'entrypoints/spend.ts',
   SpooledSpendStoreConfig: 'entrypoints/spend.ts',
   ReconcilePendingSpendOptions: 'entrypoints/spend.ts',

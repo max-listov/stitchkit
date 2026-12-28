@@ -215,6 +215,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'files/directory-appearance.ts': { calls: 2, delays: `settleMs: ${RULE}` },
   'files/file-io.ts': { calls: 1, delays: `inspectionTimeoutMs: ${RULE}` },
   'geo/resolver.ts': { calls: 1, delays: `reload intervalMs: ${RULE}` },
+  'geo/server-country.ts': { calls: 1, delays: `resolveTimeoutMs: ${RULE}` },
   'google/google.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
   'internal/credit-window.ts': {
     calls: 1,

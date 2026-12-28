@@ -271,7 +271,8 @@
   },
   "stitchkit/geo": {
     "GeoIpReaderLoader": ["createMaxMindGeoIpLoader"],
-    "GeoIpResolver": ["createGeoIpResolver"]
+    "GeoIpResolver": ["createGeoIpResolver"],
+    "MachineCountryDetector": ["createMachineCountryDetector"]
   },
   "stitchkit/google": {
     "GoogleOidcClient": ["createGoogleOidcClient"]

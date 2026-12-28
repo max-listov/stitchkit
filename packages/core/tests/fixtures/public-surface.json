@@ -5036,6 +5036,7 @@
     "trackingTelemetryHealth"
   ],
   "stitchkit/geo": [
+    "DetectMachineCountryOptions",
     "GeoAttribution",
     "GeoIpDatabase",
     "GeoIpReader",
@@ -5043,13 +5044,38 @@
     "GeoIpResolver",
     "GeoIpResolverOptions",
     "GeoIpSnapshot",
+    "LookupServerCountryOptions",
+    "MachineCountry",
+    "MachineCountryDetector",
+    "MachineCountrySchema",
+    "MachineCountrySource",
+    "MachineCountrySourceSchema",
+    "MachineNetworkAddress",
+    "MachineNetworkInterfaces",
     "MaxMindGeoIpLoaderOptions",
     "MaxMindGeoIpPaths",
+    "SERVER_COUNTRY_EMBEDDED_FILE",
+    "ServerCountryDatabaseOptions",
+    "countryCodeToFlag",
     "createGeoIpResolver",
+    "createMachineCountryDetector",
     "createMaxMindGeoIpLoader",
-    "mapGeoIpRecord"
+    "detectMachineCountry",
+    "lookupServerCountry",
+    "machineShortName",
+    "mapGeoIpRecord",
+    "serverCountryDatabasePath"
   ],
-  "stitchkit/geo/contract": ["GeoAttribution", "GeoAttributionSchema"],
+  "stitchkit/geo/contract": [
+    "GeoAttribution",
+    "GeoAttributionSchema",
+    "MachineCountry",
+    "MachineCountrySchema",
+    "MachineCountrySource",
+    "MachineCountrySourceSchema",
+    "countryCodeToFlag",
+    "machineShortName"
+  ],
   "stitchkit/xlsx": [
     "XLSX_MEDIA_TYPE",
     "XlsxCellError",

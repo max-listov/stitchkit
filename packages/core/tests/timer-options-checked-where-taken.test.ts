@@ -39,7 +39,12 @@ import {
   createDeviceRelayHub,
 } from '../src/entrypoints/device-relay';
 import { createManagedFileBoundary } from '../src/entrypoints/files';
-import { createGeoIpResolver } from '../src/entrypoints/geo';
+import {
+  createGeoIpResolver,
+  createMachineCountryDetector,
+  detectMachineCountry,
+  lookupServerCountry,
+} from '../src/entrypoints/geo';
 import {
   createWatchClient,
   createWatchFanout,
@@ -630,7 +635,7 @@ describe('an option that reached a timer unchecked is refused where it is taken'
     ).toHaveLength(1);
   });
 
-  test('stitchkit/geo: a reader reload interval', () => {
+  test('stitchkit/geo: a reader reload interval, detector TTL, and host resolve timeout', async () => {
     expectTimerRefusal(
       () =>
         createGeoIpResolver({
@@ -641,6 +646,16 @@ describe('an option that reached a timer unchecked is refused where it is taken'
       'GeoIP reload intervalMs',
       PAST,
     );
+    expectTimerRefusal(
+      () => createMachineCountryDetector({ cacheTtlMs: PAST }),
+      'createMachineCountryDetector cacheTtlMs',
+      PAST,
+      0,
+    );
+    await expect(detectMachineCountry({ cacheTtlMs: PAST })).rejects.toThrow(RangeError);
+    await expect(
+      lookupServerCountry('example.com', { resolveTimeoutMs: PAST }),
+    ).rejects.toThrow(RangeError);
   });
 
   test('stitchkit/release: the longest a deferred reload waits', () => {

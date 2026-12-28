@@ -37,8 +37,8 @@
     "stitchkit/files/packaging": 21,
     "stitchkit/spend": 55,
     "stitchkit/spend/testing": 8,
-    "stitchkit/geo": 12,
-    "stitchkit/geo/contract": 2,
+    "stitchkit/geo": 29,
+    "stitchkit/geo/contract": 8,
     "stitchkit/xlsx": 8,
     "stitchkit/google": 11,
     "stitchkit/live": 63,
@@ -888,8 +888,16 @@
     },
     {
       "entrypoints": ["stitchkit/geo", "stitchkit/geo/contract"],
-      "reason": "The resolver returns the snapshot type the browser-safe contract validates; one Zod schema owns it.",
-      "names": ["GeoAttribution"]
+      "reason": "Server callers importing the resolver and offline country detector share the exact Zod schemas, types and pure identity/flag helpers owned by the browser-safe geo contract entrypoint.",
+      "names": [
+        "GeoAttribution",
+        "MachineCountry",
+        "MachineCountrySchema",
+        "MachineCountrySource",
+        "MachineCountrySourceSchema",
+        "countryCodeToFlag",
+        "machineShortName"
+      ]
     },
     {
       "entrypoints": ["stitchkit", "stitchkit/handler"],

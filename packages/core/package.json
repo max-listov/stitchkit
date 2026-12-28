@@ -45,6 +45,8 @@
     "native/*.node",
     "native-guard/owner_loss_guard.c",
     "native-guard/bin/*",
+    "geo-data/server-country.mmdb.gz",
+    "geo-data/README.md",
     "darwin-native.cjs",
     "darwin-native.d.cts",
     "llms.txt",
