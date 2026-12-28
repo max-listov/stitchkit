@@ -20,6 +20,7 @@ import {
   buildBunProgram,
 } from '../src/entrypoints/service-host';
 import { createTestMac } from '../src/entrypoints/testing/macos';
+import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
 
 const NATIVE_ASSETS = join(import.meta.dir, '..', 'native-assets.json');
 
@@ -243,7 +244,9 @@ describe('the code of a program compiled by Bun', () => {
     const target = 'bun-darwin-x64';
     const plain = path('out', 'plain');
     const compile = { outfile: plain, target } as const;
-    await Bun.build({ entrypoints: [path('ready.ts')], format: 'esm', compile });
+    await withIsolatedBuildCwd(path('ready.ts'), () =>
+      Bun.build({ entrypoints: [path('ready.ts')], format: 'esm', compile }),
+    );
     const small = { entry: path('ready.ts'), target, plugins: [] } as const;
     await build('intel', small);
     const program = readFileSync(path('out', 'intel'));

@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { createServer, implement } from '../src/entrypoints/server';
@@ -330,6 +330,8 @@ describe('unix socket ownership and startup locking', () => {
 
     const build = Bun.spawnSync({
       cmd: [process.execPath, 'build', '--compile', entry, '--outfile', binary],
+      // Bun keeps its unfinished program where it runs.
+      cwd: dirname(entry),
     });
     expect(build.exitCode).toBe(0);
 

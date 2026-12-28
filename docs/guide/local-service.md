@@ -483,6 +483,16 @@ It compiles like `bun build --compile`, puts the native addon of StitchKit into 
 files: { 'parts.tar.gz': '/path/to/project/dist/parts.tar.gz', views: '/path/to/project/views' },
 ```
 
+#### Start a thread in it
+
+Write the path of the thread out where it starts, and the program carries it:
+
+```ts
+const thread = new Worker(new URL('./detector.ts', import.meta.url));
+```
+
+This works from any folder of the code, from a package and from another thread. A path that is put together at run time is not found: the program is built, and the thread fails when it starts. The build is refused when one of `plugins` makes the code that starts the thread.
+
 #### Make it start faster
 
 Bun reads all of the code of a program before its first line runs, so a command with much code answers late. Two settings help, best together:

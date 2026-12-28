@@ -29,13 +29,13 @@ Bun can also cut a program at its `import()`. Both ways were built from the code
 
 ## Decision
 
-1. `splitting` makes a part of what an `import()` loads. There is no list of entries: the code says where it is cut, the type checker follows it, and a shared module stands in the program once.
+1. `splitting` makes a part of what an `import()` loads. There is no list of entries: the code says where it is cut, the type checker follows it, and a shared module stands in the program once. (amended by ADR 0414: a thread becomes an entry, found in the code that starts it; there is still no list)
 2. It is off by default. Bun runs a shared part before the part that imports it, so a module can run before the one that is written above it. A program that relies on the order would change without a word.
 3. `bytecode` is a setting of its own, off by default, because the file grows. The format is always ESM: bytecode alone would mean CommonJS, which has no `await` at the top.
 4. The plugins of StitchKit go before those of the program, so no plugin takes an addon that has to be signed.
 
 ## Rejected
 
-- **Further entries with names.** The name is a string that no check follows, a shared module stands in the program once for each entry, and it was no faster in any command.
+- **Further entries with names.** The name is a string that no check follows, a shared module stands in the program once for each entry (amended by ADR 0414: only without `splitting`), and it was no faster in any command.
 - **`splitting` for every program.** See point 2.
 - **`bytecode` that switches `splitting` on.** The first is safe for every program and the second is not.

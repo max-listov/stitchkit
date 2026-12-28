@@ -252,6 +252,8 @@ void main().catch((error) => {
         '--outfile',
         outfile,
       ],
+      // Bun keeps its unfinished program where it runs.
+      cwd: root,
       envPolicy: 'declared-only',
       env: sanitizedEnv(),
       timeoutMs: 90_000,

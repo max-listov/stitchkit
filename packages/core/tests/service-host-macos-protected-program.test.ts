@@ -102,6 +102,8 @@ describe('a program compiled by Bun', () => {
         'FLAG="flag"',
         path('entry.ts'),
       ].concat(['--outfile', open]),
+      // Bun keeps its unfinished program where it runs.
+      { cwd: root },
     );
     expect(built.exitCode).toBe(0);
     const control = await output([open]);

@@ -22,6 +22,8 @@ Adds offline machine country detection, server IP country lookup, and short name
 - `stitchkit/geo`, `stitchkit/geo/contract`: added an offline machine country detector, server IP/host country lookup, and machine identity/flag helpers with a bundled zero-dependency PDDL `server-country` MMDB v2 reader. See the [GeoIP guide](docs/guide/geo.md#offline-machine-and-server-country).
   - Exports `detectMachineCountry`, `createMachineCountryDetector`, `lookupServerCountry`, `serverCountryDatabasePath`, and `SERVER_COUNTRY_EMBEDDED_FILE` from `stitchkit/geo` (public local NIC IP → bundled `server-country.mmdb.gz`, fallback to system timezone via `zone.tab` with TTL and immediate timezone-change refresh, or honest `{ country: null, source: null }`).
   - Exports browser-safe `MachineCountrySchema`, `MachineCountrySourceSchema`, `machineShortName`, and `countryCodeToFlag` from `stitchkit/geo/contract` (re-exported on `stitchkit/geo`).
+- `stitchkit/service-host`: `buildBunProgram` builds a program that has threads. It finds `new Worker(new URL('./file.ts', import.meta.url))` in the code, carries that file and starts it from any folder, with no option to set. See the [guide](docs/guide/local-service.md#start-a-thread-in-it) and [ADR 0414](docs/decisions/0414-a-thread-of-a-program-is-found-where-it-is-started.md).
+  - Before, the program was built and the thread failed when it started, so such a program needed its own call of `Bun.build`.
 
 ## [0.153.0] - 2026-12-27
 

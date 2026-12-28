@@ -19,6 +19,7 @@ import {
   NativeLayoutSchema,
   nativeLoaderSource,
 } from '../src/files/native-packaging-layout';
+import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
 import { loadOnDemand } from './support/load-on-demand';
 
 const options = {
@@ -631,14 +632,20 @@ describe('native packaging against a published manifest', () => {
     );
     // A compiled executable with the embedded plugin carries the plugin's loader.
     const executable = join(root, 'inspect-compiled', 'proof');
-    const compiled = await Bun.build({
-      entrypoints: [join(root, 'input.js')],
-      compile: { outfile: executable },
-      plugins: [
-        readyEmbedded({ platform: 'darwin', architecture: 'arm64', delivery: 'embedded' })
-          .plugin,
-      ],
-    });
+    const input = join(root, 'input.js');
+    const compiled = await withIsolatedBuildCwd(input, () =>
+      Bun.build({
+        entrypoints: [input],
+        compile: { outfile: executable },
+        plugins: [
+          readyEmbedded({
+            platform: 'darwin',
+            architecture: 'arm64',
+            delivery: 'embedded',
+          }).plugin,
+        ],
+      }),
+    );
     expect(compiled.success).toBe(true);
     expect(inspectNativeArtifact(new Uint8Array(readFileSync(executable)))).toBe(
       'packaged',

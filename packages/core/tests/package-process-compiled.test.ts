@@ -17,6 +17,7 @@ import { createNativePackaging } from '../src/entrypoints/files/packaging';
 import { runNativeCommand } from '../src/entrypoints/process';
 import { WORK_ORIGIN_ENV, WorkOriginSchema } from '../src/entrypoints/service-host/work';
 import { nativePlugin } from '../src/files/native-packaging-plugin';
+import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
 import { carriedEnv, carryEnv, requireCarriedEnv } from '../src/process/carried-env';
 import {
   OWNER_LOSS_GUARD_FLAG,
@@ -342,13 +343,15 @@ describe.skipIf(!POSIX)('bun build --compile package process integration', () =>
     const outfile = join(root, name);
     await writeFile(entry, source);
     if (process.platform === 'darwin') {
-      const built = await Bun.build({
-        entrypoints: [entry],
-        target: 'bun',
-        plugins: darwinEmbeddedPlugins(),
-        compile: { outfile },
-        ...(options?.bytecode ? { bytecode: true } : {}),
-      });
+      const built = await withIsolatedBuildCwd(entry, () =>
+        Bun.build({
+          entrypoints: [entry],
+          target: 'bun',
+          plugins: darwinEmbeddedPlugins(),
+          compile: { outfile },
+          ...(options?.bytecode ? { bytecode: true } : {}),
+        }),
+      );
       if (!built.success) {
         throw new Error(`Bun.build compile failed: ${JSON.stringify(built.logs)}`);
       }
@@ -364,6 +367,8 @@ describe.skipIf(!POSIX)('bun build --compile package process integration', () =>
         '--outfile',
         outfile,
       ],
+      // Bun keeps its unfinished program where it runs.
+      cwd: root,
       envPolicy: 'ambient',
       timeoutMs: 60_000,
       capture: true,

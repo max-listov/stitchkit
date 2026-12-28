@@ -7,6 +7,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { correctedStarts, folderOf, threadsOf } from './bun-program-threads';
 
 /** What of the code gets smaller. */
 export interface ProgramMinify {
@@ -107,14 +108,14 @@ async function createBuildScratchDir(entry: string, callerCwd: string): Promise<
   return await mkdtemp(join(tmpdir(), 'stitchkit-bun-build-'));
 }
 
+let compileQueue: Promise<void> = Promise.resolve();
+
 /**
- * Serialises `process.chdir` across concurrent `compileWithBun` calls in one process so
+ * Serialises `process.chdir` across concurrent compilations in one process so
  * Bun's intermediate `.<hash>.bun-build` file always lands inside an isolated scratch directory
  * rather than the caller's working directory, without leaking ancestor/home paths into binaries.
  */
-let compileQueue: Promise<void> = Promise.resolve();
-
-async function withIsolatedBuildCwd<T>(
+export async function withIsolatedBuildCwd<T>(
   entry: string,
   work: (buildCwd: string) => Promise<T>,
 ): Promise<T> {
@@ -143,38 +144,89 @@ async function withIsolatedBuildCwd<T>(
   }
 }
 
+type Bundled = Awaited<ReturnType<ProgramCompiler>>;
+
+/** `threads` are the files that run as threads of the program. */
+async function compileOnce(
+  { entry, outfile, target, define, external, plugins, assets, ...how }: ProgramParts,
+  { from, threads, files }: { from: string; threads: string[]; files: readonly string[] },
+): Promise<Bundled> {
+  const entrypoints = threads.length > 0 ? [realpathSync(entry), ...threads] : [entry];
+  const corrected = correctedStarts(files, folderOf(entrypoints));
+  const missed = new Set(corrected.keys());
+  const { success, logs, metafile } = await Bun.build({
+    entrypoints,
+    target: 'bun',
+    // Bytecode alone would mean CommonJS, which has no `await` at the top.
+    format: 'esm',
+    ...how,
+    define: { ...define },
+    external: [...external],
+    plugins: [
+      ...plugins,
+      ...(corrected.size > 0 ? [startsThreads(corrected, missed)] : []),
+    ],
+    compile: {
+      outfile,
+      ...(target && { target }),
+      assets: [...assets],
+      autoloadBunfig: false,
+      autoloadDotenv: false,
+      autoloadTsconfig: false,
+      autoloadPackageJson: false,
+    },
+    metafile: true,
+    throw: false,
+  });
+  const [other] = missed;
+  return {
+    problems: !success
+      ? logs.join('\n')
+      : other &&
+        `a plugin makes the code of ${other}, which starts a thread, so the program would not find it. Start the thread from a file that no plugin makes`,
+    // Bun writes them from the folder it runs in. What a plugin made itself is `namespace:name`, no file.
+    inputs: Object.keys(metafile?.inputs ?? {})
+      .map((input) => resolve(from, input))
+      .filter((input) => existsSync(input)),
+  };
+}
+
+/** Goes last, so what stays in `missed` was made by a plugin of the program. */
+function startsThreads(
+  corrected: ReadonlyMap<string, string>,
+  missed: Set<string>,
+): Bun.BunPlugin {
+  return {
+    name: 'stitchkit-threads',
+    setup(build) {
+      build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, ({ path, loader }) => {
+        const contents = corrected.get(path);
+        if (contents === undefined) return undefined;
+        missed.delete(path);
+        return { contents, loader };
+      });
+    },
+  };
+}
+
 /** `Bun.build` and not its command line, which takes no plugin. `undefined` off Bun. */
 export const compileWithBun: ProgramCompiler | undefined =
   typeof Bun === 'undefined'
     ? undefined
-    : async ({ entry, outfile, target, define, external, plugins, assets, ...how }) =>
-        withIsolatedBuildCwd(entry, async (from) => {
-          const { success, logs, metafile } = await Bun.build({
-            entrypoints: [entry],
-            target: 'bun',
-            // Bytecode alone would mean CommonJS, which has no `await` at the top.
-            format: 'esm',
-            ...how,
-            define: { ...define },
-            external: [...external],
-            plugins: [...plugins],
-            compile: {
-              outfile,
-              ...(target && { target }),
-              assets: [...assets],
-              autoloadBunfig: false,
-              autoloadDotenv: false,
-              autoloadTsconfig: false,
-              autoloadPackageJson: false,
-            },
-            metafile: true,
-            throw: false,
-          });
-          return {
-            problems: success ? undefined : logs.join('\n'),
-            // Bun writes them from the folder it runs in. What a plugin made itself is `namespace:name`, no file.
-            inputs: Object.keys(metafile?.inputs ?? {})
-              .map((input) => resolve(from, input))
-              .filter((input) => existsSync(input)),
-          };
+    : async (program) =>
+        withIsolatedBuildCwd(program.entry, async (from) => {
+          let threads: string[] = [];
+          let built = await compileOnce(program, { from, threads, files: [] });
+          // A thread may start another one, which only the build with the first one shows.
+          while (built.problems === undefined) {
+            const found = threadsOf(built.inputs);
+            if (found.every((thread) => threads.includes(thread))) break;
+            threads = found;
+            built = await compileOnce(program, {
+              from,
+              threads,
+              files: [...built.inputs, ...found],
+            });
+          }
+          return built;
         });

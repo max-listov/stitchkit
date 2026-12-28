@@ -12,6 +12,12 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+Builds the local service of a new project without a temporary file in its repository.
+
+### Fixed
+
+- `bun run build` of the local service template no longer puts Bun's unfinished program, about 100 MB, into the root of the repository: it compiles from `dist`, which Git ignores.
+
 ## [0.11.3] - 2026-12-27
 
 A new project starts empty and with nothing to install, on SQLite, on PostgreSQL or without a database.

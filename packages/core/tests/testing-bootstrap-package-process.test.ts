@@ -29,7 +29,8 @@ async function compileBinary(dir: string, name: string, source: string): Promise
   await writeFile(srcFile, source, 'utf8');
   const result = Bun.spawnSync(
     [process.execPath, 'build', '--compile', srcFile, '--outfile', outFile],
-    { stdout: 'pipe', stderr: 'pipe' },
+    // Bun keeps its unfinished program where it runs.
+    { cwd: dir, stdout: 'pipe', stderr: 'pipe' },
   );
   if (result.exitCode !== 0) {
     throw new Error(

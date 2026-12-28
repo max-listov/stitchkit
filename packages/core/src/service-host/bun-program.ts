@@ -166,7 +166,8 @@ async function sign(
 /**
  * Compiles a program into one file that reads no `bunfig.toml`, `.env`, `tsconfig.json` or
  * `package.json` where it starts: a `bunfig.toml` there could load any file into it. It holds the
- * native addon of StitchKit. With `signing` every addon in it is signed like the program, because
+ * native addon of StitchKit and every file that its code starts with
+ * `new Worker(new URL('./file.ts', import.meta.url))`. With `signing` every addon in it is signed like the program, because
  * macOS lets a signed program load nothing else. The same code built again is the same program, and
  * `installMacosProgram` answers `current` for it. A build that fails leaves the previous program, and
  * one that succeeds leaves nothing else beside it. Runs in Bun, and the program contains that Bun.
