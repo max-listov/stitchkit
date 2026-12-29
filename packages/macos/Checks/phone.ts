@@ -147,6 +147,52 @@ async function withPhone<T>(use: (phone: string) => Promise<T>): Promise<T> {
   }
 }
 
+/** A simulator that has just been made starts its first app slowly; what the app does is quick. */
+const LIMITS = { startMs: 240_000, workMs: 90_000 };
+
+/** What the app said until it passed. A refusal names what ran out, or how the app ended. */
+export async function followPhone(
+  command: readonly string[],
+  limits: { readonly startMs: number; readonly workMs: number },
+  onPassed: () => Promise<void>,
+): Promise<string[]> {
+  const child = Bun.spawn([...command], {
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  let late: string | undefined;
+  const limit = (ms: number, what: string) =>
+    setTimeout(() => {
+      late = `${what} for ${ms / 1000} s`;
+      child.kill();
+    }, ms);
+  let timer = limit(limits.startMs, 'it said nothing');
+  const errors = new Response(child.stderr).text();
+  const decoder = new TextDecoder();
+  let text = '';
+  for await (const chunk of child.stdout) {
+    const hadStarted = text.includes('phone: ');
+    text += decoder.decode(chunk, { stream: true });
+    if (!hadStarted && text.includes('phone: ')) {
+      clearTimeout(timer);
+      timer = limit(limits.workMs, 'it did not finish');
+    }
+    if (!text.includes('phone: passed')) continue;
+    await onPassed();
+    break;
+  }
+  clearTimeout(timer);
+  child.kill();
+  const code = await child.exited;
+  const said = [...text.matchAll(/^phone: (.+?)\r?$/gm)].map((match) => match[1] ?? '');
+  if (said.at(-1) !== 'passed')
+    throw new Error(
+      `The app on the iPhone stopped: ${late ?? `it ended with ${code}`}\n${text}\n${await errors}`,
+    );
+  return said;
+}
+
 /** What the app said, line by line. `picture` keeps what it showed at the end. */
 export async function runPhoneCheck(
   app: string,
@@ -156,29 +202,16 @@ export async function runPhoneCheck(
 ): Promise<string[]> {
   return await withPhone(async (phone) => {
     await simctl('install', phone, app);
-    const child = Bun.spawn(
+    return await followPhone(
       [
         ...['/usr/bin/xcrun', 'simctl', 'launch', '--console-pty', phone, BUNDLE],
         ...[url, socket],
       ],
-      { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' },
+      LIMITS,
+      async () => {
+        if (picture) await simctl('io', phone, 'screenshot', picture);
+        await simctl('terminate', phone, BUNDLE);
+      },
     );
-    const late = setTimeout(() => child.kill(), 90_000);
-    let text = '';
-    const decoder = new TextDecoder();
-    for await (const chunk of child.stdout) {
-      text += decoder.decode(chunk, { stream: true });
-      if (!text.includes('phone: passed')) continue;
-      if (picture) await simctl('io', phone, 'screenshot', picture);
-      await simctl('terminate', phone, BUNDLE);
-      break;
-    }
-    clearTimeout(late);
-    child.kill();
-    await child.exited;
-    const said = [...text.matchAll(/^phone: (.+?)\r?$/gm)].map((match) => match[1] ?? '');
-    if (said.at(-1) !== 'passed')
-      throw new Error(`The app on the iPhone stopped:\n${text}`);
-    return said;
   });
 }
