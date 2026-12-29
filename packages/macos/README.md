@@ -10,6 +10,8 @@ It has no look of its own. Colours, corners, fonts, icons and shapes are the app
 a look and gives an app no view for it, on the [panel](#the-background-of-the-panel) and on
 [hints](#hints), this draws the system's.
 
+A part of the files also builds for [an iPhone](#an-app-for-the-iphone).
+
 ```bash
 bun add -d stitchkit-macos
 ```
@@ -70,6 +72,32 @@ import SwiftUI
 }
 ```
 
+## An app for the iPhone
+
+`iosAppSources()` names the files that need nothing of the Mac. Give them to the target of the app as
+sources, with the [generated client](https://github.com/max-listov/stitchkit/blob/main/docs/guide/server.md#swift-clients)
+beside them. iOS 17 or later.
+
+| File | On an iPhone |
+|---|---|
+| `StitchLook` | Colours, text sizes, distances, corners and icons under one name on both |
+| `StitchMarks` | Pictures by a word; `Image(stitch: mark)` shows one on both |
+| `StitchFeed` | Follows the service, and again at once when the app comes back to the screen |
+| `StitchRecords`, `StitchWork`, `StitchWatch`, `StitchState` | As on a Mac |
+| `StitchOwnerChallenge`, `StitchPhoneKey` | [An answer of the owner](#an-answer-from-the-phone), signed with Face ID |
+
+A view that both show is written once:
+
+```swift
+Label("Not reached", stitch: .warning)
+    .font(.stitchRow)
+    .padding(StitchSpace.group)
+    .background(Color.stitchPage, in: .rect(cornerRadius: StitchCorner.card))
+```
+
+The values on a Mac are those of its own controls. On an iPhone the text follows the size that the person
+chose. Names for what is particular to an app, such as the colour of a state, belong to the app.
+
 ## The menu bar item
 
 - A click opens the panel. A second click, a click elsewhere, Escape and a change of app close it.
@@ -117,6 +145,30 @@ extension ButtonStyle where Self == StitchHoverButtonStyle<Circle> {
 
 `.stitchHover(Capsule(), colors: .home)` does the same for what is not a `Button`, such as a menu. For a
 picture of the panel, `.environment(\.stitchHoverShown, true)` shows every control as it is under the pointer.
+
+## Only a hand begins it
+
+macOS says that the pointer came to a view also when the view came to the pointer: a list grew, a page
+scrolled, another screen opened. With `StitchHand` nothing lights up or opens then. It waits for the first
+real move of the hand, and that move begins it at once. The buttons above and the hints below follow this
+rule. For your own views:
+
+```swift
+row.stitchHandHover { isUnder = $0 } // in place of `onHover`
+```
+
+An `NSView` has one `StitchHandHover` and tells it what its tracking area says:
+
+```swift
+private let hand = StitchHandHover()
+
+override func mouseEntered(with event: NSEvent) { hand.enter { [weak self] in self?.isUnder = true } }
+override func mouseExited(with event: NSEvent) { hand.leave(); isUnder = false }
+```
+
+`afterPress: true` is for a list that is pressed line after line at one place: a press that brought the next
+line under the pointer counts as well. In a check, give `StitchHand.shared.pointer` a place of your own and
+tell the moves with `hear(.mouseMoved)`.
 
 ## Hints
 
@@ -400,6 +452,53 @@ Two questions are never over each other. One that the service takes back closes 
 answer that did not reach the service is asked for again. `isAsking` says that a person is asked now: give it to
 `isBusy` of [`StitchLiveApp`](#in-the-installed-app), so that no new build takes the place of this one meanwhile.
 Start the feed also when the app begins in the menu bar only: the service opens a closed app that way.
+
+## An answer from the phone
+
+The owner can answer the same question from an iPhone. `StitchPhones` in the app on the Mac keeps the phones the
+owner allowed and checks what they signed. The service's side is
+[`phone` of `createMacosOwnerAsks`](https://github.com/max-listov/stitchkit/blob/main/docs/guide/local-service.md#let-a-phone-answer).
+
+```swift
+let phones = StitchPhones(
+    group: "A1B2C3D4E5.com.example.phones", program: "com.example.messages",
+    machine: .init(id: machine.id, name: machine.name)
+) { check, answer in
+    _ = try await client.ownerAsks.answer(
+        input: .init(id: check.id, answer: .init(rawValue: answer.rawValue)))
+}
+// In the feed of `StitchOwnerAsks`, beside `owner.receive`:
+phones.receive(
+    state.phone.map { .init(id: $0.id, challenge: $0.challenge, keyId: $0.keyId, signature: $0.signature) })
+```
+
+The person at the Mac sees nothing of a check. The list is read for every signature, so a phone that was removed
+is refused from that moment.
+
+To allow a phone, the owner opens it in the settings of the app. `begin(for:)` gives bytes that name the phone, the
+phone signs them, and `take` receives its key. The phone shows a code of 16 characters. The owner types it, and `allow(typed:)`
+compares it and asks for Touch ID. A wrong code ends the attempt. A Mac without Touch ID cannot allow a phone.
+How the bytes travel is up to the app: `begin(for:)` to the phone, and back an `Offer` with `publicKey` (65 bytes) and
+`signature` (64 bytes). Give `begin(for:)` the identifier and the name of the device in the row the owner pressed. The
+phone gives its own to `sign(_:device:)` and signs for no other. A new key of a device takes the place of its old one.
+
+Show who may confirm from `list()`, and never from a list of the service: that one can be changed by any program of
+the user. A key whose device the product no longer knows stays there until it is removed, so show it too.
+
+```swift
+// On the iPhone. `StitchOwnerChallenge` reads what is shown out of the bytes that are signed.
+let challenge = try StitchOwnerChallenge(bytes)
+guard let key = try StitchPhoneKey.current(or: true) else { return }
+let signature = try await key.sign(challenge, device: myDeviceId) // Face ID, every time
+show(key.identity.code) // while the phone is being allowed
+```
+
+Show `reason` and every one of `details` whole. When the bytes cannot be read, or the text does not fit, do not sign and
+send the person to the Mac.
+
+The list is in the keychain, in a group that macOS opens only to apps of your team: the app needs
+`keychain-access-groups` and a provisioning profile. Whoever can sign with your developer certificate can open it too.
+Say so next to the switch.
 
 ## The program of the app
 

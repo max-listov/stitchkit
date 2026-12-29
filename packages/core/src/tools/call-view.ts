@@ -57,7 +57,7 @@ export function cutWord(text: string): string {
     : `${characters.slice(0, WORD_LENGTH - 1).join('')}…`;
 }
 
-function shownWords(words: ToolShownWords): ToolShownWords {
+export function shownWords(words: ToolShownWords): ToolShownWords {
   return typeof words === 'string'
     ? cutWord(words)
     : Object.fromEntries(
@@ -147,6 +147,18 @@ function oneValue(value: ToolShownOneValue, data: CallData): ToolCallValue | und
   return texts.length === 0 ? undefined : shownWords(Object.fromEntries(texts));
 }
 
+/** The action of this call, when the description names it: a word of the description, not of the caller. */
+export function shownActionOf(
+  shown: ToolShown | undefined,
+  input: object,
+): string | undefined {
+  if (shown?.action === undefined) return undefined;
+  const name = fill(shown.action.of, { input });
+  return name !== undefined && Object.hasOwn(shown.action.cases, name)
+    ? String(name)
+    : undefined;
+}
+
 /** The description of this call: what its action says of itself, over what all of them share. */
 export function shownCall(
   shown: ToolShown | undefined,
@@ -154,10 +166,8 @@ export function shownCall(
 ): ToolShownView | undefined {
   if (shown?.action === undefined) return shown;
   const { action, ...shared } = shown;
-  const name = fill(action.of, { input });
-  return name !== undefined && Object.hasOwn(action.cases, name)
-    ? { ...shared, ...action.cases[name] }
-    : shared;
+  const name = shownActionOf(shown, input);
+  return name === undefined ? shared : { ...shared, ...action.cases[name] };
 }
 
 function shownPlace(

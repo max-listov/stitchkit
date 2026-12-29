@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { connect, ownerContract, statePaths } from '@app/shared';
+import { createAppClient, ownerContract, statePaths } from '@app/shared';
 import { createClient } from 'stitchkit';
 import { createUnixClientTransport } from 'stitchkit/server';
 import { EnvSchema } from '../src/env';
@@ -25,9 +25,9 @@ afterEach(async () => {
   rmSync(directory, { recursive: true });
 });
 
-async function program(name: string, control = false) {
-  const connection = await connect({
-    program: name,
+function program(name: string, control = false) {
+  const connection = createAppClient({
+    name,
     stateDirectory: directory,
     policy: { control },
   });
@@ -45,14 +45,16 @@ function owner() {
 
 /** The program `panel`, allowed by the owner to switch. */
 async function allowedPanel() {
-  const panel = await program('panel', true);
+  const panel = program('panel', true);
+  // The first call connects it and asks the owner.
+  await panel.service.list();
   const [question] = (await owner().overview()).questions;
   await owner().allow({ id: question?.id ?? '' });
   return panel;
 }
 
 test('a program looks at once and switches only after the owner has allowed it', async () => {
-  const { service: panel } = await program('panel', true);
+  const { service: panel } = program('panel', true);
   expect(await panel.list()).toEqual({ switches: {} });
   await expect(panel.set({ name: 'desk', on: true })).rejects.toMatchObject({
     code: 'CONTROL_NOT_ALLOWED',
@@ -64,9 +66,17 @@ test('a program looks at once and switches only after the owner has allowed it',
   expect(await panel.list()).toEqual({ switches: { desk: true } });
 });
 
+test('the client opens nothing before its first call', async () => {
+  const before = readdirSync(directory).sort();
+  const { service: panel } = program('Wall panel, 1st floor');
+  await Bun.sleep(20);
+  expect(readdirSync(directory).sort()).toEqual(before);
+  expect((await panel.me()).name).toBe('Wall panel, 1st floor');
+});
+
 test('another program sees a change, also after the service has started again', async () => {
   const panel = await allowedPanel();
-  const phone = await program('phone');
+  const phone = program('phone');
   const live = phone.follow();
   closing.push(() => live.close());
   expect(await live.ready()).toEqual({ switches: {} });
@@ -95,7 +105,7 @@ test('a repeated command runs once, and one ID cannot stand for two commands', a
 });
 
 test('the journal says who did what, refusals included', async () => {
-  const { service: panel } = await program('panel');
+  const { service: panel } = program('panel');
   await panel.set({ name: 'desk', on: true }).catch(() => undefined);
   const { entries, total } = await owner().activity({});
   expect(total).toBe(1);
@@ -109,7 +119,7 @@ test('the journal says who did what, refusals included', async () => {
 });
 
 test('a command goes through the SDK once, and a refusal is told', async () => {
-  const phone = await program('phone');
+  const phone = program('phone');
   await expect(phone.set({ name: 'desk', on: true })).rejects.toMatchObject({
     code: 'CONTROL_NOT_ALLOWED',
   });
@@ -121,7 +131,7 @@ test('a command goes through the SDK once, and a refusal is told', async () => {
 });
 
 test('a program that is revoked while it reads sees no further change', async () => {
-  const phone = await program('phone');
+  const phone = program('phone');
   const live = phone.follow();
   closing.push(() => live.close());
   await live.ready();
@@ -135,7 +145,7 @@ test('a program that is revoked while it reads sees no further change', async ()
 });
 
 test('a revoked program is refused', async () => {
-  const { service: panel } = await program('panel');
+  const { service: panel } = program('panel');
   await owner().revoke({ id: (await panel.me()).id });
   await expect(panel.list()).rejects.toMatchObject({ code: 'CLIENT_KEY_REVOKED' });
 });

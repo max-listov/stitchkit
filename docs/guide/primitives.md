@@ -133,6 +133,8 @@ stored value and no validator. A UUID would fail each of them.
 - **Not a secret.** An id travels in URLs, logs and pages. An API key, a session or a reset link is
   a credential: issue it as an opaque token — `defineOpaqueToken` in `stitchkit/server` draws at
   least 32 random bytes, gives the application a digest to store and verifies in constant time.
+  A code in a QR that opens one door within minutes may be shorter: `defineOpaqueToken({ use: 'once' })`
+  draws 16. That it is used once and in time is for the application to keep.
 
 ## Audit and delivery
 
@@ -181,6 +183,36 @@ failure nothing further starts, the open calls of later items are told through t
 those of earlier items run to their end. Pass that `signal` on, or the caller waits for work nobody
 needs. When every item should be
 tried whatever happens to the others, let `run` return the failure as a value.
+
+## Why it failed
+
+```ts
+import { causesOf, errnoOf, findCause } from 'stitchkit/primitives'
+
+if (errnoOf(error) === 'ENOENT') return undefined
+
+const refused = findCause(error, (link) => (link instanceof PaymentRefused ? link : undefined))
+const reasons = causesOf(error).map(String)
+```
+
+`errnoOf` reads the text `code` of a thrown value, `undefined` without one. `causesOf` lists the value
+and what caused it, from the outside in, and `findCause` returns what your function answers for the
+first link it knows. What was thrown may be anything: a circle of causes, a chain without an end or an
+object that throws when it is read ends the list instead of failing your error path. At most 16 links
+are read; `maxDepth` changes that. The errors inside an `AggregateError` are not causes and are not read.
+
+## May it be sent again
+
+A call that failed carries `delivery`, a `DeliveryState`: a `UnixClientTransportError` and a
+`DeviceRelayError` say it in the same words.
+
+| `delivery` | What happened | Send it again |
+|---|---|---|
+| `not-dispatched` | Nothing left | Yes |
+| `possibly-dispatched` | It may have arrived and run | Only what is safe to run twice |
+| `response-received` | The other side answered | By what the answer says |
+
+`DeliveryStateSchema` is the same as a schema, for an application that stores or sends the state.
 
 ## Canonical JSON
 

@@ -199,6 +199,46 @@ describe('descriptors carry the declaration only where it exists', () => {
     expect(without).not.toHaveProperty('refusals');
   });
 
+  test('refusesOthers lets every code through, and each descriptor says the list is not whole', async () => {
+    const { sleep: endpoint } = declared.endpoints;
+    const contract = defineContract(
+      { prefix: 'session' },
+      { sleep: { ...endpoint, refuses: [errors.NOT_IDLE], refusesOthers: true } },
+    );
+    const closed = defineContract(
+      { prefix: 'session' },
+      { sleep: { ...endpoint, refuses: [errors.NOT_IDLE] } },
+    );
+    const own = implement(contract, { sleep });
+    const surface = await openTransportHarness({ services: [own] });
+    for (const transport of ALL_RESULT_TRANSPORTS) {
+      const answer = await wire(
+        surface.invoke(transport, {
+          name: 'sleep_session',
+          args: { mode: 'undeclared' },
+          cliArgv: ['sleep_session', '--mode', 'undeclared'],
+        }),
+      );
+      expect(answer).toContain('PROFILE_UNAVAILABLE');
+    }
+    await surface.close();
+    expect(own.methods.sleep?.refusesOthers).toBe(true);
+    expect(postOperation([own])['x-stitchkit-refuses-others']).toBe(true);
+    expect(postOperation([service])).not.toHaveProperty('x-stitchkit-refuses-others');
+    const [operation] = buildSurfaceManifest({ services: [own] }).operations;
+    expect(operation?.refusesOthers).toBe(true);
+    const digest = contractFingerprint(contract);
+    expect(digest).not.toEqual(contractFingerprint(closed));
+    const identity = withContractIdentity([own]).at(-1)?.methods.read;
+    expect(
+      identity?.handler({ params: undefined, input: undefined, source: 'http' }),
+    ).toEqual(digest);
+    const { refuses: _none, ...bare } = endpoint;
+    expect(() =>
+      defineContract({ prefix: 'session' }, { sleep: { ...bare, refusesOthers: true } }),
+    ).toThrow('endpoint "sleep".refusesOthers says that refuses is not the whole list');
+  });
+
   test('the fingerprint is unchanged without refuses and moves when the refusals change', () => {
     const plain = contractFingerprint(sessions(false));
     // Pinned from 0.132.3, before `refuses` existed: a contract that declares nothing digests as then.

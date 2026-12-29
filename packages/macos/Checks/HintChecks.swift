@@ -250,15 +250,19 @@ extension ShellCheck {
             with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: panel.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)
         guard let found, let event else { return expect(false, "the pointer over it") }
-        told.words = "In the kitchen"
-        found.mouseEntered(with: event)
-        wait("the words") { StitchHints.shared.words != nil }
-        expect(StitchHints.shared.words == "In the kitchen", "\(StitchHints.shared.words ?? "none")")
-        StitchHints.shared.leave(found)
-        told.words = ""
-        found.mouseEntered(with: event)
-        settle()
-        expect(StitchHints.shared.words == nil, "no words, no hint")
+        Pointer.held { pointer in
+            told.words = "In the kitchen"
+            pointer.move(by: 10)
+            found.mouseEntered(with: event)
+            wait("the words") { StitchHints.shared.words != nil }
+            expect(StitchHints.shared.words == "In the kitchen", "\(StitchHints.shared.words ?? "none")")
+            StitchHints.shared.leave(found)
+            told.words = ""
+            pointer.move(by: 10)
+            found.mouseEntered(with: event)
+            settle()
+            expect(StitchHints.shared.words == nil, "no words, no hint")
+        }
         panel.close()
     }
 }

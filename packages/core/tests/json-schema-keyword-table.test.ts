@@ -24,10 +24,6 @@ import {
   lookupJsonSchemaKeyword,
 } from '../src/json-schema/keywords';
 import { withServedFormats } from '../src/json-schema/string-format';
-import {
-  zodObjectFromJsonSchema,
-  zodOutputFromJsonSchema,
-} from '../src/tools/connections/runtime';
 import { buildMcpServer } from '../src/tools/mcp/mount';
 import type { RuntimeToolDefinition } from '../src/tools/runtime-tool';
 import { localVerdict } from '../src/tools/schema/json-schema-origin';
@@ -35,6 +31,10 @@ import {
   buildToolPresentationSchema,
   isObjectPresentationSchema,
 } from '../src/tools/schema/presentation';
+import {
+  zodObjectFromJsonSchema,
+  zodOutputFromJsonSchema,
+} from './support/listed-schema';
 import { shaped } from './support/narrow';
 
 /** Canonical vocabulary inventories from draft-07, 2020-12 and OpenAPI 3.0 Schema Object. */

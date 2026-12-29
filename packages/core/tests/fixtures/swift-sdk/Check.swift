@@ -54,8 +54,13 @@ struct Check {
         precondition(state.mode.rawValue == "ready" && state.items[0].id == 7)
         precondition(state.note == nil && state.label == nil)
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String:Any]
-        // An answer reads absent and null alike; a required null stays.
-        precondition(encoded?["note"] is NSNull && state.extra == nil && encoded?["label"] == nil)
+        // What came as null is null, what did not come is absent, and both go out as they came.
+        precondition(encoded?["note"] is NSNull && encoded?["label"] == nil)
+        precondition(state.extra == .some(nil) && encoded?["extra"] is NSNull)
+        let silent = try decoder.decode(
+            API.StateSnapshot.self, from: Data(#"{"mode":"ready","items":[],"note":null}"#.utf8))
+        let again = try JSONSerialization.jsonObject(with: JSONEncoder().encode(silent)) as? [String:Any]
+        precondition(silent.extra == nil && silent.extra != .some(nil) && again?["extra"] == nil)
         for bad in [
             #"{"mode":"busy","items":[]}"#,
             #"{"mode":"busy","items":[],"note":null,"label":null}"#,

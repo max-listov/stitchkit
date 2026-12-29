@@ -1,6 +1,7 @@
 import { AppError } from '../contract/errors';
 import { errorCode, normalizeError, recordedErrorMessage } from '../contract/normalize';
 import type { RuntimeContext } from '../contract/runtime-context';
+import { causesOf } from '../internal/causes';
 import { jsonResponse } from '../internal/json-response';
 import type { ClientIpOptions } from '../internal/request';
 import { isRecord } from '../internal/typed';
@@ -10,20 +11,8 @@ import type { CompleteRequest, HandlerState, RespondError } from './handler-stat
 import { applyCors, type RequestCors, requestCorsHeaders } from './middleware/cors';
 import type { LifecycleHooks, MethodDef, StitchLogger } from './types';
 
-const MAX_REQUEST_ABORT_CAUSE_DEPTH = 8;
-
-function containsRequestAbortReason(error: unknown, reason: unknown): boolean {
-  let current = error;
-  const visited = new Set<unknown>();
-  for (let depth = 0; depth <= MAX_REQUEST_ABORT_CAUSE_DEPTH; depth += 1) {
-    if (current === reason) return true;
-    if (depth === MAX_REQUEST_ABORT_CAUSE_DEPTH || !isRecord(current)) return false;
-    if (visited.has(current)) return false;
-    visited.add(current);
-    current = current.cause;
-  }
-  return false;
-}
+/** The error itself and eight causes under it. */
+const REQUEST_ABORT_CHAIN = { maxDepth: 9 };
 
 /** A client disconnect is trustworthy only when the request and error agree. */
 function isClientClosedRequest(req: Request, error: unknown): boolean {
@@ -31,7 +20,7 @@ function isClientClosedRequest(req: Request, error: unknown): boolean {
   if (isRecord(error) && error.name === 'AbortError') return true;
   return (
     req.signal.reason !== undefined &&
-    containsRequestAbortReason(error, req.signal.reason)
+    causesOf(error, REQUEST_ABORT_CHAIN).includes(req.signal.reason)
   );
 }
 

@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { assertTimerMs } from './deadline';
+import {
+  type CreditAcquireWaitOptions,
+  type CreditRefusalReason,
+  type CreditWaitRefusalReason,
+  createCreditQueue,
+} from './credit-queue';
+
+export type { CreditAcquireWaitOptions, CreditRefusalReason, CreditWaitRefusalReason };
 
 const PositiveSafeIntegerSchema = z.number().int().positive();
 
@@ -27,33 +34,11 @@ export interface CreditLease {
 
 export type CreditAcquireResult =
   | { readonly outcome: 'leased'; readonly lease: CreditLease }
-  | {
-      readonly outcome: 'refused';
-      readonly reason: 'closed' | 'larger-than-window' | 'insufficient-credit';
-    };
-
-/**
- * A waiting acquire's refusals.
- *
- * `insufficient-credit` is absent by construction: waiting is what the caller asked for instead
- * of that answer. What remains are the conditions no amount of waiting changes — a closed window
- * and a request larger than the window — plus the two ways a wait ends on the caller's terms.
- */
-export type CreditWaitRefusalReason =
-  | 'closed'
-  | 'larger-than-window'
-  | 'timed-out'
-  | 'aborted';
+  | { readonly outcome: 'refused'; readonly reason: CreditRefusalReason };
 
 export type CreditWaitResult =
   | { readonly outcome: 'leased'; readonly lease: CreditLease }
   | { readonly outcome: 'refused'; readonly reason: CreditWaitRefusalReason };
-
-export interface CreditAcquireWaitOptions {
-  readonly signal?: AbortSignal;
-  /** Caller wait budget. Absent means wait until credit, close or abort. */
-  readonly timeoutMs?: number;
-}
 
 export interface CreditWindow {
   /** Non-blocking: grants or refuses against the credit available right now. */
@@ -68,140 +53,40 @@ export interface CreditWindow {
   getSnapshot(): CreditWindowSnapshot;
 }
 
-interface CreditWaiter {
-  readonly bytes: number;
-  settle(result: CreditWaitResult): void;
-}
-
 /** Finite byte permission; release is local accounting, not delivery acknowledgement. */
 export function createCreditWindow(config: {
   readonly capacityBytes: number;
 }): CreditWindow {
   const capacityBytes = PositiveSafeIntegerSchema.parse(config.capacityBytes);
-  let availableBytes = capacityBytes;
-  let state: 'open' | 'closed' = 'open';
-  let acquired = 0;
-  let refused = 0;
+  const queue = createCreditQueue({ capacity: capacityBytes, available: capacityBytes });
   let replenishedBytes = 0;
-  const waiters = new Set<CreditWaiter>();
 
   const snapshot = (): CreditWindowSnapshot =>
     CreditWindowSnapshotSchema.parse({
-      state,
+      state: queue.closed ? 'closed' : 'open',
       capacityBytes,
-      availableBytes,
-      leasedBytes: capacityBytes - availableBytes,
-      acquired,
-      refused,
+      availableBytes: queue.available,
+      leasedBytes: capacityBytes - queue.available,
+      acquired: queue.acquired,
+      refused: queue.refused,
       replenishedBytes,
-      waiting: waiters.size,
+      waiting: queue.waiting,
     });
 
-  /**
-   * Hand freed credit to whoever has been waiting longest, and stop at the first waiter that
-   * still does not fit. Skipping it to serve a smaller request behind it is how a large producer
-   * starves on a busy window, so the queue blocks instead of reordering.
-   */
-  const serveWaiters = (): void => {
-    for (const waiter of waiters) {
-      if (waiter.bytes > availableBytes) return;
-      waiter.settle({ outcome: 'leased', lease: lease(waiter.bytes) });
-    }
-  };
-
-  const lease = (requested: number): CreditLease => {
-    availableBytes -= requested;
-    acquired += 1;
-    let leaseReleased = false;
+  const lease = (bytes: number): CreditLease => {
+    let released = false;
     return {
-      bytes: requested,
+      bytes,
       get released() {
-        return leaseReleased;
+        return released;
       },
       release() {
-        if (leaseReleased) return;
-        leaseReleased = true;
-        availableBytes += requested;
-        replenishedBytes += requested;
-        if (availableBytes > capacityBytes) {
-          throw new Error('Credit window accounting exceeded its capacity');
-        }
-        serveWaiters();
+        if (released) return;
+        released = true;
+        replenishedBytes += bytes;
+        queue.put(bytes);
       },
     };
-  };
-
-  /**
-   * The decision, with no bookkeeping.
-   *
-   * The waiting form asks the same question and must not be charged a refusal for the answer
-   * that sends it to the queue: `insufficient-credit` is why it waits, not what it returns.
-   */
-  const tryLease = (requested: number): CreditAcquireResult => {
-    if (state === 'closed') return { outcome: 'refused', reason: 'closed' };
-    if (requested > capacityBytes) {
-      return { outcome: 'refused', reason: 'larger-than-window' };
-    }
-    if (requested > availableBytes) {
-      return { outcome: 'refused', reason: 'insufficient-credit' };
-    }
-    return { outcome: 'leased', lease: lease(requested) };
-  };
-
-  const acquireNow = (requested: number): CreditAcquireResult => {
-    const result = tryLease(requested);
-    if (result.outcome === 'refused') refused += 1;
-    return result;
-  };
-
-  const acquireWaiting = (
-    requested: number,
-    options: CreditAcquireWaitOptions,
-  ): Promise<CreditWaitResult> => {
-    const { timeoutMs } = options;
-    assertTimerMs('Credit window wait timeoutMs', timeoutMs);
-
-    // Anything a wait cannot change is answered before one is created.
-    const immediate = tryLease(requested);
-    if (immediate.outcome === 'leased') return Promise.resolve(immediate);
-    if (immediate.reason !== 'insufficient-credit') {
-      refused += 1;
-      return Promise.resolve({ outcome: 'refused', reason: immediate.reason });
-    }
-    if (options.signal?.aborted) {
-      refused += 1;
-      return Promise.resolve({ outcome: 'refused', reason: 'aborted' });
-    }
-
-    return new Promise<CreditWaitResult>((resolve) => {
-      let settled = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      // Every ending goes through one door, and the counting lives inside it. A budget that
-      // expires, an abort and a close all race each other by construction; counting at each
-      // call site is how one wait becomes two refusals in the snapshot.
-      const waiter: CreditWaiter = {
-        bytes: requested,
-        settle(result) {
-          if (settled) return;
-          settled = true;
-          if (timer !== undefined) clearTimeout(timer);
-          options.signal?.removeEventListener('abort', onAbort);
-          waiters.delete(waiter);
-          if (result.outcome === 'refused') refused += 1;
-          resolve(result);
-        },
-      };
-      function onAbort(): void {
-        waiter.settle({ outcome: 'refused', reason: 'aborted' });
-      }
-      waiters.add(waiter);
-      options.signal?.addEventListener('abort', onAbort, { once: true });
-      if (timeoutMs !== undefined) {
-        timer = setTimeout(() => {
-          waiter.settle({ outcome: 'refused', reason: 'timed-out' });
-        }, timeoutMs);
-      }
-    });
   };
 
   function acquire(bytes: number): CreditAcquireResult;
@@ -214,20 +99,25 @@ export function createCreditWindow(config: {
     options?: CreditAcquireWaitOptions,
   ): CreditAcquireResult | Promise<CreditWaitResult> {
     const requested = PositiveSafeIntegerSchema.parse(bytes);
-    return options === undefined
-      ? acquireNow(requested)
-      : acquireWaiting(requested, options);
+    if (options === undefined) {
+      const reason = queue.take(requested);
+      return reason === undefined
+        ? { outcome: 'leased', lease: lease(requested) }
+        : { outcome: 'refused', reason };
+    }
+    return queue
+      .takeWaiting(requested, options)
+      .then((reason) =>
+        reason === undefined
+          ? { outcome: 'leased', lease: lease(requested) }
+          : { outcome: 'refused', reason },
+      );
   }
 
   return {
     acquire,
     close() {
-      state = 'closed';
-      // A parked waiter is not woken by a closed window unless someone says so; leaving them
-      // parked is the defect this pair exists to remove.
-      for (const waiter of [...waiters]) {
-        waiter.settle({ outcome: 'refused', reason: 'closed' });
-      }
+      queue.close();
       return snapshot();
     },
     getSnapshot: snapshot,

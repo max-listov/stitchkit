@@ -325,7 +325,8 @@ export function isReservedBoolWord(value: string): boolean {
 export function parseReservedBool(name: string, value: string): boolean {
   const row = lookupBoolWord(value);
   if (row !== undefined) return row.value;
-  throw new CliArgumentError(`--${name} expects a boolean (true/false), got "${value}"`);
+  const reason = `--${name} expects a boolean (true/false)`;
+  throw new CliArgumentError(`${reason}, got "${value}"`, { reason });
 }
 
 /** Coerce one string to a scalar field kind — never throws; an un-coercible value is left raw for Zod to reject with a clear message. */
@@ -429,11 +430,12 @@ function coerceNamed(
 ): unknown {
   const coerced = coerceScalar(kind, value);
   const expected = expectedValue(kind, integer);
-  if (expected !== undefined && typeof coerced === 'string') {
-    throw new CliArgumentError(`${label} expects ${expected}, got "${value}"`);
-  }
-  if (integer && typeof coerced === 'number' && !Number.isInteger(coerced)) {
-    throw new CliArgumentError(`${label} expects ${expected}, got "${value}"`);
+  if (
+    (expected !== undefined && typeof coerced === 'string') ||
+    (integer && typeof coerced === 'number' && !Number.isInteger(coerced))
+  ) {
+    const reason = `${label} expects ${expected}`;
+    throw new CliArgumentError(`${reason}, got "${value}"`, { reason });
   }
   return coerced;
 }

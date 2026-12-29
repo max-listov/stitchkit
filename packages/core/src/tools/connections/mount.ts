@@ -1,3 +1,4 @@
+import { listedSchemaOf } from '../internal/listed-schema';
 import type { RuntimeToolDefinition } from '../runtime-tool';
 import { ConnectionBudgetExceededError } from './errors';
 import { connectionInstanceId } from './instance';
@@ -5,7 +6,6 @@ import { mountMcpConnection } from './mcp';
 import { isMcpStdioTransport } from './mcp-stdio-process';
 import { mountOpenApiConnection } from './openapi';
 import { reportSkippedConnectionTool } from './runtime';
-import { foreignSchemaBytes } from './schema-budget';
 import type {
   ConnectionDefinition,
   ConnectionMountOptions,
@@ -54,7 +54,7 @@ export async function mountConnections(
     const schemaLimit = options.budget?.maxSchemaBytes;
     if (schemaLimit !== undefined) {
       const schemaBytes = tools.reduce(
-        (total, tool) => total + foreignSchemaBytes(tool),
+        (total, tool) => total + (listedSchemaOf(tool)?.bytes ?? 0),
         0,
       );
       if (schemaBytes > schemaLimit) {

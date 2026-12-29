@@ -100,6 +100,8 @@ export const SurfaceManifestOperationSchema = z.object({
   mcp: SurfaceManifestOperationMcpSchema,
   toolView: SurfaceManifestOperationToolViewSchema.optional(),
   refusals: z.array(SurfaceManifestOperationRefusalSchema).optional(),
+  /** `refusals` is not the whole list (`EndpointDef.refusesOthers`). */
+  refusesOthers: z.literal(true).optional(),
   http: z.array(z.object({ method: HttpMethodSchema, path: z.string() })),
 });
 

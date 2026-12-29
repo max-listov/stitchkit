@@ -442,6 +442,17 @@ console.log('tools-toolkit: ok');
     execute: false,
   },
   {
+    id: 'spoken-commands',
+    subpath: './spoken-commands',
+    fixture: 'minimal',
+    installedPeers: FIXTURE_PEERS.minimal,
+    target: 'browser',
+    source: featureSource('stitchkit/spoken-commands', 'createSpokenCommands'),
+    runtimePeers: [],
+    declarationPeers: [],
+    execute: true,
+  },
+  {
     id: 'oauth-browser',
     subpath: './oauth',
     fixture: 'minimal',

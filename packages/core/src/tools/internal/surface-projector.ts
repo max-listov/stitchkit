@@ -8,6 +8,7 @@ import type {
   EndpointUiMeta,
 } from '../../contract/tool-options';
 import type { ToolShown } from '../../contract/tool-shown';
+import { once } from '../../internal/once';
 import type { MethodDef, ServiceDef } from '../../server/types';
 import {
   assertToolName,
@@ -159,19 +160,24 @@ export function projectRuntimeTool<TRuntime extends SurfaceRuntimeToolDefinition
       false,
     );
   }
-  return {
-    kind: 'runtime',
-    source: definition,
-    serviceName: definition.identity.serviceName,
-    action: definition.identity.action,
-    name: definition.name,
-    presentationSchema: buildToolPresentationSchema({
+  const presentation = once(() =>
+    buildToolPresentationSchema({
       inputSchema: definition.input,
       flattenUnionInput: options.flattenUnionInput,
       inputRecursionDepth: options.inputRecursionDepth,
       inputNestingDepth: options.inputNestingDepth,
       unrepresentable: 'any',
     }),
+  );
+  return {
+    kind: 'runtime',
+    source: definition,
+    serviceName: definition.identity.serviceName,
+    action: definition.identity.action,
+    name: definition.name,
+    get presentationSchema() {
+      return presentation();
+    },
     shouldExtend: false,
     ...(definition.mcp !== undefined && { mcp: definition.mcp }),
   };

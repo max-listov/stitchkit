@@ -154,6 +154,11 @@ interface EndpointRouteBase {
   /** Codes this operation refuses with — factories from `defineErrors`; the server holds it to them. → ADR 0330 */
   refuses?: readonly RefusalDeclaration[];
   /**
+   * `refuses` is not the whole list: programs this contract does not know serve it, and each refuses
+   * with codes of its own. The server then lets every `AppError` through as it was thrown. → ADR 0425
+   */
+  refusesOthers?: true;
+  /**
    * Opaque, app-defined per-endpoint metadata. The core attaches **no** meaning
    * to it (like `scope`, it is a free escape-hatch — ADR 0002/0021): it rides
    * through to `MethodDef.meta`, readable in lifecycle hooks
@@ -428,7 +433,7 @@ export function defineContract(
   for (const [key, ep] of Object.entries(materializedEndpoints)) {
     assertEndpointExposure(meta.prefix, key, ep);
     assertEndpointEffect(meta.prefix, key, ep);
-    assertEndpointRefusals(`Contract "${meta.prefix}": endpoint "${key}"`, ep.refuses);
+    assertEndpointRefusals(`Contract "${meta.prefix}": endpoint "${key}"`, ep);
     // `desc` is the description a model reads to decide whether to call the
     // tool. A contract built in JavaScript or at runtime can omit it entirely,
     // and an empty one passes the type check but ships an unusable tool.

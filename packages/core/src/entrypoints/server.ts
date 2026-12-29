@@ -449,7 +449,6 @@ export type {
 } from '../server/types';
 export {
   createUnixClientTransport,
-  type UnixClientDeliveryState,
   type UnixClientRequestOptions,
   type UnixClientTransport,
   type UnixClientTransportConfig,

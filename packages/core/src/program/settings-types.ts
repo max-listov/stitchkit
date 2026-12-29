@@ -3,7 +3,7 @@ import type { ProgramFolders } from './folders';
 
 /** Why settings could not be read or changed. */
 export type SettingsErrorCode =
-  /** `settings.json` cannot be read, or is not JSON with an object in it. */
+  /** The file of the settings cannot be read, or is not JSON with an object in it. */
   | 'BROKEN_FILE'
   /** The file holds a value of this setting that its schema refuses. */
   | 'BAD_VALUE'
@@ -158,11 +158,26 @@ export interface ProgramSettings<T extends SettingSchemas> extends AnyProgramSet
     changes: readonly SettingChange<T>[],
     note: SettingNote,
   ): Promise<SettingsOutcome>;
+  /**
+   * Changes what else the program keeps in the file of its settings. `edit` gets the members that are
+   * not settings and answers with all of them that shall stay. It waits for its turn with `change`, so
+   * neither loses what the other wrote. A setting in the answer is refused: `change` says why it changed.
+   */
+  changeOthers(
+    edit: (
+      others: Readonly<Record<string, unknown>>,
+    ) => Readonly<Record<string, unknown>> | Promise<Readonly<Record<string, unknown>>>,
+  ): Promise<void>;
 }
 
 /** The folders the settings live in, and the settings. */
 export interface DefineSettingsOptions<T extends SettingSchemas> {
   readonly folders: ProgramFolders;
+  /**
+   * The name of the file inside `folders.config`, for a program that keeps a JSON file there already.
+   * Default `settings.json`. What else the file holds stays in it.
+   */
+  readonly file?: string;
   readonly settings: { readonly [N in keyof T]: SettingDefinition<T[N]> };
   /**
    * Asks the running program which values it works with, after they are written. A reason in the

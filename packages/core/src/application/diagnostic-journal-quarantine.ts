@@ -1,5 +1,5 @@
 import { rename } from 'node:fs/promises';
-import { isRecord } from '../internal/typed';
+import { errnoOf } from '../internal/errno';
 import type { DiagnosticJournalStartupRefusalPolicy } from './diagnostic-journal-contract';
 import {
   DIAGNOSTIC_JOURNAL_LISTED_QUARANTINE_LIMIT,
@@ -47,12 +47,7 @@ export function createStartupRefusalHandler(
         ),
       });
     }
-    const code =
-      refusal.reason === 'unreadable' &&
-      isRecord(refusal.cause) &&
-      typeof refusal.cause.code === 'string'
-        ? refusal.cause.code
-        : undefined;
+    const code = refusal.reason === 'unreadable' ? errnoOf(refusal.cause) : undefined;
     return {
       file: refusal.file,
       quarantinedAs,

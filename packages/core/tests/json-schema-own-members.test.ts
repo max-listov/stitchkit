@@ -15,12 +15,12 @@ import {
 import { withDraft2020Keywords } from '../src/json-schema/dialect';
 import { mapSubschemas } from '../src/json-schema/keywords';
 import { withServedFormats } from '../src/json-schema/string-format';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { coerceJsonArgs } from '../src/tools/schema/coerce';
 import { flattenToolJsonSchema } from '../src/tools/schema/flatten';
 import { inlineSchemaReferences } from '../src/tools/schema/inline-references';
 import { limitInputNesting } from '../src/tools/schema/nesting-limit';
 import { buildToolPresentationSchema } from '../src/tools/schema/presentation';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 /** A document with an own `__proto__` property, as `JSON.parse` reads one off the wire. */
 function protoPropertySchema(): Record<string, unknown> {

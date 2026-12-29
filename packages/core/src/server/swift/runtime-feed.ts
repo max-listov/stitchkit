@@ -5,7 +5,8 @@ import { swiftText } from './source';
 export const runtimeFeed =
   swiftText(String.raw`/// What is known of a state that is followed.
 public enum StitchLive<State: Sendable>: Sendable {
-    /// The state as the service has it now.
+    /// The state as the service has it now. A connection that ends and comes back within a second,
+    /// as one closed at its longest time does, changes nothing here.
     case current(State)
     /// The service is not reached. The last state it gave, or \`nil\` before the first: show it as old.
     case stale(State?)
@@ -50,6 +51,56 @@ extension StitchClientError {
     }
 }
 
+/// What a feed tells its reader. A lost connection is told late, because the next one often stands
+/// before anybody would have noticed.
+private final class StitchFeedVoice<State: Sendable>: @unchecked Sendable {
+    /// Seconds the last state still counts as current while the feed is opened again.
+    private static var grace: TimeInterval { 1 }
+
+    private let lock = NSLock()
+    private let reader: AsyncThrowingStream<StitchLive<State>, any Error>.Continuation
+    private var doubt: Task<Void, Never>?
+    /// Goes up with everything told, so a doubt that woke too late says nothing.
+    private var told = 0
+
+    init(_ reader: AsyncThrowingStream<StitchLive<State>, any Error>.Continuation) {
+        self.reader = reader
+    }
+
+    func tell(_ live: StitchLive<State>) {
+        lock.withLock { say(live) }
+    }
+
+    func doubt(_ state: State) {
+        lock.withLock {
+            guard doubt == nil else { return }
+            let known = told
+            doubt = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.grace * 1e9))
+                self?.lose(state, known)
+            }
+        }
+    }
+
+    func end() {
+        lock.withLock {
+            told += 1
+            doubt?.cancel()
+        }
+    }
+
+    private func lose(_ state: State, _ known: Int) {
+        lock.withLock { if told == known { say(.stale(state)) } }
+    }
+
+    private func say(_ live: StitchLive<State>) {
+        told += 1
+        doubt?.cancel()
+        doubt = nil
+        reader.yield(live)
+    }
+}
+
 extension StitchClient {
     /// Only the newest state waits for a slow reader. The connection ends with the stream.
     static func follow<Item: Sendable, State: Sendable, Change: Sendable>(
@@ -58,7 +109,9 @@ extension StitchClient {
         apply: @escaping @Sendable (inout State, Change) throws -> Void
     ) -> AsyncThrowingStream<StitchLive<State>, any Error> {
         AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let voice = StitchFeedVoice(continuation)
             let task = Task {
+                defer { voice.end() }
                 var held: State?
                 var pause = 0.05
                 while !Task.isCancelled {
@@ -82,7 +135,7 @@ extension StitchClient {
                                 break items
                             }
                             pause = 0.05
-                            if let held { continuation.yield(.current(held)) }
+                            if let held { voice.tell(.current(held)) }
                         }
                     } catch is CancellationError {
                         break
@@ -97,7 +150,8 @@ extension StitchClient {
                         return
                     }
                     if Task.isCancelled { break }
-                    continuation.yield(.stale(held))
+                    // A connection that brought nothing is a service that is not reached.
+                    if place != nil, let held { voice.doubt(held) } else { voice.tell(.stale(held)) }
                     try? await Task.sleep(nanoseconds: UInt64(pause * Double.random(in: 0.8...1) * 1e9))
                     pause = min(pause * 2, 2)
                 }

@@ -4,6 +4,7 @@ description: "generateSwiftSDK takes several contracts, writes the files of one 
 type: decision
 status: accepted
 amends: ["0358"]
+amendedBy: ["0415", "0418"]
 created: 2026-12-22
 updated: 2026-12-22
 ---
@@ -24,7 +25,7 @@ The first Swift generator took one contract and refused whatever it could not ma
 4. **A response stays open, a request does not.** Unknown fields are skipped. An unknown enum value or union variant is kept as `unrecognized` and encodes back as it arrived. A missing required field still fails, with its path. So does another value in place of a literal: an enum is a list that may grow, a literal is what the caller was promised, and `accepted: false` must not pass for a success.
 5. **A union has to be decidable from its JSON.** The generator proves for every pair of variants which literal, required field or JSON type separates them, and writes exactly those tests. It never tries variants in turn: with skipped fields the first one would match too much. A pair it cannot separate is refused. A value with the marks of two variants is neither, and is kept whole.
 6. **The initializer writes single-value strings and numbers, and asks for single-value booleans.** `kind: "managed"` says nothing the type does not. `confirm: true` is a statement, and filling it in would make it for the caller.
-7. **Transport is one protocol with one method.** It returns the head and a stream of the body, so calls and streams share it. The client owns deadlines, status codes and decoding, and a transport only has to honour cancellation. WebSocket snapshots need `URLSession` and have their own client.
+7. **Transport is one protocol with one method.** It returns the head and a stream of the body, so calls and streams share it. The client owns deadlines, status codes and decoding, and a transport only has to honour cancellation (amended by ADR 0415: a request also says how long the other side may take, and a connection that knows services by name is one function). WebSocket snapshots need `URLSession` and have their own client.
 8. **The Unix socket transport uses POSIX sockets, not Network.framework.** The same code then runs on Linux, where the whole client is tested against a real server.
 9. **An operation is a value.** Its id, method, timeout and repeatability are a `StitchOperation`, and the method calls through it. A stub answers by the same value, so previews and tests have no second client.
 10. **What is repeated is what the TypeScript client repeats**, by the same rule, only when no answer began, and within one deadline.
@@ -39,7 +40,7 @@ The first Swift generator took one contract and refused whatever it could not ma
 - The files need Swift 6.1: every declaration is `nonisolated`, so a module that is on the main actor by default can hold them.
 - A shared type without a name in `types` may be renamed when the selection grows. The compiler finds every such place.
 - Recursive schemas, tuples, SSE and multipart are refused with the path. None of them is ruled out by this design.
-- A type that only answers use encodes such a `null` as an absent field. Selecting an operation that sends the type gives the field its second optional.
+- A type that only answers use encodes such a `null` as an absent field. Selecting an operation that sends the type gives the field its second optional. (amended by ADR 0418: a field that may be absent and may be `null` has both optionals in every type.)
 - `z.unknown()` becomes `StitchJSON`. The contract leaves the value open, and the Swift type says the same.
 - A stream over `URLSession` on Darwin is read through `bytes(for:)`. `suspend()` looks like the way to hold a fast server back, and Apple's own OpenAPI transport uses it, but on macOS 15.8 a suspended task went on delivering in 23 of 24 runs: 146–346 MB for a reader that took five lines. `bytes(for:)` stayed at 5–7 MB there. Blocking the delegate callback also held, but it takes a thread per stream and a session of its own.
 - The `URLSession` path differs between Darwin, where a task has its own delegate, and Linux, where Foundation ignores it. The Darwin lane of CI compiles and runs the same test.

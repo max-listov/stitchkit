@@ -15,6 +15,17 @@ export {
   macosOwnerErrors,
 } from '../../../service-host/macos/owner/owner-errors';
 export {
+  type MacosOwnerChallenge,
+  type MacosOwnerPhoneChallenge,
+  type MacosOwnerPhoneCheck,
+  type MacosOwnerPhoneDecision,
+  type MacosOwnerProof,
+  macosOwnerPhoneChallengeSchema,
+  macosOwnerPhoneDecisionSchema,
+  macosOwnerProofSchema,
+  OWNER_PHONE_SIGNED_AS,
+} from '../../../service-host/macos/owner/owner-phone-contract';
+export {
   defineMacosWindow,
   MACOS_WINDOW_STANDS,
   type MacosWindowOptions,

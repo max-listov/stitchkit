@@ -9,10 +9,10 @@ import type { UploadProgress } from '../contract/client-types';
 import type { ErrorEnvelope } from '../contract/errors';
 import { assertTimerMs } from '../internal/deadline';
 import { applyOutboundDeadlineHeader } from '../internal/deadline-budget';
+import type { DeliveryState } from '../internal/delivery-state';
 import { isRecord } from '../internal/typed';
 import {
   UNIX_CLIENT_TRANSPORT_ERROR_NAME,
-  type UnixClientDeliveryState,
   type UnixClientTransportErrorCode,
 } from '../internal/unix-client-error';
 import { createTraceContext, formatTraceparent } from '../observability/trace';
@@ -69,9 +69,9 @@ function ownStringProperty(error: Error, key: string): string | undefined {
     : undefined;
 }
 
-const UNIX_RESPONSE_RECEIVED: UnixClientDeliveryState = 'response-received';
+const UNIX_RESPONSE_RECEIVED: DeliveryState = 'response-received';
 const UNIX_RETRYABLE_PAIRS: ReadonlyArray<
-  readonly [UnixClientTransportErrorCode, UnixClientDeliveryState]
+  readonly [UnixClientTransportErrorCode, DeliveryState]
 > = [
   ['UNIX_CONNECT_FAILED', 'not-dispatched'],
   ['UNIX_DELIVERY_UNCERTAIN', 'possibly-dispatched'],

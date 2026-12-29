@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DeliveryState } from '../internal/delivery-state';
 import { MAX_TIMER_MS } from '../internal/timers';
 import { defineRealtimeContract } from '../realtime/contract';
 
@@ -48,15 +49,6 @@ export const DeviceRelayOfflineReasonSchema = z.enum([
 /** Offline transition reason inferred from `DeviceRelayOfflineReasonSchema`. */
 export type DeviceRelayOfflineReason = z.infer<typeof DeviceRelayOfflineReasonSchema>;
 
-/** Honest delivery boundary for a failed relay call (`unknown` forbids blind non-idempotent retries). */
-export const DeviceRelayDeliveryStateSchema = z.enum([
-  'not-sent',
-  'unknown',
-  'delivered',
-]);
-/** Honest delivery boundary inferred from `DeviceRelayDeliveryStateSchema`. */
-export type DeviceRelayDeliveryState = z.infer<typeof DeviceRelayDeliveryStateSchema>;
-
 /** Typed failure codes separating retryable transport/offline faults from non-retryable refusals. */
 export const DeviceRelayErrorCodeSchema = z.enum([
   'UNAUTHORIZED',
@@ -99,7 +91,7 @@ export function isDeviceRelayRetryableCode(code: DeviceRelayErrorCode): boolean 
 export class DeviceRelayError extends Error {
   readonly code: DeviceRelayErrorCode;
   readonly retryable: boolean;
-  readonly delivery: DeviceRelayDeliveryState;
+  readonly delivery: DeliveryState;
   readonly deviceId?: string;
 
   constructor(
@@ -107,7 +99,7 @@ export class DeviceRelayError extends Error {
     message: string,
     options: {
       retryable?: boolean;
-      delivery?: DeviceRelayDeliveryState;
+      delivery?: DeliveryState;
       deviceId?: string;
       cause?: unknown;
     } = {},
@@ -117,7 +109,8 @@ export class DeviceRelayError extends Error {
     this.code = code;
     this.retryable = options.retryable ?? isDeviceRelayRetryableCode(code);
     this.delivery =
-      options.delivery ?? (code === 'DELIVERY_UNKNOWN' ? 'unknown' : 'not-sent');
+      options.delivery ??
+      (code === 'DELIVERY_UNKNOWN' ? 'possibly-dispatched' : 'not-dispatched');
     if (options.deviceId !== undefined) this.deviceId = options.deviceId;
   }
 }

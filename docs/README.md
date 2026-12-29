@@ -37,6 +37,7 @@ The guide, in reading order:
 24. [Installing products](./guide/products.md) — install, update and read products that release by one signed contract, here or on another machine.
 25. [Local services](./guide/local-service.md) — a service on the owner's machine that other programs call: clients and their policies, one execution for one command, a journal.
 26. [Folders and settings of a program](./guide/program.md) — where an installed program keeps its files on Linux and macOS, settings that a command changes and reads back, and the move out of older folders.
+27. [Spoken commands](./guide/spoken-commands.md) — what a product can be asked for by voice, declared next to the function that does it.
 
 ### API reference — [`api/reference.md`](./api/reference.md)
 

@@ -3,6 +3,7 @@ title: "ADR 0359 — Domain-free auth crypto primitives, isolated Apple OIDC lea
 description: "Add domain-free server crypto primitives, isolated stitchkit/apple optional-peer leaf, Web-Fetch allowlist reverse proxy, TrustFence strict write-Origin and non-browser Bearer lane, and fail-closed __Host- cookie enforcement."
 type: decision
 status: accepted
+amendedBy: ["0419"]
 created: 2026-12-14
 updated: 2026-12-14
 ---
@@ -17,7 +18,7 @@ Applications across the ecosystem repeatedly hand-rolled the same storage-free c
 
 ## Decision
 
-1. **Domain-free server crypto primitives (`stitchkit/server` and `stitchkit/node`):** Export `defineOpaqueToken`, `definePrefixedApiKey`, `createPasswordHasher`, `createSecretCipher`, `createSignedTokenCodec`, `defineSignedCookie`, `generateOneTimeCode`, `createOneTimeCodeCodec`, `createHmacRequestSigner`, `createReplayGuard`, `createOAuthTransactionCookie`, and `createRefreshRotation` directly from `packages/core/src/server/security/*.ts` via `entrypoints/server.ts` and `entrypoints/node.ts` (zero non-entrypoint barrel files, per the re-export ratchet) with zero database or domain coupling (`I4`), unique per-primitive HKDF-SHA256 tags, 32-byte minimum secrets/entropy floors, verify-before-parse decoding, and ES/Web-only declaration types so `stitchkit/node` stays free of `@types/bun` (`I6`).
+1. **Domain-free server crypto primitives (`stitchkit/server` and `stitchkit/node`):** Export `defineOpaqueToken`, `definePrefixedApiKey`, `createPasswordHasher`, `createSecretCipher`, `createSignedTokenCodec`, `defineSignedCookie`, `generateOneTimeCode`, `createOneTimeCodeCodec`, `createHmacRequestSigner`, `createReplayGuard`, `createOAuthTransactionCookie`, and `createRefreshRotation` directly from `packages/core/src/server/security/*.ts` via `entrypoints/server.ts` and `entrypoints/node.ts` (zero non-entrypoint barrel files, per the re-export ratchet) with zero database or domain coupling (`I4`), unique per-primitive HKDF-SHA256 tags, 32-byte minimum secrets/entropy floors (amended by ADR 0419: 16 bytes for a token that is accepted once), verify-before-parse decoding, and ES/Web-only declaration types so `stitchkit/node` stays free of `@types/bun` (`I6`).
 2. **Isolated `stitchkit/apple` optional-peer leaf (`I7`, `I14`):** Mirror `stitchkit/google` with `jose` (`^6.1.0`) as an optional peer. Keep `jose` types internal to the module, verify asymmetric-only algorithm allowlists and constant-time SHA-256/raw nonces via `secretsEqual`, and cover `stitchkit/apple` in the consumer-lane peer-floor and missing-peer matrices.
 3. **Fail-closed `__Host-` cookie validation and `TrustFence` strict-Origin / non-browser Bearer lane (`I9`, `I12`):**
    - `defineCookie` validates RFC 6265bis `__Host-` invariants (`secure: true`, `path: '/'`, no `domain`) unconditionally at construction time whenever `name` starts with `__Host-` (case-insensitive) or `hostOnly: true`, enforces RFC 6265 token characters in `name`, and rejects semicolons and control characters in `path`/`domain`.

@@ -3,7 +3,7 @@ import { connectLocalService } from '../../src/entrypoints/local-service';
 import { homeContract } from '../support/local-service-home';
 
 const [socketPath = '', keyPath = ''] = process.argv.slice(2);
-const connection = await connectLocalService({
+const connection = connectLocalService({
   socketPath,
   keyPath,
   contracts: { home: homeContract },

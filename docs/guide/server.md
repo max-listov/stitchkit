@@ -54,6 +54,7 @@ generated, and the check names every file that is missing, differs or is left ov
 | `hashable` | `false` leaves `Hashable` out of structs and unions, for a faster release build |
 | `events` | One-way snapshot routes |
 | `unixSocket` | Adds `StitchUnixSocketTransport` |
+| `serviceCalls` | Adds `StitchServiceTransport` for a connection that [knows services by name](#over-a-connection-that-knows-services-by-name) |
 | `ownerCheck` | Adds `StitchOwnerCheck.pass(reason:)`: Touch ID, Face ID or the device's password |
 | `check` | Fails when the given files are not what would be generated |
 
@@ -83,8 +84,9 @@ reads. `StitchClient(transport:retries:)` changes the number.
 An input asks only for what the caller decides. Optional fields default to
 absent. A required nullable field has no default, so `null` is said out loud.
 Where a field is both optional and nullable, `nil` leaves it out and
-`.some(nil)` sends `null`. In a type that only answers use, such a field is one
-plain optional: absent and `null` both read as `nil`. Strings and numbers with a single accepted value are
+`.some(nil)` sends `null`. An answer has the same field, `T??`, and says which of
+the two came: a change may leave a field out for "as before" and send `null` for
+"no longer known". `row.owner ?? nil` reads both as one `nil`. Strings and numbers with a single accepted value are
 written by the initializer. A boolean one, such as `confirm: z.literal(true)`,
 is asked for: it states something the caller has to mean.
 
@@ -128,7 +130,8 @@ reads it.
 
 The client keeps reading a newer server. It skips fields it does not know and
 keeps unknown enum values and union variants in `unrecognized`. They encode back
-as they arrived. A literal is a promise, not a list: an answer with another value
+as they arrived. It also reads an older server, as long as what that one does not send yet is optional
+in the contract, so add a field to an answer as an optional one. A literal is a promise, not a list: an answer with another value
 in its place is `undecodable`, inside lists and dictionaries as well.
 
 Tuples, recursive schemas other than `z.json()`, objects that mix declared fields with a typed rest,
@@ -144,7 +147,7 @@ the server.
 | `http(status:)` | A refusal without the contract's error body, from a proxy for example |
 | `unreachable` | No connection was made and nothing of the call was sent |
 | `interrupted` | The connection ended before the whole answer. The server may have acted |
-| `timedOut(after:)` | No answer in time |
+| `timedOut(after:)` | No answer in time, whether the client or the server noticed it first |
 | `undecodable(operation:path:reason:)` | The answer does not match the contract. `path` is like `sessions[3].name` |
 | `invalidRequest` | The call was not sent |
 
@@ -209,6 +212,43 @@ that opens no port:
 ```swift
 let client = StitchClient(transport: StitchUnixSocketTransport(path: "/run/app.sock"))
 ```
+
+#### Over a connection that knows services by name
+
+A phone may reach its service through a relay that signs in with a key and calls a named service instead of
+an address. Say which services it carries, and what they are called there:
+
+```ts
+generateSwiftSDK({ services: { jobs: { contract: jobsContract } }, serviceCalls: { jobs: 'app.jobs' } })
+```
+
+```swift
+let client = StitchClient(transport: StitchServiceTransport(open: relay.open))
+```
+
+Calls, refusals, timeouts and streams are then the same as over HTTP. The connection is one function with
+types of Foundation only, so its package needs to know nothing of this client:
+
+```swift
+func open(
+    service: String, operation: String, payload: Data, streams: Bool, timeout: TimeInterval
+) async throws -> (status: Int, body: AsyncThrowingStream<Data, any Error>)
+```
+
+| The function | What the caller gets |
+|---|---|
+| returns a status outside 200–299, for a stream too | The refusal in `body`, as `server` or `http` |
+| throws `URLError(.cannotConnectToHost)`: nothing was sent | `unreachable` |
+| throws `URLError(.timedOut)`: no answer in time | `timedOut` |
+| throws `URLError(.networkConnectionLost)`, also while `body` is read: the connection ended, or a stream reached its longest time | `interrupted` |
+| throws another error of its own | That error, and nothing is repeated |
+
+Cancelling the task, and letting go of `body` before its end, have to end the call on the other side. When
+`streams` is set, take from the connection only what is read.
+
+A named call has only a body. An operation that is no `POST` or has path parameters is refused when the
+client is generated. A [live feed](live.md#in-swift) is opened again by itself after its stream was closed;
+any other stream ends, and the application opens it again.
 
 ### Previews and tests
 
@@ -325,6 +365,9 @@ auto-enabled by `timeout` or a contract endpoint's `timeout`, → ADR 0337):
   `401`/`403`; an inbound value of `0` then fails immediately with `REQUEST_TIMEOUT` (`408`) before
   payload parsing, `beforeHandle`, or the handler runs. Malformed non-integer values are ignored so
   the endpoint's declared timeout remains authoritative.
+- `ctx.signal` aborts when the time is up. A handler that stops then throws the reason of the signal,
+  as `signal.throwIfAborted()` and `fetch` do, and the caller gets `408 REQUEST_TIMEOUT`. An answer
+  that is returned late is still sent.
 - For a streaming endpoint (`stream: { ... }`), `timeout` and `x-stitchkit-timeout-ms` bound only
   the response-open phase until the handler returns its `AsyncIterable` (matching the client's open
   timeout). Once the stream opens, the open deadline timer is disarmed, `ctx.signal` stays bound to

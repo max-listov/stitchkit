@@ -473,6 +473,17 @@ command schema. `-f` / `-f=false` / `-f false` are boolean forms; values accept 
 bundles such as `-fn`, attached values such as `-n100`, `--no-f` and unknown
 short flags are rejected. Canonical `--no-follow` remains available.
 
+For commands of a server that you do not name one by one, `'required-first'` takes every field that
+is not a boolean, the required ones before the others:
+
+```ts
+commandSettings: Object.fromEntries(tools.map(({ name }) => [name, { positionals: 'required-first' }]))
+```
+
+A command with `projectId?`, `siteId` and `command` is then `myapp run <siteId> <command> [projectId]`.
+Without a setting the fields keep the order of the schema, so the first word would go to `projectId`.
+The order is read when the command is used, and mounting hundreds of them builds no schema.
+
 ### A trailing list
 
 When the LAST declared positional is an array field, it takes every remaining
@@ -716,7 +727,8 @@ included); `parseCliArgs` answers help and `--schema` before arguments it cannot
 (`inspect --verbose=maybe --help` asks for help, with empty `toolArgs`); a pure boolean
 written `--verbose=maybe` is otherwise a `CliArgumentError`; and a name no command
 answers to is `UNKNOWN_OPERATION` (exit `4`) on both `createCli` and `createCliInvoker`.
-`unknownOption` of a `CliArgumentError` is the name of an option the command does not have.
+`unknownOption` of a `CliArgumentError` is the name of an option the command does not have, and
+`reason` is the message without the value it quotes, for a log or a screen that must not have it.
 
 ## When one runtime command cannot be represented in argv
 
@@ -1172,6 +1184,9 @@ all. When the schema lists the actions, a case for one that does not exist is an
 
 - `state` is `running`, then `succeeded`, `refused` (a rule of the program, or a command line it
   does not take) or `failed` (it broke, or its time ran out). `code` is the error code.
+- `reason` says the same for a person, in one line: `Unknown option "--priorities"`. It is what the
+  command prints as its error, after `errors` renamed or hid it. See
+  [what stays out of it](#why-a-command-was-refused).
 - A command that exits with another code than 0 is never `succeeded`. When it answered, as a
   command with `exitCode` does, it is `failed` without a `code`, and `main` and `result` are there.
 - A `main` made of `{input.…}` alone is in the first line and stays with any end: a refused
@@ -1187,6 +1202,25 @@ all. When the schema lists the actions, a case for one that does not exist is an
 - Skip a line that is not JSON: a disk that fills up can cut one.
 
 `hooks` of the program are called as before. Why a file: [ADR 0409](../decisions/0409-a-command-tells-the-environment-that-started-its-agent.md).
+
+### Why a command was refused
+
+The last line of a step that was refused or failed has `reason`:
+
+```json
+{"id":"…","at":"2026-12-28T19:11:00.004Z","state":"refused","code":"BAD_REQUEST","durationMs":4,"reason":"Unknown option \"--priorities\""}
+```
+
+An argument stands in it only when `shown` shows that argument:
+
+- A refused command line is told without the value: the terminal has
+  `--count expects a whole number, got "abc"`, and the step `--count expects a whole number`.
+- A text of the operation that quotes any other argument is left out as a whole, and `code` stays.
+  To have `There is no shop "north"` told, describe the shop: `place: '{input.shop}'`.
+
+Only the arguments are looked for. Keep a key of the environment, or a part of a secret argument,
+out of the text of an error: the terminal shows it too. A command that answered and exits with
+another code than 0 has no `reason`.
 
 ### A program with its own command line
 
@@ -1206,14 +1240,18 @@ const step = startCliStep({
 try {
   step.succeed(await cancel(order))
 } catch (error) {
-  if (error instanceof OrderIsSent) step.refuse('ORDER_IS_SENT')
-  else step.fail()
+  if (error instanceof OrderIsSent)
+    step.refuse({ code: 'ORDER_IS_SENT', reason: `Order ${order} is already sent` })
+  else step.fail({ reason: 'The order could not be cancelled' })
   throw error
 }
 ```
 
-`refuse` and `fail` take the answer too, when there is one: `step.refuse('REJECTED', answer)`. Say how
-it ended when the exit code is known.
+`reason` is what the program prints as its error, one text or one per language. It is left out when
+it quotes a value of `input` that `shown` does not show; the name of an action that `shown` has a case
+for may stand in it. `refuse` and `fail` take the answer too, when
+there is one: `step.refuse({ code: 'REJECTED', output: answer })`. Say how it ended when the exit code
+is known.
 
 Start it when the command and its arguments are read, one for a command, and not for help or a
 dry run. `refuse` is for a rule of the program, `fail` for what broke. The first end counts; a
@@ -2002,7 +2040,13 @@ exposure stays explicit, as it is everywhere else in the framework.
 
 One unconvertible schema does not take the connection down. The tool
 is skipped and **named** (`onSkippedTool`, or a stderr line by default), so a
-surface of two hundred tools is not lost to one.
+surface of two hundred tools is not lost to one. That happens in `mountConnections`,
+whether or not anybody reads the schema later.
+
+A large catalog costs little until a tool is used. Its documents are checked at the mount, and
+the Zod schemas of a tool are built when its `input`, `output` or `shown` is first read: for
+one command, those of that command, and for `--help`, none. Keep the definitions as they are:
+a copy such as `{ ...tool, name }` reads every field, and builds the schemas of each tool it copies.
 
 **A discovered schema leaves unions and string formats to its server.** The arguments are
 coerced and parsed against the schema the server advertised. Reported structural failures

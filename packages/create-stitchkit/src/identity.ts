@@ -59,6 +59,23 @@ function displayNameFromSlug(slug: string): string {
     .join(' ');
 }
 
+/**
+ * The product as part of a name in code: `StitchHome` for the client `createStitchHomeClient`. The
+ * display name knows where its words begin; one in another alphabet leaves it to the slug. A name in
+ * code cannot start with a digit.
+ */
+export function productIdentifier({
+  slug,
+  name,
+}: Pick<ApplicationIdentity, 'slug' | 'name'>): string {
+  const isPlain = /^[\x20-\x7e]*[a-z][\x20-\x7e]*$/i.test(name);
+  const words = (isPlain ? name : slug)
+    .split(/[^a-z0-9]+/i)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join('');
+  return /^\d/.test(words) ? `App${words}` : words;
+}
+
 export function createApplicationIdentity(
   destination: string,
   displayName?: string,

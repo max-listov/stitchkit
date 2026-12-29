@@ -39,6 +39,26 @@ describe('opaque tokens and prefixed API keys', () => {
     expect(sha384Spec.verifyDigest(issued384.raw, '0'.repeat(96))).toBe(false);
   });
 
+  test('a token accepted once may have 16 bytes, and no other token and no API key may', () => {
+    const code = defineOpaqueToken({ use: 'once' });
+    const issued = code.generate();
+    expect(code.bytes).toBe(16);
+    expect(issued.raw).toHaveLength(22);
+    expect(code.verifyDigest(issued.raw, issued.hash)).toBe(true);
+    expect(code.verifyDigest(code.generate().raw, issued.hash)).toBe(false);
+    expect(defineOpaqueToken({ use: 'once', bytes: 24 }).generate().raw).toHaveLength(32);
+    expect(() => defineOpaqueToken({ use: 'once', bytes: 15 })).toThrow('between 16 and');
+    expect(() => defineOpaqueToken({ use: 'repeated', bytes: 16 })).toThrow(
+      'between 32 and',
+    );
+    // @ts-expect-error -- not a use there is
+    expect(() => defineOpaqueToken({ use: 'twice' })).toThrow(TypeError);
+    // @ts-expect-error -- an API key is presented again and again
+    expect(() => definePrefixedApiKey({ prefix: 'ak_', use: 'once', bytes: 16 })).toThrow(
+      RangeError,
+    );
+  });
+
   test('definePrefixedApiKey enforces mandatory prefix, entropy floor >= 32 bytes, and bounded preview', () => {
     expect(() => defineOpaqueToken({ bytes: 16 })).toThrow(RangeError);
     expect(() => defineOpaqueToken({ bytes: 31 })).toThrow(RangeError);

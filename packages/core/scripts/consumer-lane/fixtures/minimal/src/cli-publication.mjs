@@ -74,6 +74,7 @@ const publish = (version, commit, overrides = {}) =>
     async build({ stamp, signal }) {
       builds++;
       const output = join(root, `compiled-${version}`);
+      // compiles-in: the temporary copy of this project that the consumer lane works in and removes.
       await execute(
         'bun',
         [

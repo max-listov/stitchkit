@@ -303,7 +303,7 @@ from the root `stitchkit`.
 | `ErrorFactoryArguments` | _type_ | options tuple with forbidden/required/optional details inferred per code |
 | `ErrorFactory` | _type_ | one typed `AppError` constructor; it carries its `code` and `definition`, so an endpoint can list it in `refuses` |
 | `RefusalDeclaration` | _type_ | one entry of an endpoint's `refuses` — an `ErrorFactory` (`{ code, definition }`) — [guide](../guide/auth-and-errors.md#the-codes-an-operation-refuses-with) |
-| `DescribedRefusal` | _type_ | a declared refusal resolved for a reader without types — `{ code, status, retryable, message?, details? }`, on `MethodDef.refuses` |
+| `DescribedRefusal` | _type_ | a declared refusal resolved for a reader without types — `{ code, status, retryable, message?, details? }`, on `MethodDef.refuses`; `MethodDef.refusesOthers` says that they are not all |
 | `OperationRefusal` | _type_ | every refusal a call of one endpoint can end with — its declared codes with typed `details`, plus framework and client codes; what `client.op.refusal(error)` returns |
 | `DeclaredRefusal` | _type_ | the `ApiError` shape `OperationRefusal` narrows — `{ code, status, details, message, hint?, traceId?, retryable? }` |
 | `CLIENT_ERROR_CODES` / `ClientErrorCode` | const / _type_ | codes only the typed client raises, with no server status — `UNKNOWN_ERROR`, `STREAM_TRUNCATED`, `STREAM_PROTOCOL_ERROR` |
@@ -385,6 +385,10 @@ schedules, transports and file generation remain application-owned.
 | `definePermissionMatrix` | function | exhaustive role × operation decisions with server check and client capability projection |
 | `PermissionGrantMatrix` / `PermissionCheckResult` | _types_ | compile-time complete matrix and unknown/allowed/denied runtime result |
 | `defineMoney` / `createMoneySchema` | functions | fixed-currency JSON-safe minor-unit value and Zod schema |
+| `errnoOf` | function | the text `code` of a thrown value, such as `ENOENT`; `undefined` without one, never throws |
+| `DeliveryStateSchema` / `DeliveryState` | schema / _type_ | how far a failed call got: `not-dispatched`, `possibly-dispatched` or `response-received`; input to application retry policy, never an implicit retry |
+| `causesOf` / `findCause` | functions | a thrown value and its chain of `cause`, and the first link a function knows; safe on circles, endless chains and unreadable objects |
+| `CausesOptions` | _type_ | `maxDepth`, the most links to read, 16 by default |
 | `mapConcurrently` | function | run one task per item, at most `limit` at once, answers in item order; fails with the first item of the list that fails, as a loop would |
 | `MapConcurrentlyOptions` | _type_ | `limit`, `run(item, { index, signal })` and an optional `signal` of the caller |
 | `addMoney` / `subtractMoney` / `multiplyMoney` / `shareMoney` / `splitMoney` | functions | exact same-currency arithmetic with explicit indivisible remainder |
@@ -451,7 +455,7 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `createLocalControlJournal` / `LocalControlJournal` / `LocalControlJournalConfig` / `LocalControlJournalEntry` / `LocalControlJournalEntrySchema` | function / _types_ / schema | append-only `0600` metadata-only JSONL call journal with serialized `.1` rotation and bounded `maxPendingWrites` backpressure queue for local control sockets |
 | `createLocalControlGuard` / `LocalControlGuard` / `LocalControlGuardConfig` | function / _types_ | wrap local control socket `fetch` with `maxHeaderBytes` (`431 HEADERS_TOO_LARGE`), explicit `Content-Length` / `maxBodyBytes` (`413 REQUEST_TOO_LARGE` / `400 BAD_REQUEST`), `maxConcurrentRequests` (`503 CONTROL_API_BUSY` holding slots for live streams), and journal recording |
 | `createLocalConsentKeyIssuance` / `LocalConsentAuthorization` / `LocalConsentDecision` / `LocalConsentKeyConfig` / `LocalConsentKeyIssuance` / `LocalConsentKeyRequest` / `LocalConsentKeyRequestSchema` / `LocalConsentQuestion` | function / _types_ / schema | fail-closed native-consent program key issuance route (`ROLE_NOT_ALLOWED`, `KEYS_MANAGE_REQUIRED`, `INIT_DENIED`, `INIT_TIMEOUT` non-retryable, `CONSENT_PENDING`, `no-store`) plus `guardWhileConsentPending` |
-| `defineOpaqueToken` / `definePrefixedApiKey` / `OpaqueTokenConfig` / `PrefixedApiKeyConfig` / `OpaqueTokenSpec` / `GeneratedOpaqueToken` / `OpaqueTokenDigestAlgorithm` / `MIN_OPAQUE_TOKEN_BYTES` / `MAX_OPAQUE_TOKEN_BYTES` / `MIN_SECRET_BYTES` / `SecretInput` | functions / _types_ / consts | 256-bit minimum CSPRNG opaque tokens and prefixed API keys with pre-storage format validation, bounded previews, domain-separated SHA-256/384 digests and constant-time verification — [ADR 0359](../decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md) |
+| `defineOpaqueToken` / `definePrefixedApiKey` / `OpaqueTokenConfig` / `PrefixedApiKeyConfig` / `OpaqueTokenSpec` / `GeneratedOpaqueToken` / `OpaqueTokenDigestAlgorithm` / `MIN_OPAQUE_TOKEN_BYTES` / `MAX_OPAQUE_TOKEN_BYTES` / `MIN_SECRET_BYTES` / `SecretInput` | functions / _types_ / consts | 256-bit minimum CSPRNG opaque tokens (128-bit with `use: 'once'`, [ADR 0419](../decisions/0419-a-token-accepted-once-may-be-shorter.md)) and prefixed API keys with pre-storage format validation, bounded previews, domain-separated SHA-256/384 digests and constant-time verification — [ADR 0359](../decisions/0359-auth-crypto-primitives-apple-oidc-and-trust-fence-guards.md) |
 | `createPasswordHasher` / `PasswordHasher` / `PasswordHasherConfig` / `PasswordHashAlgorithm` / `PasswordArgon2Options` / `PasswordScryptOptions` / `PasswordLegacyVerifier` | function / _types_ | runtime-adaptive password hasher (Argon2id on Bun, self-describing async scrypt on Node with explicit `maxmem` and CPU/memory bounds), `maxLength` DoS cap, cached CSPRNG `verifyOrDummy` (also covering malformed/unrecognized hashes), non-downgrading `needsRehash`, UTF-8 as-is (caller handles NFKC if needed), and legacy verifier hooks |
 | `createSecretCipher` / `SecretCipher` / `SecretCipherConfig` / `SecretCipherAadOptions` / `PreviousCipherKey` / `SecretCipherError` / `SecretCipherErrorCode` | function / class / _types_ | versioned AES-256-GCM authenticated secret encryption at rest with HKDF-SHA256 key derivation, version/kid/context and optional per-call AAD binding, key rotation, and `needsReseal` |
 | `createSignedTokenCodec` / `SignedTokenCodec` / `SignedTokenCodecConfig` / `SignedTokenVerifyResult` / `SignedTokenRefusalReason` / `defineSignedCookie` / `SignedCookieConfig` / `SignedCookieDef` / `SignedCookieVerifyResult` | functions / _types_ | verify-before-parse versioned HMAC-SHA256 JSON tokens (`v1.<payload>.<mac>`) and signed HTTP cookies with HKDF purpose and cookie-name isolation, Zod validation, mandatory TTL, and `previousSecrets` rotation |
@@ -669,7 +673,6 @@ Also re-exports the error helpers from `stitchkit/contract`.
 | `UnixResponseBodyMode` | _type_ | `bounded \| streaming`; bounded is the 16 MiB cumulative default, streaming keeps pull-driven buffering without a lifetime total |
 | `UnixClientTransportError` | class | stable transport failure with `code` and dispatch certainty in `delivery` |
 | `UnixClientTransportErrorCode` | _type_ | finite Unix transport failure-code union |
-| `UnixClientDeliveryState` | _type_ | `not-dispatched \| possibly-dispatched \| response-received`; input to application retry policy, never an implicit retry |
 | `createSafeFetch` | function | SSRF-guarded, DNS-pinned outbound `fetch` (`ClientFetch`-compatible) validating every A/AAAA record via `isPublicIp`, refusing credentials/private/mapped/NAT64 hops, preserving RFC 6066 TLS SNI and `Host`, re-validating every redirect hop (`maxRedirects`), transparently decompressing `gzip`/`deflate`/`br` under a streaming `maxResponseBytes` ceiling, and supporting opt-in `allowPrivateHosts` (`boolean` or monotonic `host`/`host:port` list) — [ADR 0349](../decisions/0349-public-ssrf-safe-fetch-primitive.md) |
 | `SafeFetch` | _type_ | SSRF-safe Fetch-compatible signature `(input: string \| URL \| Request, init?: RequestInit) => Promise<Response>` |
 | `SafeFetchOptions` | _type_ | eagerly validated bounds (`timeoutMs`, `bodyTimeoutMs`, `idleTimeoutMs`, `maxRedirects`, `maxResponseBytes`, `requireHttps`, `allowPrivateHosts`, `decompress`, `lookup`) for `createSafeFetch` |
@@ -815,8 +818,10 @@ cutovers are covered by the executable
 | `BoundedChannelReaderError` | class | refusal of a second concurrent pending `next()` |
 | `createCreditWindow` | function | finite byte-credit lease window with exact once-only replenishment |
 | `CreditWindow` / `CreditWindowSnapshot` / `CreditWindowSnapshotSchema` | _type_ / schema | byte-credit handle and absolute accounting record |
-| `CreditAcquireResult` / `CreditLease` | _type_ | reasoned refusal or idempotently releasable byte-credit lease |
-| `CreditAcquireWaitOptions` | _type_ | `signal` / `timeoutMs` for the waiting `acquire` overload; absent budget waits until credit, close or abort |
+| `CreditAcquireResult` / `CreditRefusalReason` / `CreditLease` | _type_ | reasoned refusal or idempotently releasable byte-credit lease |
+| `CreditAcquireWaitOptions` | _type_ | `signal` / `timeoutMs` for the waiting form of `acquire` and `spend`; absent budget waits until credit, close or abort |
+| `createRemoteCreditWindow` | function | permission to send, in bytes or frames, that only the reader on the other side of a connection gives — [guide](../guide/application-kernel.md#bounded-delivery-and-byte-credit) |
+| `RemoteCreditWindow` / `RemoteCreditWindowConfig` / `CreditGrantResult` / `CreditSpendResult` / `CreditSpendWaitResult` | _type_ | `grant` / `spend` / `available` / `close` handle, its `capacity`, and the reasoned answers |
 | `CreditWaitResult` / `CreditWaitRefusalReason` | _type_ | waiting-acquire outcome; `insufficient-credit` is absent by construction, `timed-out` and `aborted` replace it |
 
 ### Bounded diagnostic journal
@@ -2593,7 +2598,7 @@ handler pipeline without opening a TCP port.
 | `SurfaceManifestOperation` / `SurfaceManifestOperationSchema` | _type_ / schema | one contract or runtime operation row |
 | `SurfaceManifestOperationMcp` / `SurfaceManifestOperationMcpSchema` | _type_ / schema | the rounds an operation declares before it runs: a fixed list, `'resolved-per-call'`, or `null` for no MCP policy |
 | `SurfaceManifestOperationToolView` / `SurfaceManifestOperationToolViewSchema` | _type_ / schema | an operation's declared tool view — digests of its defaults and output, and whether it projects; present only where a view is declared |
-| `SurfaceManifestOperationRefusal` / `SurfaceManifestOperationRefusalSchema` | _type_ / schema | one declared refusal of an operation — `{ code, status, details }` with the details schema digest; `refusals` is present only where an operation declares `refuses` |
+| `SurfaceManifestOperationRefusal` / `SurfaceManifestOperationRefusalSchema` | _type_ / schema | one declared refusal of an operation — `{ code, status, details }` with the details schema digest; `refusals` is present only where an operation declares `refuses`, and `refusesOthers` where it says there are more |
 | `SURFACE_MANIFEST_VERSION` | const | the format version this build writes; a committed snapshot on an older one is refused by name |
 | `SurfaceManifestTool` / `SurfaceManifestToolSchema` | _type_ / schema | one mounted tool row with advertised input digest |
 | `SurfaceManifestToolSurface` / `SurfaceManifestToolSurfaceSchema` | _type_ / schema | one static transport projection, optionally keyed for a finite MCP surface |
@@ -2761,7 +2766,8 @@ What a local service keeps in its own SQLite database about the programs that ca
 |--------|------|---------|
 | `LOCAL_SERVICE_MIGRATIONS` | const | the tables, as one run for `runSqliteMigrations(db, …)` with a ledger of its own |
 | `createLocalClientStore` / `LocalClientStore` / `LocalClientStoreConfig` | function / _types_ | clients and their policies: `connect`, `authenticate`, `requestPolicy`, `accept`, `deny`, `setPolicy`, `rename`, `revoke`, `waitForDecision`; a policy that `widens` the current one waits for the owner |
-| `connectLocalService` / `LocalServiceConfig` / `LocalServiceConnection` / `LocalServiceContracts` / `LocalServiceClients` | function / _types_ | a program's side: typed clients over the socket, its key in a private file, waiting while the service starts |
+| `connectLocalService` / `LocalServiceConfig` / `LocalServiceConnection` / `LocalServiceContracts` / `LocalServiceClients` | function / _types_ | a program's side: typed clients over the socket, its key in a private file, waiting while the service starts; opens nothing before the first call |
+| `programKeyPath` | function | the key file of a program in a folder, for any name the owner can read |
 | `LocalClient` / `LocalClientConnection` / `LocalClientRequest` | _types_ | one client, what `connect` answers (the key is shown once), a request for a wider policy |
 | `LocalClientRequestStateSchema` / `LocalClientRequestState` / `LocalClientNameSchema` | schema / _type_ | `waiting`, `accepted`, `denied`, `expired`, `replaced`, `revoked`; a client's name |
 | `LocalClientErrorCode` | _type_ | the codes of the `AppError` the store throws |
@@ -2785,8 +2791,8 @@ The folders of an installed program and its settings. Bun or Node, Linux or macO
 | Export | Kind | Summary |
 |--------|------|---------|
 | `programFolders` / `ProgramFolders` / `ProgramFoldersOptions` / `ProgramKind` | function / _types_ | `config`, `data`, `state`, `cache`, `libexec` and `socket(name)` of a program of one account or of a machine service |
-| `defineSettings` / `DefineSettingsOptions` / `SettingDefinition` / `SettingVerdict` | function / _types_ | settings described once: schema, default, what each one changes, and a check of the machine before a write |
-| `ProgramSettings` / `AnyProgramSettings` / `SettingValues` / `SettingSchemas` | _types_ | `read`, `list`, `plan` and `change`; the second one is for a command or a window, where names are known only at run time |
+| `defineSettings` / `DefineSettingsOptions` / `SettingDefinition` / `SettingVerdict` | function / _types_ | settings described once: schema, default, what each one changes, and a check of the machine before a write; `file` keeps them in a JSON file the program already has |
+| `ProgramSettings` / `AnyProgramSettings` / `SettingValues` / `SettingSchemas` | _types_ | `read`, `list`, `plan` and `change`, and `changeOthers` for what else the file holds; the second one is for a command or a window, where names are known only at run time |
 | `SettingChange` / `SettingAssignment` / `SettingNote` | _types_ | a new value, one entry of an object, or a return to the default; and why it is made |
 | `SettingsOutcome` / `SettingChanged` / `SettingState` / `SettingRecord` | _types_ | what was changed, how a setting is shown, and a line of the journal |
 | `SettingsError` / `SettingsErrorCode` | class / _type_ | `BROKEN_FILE`, `BAD_VALUE`, `UNKNOWN_SETTING`, `REFUSED`, `NOT_WRITTEN` |
@@ -2830,7 +2836,7 @@ Peer-free server-only host supervision primitives built on `stitchkit/files` and
 | `createDefaultSystemdHostAdapter` | function | default Linux adapter backed by `runNativeCommand`, `readRegularFile` and `writeFileAtomic`; runs `/usr/bin/systemctl` with a declared environment (`PATH=/usr/sbin:/usr/bin:/sbin:/bin`, `HOME`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`) |
 | `SystemdScopeSchema` / `SystemdScope` / `SystemdServiceUnitConfigSchema` / `SystemdServiceUnitConfig` / `SystemdBindReadOnlyPath` / `SystemdTimerUnitConfigSchema` / `SystemdTimerUnitConfig` | schema / _type_ | strict Zod v4 schemas and types for `system`/`user` `.service` and `.timer` configuration and `BindReadOnlyPaths=` and `ReadWritePaths=` entries |
 | `buildBunProgram` / `BuildBunProgramOptions` / `BuiltBunProgram` / `BunProgramPlugin` / `BunProgramTarget` | function / _types_ | one file from a Bun program, for a Mac or for Linux, that reads no `bunfig.toml`, `.env`, `tsconfig.json` or `package.json` where it starts, with the native addon of StitchKit in it, `files` under names of their own and the [threads](../guide/local-service.md#start-a-thread-in-it) its code starts; on a Mac `signing` signs it and its addons under an identifier of its own ([guide](../guide/local-service.md#build-the-program)); `bytecode` and `splitting` make it [start faster](../guide/local-service.md#make-it-start-faster), and `plugins` takes those of Bun; `inputs` of the answer names every file in it |
-| `BunProgramError` | class | the refusal of `buildBunProgram`: `INVALID_CONFIG` or `COMPILE_FAILED` |
+| `BunProgramError` | class | the refusal of `buildBunProgram`: `INVALID_CONFIG`, `COMPILE_FAILED`, `CANCELLED` or `TIMEOUT` |
 | `embeddedFile` | function | a file that `files` of `buildBunProgram` put into this program, by its name; `undefined` when there is none |
 | `installProgram` / `InstallProgramOptions` / `InstalledProgram` | function / _types_ | install or update a program that nobody signed, in one step; a process of the previous build goes on with it |
 | `ServiceProcesses` | _type_ | what the processes of a service are called, for `processes` of `createSystemdService` and `createMacosService` |
@@ -2910,6 +2916,7 @@ Peer-free server-only evolving entrypoint for macOS signed `.app` bundles (inclu
 | `runMacosAppLive` / `RunMacosAppLiveOptions` / `MacosLiveApp` / `MacosLiveEvent` | function / _types_ | run an app from its Swift sources during development and show every edit in it, by new function bodies or a new start in the same place |
 | `keepMacosAppLive` / `KeepMacosAppLiveOptions` / `MacosInstalledApp` / `MacosInstalledLiveEvent` | function / _types_ | keeps the installed app the same as a checkout: every edit is compiled into a new build of the whole app, signed, and taken over by the running process with its window; needs `macosInstalledLiveSources()` of `stitchkit-macos` |
 | `createMacosOwnerAsks` / `MacosOwnerAsks` / `MacosOwnerAsksOptions` / `MacosOwnerQuestion` / `MacosOwnerDecision` | function / _types_ | asks the owner through the signed app and holds the call until there is an answer; opens a closed app, shows one question at a time and takes an answer only from the app at its place |
+| `MacosOwnerPhone` / `MacosOwnerPhoneOptions` / `MacosOwnerPhoneQuestion` | _types_ | with the option `phone` the owner may answer from an iPhone: `phone.challenge` gives the bytes it shows and signs, `phone.confirm` has the app check the signature for one action, `phone.end` closes the question ([guide](../guide/local-service.md#let-a-phone-answer)) |
 | `verifyPeerApp` / `VerifyPeerAppOptions` / `VerifiedPeerApp` | function / _types_ | check that a running process is the app of a bundle identifier and a Team ID; with the `pidVersion` of `unixPeerOf`, that it still runs the program that connected |
 | `MacosAppError` / `MacosAppErrorCode` | class / _type_ | `INVALID_CONFIG`, `COMMAND_FAILED`, `SOURCE_MISSING`, `FOREIGN_OWNER`, `STILL_RUNNING`, `NOT_INSTALLED`, `NOT_READY`, `FOREIGN_HOME`, `BUILD_NOT_STARTED`, `NOTARIZATION_REFUSED`, `NOTARIZATION_PENDING`; `owner` with `FOREIGN_OWNER`, `earlierIsBack` with `NOT_READY`, `submissionId` with the two of notarization |
 | `PlistValue` | _type_ | a value of an `Info.plist` entry: text, flag, number, list or dictionary |
@@ -2956,6 +2963,8 @@ What a service and its Mac app say to each other: a command that shows a person
 | `defineMacosWindow` / `MacosWindowOptions` | function / _type_ | from the screens of a product, the fields of a place and the fields of an open thing: the schemas `screen` and `place`, and the `endpoints` `show`, `asks` and `tell`, which the product puts under its own prefix and scope |
 | `macosOwnerEndpoints` / `MacosOwnerAskState` / `MacosOwnerAnswer` | const / _types_ | `asks` and `answer`: the question that stands, and what the owner said; the product puts them under its own prefix and scope |
 | `macosOwnerErrors` / `MacosOwnerErrorCode` | const / _type_ | why the owner could not be asked: `OWNER_APP_MISSING`, `OWNER_APP_SILENT`, `OWNER_APP_REQUIRED`, `OWNER_NOT_ASKED` |
+| `macosOwnerPhoneChallengeSchema` / `macosOwnerProofSchema` / `macosOwnerPhoneDecisionSchema` | consts | for the operations a phone calls: the bytes it shows and signs, its answer, and what came of it |
+| `MacosOwnerPhoneChallenge` / `MacosOwnerProof` / `MacosOwnerPhoneDecision` / `MacosOwnerChallenge` / `MacosOwnerPhoneCheck` / `OWNER_PHONE_SIGNED_AS` | _types_ / const | their types; what stands in the bytes; the signature the app checks; the words that stand before the signed bytes |
 | `MACOS_WINDOW_STANDS` / `MacosWindowStands` | const / _type_ | where the window stands: `front`, `behind`, `minimized`, `elsewhere`, `closed` |
 | `macosWindowErrors` / `MacosWindowErrorCode` | const / _type_ | the refusals, as `defineErrors` gives them: `APP_NOT_OPEN`, `APP_SILENT`, `APP_NOT_STARTED`, `WINDOW_BUSY`, `WINDOW_ELSEWHERE`, `ITEM_NEEDED`, `ITEM_NOT_FOUND`, `ITEM_NOT_CLEAR` |
 
@@ -3478,6 +3487,22 @@ export default { compiler: { define } };
 
 ---
 
+## `stitchkit/spoken-commands`
+
+What a product can be asked for by voice, for the product and for the assistant that reads it.
+Brings `zod`; calls no model. → ADR 0420 — [guide](../guide/spoken-commands.md)
+
+| Export | Kind | Summary |
+|--------|------|---------|
+| `spokenCommand` / `SpokenCommandConfig` / `SpokenCommand` / `SpokenNamed` / `SpokenCall` / `CheckedSpokenSlots` | function / _types_ | one command: `when` it is asked for, `not` what sounds like it, English `phrases`, `effect`, `confirm`, `available`, `slots`, and `run`, which gets what the slots declare and returns a code with English text and data — [guide](../guide/spoken-commands.md#declare-a-command) |
+| `spokenSlot` / `SpokenSlot` / `SpokenSlotConfig` / `SpokenDependentSlotConfig` / `NamedOption` / `OneSlot` / `OneOfSlot` / `NumberSlot` / `NumberOfSlot` / `WordsSlot` / `SlotBase` / `SlotValue` | const / _types_ | what can be named: `one` of a live list, `oneOf` a list another slot decides, a `number` or `numberOf` within bounds, free `words`; each may be `optional` |
+| `createSpokenCommands` / `SpokenCommandsConfig` / `SpokenCommands` | function / _types_ | the commands of one product: `list()`, `run()`, `changed()`, `handlers` for `implement`, `close()` — [guide](../guide/spoken-commands.md#the-list-follows-what-is-there) |
+| `createSpokenCommandsContract` / `SpokenCommandsEndpoints` | function / _type_ | the contract every product serves: `list` (`GET /spoken/commands`), `run` (`POST /spoken/run`), `watch` (`GET /spoken/watch`, a live feed); HTTP only — [guide](../guide/spoken-commands.md#serve-it) |
+| `spokenErrors` | const | `SPOKEN_COMMAND_GONE`, `SPOKEN_NAME_GONE`, `SPOKEN_NUMBER_REFUSED`, `SPOKEN_NAMING_INVALID`, with typed `details` — [guide](../guide/spoken-commands.md#when-a-call-is-refused) |
+| `SpokenManifestSchema` / `SpokenManifest` / `SpokenCommandManifest` / `SpokenSlotManifest` / `SpokenOption` / `SpokenRange` / `SpokenRevision` / `SpokenRunInput` / `SpokenAnswer` | schema / _types_ | what goes over the wire: the list, a call and its answer |
+
+---
+
 ## `stitchkit/geo`
 
 Server-only managed GeoIP generations. Applications own database acquisition,
@@ -3662,7 +3687,7 @@ runtime-agnostic pieces of `stitchkit/server` and the error helpers.
 | `SocketIORequestPolicy` / `SocketIOServerConfig` / `SocketIOPeerLoaders` / `SocketIOServerHandle` | _type_ | runtime-neutral handshake policy, config, optional-peer loaders and the Bun-free Node handle with `io`, `attach` and lifecycle |
 | `UnixClientTransportConfig` / `UnixClientRequestOptions` / `UnixClientTransport` | _type_ | Unix socket bounds, optional `expectedOwnerUid` / `rejectWorldAccessible`, per-request limit overrides (`withOptions`), explicit response-body mode and owned Fetch-compatible handle |
 | `UnixResponseBodyMode` | _type_ | finite cumulative `bounded` mode or explicit pull-driven `streaming` mode |
-| `UnixClientTransportError` / `UnixClientTransportErrorCode` / `UnixClientDeliveryState` | class / _type_ | stable failure plus dispatch certainty; no cross-transport fallback |
+| `UnixClientTransportError` / `UnixClientTransportErrorCode` | class / _type_ | stable failure plus a `DeliveryState`; no cross-transport fallback |
 | `createSafeFetch` / `SafeFetch` / `SafeFetchOptions` / `SafeFetchLookup` / `SafeFetchError` / `SafeFetchErrorReason` | function / class / _types_ | the same SSRF-guarded, DNS-pinned outbound `fetch` primitive, options, lookup seam and typed refusal class exported by `stitchkit/server` — [ADR 0349](../decisions/0349-public-ssrf-safe-fetch-primitive.md) |
 | `AppError` + `badRequest` / `unauthorized` / `forbidden` / `notFound` / `conflict` / `rateLimited` | — | error helpers (same as `/contract`) |
 
@@ -3678,7 +3703,8 @@ SDK nor the `ai` peer.
 |--------|------|---------|
 | `createCli` | function | build and run a CLI from contracts; a runtime catalogue field conflicting with reserved/global argv options disables only that entry, retained in help with its reason; invocation returns `CLI_COMMAND_UNAVAILABLE` before side effects — [guide](../guide/cli.md#when-one-runtime-command-cannot-be-represented-in-argv) |
 | `startCliStep` | function | tell the environment that started an agent what one command did, for a program that reads its command line itself; `createCli` tells it by itself |
-| `CliStep` | _type_ | a step that has begun: `succeed(output?)`, `refuse(code?)` or `fail(code?)` ends it, and the end of the process otherwise |
+| `CliStep` | _type_ | a step that has begun: `succeed(output?)`, `refuse(failure?)` or `fail(failure?)` ends it, and the end of the process otherwise |
+| `CliStepFailure` | _type_ | `code`, `reason` (one line for a person, in one wording or one per language) and `output`, each optional |
 | `CliStepOptions` | _type_ | `program`, `operation`, and optionally `shown`, `input`, `effect` and the `schemas` its holes are checked by |
 | `defineCliCommand` | function | define one Zod-typed CLI-only executable command with optional validated-result presentation/exit policy |
 | `defineCliResult` | function | type a managed command's `present` / `exitCode` policy against its output schema, for `CliConfig.results` — [guide](../guide/cli.md#the-same-policy-for-a-managed-command) |
@@ -3687,7 +3713,7 @@ SDK nor the `ai` peer.
 | `routeCliArgv` | function | select the command using the framework's option grammar before catalogue discovery (thin projection over `scanCliInvocation`); takes `{ defaultCommand?, separatedBefore? }` and carries `separatedBefore` onto `commandArgv`; a line `createCli` refuses before a command runs (`--` before the command, `--json=maybe`, a repeated framework option) comes back with `error` and an empty `commandArgv`, unless help, `--version` or `--schema` answers it — [guide](../guide/cli.md#global-flags) |
 | `extractCliGlobalOptions` | function | lift the application's own global options out of argv before routing (thin projection over `scanCliInvocation`); never throws on malformed flag syntax — returns `{ argv: [], globals, error }` when a global or framework flag is malformed or breaks a boolean boundary (non-framework option boundaries return in `separatedBefore`) — [ADR 0327](../decisions/0327-cli-option-projections-return-errors-as-fields.md) |
 | `coerceJsonArgs` | function | the second half of `parseCliArgs` — parse array/object values a consumer sends itself, including discovered MCP object guards restored from JSON Schema, without the `stitchkit/tools` barrel |
-| `CliArgumentError` | class | the refusal `parseCliArgs` and the view flags raise; a CLI reports it and exits `2`. `unknownOption` is the name of an option the command does not have |
+| `CliArgumentError` | class | the refusal `parseCliArgs` and the view flags raise; a CLI reports it and exits `2`. `unknownOption` is the name of an option the command does not have, `reason` the message without the value it quotes |
 | `renderCliView` | function | compute an aggregate over a result (`--count-by`, `--sum`, `--top`, `--table`) — [guide](../guide/cli.md#aggregate-views) |
 | `createCliProfileStore` | function | named `0600` credential profiles resolved by name or `.default` pointer (`getDefault`/`setDefault`/`clearDefault`, opt-in `defaultPolicy: 'first-write'`), with the never-substitute rule built in — [guide](../guide/cli.md#named-profiles) |
 | `confirmInTerminal` / `ConfirmInTerminalOptions` | function / _type_ | wraps the client's `fetch`: a call refused with `CONFIRMATION_REQUIRED` is asked about in the terminal and sent again |
@@ -3969,7 +3995,7 @@ Native POSIX Bun/Node command execution and in-process managed sidecar subproces
 | `OperationProcessService` | _type_ | what `runOperationProcess` reads of a service; the result of `implement` fits |
 | `OperationProcessIo` | _type_ | injectable call source, writer and stop signal of `runOperationProcess` |
 | `serviceHelper` | function | how a service starts itself again as one of its helpers: `{ executable, args }` for `runNativeCommand`; under `createMacosService` with `processes` the process is called `<product>-<role>`; a helper that runs somebody else's code is started with [`rights: 'own'`](../guide/local-service.md#start-code-that-is-not-yours) |
-| `nativeOwnerLossGuardBinaryPath` / `nativeOwnerLossGuardSourcePath` / `OWNER_LOSS_GUARD_ENV` | functions / constant | locates the shipped standalone POSIX C11 `owner-loss-guard` binary (`linux-x64`/`linux-arm64` static musl, or built macOS target) and its C11 source (`native-guard/owner_loss_guard.c`), plus the `STITCHKIT_OWNER_LOSS_GUARD` override environment variable; sibling `<program>-guard` and standalone `${STITCHKIT_SERVICE_PROGRAMS}-guard` binaries are discovered automatically without matching the host binary inode |
+| `nativeOwnerLossGuardBinaryPath` / `nativeOwnerLossGuardSourcePath` / `OWNER_LOSS_GUARD_ENV` | functions / constant | locates the shipped standalone POSIX C11 `owner-loss-guard` binary (`linux-x64`/`linux-arm64` static musl, or built macOS target) and its C11 source (`native-guard/owner_loss_guard.c`), plus the `STITCHKIT_OWNER_LOSS_GUARD` override environment variable; sibling `<program>-guard` and standalone `${STITCHKIT_SERVICE_PROGRAMS}-guard` binaries are discovered automatically without matching the host binary inode; a host built into one file finds the package in a `node_modules` above it, and on Linux warns once with the code `STITCHKIT_OWNER_LOSS_GUARD_MISSING` when there is none |
 | `serviceSearchPath` / `ServiceSearchPathOptions` | function / _type_ | the `PATH` of a service: `first`, the folders of `homeDirectory`, Homebrew on a Mac and the system (→ [guide](../guide/local-service.md#find-the-programs-of-the-person)) |
 | `streamNativeCommand` | function | starts a command under the same group ownership, stop policy and bounds as `runNativeCommand` and returns `stdout` / `stderr` as `ReadableStream<Uint8Array>`, `result` and `stop()`; a slow reader slows the child, a cancelled stream drops its bytes, a failed command errors both streams |
 | `NativeCommandStream` | type | what `streamNativeCommand` returns: `stdout`, `stderr`, `result` (its buffers are empty) and `stop()` |
@@ -4172,7 +4198,7 @@ desktop machine to a multi-tenant backend hub.
 | `createMemoryRelayBroker` / `RelayBrokerPort` / `RelayBrokerInstanceHandler` / `RelayBrokerStreamHandle` / `RelayBrokerStreamSink` | function / _types_ | multi-replica routing port (`RelayBrokerPort`) and in-memory default broker (`createMemoryRelayBroker`) |
 | `DeviceRelayStream` / `DeviceRelayStreamFrame` | _types_ | async-iterable cursor stream handle and yielded frame shape |
 | `deviceRelayRealtimeContract` | const | namespaced Zod-validated `RealtimeContract` (`stitchkit.relay.*` hello, heartbeat, unary RPC and cursor stream frames) |
-| `DeviceRelayError` / `DeviceRelayErrorCodeSchema` / `DeviceRelayErrorCode` / `DeviceRelayDeliveryStateSchema` / `DeviceRelayDeliveryState` / `isDeviceRelayRetryableCode` / `isRetryableDeviceRelayError` | class / schemas / functions | typed relay error vocabulary separating retryable transport/offline faults from non-retryable refusals and carrying honest `delivery` (`not-sent`, `unknown`, `delivered`) |
+| `DeviceRelayError` / `DeviceRelayErrorCodeSchema` / `DeviceRelayErrorCode` / `isDeviceRelayRetryableCode` / `isRetryableDeviceRelayError` | class / schemas / functions | typed relay error vocabulary separating retryable transport/offline faults from non-retryable refusals and carrying a `DeliveryState` in `delivery` |
 | `DeviceRelayStateSchema` / `DeviceRelayState` / `DeviceRelayStatusSchema` / `DeviceRelayStatus` / `DeviceRelayOfflineReasonSchema` / `DeviceRelayOfflineReason` | schemas / _types_ | live presence snapshot, status (`online`, `offline`) and offline transition reasons (`disconnected`, `lease-expired`, `replaced`, `closed`) |
 | `DeviceRelayHelloSchema` / `DeviceRelayHello` / `DeviceRelayHelloAckSchema` / `DeviceRelayHelloAck` / `DeviceRelayHeartbeatSchema` / `DeviceRelayHeartbeat` / `DeviceRelayHeartbeatAckSchema` / `DeviceRelayHeartbeatAck` | schemas / _types_ | handshake registration and lease renewal wire frames |
 | `DeviceRelayRpcRequestSchema` / `DeviceRelayRpcRequest` / `DeviceRelayRpcCancelSchema` / `DeviceRelayRpcCancel` / `DeviceRelayRpcResponseSchema` / `DeviceRelayRpcResponse` / `DeviceRelayHeaderEntrySchema` / `DeviceRelayHeaderEntry` / `DeviceRelayBodyEncodingSchema` / `DeviceRelayBodyEncoding` | schemas / _types_ | unary HTTP-over-realtime request, cancel and response wire frames |

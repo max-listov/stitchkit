@@ -9,7 +9,7 @@ extension View {
     /// the window, and a plain one for a person who reduced transparency. Without `edge` it has the
     /// system's separator around it.
     func stitchPanelSurface(
-        cornerRadius: CGFloat = 20, edge: Color? = nil, edgeWidth: CGFloat = 0.5
+        cornerRadius: CGFloat = StitchCorner.panel, edge: Color? = nil, edgeWidth: CGFloat = 0.5
     ) -> some View {
         modifier(StitchPanelSurface(cornerRadius: cornerRadius, edge: edge, edgeWidth: edgeWidth))
     }
@@ -26,7 +26,7 @@ struct StitchPanelSurface: ViewModifier {
         content
             .background {
                 if isOpaque {
-                    Color(nsColor: .windowBackgroundColor)
+                    Color.stitchWindow
                 } else {
                     StitchPanelMaterial(cornerRadius: cornerRadius)
                 }

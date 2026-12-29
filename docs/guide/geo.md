@@ -303,7 +303,8 @@ the system timezone via `/usr/share/zoneinfo/zone.tab` (with single-country fall
 5-minute cache TTL. Use `createMachineCountryDetector()` for an isolated instance with a
 custom `cacheTtlMs` or test seams.
 
-When compiling a standalone Bun executable with `buildBunProgram`, embed the bundled
+A host built into one JavaScript file reads the database from the package installed in a `node_modules`
+above it. When compiling a standalone Bun executable with `buildBunProgram`, embed the bundled
 database so compiled binaries stay self-contained:
 
 ```ts

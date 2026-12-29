@@ -598,6 +598,31 @@ replenishes once; it is flow-control credit, not a durable acknowledgement. The
 application snapshot sink now shares the same latest-value mechanics without
 changing its revision or status contract. → ADR 0119.
 
+When the reader is on the other side of a connection, only the reader knows what it has
+read. `createRemoteCreditWindow({ capacity })` starts empty, takes the credit that arrives
+from there and never refills by itself. The unit is the protocol's: bytes or frames.
+
+```ts
+import { createRemoteCreditWindow } from 'stitchkit/application'
+
+const credit = createRemoteCreditWindow({ capacity: 256 * 1024 })
+
+// The reader's frame arrived. More than the window holds is a broken protocol.
+function onWindow(bytes: number, stop: (reason: string) => void) {
+  if (credit.grant(bytes).outcome === 'refused') stop('credit exceeds the window')
+}
+
+async function sendChunk(chunk: Uint8Array, signal: AbortSignal, send: (chunk: Uint8Array) => void) {
+  const spent = await credit.spend(chunk.byteLength, { signal, timeoutMs: 30_000 })
+  if (spent.outcome === 'refused') throw new Error(`stream stopped: ${spent.reason}`)
+  send(chunk)
+}
+```
+
+`spend` without options answers at once, which is what a relay needs to hold a sender to the
+credit it was given. Both windows serve those who wait in the order they asked, so chunks
+keep theirs. `close()` ends every wait with `closed`.
+
 ### Bounded local diagnostic journal
 
 Use `createDiagnosticJournal` when a process needs finite, ordered local metadata evidence and the

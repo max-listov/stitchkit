@@ -58,8 +58,19 @@ export type OperationRefusal<TEndpoint> =
   | DeclaredRefusal<StitchErrorCode | ClientErrorCode, unknown>;
 
 /** Refuse a malformed `refuses` where the contract is defined, naming the endpoint and index. */
-export function assertEndpointRefusals(where: string, refuses: unknown): void {
-  if (refuses === undefined) return;
+export function assertEndpointRefusals(
+  where: string,
+  {
+    refuses,
+    refusesOthers,
+  }: { readonly refuses?: unknown; readonly refusesOthers?: unknown },
+): void {
+  if (refuses === undefined) {
+    if (refusesOthers === undefined) return;
+    throw new Error(
+      `${where}.refusesOthers says that refuses is not the whole list, and there is no refuses`,
+    );
+  }
   if (!Array.isArray(refuses)) {
     throw new Error(
       `${where}.refuses must be an array of error factories from defineErrors`,

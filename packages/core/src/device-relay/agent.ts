@@ -13,6 +13,7 @@ import {
   handleAgentRpcRequest,
   handleAgentStreamOpen,
   type RelayAgentClient,
+  stopAgentStream,
 } from './agent-handlers';
 import {
   DEFAULT_DEVICE_RELAY_HEARTBEAT_INTERVAL_MS,
@@ -390,9 +391,7 @@ export function createDeviceRelayAgent(config: DeviceRelayAgentConfig): DeviceRe
     for (const controller of inFlightRpcs.values()) controller.abort(abortError(reason));
     inFlightRpcs.clear();
     for (const stream of activeStreams.values()) {
-      stream.closed = true;
-      stream.controller.abort(abortError(reason));
-      stream.wakeCredit?.();
+      stopAgentStream(stream, abortError(reason));
     }
     activeStreams.clear();
   };
@@ -431,17 +430,12 @@ export function createDeviceRelayAgent(config: DeviceRelayAgentConfig): DeviceRe
     });
   });
   const offStreamCredit = client.on('stitchkit.relay.stream-credit', (credit) => {
-    const entry = activeStreams.get(credit.streamId);
-    if (!entry || entry.closed) return;
-    entry.credits += credit.credits;
-    entry.wakeCredit?.();
+    activeStreams.get(credit.streamId)?.credit.grant(credit.credits);
   });
   const offStreamClose = client.on('stitchkit.relay.stream-close', (closeFrame) => {
     const entry = activeStreams.get(closeFrame.streamId);
     if (!entry) return;
-    entry.closed = true;
-    entry.controller.abort(abortError(closeFrame.reason ?? 'Closed by hub'));
-    entry.wakeCredit?.();
+    stopAgentStream(entry, abortError(closeFrame.reason ?? 'Closed by hub'));
   });
 
   const offConnection = client.onConnectionChange((connected) =>

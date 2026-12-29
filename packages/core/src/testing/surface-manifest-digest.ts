@@ -90,6 +90,7 @@ export interface OperationSource {
   mcp?: EndpointMcpPolicy;
   toolView?: EndpointToolView;
   refuses?: readonly DescribedRefusal[];
+  refusesOthers?: true;
   rawBody?: true;
   safelistedBody?: true;
   rawResponse?: true;
@@ -120,6 +121,7 @@ export function operationFrom(
     mcp: mcpRoundsOf(source),
     ...toolViewEntry(source),
     ...(source.refuses && { refusals: refusalsOf(source.refuses) }),
+    ...(source.refusesOthers && { refusesOthers: true }),
     http: [],
   };
 }
@@ -206,6 +208,7 @@ export function operationFingerprint(source: OperationSource): string {
     mcp,
     toolView: toolViewOf(source),
     refusals: source.refuses ? refusalsOf(source.refuses) : null,
+    ...(source.refusesOthers && { refusesOthers: true }),
     rawBody: source.rawBody ?? false,
     safelistedBody: source.safelistedBody ?? false,
     rawResponse: source.rawResponse ?? false,

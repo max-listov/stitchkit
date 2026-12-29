@@ -108,7 +108,7 @@ export async function teardownLocalDevice<TIdentity>(
   const rpcError = new DeviceRelayError(
     'DELIVERY_UNKNOWN',
     `Device "${deviceId}" went offline (${reason}) while request was in flight`,
-    { retryable: false, delivery: 'unknown', deviceId },
+    { retryable: false, delivery: 'possibly-dispatched', deviceId },
   );
   for (const pending of session.inFlightRpcs.values()) {
     pending.cleanup();
@@ -155,7 +155,7 @@ export async function executeLocalDeviceRpc<TIdentity>(
       await teardownLocalDevice(runtime, deviceId, session, 'lease-expired');
     }
     throw new DeviceRelayError('DEVICE_OFFLINE', `Device "${deviceId}" is offline`, {
-      delivery: 'not-sent',
+      delivery: 'not-dispatched',
       deviceId,
     });
   }
@@ -163,7 +163,7 @@ export async function executeLocalDeviceRpc<TIdentity>(
     throw new DeviceRelayError(
       'DEVICE_BUSY',
       `Device "${deviceId}" reached its ${runtime.maxInFlightPerDevice} in-flight request limit`,
-      { delivery: 'not-sent', deviceId },
+      { delivery: 'not-dispatched', deviceId },
     );
   }
   if (signal?.aborted) throw abortReason(signal);
@@ -200,7 +200,7 @@ export async function executeLocalDeviceRpc<TIdentity>(
           'DEVICE_OFFLINE',
           `Device "${deviceId}" transport rejected emit`,
           {
-            delivery: 'not-sent',
+            delivery: 'not-dispatched',
             deviceId,
           },
         ),
@@ -241,7 +241,7 @@ export async function openLocalDeviceStream<TIdentity>(
       await teardownLocalDevice(runtime, deviceId, session, 'lease-expired');
     }
     throw new DeviceRelayError('DEVICE_OFFLINE', `Device "${deviceId}" is offline`, {
-      delivery: 'not-sent',
+      delivery: 'not-dispatched',
       deviceId,
     });
   }
@@ -249,7 +249,7 @@ export async function openLocalDeviceStream<TIdentity>(
     throw new DeviceRelayError(
       'STREAM_CAPACITY',
       `Device "${deviceId}" reached its ${runtime.maxStreamsPerDevice} concurrent stream limit`,
-      { delivery: 'not-sent', deviceId },
+      { delivery: 'not-dispatched', deviceId },
     );
   }
   if (signal?.aborted) throw abortReason(signal);
@@ -286,7 +286,7 @@ export async function openLocalDeviceStream<TIdentity>(
         new DeviceRelayError(
           'DEVICE_OFFLINE',
           `Device "${deviceId}" transport rejected emit`,
-          { delivery: 'not-sent', deviceId },
+          { delivery: 'not-dispatched', deviceId },
         ),
       );
     }

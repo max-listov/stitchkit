@@ -54,6 +54,19 @@ function closeLateStreamSource(value: unknown): void {
   }
 }
 
+function deadlineExceeded(cause?: unknown): AppError {
+  return new AppError('REQUEST_TIMEOUT', {
+    status: 408,
+    message: 'Request deadline exceeded',
+    ...(cause !== undefined && { cause }),
+  });
+}
+
+/** A handler that stopped because its deadline passed throws the reason of its signal. */
+function whyItFailed(error: unknown, deadline: AbortSignal | undefined): unknown {
+  return deadline?.aborted && error === deadline.reason ? deadlineExceeded(error) : error;
+}
+
 export async function dispatchEndpoint<TServer>(
   state: HandlerState<TServer>,
   request: RequestState<TServer>,
@@ -201,10 +214,7 @@ export async function dispatchEndpoint<TServer>(
       // handing out an already-aborted empty 200 response.
       if (deadlineController?.signal.aborted && !req.signal.aborted) {
         closeLateStreamSource(result);
-        throw new AppError('REQUEST_TIMEOUT', {
-          status: 408,
-          message: 'Request deadline exceeded',
-        });
+        throw deadlineExceeded();
       }
       // Disarm the open-phase timer before `endpointResponse` pumps the first frame so
       // `method.timeout` / `x-stitchkit-timeout-ms` never aborts an already-opened stream
@@ -243,7 +253,8 @@ export async function dispatchEndpoint<TServer>(
     return response;
   } catch (err) {
     await multipartLifecycle?.rollback();
-    return request.respondError(err, ctx, method, groupHooks);
+    const failure = whyItFailed(err, deadlineController?.signal);
+    return request.respondError(failure, ctx, method, groupHooks);
   } finally {
     restoreIdleTimeout?.();
     releaseOpenDeadline();

@@ -117,7 +117,7 @@ export function buildRelayFetch(
       timedOut = true;
       controller.abort(
         new DeviceRelayError('TIMEOUT', `Relay RPC timed out after ${timeoutMs}ms`, {
-          delivery: 'unknown',
+          delivery: 'possibly-dispatched',
           deviceId: options.deviceId,
         }),
       );
@@ -138,7 +138,7 @@ export function buildRelayFetch(
           'TIMEOUT',
           `Relay RPC timed out after ${timeoutMs}ms`,
           {
-            delivery: 'unknown',
+            delivery: 'possibly-dispatched',
             deviceId: options.deviceId,
             cause: error,
           },
@@ -153,7 +153,7 @@ export function buildRelayFetch(
     if (reply.outcome === 'error') {
       throw new DeviceRelayError(reply.code, reply.message, {
         retryable: reply.retryable,
-        delivery: 'delivered',
+        delivery: 'response-received',
         deviceId: options.deviceId,
       });
     }
@@ -161,7 +161,7 @@ export function buildRelayFetch(
       throw new DeviceRelayError(
         'PAYLOAD_TOO_LARGE',
         `Relay response body exceeds the ${maxResponseBodyBytes}-byte limit`,
-        { delivery: 'delivered', deviceId: options.deviceId },
+        { delivery: 'response-received', deviceId: options.deviceId },
       );
     }
     return buildFetchResponseFromRelay(reply);

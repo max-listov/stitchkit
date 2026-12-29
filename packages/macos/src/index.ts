@@ -3,6 +3,12 @@ import { fileURLToPath } from 'node:url';
 
 export { type MacosMarksOptions, macosMarksSource } from './marks';
 
+/** One list whatever directory a file is in, so what both systems share has no place of its own in it. */
+function together(...directories: string[]): string[] {
+  const name = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+  return directories.flatMap(swiftFiles).sort((a, b) => (name(a) < name(b) ? -1 : 1));
+}
+
 function swiftFiles(directory: string): string[] {
   const path = fileURLToPath(new URL(`../${directory}/`, import.meta.url));
   return readdirSync(path)
@@ -16,7 +22,16 @@ function swiftFiles(directory: string): string[] {
  * the app's own module, and what the app does not use is not in the finished program.
  */
 export function macosAppSources(): string[] {
-  return swiftFiles('Sources');
+  return together('Sources', 'Shared');
+}
+
+/**
+ * Absolute paths of the Swift files that an app for the iPhone can use: those of `macosAppSources` that
+ * need nothing of the Mac. iOS 17 or later. They compile into the app's own module, so give them to its
+ * target as sources.
+ */
+export function iosAppSources(): string[] {
+  return swiftFiles('Shared');
 }
 
 /**

@@ -69,9 +69,9 @@ bun run dev
 ```
 
 It opens no port. Programs connect over a private Unix socket with a key and a
-policy, and the owner decides over a second one. The template has an SDK, a
-command line, MCP tools, live state, commands that run once and a journal, on
-SQLite. On a Mac, `bun run mac install` builds, signs and starts it under launchd,
+policy, and the owner decides over a second one. The template has an SDK that
+`bun run sdk:pack` packs for your other products, a command line, MCP tools, live
+state, commands that run once and a journal, on SQLite. On a Mac, `bun run mac install` builds, signs and starts it under launchd,
 and `bun run mac app` adds a menu bar app for the owner. There is no website and
 no Postgres in it.
 

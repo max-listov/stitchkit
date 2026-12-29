@@ -494,7 +494,7 @@ for try await home in client.home.followWatch(apply: { $0.lamps[$1.lamp] = $1.on
 }
 ```
 
-It opens the stream again by the same rules. Only the newest state waits for a slow screen. The loop ends with an error when the service refuses for good.
+It opens the stream again by the same rules. `isCurrent` turns false when that fails, or when the new state is not there within a second, so a connection that is only replaced is not seen. Only the newest state waits for a slow screen. The loop ends with an error when the service refuses for good.
 
 ### Limits
 

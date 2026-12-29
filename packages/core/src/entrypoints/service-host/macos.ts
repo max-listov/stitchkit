@@ -200,8 +200,11 @@ export {
   type MacosOwnerAsks,
   type MacosOwnerAsksOptions,
   type MacosOwnerDecision,
+  type MacosOwnerPhoneOptions,
   type MacosOwnerQuestion,
 } from '../../service-host/macos/owner/owner-asks';
+export type { MacosOwnerPhoneQuestion } from '../../service-host/macos/owner/owner-challenges';
+export type { MacosOwnerPhone } from '../../service-host/macos/owner/owner-phone';
 export {
   type VerifiedPeerApp,
   type VerifyPeerAppOptions,

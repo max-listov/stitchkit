@@ -357,6 +357,7 @@ export function generateOpenApiDocument(config: OpenApiConfig): OpenApiDocument 
         ...(method.refuses && {
           'x-stitchkit-refusals': declaredRefusals(method.refuses, responses, schemas),
         }),
+        ...(method.refusesOthers && { 'x-stitchkit-refuses-others': true }),
         ...(parameters.length > 0 && { parameters }),
         ...(requirement && { security: requirement }),
         responses,

@@ -26,7 +26,8 @@ protocol StitchHinting: NSView {
 /// What a control does, said under it soon after the pointer comes to rest there. The tool tips of
 /// macOS come late and cannot be given another look, so this takes over the words a view has as its
 /// `toolTip`, the buttons of the toolbar among them, and gives them back when the pointer leaves.
-/// Each part of an `NSSegmentedControl` says its own. SwiftUI says its words with `stitchHint`.
+/// Each part of an `NSSegmentedControl` says its own. SwiftUI says its words with `stitchHint`. A control
+/// that came under a pointer that stands says nothing until a hand moves it (`StitchHand`).
 ///
 ///     StitchHints.shared.attach(to: window)
 ///
@@ -84,7 +85,14 @@ final class StitchHints: NSResponder {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        if let window = event.window { point(at: event.locationInWindow, in: window) }
+        guard let window = event.window else { return }
+        if StitchHand.shared.isMoving { return point(at: event.locationInWindow, in: window) }
+        // The control may have gone from under a pointer that stands.
+        if let target, target.window === window,
+            !target.bounds.contains(target.convert(event.locationInWindow, from: nil))
+        {
+            leaveAll()
+        }
     }
     override func mouseExited(with event: NSEvent) { leaveAll() }
 
@@ -251,6 +259,7 @@ struct StitchHintArea: NSViewRepresentable {
         var words: String { read() }
         var enterOnWindow = false
         private var trackingArea: NSTrackingArea?
+        private let hand = StitchHandHover()
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -275,10 +284,18 @@ struct StitchHintArea: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         /// The panel of the menu bar is open while another app is the active one.
-        override func mouseEntered(with event: NSEvent) { showIfNeeded() }
-        override func mouseExited(with event: NSEvent) { StitchHints.shared.leave(self) }
+        override func mouseEntered(with event: NSEvent) {
+            hand.enter { [weak self] in self?.showIfNeeded() }
+        }
+        override func mouseExited(with event: NSEvent) {
+            hand.leave()
+            StitchHints.shared.leave(self)
+        }
         override func viewWillMove(toWindow window: NSWindow?) {
-            if window == nil { StitchHints.shared.leave(self) }
+            if window == nil {
+                hand.leave()
+                StitchHints.shared.leave(self)
+            }
             super.viewWillMove(toWindow: window)
         }
         override func viewDidMoveToWindow() {
@@ -308,7 +325,7 @@ struct StitchHintModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onHover { hovered = $0 }
+            .stitchHandHover { hovered = $0 }
             .background {
                 if hovered {
                     StitchHintArea(words: words, enterOnWindow: true)

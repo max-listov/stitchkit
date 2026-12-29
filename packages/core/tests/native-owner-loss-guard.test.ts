@@ -260,9 +260,13 @@ echo "BUN_BE_BUN=$BUN_BE_BUN"
         ctrl?.on('data', (d: Buffer) => {
           control += d.toString('utf8');
         });
-        const code = await new Promise<number | null>((resolve) =>
-          child.once('close', (exitCode) => resolve(exitCode)),
-        );
+        // The close of the child waits for stdout and stderr, and not for a channel of our own.
+        const [code] = await Promise.all([
+          new Promise<number | null>((resolve) =>
+            child.once('close', (exitCode) => resolve(exitCode)),
+          ),
+          new Promise<void>((resolve) => ctrl?.once('end', resolve)),
+        ]);
         expect(code).toBe(0);
         expect(JSON.parse(control.trim())).toMatchObject({ kind: 'started' });
         expect(stdout).toContain(workDir);

@@ -28,7 +28,7 @@ import {
 } from '../src/entrypoints/tools/connections';
 import { createMcpHandler, validateMcpSchemas } from '../src/entrypoints/tools/mcp';
 import { isRecord } from '../src/internal/typed';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 interface Expression {
   field?: string;

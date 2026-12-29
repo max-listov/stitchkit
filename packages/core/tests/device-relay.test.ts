@@ -298,7 +298,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       transport.connect();
       await eventually(() => agent.getState().status === 'online', 5_000);
 
-      // 1. Mid-flight disconnect produces honest DELIVERY_UNKNOWN (`delivery: 'unknown'`, non-retryable).
+      // 1. Mid-flight disconnect produces honest DELIVERY_UNKNOWN (`delivery: 'possibly-dispatched'`, non-retryable).
       const relayFetch = harness.hub.createRelayFetch({
         accountId: 'alice',
         deviceId: 'mac-alice',
@@ -315,13 +315,13 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       expect(caught).toBeInstanceOf(DeviceRelayError);
       expect(caught).toMatchObject({
         code: 'DELIVERY_UNKNOWN',
-        delivery: 'unknown',
+        delivery: 'possibly-dispatched',
         retryable: false,
       });
       expect((await harness.hub.getDevice('alice', 'mac-alice'))?.status).toBe('offline');
       expect(transitions.at(-1)?.offlineReason).toBe('disconnected');
 
-      // 2. Subsequent call against offline device fails fast with DEVICE_OFFLINE (`delivery: 'not-sent'`).
+      // 2. Subsequent call against offline device fails fast with DEVICE_OFFLINE (`delivery: 'not-dispatched'`).
       let offlineErr: unknown;
       try {
         await relayFetch('/ok');
@@ -330,7 +330,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       }
       expect(offlineErr).toMatchObject({
         code: 'DEVICE_OFFLINE',
-        delivery: 'not-sent',
+        delivery: 'not-dispatched',
         retryable: true,
       });
 
@@ -677,7 +677,10 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       const slow = relayFetch('/hang');
       const busy = relayFetch('/ok');
       await expect(busy).rejects.toMatchObject({ code: 'DEVICE_BUSY', retryable: true });
-      await expect(slow).rejects.toMatchObject({ code: 'TIMEOUT', delivery: 'unknown' });
+      await expect(slow).rejects.toMatchObject({
+        code: 'TIMEOUT',
+        delivery: 'possibly-dispatched',
+      });
 
       // Stream passes params, honors maxFrameBytes/openTimeoutMs, and enforces maxConcurrentStreamsPerDevice.
       const s1 = await harness.hub.openRelayStream({
@@ -794,7 +797,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
       code: 'UNSUPPORTED',
       message: 'Stream is not supported',
       retryable: false,
-      delivery: 'not-sent',
+      delivery: 'not-dispatched',
     });
     expect(isRetryableDeviceRelayError(defaultUnsupported)).toBe(false);
 
@@ -970,7 +973,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
         deviceId: 'mac-alice',
       });
 
-      // 4. Unary RPC error reply preserves UNSUPPORTED with retryable: false and delivery: 'delivered'.
+      // 4. Unary RPC error reply preserves UNSUPPORTED with retryable: false and delivery: 'response-received'.
       const relayFetch = harness.hub.createRelayFetch({
         accountId: 'alice',
         deviceId: 'mac-alice',
@@ -986,7 +989,7 @@ describe('stitchkit/device-relay over live Socket.IO realtime', () => {
         code: 'UNSUPPORTED',
         message: 'RPC operation unsupported on this device',
         retryable: false,
-        delivery: 'delivered',
+        delivery: 'response-received',
         deviceId: 'mac-alice',
       });
     } finally {

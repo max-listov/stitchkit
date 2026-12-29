@@ -1,8 +1,10 @@
 /** One file from a Bun program that runs only its own code. */
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { abortReason } from '../internal/abort-race';
 import { ownAccountHome } from '../internal/account-home';
 import { compileWithBun } from '../internal/bun-compile';
+import { assertTimerMs, withSignalDeadline } from '../internal/deadline';
 import { BunProgramError } from './bun-program-error';
 import { nativePlugins, signedAddons, stageFiles } from './bun-program-parts';
 import { resolveSigningIdentity, signBundle } from './macos/codesign';
@@ -93,7 +95,8 @@ export interface BuildBunProgramOptions {
   readonly splitting?: boolean;
   /**
    * Plugins of the program, for example one that makes a module during the build. Those of StitchKit
-   * go first, so an addon that is a file is signed whoever asks for it.
+   * go first, so an addon that is a file is signed whoever asks for it. They run in this process, and
+   * the compiler in another one: `onBeforeParse`, whose code is native, is refused.
    */
   readonly plugins?: readonly BunProgramPlugin[];
   /**
@@ -125,6 +128,10 @@ export interface BuildBunProgramOptions {
     readonly cachesDir?: string;
   };
   readonly runner?: MacosCommandRunner;
+  /** Stops the build, which then throws `CANCELLED`. A command that signs is let finish first. */
+  readonly signal?: AbortSignal;
+  /** The longest the whole build may take, then it throws `TIMEOUT`. Default: no limit. */
+  readonly timeoutMs?: number;
 }
 
 /** What {@link buildBunProgram} made. */
@@ -163,6 +170,29 @@ async function sign(
   });
 }
 
+/** Runs `work` under the caller's signal and the limit, and says which of them ended it. */
+async function stoppable<T>(
+  { signal, timeoutMs }: Pick<BuildBunProgramOptions, 'signal' | 'timeoutMs'>,
+  work: (stop: AbortSignal | undefined) => Promise<T>,
+): Promise<T> {
+  assertTimerMs('buildBunProgram timeoutMs', timeoutMs);
+  const late = new BunProgramError(
+    'TIMEOUT',
+    `buildBunProgram: the build took longer than ${timeoutMs} ms`,
+  );
+  try {
+    signal?.throwIfAborted();
+    return timeoutMs === undefined
+      ? await work(signal)
+      : await withSignalDeadline(timeoutMs, signal, () => late, work);
+  } catch (error) {
+    if (error === late || !signal?.aborted) throw error;
+    throw new BunProgramError('CANCELLED', 'buildBunProgram: the build was stopped', {
+      cause: abortReason(signal),
+    });
+  }
+}
+
 /**
  * Compiles a program into one file that reads no `bunfig.toml`, `.env`, `tsconfig.json` or
  * `package.json` where it starts: a `bunfig.toml` there could load any file into it. It holds the
@@ -170,9 +200,17 @@ async function sign(
  * `new Worker(new URL('./file.ts', import.meta.url))`. With `signing` every addon in it is signed like the program, because
  * macOS lets a signed program load nothing else. The same code built again is the same program, and
  * `installMacosProgram` answers `current` for it. A build that fails leaves the previous program, and
- * one that succeeds leaves nothing else beside it. Runs in Bun, and the program contains that Bun.
+ * one that succeeds leaves nothing else beside it. Runs in Bun, and the program contains that Bun. The
+ * compiler is a process of its own, so this one keeps its directory and `signal` ends it at once.
  */
 export async function buildBunProgram(
+  options: BuildBunProgramOptions,
+): Promise<BuiltBunProgram> {
+  return stoppable(options, (stop) => buildUntil(stop, options));
+}
+
+async function buildUntil(
+  signal: AbortSignal | undefined,
   options: BuildBunProgramOptions,
 ): Promise<BuiltBunProgram> {
   const {
@@ -240,7 +278,7 @@ export async function buildBunProgram(
     ];
     const inside = '/$bunfs/root';
     const { problems, inputs } = await compileWithBun({
-      ...{ entry, outfile, target, external, plugins, assets },
+      ...{ entry, outfile, target, external, plugins, assets, signal },
       ...{ minify, bytecode, splitting },
       define: {
         __dirname: JSON.stringify(inside),
@@ -253,8 +291,10 @@ export async function buildBunProgram(
         'COMPILE_FAILED',
         `buildBunProgram: ${entry} did not compile: ${problems}`,
       );
+    signal?.throwIfAborted();
     if (isForMac && architecture === 'x64') await removeSignatureOfBun(outfile);
     const signed = signing && signer && (await sign(outfile, work, signing, signer));
+    signal?.throwIfAborted();
     await rename(outfile, outputPath);
     return {
       path: outputPath,

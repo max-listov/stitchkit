@@ -4,6 +4,8 @@
  *
  * Enforces a hard 32-byte (256-bit) CSPRNG entropy floor so stored digests
  * retain a 128-bit post-quantum Grover security margin (PRINCIPLES I4, I12).
+ * A token that is accepted once, within minutes, has a floor of 16 bytes: its
+ * digest is worth nothing by the time anyone could search for it.
  */
 import { randomBytes } from 'node:crypto';
 import { secretsEqual } from '../../internal/secret-equal';
@@ -11,6 +13,9 @@ import { assertSafeLabel, encodeBase64UrlFast, shaDigestHex } from './crypto-sha
 
 /** Minimum CSPRNG byte length for opaque tokens and API keys (256 bits). */
 export const MIN_OPAQUE_TOKEN_BYTES = 32;
+
+/** Minimum CSPRNG byte length for a token that is accepted once (128 bits). */
+const MIN_ONE_TIME_TOKEN_BYTES = 16;
 
 /** Maximum CSPRNG byte length for opaque tokens and API keys. */
 export const MAX_OPAQUE_TOKEN_BYTES = 256;
@@ -25,7 +30,13 @@ export type OpaqueTokenDigestAlgorithm = 'sha256' | 'sha384';
 
 /** Configuration for {@link defineOpaqueToken}. */
 export interface OpaqueTokenConfig {
-  /** Number of CSPRNG bytes to generate (integer 32..256, default 32). */
+  /**
+   * How often the application accepts the token (default `'repeated'`). `'once'` is for a code in a
+   * QR or a link that opens one door within minutes, and allows 16 bytes. Keeping it to one use and
+   * to its time is the application's part: the token does not know that it was used.
+   */
+  readonly use?: 'repeated' | 'once';
+  /** Number of CSPRNG bytes to generate (integer up to 256; from 32, the default, or from 16 with `use: 'once'`, where 16 is the default). */
   readonly bytes?: number;
   /** Optional ASCII prefix prepended to generated tokens (e.g. `'sps_'`). */
   readonly prefix?: string;
@@ -38,7 +49,7 @@ export interface OpaqueTokenConfig {
 }
 
 /** Configuration for {@link definePrefixedApiKey}, where `prefix` is mandatory. */
-export interface PrefixedApiKeyConfig extends OpaqueTokenConfig {
+export interface PrefixedApiKeyConfig extends Omit<OpaqueTokenConfig, 'use'> {
   /** Mandatory ASCII key prefix (2..32 characters, e.g. `'sk_'`, `'ak_'`). */
   readonly prefix: string;
 }
@@ -59,7 +70,7 @@ export interface GeneratedOpaqueToken {
 export interface OpaqueTokenSpec {
   /** Configured prefix (`''` when unprefixed). */
   readonly prefix: string;
-  /** Configured entropy size in bytes (`>= 32`). */
+  /** Configured entropy size in bytes (`>= 32`, or `>= 16` with `use: 'once'`). */
   readonly bytes: number;
   /** Configured digest algorithm (`'sha256'` or `'sha384'`). */
   readonly digest: OpaqueTokenDigestAlgorithm;
@@ -75,14 +86,18 @@ export interface OpaqueTokenSpec {
   verifyDigest(raw: string, expectedDigest: string, context?: string): boolean;
 }
 
-function validateTokenBytes(bytes: number): number {
-  if (
-    !Number.isSafeInteger(bytes) ||
-    bytes < MIN_OPAQUE_TOKEN_BYTES ||
-    bytes > MAX_OPAQUE_TOKEN_BYTES
-  ) {
+function minimumTokenBytes(use: 'repeated' | 'once'): number {
+  if (use === 'repeated') return MIN_OPAQUE_TOKEN_BYTES;
+  if (use === 'once') return MIN_ONE_TIME_TOKEN_BYTES;
+  throw new TypeError(
+    `[stitchkit] opaque token use must be "repeated" or "once" (got ${JSON.stringify(use)})`,
+  );
+}
+
+function validateTokenBytes(bytes: number, minimum: number): number {
+  if (!Number.isSafeInteger(bytes) || bytes < minimum || bytes > MAX_OPAQUE_TOKEN_BYTES) {
     throw new RangeError(
-      `[stitchkit] opaque token bytes must be an integer between ${MIN_OPAQUE_TOKEN_BYTES} and ${MAX_OPAQUE_TOKEN_BYTES} (got ${String(bytes)})`,
+      `[stitchkit] opaque token bytes must be an integer between ${minimum} and ${MAX_OPAQUE_TOKEN_BYTES} (got ${String(bytes)})`,
     );
   }
   return bytes;
@@ -111,12 +126,13 @@ function validateDigest(digest: OpaqueTokenDigestAlgorithm): OpaqueTokenDigestAl
 }
 
 /**
- * Define a domain-free opaque token primitive with a hard 256-bit entropy floor,
+ * Define a domain-free opaque token primitive with a hard 256-bit entropy floor (128 bits for one use),
  * fast pre-database format validation, domain-separated hashing, and constant-time
  * digest verification.
  */
 export function defineOpaqueToken(config: OpaqueTokenConfig = {}): OpaqueTokenSpec {
-  const bytes = validateTokenBytes(config.bytes ?? MIN_OPAQUE_TOKEN_BYTES);
+  const minimum = minimumTokenBytes(config.use ?? 'repeated');
+  const bytes = validateTokenBytes(config.bytes ?? minimum, minimum);
   const digest = validateDigest(config.digest ?? 'sha256');
   const previewLength = validatePreviewLength(
     config.previewLength ?? MAX_PREVIEW_RANDOM_CHARS,
@@ -215,5 +231,5 @@ export function definePrefixedApiKey(config: PrefixedApiKeyConfig): OpaqueTokenS
       `[stitchkit] prefixed API key prefix must match ${PREFIXED_KEY_PATTERN.source} (got ${JSON.stringify(config.prefix)})`,
     );
   }
-  return defineOpaqueToken(config);
+  return defineOpaqueToken({ ...config, use: 'repeated' });
 }

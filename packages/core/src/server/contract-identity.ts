@@ -21,6 +21,7 @@ function serviceOperations(services: readonly ServiceDef[]): FingerprintedOperat
         output: method.outputSchema,
         item: method.stream?.item,
         refuses: method.refuses,
+        refusesOthers: method.refusesOthers,
       });
     }
   }

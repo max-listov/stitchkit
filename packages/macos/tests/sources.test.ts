@@ -6,6 +6,7 @@ import { liveFeedStream } from 'stitchkit/live';
 import { generateSwiftSDK } from 'stitchkit/server';
 import { z } from 'zod';
 import {
+  iosAppSources,
   macosAppSources,
   macosCheckSources,
   macosInstalledLiveSources,
@@ -26,15 +27,20 @@ describe('macosAppSources', () => {
       'StitchApp.swift',
       'StitchArrival.swift',
       'StitchFeed.swift',
+      'StitchHand.swift',
       'StitchHints.swift',
       'StitchHover.swift',
       'StitchLoginItem.swift',
+      'StitchLook.swift',
       'StitchMarks.swift',
       'StitchMenu.swift',
       'StitchMenuBarItem.swift',
       'StitchMenuPanel.swift',
       'StitchNotifications.swift',
       'StitchOwnerAsks.swift',
+      'StitchOwnerChallenge.swift',
+      'StitchPhoneKey.swift',
+      'StitchPhones.swift',
       'StitchProgram.swift',
       'StitchReading.swift',
       'StitchRecords.swift',
@@ -50,6 +56,22 @@ describe('macosAppSources', () => {
       'StitchWork.swift',
     ]);
     for (const path of files) expect(existsSync(path)).toBe(true);
+  });
+
+  test('gives an iPhone the files that need nothing of the Mac', () => {
+    const shared = iosAppSources();
+    expect(shared.map((path) => basename(path))).toEqual([
+      'StitchFeed.swift',
+      'StitchLook.swift',
+      'StitchMarks.swift',
+      'StitchOwnerChallenge.swift',
+      'StitchPhoneKey.swift',
+      'StitchRecords.swift',
+      'StitchState.swift',
+      'StitchWatch.swift',
+      'StitchWork.swift',
+    ]);
+    for (const path of shared) expect(files).toContain(path);
   });
 
   test('keeps the part of a live build apart from what a released app gets', () => {
@@ -115,7 +137,7 @@ describe('macosAppSources', () => {
     const known = new Set(
       `@main @MainActor @Observable @ObservationIgnored @Environment @ViewBuilder @StitchState
        @available @autoclosure @convention @discardableResult @escaping @objc @unchecked @unknown
-       #available #selector #if #endif #fileID #line`.split(/\s+/),
+       #available #selector #if #else #endif #fileID #line`.split(/\s+/),
     );
     const { host, app } = macosInstalledLiveSources();
     const used = [
@@ -132,9 +154,10 @@ describe('macosAppSources', () => {
     expect(used).toContain('@StitchState');
   });
 
-  test('has no look of its own: what macOS has a look for stands in one file', () => {
+  test('has no look of its own: what the system has a look for stands in two files', () => {
+    const system = ['StitchSystemLook.swift', 'StitchLook.swift'];
     for (const path of files) {
-      if (basename(path) === 'StitchSystemLook.swift') continue;
+      if (system.includes(basename(path))) continue;
       const code = readFileSync(path, 'utf8').replace(/^\s*\/\/.*$/gm, '');
       expect(
         code.match(
@@ -142,5 +165,14 @@ describe('macosAppSources', () => {
         ),
       ).toBeNull();
     }
+    // And a colour that both systems share is one of theirs, not a mixed one.
+    const look = readFileSync(
+      files.find((path) => path.endsWith('/StitchLook.swift')) ?? '',
+      'utf8',
+    );
+    const colours = look.match(/\bColor\([^)]*\)/g) ?? [];
+    expect(colours).toHaveLength(8);
+    for (const colour of colours)
+      expect(colour).toMatch(/^Color\((ns|ui)Color: \.\w+\)$/);
   });
 });

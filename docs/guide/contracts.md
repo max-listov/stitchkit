@@ -59,6 +59,7 @@ export const users = defineContract({ prefix: 'users' }, {
 | `input` | no | Zod schema for the **request body** (or query, for GET/DELETE) |
 | `output` | no | Zod schema for the **response body**; its presence declares a JSON result (`null` is data, `undefined` is not) |
 | `scope` | no | access scope for this endpoint — see [Auth & errors](./auth-and-errors.md) |
+| `refuses` | no | the codes the operation refuses with, and with `refusesOthers: true` that there are more — see [Auth & errors](./auth-and-errors.md#the-codes-an-operation-refuses-with) |
 | `expose` | no | which transports carry this endpoint — see [below](#transports) |
 | `tool` | no | what the tool surfaces (MCP / agent / CLI) read that HTTP does not — see [below](#tool-options-tool) |
 | `multipart` | no | typed file fields, cardinality, delivery and upload policy — see [below](#file-uploads) |

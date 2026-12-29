@@ -268,7 +268,7 @@ struct Live {
             seen.append((lamps.isCurrent ? "" : "old ") + on)
             if seen.count == 6 { break }
         }
-        check(seen == ["desk+hall", "desk", "desk+hall", "old desk+hall", "", ""], "\(seen)")
+        check(seen == ["desk+hall", "desk", "desk+hall", "", "", "hall"], "\(seen)")
         guard case .server(let refused) = await failure({
             for try await _ in control.followLamps(params: .init(floor: "closed"), apply: { _, _ in }) {}
         }) else { fatalError("a feed that is refused") }

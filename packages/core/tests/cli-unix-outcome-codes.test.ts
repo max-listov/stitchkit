@@ -5,9 +5,10 @@
  * throws with is derived from it and the CLI recognises a transport failure by it,
  * so a code added to the transport cannot fall through the projection unseen.
  */
+
 import { expect, test } from 'bun:test';
+import { DeliveryStateSchema } from '../src/internal/delivery-state';
 import {
-  UNIX_CLIENT_DELIVERY_STATES,
   UNIX_CLIENT_TRANSPORT_ERROR_CODES,
   UnixClientTransportError,
 } from '../src/internal/unix-client-error';
@@ -28,8 +29,8 @@ test('every Unix transport code reaches the CLI as itself', () => {
 });
 
 test('every Unix delivery state reaches the CLI as itself', () => {
-  expect(UNIX_CLIENT_DELIVERY_STATES.length).toBeGreaterThan(0);
-  for (const delivery of UNIX_CLIENT_DELIVERY_STATES) {
+  expect(DeliveryStateSchema.options.length).toBeGreaterThan(0);
+  for (const delivery of DeliveryStateSchema.options) {
     const projected = projectCliUnixFailure(
       toolResultFromError(
         new UnixClientTransportError('UNIX_RESPONSE_ABORTED', 'failed', delivery),

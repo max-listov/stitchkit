@@ -284,6 +284,7 @@ async function inProcessProof() {
 async function compiledProof() {
   const binary = join(scratch, 'remote-cli');
   const entry = join(dirname(fileURLToPath(import.meta.url)), 'remote-http-cli.mjs');
+  // compiles-in: the temporary copy of this project that the consumer lane works in and removes.
   const build = await subprocess('bun', [
     'build',
     '--compile',

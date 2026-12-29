@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/server/implement';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { executeToolMethod } from '../src/tools/execute';
 import { buildToolManifest } from '../src/tools/manifest';
 import { collectTools, formatToolError } from '../src/tools/mount';
 import { coerceJsonArgs } from '../src/tools/schema/coerce';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 // ─── Gap 1: JSON coercion ───────────────────────────────────────────────
 

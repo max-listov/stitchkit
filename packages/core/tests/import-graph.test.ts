@@ -104,6 +104,8 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   application: ['contract', 'internal', 'live', 'observability', 'server', 'telegram'],
   geo: ['application', 'internal'],
   xlsx: ['contract', 'primitives'],
+  // Its watch is a live feed.
+  'spoken-commands': ['contract', 'internal', 'live'],
   tracking: ['browser', 'contract', 'internal'],
   server: [
     'browser',

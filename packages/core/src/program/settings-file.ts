@@ -1,4 +1,4 @@
-/** `settings.json` and the journal beside the state: what is read, and how one value is taken from it. */
+/** The file of the settings and the journal beside the state: what is read, and how one value is taken from it. */
 import { join } from 'node:path';
 import { z } from 'zod';
 import { isMarkedSecret, showAs } from '../env/secret';
@@ -20,8 +20,23 @@ const MAX_SETTINGS_BYTES = 4 * 1024 * 1024;
 export type Definitions = Readonly<Record<string, SettingDefinition>>;
 export type Stored = Readonly<Record<string, unknown>>;
 
-export const settingsPath = (folders: ProgramFolders) =>
-  join(folders.config, 'settings.json');
+/** Which file: one name inside the `config` folder. */
+export interface SettingsFile {
+  readonly folders: ProgramFolders;
+  readonly file: string;
+}
+
+export const settingsPath = ({ folders, file }: SettingsFile) =>
+  join(folders.config, file);
+
+/** A name that leads out of the folder would put the settings where nobody looks for them. */
+export function settingsFileName(name: string): string {
+  if (name !== '' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name)) return name;
+  throw new TypeError(
+    `[stitchkit] the file of the settings is a name inside the config folder, got ${JSON.stringify(name)}`,
+  );
+}
+
 export const journalPath = (folders: ProgramFolders) =>
   join(folders.state, 'settings-journal.json');
 

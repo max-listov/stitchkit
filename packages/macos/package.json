@@ -21,6 +21,7 @@
   "files": [
     "dist",
     "Sources",
+    "Shared",
     "Live",
     "LiveApp",
     "LiveHost",

@@ -1,7 +1,5 @@
 import { realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { z } from 'zod';
-import { AppError } from '../../../contract/errors';
 import { assertTimerMs } from '../../../internal/deadline';
 import type { UnixPeer } from '../../../internal/local-peer';
 import { createLiveFeed } from '../../../live/feed';
@@ -10,19 +8,16 @@ import type { MacosAppPlace } from '../app-install';
 import { startMacosAppQuietly } from '../app-start';
 import { MacosCodesignError } from '../codesign';
 import { verifyPeerApp } from '../peer-app';
-import {
-  type MacosOwnerAnswer,
-  type MacosOwnerAskState,
-  OwnerWordsSchema,
-} from './owner-contract';
-import { type MacosOwnerErrorCode, macosOwnerErrors } from './owner-errors';
+import { createOwnerChallenges } from './owner-challenges';
+import type { MacosOwnerAnswer, MacosOwnerAskState } from './owner-contract';
+import { type MacosOwnerPhone, ownerPhone } from './owner-phone';
+import { ownerRefusal } from './owner-refusal';
+import { ownerWordsOf } from './owner-words';
 
 /** A person needs a moment to find the finger. */
 const ANSWER_MS = 2 * 60_000;
 const START_MS = 20_000;
 const LOOK_MS = 100;
-/** They turn the text around them, so a question could read as another one. */
-const TURNS_TEXT = /[\u202a-\u202e\u2066-\u2069]/g;
 
 /** What the owner is asked, in the words of the service. */
 export interface MacosOwnerQuestion {
@@ -63,6 +58,16 @@ export interface MacosOwnerAsksOptions {
   readonly answerMs?: number;
   /** How long the app may take before it listens. Default twenty seconds. */
   readonly startMs?: number;
+  /** Lets a phone that the owner allowed in the app answer as well. Without it no phone can. */
+  readonly phone?: MacosOwnerPhoneOptions;
+}
+
+/** Who a phone answers to. A signature given to another program or another Mac allows nothing here. */
+export interface MacosOwnerPhoneOptions {
+  /** What the phone calls the program. */
+  readonly programName: string;
+  /** This Mac: an ID that stays, which the app knows too, and a name to show. */
+  readonly machine: { readonly id: string; readonly name: string };
 }
 
 /** Asks the owner of the Mac through the app, and holds the call until there is an answer. */
@@ -90,36 +95,14 @@ export interface MacosOwnerAsks {
   answer(peer: UnixPeer | undefined, answer: MacosOwnerAnswer): Promise<{ ok: true }>;
   /** Withdraws every question and ends the stream. For the shutdown of the service. */
   close(): void;
+  /** There with the option `phone`. */
+  readonly phone?: MacosOwnerPhone;
 }
 
 interface Standing {
   readonly ask: NonNullable<MacosOwnerAskState['ask']>;
   readonly key: string | undefined;
   readonly end: PromiseWithResolvers<MacosOwnerDecision>;
-}
-
-function refusal(
-  code: MacosOwnerErrorCode,
-  message: string,
-  options: { hint?: string; cause?: unknown } = {},
-): AppError<MacosOwnerErrorCode> {
-  const { status, retryable } = macosOwnerErrors.definitions[code];
-  return new AppError(code, { message, status, retryable, ...options });
-}
-
-function wordsOf({
-  reason,
-  details = [],
-}: MacosOwnerQuestion): z.infer<typeof OwnerWordsSchema> {
-  const straight = (text: string) => text.replace(TURNS_TEXT, '');
-  return OwnerWordsSchema.parse({
-    // A line of its own could look like the words of macOS.
-    reason: straight(reason).replace(/\s+/g, ' ').trim(),
-    details: details.map(({ label, value }) => ({
-      label: straight(label),
-      value: straight(value),
-    })),
-  });
 }
 
 /**
@@ -133,6 +116,10 @@ function wordsOf({
  * The app follows `asks` and answers with `answer`; `macosOwnerEndpoints` of
  * `stitchkit/service-host/macos/contract` declares both.
  */
+export function createMacosOwnerAsks(
+  options: MacosOwnerAsksOptions & { readonly phone: MacosOwnerPhoneOptions },
+): MacosOwnerAsks & { readonly phone: MacosOwnerPhone };
+export function createMacosOwnerAsks(options: MacosOwnerAsksOptions): MacosOwnerAsks;
 export function createMacosOwnerAsks({
   app,
   teamIdentifier,
@@ -140,6 +127,7 @@ export function createMacosOwnerAsks({
   installHint,
   answerMs = ANSWER_MS,
   startMs = START_MS,
+  phone,
 }: MacosOwnerAsksOptions): MacosOwnerAsks {
   assertTimerMs('createMacosOwnerAsks answerMs', answerMs);
   assertTimerMs('createMacosOwnerAsks startMs', startMs);
@@ -151,11 +139,24 @@ export function createMacosOwnerAsks({
   let closed = false;
 
   // One at a time: two questions over each other, and a person answers the wrong one.
-  const state = (): MacosOwnerAskState => ({ ask: standing[0]?.ask ?? null });
+  const state = (): MacosOwnerAskState => ({
+    ask: standing[0]?.ask ?? null,
+    phone: challenges?.check() ?? null,
+  });
   const feed = createLiveFeed<MacosOwnerAskState, MacosOwnerAskState>({
     state,
     key: () => 'ask',
   });
+  const challenges =
+    phone &&
+    createOwnerChallenges({
+      party: {
+        program: { id: app.bundleIdentifier, name: phone.programName },
+        machine: { id: phone.machine.id, name: phone.machine.name },
+      },
+      standsMs: answerMs,
+      changed: () => feed.publish(state()),
+    });
   function changed() {
     feed.publish(state());
     for (const listener of [...listeners]) listener();
@@ -166,7 +167,7 @@ export function createMacosOwnerAsks({
     const place = await realpath(app.bundlePath).catch(() => app.bundlePath);
     const programs = join(place, 'Contents', 'MacOS');
     if (!peer?.executable || dirname(peer.executable) !== programs)
-      throw refusal('OWNER_APP_REQUIRED', 'Only the app of the owner may do this.', {
+      throw ownerRefusal('OWNER_APP_REQUIRED', 'Only the app of the owner may do this.', {
         hint: installHint,
       });
     try {
@@ -178,7 +179,7 @@ export function createMacosOwnerAsks({
         runner: app.runner,
       });
     } catch (cause) {
-      turnedAway = refusal(
+      turnedAway = ownerRefusal(
         'OWNER_APP_REQUIRED',
         cause instanceof MacosCodesignError && cause.code === 'VERIFICATION_FAILED'
           ? 'The app is not signed by the developer of this service.'
@@ -194,17 +195,17 @@ export function createMacosOwnerAsks({
     turnedAway = undefined;
     const start = await startMacosAppQuietly(app, quietArgs);
     if (start.state === 'missing')
-      throw refusal('OWNER_APP_MISSING', 'The app is not installed on this Mac.', {
+      throw ownerRefusal('OWNER_APP_MISSING', 'The app is not installed on this Mac.', {
         hint: installHint,
       });
-    if (start.state === 'failed') throw refusal('OWNER_APP_SILENT', start.reason);
+    if (start.state === 'failed') throw ownerRefusal('OWNER_APP_SILENT', start.reason);
     const until = performance.now() + startMs;
     while (feed.readers === 0) {
-      if (closed || standing.length === 0) return;
+      if (closed || (standing.length === 0 && !challenges?.stands())) return;
       if (performance.now() >= until)
         throw (
           turnedAway ??
-          refusal(
+          ownerRefusal(
             'OWNER_APP_SILENT',
             start.state === 'runs'
               ? 'The app runs and does not listen to questions.'
@@ -216,10 +217,22 @@ export function createMacosOwnerAsks({
     }
   }
 
+  /** Opens a closed app once, however many wait for it. */
+  function wake(): Promise<void> {
+    if (feed.readers > 0) return Promise.resolve();
+    coming ??= bringApp().finally(() => {
+      coming = undefined;
+    });
+    return coming;
+  }
+
+  const answers = challenges && ownerPhone({ challenges, wake, isClosed: () => closed });
+
   return {
+    ...(answers && { phone: answers }),
     async ask(question, { signal } = {}) {
       const { key } = question;
-      const words = wordsOf(question);
+      const words = ownerWordsOf(question);
       if (closed || signal?.aborted) return 'withdrawn';
       if (key !== undefined && isAsking(key)) return 'already-asked';
       const end = Promise.withResolvers<MacosOwnerDecision>();
@@ -229,12 +242,7 @@ export function createMacosOwnerAsks({
       signal?.addEventListener('abort', leave, { once: true });
       standing.push(one);
       changed();
-      if (feed.readers === 0) {
-        coming ??= bringApp().finally(() => {
-          coming = undefined;
-        });
-        coming.catch(end.reject);
-      }
+      wake().catch(end.reject);
       try {
         return await end.promise;
       } finally {
@@ -258,15 +266,25 @@ export function createMacosOwnerAsks({
     },
     async answer(peer, { id, answer }) {
       await requireApp(peer);
-      const end = standing.find(({ ask }) => ask.id === id)?.end;
-      if (answer === 'failed')
-        end?.reject(refusal('OWNER_NOT_ASKED', 'macOS could not ask the owner.'));
-      else end?.resolve(answer);
+      const one = standing.find(({ ask }) => ask.id === id);
+      if (answer === 'failed') {
+        const unasked = ownerRefusal('OWNER_NOT_ASKED', 'macOS could not ask the owner.');
+        one?.end.reject(unasked);
+        challenges?.fail(id, unasked);
+        return { ok: true };
+      }
+      one?.end.resolve(answer);
+      // The first answer counts, wherever it was given.
+      if (one?.key !== undefined) challenges?.end(one.key);
+      const allowed = challenges?.answer(id, answer === 'confirmed');
+      if (allowed !== undefined)
+        standing.find(({ key }) => key === allowed)?.end.resolve('withdrawn');
       return { ok: true };
     },
     close() {
       closed = true;
       for (const { end } of standing) end.resolve('withdrawn');
+      challenges?.end();
       feed.close();
     },
   };

@@ -371,6 +371,7 @@ export {
   type CreditAcquireResult,
   type CreditAcquireWaitOptions,
   type CreditLease,
+  type CreditRefusalReason,
   type CreditWaitRefusalReason,
   type CreditWaitResult,
   type CreditWindow,
@@ -378,4 +379,12 @@ export {
   CreditWindowSnapshotSchema,
   createCreditWindow,
 } from '../internal/credit-window';
+export {
+  type CreditGrantResult,
+  type CreditSpendResult,
+  type CreditSpendWaitResult,
+  createRemoteCreditWindow,
+  type RemoteCreditWindow,
+  type RemoteCreditWindowConfig,
+} from '../internal/remote-credit-window';
 export type { SqliteDatabase, SqliteStatement, SqliteValue } from '../internal/sqlite';

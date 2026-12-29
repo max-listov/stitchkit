@@ -12,6 +12,7 @@ import { isRecord } from '../internal/typed';
 import type { OperationIdentity } from '../server/types';
 import type { ToolOperation } from './execute';
 import { assertNoLegacyTransports } from './internal/expose';
+import { listedSchemaOf } from './internal/listed-schema';
 import type { ProjectedRuntimeTool } from './internal/surface-projector';
 import type { MountableTool } from './mount';
 import type {
@@ -149,6 +150,21 @@ export function defineRuntimeTool<
 export function defineRuntimeTool(
   definition: RuntimeToolDefinition,
 ): RuntimeToolDefinition {
+  checkedRuntimeTool(definition);
+  assertToolShown(`Runtime tool "${definition.name}"`, definition.shown, {
+    input: [definition.input],
+    output: definition.output,
+  });
+  return definition;
+}
+
+/**
+ * Every rule of a definition that needs none of its schemas. A tool that a server listed builds them
+ * when they are read, and looks at its own `shown` then.
+ */
+export function checkedRuntimeTool(
+  definition: RuntimeToolDefinition,
+): RuntimeToolDefinition {
   assertNoLegacyTransports(definition, `Runtime tool "${definition.name}"`);
   assertRuntimeToolEffect(definition.name, definition.identity.effect);
   assertOperationReadConsistency(
@@ -157,10 +173,6 @@ export function defineRuntimeTool(
     definition.annotations,
     'annotations',
   );
-  assertToolShown(`Runtime tool "${definition.name}"`, definition.shown, {
-    input: [definition.input],
-    output: definition.output,
-  });
   if (definition.expose?.length === 0) {
     throw new Error(
       `Runtime tool "${definition.name}" must expose at least one transport`,
@@ -264,7 +276,9 @@ export function agentPresenterOf(
   return isRecord(present) && isAgentPresenter(present.agent) ? present.agent : undefined;
 }
 
-function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdentity {
+function runtimeToolIdentity(
+  definition: RuntimeToolDefinition,
+): Omit<OperationIdentity, 'shown'> {
   assertRuntimeToolEffect(definition.name, definition.identity.effect);
   assertOperationReadConsistency(
     `Runtime tool "${definition.name}"`,
@@ -282,7 +296,6 @@ function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdenti
     effect: definition.identity.effect,
     meta: definition.identity.meta,
     annotations: definition.annotations,
-    shown: definition.shown,
     ui: definition.ui,
     mcp: definition.mcp,
   };
@@ -292,8 +305,16 @@ function runtimeToolIdentity(definition: RuntimeToolDefinition): OperationIdenti
 export function runtimeToolOperation(definition: RuntimeToolDefinition): ToolOperation {
   return {
     ...runtimeToolIdentity(definition),
-    inputSchema: definition.input,
-    outputSchema: definition.output,
+    // Read when they are needed: a tool that a server listed builds them then.
+    get shown() {
+      return definition.shown;
+    },
+    get inputSchema() {
+      return definition.input;
+    },
+    get outputSchema() {
+      return definition.output;
+    },
     handler: definition.handler,
   };
 }
@@ -306,8 +327,13 @@ export function runtimeToolMountable(
   return {
     method: runtimeToolOperation(definition),
     name: projected.name,
-    argumentSchema: definition.input,
-    presentationSchema: projected.presentationSchema,
+    get argumentSchema() {
+      return definition.input;
+    },
+    get presentationSchema() {
+      return projected.presentationSchema;
+    },
+    fields: listedSchemaOf(definition)?.fields,
     shouldExtend: false,
   };
 }

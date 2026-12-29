@@ -1,7 +1,7 @@
 import { Agent, request as httpRequest, type IncomingMessage } from 'node:http';
+import type { DeliveryState } from '../internal/delivery-state';
 import { errnoOf } from '../internal/errno';
 import {
-  type UnixClientDeliveryState,
   UnixClientTransportError,
   unixTransportError,
 } from '../internal/unix-client-error';
@@ -179,7 +179,7 @@ export interface NodeUnixLaneConfig {
   readonly maxHeaderBytes: number;
   readonly verifyTarget: () => void;
   readonly isClosed: () => boolean;
-  readonly closedError: (delivery: UnixClientDeliveryState) => UnixClientTransportError;
+  readonly closedError: (delivery: DeliveryState) => UnixClientTransportError;
 }
 
 export type NodeUnixDispatchOutcome =

@@ -17,7 +17,6 @@ import { createNativePackaging } from '../src/entrypoints/files/packaging';
 import { runNativeCommand } from '../src/entrypoints/process';
 import { WORK_ORIGIN_ENV, WorkOriginSchema } from '../src/entrypoints/service-host/work';
 import { nativePlugin } from '../src/files/native-packaging-plugin';
-import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
 import { carriedEnv, carryEnv, requireCarriedEnv } from '../src/process/carried-env';
 import {
   OWNER_LOSS_GUARD_FLAG,
@@ -32,6 +31,7 @@ import {
   packageSelfEntry,
 } from '../src/process/package-entry';
 import { parseWorkRootArgs, WORK_ROOT_FLAG } from '../src/process/work-root';
+import { withIsolatedBuildCwd } from './support/isolated-build-cwd';
 import {
   reapAfterEachTest,
   trackGroupLeader,
@@ -343,6 +343,7 @@ describe.skipIf(!POSIX)('bun build --compile package process integration', () =>
     const outfile = join(root, name);
     await writeFile(entry, source);
     if (process.platform === 'darwin') {
+      // compiles-in: withIsolatedBuildCwd runs the build in a folder of its own and removes it.
       const built = await withIsolatedBuildCwd(entry, () =>
         Bun.build({
           entrypoints: [entry],

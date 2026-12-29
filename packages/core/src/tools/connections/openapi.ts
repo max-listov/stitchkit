@@ -4,6 +4,7 @@ import { sanitizeHttpUrl } from '../../internal/http-url';
 import { setOwnMember } from '../../internal/own-member';
 import { isRecord } from '../../internal/typed';
 import { assertNoLegacyTransports } from '../internal/expose';
+import { jsonSchemaBytes, recordListedSchema } from '../internal/listed-schema';
 import { defineRuntimeTool, type RuntimeToolDefinition } from '../runtime-tool';
 import { ConnectionAuthorizationRequiredError, ConnectionRequestError } from './errors';
 import { fetchConnection } from './http';
@@ -19,12 +20,11 @@ import { assertOpenApiOperation, resolveOpenApiDocument } from './openapi-docume
 import { type ConnectionReadContext, connectionReadContext } from './operation-limits';
 import {
   type ConnectionToolSkipReporter,
+  listedInputSchema,
   mountToolsTolerantly,
   sanitizeToolName,
   withConnectionToken,
-  zodObjectFromJsonSchema,
 } from './runtime';
-import { jsonSchemaBytes, recordForeignSchemaBytes } from './schema-budget';
 import { assertAllowedHost, assertConnectionUrl, connectionAllowedHosts } from './ssrf';
 import type { OpenApiConnection } from './types';
 
@@ -83,7 +83,7 @@ export async function mountOpenApiConnection(
         typeof document.openapi === 'string' && document.openapi.startsWith('3.0.')
           ? 'openapi-3.0'
           : '2020-12';
-      const input = zodObjectFromJsonSchema(schema, { dialect });
+      const input = listedInputSchema(schema, { dialect });
       const auth = resolveAuth(document, entry.operation);
       const definition = defineRuntimeTool({
         name,
@@ -94,7 +94,9 @@ export async function mountOpenApiConnection(
           method: entry.method,
         },
         ...(connection.expose && { expose: connection.expose }),
-        input,
+        get input() {
+          return input.read();
+        },
         output: z.unknown(),
         handler: (context) =>
           withConnectionToken(
@@ -175,7 +177,10 @@ export async function mountOpenApiConnection(
             },
           ),
       });
-      recordForeignSchemaBytes(definition, jsonSchemaBytes(schema));
+      recordListedSchema(definition, {
+        bytes: jsonSchemaBytes(schema),
+        fields: input.fields,
+      });
       return definition;
     },
     onSkipped,

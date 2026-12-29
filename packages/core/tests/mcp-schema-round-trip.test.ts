@@ -13,9 +13,9 @@ import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
 import { isRecord } from '../src/internal/typed';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { mountMcp } from '../src/tools/mcp/mount';
 import { buildToolPresentationSchema } from '../src/tools/schema/presentation';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 /** A recursive field — the shape that makes the emitter reach for `$ref`. */
 const TreeNode: z.ZodType = z.lazy(() =>

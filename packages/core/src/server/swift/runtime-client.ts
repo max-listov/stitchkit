@@ -82,13 +82,14 @@ extension StitchClient {
     }
 
     static func request(
-        _ id: String, _ method: String, _ target: String, _ body: Data?, streams: Bool = false
+        _ id: String, _ method: String, _ target: String, _ body: Data?, timeout: TimeInterval,
+        streams: Bool = false
     ) -> StitchRequest {
         var headers = ["Accept": "application/json"]
         if body != nil { headers["Content-Type"] = "application/json" }
         return StitchRequest(
             operation: id, method: method, target: target, headers: headers, body: body,
-            streams: streams)
+            streams: streams, timeout: timeout)
     }
 
     /// \`promise\` is what the contract guarantees about an output that is itself a literal.
@@ -96,8 +97,10 @@ extension StitchClient {
         _ operation: StitchOperation<Output>, _ target: String, body: Data? = nil,
         timeout: TimeInterval?, promise: (@Sendable (Output) -> Bool)? = nil
     ) async throws -> Output {
-        let request = Self.request(operation.id, operation.method, target, body)
-        return try await Self.within(timeout ?? operation.timeout) {
+        let limit = timeout ?? operation.timeout
+        let request = Self.request(
+            operation.id, operation.method, target, body, timeout: min(limit, operation.timeout))
+        return try await Self.within(limit) {
             let response = try await open(request, repeatable: operation.repeatable)
             let data = try await Self.collect(response.body)
             // Decoded here, in the child task: a large answer does not hold the caller's actor.
@@ -109,8 +112,10 @@ extension StitchClient {
         _ operation: StitchOperation<StitchNothing>, _ target: String, body: Data? = nil,
         timeout: TimeInterval?
     ) async throws {
-        let request = Self.request(operation.id, operation.method, target, body)
-        try await Self.within(timeout ?? operation.timeout) {
+        let limit = timeout ?? operation.timeout
+        let request = Self.request(
+            operation.id, operation.method, target, body, timeout: min(limit, operation.timeout))
+        try await Self.within(limit) {
             let response = try await open(request, repeatable: operation.repeatable)
             _ = try await Self.collect(response.body)
         }
@@ -141,6 +146,10 @@ extension StitchClient {
         try Task.checkCancellation()
         guard let refusal = try? JSONDecoder().decode(StitchErrorEnvelope.self, from: data) else {
             throw StitchClientError.http(status: response.status)
+        }
+        // Both sides count the same time. Which of them notices first is not for the caller to tell apart.
+        if response.status == 408, refusal.error.code == "REQUEST_TIMEOUT" {
+            throw StitchClientError.timedOut(after: request.timeout)
         }
         throw refusal.error.error(
             status: response.status, requestId: response.headers["x-request-id"])

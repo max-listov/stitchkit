@@ -20,10 +20,15 @@ import { readReleaseTrain } from './release-train';
 const root = resolve(import.meta.dir, '..');
 const cli = join(root, 'packages/create-stitchkit/src/cli.ts');
 /** `needs` is the first StitchKit a template runs on, while that version may still be unpublished. */
-const TEMPLATES: readonly { name: string; needs?: string }[] = [
+const TEMPLATES: readonly {
+  name: string;
+  needs?: string;
+  scripts?: readonly string[];
+}[] = [
   { name: 'agent', needs: '0.152.0' },
   { name: 'telegram-bot' },
-  { name: 'local-service', needs: '0.152.0' },
+  // The first version whose `connectLocalService` opens nothing.
+  { name: 'local-service', needs: '0.154.0', scripts: ['sdk:pack'] },
   { name: 'site' },
 ];
 
@@ -61,7 +66,7 @@ const parent = await mkdtemp(join(tmpdir(), 'stitchkit-generated-'));
 try {
   const range = await catalogRange();
   const isRelease = await isStarterRelease();
-  for (const { name: template, needs } of TEMPLATES) {
+  for (const { name: template, needs, scripts = [] } of TEMPLATES) {
     if (needs && Bun.semver.order(range.replace(/^[^\d]*/, ''), needs) < 0) {
       const why = `${template} needs StitchKit ${needs}, and the starter catalog names ${range}`;
       // Between trains this is the ordinary order: the framework first, the starter after it.
@@ -77,7 +82,8 @@ try {
     await run(['bun', 'run', 'check'], destination);
     await run(['bun', 'run', 'lint'], destination);
     await run(['bun', 'test'], destination);
-    await run(['bun', 'run', 'build'], destination);
+    for (const script of ['build', ...scripts])
+      await run(['bun', 'run', script], destination);
     console.log(
       `[generated-templates-lane] ${template}: generated, installed, checked, linted, tested, built in ${Math.round(performance.now() - started)} ms`,
     );

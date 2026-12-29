@@ -59,15 +59,14 @@ export async function runStreamCommand<
   const { stdout, stderr, exit } = session.io;
   const command = stream.tool.name;
   if (options.wait || options.outputDir !== undefined || options.view !== undefined) {
-    step.refuse();
+    const message = `--wait, --output-dir and aggregate views do not apply to stream command "${command}"`;
+    step.refuse(message);
     return exit(
       refuseCommandLine(
         config,
         { stdout, stderr },
         { command, json: options.json },
-        {
-          message: `--wait, --output-dir and aggregate views do not apply to stream command "${command}"`,
-        },
+        { message },
       ),
     );
   }

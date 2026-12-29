@@ -21,6 +21,7 @@ import { computeSha256Hex } from '../artifact-manifest';
 import { createDefaultLaunchdHostAdapter, lintLaunchdPlist } from '../launchd-plist';
 import type { PlistValue } from '../plist-xml';
 import { MacosAppError } from './app-error';
+import { assertKeychainGroup } from './app-profile';
 import { renderBundleInfoPlist } from './bundle-plist';
 import { signMultiComponentAppBundle } from './bundle-sign';
 import type { AppBundleSigningComponent } from './bundle-sign-plan';
@@ -172,6 +173,11 @@ export interface BuildMacosAppOptions {
     readonly teamIdentifier?: string;
     /** Absolute path of the entitlements of the app and its main program. */
     readonly entitlementsPath?: string;
+    /**
+     * Absolute path of a provisioning profile of Apple, which gets into the app. Entitlements that
+     * Apple restricts need one, `keychain-access-groups` among them.
+     */
+    readonly provisioningProfilePath?: string;
     /** Apple's timestamp, required for notarisation. Default `true`; needs the network. */
     readonly timestamp?: boolean;
   };
@@ -322,6 +328,10 @@ async function assemble(input: {
     });
   }
 
+  const profile = options.signing?.provisioningProfilePath;
+  if (profile !== undefined)
+    await copyFile(profile, join(contents, 'embedded.provisionprofile'));
+
   const infoPlist = renderBundleInfoPlist({
     bundleIdentifier: options.bundleIdentifier,
     bundleName: options.name,
@@ -381,6 +391,13 @@ export async function buildMacosApp(
   assertOptions(options, executableName);
   const runner = options.runner ?? createDefaultMacosCommandRunner();
   const signing = options.signing ?? {};
+  if (signing.provisioningProfilePath !== undefined)
+    assertAbsolute('signing.provisioningProfilePath', signing.provisioningProfilePath);
+  await assertKeychainGroup({
+    entitlementsPath: signing.entitlementsPath,
+    provisioningProfilePath: signing.provisioningProfilePath,
+    invalid,
+  });
   await mkdir(options.outputDirectory, { recursive: true });
   const work = await mkdtemp(join(options.outputDirectory, '.build-'));
   try {

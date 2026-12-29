@@ -4,8 +4,15 @@ export class CliArgumentError extends Error {
   /** The name of an option that the command does not have, without its dashes and its value. */
   readonly unknownOption: string | undefined;
 
-  constructor(message: string, options?: ErrorOptions & { unknownOption?: string }) {
+  /** The message without the value that was given, where the message quotes one. */
+  readonly reason: string;
+
+  constructor(
+    message: string,
+    options?: ErrorOptions & { unknownOption?: string; reason?: string },
+  ) {
     super(message, options);
+    this.reason = options?.reason ?? message;
     this.unknownOption = options?.unknownOption;
   }
 }

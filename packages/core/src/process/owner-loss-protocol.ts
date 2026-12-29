@@ -1,5 +1,5 @@
 import { carryEnv } from './carried-env';
-import { resolveNativeOwnerLossGuard } from './native-guard';
+import { resolveNativeOwnerLossGuard, tellOfGuardFallback } from './native-guard';
 import { packageSelfCommand } from './package-entry';
 import { serviceProgram } from './service-helper';
 
@@ -70,6 +70,7 @@ export function resolveOwnerLossGuardInvocation(options: {
       }),
     };
   }
+  tellOfGuardFallback(options.fallbackEntry);
   return {
     entry: options.fallbackEntry,
     signalTarget: options.signalTarget,

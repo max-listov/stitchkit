@@ -135,7 +135,9 @@ function buildToolArgs(
     }
   }
   if (pi < positionals.length) {
-    throw new CliArgumentError(`Unexpected positional argument "${positionals[pi]}"`);
+    throw new CliArgumentError(`Unexpected positional argument "${positionals[pi]}"`, {
+      reason: 'Unexpected positional argument',
+    });
   }
 
   // A plain `--meta {json}` and a dotted `--meta.a` fight over the same root:

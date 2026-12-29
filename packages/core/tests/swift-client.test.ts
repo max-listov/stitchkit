@@ -8,9 +8,10 @@ import { describe, expect, test } from 'bun:test';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generateSwiftSDK } from '../src/entrypoints/server';
+import { generateSwiftSDK, type SwiftSDKOptions } from '../src/entrypoints/server';
 import { selection } from './fixtures/swift-sdk/example';
 import { serveJoinedFrames } from './fixtures/swift-sdk/joined';
+import { relayClient, serveRelay } from './fixtures/swift-sdk/relay';
 import { serveSwiftChecks } from './fixtures/swift-sdk/server';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
@@ -63,21 +64,20 @@ async function spawned(
   return out;
 }
 
-/** The generated files and one program beside them, compiled as one module. */
+/** The generated files and a program beside them, compiled as one module. */
 async function compiled(
-  program: string,
+  programs: string | readonly string[],
   body: (directory: string) => Promise<void>,
   mode: readonly string[] = [],
+  client: SwiftSDKOptions = selection,
 ) {
+  const own = [programs].flat().map((program) => `${program}.swift`);
   // A socket path has room for about a hundred bytes, so the directory name is short.
   const directory = await mkdtemp(join(tmpdir(), 'swift-'));
   try {
-    const files = Object.entries(generateSwiftSDK(selection));
+    const files = Object.entries(generateSwiftSDK(client));
     for (const [name, source] of files) await Bun.write(join(directory, name), source);
-    await copyFile(
-      join(FIXTURES, `${program}.swift`),
-      join(directory, `${program}.swift`),
-    );
+    for (const name of own) await copyFile(join(FIXTURES, name), join(directory, name));
     const options = [
       '-swift-version',
       '6',
@@ -85,7 +85,7 @@ async function compiled(
       '-parse-as-library',
       ...mode,
     ];
-    const sources = [...files.map(([name]) => name), `${program}.swift`];
+    const sources = [...files.map(([name]) => name), ...own];
     await run(directory, ['swiftc', ...options, ...sources, '-o', 'program']);
     await body(directory);
   } finally {
@@ -145,6 +145,32 @@ describe.skipIf(!available)('generated Swift client', () => {
         await server.stop();
       }
     });
+  }, 180_000);
+
+  test('does the same over URLSession, a Unix socket and calls of a named service', async () => {
+    await compiled(
+      ['Relay', 'ServiceConnection', 'Relayed'],
+      async (directory) => {
+        const server = serveRelay(join(directory, 's'));
+        try {
+          const out = await run(directory, [
+            './program',
+            server.url,
+            join(directory, 's'),
+          ]);
+          expect(out.trim().split('\n')).toEqual([
+            'URLSession passed',
+            'Unix socket passed',
+            'Service calls passed',
+            'Errors passed',
+          ]);
+        } finally {
+          await server.stop();
+        }
+      },
+      [],
+      relayClient,
+    );
   }, 180_000);
 
   test('a stream over a Unix socket gives back the memory of what was read', async () => {

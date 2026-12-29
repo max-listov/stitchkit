@@ -3,40 +3,28 @@ import type { ErrorDefinition, ErrorFactory } from '../../../contract/errors-fac
 import { defineEndpoints } from '../../../contract/fragments';
 import { liveFeedStream } from '../../../live/feed-contract';
 import { type MacosOwnerErrorCode, macosOwnerErrors } from './owner-errors';
-
-/** The words of a question. They come from the service, never from the program that asks for something. */
-export const OwnerWordsSchema = z.object({
-  /** What macOS shows after the name of the app: “Home wants to <reason>”. */
-  reason: z.string().min(1).max(300),
-  /** What an app with a window of its own shows besides, each with its label. */
-  details: z
-    .array(
-      z
-        .object({ label: z.string().min(1).max(80), value: z.string().max(4000) })
-        .meta({ id: 'OwnerAskDetail' }),
-    )
-    .max(12),
-});
+import { OwnerPhoneCheckSchema } from './owner-phone-contract';
+import { OwnerWordsSchema } from './owner-words';
 
 // The names are those of the types in a Swift client: `API.OwnerAsk`.
 const OwnerAskSchema = OwnerWordsSchema.extend({ id: z.uuid() }).meta({
   id: 'OwnerAsk',
 });
-/** One question at a time, or `null` when there is none. */
+/** One question at a time, or `null` when there is none, and the same for the signature of a phone. */
 const StateSchema = z
-  .object({ ask: OwnerAskSchema.nullable() })
+  .object({ ask: OwnerAskSchema.nullable(), phone: OwnerPhoneCheckSchema.nullable() })
   .meta({ id: 'OwnerAskState' });
 
-/** What the app hears: the question that stands, or `null`. */
+/** What the app hears: the question it asks at the Mac, and the signature of a phone it checks. */
 export type MacosOwnerAskState = z.infer<typeof StateSchema>;
 
 const OwnerAnswerSchema = z.strictObject({
   id: z.uuid(),
-  /** `failed`: macOS could not ask, so the person said nothing. */
+  /** `failed`: macOS could not ask, or the list of phones could not be read, so nobody said anything. */
   answer: z.enum(['confirmed', 'declined', 'failed']).meta({ id: 'OwnerAnswer' }),
 });
 
-/** What the app says about a question. */
+/** What the app says about a question, or about the signature of a phone: `declined` is a bad one. */
 export type MacosOwnerAnswer = z.infer<typeof OwnerAnswerSchema>;
 
 /**
@@ -57,8 +45,8 @@ export const macosOwnerEndpoints = defineEndpoints({
     stream: liveFeedStream({
       state: StateSchema,
       change: StateSchema,
-      // Twelve details of four thousand characters, escaped.
-      maxFrameBytes: 512 * 1024,
+      // Twelve details of four thousand characters, escaped, and once more in base64 for a phone.
+      maxFrameBytes: 1024 * 1024,
     }),
   },
   answer: {

@@ -58,8 +58,21 @@ const options: CliStepOptions = {
 describe('a program that reads its command line itself', () => {
   test.each<[string, number, Record<string, unknown>]>([
     ['done', 0, { state: 'succeeded', code: null, main: 3 }],
-    ['refused', 4, { state: 'refused', code: 'ORDER_IS_SENT' }],
-    ['rejected', 1, { state: 'refused', code: 'HOUSE_IS_PAUSED', main: 4 }],
+    [
+      'refused',
+      4,
+      { state: 'refused', code: 'ORDER_IS_SENT', reason: 'Order A-17 is already sent' },
+    ],
+    [
+      'rejected',
+      1,
+      {
+        state: 'refused',
+        code: 'HOUSE_IS_PAUSED',
+        main: 4,
+        reason: { en: 'The house is paused', de: 'Das Haus pausiert' },
+      },
+    ],
     ['broken', 1, { state: 'failed', code: 'STORE_IS_AWAY' }],
     ['leaves', 5, { state: 'failed', code: null }],
     ['idle', 0, { state: 'succeeded', code: null }],
@@ -82,6 +95,8 @@ describe('a program that reads its command line itself', () => {
       place: 'A-17',
     });
     expect(lines[1]).toMatchObject({ ...end, id: lines[0]?.id, place: 'A-17' });
+    // The reason of `broken` quotes the key, which the description does not show.
+    expect(lines[1]?.reason).toEqual(end.reason);
     expect(readFileSync(file, 'utf8')).not.toContain('31337');
   });
 
@@ -102,7 +117,7 @@ describe('a program that reads its command line itself', () => {
   test('only the first end counts, and nothing listens to the process after it', () => {
     const listeners = process.listenerCount('exit');
     const step = startCliStep(options);
-    step.fail('TIMEOUT');
+    step.fail({ code: 'TIMEOUT' });
     step.succeed();
     step.refuse();
     expect(told()).toMatchObject([

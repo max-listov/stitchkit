@@ -12,10 +12,21 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-Builds the local service of a new project without a temporary file in its repository.
+A new local service gives other products a typed client, packed as an archive and proven in an empty project.
+
+### Added
+
+- The local service template packs `@<project>/sdk` with `bun run sdk:pack`. The archive in `dist/sdk` was installed in an empty project, imported in Node and Bun, and typechecked there.
+  Its one entry is `create<Product>Client({ name, policy })`, named after `--display-name`. It opens nothing before the first call. The [guide](../../docs/guide/local-service.md#let-other-products-use-it) shows how one product uses another. ([ADR 0421](../../docs/decisions/0421-a-product-gives-other-products-its-client.md))
+
+### Changed
+
+- The command line and the MCP server of the local service template use that client. It takes the place of `connect({ program })`.
 
 ### Fixed
 
+- The client of the local service template no longer reads `STATE_DIR`. Inside another product that variable names the folder of that product, and the service was not found.
+- A program of the local service template may have any name: `../panel` no longer puts its key outside the folder of the keys.
 - `bun run build` of the local service template no longer puts Bun's unfinished program, about 100 MB, into the root of the repository: it compiles from `dist`, which Git ignores.
 
 ## [0.11.3] - 2026-12-27

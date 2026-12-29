@@ -84,9 +84,9 @@ export function commandShapeIssue(
   assertUniqueToolName(name, exists, 'CLI command');
   assertCliCommandName(name);
   assertNoPassthroughAlias(name, descriptor, passthroughField);
-  const fieldNames = jsonSchemaFields(descriptor.presentationSchema).map(
-    (field) => field.name,
-  );
+  const fieldNames =
+    descriptor.fields ??
+    jsonSchemaFields(descriptor.presentationSchema).map((field) => field.name);
   const conflicting = fieldNames.filter((field) => RESERVED_CLI_OPTIONS.has(field));
   if (conflicting.length > 0) {
     return `[stitchkit] CLI command "${name}" declares reserved option field(s): ${conflicting.join(', ')}`;

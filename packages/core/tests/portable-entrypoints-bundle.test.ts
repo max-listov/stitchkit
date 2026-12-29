@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { nativeLoaderSource } from '../src/files/native-packaging-layout';
-import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
 import { NATIVE_NOT_PACKAGED } from '../src/internal/darwin-binding-error';
+import { withIsolatedBuildCwd } from './support/isolated-build-cwd';
 
 const core = resolve(import.meta.dir, '..');
 
@@ -209,6 +209,7 @@ describe('a bundle built without native packaging carries no build-machine path'
         lockEntry.replace('#core/files', join(core, 'src/entrypoints/files.ts')),
       );
       const outfile = join(root, 'out');
+      // compiles-in: withIsolatedBuildCwd runs the build in a folder of its own and removes it.
       const result = await withIsolatedBuildCwd(entry, () =>
         Bun.build({ entrypoints: [entry], minify: true, compile: { outfile } }),
       );

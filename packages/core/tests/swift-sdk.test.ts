@@ -599,7 +599,7 @@ test('a client is internal unless it is a library, and always off the main actor
     );
 });
 
-test('an answer has one optional where a call has two, and a shared type keeps both', () => {
+test('absent and null stay two answers, and a field is the same in an answer and in a call', () => {
   const limit = z.object({ reason: z.string(), until: z.string().nullable().optional() });
   const row = z.object({
     limit: limit.nullable().optional(),
@@ -607,14 +607,12 @@ test('an answer has one optional where a call has two, and a shared type keeps b
   });
   const answered = client(row);
   const answer = type(answered, 'DemoReadOutput');
-  expect(answer).toContain('var limit: DemoReadOutputLimit?\n');
+  expect(answer).toContain('var limit: DemoReadOutputLimit??\n');
+  expect(answer).toContain('try fields.stitchPresent(DemoReadOutputLimit?.self, .limit)');
   expect(answer).toContain(
-    'try fields.decodeIfPresent(DemoReadOutputLimit.self, forKey: .limit)',
+    'stitchPromise((self.left.map { ($0.map { $0 == 1 } ?? true) } ?? true), .left, "1")',
   );
-  expect(answer).toContain(
-    'stitchPromise((self.left.map { $0 == 1 } ?? true), .left, "1")',
-  );
-  expect(type(answered, 'DemoReadOutputLimit')).toContain('var until: String?\n');
+  expect(type(answered, 'DemoReadOutputLimit')).toContain('var until: String??\n');
   const sent = client(z.object({ limit }), { input: row });
   expect(type(sent, 'DemoReadInput')).toContain('var limit: Limit??\n');
   expect(type(sent, 'Limit')).toContain('var until: String??\n');
@@ -860,4 +858,35 @@ test('an operation with the name of the reader is refused', () => {
   expect(() => generateSwiftSDK({ services: { demo: { contract } } })).toThrow(
     'followWatch',
   );
+});
+
+test('service calls name each service and refuse what a call with only a body cannot carry', () => {
+  const contract = defineContract(
+    { prefix: 'demo' },
+    {
+      list: { method: 'POST', path: '/list', desc: 'List', output: z.string() },
+      read: { method: 'GET', path: '/', desc: 'Read', output: z.string() },
+      remove: {
+        method: 'POST',
+        path: '/:id',
+        desc: 'Remove',
+        params: z.object({ id: z.string() }),
+      },
+    },
+  );
+  const generate = (operations: string[], serviceCalls: Record<string, string>) =>
+    generateFiles({ services: { 'my-demo': { contract, operations } }, serviceCalls });
+  const files = generate(['list'], { 'my-demo': 'app.demo' });
+  expect(files['API.swift']).toContain('"myDemo": "app.demo"');
+  expect(files['StitchServiceCalls.swift']).toContain('struct StitchServiceTransport');
+  expect(generateSwiftSDK(items())).not.toContain('StitchServiceTransport');
+  expect(() => generate(['list', 'read'], { 'my-demo': 'app.demo' })).toThrow(
+    'my-demo.read: a service call has only a body',
+  );
+  expect(() => generate(['remove'], { 'my-demo': 'app.demo' })).toThrow(
+    'my-demo.remove: a service call has only a body',
+  );
+  expect(() => generate(['list'], { other: 'app.demo' })).toThrow('serviceCalls.other');
+  expect(() => generate(['list'], { 'my-demo': '' })).toThrow('expected a name');
+  expect(() => generate(['list'], {})).toThrow('at least one service');
 });

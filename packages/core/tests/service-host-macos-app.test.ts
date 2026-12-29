@@ -333,6 +333,45 @@ describe('buildMacosApp', () => {
     expect(last).toContain(identity);
   });
 
+  test('an app that opens a group of the keychain carries the profile that allows it', async () => {
+    const { build, root } = setup();
+    const entitlementsPath = join(root, 'app.entitlements');
+    const provisioningProfilePath = join(root, 'home.provisionprofile');
+    writeFileSync(provisioningProfilePath, 'a profile of Apple');
+    const claims = (more = '') =>
+      writeFileSync(
+        entitlementsPath,
+        `<plist version="1.0"><dict><key>keychain-access-groups</key><array><string>${TEAM}.com.example.phones</string></array>${more}</dict></plist>`,
+      );
+    claims();
+    const signing = { entitlementsPath, timestamp: false, teamIdentifier: TEAM };
+    await expect(build({ signing })).rejects.toThrow(
+      'keychain-access-groups needs signing.provisioningProfilePath',
+    );
+    const { appPath } = await build({ signing: { ...signing, provisioningProfilePath } });
+    expect(
+      readFileSync(join(appPath, 'Contents', 'embedded.provisionprofile'), 'utf8'),
+    ).toBe('a profile of Apple');
+    await expect(
+      build({
+        signing: { ...signing, provisioningProfilePath: 'home.provisionprofile' },
+      }),
+    ).rejects.toThrow('must be an absolute path');
+    // Each of them lets another program run its code in the app.
+    for (const key of [
+      'com.apple.security.get-task-allow',
+      'com.apple.security.cs.disable-library-validation',
+    ]) {
+      claims(`<key>${key}</key><true/>`);
+      await expect(
+        build({ signing: { ...signing, provisioningProfilePath } }),
+      ).rejects.toThrow(`does not go together with ${key}`);
+    }
+    // One that is written down as off opens nothing.
+    claims('<key>com.apple.security.get-task-allow</key><false/>');
+    await build({ signing: { ...signing, provisioningProfilePath } });
+  });
+
   test('a build that fails leaves the previous app and no rubbish', async () => {
     const { build, source, root } = setup();
     const first = await build();

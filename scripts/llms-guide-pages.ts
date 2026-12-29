@@ -132,6 +132,11 @@ export const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'stitchkit/voice — sentences cut while a reply streams, the text a voice reads, a speech queue that synthesises ahead and stops on interruption',
   ],
   [
+    'spoken-commands.md',
+    'Spoken commands',
+    'stitchkit/spoken-commands — what a product can be asked for by voice: commands with live names beside the function that runs them, one contract for every product, refusals with a code',
+  ],
+  [
     'sync.md',
     'Sync',
     'stitchkit/sync and stitchkit/sync/postgres — the outbox decision, pending edits over remote rows, tombstones, the cursor session, an open outcome vocabulary; versions that commit in order, a change ledger and a feed inside your transaction; SQLite migrations',

@@ -1,5 +1,147 @@
 # Upgrading stitchkit
 
+## Unreleased migration: one name for how far a call got, null in a Swift answer, a program compiled in a process of its own, a service connected by the first call, and a step that says why
+
+### one-delivery-state
+
+**Who must act:** code that reads `delivery` of a `DeviceRelayError`, and code that imports
+`UnixClientDeliveryState`, `DeviceRelayDeliveryState` or `DeviceRelayDeliveryStateSchema`.
+The values of `UnixClientTransportError.delivery` stay as they are.
+
+1. Rename the values of `DeviceRelayError.delivery`:
+
+   | Before | After |
+   |---|---|
+   | `not-sent` | `not-dispatched` |
+   | `unknown` | `possibly-dispatched` |
+   | `delivered` | `response-received` |
+
+   ```ts
+   // Before
+   if (error.delivery === 'not-sent') await send()
+   // After
+   if (error.delivery === 'not-dispatched') await send()
+   ```
+
+2. Import the type and the schema from `stitchkit/primitives`:
+
+   ```ts
+   // Before
+   import type { UnixClientDeliveryState } from 'stitchkit/server'
+   import { DeviceRelayDeliveryStateSchema } from 'stitchkit/device-relay'
+   // After
+   import { type DeliveryState, DeliveryStateSchema } from 'stitchkit/primitives'
+   ```
+
+3. A state that was stored or sent under an old value needs the same mapping where it is read.
+
+   Search pattern: `DeliveryState|not-sent`.
+
+### swift-answers-keep-null
+
+**Who must act:** an application with a Swift client from `generateSwiftSDK` that reads a
+field the contract declares both optional and nullable (`.nullable().optional()`, `.nullish()`).
+
+Such a field of an answer was `T?` and is `T??` now, as it already was in a call. `nil` means
+that the field did not come, `.some(nil)` that it came as `null`.
+
+1. Where the two are the same to you, join them:
+
+   ```swift
+   // Before
+   if let owner = row.owner { show(owner) }
+   // After
+   if let owner = row.owner ?? nil { show(owner) }
+   ```
+
+2. Look at every comparison with `nil` by hand. `row.owner == nil` still compiles and no longer
+   covers `null`; write `(row.owner ?? nil) == nil`.
+3. In a change of a feed, tell them apart:
+
+   ```swift
+   switch change.owner {
+   case nil: break                      // as before
+   case .some(let owner): row.owner = owner // new, or no longer known
+   }
+   ```
+
+   Search pattern: `\?\?$` in the generated files lists the fields.
+
+### program-compiled-apart
+
+**Who must act:** code with an exhaustive `switch` or `Record` over the `code` of
+`BunProgramError`, and a program built with a plugin that uses `onBeforeParse`.
+Every other call of `buildBunProgram` stays as it is.
+
+1. Add both codes to every exhaustive mapping:
+
+   ```ts
+   // Before
+   const texts: Record<BunProgramError['code'], string> = {
+     INVALID_CONFIG: '…',
+     COMPILE_FAILED: '…',
+   }
+
+   // After
+   const texts: Record<BunProgramError['code'], string> = {
+     INVALID_CONFIG: '…',
+     COMPILE_FAILED: '…',
+     CANCELLED: '…',
+     TIMEOUT: '…',
+   }
+   ```
+
+   Search pattern: `BunProgramError`.
+2. Write a plugin that uses `onBeforeParse` with `onLoad`, or run its parser before
+   the build. `buildBunProgram` refuses it by name.
+3. A script that built several programs with `Promise.all` now builds them at the
+   same time. Await each when the machine has little memory.
+
+### connected-by-the-first-call
+
+**Who must act:** code that catches a failure of `connectLocalService`, calls `.then` on it, or
+expects the program to be known to the service right after it.
+
+1. Drop the `await`, and catch the error at the first call:
+
+   ```ts
+   // Before
+   const { clients, close } = await connectLocalService(config)
+
+   // After
+   const { clients, close } = connectLocalService(config)
+   ```
+
+   Search pattern: `connectLocalService`.
+2. A test in which the owner allows a program that has not called yet makes one call first. The
+   program is registered, and its wider policy asked for, by that call.
+3. Delete an own wrapper that connects on the first call: this is what the function does now.
+4. An own function that makes a file name of the name of a program can give way to
+   `programKeyPath`. Compare the names first: a program whose file is not found asks for a new key,
+   and the owner allows it again.
+
+### step-says-why
+
+**Who must act:** a program that calls `startCliStep` and gives `refuse` or `fail` an argument. A
+program on `createCli` tells the reason by itself.
+
+1. Name what was given by position, and add what the program prints as its error:
+
+   ```ts
+   // Before
+   step.refuse('ORDER_IS_SENT', answer)
+   step.fail('STORE_IS_AWAY')
+
+   // After
+   step.refuse({ code: 'ORDER_IS_SENT', reason: 'The order is already sent', output: answer })
+   step.fail({ code: 'STORE_IS_AWAY', reason: 'The store does not answer' })
+   ```
+
+   Search pattern: `startCliStep`, then `.refuse(` and `.fail(` of what it returns. The compiler
+   finds every one of them.
+2. A `reason` that quotes a value of `input` is told only when `shown` shows that value. Look into the
+   file of `STITCHKIT_STEPS` once.
+
 ## Released migration: 0.153.0
 
 ### telegram-forum-topic-send-failures

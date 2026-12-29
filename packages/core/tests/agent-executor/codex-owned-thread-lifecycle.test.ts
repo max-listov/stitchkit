@@ -115,66 +115,77 @@ describe('Codex threads the driver owns', () => {
       }
     }));
 
-  test('a single session refuses to unsubscribe its own thread and dies on thread/closed for it', () =>
-    inScratch('codex-single-owned-thread', async (root) => {
-      const sockDir = join(root, 's');
-      mkdirSync(sockDir, { mode: 0o700 });
-      const sockPath = join(sockDir, 'codex.sock');
-      const unsubscribes: unknown[] = [];
-      const server = await createFakeCodexAppServer({
-        socketPath: sockPath,
-        handlers: {
-          'thread/start': () => ({
-            thread: makeCodexThreadFixture({ id: 'thread-own', cwd: root }),
-            model: 'gpt-5-codex',
-            modelProvider: 'openai',
-            cwd: root,
-            approvalPolicy: 'on-request',
-            sandbox: { type: 'workspaceWrite' },
-          }),
-          'thread/unsubscribe': (params) => {
-            unsubscribes.push(params);
-            return { status: 'unsubscribed' };
+  // The server may unload the thread while a turn runs, or before the reply to `turn/start` is read.
+  test.each([
+    ['while a turn runs', false],
+    ['before its turn has started', true],
+  ])(
+    'a single session refuses to unsubscribe its own thread and dies on thread/closed for it, %s',
+    (_when, closesFirst) =>
+      inScratch('codex-single-owned-thread', async (root) => {
+        const closed = { threadId: 'thread-own' };
+        const sockDir = join(root, 's');
+        mkdirSync(sockDir, { mode: 0o700 });
+        const sockPath = join(sockDir, 'codex.sock');
+        const unsubscribes: unknown[] = [];
+        const server = await createFakeCodexAppServer({
+          socketPath: sockPath,
+          handlers: {
+            'thread/start': () => ({
+              thread: makeCodexThreadFixture({ id: 'thread-own', cwd: root }),
+              model: 'gpt-5-codex',
+              modelProvider: 'openai',
+              cwd: root,
+              approvalPolicy: 'on-request',
+              sandbox: { type: 'workspaceWrite' },
+            }),
+            'thread/unsubscribe': (params) => {
+              unsubscribes.push(params);
+              return { status: 'unsubscribed' };
+            },
+            'turn/start': () => {
+              if (closesFirst) server.sendNotification('thread/closed', closed);
+              return { turn: { id: 'turn-own', status: 'inProgress', items: [] } };
+            },
           },
-          'turn/start': () => {
-            // After the reply is written: the turn exists, then the server unloads its thread.
-            setTimeout(() => {
-              server.sendNotification('item/agentMessage/delta', {
-                threadId: 'thread-own',
-                turnId: 'turn-own',
-                itemId: 'm',
-                delta: 'working',
-              });
-              server.sendNotification('thread/closed', { threadId: 'thread-own' });
-            }, 0);
-            return { turn: { id: 'turn-own', status: 'inProgress', items: [] } };
-          },
-        },
-      });
-      try {
-        const session = await createCodexDriver({
-          transport: { kind: 'unix-connect', socketPath: sockPath },
-          ambient: ambientIn(root),
-        }).open({
-          profile: { profileId: 'p-single', engine: 'codex', home: join(root, 'h') },
-          cwd: root,
         });
-        await expect(session.unsubscribeThread()).rejects.toBeInstanceOf(TypeError);
-        expect(unsubscribes).toEqual([]);
-        await session.unsubscribeThread({ threadId: 'someone-else' });
-        expect(unsubscribes).toEqual([{ threadId: 'someone-else' }]);
+        try {
+          const session = await createCodexDriver({
+            transport: { kind: 'unix-connect', socketPath: sockPath },
+            ambient: ambientIn(root),
+          }).open({
+            profile: { profileId: 'p-single', engine: 'codex', home: join(root, 'h') },
+            cwd: root,
+          });
+          await expect(session.unsubscribeThread()).rejects.toBeInstanceOf(TypeError);
+          expect(unsubscribes).toEqual([]);
+          await session.unsubscribeThread({ threadId: 'someone-else' });
+          expect(unsubscribes).toEqual([{ threadId: 'someone-else' }]);
 
-        const turn = await session.startTurn(startInput('t-1', 'go'));
-        const failure = await drain(turn.deltas);
-        expect(failure instanceof Error ? failure.message : '').toContain(
-          'Codex closed thread thread-own',
-        );
-        await expect(session.startTurn(startInput('t-2', 'again'))).rejects.toThrow(
-          /Codex closed thread/,
-        );
-        await session.close();
-      } finally {
-        await server.close();
-      }
-    }));
+          const starting = session.startTurn(startInput('t-1', 'go'));
+          if (closesFirst)
+            await expect(starting).rejects.toThrow('Codex closed thread thread-own');
+          else {
+            const turn = await starting;
+            server.sendNotification('item/agentMessage/delta', {
+              ...closed,
+              turnId: 'turn-own',
+              itemId: 'm',
+              delta: 'working',
+            });
+            server.sendNotification('thread/closed', closed);
+            const failure = await drain(turn.deltas);
+            expect(failure instanceof Error ? failure.message : '').toContain(
+              'Codex closed thread thread-own',
+            );
+          }
+          await expect(session.startTurn(startInput('t-2', 'again'))).rejects.toThrow(
+            /Codex closed thread/,
+          );
+          await session.close();
+        } finally {
+          await server.close();
+        }
+      }),
+  );
 });

@@ -19,7 +19,7 @@ import {
   NativeLayoutSchema,
   nativeLoaderSource,
 } from '../src/files/native-packaging-layout';
-import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
+import { withIsolatedBuildCwd } from './support/isolated-build-cwd';
 import { loadOnDemand } from './support/load-on-demand';
 
 const options = {
@@ -633,6 +633,7 @@ describe('native packaging against a published manifest', () => {
     // A compiled executable with the embedded plugin carries the plugin's loader.
     const executable = join(root, 'inspect-compiled', 'proof');
     const input = join(root, 'input.js');
+    // compiles-in: withIsolatedBuildCwd runs the build in a folder of its own and removes it.
     const compiled = await withIsolatedBuildCwd(input, () =>
       Bun.build({
         entrypoints: [input],

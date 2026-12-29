@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import UserNotifications
 
 /// The parts that need no window.
@@ -331,5 +332,19 @@ extension ShellCheck {
         expect(image?.size == NSSize(width: 14, height: 14) && image?.isTemplate == true, "a mark")
         expect(marks.image("anthropic", size: 14) === image, "drawn once")
         expect(marks.image("broken", size: 14) == nil, "no picture")
+    }
+
+    // MARK: The look that both systems share
+
+    static func look() {
+        for symbol in StitchSymbol.allCases {
+            expect(
+                NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil) != nil,
+                "no icon \(symbol.rawValue)")
+        }
+        expect(Color.stitchWindow == Color(nsColor: .windowBackgroundColor), "the window")
+        expect(Color.stitchPage == Color(nsColor: .textBackgroundColor), "the page")
+        expect(Color.stitchEdge == Color(nsColor: .separatorColor), "the edge")
+        expect(StitchCorner.panel == 20, "the panel keeps its corners")
     }
 }

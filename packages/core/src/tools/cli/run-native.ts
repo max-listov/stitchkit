@@ -42,7 +42,7 @@ export async function runNativeCommand<
     isAct: !framework.dryRun && native.serves !== true,
   });
   const refuse = (refusal: CliLineRefusal): void => {
-    step.refuse();
+    step.refuse(refusal.reason ?? refusal.message);
     exit(
       refuseCommandLine(
         config,

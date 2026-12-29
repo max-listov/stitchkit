@@ -817,6 +817,21 @@ code string) and a code listed twice, naming the endpoint and the index.
 Declaring is opt-in per operation: start with the operations whose callers branch
 on a code. → ADR 0330
 
+When programs you do not know serve one contract, each has codes of its own. Say with
+`refusesOthers: true` that the list is not whole:
+
+```ts
+run: {
+  // …
+  refuses: [errors.COMMAND_GONE],
+  refusesOthers: true,
+},
+```
+
+An `AppError` with any code then reaches the caller as it was thrown, and an error that is no
+`AppError` stays hidden. `refusal(error)` still reads only the declared codes; the others are on
+the `ApiError`, with `details` nobody promised a type for. → [ADR 0425](../decisions/0425-a-contract-of-many-products-lets-their-refusals-through.md)
+
 ## `createErrorHook`
 
 `createErrorHook` is the code-map above, packaged — you supply a `codeMap` and

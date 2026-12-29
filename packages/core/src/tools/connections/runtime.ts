@@ -1,5 +1,6 @@
 import { type ZodObject, z } from 'zod';
 import type { RuntimeContext } from '../../contract/runtime-context';
+import { once } from '../../internal/once';
 import { isRecord } from '../../internal/typed';
 import { declaresDraft07, withDraft2020Keywords } from '../../json-schema/dialect';
 import {
@@ -24,6 +25,7 @@ import {
   prepareRootRef,
   resolveLocalRef,
 } from './foreign-schema-join';
+import { isPlainObjectDocument } from './foreign-schema-plain';
 
 export type { ForeignSchemaDialect };
 
@@ -140,15 +142,15 @@ function isUnconstrainedRoot(schema: Record<string, unknown>): boolean {
   );
 }
 
+interface PreparedForeignSchema {
+  readonly joined: Record<string, unknown>;
+  readonly defaultTarget: 'openapi-3.0' | 'draft-7' | 'draft-2020-12';
+}
+
 function prepareForeignSchema(
   schema: Record<string, unknown>,
   dialect: ForeignSchemaDialect,
-):
-  | {
-      joined: Record<string, unknown>;
-      defaultTarget: 'openapi-3.0' | 'draft-7' | 'draft-2020-12';
-    }
-  | undefined {
+): PreparedForeignSchema | undefined {
   assertKnownJsonSchemaKeywords(schema, dialect);
   const reconciled = dialect === 'openapi-3.0' ? schema : reconcileDialect(schema);
   const normalized = normalizeForeignNode(reconciled, dialect);
@@ -174,64 +176,74 @@ function prepareForeignSchema(
 }
 
 /**
- * Turn a discovered JSON Schema into a `ZodObject`, keeping root object keywords
+ * A schema that a server listed. What Zod would refuse is refused when this is made; the Zod schema
+ * is built when it is first read.
+ */
+export interface ListedSchema {
+  readonly read: () => ZodObject;
+  /** The names of its fields, when they are known without the Zod schema. */
+  readonly fields?: readonly string[];
+}
+
+function listedSchema(prepared: PreparedForeignSchema, refusal: string): ListedSchema {
+  const { joined, defaultTarget } = prepared;
+  const read = once(() => {
+    const parsed = z.fromJSONSchema(withServedFormats(joined), { defaultTarget });
+    const recovered = toRootZodObject(parsed, joined);
+    if (!recovered) throw new Error(refusal);
+    markJsonSchemaObjectGuards(recovered);
+    markRemoteSchemaVerdict(recovered);
+    return recovered;
+  });
+  const definitions = defaultTarget === 'draft-2020-12' ? '$defs' : 'definitions';
+  if (!isPlainObjectDocument(joined, definitions)) {
+    read();
+    return { read };
+  }
+  return {
+    read,
+    fields: isRecord(joined.properties) ? Object.keys(joined.properties) : [],
+  };
+}
+
+/**
+ * The input of a discovered tool as a `ZodObject`, keeping root object keywords
  * (`allOf`, `minProperties`, `maxProperties`, `propertyNames`, `patternProperties`,
  * `oneOf`/`anyOf`) intact. Absent or unconstrained schemas yield a permissive object;
  * irreconcilable or non-object schemas throw cleanly instead of degrading silently.
  */
-export function zodObjectFromJsonSchema(
+export function listedInputSchema(
   schema: Record<string, unknown> | undefined,
   options: ForeignSchemaOptions = {},
-): ZodObject {
-  if (!schema || Object.keys(schema).length === 0) return z.looseObject({});
-  const dialect: ForeignSchemaDialect = options.dialect ?? '2020-12';
-  const prepared = prepareForeignSchema(schema, dialect);
-  if (!prepared) return z.looseObject({});
+): ListedSchema {
+  const anything: ListedSchema = { read: once(() => z.looseObject({})), fields: [] };
+  if (!schema || Object.keys(schema).length === 0) return anything;
+  const prepared = prepareForeignSchema(schema, options.dialect ?? '2020-12');
+  if (!prepared) return anything;
   if (isUnconstrainedRoot(prepared.joined)) {
     const empty = z.looseObject({});
     markRemoteSchemaVerdict(empty);
-    return empty;
+    return { read: () => empty, fields: [] };
   }
-  const parsed = z.fromJSONSchema(withServedFormats(prepared.joined), {
-    defaultTarget: prepared.defaultTarget,
-  });
-  const recovered = toRootZodObject(parsed, prepared.joined);
-  if (!recovered) {
-    throw new Error('Tool input JSON Schema must be an object schema');
-  }
-  markJsonSchemaObjectGuards(recovered);
-  markRemoteSchemaVerdict(recovered);
-  return recovered;
+  return listedSchema(prepared, 'Tool input JSON Schema must be an object schema');
 }
 
 /**
- * Turn a discovered object output JSON Schema into a `ZodObject` via `toRootZodObject`.
+ * The output of a discovered tool as a `ZodObject` via `toRootZodObject`.
  * Refuses empty, unconstrained, or non-object schemas while preserving root object
  * keywords (`readOnly`, `minProperties`, `patternProperties`, `additionalProperties`)
  * and MCP re-export metadata.
  */
-export function zodOutputFromJsonSchema(
+export function listedOutputSchema(
   schema: Record<string, unknown>,
   options: ForeignSchemaOptions = {},
-): ZodObject {
-  if (Object.keys(schema).length === 0) {
-    throw new Error('Output JSON Schema must be an object schema');
-  }
-  const dialect: ForeignSchemaDialect = options.dialect ?? '2020-12';
-  const prepared = prepareForeignSchema(schema, dialect);
-  if (!prepared || !isObjectJsonSchema(prepared.joined, prepared.joined)) {
-    throw new Error('Output JSON Schema must be an object schema');
-  }
-  const parsed = z.fromJSONSchema(withServedFormats(prepared.joined), {
-    defaultTarget: prepared.defaultTarget,
-  });
-  const recovered = toRootZodObject(parsed, prepared.joined);
-  if (!recovered) {
-    throw new Error('Output JSON Schema must be an object schema');
-  }
-  markJsonSchemaObjectGuards(recovered);
-  markRemoteSchemaVerdict(recovered);
-  return recovered;
+): ListedSchema {
+  const refusal = 'Output JSON Schema must be an object schema';
+  if (Object.keys(schema).length === 0) throw new Error(refusal);
+  const prepared = prepareForeignSchema(schema, options.dialect ?? '2020-12');
+  if (!prepared || !isObjectJsonSchema(prepared.joined, prepared.joined))
+    throw new Error(refusal);
+  return listedSchema(prepared, refusal);
 }
 
 /** Normalise a tool name into the characters every provider accepts. */

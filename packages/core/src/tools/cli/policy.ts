@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import { once } from '../../internal/once';
 import { isUnsafeKey } from '../../internal/safe-json';
 import { type JsonSchemaField, jsonSchemaFields } from '../../json-schema/json-schema';
 import { describeSchemaFields } from './args-fields';
@@ -7,8 +8,12 @@ import type { CliWaitConfig } from './wait';
 
 /** All per-command CLI settings, grouped under one command name in `commandSettings`. */
 export interface CliCommandSettings {
-  /** Exact ordered argv-positional fields; an empty array disables positionals. */
-  positionals?: readonly string[];
+  /**
+   * Exact ordered argv-positional fields; an empty array disables positionals. `'required-first'` takes
+   * every field that is not a boolean, the required ones before the others, and is read from the schema
+   * of the command only when that command is used.
+   */
+  positionals?: readonly string[] | 'required-first';
   /** Exact command-scoped short option aliases (`{ f: 'follow' }`). */
   aliases?: Readonly<Record<string, string>>;
   /**
@@ -130,6 +135,8 @@ export interface CliCommandPresentation {
   unavailableReason?: string;
   argumentSchema: Parameters<typeof describeSchemaFields>[0];
   presentationSchema: Record<string, unknown>;
+  /** The names of its fields, when they are known without a schema: a listed tool builds one when it is read. */
+  fields?: readonly string[] | undefined;
   /** The schema a successful result is validated against; absent when none is declared. */
   outputSchema?: ZodType;
   /** A contract stream: the command prints a line per item, and `outputSchema` is one item. */
@@ -150,7 +157,10 @@ export interface CliCommandPresentation {
 const SHORT_ALIAS = /^[A-Za-z]$/;
 const RESERVED_SHORT_OPTIONS = new Set(['h']);
 
-function fieldMap(descriptor: CliCommandPresentation): Map<string, JsonSchemaField> {
+/** A command before its settings are applied. */
+type CommandSchemas = Omit<CliCommandPresentation, 'aliases' | 'positionals'>;
+
+function fieldMap(descriptor: CommandSchemas): Map<string, JsonSchemaField> {
   return new Map(
     jsonSchemaFields(descriptor.presentationSchema).map((field) => [field.name, field]),
   );
@@ -158,7 +168,7 @@ function fieldMap(descriptor: CliCommandPresentation): Map<string, JsonSchemaFie
 
 function resolveAliases(
   command: string,
-  descriptor: CliCommandPresentation,
+  descriptor: CommandSchemas,
   configured: Readonly<Record<string, string>> | undefined,
 ): ReadonlyMap<string, string> {
   if (!configured) return new Map();
@@ -193,7 +203,7 @@ function resolveAliases(
 
 function resolvePositionals(
   command: string,
-  descriptor: CliCommandPresentation,
+  descriptor: CommandSchemas,
   configured: readonly string[] | undefined,
 ): readonly string[] | undefined {
   if (configured === undefined) return undefined;
@@ -227,6 +237,19 @@ function resolvePositionals(
     seen.add(name);
   }
   return [...configured];
+}
+
+/** A line of values fills what the command cannot do without before anything it can. */
+function requiredFirst(descriptor: CommandSchemas): readonly string[] {
+  const kinds = describeSchemaFields(descriptor.argumentSchema);
+  const fields = jsonSchemaFields(descriptor.presentationSchema).filter(
+    ({ name }) =>
+      !isUnsafeKey(name) && kinds.has(name) && kinds.get(name)?.kind !== 'boolean',
+  );
+  return [
+    ...fields.filter((field) => field.required),
+    ...fields.filter((field) => !field.required),
+  ].map((field) => field.name);
 }
 
 /** Settings configured for one command, if any. */
@@ -265,16 +288,22 @@ export function cliWaitConfig(
 
 export function applyCliPresentationPolicy(
   command: string,
-  descriptor: Omit<CliCommandPresentation, 'aliases' | 'positionals'>,
+  descriptor: CommandSchemas,
   config: CliPresentationPolicyConfig,
 ): CliCommandPresentation {
-  const base: CliCommandPresentation = { ...descriptor, aliases: new Map() };
   const settings = cliCommandSettingsFor(config, command);
-  return {
-    ...base,
-    aliases: resolveAliases(command, base, settings?.aliases),
-    positionals: resolvePositionals(command, base, settings?.positionals),
-  };
+  const configured = settings?.positionals;
+  // Added to the descriptor and not copied with it: a copy would read, and so build, every schema.
+  const presented = Object.assign(descriptor, {
+    aliases: resolveAliases(command, descriptor, settings?.aliases),
+  });
+  if (configured === 'required-first') {
+    const get = once(() => requiredFirst(descriptor));
+    return Object.defineProperty(presented, 'positionals', { get, enumerable: true });
+  }
+  return Object.assign(presented, {
+    positionals: resolvePositionals(command, descriptor, configured),
+  });
 }
 
 /** Validate name-keyed policies only when the complete managed surface has resolved. */

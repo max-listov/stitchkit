@@ -26,8 +26,11 @@ enum ShellCheck: StitchChecks {
         group("ways out", waysOut)
         group("login item", loginItem)
         group("hover", hover)
+        group("hand", hand)
+        group("hand of hints", handOfHints)
         windows()
         data()
+        group("phones", phones)
         group("start", start)
     }
 
@@ -147,6 +150,10 @@ enum ShellCheck: StitchChecks {
         expect(isRed(middle(bare, shown: true)), "the light of a bare icon lies behind it")
     }
 
+    /// Whether this program took the keyboard. Another app may come to the front while a check runs: people and
+    /// other checks work at the same Mac.
+    static var isInFront: Bool { NSWorkspace.shared.frontmostApplication == .current }
+
     static func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
 
     static func quitting() {
@@ -175,7 +182,6 @@ enum ShellCheck: StitchChecks {
 
     /// The window can open later than the start, and still leaves the keyboard where it is.
     static func behind() {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         var arrivals = [StitchArrival]()
         let app = StitchApp { app in app.open = { arrivals.append($0) } }
         app.applicationDidFinishLaunching(.init(name: NSApplication.didFinishLaunchingNotification))
@@ -187,8 +193,7 @@ enum ShellCheck: StitchChecks {
         arrivals.forEach { window.show(as: $0) }
         settle()
         expect(window.window?.isVisible == true, "the window is there")
-        expect(
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == front, "and nobody is disturbed")
+        expect(!isInFront, "and nobody is disturbed")
         window.close()
     }
 

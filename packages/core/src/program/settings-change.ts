@@ -1,5 +1,5 @@
 /** One change of settings: what the file will hold, whether that is right, and the write that can be taken back. */
-import { rmSync } from 'node:fs';
+import { rmSync, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { isMarkedSecret } from '../env/secret';
@@ -10,12 +10,13 @@ import { setOwnMember } from '../internal/own-member';
 import { isRecord } from '../internal/typed';
 import { withExclusiveLock } from '../internal/with-exclusive-lock';
 import { canonicalJson } from '../primitives/canonical-json';
-import { makeProgramFolder, type ProgramFolders } from './folders';
+import { makeProgramFolder } from './folders';
 import {
   bytesOf,
   type Definitions,
   journalOf,
   journalPath,
+  type SettingsFile,
   type Stored,
   settingsPath,
   settingValue,
@@ -34,8 +35,7 @@ import {
 
 const MAX_JOURNAL = 500;
 
-export interface SettingsPlace {
-  readonly folders: ProgramFolders;
+export interface SettingsPlace extends SettingsFile {
   readonly definitions: Definitions;
   confirm?(
     values: Record<string, unknown>,
@@ -181,7 +181,7 @@ export async function planChange(
   place: SettingsPlace,
   changes: readonly SettingAssignment[],
 ): Promise<SettingsOutcome> {
-  const path = settingsPath(place.folders);
+  const path = settingsPath(place);
   return outcomeOf(await planned(place, storedIn(bytesOf(path), path), changes));
 }
 
@@ -193,8 +193,8 @@ function thisAccount(): string {
 
 /** Whether the file holds the new values now, and whether the running program has them. */
 async function assertWritten(place: SettingsPlace, plan: Planned): Promise<void> {
-  const { definitions, folders, confirm } = place;
-  const path = settingsPath(folders);
+  const { definitions, confirm } = place;
+  const path = settingsPath(place);
   const now = storedIn(bytesOf(path), path);
   for (const { name } of plan.changed)
     if (!same(now[name], plan.stored[name]))
@@ -203,10 +203,50 @@ async function assertWritten(place: SettingsPlace, plan: Planned): Promise<void>
   if (reason !== undefined) throw new Error(reason);
 }
 
-/** Who can read the files: everybody for a machine without secrets, this account otherwise. */
-function modeOf({ folders, definitions }: SettingsPlace): number {
+/**
+ * Who can read the files: everybody for a machine without secrets, this account otherwise. A file that
+ * is there and closed to somebody stays closed: what else it holds is not known here.
+ */
+function modeOf(place: SettingsPlace): number {
+  const { folders, definitions } = place;
   const secret = Object.values(definitions).some(({ schema }) => isMarkedSecret(schema));
-  return folders.kind === 'machine' && !secret ? 0o644 : 0o600;
+  const mode = folders.kind === 'machine' && !secret ? 0o644 : 0o600;
+  const held = statSync(settingsPath(place), { throwIfNoEntry: false });
+  return held === undefined ? mode : (held.mode & mode) | 0o600;
+}
+
+/** One writer of the file at a time, whatever it writes. */
+function alone<T>(place: SettingsPlace, work: () => Promise<T>): Promise<T> {
+  const { folders } = place;
+  makeProgramFolder(folders, folders.config);
+  makeProgramFolder(folders, folders.state);
+  return withExclusiveLock(join(folders.state, 'settings.lock'), work);
+}
+
+export async function applyOthers(
+  place: SettingsPlace,
+  edit: (others: Stored) => Stored | Promise<Stored>,
+): Promise<void> {
+  const { definitions } = place;
+  const isSetting = (name: string) => Object.hasOwn(definitions, name);
+  await alone(place, async () => {
+    const path = settingsPath(place);
+    const before = storedIn(bytesOf(path), path);
+    const held = Object.entries(before);
+    const others = Object.fromEntries(held.filter(([name]) => !isSetting(name)));
+    const next = await edit(structuredClone(others));
+    const setting = Object.keys(next).find(isSetting);
+    if (setting !== undefined)
+      throw new SettingsError(
+        'REFUSED',
+        `${setting} is a setting: change it with change()`,
+      );
+    // What stays keeps its place in the file, so a person sees the change and nothing else.
+    const stay = held.filter(([name]) => isSetting(name) || Object.hasOwn(next, name));
+    const written = asWritten({ ...Object.fromEntries(stay), ...next });
+    if (same(before, written.stored)) return;
+    await writeFileAtomic(path, written.bytes, { mode: modeOf(place) });
+  });
 }
 
 export async function applyChange(
@@ -217,10 +257,8 @@ export async function applyChange(
   const { folders } = place;
   const why = note.why.trim();
   if (why === '') throw new SettingsError('REFUSED', 'say why the setting is changed');
-  const path = settingsPath(folders);
-  makeProgramFolder(folders, folders.config);
-  makeProgramFolder(folders, folders.state);
-  return withExclusiveLock(join(folders.state, 'settings.lock'), async () => {
+  const path = settingsPath(place);
+  return alone(place, async () => {
     const before = bytesOf(path);
     const plan = await planned(place, storedIn(before, path), changes);
     if (plan.changed.length === 0) return outcomeOf(plan);

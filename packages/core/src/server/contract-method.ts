@@ -62,6 +62,7 @@ export function contractMethodFields(
     effect: endpoint.effect,
     // The declared refusals, resolved for a reader without types; the handler is held to them.
     refuses: describeRefusals(endpoint.refuses),
+    refusesOthers: endpoint.refusesOthers,
     paramsSchema,
     inputSchema: endpoint.input,
     outputSchema: endpoint.output,
@@ -107,8 +108,8 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
  * Hold a handler to the refusals its operation declared (`refuses`). An `AppError` whose code the
  * operation did not declare, and that is no framework code, becomes `INTERNAL_SERVER_ERROR` (500)
  * with a safe message and the original as `cause` — on every transport, including mid-stream —
- * as an output that breaks its schema does. An operation that declares nothing runs unchanged.
- * → ADR 0330
+ * as an output that breaks its schema does. An operation that declares nothing, or says that it
+ * refuses with others too (`refusesOthers`), runs unchanged. → ADR 0330, ADR 0425
  */
 export function withDeclaredRefusals<THandler extends OperationHandler>(
   endpoint: EndpointDef,
@@ -116,7 +117,7 @@ export function withDeclaredRefusals<THandler extends OperationHandler>(
   handler: THandler,
 ): THandler | ((ctx: RuntimeContext) => Promise<unknown>) {
   const declared = endpoint.refuses;
-  if (declared === undefined) return handler;
+  if (declared === undefined || endpoint.refusesOthers) return handler;
   const codes = new Set(declared.map((refusal) => refusal.code));
   const held = (error: unknown): unknown => {
     if (

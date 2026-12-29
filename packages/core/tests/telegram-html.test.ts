@@ -14,6 +14,7 @@ import {
   telegramHtmlText,
   truncateTelegramHtml,
 } from '../src/entrypoints/telegram/html';
+import { fastestMs } from './support/fastest';
 
 /** Every part passes the strict check: what Telegram would parse without refusing. */
 function expectAccepted(parts: readonly string[]): void {
@@ -292,10 +293,13 @@ describe('telegram html: linear in the markup', () => {
   ];
   for (const [name, markup] of ADVERSARIAL) {
     test(`${name}: sanitized and split within ${BUDGET_MS} ms`, () => {
-      const started = performance.now();
+      const took = fastestMs(() => {
+        sanitizeTelegramHtml(markup);
+        splitTelegramHtml(markup);
+      });
+      expect(took).toBeLessThan(BUDGET_MS);
       const clean = sanitizeTelegramHtml(markup);
       const parts = splitTelegramHtml(markup);
-      expect(performance.now() - started).toBeLessThan(BUDGET_MS);
       expect(checkTelegramHtml(clean).problem).toBeUndefined();
       expect(sanitizeTelegramHtml(clean)).toBe(clean);
       expectAccepted(parts);

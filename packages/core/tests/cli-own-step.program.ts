@@ -21,15 +21,19 @@ switch (how) {
     process.exit(0);
     break;
   case 'refused':
-    step.refuse('ORDER_IS_SENT');
+    step.refuse({ code: 'ORDER_IS_SENT', reason: `Order ${order} is already sent` });
     process.exit(4);
     break;
   case 'rejected':
-    step.refuse('HOUSE_IS_PAUSED', { left: 4 });
+    step.refuse({
+      code: 'HOUSE_IS_PAUSED',
+      reason: { en: 'The house is paused', de: 'Das Haus pausiert' },
+      output: { left: 4 },
+    });
     process.exit(1);
     break;
   case 'broken':
-    step.fail('STORE_IS_AWAY');
+    step.fail({ code: 'STORE_IS_AWAY', reason: 'The store refused the key k-31337' });
     process.exitCode = 1;
     break;
   case 'leaves':

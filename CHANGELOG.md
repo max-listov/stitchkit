@@ -15,15 +15,135 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
-Adds offline machine country detection, server IP country lookup, and short name and flag helpers without external network calls or optional peers.
+Swift clients call named services, a spoken assistant runs commands of products, settings live in a file you already have, and countries are found offline.
+
+### ⚠️ Breaking changes
+
+**Who must act:** code that reads `delivery` of a `DeviceRelayError` or imports a type of that state, a Swift client that reads a field both optional and nullable, code with an exhaustive `switch` or `Record` over the `code` of `BunProgramError`, and a program built with a plugin that uses `onBeforeParse`. Code that catches a failed `connectLocalService`, or calls `.then` on it, as well, and a program that ends a step of `startCliStep` with a code.
+
+- `stitchkit/service-host`: `buildBunProgram` compiles in a process of its own, so `BunProgramError` has two codes more and a plugin with `onBeforeParse` is refused.
+  A build can now be stopped, which gives `CANCELLED` and `TIMEOUT`. A native parser cannot be handed to another process; before, it ran. See the [migration](docs/guide/upgrading.md) and [ADR 0416](docs/decisions/0416-a-program-is-compiled-in-a-process-of-its-own.md).
+
+  ```ts
+  // Before
+  const texts: Record<BunProgramError['code'], string> = { INVALID_CONFIG: '…', COMPILE_FAILED: '…' };
+  // After
+  const texts: Record<BunProgramError['code'], string> = {
+    INVALID_CONFIG: '…', COMPILE_FAILED: '…', CANCELLED: '…', TIMEOUT: '…',
+  };
+  ```
+
+  **Affects:** `stitchkit/service-host` BunProgramError, buildBunProgram(plugins)
+
+- `stitchkit/device-relay`, `stitchkit/server`, `stitchkit/node`: how far a failed call got has one name, `DeliveryState` in `stitchkit/primitives`, and the relay uses its words.
+  The relay and the Unix client said the same in different words, so one retry rule could not read both. See the [migration](docs/guide/upgrading.md) and [ADR 0417](docs/decisions/0417-how-far-a-call-got-has-one-name.md).
+
+  ```ts
+  // Before
+  if (relayError.delivery === 'not-sent') await send();
+  // After
+  if (relayError.delivery === 'not-dispatched') await send();
+  ```
+
+  **Affects:** `stitchkit/device-relay` DeviceRelayError, DeviceRelayDeliveryState, DeviceRelayDeliveryStateSchema; `stitchkit/server` UnixClientDeliveryState; `stitchkit/node` UnixClientDeliveryState
+
+- `stitchkit/server`: a field that may be absent and may be `null` is `T??` in the answers of a generated Swift client, as in its calls.
+  Both read as `nil` before, so a change could not say "no longer known" apart from "as before". `row.owner == nil` still compiles and now means "absent" alone. See the [migration](docs/guide/upgrading.md) and [ADR 0418](docs/decisions/0418-absent-and-null-stay-two-answers.md).
+
+  ```swift
+  // Before
+  if let owner = row.owner { show(owner) }
+  // After
+  if let owner = row.owner ?? nil { show(owner) }
+  ```
+
+  **Affects:** `stitchkit/server` generateSwiftSDK
+
+- `stitchkit/local-service`: `connectLocalService` answers at once and opens nothing. The first call gets the key and dials.
+  A program can now make its client where it starts, also for a `--help` and while the service is away. What failed the connecting before, such as a key file that others may read, now fails the first call, and the next call tries again. See the [migration](docs/guide/upgrading.md) and [ADR 0421](docs/decisions/0421-a-product-gives-other-products-its-client.md).
+
+  ```ts
+  // Before
+  const { clients } = await connectLocalService(config); // rejects here
+  // After
+  const { clients } = connectLocalService(config);
+  await clients.home.list(); // rejects here
+  ```
+
+  **Affects:** `stitchkit/local-service` connectLocalService
+
+- `stitchkit/cli`: `refuse` and `fail` of a step from `startCliStep` take one object, `{ code, reason, output }`, and no longer a code and an answer by position.
+  The reason is a text beside the code, and by position one could stand for the other. See the [migration](docs/guide/upgrading.md) and [ADR 0422](docs/decisions/0422-a-step-says-why-a-command-was-refused.md).
+
+  ```ts
+  // Before
+  step.refuse('ORDER_IS_SENT', answer);
+  // After
+  step.refuse({ code: 'ORDER_IS_SENT', reason: 'The order is already sent', output: answer });
+  ```
+
+  **Affects:** `stitchkit/cli` startCliStep, CliStep
 
 ### Added
 
+- `stitchkit/program`: `defineSettings({ file })` keeps the settings in a JSON file the program already has, so no second file can hold another value. See the [guide](docs/guide/program.md#in-a-file-the-program-already-has) and [ADR 0426](docs/decisions/0426-the-settings-may-live-in-a-file-that-holds-more.md).
+  - `changeOthers` changes what else that file holds, in turn with `change`, so neither loses what the other wrote.
+  - A file of settings that is closed to other accounts stays closed. The first change of a machine service opened it before.
+- `stitchkit/cli`: the step of a command that was refused or failed says why, in `reason`: `Unknown option "--priorities"` and not `BAD_REQUEST` alone. See the [guide](docs/guide/cli.md#why-a-command-was-refused).
+  - It is the error the command prints, in one line, without the value that a refused command line quotes. A text that quotes an argument which `shown` does not show is left out, and the code stays.
+  - `reason` of a `CliArgumentError` is its message without that value.
+- `stitchkit/service-host/macos`: `createMacosOwnerAsks` takes `phone`, and the owner can answer from an iPhone with Face ID. See the [guide](docs/guide/local-service.md#let-a-phone-answer) and [ADR 0423](docs/decisions/0423-the-owner-answers-from-a-phone.md).
+  - The phone signs exactly what it shows, for one action and two minutes. The signed app on the Mac checks it against a list that other programs of the user cannot open.
+  - A signature for another question, a changed one, a late one and a used one allow nothing. The first answer counts, at the Mac or on the phone.
+  - Whoever can sign with the certificate of the developer on that Mac can answer for the owner, as with Touch ID.
+  - It is off until a product passes `phone`. The whole way with a real iPhone and Face ID has not been tried yet, so keep the switch of your product off until you have tried it there.
+- `stitchkit/service-host/macos`: `buildMacosApp` takes `signing.provisioningProfilePath` and refuses `keychain-access-groups` without one.
+- `stitchkit/local-service`: `programKeyPath(directory, name)` names the key file of a program for any name the owner can read. See the [guide](docs/guide/local-service.md#connect-a-program).
+  A name such as `Wall panel` or `../panel` gets a file of its own inside the folder, and two names that differ only in case share one.
+- `stitchkit/spoken-commands`: a product declares what it can be asked for by voice next to the function that does it, and an assistant reads the list and calls. See the [guide](docs/guide/spoken-commands.md) and [ADR 0420](docs/decisions/0420-a-product-declares-what-it-can-be-asked-for.md).
+  - `spokenCommand` and `spokenSlot` give the function exactly the types that were declared; names, modes and bounds are read live, and what cannot be asked for now is not on the list.
+  - `createSpokenCommandsContract` is the same for every product: `list`, `run` and `watch`. A call for a name that is gone, a foreign mode or a number out of bounds is refused with a code.
+  - A product declares and answers in English only: a code, data and text. The client says it in the language of the person.
+  - A product refuses with codes of its own, such as `PHONE_LOCKED`, and the assistant reads them as they were thrown.
+- `stitchkit/contract`: `refusesOthers: true` beside `refuses` says that an operation has more refusals than it lists, for a contract that several programs serve. See the [guide](docs/guide/auth-and-errors.md#the-codes-an-operation-refuses-with) and [ADR 0425](docs/decisions/0425-a-contract-of-many-products-lets-their-refusals-through.md).
+- `stitchkit/primitives`: `errnoOf` reads the code of a thrown value, and `causesOf` and `findCause` read its chain of causes, whatever was thrown. See the [guide](docs/guide/primitives.md#why-it-failed).
+- `stitchkit/service-host`: `buildBunProgram` takes `signal` and `timeoutMs`. The build ends at once, leaves nothing and keeps the previous program. See the [guide](docs/guide/local-service.md#stop-a-build).
 - `stitchkit/geo`, `stitchkit/geo/contract`: added an offline machine country detector, server IP/host country lookup, and machine identity/flag helpers with a bundled zero-dependency PDDL `server-country` MMDB v2 reader. See the [GeoIP guide](docs/guide/geo.md#offline-machine-and-server-country).
   - Exports `detectMachineCountry`, `createMachineCountryDetector`, `lookupServerCountry`, `serverCountryDatabasePath`, and `SERVER_COUNTRY_EMBEDDED_FILE` from `stitchkit/geo` (public local NIC IP → bundled `server-country.mmdb.gz`, fallback to system timezone via `zone.tab` with TTL and immediate timezone-change refresh, or honest `{ country: null, source: null }`).
   - Exports browser-safe `MachineCountrySchema`, `MachineCountrySourceSchema`, `machineShortName`, and `countryCodeToFlag` from `stitchkit/geo/contract` (re-exported on `stitchkit/geo`).
 - `stitchkit/service-host`: `buildBunProgram` builds a program that has threads. It finds `new Worker(new URL('./file.ts', import.meta.url))` in the code, carries that file and starts it from any folder, with no option to set. See the [guide](docs/guide/local-service.md#start-a-thread-in-it) and [ADR 0414](docs/decisions/0414-a-thread-of-a-program-is-found-where-it-is-started.md).
   - Before, the program was built and the thread failed when it started, so such a program needed its own call of `Bun.build`.
+- `stitchkit/server`: a generated Swift client works over a connection that calls services by name, such as a relay for a phone. `generateSwiftSDK({ serviceCalls })` adds `StitchServiceTransport`. See the [guide](docs/guide/server.md#over-a-connection-that-knows-services-by-name) and [ADR 0415](docs/decisions/0415-a-generated-client-calls-a-named-service.md).
+  - The connection is one function with types of Foundation only. Calls, refusals, timeouts, cancellation and streams are the same as over `URLSession` and a Unix socket.
+  - `StitchRequest.timeout` tells a transport how long the other side may take, at most what the contract gives the operation.
+- `stitchkit/application`: `createRemoteCreditWindow` holds a sender to the credit that the reader on the other side of a connection grants. See the [guide](docs/guide/application-kernel.md#bounded-delivery-and-byte-credit).
+  It starts empty, refuses a grant past its capacity and never refills by itself. `createCreditWindow` stays for a reader in the same process.
+- `stitchkit/server`, `stitchkit/node`: `defineOpaqueToken({ use: 'once' })` draws 16 random bytes for a code in a QR or a link that is accepted once. Every other token keeps its 32. See [ADR 0419](docs/decisions/0419-a-token-accepted-once-may-be-shorter.md).
+- `stitchkit/cli`: `commandSettings.<command>.positionals` takes `'required-first'`, which puts required fields before the others and leaves booleans to flags. See the [guide](docs/guide/cli.md#calling-commands).
+  - It is read only for the command that is used, so a CLI over hundreds of tools of a server orders them all without building their schemas.
+
+### Changed
+
+- `stitchkit/tools/connections`, `stitchkit/cli`: a catalog of hundreds of tools is mounted without building their schemas, and a command builds only its own. See the [guide](docs/guide/cli.md#commands-discovered-from-a-running-server) and [ADR 0424](docs/decisions/0424-a-listed-tool-builds-its-schemas-when-they-are-read.md).
+  - With a real catalog of 382 tools, mounting takes about a third of the processor time it took, and `--help` a tenth.
+  - A tool whose schema cannot be converted is still named and left out when the connection is mounted.
+- `stitchkit/server`: a live feed in a generated Swift client no longer calls its state old while a lost connection is replaced within a second. It still does at once when the next attempt fails. See [live feeds in Swift](docs/guide/live.md#in-swift).
+
+### Fixed
+
+- `stitchkit/process`: a host built into one file starts guarded commands through the small native guard of the package installed beside it, and no longer starts itself a second time for each of them.
+  It looks in every `node_modules` above the built file. When there is none on Linux, or `STITCHKIT_OWNER_LOSS_GUARD` names a file that cannot be started, the host says so once. See the [guide](docs/guide/native-io.md#the-guard-of-a-built-entry).
+  **Affects:** `stitchkit/process` behaviour
+- `stitchkit/service-host`: `buildBunProgram` no longer changes the directory of the whole process while it compiles, and two builds no longer wait for each other.
+  **Affects:** `stitchkit/service-host` buildBunProgram
+- `stitchkit/server`: a handler that stops because its deadline passed answers `408 REQUEST_TIMEOUT` and no longer `500 INTERNAL_SERVER_ERROR`.
+  It is recognised by the reason of `ctx.signal`, which `signal.throwIfAborted()` and `fetch` throw. The error a hook gets has that reason as its `cause`.
+  **Affects:** `stitchkit/server` behaviour
+- `stitchkit/server`: a generated Swift client throws `timedOut` also when the server is the first to notice that the time is up. Before, that was `server` with status 408.
+  **Affects:** `stitchkit/server` generateSwiftSDK
+- `stitchkit/application`: a waiting `acquire` of `createCreditWindow` no longer overtakes one that has waited longer.
+  A small request took the free credit past a large one ahead of it, so chunks could change their order and the large one could wait for ever. One that gives up now also lets the next in line have the credit that is free.
+  **Affects:** `stitchkit/application` createCreditWindow
 
 ## [0.153.0] - 2026-12-27
 

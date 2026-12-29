@@ -65,7 +65,6 @@ extension ShellCheck {
     static func camera() {
         let away = NSPoint(x: -30_000, y: -30_000)
         let wasActive = NSApp.isActive
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         seen(by: .camera) {
             expect(NSApp.activationPolicy() == .accessory, "no Dock icon from the start")
             // Without a title: AppKit brings the title of a window back to a screen.
@@ -97,7 +96,6 @@ extension ShellCheck {
             panel.close()
         }
         settle()
-        expect(
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == front, "and nobody is disturbed")
+        expect(!isInFront, "and nobody is disturbed")
     }
 }

@@ -20,7 +20,7 @@ import {
   buildBunProgram,
 } from '../src/entrypoints/service-host';
 import { createTestMac } from '../src/entrypoints/testing/macos';
-import { withIsolatedBuildCwd } from '../src/internal/bun-compile';
+import { withIsolatedBuildCwd } from './support/isolated-build-cwd';
 
 const NATIVE_ASSETS = join(import.meta.dir, '..', 'native-assets.json');
 
@@ -244,6 +244,7 @@ describe('the code of a program compiled by Bun', () => {
     const target = 'bun-darwin-x64';
     const plain = path('out', 'plain');
     const compile = { outfile: plain, target } as const;
+    // compiles-in: withIsolatedBuildCwd runs the build in a folder of its own and removes it.
     await withIsolatedBuildCwd(path('ready.ts'), () =>
       Bun.build({ entrypoints: [path('ready.ts')], format: 'esm', compile }),
     );

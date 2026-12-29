@@ -91,6 +91,7 @@ own, recorded as an ADR.
 | `stitchkit/postgres` | server (Bun or Node) | evolving<br>_redefined in 0 of the 18 minors since 0.136.7_ | peer-free PostgreSQL helpers — `postgresConnectionConfig` safely merges URL `?options=` with enforced `TimeZone=UTC`, `search_path` and custom parameters for `PrismaPg`/`pg.Pool`, `withSerializedPrismaTransactions` queues interactive transaction statements one at a time on a Prisma SQL driver adapter while keeping pool queries parallel, and `runRollbackTransaction` runs an interactive transaction that can intentionally roll back while returning a typed payload |
 | `stitchkit/geo` | server (Bun or Node) | evolving<br>_redefined in 4 of the 60 minors since 0.94.0, most recently 0.148.0_ | managed GeoIP reader generations, last-known-good reload and the optional MaxMind adapter |
 | `stitchkit/geo/contract` | browser **and** server | evolving<br>_redefined in 0 of the 60 minors since 0.94.0_ | the place snapshot schema, for a shared contract that stores or sends `GeoAttribution`; brings `zod` |
+| `stitchkit/spoken-commands` | browser **and** server | evolving<br>_redefined in 0 of the 0 minors since 0.154.0_ | what a product can be asked for by voice — `spokenCommand` beside the function that runs it, `createSpokenCommands` with live names and a revision, and one contract an assistant reads; brings `zod` |
 | `stitchkit/xlsx` | browser **and** server | evolving<br>_redefined in 0 of the 60 minors since 0.94.0_ | a workbook from rows and typed columns, with no dependency; text never runs as a formula |
 | `stitchkit/oauth` | browser **and** server | evolving<br>_redefined in 0 of the 60 minors since 0.94.0_ | provider-neutral Authorization Code + PKCE request and one-shot callback transaction mechanics |
 | `stitchkit/google` | server (Bun or Node) | evolving<br>_redefined in 1 of the 60 minors since 0.94.0, most recently 0.127.0_ | optional Google code exchange and verified OIDC identity adapter |
@@ -128,7 +129,7 @@ own, recorded as an ADR.
 | `stitchkit/agent-runtime/sqlite/bun` | server (Bun) | evolving<br>_redefined in 1 of the 60 minors since 0.94.0, most recently 0.127.0_ | durable built-in SQLite store for the agent runtime |
 | `stitchkit/agent-runtime/sqlite/node` | server (Node ≥ 22.5) | evolving<br>_redefined in 1 of the 60 minors since 0.94.0, most recently 0.127.0_ | durable built-in SQLite store for the agent runtime |
 | `stitchkit-tui` | terminal (Bun) | evolving | optional official OpenTUI host over a caller-composed headless runtime |
-| `stitchkit-macos` | macOS 14 or later, Swift | evolving | optional Swift source for an app in the menu bar: the item with its panel and menu, the start and the two ways to quit; no look of its own |
+| `stitchkit-macos` | macOS 14 or later, Swift | evolving | optional Swift source for an app in the menu bar: the item with its panel and menu, the start and the two ways to quit; a part of the files also builds for iOS 17 or later |
 | `stitchkit/application` | browser + server | evolving<br>_redefined in 11 of the 60 minors since 0.94.0, most recently 0.149.0_ | managed resource graph, readiness, admission, schedules, subtree restart and bounded shutdown |
 | `stitchkit/application/grammy` | server | evolving<br>_redefined in 0 of the 60 minors since 0.94.0_ | a grammY bot as application resources — configuration, then polling with updates admitted by batch — and the webhook adapter |
 | `stitchkit/application/opentelemetry` | server | evolving<br>_redefined in 0 of the 60 minors since 0.94.0_ | maps application snapshots onto an injected OpenTelemetry `Meter` |
@@ -346,5 +347,6 @@ gives it a contact form, and then one Bun process answers `/api` and gives out t
 For a service on the owner's machine that other programs call, run
 `bun create stitchkit my-service --template local-service`, copy `.env.example`
 to `.env`, then run `bun run dev`. It opens no port: programs connect over a
-private Unix socket, and on a Mac it runs under launchd as a signed app. See
-[local services](local-service.md).
+private Unix socket, and on a Mac it runs under launchd as a signed app.
+`bun run sdk:pack` packs its typed client for your other products. See
+[local services](local-service.md#let-other-products-use-it).

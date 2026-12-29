@@ -1,11 +1,17 @@
 import { isMarkedSecret } from '../env/secret';
 import { messageOf } from '../internal/error-message';
 import { valuesAsDeclared } from '../internal/typed';
-import { applyChange, planChange, type SettingsPlace } from './settings-change';
+import {
+  applyChange,
+  applyOthers,
+  planChange,
+  type SettingsPlace,
+} from './settings-change';
 import {
   bytesOf,
   journalOf,
   type Stored,
+  settingsFileName,
   settingsPath,
   settingValue,
   settingValues,
@@ -48,7 +54,7 @@ function stateOf(
 /**
  * The settings of a program, each one described once: its schema, its default and what it changes in
  * plain words. The program reads them, a command and a window change them by the same calls, and all
- * of them live in one `settings.json` of the program's folders.
+ * of them live in one file of the program's `config` folder: `settings.json`, or the one named by `file`.
  */
 export function defineSettings<const T extends SettingSchemas>(
   options: DefineSettingsOptions<T>,
@@ -56,9 +62,11 @@ export function defineSettings<const T extends SettingSchemas>(
   const { folders, settings: definitions, confirm } = options;
   for (const [name, definition] of Object.entries(definitions))
     settingValue(name, definition, {});
-  const path = settingsPath(folders);
+  const file = settingsFileName(options.file ?? 'settings.json');
+  const path = settingsPath({ folders, file });
   const place: SettingsPlace = {
     folders,
+    file,
     definitions,
     ...(confirm && { confirm: (values) => confirm(valuesAsDeclared(values)) }),
   };
@@ -76,5 +84,6 @@ export function defineSettings<const T extends SettingSchemas>(
     },
     plan: (changes) => planChange(place, changes),
     change: (changes, note) => applyChange(place, changes, note),
+    changeOthers: (edit) => applyOthers(place, edit),
   };
 }

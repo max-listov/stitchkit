@@ -48,6 +48,8 @@ export interface MountableTool {
   argumentSchema: z.ZodType;
   /** Immutable model-facing JSON Schema; never used to execute validation effects. */
   presentationSchema: ToolPresentationSchema;
+  /** The names of its arguments, when they are known without either schema. */
+  fields?: readonly string[] | undefined;
   /** Whether `ToolExtend` applies to this method. */
   shouldExtend: boolean;
 }

@@ -64,7 +64,7 @@ settings.read().places
 await settings.change([{ name: 'priorities', key: 'work', value: 10 }], { why: 'the report is due' })
 ```
 
-- **All of them live in one `settings.json`** of the `config` folder. Names it holds and this version does
+- **All of them live in one file** of the `config` folder, `settings.json`. Names it holds and this version does
   not know stay there, because two versions may work side by side.
 - **`read` is synchronous and always reads the file.** A value that its schema refuses throws when it is
   asked for, so it does not take the others away. A file that is broken or may not be read is refused, and is
@@ -78,10 +78,27 @@ await settings.change([{ name: 'priorities', key: 'work', value: 10 }], { why: '
   in its answer takes the change back.
 - **`plan`** checks a change and writes nothing.
 - **The journal** in the `state` folder keeps the last 500 changes: the value before and after, who, when and why.
-- **A `secret()` value** is only in `settings.json`. The journal, a log, an error and `list` do not have it.
+- **A `secret()` value** is only in the file of the settings. The journal, a log, an error and `list` do not have it.
 
 The files of a user program are open to its account only. The settings of a machine without a secret can be read
-by everybody and changed by the account that owns `/etc/<name>`.
+by everybody and changed by the account that owns `/etc/<name>`. A file that is there already and closed to
+others stays closed.
+
+### In a file the program already has
+
+A program that keeps a JSON file in its `config` folder names it, and the settings are members of that file. There
+is no second file whose values could differ:
+
+```ts
+export const settings = defineSettings({ folders, file: 'machine.json', settings: { places } })
+
+await settings.changeOthers((others) => ({ ...others, nodes: ['attic', 'cellar'] }))
+```
+
+Whatever else writes that file has to use `changeOthers`. It gets the members that are not settings, answers with
+all of them that shall stay, and waits for its turn with `change`, also in another process. A writer of its own
+could put back what `change` has just replaced. A setting in the answer is refused, because only `change` keeps
+the journal.
 
 ## The command
 

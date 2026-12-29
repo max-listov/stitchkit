@@ -7,6 +7,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { buildApart } from './bun-build-apart';
 import { correctedStarts, folderOf, threadsOf } from './bun-program-threads';
 
 /** What of the code gets smaller. */
@@ -29,6 +30,8 @@ export interface ProgramParts {
   readonly plugins: readonly Bun.BunPlugin[];
   /** Absolute paths of what is put into the program under its own name, unread. */
   readonly assets: readonly string[];
+  /** Stops the build. */
+  readonly signal: AbortSignal | undefined;
 }
 
 /** One file from a program, and what is wrong with it when there is none. */
@@ -108,39 +111,17 @@ async function createBuildScratchDir(entry: string, callerCwd: string): Promise<
   return await mkdtemp(join(tmpdir(), 'stitchkit-bun-build-'));
 }
 
-let compileQueue: Promise<void> = Promise.resolve();
-
-/**
- * Serialises `process.chdir` across concurrent compilations in one process so
- * Bun's intermediate `.<hash>.bun-build` file always lands inside an isolated scratch directory
- * rather than the caller's working directory, without leaking ancestor/home paths into binaries.
- */
-export async function withIsolatedBuildCwd<T>(
+/** Gives `work` a directory for a build of `entry`, and removes it afterwards. */
+export async function withBuildDirectory<T>(
   entry: string,
-  work: (buildCwd: string) => Promise<T>,
+  work: (directory: string) => Promise<T>,
 ): Promise<T> {
-  let release = (): void => undefined;
-  const gate = new Promise<void>((resolveGate) => {
-    release = resolveGate;
-  });
-  const turn = compileQueue;
-  compileQueue = compileQueue.then(() => gate);
-  await turn;
-  let scratch: string | undefined;
-  const previous = process.cwd();
+  // Bun names what it read from where it runs, and there every link is followed.
+  const directory = realpathSync(await createBuildScratchDir(entry, process.cwd()));
   try {
-    scratch = await createBuildScratchDir(entry, previous);
-    process.chdir(scratch);
-    return await work(process.cwd());
+    return await work(directory);
   } finally {
-    try {
-      process.chdir(previous);
-    } finally {
-      if (scratch !== undefined) {
-        await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
-      }
-      release();
-    }
+    await rm(directory, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -148,13 +129,23 @@ type Bundled = Awaited<ReturnType<ProgramCompiler>>;
 
 /** `threads` are the files that run as threads of the program. */
 async function compileOnce(
-  { entry, outfile, target, define, external, plugins, assets, ...how }: ProgramParts,
+  {
+    entry,
+    outfile,
+    target,
+    define,
+    external,
+    plugins,
+    assets,
+    signal,
+    ...how
+  }: ProgramParts,
   { from, threads, files }: { from: string; threads: string[]; files: readonly string[] },
 ): Promise<Bundled> {
   const entrypoints = threads.length > 0 ? [realpathSync(entry), ...threads] : [entry];
   const corrected = correctedStarts(files, folderOf(entrypoints));
   const missed = new Set(corrected.keys());
-  const { success, logs, metafile } = await Bun.build({
+  const config: Bun.BuildConfig = {
     entrypoints,
     target: 'bun',
     // Bytecode alone would mean CommonJS, which has no `await` at the top.
@@ -177,7 +168,8 @@ async function compileOnce(
     },
     metafile: true,
     throw: false,
-  });
+  };
+  const { success, logs, metafile } = await buildApart(config, { cwd: from, signal });
   const [other] = missed;
   return {
     problems: !success
@@ -214,7 +206,7 @@ export const compileWithBun: ProgramCompiler | undefined =
   typeof Bun === 'undefined'
     ? undefined
     : async (program) =>
-        withIsolatedBuildCwd(program.entry, async (from) => {
+        withBuildDirectory(program.entry, async (from) => {
           let threads: string[] = [];
           let built = await compileOnce(program, { from, threads, files: [] });
           // A thread may start another one, which only the build with the first one shows.

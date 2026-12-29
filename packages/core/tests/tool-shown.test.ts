@@ -14,7 +14,7 @@ import { createCli } from '../src/tools/cli/create-cli';
 import {
   zodObjectFromJsonSchema,
   zodOutputFromJsonSchema,
-} from '../src/tools/connections/runtime';
+} from './support/listed-schema';
 
 const input = z.object({
   botId: z.string(),

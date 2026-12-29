@@ -401,6 +401,22 @@ command, compiled or not: it has a few variables of the process that starts it, 
 application does not read a flag or filename. The built file is self-contained; no installed
 `node_modules` is needed beside it.
 
+#### The guard of a built entry
+
+On Linux keep the package installed where you can, in a `node_modules` above the built file, as a server of
+a workspace has it anyway. The guard is then the small native program of the package. Without it, each command
+with `ownerLoss: 'terminate'` starts the whole built file a second time, which costs a large one seconds of a
+slow processor and its memory. The host says so once, as a process warning with the code
+`STITCHKIT_OWNER_LOSS_GUARD_MISSING`. If the package is elsewhere, name the program yourself before the first
+command:
+
+```sh
+STITCHKIT_OWNER_LOSS_GUARD=/opt/stitchkit/native-guard/bin/owner-loss-guard-linux-x64
+```
+
+The package has no such program for a Mac: compile it with `clang` from `nativeOwnerLossGuardSourcePath()`
+and name it the same way. There is no warning there.
+
 #### Verifying a built entry
 
 Integration tests that check a built bundle or compiled executable for `bootstrapPackageProcess()`

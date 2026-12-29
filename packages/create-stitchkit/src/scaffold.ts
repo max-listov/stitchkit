@@ -14,7 +14,9 @@ import { z } from 'zod';
 import { defaultProjectFormatter, formatProject, type ProjectFormatter } from './format';
 import {
   APP_IDENTITY_PATH,
+  type ApplicationIdentity,
   createApplicationIdentity,
+  productIdentifier,
   renderAppIdentityModule,
   withIdentity,
 } from './identity';
@@ -41,6 +43,9 @@ const TEXT_EXTENSIONS = new Set([
 
 /** The database a template names; a project gets one with its own name. */
 const NEUTRAL_DATABASE = 'stitchkit_starter';
+
+/** The product in the names of a template's client: `createAppClient`, `AppClientOptions`. */
+const NEUTRAL_CLIENT = 'AppClient';
 
 const TEMPLATE_RENAMES = new Map([
   // `.env` itself is never shipped: `scripts/local-env.ts` writes it from `.env.example`
@@ -257,14 +262,17 @@ export function withProjectNames(content: string, slug: string): string {
 async function writeMaterialisedFiles(
   destination: string,
   files: MaterialisedTemplateFile[],
-  slug: string,
+  identity: ApplicationIdentity,
 ): Promise<void> {
   for (const file of files) {
     const targetPath = join(destination, file.outputPath);
     await mkdir(dirname(targetPath), { recursive: true });
     const content =
       typeof file.content === 'string'
-        ? withProjectNames(file.content, slug)
+        ? withProjectNames(file.content, identity.slug).replaceAll(
+            NEUTRAL_CLIENT,
+            `${productIdentifier(identity)}Client`,
+          )
         : file.content;
     if (file.operation !== 'replace') {
       if (typeof content !== 'string') {
@@ -303,13 +311,13 @@ export async function scaffoldProject(
     await writeMaterialisedFiles(
       resolvedDestination,
       await materialiseTemplateFiles(templateDirectory),
-      identity.slug,
+      identity,
     );
     for (const overlay of options.overlays ?? []) {
       await writeMaterialisedFiles(
         resolvedDestination,
         await materialiseTemplateFiles(overlay),
-        identity.slug,
+        identity,
       );
     }
     if (options.lockfile === false) {

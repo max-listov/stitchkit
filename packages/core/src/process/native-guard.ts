@@ -8,7 +8,7 @@
  * directly with `compiled: true`.
  */
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { packageFileCandidates, runsFromPackage } from '../internal/package-files';
 import { isBunVirtualEntry } from './package-entry';
 import {
   isThisProgram,
@@ -60,20 +60,10 @@ export function isNativeOwnerLossGuardBinary(path: string): boolean {
   return ok;
 }
 
-function packageGuardCandidates(relativePath: string): string[] {
-  const moduleUrl: string = import.meta.url;
-  if (!moduleUrl.startsWith('file:')) {
-    return [];
-  }
-  const candidates: string[] = [];
-  for (const prefix of ['../../', '../']) {
-    try {
-      candidates.push(fileURLToPath(new URL(`${prefix}${relativePath}`, moduleUrl)));
-    } catch {
-      // Ignore unresolvable relative URLs in unusual bundler environments.
-    }
-  }
-  return candidates;
+const GUARD_SOURCE = 'native-guard/owner_loss_guard.c';
+
+function guardBinary(platform: string, arch: string): string {
+  return `native-guard/bin/owner-loss-guard-${platform}-${arch}`;
 }
 
 /**
@@ -84,8 +74,7 @@ export function nativeOwnerLossGuardBinaryPath(
   platform: string = process.platform,
   arch: string = process.arch,
 ): string | undefined {
-  const relativePath = `native-guard/bin/owner-loss-guard-${platform}-${arch}`;
-  for (const candidate of packageGuardCandidates(relativePath)) {
+  for (const candidate of packageFileCandidates(guardBinary(platform, arch))) {
     if (isNativeOwnerLossGuardBinary(candidate)) return candidate;
   }
   return undefined;
@@ -96,11 +85,35 @@ export function nativeOwnerLossGuardBinaryPath(
  * or `undefined` when running inside a single-file compiled executable without package files on disk.
  */
 export function nativeOwnerLossGuardSourcePath(): string | undefined {
-  for (const candidate of packageGuardCandidates('native-guard/owner_loss_guard.c')) {
-    const info = statSync(candidate, { throwIfNoEntry: false });
-    if (info?.isFile()) return candidate;
-  }
-  return undefined;
+  return packageFileCandidates(GUARD_SOURCE).find(
+    (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true,
+  );
+}
+
+let toldOfFallback = false;
+
+/**
+ * Say once that guarded commands run without the native guard although this host could have it: the
+ * variable names a file that cannot be started, or the module was built into a bundle and the package
+ * is not installed beside it. The bundle is then started a second time for every command. Silent where
+ * the package ships no guard, and in a compiled program, which is its own guard by design.
+ */
+export function tellOfGuardFallback(entry: string): void {
+  if (toldOfFallback) return;
+  const explicit = process.env[OWNER_LOSS_GUARD_ENV]?.trim();
+  const shipped =
+    process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64');
+  const isBundle = shipped && !isBunVirtualEntry(entry) && !runsFromPackage(GUARD_SOURCE);
+  if (!explicit && !isBundle) return;
+  toldOfFallback = true;
+  const why = explicit
+    ? `${OWNER_LOSS_GUARD_ENV} names ${explicit}, which cannot be started as a guard`
+    : 'stitchkit is not installed in a node_modules above this bundle, so its native guard was not found';
+  process.emitWarning(
+    `[stitchkit] ${why}. Every command with ownerLoss: 'terminate' starts ${entry} once more in its place. ` +
+      `Name the file ${guardBinary(process.platform, process.arch)} of the package in ${OWNER_LOSS_GUARD_ENV}.`,
+    { code: 'STITCHKIT_OWNER_LOSS_GUARD_MISSING' },
+  );
 }
 
 function resolveRealPath(path: string): string | undefined {
@@ -129,7 +142,8 @@ export interface ResolveNativeOwnerLossGuardOptions {
  * 3. `${STITCHKIT_SERVICE_PROGRAMS}-guard` when it is a verified native guard binary (distinct
  *    from a hardlinked or copied host runtime binary).
  * 4. The package's prebuilt native guard binary for `(platform, arch)` when running outside a
- *    compiled binary and not overridden by a hardlinked service-role guard.
+ *    compiled binary and not overridden by a hardlinked service-role guard. A host built into one
+ *    file finds it in the package installed in a `node_modules` above the bundle.
  */
 export function resolveNativeOwnerLossGuard(
   options: ResolveNativeOwnerLossGuardOptions = {},

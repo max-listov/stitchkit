@@ -21,6 +21,9 @@
     "hashable": {
       "test": "hashing can be left out of the types that cost the most to compile"
     },
+    "serviceCalls": {
+      "test": "service calls name each service and refuse what a call with only a body cannot carry"
+    },
     "ownerCheck": {
       "test": "the check of the person at the device is asked for and stands in a file of its own"
     },
@@ -7450,6 +7453,9 @@
     }
   },
   "OpaqueTokenConfig": {
+    "use": {
+      "test": "a token accepted once may have 16 bytes, and no other token and no API key may"
+    },
     "bytes": {
       "test": "generates 256-bit tokens, validates format before storage, and verifies domain-separated digests"
     },
@@ -7538,6 +7544,11 @@
     },
     "now": {
       "test": "signs, verifies, rotates secrets, and rejects tamper, downgrade, expiry, and cross-purpose reuse"
+    }
+  },
+  "RemoteCreditWindowConfig": {
+    "capacity": {
+      "test": "starts empty, holds no more than its capacity and does not refill by itself"
     }
   },
   "OneTimeCodeCodecConfig": {
@@ -8294,6 +8305,54 @@
       "test": "is used as it is, and no file is written"
     }
   },
+  "SpokenCommandConfig": {
+    "phrases": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "when": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "not": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "effect": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "confirm": {
+      "test": "waits for a person when the command or the thing named says so"
+    },
+    "available": {
+      "test": "follows what is there, and its revision with it"
+    },
+    "slots": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "run": {
+      "test": "gives the function what was declared and returns what became of it"
+    }
+  },
+  "SpokenDependentSlotConfig": {
+    "asks": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    },
+    "optional": {
+      "test": "leaves out an optional slot with nothing to offer, and keeps the command"
+    },
+    "of": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    }
+  },
+  "SpokenCommandsConfig": {
+    "product": {
+      "test": "leaves out an optional slot with nothing to offer, and keeps the command"
+    },
+    "about": {
+      "test": "leaves out an optional slot with nothing to offer, and keeps the command"
+    },
+    "commands": {
+      "test": "is data: names, phrases, and what each choice leaves"
+    }
+  },
   "LiveFeedConfig": {
     "state": {
       "test": "begins with the state and numbers what follows"
@@ -8465,6 +8524,12 @@
     },
     "runner": {
       "test": "is signed under its own identifier, with what Bun needs on a Mac"
+    },
+    "signal": {
+      "test": "is stopped by a signal, and nothing of it stays"
+    },
+    "timeoutMs": {
+      "test": "that takes too long is refused, and the next one is built"
     }
   },
   "MacosWindowAsksOptions": {
@@ -8493,6 +8558,11 @@
     },
     "startMs": {
       "test": "an app that runs is waited for and never started"
+    }
+  },
+  "CausesOptions": {
+    "maxDepth": {
+      "test": "a chain is read as far as maxDepth and no further"
     }
   },
   "MapConcurrentlyOptions": {
@@ -8524,6 +8594,9 @@
     },
     "startMs": {
       "test": "an app that is missing, does not start or does not listen says which"
+    },
+    "phone": {
+      "test": "a service without the option has nothing a phone could answer"
     }
   },
   "MacosWindowOptions": {
@@ -8695,6 +8768,9 @@
   "DefineSettingsOptions": {
     "folders": {
       "test": "a program that reads another folder than was written gets a refusal"
+    },
+    "file": {
+      "test": "the values are read from it and written to it, beside what it held"
     },
     "settings": {
       "test": "a value nobody set is the default, and reading makes nothing"

@@ -14,8 +14,8 @@ import {
 } from '../src/entrypoints/cli';
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { coerceJsonArgs } from '../src/tools/schema/coerce';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 const appGlobals = z.object({
   profile: z.string().optional(),

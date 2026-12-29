@@ -5,7 +5,7 @@
  * owns the words, the policy and the screens.
  */
 
-export { CONFIRMATION_HEADER } from '../contract/confirmation';
+export { CONFIRMATION_HEADER, requireConfirmation } from '../contract/confirmation';
 export {
   type ActivityEntry,
   type ActivityJournal,
@@ -32,7 +32,6 @@ export {
   type LocalClientStore,
   type LocalClientStoreConfig,
 } from '../local-service/clients-contract';
-export { requireConfirmation } from '../local-service/confirmation';
 export {
   connectLocalService,
   type LocalServiceClients,
@@ -42,6 +41,7 @@ export {
 } from '../local-service/connect';
 export { LOCAL_SERVICE_MIGRATIONS, SERVICE_INTERRUPTED } from '../local-service/database';
 export { keepAwake } from '../local-service/keep-awake';
+export { programKeyPath } from '../local-service/program-key';
 export {
   type CommandCall,
   type CommandOutcome,

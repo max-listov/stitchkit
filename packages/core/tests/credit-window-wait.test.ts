@@ -131,6 +131,34 @@ describe('waiting acquire on a credit window', () => {
     expect(window.getSnapshot()).toMatchObject({ waiting: 0, refused: 1 });
   });
 
+  test('a small request does not overtake a large one that waits already', async () => {
+    const window = createCreditWindow({ capacityBytes: 10 });
+    const held = window.acquire(6);
+    if (held.outcome !== 'leased') throw new Error('expected the first acquire to lease');
+
+    const order: string[] = [];
+    const large = window.acquire(8, {}).then(() => order.push('large'));
+    // 4 bytes are free and this one would fit, but it came second.
+    const small = window.acquire(2, {}).then(() => order.push('small'));
+    held.lease.release();
+    await within(Promise.all([large, small]));
+    expect(order).toEqual(['large', 'small']);
+  });
+
+  test('a waiter that gives up lets the one behind it have the credit that is free', async () => {
+    const window = createCreditWindow({ capacityBytes: 10 });
+    const held = window.acquire(7);
+    if (held.outcome !== 'leased') throw new Error('expected the first acquire to lease');
+
+    const controller = new AbortController();
+    const large = window.acquire(8, { signal: controller.signal });
+    const small = window.acquire(3, {});
+    controller.abort();
+    expect(await within(large)).toEqual({ outcome: 'refused', reason: 'aborted' });
+    // Nothing is released here: the 3 bytes were free all along.
+    expect(await within(small)).toMatchObject({ outcome: 'leased' });
+  });
+
   test('close resolves every pending waiter instead of parking it', async () => {
     const window = createCreditWindow({ capacityBytes: 10 });
     const held = window.acquire(10);

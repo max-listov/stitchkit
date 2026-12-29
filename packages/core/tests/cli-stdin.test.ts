@@ -10,7 +10,7 @@ import {
 import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
 import { readPipedStdin } from '../src/tools/cli/stdin';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 function expectReleased(input: PassThrough) {
   for (const event of ['data', 'end', 'error', 'close'])

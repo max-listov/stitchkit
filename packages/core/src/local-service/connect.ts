@@ -2,29 +2,26 @@
  * How a program talks to a local service: one call that knows where the socket is, keeps the key
  * and waits while the service starts.
  */
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { type ClientContract, createClients } from '../browser/client';
 import type { ClientFetch } from '../browser/transport';
 import type { TypedHttpClient } from '../contract/client-types';
-import { RegularFileError, readRegularFile } from '../files/regular-file';
-import { writeFileAtomic } from '../internal/atomic-file';
+import { raceAbort } from '../internal/abort-race';
 import { createBackoff } from '../internal/backoff';
 import { assertTimerMs } from '../internal/deadline';
-import { errnoOf } from '../internal/errno';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { MAX_TIMER_MS, sleep } from '../internal/timers';
 import { isRecord } from '../internal/typed';
 import { UnixClientTransportError } from '../internal/unix-client-error';
-import { withExclusiveLock } from '../internal/with-exclusive-lock';
-import { createUnixClientTransport } from '../server/unix-client';
+import {
+  createUnixClientTransport,
+  type UnixClientTransport,
+} from '../server/unix-client';
+import { type KeyHolder, keyInFile } from './program-key';
 
 const DEFAULT_START_TIMEOUT_MS = 10_000;
 /** Every followed feed holds a connection, so there is room for more than a program needs at once. */
 const DEFAULT_MAX_CONNECTIONS = 32;
 const RETRY = { minDelayMs: 20, maxDelayMs: 250, jitter: 0.2 };
-const OTHERS = 0o077;
-const MAX_KEY_BYTES = 1_024;
 const BASE_URL = 'http://localhost';
 
 /** The contracts of a service, by the name their client gets. */
@@ -63,13 +60,14 @@ export type LocalServiceConfig<TContracts extends LocalServiceContracts> = {
 } & (
   | {
       /**
-       * Absolute path of the file that holds this program's key, one per program. It is written with
-       * mode `0600`; one that others may read is refused.
+       * Absolute path of the file that holds this program's key, one per program:
+       * {@link programKeyPath} makes it from the name. It is written with mode `0600`; one that others
+       * may read is refused.
        */
       readonly keyPath: string;
       /**
-       * Asks the service for a key and answers with it. Called when there is no key file, and when the
-       * service no longer knows the key. These clients send no key.
+       * Asks the service for a key and answers with it. Called by the first call when there is no key
+       * file, and when the service no longer knows the key. These clients send no key.
        */
       readonly register: (clients: LocalServiceClients<TContracts>) => Promise<string>;
       readonly key?: undefined;
@@ -90,33 +88,13 @@ export interface LocalServiceConnection<TContracts extends LocalServiceContracts
    * answer may take is up to that client; a request made without one ends with its own signal.
    */
   readonly fetch: ClientFetch;
-  /** Closes every connection; calls under way fail. */
+  /** Closes every connection; calls under way and later ones fail. */
   close(): Promise<void>;
 }
 
 /** `0` is a wait too: the service is asked once. */
 const assertWait = (ms: number) =>
   assertTimerMs('connectLocalService startTimeoutMs', ms, { min: 0 });
-
-/** The program's key as the file has it, or `undefined` without a file. */
-async function readKey(path: string): Promise<string | undefined> {
-  let bytes: Uint8Array;
-  try {
-    bytes = await readRegularFile(path, {
-      limit: MAX_KEY_BYTES,
-      noFollow: true,
-      accept: ({ mode }) => (Number(mode) & OTHERS) === 0,
-    });
-  } catch (cause) {
-    if (errnoOf(cause) === 'ENOENT') return undefined;
-    if (!(cause instanceof RegularFileError) || cause.reason !== 'rejected') throw cause;
-    throw new Error(
-      `[stitchkit] connectLocalService: others may read the key in ${path}. Run chmod 600 on it, or remove it to get a new key.`,
-      { cause },
-    );
-  }
-  return new TextDecoder().decode(bytes).trim() || undefined;
-}
 
 /** Whether nothing was sent because nobody listens yet. */
 const isNotListening = (error: unknown): boolean =>
@@ -135,54 +113,15 @@ async function saysKeyUnknown(response: Response): Promise<boolean> {
   );
 }
 
-/** Where a program's key comes from; one that was given to it cannot be renewed. */
-interface KeyHolder {
-  current(): Promise<string | null>;
-  /** Another key than the one the service refused. */
-  renew?(refused: string | null): Promise<string>;
-}
-
-/** A key the program got for itself and keeps in a file. */
-function keyInFile(options: {
-  keyPath: string;
-  lockTimeoutMs: number;
-  register: () => Promise<string>;
-}): KeyHolder {
-  const { keyPath, register } = options;
-  let renewing: Promise<string> | undefined;
-
-  /** A key other than `refused`: from the file when another process has renewed it, or a new one. */
-  function renew(refused: string | null): Promise<string> {
-    renewing ??= (async () => {
-      await mkdir(dirname(keyPath), { recursive: true, mode: 0o700 });
-      // Two processes of one program share the file and must not become two clients.
-      return withExclusiveLock(
-        `${keyPath}.lock`,
-        async () => {
-          const standing = await readKey(keyPath);
-          if (standing !== undefined && standing !== refused) return standing;
-          const issued = await register();
-          await writeFileAtomic(keyPath, `${issued}\n`, { mode: 0o600 });
-          return issued;
-        },
-        { timeoutMs: options.lockTimeoutMs },
-      );
-    })().finally(() => {
-      renewing = undefined;
-    });
-    return renewing;
-  }
-  return { renew, current: async () => (await readKey(keyPath)) ?? renew(null) };
-}
-
 /**
  * Connects a program to a local service: gets a key the first time, sends it with every call, and
- * waits while the service starts or restarts. A call that may have reached the service is never
- * sent a second time here.
+ * waits while the service starts or restarts. It answers at once and opens nothing: the first call
+ * reads the key and dials, and a call after a failed one tries again. A call that may have reached
+ * the service is never sent a second time here.
  */
-export async function connectLocalService<const TContracts extends LocalServiceContracts>(
+export function connectLocalService<const TContracts extends LocalServiceContracts>(
   config: LocalServiceConfig<TContracts>,
-): Promise<LocalServiceConnection<TContracts>> {
+): LocalServiceConnection<TContracts> {
   const { startTimeoutMs = DEFAULT_START_TIMEOUT_MS, headers: ownHeaders } = config;
   const registrationWaitMs =
     typeof startTimeoutMs === 'number' ? startTimeoutMs : DEFAULT_START_TIMEOUT_MS;
@@ -192,14 +131,27 @@ export async function connectLocalService<const TContracts extends LocalServiceC
   assertPositiveSafeInteger('connectLocalService maxConnections', config.maxConnections);
   if (config.keyPath !== undefined && !config.keyPath.startsWith('/'))
     throw new TypeError('connectLocalService: keyPath must be an absolute path');
-  const transport = createUnixClientTransport({
-    socketPath: config.socketPath,
-    responseBodyMode: 'streaming',
-    maxConnections: config.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
-    // The client ends each call after the `timeout` of its operation. A limit here would cut short
-    // an operation that declares a longer one.
-    headersTimeoutMs: MAX_TIMER_MS,
-  });
+  let transport: UnixClientTransport | undefined;
+  let closed = false;
+  /** Made for the first call: a home folder too long for a socket must not stop a `--help`. */
+  function opened(): UnixClientTransport {
+    if (closed)
+      throw new UnixClientTransportError(
+        'UNIX_CLIENT_CLOSED',
+        'The connection to the local service is closed',
+        'not-dispatched',
+        { socketPath: config.socketPath },
+      );
+    transport ??= createUnixClientTransport({
+      socketPath: config.socketPath,
+      responseBodyMode: 'streaming',
+      maxConnections: config.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
+      // The client ends each call after the `timeout` of its operation. A limit here would cut short
+      // an operation that declares a longer one.
+      headersTimeoutMs: MAX_TIMER_MS,
+    });
+    return transport;
+  }
 
   /** Sends one request, again and again only while nobody listens. */
   async function send(
@@ -217,7 +169,7 @@ export async function connectLocalService<const TContracts extends LocalServiceC
     const deadline = performance.now() + waitMs;
     for (;;) {
       try {
-        return await transport.fetch(request.url, {
+        return await opened().fetch(request.url, {
           method: request.method,
           headers,
           signal: request.signal,
@@ -258,24 +210,34 @@ export async function connectLocalService<const TContracts extends LocalServiceC
           register: () => config.register(strangers),
         });
 
-  let key: string | null;
-  try {
-    key = await holder.current();
-  } catch (error) {
-    await transport.close();
-    throw error;
+  let key: Promise<string | null> | undefined;
+  /** Calls made together share one key; when it cannot be had, the next call asks again. */
+  function keep(asked: Promise<string | null>): Promise<string | null> {
+    key = asked;
+    asked.catch(() => {
+      if (key === asked) key = undefined;
+    });
+    return asked;
   }
 
   const fetch: ClientFetch = async (input, init) => {
     const { request, body } = await read(input, init);
     const waitMs = waitFor(request);
-    const used = key;
+    // The others may still want the key when this call is given up.
+    const used = await raceAbort(key ?? keep(holder.current()), request.signal);
     const response = await send(request, body, used, waitMs);
     if (!holder.renew || !(await saysKeyUnknown(response))) return response;
     // The service has forgotten this client: its database is new. It refused before doing anything.
     await response.body?.cancel();
-    key = await holder.renew(used);
-    return send(request, body, key, waitMs);
+    const renewed = await raceAbort(keep(holder.renew(used)), request.signal);
+    return send(request, body, renewed, waitMs);
   };
-  return { clients: clientsOver(fetch), fetch, close: () => transport.close() };
+  return {
+    clients: clientsOver(fetch),
+    fetch,
+    async close() {
+      closed = true;
+      await transport?.close();
+    },
+  };
 }

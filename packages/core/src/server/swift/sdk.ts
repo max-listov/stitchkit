@@ -16,6 +16,7 @@ import { runtimeClient } from './runtime-client';
 import { runtimeErrors } from './runtime-errors';
 import { runtimeFeed } from './runtime-feed';
 import { runtimeOwnerCheck } from './runtime-owner';
+import { runtimeService } from './runtime-service';
 import { runtimeSnapshots } from './runtime-snapshot';
 import { runtimeStream } from './runtime-stream';
 import { runtimeStub, runtimeStubStreams } from './runtime-stub';
@@ -64,6 +65,12 @@ export interface SwiftSDKOptions {
   readonly hashable?: boolean;
   /** Add `StitchUnixSocketTransport`, HTTP over a Unix socket. */
   readonly unixSocket?: boolean;
+  /**
+   * Add `StitchServiceTransport`, which carries calls of named services over a connection the
+   * application brings. The key is a property of `services`, the value the name the connection
+   * knows it by: `{ control: 'app.control' }`.
+   */
+  readonly serviceCalls?: Readonly<Record<string, string>>;
   /** Add `StitchOwnerCheck`, which asks the person for Touch ID, Face ID or the password. */
   readonly ownerCheck?: boolean;
   /** Fail when the checked-in files are not what would be generated. */
@@ -197,6 +204,31 @@ function snapshotSource(types: SwiftTypes, namespace: string, snapshot: PlannedS
     }`;
 }
 
+/** The names a connection knows the services by, once every operation is one it can carry. */
+function planServiceCalls(options: SwiftSDKOptions, services: readonly PlannedService[]) {
+  if (!options.serviceCalls) return undefined;
+  const names = Object.entries(options.serviceCalls).map(([given, name]) => {
+    const property = swiftName(given);
+    const service = services.find((candidate) => candidate.property === property);
+    if (!service)
+      throw new TypeError(`serviceCalls.${given}: services has no such property`);
+    if (!name) throw new TypeError(`serviceCalls.${given}: expected a name`);
+    for (const { endpoint, location } of service.operations)
+      if (endpoint.method !== 'POST' || endpoint.params)
+        throw new TypeError(
+          `${location}: a service call has only a body, so it carries a POST without path parameters`,
+        );
+    return `        ${swiftString(property)}: ${swiftString(name)}`;
+  });
+  if (!names.length) throw new TypeError('serviceCalls: expected at least one service');
+  return `extension StitchServiceTransport {
+    /// The name of each service on the connection, by the property of the client.
+    static let services: [String: String] = [
+${names.sort().join(',\n')},
+    ]
+}`;
+}
+
 function codesSource(services: readonly PlannedService[]) {
   const codes = new Set<string>(FRAMEWORK_CODES);
   for (const { operations } of services)
@@ -235,6 +267,7 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
   const services = Object.entries(options.services ?? {}).map(([name, service]) =>
     planService(name, service),
   );
+  const serviceCalls = planServiceCalls(options, services);
   const snapshots = planSnapshots(options.events ?? {});
   const operations = services.flatMap((service) => service.operations);
   if (!snapshots.length && !operations.length)
@@ -249,6 +282,7 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
     ...(streams && { 'StitchStream.swift': runtimeStream }),
     ...(operations.some(servesLiveFeed) && { 'StitchLiveFeed.swift': runtimeFeed }),
     ...(options.unixSocket && { 'StitchUnixSocket.swift': runtimeUnixSocket }),
+    ...(options.serviceCalls && { 'StitchServiceCalls.swift': runtimeService }),
     ...(options.ownerCheck && { 'StitchOwnerCheck.swift': runtimeOwnerCheck }),
     ...(snapshots.length && { 'StitchSnapshots.swift': runtimeSnapshots }),
   };
@@ -340,6 +374,7 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
               .join('\n\n')}\n}`,
           ]
         : []),
+      ...(serviceCalls ? [serviceCalls] : []),
       codesSource(services),
     ].join('\n\n'),
   );

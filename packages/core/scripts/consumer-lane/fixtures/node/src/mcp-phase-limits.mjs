@@ -332,6 +332,7 @@ async function compiledProof() {
   try {
     const binary = join(scratch, 'mcp-cli');
     const entry = join(dirname(fileURLToPath(import.meta.url)), 'mcp-phase-cli.mjs');
+    // compiles-in: the temporary copy of this project that the consumer lane works in and removes.
     const built = await child('bun', ['build', '--compile', entry, '--outfile', binary]);
     assert.equal(built.code, 0, built.stderr);
     const policy = JSON.stringify({

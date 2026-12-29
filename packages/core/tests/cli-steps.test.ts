@@ -615,7 +615,7 @@ describe('how a command ended', () => {
     expect(code).toBe(2);
     expect(told()).toMatchObject([
       { state: 'running', operation: 'fail' },
-      { state: 'refused', code: 'BAD_REQUEST' },
+      { state: 'refused', code: 'BAD_REQUEST', reason: 'Unknown option "--cuont"' },
     ]);
   });
 
@@ -893,7 +893,7 @@ describe('a command that came from a server', () => {
     await run({ runtimeTools }, ['bot_remove', '--botId', 'x']);
     expect(told()).toMatchObject([
       { state: 'running', operation: 'bot_remove' },
-      { state: 'refused', code: 'BOT_IS_BUSY' },
+      { state: 'refused', code: 'BOT_IS_BUSY', reason: 'busy' },
     ]);
   });
 

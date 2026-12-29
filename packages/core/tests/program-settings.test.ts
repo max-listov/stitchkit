@@ -74,6 +74,18 @@ async function refusal(run: Promise<unknown>): Promise<SettingsError> {
   );
 }
 
+/** A program that kept `machine.json` before it had settings, with more in it than settings. */
+function machineJson(kind: 'user' | 'machine' = 'user', mode = 0o600) {
+  const { folders } = place(kind);
+  mkdirSync(folders.config, { recursive: true });
+  const path = join(folders.config, 'machine.json');
+  writeFileSync(path, '{"name":"attic","places":5,"nodes":["a","b"]}', { mode });
+  chmodSync(path, mode);
+  const settings = (extra: Partial<Pick<DefineSettingsOptions<Shape>, 'confirm'>> = {}) =>
+    defineSettings({ folders, file: 'machine.json', settings: schemas, ...extra });
+  return { folders, path, settings, held: () => JSON.parse(readFileSync(path, 'utf8')) };
+}
+
 describe('programFolders', () => {
   test('a user program has the same folders on Linux and on a Mac', () => {
     const folders = programFolders({
@@ -461,6 +473,107 @@ describe('defineSettings', () => {
       chmodSync(folders.config, 0o700);
     },
   );
+});
+
+describe('settings in the file a program already has', () => {
+  test('the values are read from it and written to it, beside what it held', async () => {
+    const { folders, path, settings, held } = machineJson();
+    expect(settings().read().places).toBe(5);
+    expect(settings().list()[0]).toMatchObject({ name: 'places', set: true, value: 5 });
+    const { changed } = await settings().change([{ name: 'places', value: 7 }], why);
+    expect(changed).toEqual([{ name: 'places', from: 5, to: 7 }]);
+    expect(held()).toEqual({ name: 'attic', places: 7, nodes: ['a', 'b'] });
+    expect(existsSync(fileOf(folders))).toBe(false);
+
+    const before = readFileSync(path, 'utf8');
+    const refused = settings({ confirm: () => 'the service did not take it' });
+    const error = await refusal(refused.change([{ name: 'places', value: 9 }], why));
+    expect(error.code).toBe('NOT_WRITTEN');
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    expect(existsSync(fileOf(folders))).toBe(false);
+
+    writeFileSync(path, '{');
+    expect(() => settings().read()).toThrow('machine.json is not JSON');
+  });
+
+  test('what is no setting changes in turn with the settings, and nothing is lost', async () => {
+    const { settings, held } = machineJson();
+    const keys = Array.from({ length: 8 }, (_, index) => `n${index}`);
+    await Promise.all(
+      keys.flatMap((key) => [
+        settings().change([{ name: 'priorities', key, value: 5 }], why),
+        settings().changeOthers(async (others) => {
+          await Bun.sleep(1);
+          return { ...others, [key]: true };
+        }),
+      ]),
+    );
+    expect(Object.keys(settings().read().priorities).sort()).toEqual(keys);
+    expect(held()).toMatchObject({
+      name: 'attic',
+      places: 5,
+      ...Object.fromEntries(keys.map((key) => [key, true])),
+    });
+  });
+
+  test('what is no setting can be taken away, and a setting cannot be slipped in', async () => {
+    const { path, settings, held } = machineJson();
+    await settings().changeOthers((others) => {
+      expect(others).toEqual({ name: 'attic', nodes: ['a', 'b'] });
+      return { name: 'cellar' };
+    });
+    expect(Object.entries(held())).toEqual([
+      ['name', 'cellar'],
+      ['places', 5],
+    ]);
+    const before = readFileSync(path, 'utf8');
+    const slipped = await refusal(settings().changeOthers(() => ({ places: 1 })));
+    expect(slipped.code).toBe('REFUSED');
+    expect(slipped.message).toContain('places');
+    const failed = settings().changeOthers(() => Promise.reject(new Error('no name')));
+    await expect(failed).rejects.toThrow('no name');
+    const { ino } = statSync(path);
+    await settings().changeOthers((others) => others);
+    expect(statSync(path).ino).toBe(ino);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+  });
+
+  test('a file that is closed to others stays closed', async () => {
+    const mode = (path: string) => statSync(path).mode & 0o777;
+    const { places } = schemas;
+    for (const [held, after] of [
+      [0o600, 0o600],
+      [0o640, 0o640],
+      [0o666, 0o644],
+    ] as const) {
+      const { folders, path } = machineJson('machine', held);
+      const settings = defineSettings({
+        folders,
+        file: 'machine.json',
+        settings: { places },
+      });
+      await settings.change([{ name: 'places', value: 3 }], why);
+      expect(mode(path)).toBe(after);
+      await settings.changeOthers(() => ({}));
+      expect(mode(path)).toBe(after);
+    }
+  });
+
+  test('a file outside the config folder is refused', () => {
+    const { folders } = place();
+    for (const file of [
+      '',
+      '.',
+      '..',
+      '../machine.json',
+      'a/b.json',
+      '/etc/a.json',
+      'a\\b',
+    ])
+      expect(() => defineSettings({ folders, file, settings: schemas })).toThrow(
+        'a name inside the config folder',
+      );
+  });
 });
 
 /** Compile-time: a name and its value go together. */

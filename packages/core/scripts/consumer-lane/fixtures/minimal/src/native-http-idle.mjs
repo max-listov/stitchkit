@@ -88,6 +88,7 @@ try {
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const binary = join(scratch, 'idle-cli');
   const entry = join(dirname(fileURLToPath(import.meta.url)), 'native-http-idle-cli.mjs');
+  // compiles-in: the temporary copy of this project that the consumer lane works in and removes.
   const build = await child(
     'bun',
     ['build', '--compile', entry, '--outfile', binary],

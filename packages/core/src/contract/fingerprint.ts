@@ -33,6 +33,8 @@ export interface FingerprintedOperation {
   item?: z.ZodType;
   /** The codes it declared it refuses with; an operation without them digests as before. */
   refuses?: readonly DescribedRefusal[];
+  /** Those are not all of them (`EndpointDef.refusesOthers`). */
+  refusesOthers?: true;
 }
 
 /** Annotations that describe a schema to a reader and change nothing a value must satisfy. */
@@ -122,6 +124,7 @@ export function fingerprintOperations(
       output: schemaIdentity(operation.output, 'output'),
       item: schemaIdentity(operation.item, 'output'),
       ...(operation.refuses && { refuses: refusalIdentity(operation.refuses) }),
+      ...(operation.refusesOthers && { refusesOthers: true }),
     });
   }
   return { fingerprint: canonicalDigest(digests), operations: digests };
@@ -160,6 +163,7 @@ function contractOperations(
       output: endpoint.output,
       item: 'stream' in endpoint ? endpoint.stream?.item : undefined,
       refuses: describeRefusals(endpoint.refuses),
+      refusesOthers: endpoint.refusesOthers,
     });
   }
   return operations;

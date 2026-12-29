@@ -29,6 +29,7 @@ import {
   APP_IDENTITY_PATH,
   PROJECT_DECLARATION_SCHEMA_VERSION,
   parseProjectDeclaration,
+  productIdentifier,
   renderAppIdentityModule,
 } from '../src/identity';
 import type { Database, Example } from '../src/options';
@@ -821,6 +822,18 @@ describe('scaffoldProject', () => {
     expect(
       await readFile(join(destination, 'packages/core/src/serve.ts'), 'utf8'),
     ).toContain("from '@home-lights/shared'");
+    const client = await readFile(
+      join(destination, 'packages/shared/src/client.ts'),
+      'utf8',
+    );
+    expect(client).toContain('export function createHomeLightsClient(');
+    expect(client).toContain('export interface HomeLightsClientOptions');
+    expect(
+      await readFile(join(destination, 'packages/shared/scripts/package-sdk.ts'), 'utf8'),
+    ).toContain("name: '@home-lights/sdk'");
+    expect(
+      await readFile(join(destination, 'packages/shared/README.md'), 'utf8'),
+    ).toContain("import { createHomeLightsClient } from '@home-lights/sdk';");
     expect(await readFile(join(destination, 'macos/App/Owner.swift'), 'utf8')).toContain(
       'followWatch',
     );
@@ -834,6 +847,17 @@ describe('scaffoldProject', () => {
       ).not.toMatch(/@(?:State|Entry)\b|#Preview\b/);
     const files = (await readdir(destination, { recursive: true })).join('\n');
     expect(files).not.toMatch(/next|prisma|postgres|react/i);
+  });
+
+  test.each([
+    ['StitchHome', 'StitchHome'],
+    ['my home  lights', 'MyHomeLights'],
+    ['3D Home (beta)', 'App3DHomeBeta'],
+    ['\u7535\u8bdd', 'HomeLights'],
+    ['Caf\u00e9', 'HomeLights'],
+    ['42', 'HomeLights'],
+  ])('calls the client of %s create%sClient', (name, expected) => {
+    expect(productIdentifier({ slug: 'home-lights', name })).toBe(expected);
   });
 
   test('rejects a non-empty destination', async () => {

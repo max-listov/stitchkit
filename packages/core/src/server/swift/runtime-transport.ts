@@ -14,10 +14,14 @@ export const runtimeTransport =
     /// The answer is a stream that may be faster than its reader: take from the
     /// connection only what is read.
     public var streams: Bool
+    /// Seconds the other side may take to answer, or to open a stream: what the caller waits, and
+    /// no more than the contract gives the operation. The client ends the call itself; this is for
+    /// a connection that has to pass the limit on.
+    public var timeout: TimeInterval
 
     public init(
         operation: String, method: String, target: String, headers: [String: String] = [:],
-        body: Data? = nil, streams: Bool = false
+        body: Data? = nil, streams: Bool = false, timeout: TimeInterval = 30
     ) {
         self.operation = operation
         self.method = method
@@ -25,6 +29,7 @@ export const runtimeTransport =
         self.headers = headers
         self.body = body
         self.streams = streams
+        self.timeout = timeout
     }
 
     /// The input this request carries in its body.
@@ -249,7 +254,7 @@ private func stitchHeaders(_ response: HTTPURLResponse) -> [String: String] {
 }
 
 /// \`sent\`: whether a part of the call has reached a server.
-private func stitchFailure(_ error: any Error, sent: Bool) -> any Error {
+func stitchFailure(_ error: any Error, sent: Bool) -> any Error {
     guard let failure = error as? URLError else { return error }
     switch failure.code {
     case .cancelled:

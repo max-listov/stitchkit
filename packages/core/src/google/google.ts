@@ -8,6 +8,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import { z } from 'zod';
 import { assertTimerMs } from '../internal/deadline';
+import { errnoOf } from '../internal/errno';
 import { secretsEqual } from '../internal/secret-equal';
 
 const DEFAULT_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
@@ -106,16 +107,11 @@ function statusOf(error: unknown): number | null {
   return typeof response?.status === 'number' ? response.status : null;
 }
 
-function codeOf(error: unknown): string | null {
-  const record = recordOf(error);
-  return typeof record?.code === 'string' ? record.code : null;
-}
-
 function upstreamVerifierFailure(error: unknown): boolean {
   const status = statusOf(error);
   if (status !== null && (status === 429 || status >= 500)) return true;
   return ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(
-    codeOf(error) ?? '',
+    errnoOf(error) ?? '',
   );
 }
 

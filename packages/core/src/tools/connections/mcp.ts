@@ -6,10 +6,12 @@ import {
   ToolShownSchema,
   toolShownIssue,
 } from '../../contract/tool-shown';
+import { once } from '../../internal/once';
 import { isRecord } from '../../internal/typed';
 import { assertNoLegacyTransports } from '../internal/expose';
+import { jsonSchemaBytes, recordListedSchema } from '../internal/listed-schema';
 import { readDiscoveredToolAnnotations } from '../read-operation';
-import { defineRuntimeTool, type RuntimeToolDefinition } from '../runtime-tool';
+import { checkedRuntimeTool, type RuntimeToolDefinition } from '../runtime-tool';
 import { listedShown } from '../tool-descriptions';
 import { listMcpCatalog } from './catalog-cache';
 import { McpHttpClient } from './mcp-client';
@@ -18,12 +20,11 @@ import { McpStdioClient } from './mcp-stdio';
 import { assertMcpStdioTransport, isMcpStdioTransport } from './mcp-stdio-process';
 import {
   type ConnectionToolSkipReporter,
+  listedInputSchema,
+  listedOutputSchema,
   mountToolsTolerantly,
   withConnectionToken,
-  zodObjectFromJsonSchema,
-  zodOutputFromJsonSchema,
 } from './runtime';
-import { jsonSchemaBytes, recordForeignSchemaBytes } from './schema-budget';
 import { assertAllowedHost, assertConnectionUrl, connectionAllowedHosts } from './ssrf';
 import type {
   DiscoveredMcpTool,
@@ -176,23 +177,30 @@ function buildMcpTools(
       const name = tool.name;
       if (tool.invalidOutputSchema) throw new Error(tool.invalidOutputSchema);
       const description = tool.description ?? `External MCP tool "${name}"`;
-      const input = zodObjectFromJsonSchema(tool.inputSchema, { dialect: 'mcp' });
+      const input = listedInputSchema(tool.inputSchema, { dialect: 'mcp' });
       const hasOutputSchema = tool.outputSchema !== undefined;
       const output = tool.outputSchema
-        ? zodOutputFromJsonSchema(tool.outputSchema, { dialect: 'mcp' })
-        : z.unknown();
-      const shown = tool.shown && readableShown(tool.shown, input, output);
-      const definition = defineRuntimeTool({
+        ? listedOutputSchema(tool.outputSchema, { dialect: 'mcp' }).read
+        : once(() => z.unknown());
+      const { shown: listed } = tool;
+      const shown = listed && once(() => readableShown(listed, input.read(), output()));
+      const definition = checkedRuntimeTool({
         name,
         description,
         // Calling an MCP tool is a POST whatever the tool does; whether it only
         // reads is the server's published hint, carried as it was given.
         identity: { serviceName: connection.name, action: name, method: 'POST' },
         ...(tool.annotations && { annotations: tool.annotations }),
-        ...(shown && { shown }),
         ...(connection.expose && { expose: connection.expose }),
-        input,
-        output,
+        get input() {
+          return input.read();
+        },
+        get output() {
+          return output();
+        },
+        get shown() {
+          return shown?.();
+        },
         handler: async (context) => {
           const result = await invoke(name, context);
           // The failure is relayed on every transport, not just the CLI:
@@ -215,10 +223,10 @@ function buildMcpTools(
           return context.source === 'cli' ? unwrapMcpResult(result) : result;
         },
       });
-      recordForeignSchemaBytes(
-        definition,
-        jsonSchemaBytes(tool.inputSchema) + jsonSchemaBytes(tool.outputSchema),
-      );
+      recordListedSchema(definition, {
+        bytes: jsonSchemaBytes(tool.inputSchema) + jsonSchemaBytes(tool.outputSchema),
+        fields: input.fields,
+      });
       return definition;
     },
     onSkipped,

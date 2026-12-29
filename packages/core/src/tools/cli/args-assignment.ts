@@ -75,7 +75,7 @@ function readValueFile(label: string, path: string): string {
   } catch (cause) {
     throw new CliArgumentError(
       `${label} takes its value from a file: ${messageOf(cause)}`,
-      { cause },
+      { cause, reason: `${label} takes its value from a file that cannot be read` },
     );
   }
   try {
@@ -83,7 +83,7 @@ function readValueFile(label: string, path: string): string {
   } catch (cause) {
     throw new CliArgumentError(
       `${label} takes its value from a file: ${path} is not UTF-8 text`,
-      { cause },
+      { cause, reason: `${label} takes its value from a file that is not UTF-8 text` },
     );
   }
 }

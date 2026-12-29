@@ -12,6 +12,7 @@ import {
   sanitizePayload,
   truncatePreview,
 } from '../src/entrypoints/observability';
+import { fastestMs } from './support/fastest';
 
 describe('redact — secret masking', () => {
   test('masks the default sensitive key names', () => {
@@ -242,22 +243,11 @@ describe('truncatePreview', () => {
     }
   });
 
-  test('truncating a large payload does not starve the event loop (regression: quadratic re-encode)', async () => {
-    // Count interval ticks over a fixed window that OVERLAPS the synchronous
-    // truncation. If truncation blocks for the whole window, the deadline
-    // timer fires the moment the loop is free again and almost no ticks have
-    // accrued; a linear implementation leaves the window essentially idle.
+  test('truncating a large payload does not starve the event loop (regression: quadratic re-encode)', () => {
+    // Nothing else runs meanwhile. One pass takes about 2 ms, cutting and encoding again took seconds.
     const big = { blob: 'é'.repeat(256 * 1024) };
-    let ticks = 0;
-    const interval = setInterval(() => {
-      ticks += 1;
-    }, 5);
-    const window = new Promise((resolve) => setTimeout(resolve, 60));
-    const out = truncatePreview(big);
-    await window;
-    clearInterval(interval);
-    expect(out).toMatchObject({ _truncated: true });
-    expect(ticks).toBeGreaterThanOrEqual(5);
+    expect(truncatePreview(big)).toMatchObject({ _truncated: true });
+    expect(fastestMs(() => truncatePreview(big))).toBeLessThan(35);
   });
 });
 

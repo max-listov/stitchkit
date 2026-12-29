@@ -1,5 +1,9 @@
 import type { BoundRealtimeClient } from '../browser/realtime-client';
 import { utf8ByteLength } from '../internal/bounded-body';
+import {
+  createRemoteCreditWindow,
+  type RemoteCreditWindow,
+} from '../internal/remote-credit-window';
 import type { DeviceRelayAgentConfig, DeviceRelayUpstreamFrame } from './agent';
 import {
   DeviceRelayError,
@@ -21,9 +25,15 @@ export type RelayAgentClient = BoundRealtimeClient<
 
 export interface ActiveAgentStream {
   readonly controller: AbortController;
-  credits: number;
-  wakeCredit?: () => void;
+  /** Frames the hub has asked for and not been sent. */
+  readonly credit: RemoteCreditWindow;
   closed: boolean;
+}
+
+export function stopAgentStream(stream: ActiveAgentStream, reason: Error): void {
+  stream.closed = true;
+  stream.controller.abort(reason);
+  stream.credit.close();
 }
 
 export interface AgentWorkLimits {
@@ -245,9 +255,11 @@ export function handleAgentStreamOpen(input: {
   }
   const streamState: ActiveAgentStream = {
     controller: new AbortController(),
-    credits: request.initialCredits,
+    // The hub keeps the bound: its window grows when the slowest of several readers leaves.
+    credit: createRemoteCreditWindow({ capacity: Number.MAX_SAFE_INTEGER }),
     closed: false,
   };
+  streamState.credit.grant(request.initialCredits);
   activeStreams.set(request.streamId, streamState);
   void pumpAgentStream({
     config,
@@ -308,13 +320,8 @@ export async function pumpAgentStream(input: {
     });
     openAckSent = true;
     while (!streamState.closed && !isClosed()) {
-      while (streamState.credits <= 0 && !streamState.closed && !isClosed()) {
-        await new Promise<void>((resolve) => {
-          streamState.wakeCredit = resolve;
-        });
-        streamState.wakeCredit = undefined;
-      }
-      if (streamState.closed || isClosed()) break;
+      const credit = await streamState.credit.spend(1, {});
+      if (credit.outcome === 'refused' || streamState.closed || isClosed()) break;
       const step = await iterator.next();
       if (streamState.closed || isClosed()) break;
       if (step.done) {
@@ -337,7 +344,6 @@ export async function pumpAgentStream(input: {
         });
         return;
       }
-      streamState.credits -= 1;
       client.emit('stitchkit.relay.stream-event', {
         schemaVersion: 1,
         streamId: request.streamId,

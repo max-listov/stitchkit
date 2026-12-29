@@ -36,12 +36,14 @@ test.skipIf(process.platform !== 'darwin')(
         ...macosCheckSources(),
         join(import.meta.dir, '../Checks/ShellCheck.swift'),
         join(import.meta.dir, '../Checks/WindowChecks.swift'),
+        join(import.meta.dir, '../Checks/HandChecks.swift'),
         join(import.meta.dir, '../Checks/HintChecks.swift'),
         join(import.meta.dir, '../Checks/ViewerChecks.swift'),
         join(import.meta.dir, '../Checks/PartsChecks.swift'),
         join(import.meta.dir, '../Checks/DataChecks.swift'),
         join(import.meta.dir, '../Checks/TableChecks.swift'),
         join(import.meta.dir, '../Checks/AccessChecks.swift'),
+        join(import.meta.dir, '../Checks/PhonesChecks.swift'),
       ];
       await run(['/usr/bin/xcrun', 'swiftc', ...strict, ...sources, '-o', program]);
       // Only a whole build looks for data races, `-typecheck` does not.

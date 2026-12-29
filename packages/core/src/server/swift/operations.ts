@@ -255,7 +255,13 @@ function documentation(operation: PlannedOperation, notes: readonly string[]) {
   return [
     ...docComment(endpoint.desc, '    '),
     ...(codes.length
-      ? ['    ///', ...docComment(`Refuses with ${codes.join(', ')}.`, '    ')]
+      ? [
+          '    ///',
+          ...docComment(
+            `Refuses with ${codes.join(', ')}${endpoint.refusesOthers ? ', and with codes of the program that serves it' : ''}.`,
+            '    ',
+          ),
+        ]
       : []),
     '    ///',
     ...notes.map((note) => `    /// ${note}`),

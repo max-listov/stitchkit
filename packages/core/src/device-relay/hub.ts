@@ -322,7 +322,7 @@ export function createDeviceRelayHub<TIdentity = unknown>(
         'DEVICE_OFFLINE',
         `Device "${access.deviceId}" is offline`,
         {
-          delivery: 'not-sent',
+          delivery: 'not-dispatched',
           deviceId: access.deviceId,
         },
       );
@@ -342,7 +342,7 @@ export function createDeviceRelayHub<TIdentity = unknown>(
         'DEVICE_OFFLINE',
         `Device "${access.deviceId}" is offline`,
         {
-          delivery: 'not-sent',
+          delivery: 'not-dispatched',
           deviceId: access.deviceId,
         },
       );

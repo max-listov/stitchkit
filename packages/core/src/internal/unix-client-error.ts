@@ -1,3 +1,5 @@
+import type { DeliveryState } from './delivery-state';
+
 /** Own `name` tag on `UnixClientTransportError` instances. */
 export const UNIX_CLIENT_TRANSPORT_ERROR_NAME = 'UnixClientTransportError' as const;
 
@@ -20,16 +22,6 @@ export const UNIX_CLIENT_TRANSPORT_ERROR_CODES = [
 export type UnixClientTransportErrorCode =
   (typeof UNIX_CLIENT_TRANSPORT_ERROR_CODES)[number];
 
-/** Every delivery state a Unix transport failure carries: the one list its readers share. */
-export const UNIX_CLIENT_DELIVERY_STATES = [
-  'not-dispatched',
-  'possibly-dispatched',
-  'response-received',
-] as const;
-
-/** How far a failed request got before the Unix client transport failed. */
-export type UnixClientDeliveryState = (typeof UNIX_CLIENT_DELIVERY_STATES)[number];
-
 /** Cross-chunk brand for `UnixClientTransportError`, mirroring `AppError` and `ApiError`. */
 const UNIX_CLIENT_TRANSPORT_ERROR_BRAND = Symbol.for(
   'stitchkit.UnixClientTransportError',
@@ -41,7 +33,7 @@ export class UnixClientTransportError extends Error {
   constructor(
     public readonly code: UnixClientTransportErrorCode,
     message: string,
-    public readonly delivery: UnixClientDeliveryState = 'possibly-dispatched',
+    public readonly delivery: DeliveryState = 'possibly-dispatched',
     options?: ErrorOptions & { readonly socketPath?: string },
   ) {
     super(message, options);
@@ -71,7 +63,7 @@ export function unixTransportError(
   socketPath: string,
   code: UnixClientTransportErrorCode,
   message: string,
-  delivery: UnixClientDeliveryState = 'possibly-dispatched',
+  delivery: DeliveryState = 'possibly-dispatched',
   cause?: unknown,
 ): UnixClientTransportError {
   return new UnixClientTransportError(code, message, delivery, {

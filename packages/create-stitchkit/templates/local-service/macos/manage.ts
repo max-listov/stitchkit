@@ -23,6 +23,7 @@ import {
   verifySignedBundle,
 } from 'stitchkit/service-host/macos';
 import packageJson from '../package.json';
+import { readStateDirectory } from '../packages/core/src/env';
 import {
   identity,
   OverviewSchema,
@@ -33,7 +34,7 @@ import {
 const root = resolve(import.meta.dir, '..');
 /** Spotlight skips a `.noindex` directory, so a build is not shown as a second installed app. */
 const outputDirectory = join(root, 'macos', '.build.noindex');
-const paths = statePaths();
+const paths = statePaths(readStateDirectory());
 // program-folder: macOS Console.app standard launchd log location
 const logPath = join(homedir(), 'Library', 'Logs', `${identity.slug}.log`);
 const ownerApp = {

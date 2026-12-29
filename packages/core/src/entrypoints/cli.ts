@@ -153,6 +153,7 @@ export {
 } from '../tools/cli/status-command';
 export {
   type CliStep,
+  type CliStepFailure,
   type CliStepOptions,
   startCliStep,
 } from '../tools/cli/steps';

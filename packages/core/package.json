@@ -396,6 +396,11 @@
       "import": "./dist/entrypoints/geo/contract.js",
       "default": "./dist/entrypoints/geo/contract.js"
     },
+    "./spoken-commands": {
+      "types": "./dist/entrypoints/spoken-commands.d.ts",
+      "import": "./dist/entrypoints/spoken-commands.js",
+      "default": "./dist/entrypoints/spoken-commands.js"
+    },
     "./xlsx": {
       "types": "./dist/entrypoints/xlsx.d.ts",
       "import": "./dist/entrypoints/xlsx.js",

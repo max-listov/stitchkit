@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+Part of the files now also builds for an iPhone, with system colours, text sizes, distances and icons under one name on both. Hints and hovers begin only when a hand moves the pointer.
+
+### Added
+
+- `stitchkit-macos`: `iosAppSources()` names the files an app for the iPhone can use, iOS 17 or later: `StitchFeed`, `StitchLook`, `StitchMarks`, `StitchOwnerChallenge`, `StitchPhoneKey`, `StitchRecords`, `StitchState`, `StitchWatch` and `StitchWork`. See [an app for the iPhone](README.md#an-app-for-the-iphone).
+- `stitchkit-macos`: `StitchLook.swift` has the colours, text sizes, distances, corners and icons that both systems share. On a Mac they are the values of the system, so nothing there looks different.
+- `stitchkit-macos`: `Image(stitch:)` shows a mark or an icon on both systems.
+- `stitchkit-macos`: `StitchPhones` keeps the iPhones that may answer for the owner and checks what they signed, and `StitchPhoneKey` signs on the iPhone with Face ID. See [an answer from the phone](README.md#an-answer-from-the-phone).
+  The whole way with a real iPhone and Face ID has not been tried yet. An app that does not make a `StitchPhones` has none of it.
+- `stitchkit-macos`: `StitchHand` tells whether a hand moves the pointer, and `.stitchHandHover` stands in for `onHover`: a row that a list moved under a resting pointer does not light up. See [only a hand begins it](README.md#only-a-hand-begins-it).
+
+### Changed
+
+- `stitchkit-macos`: hints and the light of `StitchHoverButtonStyle` begin only when a hand moves the pointer, and not when a control comes under a pointer that stands.
+  An app does nothing for it. A check that calls `mouseEntered` or `mouseMoved` itself moves the pointer first: it gives `StitchHand.shared.pointer` a new place, more than three points away, and calls `StitchHand.shared.hear(.mouseMoved)`.
+
 ## [0.2.2] - 2026-12-27
 
 Controls with hints no longer allocate hidden AppKit views or tracking areas until the pointer hovers over them.

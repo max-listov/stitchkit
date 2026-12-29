@@ -3,6 +3,7 @@ title: "ADR 0409 — A command tells the environment that started its agent"
 description: "A CLI adds two lines to a file named by the environment, says only what the operation describes as shown, and is the same command whoever listens."
 type: decision
 status: accepted
+amendedBy: ["0422"]
 created: 2026-12-26
 updated: 2026-12-26
 ---
@@ -21,7 +22,7 @@ The program knows exactly what it did. It has the name of the operation, the arg
 
 1. The environment names a file in `STITCHKIT_STEPS`. `createCli` adds one line as a command starts and one as it ends. Without the variable nothing is opened.
 2. The command does not depend on the file. A line that cannot be written is lost in silence, because an answer, an exit code or a word on stderr that changed with the listener would break the agent.
-3. Nothing of the arguments or of the answer is told unless the operation names it in `tool.shown`. A list of what to hide would leak the first key that nobody thought of.
+3. Nothing of the arguments or of the answer is told unless the operation names it in `tool.shown`. A list of what to hide would leak the first key that nobody thought of. (amended by ADR 0422: the text of an error is told as `reason`, when it quotes no argument that `shown` does not show.)
 4. `shown` is data: texts with holes into the arguments and the answer. One hole alone gives the value, so a number reaches the reader as a number. A CLI also has the commands of a server, and a function does not travel in a tool list. It travels in `_meta` under `stitchkit/shown`.
 5. The holes are checked against the schemas where a server is built and where a program starts. `defineContract` does not check them, because a browser imports the contract and tells no steps.
 6. A description from a server that does not fit its schemas is dropped, and the command stays. It is advice about a tool that works without it, as an annotation is.

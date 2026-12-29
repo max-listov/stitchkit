@@ -23,6 +23,7 @@ extension ShellCheck {
         group("service", service)
         group("service without a status", serviceWithoutStatus)
         group("marks", marks)
+        group("look", look)
     }
 
     static func wait(_ what: String, _ isTrue: () -> Bool) {
@@ -92,7 +93,6 @@ extension ShellCheck {
                 == CGRect(x: 10, y: 20, width: 300, height: 200), "the place that macOS keeps")
         expect(NSWindow.stitchPlace("10 20 0 200") == nil, "no place")
 
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         var (made, released) = (0, 0)
         let main = StitchWindow(.init(size: .init(width: 420, height: 300), hasHints: true)) {
             made += 1
@@ -111,8 +111,7 @@ extension ShellCheck {
         expect(window.contentLayoutRect.width == 420, "the content does not set the size")
         expect(hasIcon(true), "with a Dock icon")
         expect(isOnScreen || window.alphaValue == 0, "a check shows it to nobody")
-        expect(
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == front, "and nobody is disturbed")
+        expect(!isInFront, "and nobody is disturbed")
         expect(window.stitchStands != .closed, "it stands somewhere")
 
         let second = StitchWindow(.init(size: .init(width: 200, height: 120))) { label("two") }
@@ -435,14 +434,11 @@ extension ShellCheck {
             expect(opened.place == "devices" && opened.stands != .closed, "the place is open")
             expect(around.isEmpty || opened.stands == .behind, "behind the other apps: \(opened.stands)")
             expect(others() == around, "whose windows keep their order")
-            let before = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let front = await show.answer(nil, front: true)
             expect(front.place == "devices", "the place stays")
             // No place among the others can be told of a window that nobody sees.
             expect(!isOnScreen || front.stands == .front, "it stands before the others")
-            expect(
-                NSWorkspace.shared.frontmostApplication?.processIdentifier == before,
-                "and the keyboard stays where it was")
+            expect(!isInFront, "and the keyboard is left alone")
             expect(others() == around, "the others keep their order below it")
             guard let window = main.window else { return expect(false, "the window") }
             let sheet = NSPanel(

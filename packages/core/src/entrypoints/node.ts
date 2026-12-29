@@ -277,7 +277,6 @@ export type {
 export { unixPeerOf } from '../server/unix-accept';
 export {
   createUnixClientTransport,
-  type UnixClientDeliveryState,
   type UnixClientRequestOptions,
   type UnixClientTransport,
   type UnixClientTransportConfig,

@@ -129,8 +129,15 @@ export function managedCliDescriptor(
 ): Omit<CliCommandPresentation, 'aliases' | 'positionals'> {
   return {
     description: tool.method.desc,
-    argumentSchema: tool.argumentSchema,
-    presentationSchema: tool.presentationSchema,
-    outputSchema: toolSurfaceOutputSchema(tool.method),
+    get argumentSchema() {
+      return tool.argumentSchema;
+    },
+    get presentationSchema() {
+      return tool.presentationSchema;
+    },
+    get outputSchema() {
+      return toolSurfaceOutputSchema(tool.method);
+    },
+    fields: tool.fields,
   };
 }

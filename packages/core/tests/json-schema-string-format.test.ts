@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { toJsonSchema } from '../src/json-schema/json-schema';
 import { withServedFormats } from '../src/json-schema/string-format';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 const UUID_EXPRESSION = String(toJsonSchema(z.uuid(), 'input').pattern);
 

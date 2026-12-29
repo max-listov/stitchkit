@@ -8,9 +8,9 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { readFileSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { fileURLToPath } from 'node:url';
 import { embeddedFile } from '../internal/bun-command';
 import { assertTimerMs, withDeadline } from '../internal/deadline';
+import { packageFileCandidates } from '../internal/package-files';
 import { isPublicIp, normalizeIpLiteral } from '../internal/request';
 import { type MmdbCountryReader, openMmdbCountryReader } from './mmdb';
 
@@ -41,26 +41,13 @@ export interface LookupServerCountryOptions extends ServerCountryDatabaseOptions
   readonly resolveTimeoutMs?: number;
 }
 
-function packageGeoDataCandidates(relativePath: string): string[] {
-  const moduleUrl: string = import.meta.url;
-  if (!moduleUrl.startsWith('file:')) return [];
-  const candidates: string[] = [];
-  for (const prefix of ['../../', '../']) {
-    try {
-      candidates.push(fileURLToPath(new URL(`${prefix}${relativePath}`, moduleUrl)));
-    } catch {
-      // Ignore unresolvable relative URLs in unusual bundler environments.
-    }
-  }
-  return candidates;
-}
-
 /**
  * Locate the bundled `server-country.mmdb.gz` file shipped with `stitchkit` on disk, or
- * `undefined` when running from a single-file compiled executable without package files on disk.
+ * `undefined` when running from a single-file compiled executable without package files on disk. A host
+ * built into one file finds it in the package installed in a `node_modules` above it.
  */
 export function serverCountryDatabasePath(): string | undefined {
-  for (const candidate of packageGeoDataCandidates('geo-data/server-country.mmdb.gz')) {
+  for (const candidate of packageFileCandidates('geo-data/server-country.mmdb.gz')) {
     const info = statSync(candidate, { throwIfNoEntry: false });
     if (info?.isFile() && info.size > 0) return candidate;
   }

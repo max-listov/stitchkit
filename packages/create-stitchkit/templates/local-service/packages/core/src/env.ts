@@ -27,6 +27,10 @@ export const EnvSchema = z.object({
 });
 export type Env = z.infer<typeof EnvSchema>;
 
+/** Where a second copy keeps its state; the commands need nothing else of the service's variables. */
+export const readStateDirectory = () =>
+  EnvSchema.pick({ STATE_DIR: true }).parse(process.env).STATE_DIR;
+
 /** What the place that started the service told it. */
 export function readEnvironment() {
   return EnvSchema.parse(process.env);

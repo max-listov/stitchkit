@@ -225,9 +225,8 @@ export interface OperationIdentity
    */
   serviceName: string;
   /**
-   * Endpoint key in the contract (e.g. `updatePartial`) — the "action" half of
-   * the identity. Not in `path`, and `toolName` is absent on HTTP-only endpoints,
-   * so this is the only stable per-endpoint key. → ADR 0022.
+   * Endpoint key in the contract (e.g. `updatePartial`) — the "action" half of the identity, and the
+   * only stable key: it is not in `path`, and `toolName` is absent on HTTP-only endpoints. → ADR 0022.
    */
   key: string;
   toolName?: string;
@@ -236,10 +235,11 @@ export interface OperationIdentity
   effect?: OperationEffect;
   /** The codes the operation declared it refuses with, resolved (`EndpointDef.refuses`). → ADR 0330 */
   refuses?: readonly DescribedRefusal[];
+  /** `refuses` is not the whole list (`EndpointDef.refusesOthers`). → ADR 0425 */
+  refusesOthers?: true;
   /**
-   * Opaque app-defined metadata from `EndpointDef.meta` — the core gives it no
-   * meaning. Read it in lifecycle hooks (`endpoint.meta?.X`) or on tool mounts;
-   * the consumer narrows the type. Never serialized to OpenAPI. → ADR 0021.
+   * Opaque app-defined metadata from `EndpointDef.meta`, read in lifecycle hooks (`endpoint.meta?.X`)
+   * or on tool mounts; the consumer narrows the type. Never serialized to OpenAPI. → ADR 0021.
    */
   meta?: Record<string, unknown>;
 }

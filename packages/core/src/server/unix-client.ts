@@ -1,12 +1,12 @@
 import type { ClientFetch } from '../browser/transport';
 import { abortReason } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
+import type { DeliveryState } from '../internal/delivery-state';
 import {
   assertNonNegativeSafeInteger,
   assertPositiveSafeInteger,
 } from '../internal/positive-integer';
 import {
-  type UnixClientDeliveryState,
   UnixClientTransportError,
   unixTransportError,
 } from '../internal/unix-client-error';
@@ -281,7 +281,7 @@ export function createUnixClientTransport(
   };
   const closeController = new AbortController();
   let closed = false;
-  const closedError = (delivery: UnixClientDeliveryState): UnixClientTransportError =>
+  const closedError = (delivery: DeliveryState): UnixClientTransportError =>
     unixTransportError(
       config.socketPath,
       'UNIX_CLIENT_CLOSED',
@@ -406,7 +406,6 @@ export function createUnixClientTransport(
 }
 
 export {
-  type UnixClientDeliveryState,
   UnixClientTransportError,
   type UnixClientTransportErrorCode,
 } from '../internal/unix-client-error';

@@ -11,26 +11,32 @@
 import { closeSync, constants, fstatSync, openSync, writeSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
+import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { isStitchErrorCode, STITCH_ERROR_STATUS } from '../../contract/errors';
 import type { OperationEffect } from '../../contract/operation-effect';
 import {
   assertToolShown,
   type ToolShown,
   type ToolShownView,
+  type ToolShownWords,
 } from '../../contract/tool-shown';
 import {
   answerView,
   callView,
   cutWord,
+  shownActionOf,
   shownCall,
   type ToolCallResult,
 } from '../call-view';
 import {
+  applyToolErrorMapping,
   canonicalToolErrorCode,
   type ToolFailure,
   type ToolResult,
   toolErrorFromResult,
+  toolErrorMessageFromResult,
 } from '../execute-result';
+import { stepReason } from './step-reason';
 import { CLI_STEPS_ENV } from './steps-env';
 
 /** One line is one `write` of at most this many bytes, so lines of parallel commands never mix. */
@@ -51,8 +57,8 @@ export interface CommandStep {
   start(input: Record<string, unknown>): void;
   /** After the answer is printed: a command that answers and exits with a code did not do it. */
   end(result: ToolResult, exitCode: number, waited?: WaitedCall): void;
-  /** The command line was refused before anything ran. */
-  refuse(): void;
+  /** The command line was refused before anything ran; the reason quotes no value of it. */
+  refuse(reason: string): void;
 }
 
 interface ToldCommand {
@@ -67,12 +73,15 @@ interface ToldCommand {
 interface StepLines {
   start(input: object): void;
   /** Only the first end counts. A command that failed can have an answer too. */
-  finish(
-    state: StepState,
-    code: string | null,
-    answer?: { readonly output: unknown },
-    waited?: WaitedCall,
-  ): void;
+  finish(end: StepEnd): void;
+}
+
+interface StepEnd {
+  readonly state: StepState;
+  readonly code: string | null;
+  readonly reason?: ToolShownWords | undefined;
+  readonly answer?: { readonly output: unknown } | undefined;
+  readonly waited?: WaitedCall | undefined;
 }
 
 const NOT_TOLD: StepLines = { start: () => undefined, finish: () => undefined };
@@ -173,7 +182,7 @@ function stepLines(
       });
     });
   };
-  const finish: StepLines['finish'] = (state, code, answer, waited) => {
+  const finish: StepLines['finish'] = ({ state, code, reason, answer, waited }) => {
     if (ended) return;
     ended = true;
     if (startedAt === undefined) start(input);
@@ -183,20 +192,40 @@ function stepLines(
       const { result, ...said } = waited
         ? answerView(shownCall(waited.shown, waited.input), waited.input, waited.answer)
         : answerView(shown, input, answer);
-      return lineOf(
-        { id, at: new Date().toISOString(), state, code, durationMs, ...said },
-        result,
+      const why = stepReason(reason, waited ? [input, waited.input] : [input], [
+        said,
+        shownActionOf(declared, input),
+        waited && shownActionOf(waited.shown, waited.input),
+      ]);
+      const line = { id, at: new Date().toISOString(), state, code, durationMs, ...said };
+      return (
+        (why !== undefined && lineOf({ ...line, reason: why }, result)) ||
+        lineOf(line, result)
       );
     });
   };
   // A command that ends the process itself says only its exit code.
-  const leave = (code: number): void => finish(code === 0 ? 'succeeded' : 'failed', null);
+  const leave = (code: number): void =>
+    finish({ state: code === 0 ? 'succeeded' : 'failed', code: null });
   return { start, finish };
+}
+
+/** What the command prints as its error: the text after the code was renamed or the error hidden. */
+function printedReason(
+  result: ToolFailure,
+  errors: ErrorCodeMapping | undefined,
+): string | undefined {
+  const printed = applyToolErrorMapping(result, errors);
+  const text = toolErrorMessageFromResult(printed);
+  // An error without a text gives its code in place of one.
+  return text === printed.code ? undefined : text;
 }
 
 /** The step of a command that `createCli` runs. */
 export function openCliStep(
-  program: CliStepOptions['program'],
+  program: CliStepOptions['program'] & {
+    readonly errors?: ErrorCodeMapping | undefined;
+  },
   command: ToldCommand & {
     /** Whether it is something an agent did: not under `--dry-run`, and not when it keeps a server. */
     readonly isAct: boolean;
@@ -207,14 +236,19 @@ export function openCliStep(
     start,
     end: (result, exitCode, waited) =>
       result.ok
-        ? finish(
-            exitCode === 0 ? 'succeeded' : 'failed',
-            null,
-            { output: result.data },
+        ? finish({
+            state: exitCode === 0 ? 'succeeded' : 'failed',
+            code: null,
+            answer: { output: result.data },
             waited,
-          )
-        : finish(failureState(result), result.code, undefined, waited),
-    refuse: () => finish('refused', 'BAD_REQUEST'),
+          })
+        : finish({
+            state: failureState(result),
+            code: result.code,
+            reason: printedReason(result, program.errors),
+            waited,
+          }),
+    refuse: (reason) => finish({ state: 'refused', code: 'BAD_REQUEST', reason }),
   };
 }
 
@@ -236,21 +270,41 @@ export interface CliStepOptions {
   readonly schemas?: { readonly input?: z.ZodType; readonly output?: z.ZodType };
 }
 
+/** How a command did not do what it was asked. */
+export interface CliStepFailure {
+  /** The error code. */
+  readonly code?: string;
+  /**
+   * Why, in one line for a person: what the command prints as its error, in one wording or one per
+   * language. It is left out when it quotes an argument that `shown` does not show.
+   */
+  readonly reason?: ToolShownWords;
+  /** What it answered all the same, for `{output.…}` of `shown`. */
+  readonly output?: unknown;
+}
+
 /**
  * A step that has begun. The first of these three ends it, and the end of the process otherwise.
- * Call it when the exit code is known. `{output.…}` of `shown` reads the answer, and a command that
- * did not do what it was asked can have one too.
+ * Call it when the exit code is known. `{output.…}` of `shown` reads the answer.
  */
 export interface CliStep {
   /** The command did what it was asked, and the program exits with 0. */
   succeed(output?: unknown): void;
   /** A rule of the program said no, or it does not take the command line. */
-  refuse(code?: string, output?: unknown): void;
+  refuse(failure?: CliStepFailure): void;
   /** It broke, or its time ran out. */
-  fail(code?: string, output?: unknown): void;
+  fail(failure?: CliStepFailure): void;
 }
 
-const answered = (output: unknown) => (output === undefined ? undefined : { output });
+const failed = (
+  state: StepState,
+  { code, reason, output }: CliStepFailure = {},
+): StepEnd => ({
+  state,
+  code: code ?? null,
+  reason,
+  answer: output === undefined ? undefined : { output },
+});
 
 /**
  * Tells what one command did, for a program that reads its command line itself. A command of
@@ -270,8 +324,8 @@ export function startCliStep(options: CliStepOptions): CliStep {
   });
   start(input);
   return {
-    succeed: (output) => finish('succeeded', null, { output }),
-    refuse: (code, output) => finish('refused', code ?? null, answered(output)),
-    fail: (code, output) => finish('failed', code ?? null, answered(output)),
+    succeed: (output) => finish({ state: 'succeeded', code: null, answer: { output } }),
+    refuse: (failure) => finish(failed('refused', failure)),
+    fail: (failure) => finish(failed('failed', failure)),
   };
 }

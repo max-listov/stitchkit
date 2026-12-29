@@ -185,7 +185,7 @@ async function runManagedCommand<
     isAct: !route.framework.dryRun,
   });
   const refuse = (refusal: CliLineRefusal): void => {
-    step.refuse();
+    step.refuse(refusal.reason ?? refusal.message);
     exit(
       refuseCommandLine(
         config,
@@ -236,7 +236,7 @@ async function runManagedCommand<
       assertViewColumns(options.view, descriptor.outputSchema);
     } catch (error) {
       if (!(error instanceof CliArgumentError)) throw error;
-      return refuse({ message: error.message });
+      return refuse({ message: error.message, reason: error.reason });
     }
   }
   step.start(toolArgs);

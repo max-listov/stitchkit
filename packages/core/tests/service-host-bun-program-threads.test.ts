@@ -39,7 +39,12 @@ describe('the threads of a program compiled by Bun', () => {
       'src/shared.ts': `export const mark = 'heard';`,
       'src/ears/worker.ts': says('ears'),
       'src/eyes/worker.ts': says('eyes'),
-      'src/eyes/start.ts': starts('./worker.ts'),
+      // The address apart from the start, as a module with more than one start has it.
+      'src/eyes/start.ts': `const EYES = new URL(
+        './worker.ts',
+        import.meta.url,
+      );
+      ${starts('./worker.ts').replace("new URL('./worker.ts', import.meta.url)", 'EYES')}`,
       'src/hands/start.ts': starts('../ears/worker.ts'),
       'src/ears/start.ts': starts('./worker.ts'),
       'src/chain/first.ts': `${starts('./second.ts')} postMessage('first, ' + await ask());`,

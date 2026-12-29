@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import {
-  connect,
+  createAppClient,
   identity,
   ownerContract,
   serviceContract,
@@ -8,27 +8,24 @@ import {
 } from '@app/shared';
 import { type ClientFetch, createHttpClient } from 'stitchkit';
 import { createCli, defineCliCommand } from 'stitchkit/cli';
+import { connectLocalService } from 'stitchkit/local-service';
 import { implementRemote } from 'stitchkit/remote';
-import { createUnixClientTransport } from 'stitchkit/server';
 import { z } from 'zod';
 import packageJson from '../../../package.json';
-import { readEnvironment } from './env';
+import { readEnvironment, readStateDirectory } from './env';
 import { loadOnDemand } from './load-on-demand';
-
-/** Closed after the command, whichever way it ends. */
-const closing: (() => Promise<void>)[] = [];
 
 /** A client over the socket; the host of the URL only fills the place. */
 const http = (fetch: ClientFetch) =>
   createHttpClient({ baseUrl: 'http://service', fetch });
 
-function once<Value>(make: () => Promise<Value>): () => Promise<Value> {
-  let made: Promise<Value> | undefined;
-  return () => {
-    made ??= make();
-    return made;
-  };
-}
+/** The client every other product gets from `@app/sdk`; the command line and the agents use it too. */
+const connectAs = (name: string) =>
+  createAppClient({
+    name,
+    policy: { control: true },
+    stateDirectory: readStateDirectory(),
+  });
 
 /** Runs until a signal stops it: what launchd, systemd or you start. */
 async function runService(): Promise<void> {
@@ -50,15 +47,14 @@ async function runMcp(): Promise<void> {
   const { createStdioMcpServer, bindStdioProcessSignals } = await loadOnDemand(
     () => import('stitchkit/tools/mcp'),
   );
-  const { fetch, close } = await connect({ program: 'mcp', policy: { control: true } });
-  closing.push(close);
+  const client = connectAs('mcp');
   const stdio = await createStdioMcpServer({
     serverInfo: { name: identity.slug, version: packageJson.version },
     auth: undefined,
-    services: [implementRemote(serviceContract, http(fetch))],
+    services: [implementRemote(serviceContract, http(client.fetch))],
     access: { open: 'remote' },
   });
-  await bindStdioProcessSignals(stdio, {}).promise;
+  await bindStdioProcessSignals(stdio, {}).promise.finally(client.close);
 }
 
 const long = (name: string, description: string, run: () => Promise<void>) =>
@@ -76,22 +72,17 @@ const long = (name: string, description: string, run: () => Promise<void>) =>
 const [command] = process.argv.slice(2);
 if (command === 'serve' || command === 'mcp') {
   // Neither answers with a result, so neither goes through the command runner.
-  await (command === 'serve' ? runService() : runMcp()).finally(() =>
-    Promise.all(closing.map((close) => close())),
-  );
+  await (command === 'serve' ? runService() : runMcp());
   process.exit();
 }
 
-/** Connects when the first command needs it, so `--help` works without the service. */
-const program = once(async () => {
-  const connection = await connect({ program: 'cli', policy: { control: true } });
-  closing.push(connection.close);
-  return connection.fetch;
-});
-const owner = once(async () => {
-  const transport = createUnixClientTransport({ socketPath: statePaths().ownerSocket });
-  closing.push(transport.close);
-  return transport.fetch;
+// Neither opens anything before a command calls, so `--help` works without the service.
+const program = connectAs('cli');
+/** The mode of this socket's file guards it, so it asks for no key. */
+const owner = connectLocalService({
+  socketPath: statePaths(readStateDirectory()).ownerSocket,
+  contracts: {},
+  key: null,
 });
 
 try {
@@ -108,16 +99,10 @@ try {
     ],
     access: { open: 'remote' },
     services: [
-      implementRemote(
-        serviceContract,
-        http(async (...call) => (await program())(...call)),
-      ),
-      implementRemote(
-        ownerContract,
-        http(async (...call) => (await owner())(...call)),
-      ),
+      implementRemote(serviceContract, http(program.fetch)),
+      implementRemote(ownerContract, http(owner.fetch)),
     ],
   });
 } finally {
-  await Promise.all(closing.map((close) => close()));
+  await Promise.all([program.close(), owner.close()]);
 }

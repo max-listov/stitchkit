@@ -1,6 +1,6 @@
 ---
 title: "ADR 0414 — A thread of a program is found where it is started"
-description: "buildBunProgram reads new Worker(new URL('./file.ts', import.meta.url)) in the code, puts that file into the program and corrects its address; there is no option for it."
+description: "In a module that starts a Worker, buildBunProgram reads new URL('./file.ts', import.meta.url), puts that file into the program and corrects its address; there is no option for it."
 type: decision
 status: accepted
 created: 2026-12-28
@@ -19,7 +19,7 @@ Being an entry is not enough. Measured with Bun 1.4.5 on Linux x64: in a program
 
 ## Decision
 
-1. The code says what runs as a thread: `new Worker(new URL('./file.ts', import.meta.url))`, with the path written out. `buildBunProgram` finds it in every file of the program, packages included, and there is no option.
+1. The code says what runs as a thread. In a module with `new Worker(…)`, each `new URL('./file.ts', import.meta.url)` that names an existing file with code is a thread, in the call or in a constant above it. `buildBunProgram` reads every file of the program, packages included, and there is no option.
 2. The address in the program is corrected to a full one, so the thread is found from any folder and from another thread.
 3. A program without threads is built once, as before. One with threads is built again with them, until no new one is found.
 4. When a plugin of the program makes the code that starts a thread, the build is refused: the correction would replace what the plugin made.
@@ -31,4 +31,4 @@ Being an entry is not enough. Measured with Bun 1.4.5 on Linux x64: in a program
 
 ## Consequences
 
-A path put together at run time is not found, and such a thread fails in the program as before. A thread that a package starts in this form is part of the program too, and when it does not compile, neither does the program.
+A path put together at run time is not found, nor is an address that another module hands over, and such a thread fails in the program as before. A module that starts a thread and names another file with code this way has that file in the program too. A thread that a package starts in this form is part of the program too, and when it does not compile, neither does the program.

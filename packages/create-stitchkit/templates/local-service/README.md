@@ -25,32 +25,29 @@ bun run cli set_switch --name desk --on
 
 To run a second copy beside the real one, set another `STATE_DIR` in `.env`.
 
-## Call it from another program
+## Call it from another product
 
 ```ts
-import { connect } from '@app/shared';
+import { createAppClient } from '@app/sdk';
 
-const { set, follow, close } = await connect({
-  program: 'wall-panel',
-  policy: { control: true },
-});
-const sent = await set({ name: 'desk', on: true }); // 'answered', or 'unknown' after a break
-
-const live = follow();
-await live.ready();
-live.subscribe(() => console.log(live.getSnapshot()));
+const app = createAppClient({ name: 'wall-panel', policy: { control: true } });
+const sent = await app.set({ name: 'desk', on: true }); // 'answered', or 'unknown' after a break
 ```
 
-`connect` gets a key the first time, keeps it in a private file and waits while
-the service starts. `follow` opens the stream again after a restart; its `phase`
-is `live` only while the state is current.
+`bun run sdk:pack` writes the archive of `@app/sdk` to `dist/sdk`, after it has
+installed, imported and typechecked it in an empty project. Install that archive
+in the other project, or publish it. What the client can do is in
+`packages/shared/README.md`, which is also the README of the package. The command
+line and the MCP server here use the same client.
 
 An agent gets the same operations with `bun run cli mcp`. The owner's operations
 are never tools of an agent.
 
 ## Shape
 
-- `packages/shared` — what a program needs: both contracts, the paths, `connect`.
+- `packages/shared` — both contracts, the paths and the client of other programs.
+  `src/sdk.ts` is the entry of `@app/sdk`: what is exported there, others can use.
+- `packages/shared/scripts/sdk-consumer-probe.ts` — the calls others rely on; `sdk:pack` checks them.
 - `packages/core/src/switches.ts` — the product.
 - `packages/core/src/access.ts` — programs, their policies, command receipts, the journal.
 - `packages/core/src/program-service.ts` — what programs may do, over `service.sock`.
@@ -85,8 +82,9 @@ If you do not want the menu bar app, delete `macos/App` and the `app` command.
 ## Commands
 
 ```bash
-bun run check   # types
+bun run check      # types
 bun run lint
 bun test packages
-bun run build   # dist/service, one file with everything in it
+bun run build      # dist/service, one file with everything in it
+bun run sdk:pack   # dist/sdk, the client for other products
 ```

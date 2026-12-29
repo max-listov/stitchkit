@@ -10,6 +10,7 @@
  * from the endpoint itself. The server here closes the first connection of
  * every call without a byte of answer, as a crashing host does.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createNetServer } from 'node:net';
@@ -22,10 +23,10 @@ import { createClient } from '../src/browser/client';
 import { createHttpClient, shouldRetryBunNetworkError } from '../src/browser/http';
 import type { ClientFetch } from '../src/browser/transport';
 import { defineContract } from '../src/entrypoints/contract';
+import type { DeliveryState } from '../src/entrypoints/primitives';
 import { typedEntries } from '../src/internal/typed';
 import {
   createUnixClientTransport,
-  type UnixClientDeliveryState,
   UnixClientTransportError,
   type UnixClientTransportErrorCode,
 } from '../src/server/unix-client';
@@ -624,7 +625,7 @@ describe.each(Object.entries(unixClients))(
         UNIX_TARGET_REFUSED: [{ delivery: 'not-dispatched', shouldRetry: false }],
       } satisfies Record<
         UnixClientTransportErrorCode,
-        ReadonlyArray<{ delivery: UnixClientDeliveryState; shouldRetry: boolean }>
+        ReadonlyArray<{ delivery: DeliveryState; shouldRetry: boolean }>
       >;
 
       for (const [code, entries] of typedEntries(matrix)) {

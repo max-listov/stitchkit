@@ -139,8 +139,8 @@ export async function executeNativeCommand(
   target: NativeTerminalExecution | NativeInProcessExecution,
 ): Promise<number | NativeInvocationOutcome> {
   if (target.mode === 'terminal') {
-    const refuse = (message: string): number => {
-      target.step.refuse();
+    const refuse = (message: string, reason = message): number => {
+      target.step.refuse(reason);
       return refuseCommandLine(
         target.emit,
         target.writers,
@@ -158,7 +158,7 @@ export async function executeNativeCommand(
         assertViewColumns(target.options.view, definition.output);
       } catch (error) {
         if (!(error instanceof CliArgumentError)) throw error;
-        return refuse(error.message);
+        return refuse(error.message, error.reason);
       }
     }
     target.step.start(rawArgs);

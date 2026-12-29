@@ -1,9 +1,8 @@
 import { ApiError } from '../../browser/api-error';
+import { type DeliveryState, DeliveryStateSchema } from '../../internal/delivery-state';
 import {
-  UNIX_CLIENT_DELIVERY_STATES,
   UNIX_CLIENT_TRANSPORT_ERROR_CODES,
   UNIX_CLIENT_TRANSPORT_ERROR_NAME,
-  type UnixClientDeliveryState,
   type UnixClientTransportErrorCode,
 } from '../../internal/unix-client-error';
 import {
@@ -16,11 +15,11 @@ import { projectRemoteError } from '../internal/remote-error';
 const MAX_CAUSE_DEPTH = 16;
 
 const UNIX_ERROR_CODES: ReadonlySet<string> = new Set(UNIX_CLIENT_TRANSPORT_ERROR_CODES);
-const UNIX_DELIVERY_STATES: ReadonlySet<string> = new Set(UNIX_CLIENT_DELIVERY_STATES);
+const UNIX_DELIVERY_STATES: ReadonlySet<string> = new Set(DeliveryStateSchema.options);
 
 interface FoundUnixError {
   readonly code: UnixClientTransportErrorCode;
-  readonly delivery: UnixClientDeliveryState;
+  readonly delivery: DeliveryState;
   readonly message: string;
   readonly causeCode?: string;
   readonly socketPath?: string;
@@ -42,9 +41,7 @@ function isUnixErrorCode(
   return value !== undefined && UNIX_ERROR_CODES.has(value);
 }
 
-function isUnixDeliveryState(
-  value: string | undefined,
-): value is UnixClientDeliveryState {
+function isUnixDeliveryState(value: string | undefined): value is DeliveryState {
   return value !== undefined && UNIX_DELIVERY_STATES.has(value);
 }
 

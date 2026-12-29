@@ -15,9 +15,9 @@ import { defineContract } from '../src/entrypoints/contract';
 import { implement } from '../src/entrypoints/server';
 import { isRecord } from '../src/internal/typed';
 import { withDraft2020Keywords } from '../src/json-schema/dialect';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { mountMcp } from '../src/tools/mcp/mount';
 import { buildToolPresentationSchema } from '../src/tools/schema/presentation';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 
 const Channel = z.number().int().min(0).max(255);
 const LightInput = z.object({

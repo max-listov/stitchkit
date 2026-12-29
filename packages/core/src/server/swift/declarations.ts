@@ -73,19 +73,9 @@ const coding = (hashable: boolean) =>
 function structure(
   types: SwiftTypes,
   name: string,
-  given: readonly SwiftField[],
+  fields: readonly SwiftField[],
   hashable: boolean,
-  readOnly: boolean,
 ) {
-  // Whoever reads an answer has no use for "absent" beside "null", and pays for it with a double
-  // optional. Whoever sends one means something by each.
-  const fields = readOnly
-    ? given.map((field) =>
-        !field.required && field.shape.kind === 'nullable'
-          ? { ...field, shape: field.shape.inner, eitherNil: true }
-          : { ...field, eitherNil: false },
-      )
-    : given.map((field) => ({ ...field, eitherNil: false }));
   const names = swiftNames(fields.map((field) => field.key));
   const members = fields.map((field) => {
     const plain = names.get(field.key) ?? field.key;
@@ -152,9 +142,7 @@ function structure(
       ...members.map(({ field, prop, type }) =>
         field.required
           ? `        self.${prop} = try fields.decode(${type}.self, forKey: .${prop})`
-          : field.eitherNil
-            ? `        self.${prop} = try fields.decodeIfPresent(${type}.self, forKey: .${prop})`
-            : `        self.${prop} = try fields.stitchPresent(${type}.self, .${prop})`,
+          : `        self.${prop} = try fields.stitchPresent(${type}.self, .${prop})`,
       ),
       ...promised,
       '    }',
@@ -299,11 +287,10 @@ function body(
   name: string,
   shape: DeclaredShape,
   hashable: boolean,
-  readOnly: boolean,
 ): string {
   switch (shape.kind) {
     case 'object':
-      return structure(types, name, shape.fields, hashable, readOnly);
+      return structure(types, name, shape.fields, hashable);
     case 'enum':
       return enumeration(name, shape.values);
     case 'union':
@@ -317,8 +304,7 @@ export function declaration(
   hashable: boolean,
 ): string {
   const { name = '', shape } = type;
-  return [
-    ...docComment(shape.description),
-    body(types, name, shape, hashable, !type.directions.has('input')),
-  ].join('\n');
+  return [...docComment(shape.description), body(types, name, shape, hashable)].join(
+    '\n',
+  );
 }

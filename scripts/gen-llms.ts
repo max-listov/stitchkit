@@ -129,6 +129,7 @@ export const GUIDE_SLICES: GuideMap = {
   'env.md': { primary: './env' },
   'geo.md': { primary: './geo', also: ['./geo/contract'] },
   'xlsx.md': { primary: './xlsx' },
+  'spoken-commands.md': { primary: './spoken-commands' },
   'voice.md': { primary: './voice', also: ['./voice/deepgram', './voice/elevenlabs'] },
   'sync.md': { primary: './sync', also: ['./sync/postgres', './application'] },
   'telegram.md': {

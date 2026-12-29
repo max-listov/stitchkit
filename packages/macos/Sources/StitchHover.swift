@@ -7,8 +7,8 @@ nonisolated struct StitchHoverColors: Sendable {
     var pressed: Color
 }
 
-/// How a button answers the pointer: it lights up under it, more so when it is held down, and not
-/// at all while it is disabled. The app names its own kinds once:
+/// How a button answers the pointer: it lights up when a hand brings the pointer there (`StitchHand`), more
+/// so when it is held down, and not at all while it is disabled. The app names its own kinds once:
 ///
 ///     extension ButtonStyle where Self == StitchHoverButtonStyle<Capsule> {
 ///         static var homeCapsule: Self { .init(shape: Capsule(), colors: .home) }
@@ -55,7 +55,7 @@ struct StitchHover<S: Shape>: ViewModifier {
             }
             .overlay { if reach == .zero { light } }
             .contentShape(shape)
-            .onHover { over = $0 }
+            .stitchHandHover { over = $0 }
             .animation(.easeOut(duration: 0.12), value: over)
             .animation(.easeOut(duration: 0.08), value: pressed)
     }

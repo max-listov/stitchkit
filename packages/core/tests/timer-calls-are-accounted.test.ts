@@ -217,7 +217,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'geo/resolver.ts': { calls: 1, delays: `reload intervalMs: ${RULE}` },
   'geo/server-country.ts': { calls: 1, delays: `resolveTimeoutMs: ${RULE}` },
   'google/google.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
-  'internal/credit-window.ts': {
+  'internal/credit-queue.ts': {
     calls: 1,
     delays: `credit window wait timeoutMs: ${RULE}`,
   },
@@ -239,7 +239,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'local-service/service-log.ts': { calls: 1, delays: `checkEveryMs: ${RULE}` },
   'local-service/wake.ts': { calls: 1, delays: `checkEveryMs: ${RULE}` },
   'server/swift/runtime-feed.ts': {
-    calls: 1,
+    calls: 2,
     delays: 'Swift text, not a timer of this package',
   },
   'local-service/change-wait.ts': {
@@ -341,6 +341,10 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'service-host/macos/owner/owner-asks.ts': {
     calls: 2,
     delays: `answerMs: ${RULE}; a constant LOOK_MS (100 ms) between two looks for the app`,
+  },
+  'service-host/macos/owner/owner-phone.ts': {
+    calls: 1,
+    delays: 'constant CHECK_MS (5 s) for the app to check a signature',
   },
   'service-host/macos/show/open-app.ts': {
     calls: 1,

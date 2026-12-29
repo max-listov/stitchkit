@@ -27,9 +27,9 @@ async function compileBinary(dir: string, name: string, source: string): Promise
   const srcFile = join(dir, `${name}.ts`);
   const outFile = join(dir, name);
   await writeFile(srcFile, source, 'utf8');
+  // compiles-in: the temporary folder of the test, which goes with it.
   const result = Bun.spawnSync(
     [process.execPath, 'build', '--compile', srcFile, '--outfile', outFile],
-    // Bun keeps its unfinished program where it runs.
     { cwd: dir, stdout: 'pipe', stderr: 'pipe' },
   );
   if (result.exitCode !== 0) {

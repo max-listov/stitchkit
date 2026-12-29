@@ -204,11 +204,11 @@ const pump = journal.list({ target: 'Cellar pump' });
 A program needs the socket, a key and patience while the service starts. `connectLocalService` is all three:
 
 ```ts
-import { connectLocalService } from 'stitchkit/local-service';
+import { connectLocalService, programKeyPath } from 'stitchkit/local-service';
 
-const { clients, close } = await connectLocalService({
+const { clients, close } = connectLocalService({
   socketPath: '/path/to/state/home.sock',
-  keyPath: '/path/to/state/clients/wall-panel.key',
+  keyPath: programKeyPath('/path/to/state/clients', 'Wall panel'),
   contracts: { home: homeContract },
   register: async ({ home }) => (await home.connect({ name: 'Wall panel' })).key,
   headers: { 'x-client-session': 'kitchen' },
@@ -217,6 +217,7 @@ const { clients, close } = await connectLocalService({
 await clients.home.set({ lamp: 'kitchen', on: true });
 ```
 
+- **The first call.** `connectLocalService` answers at once and opens nothing. The first call reads the key or gets one, and dials. When it fails, the next call tries again.
 - **The key.** Without a key file it calls `register` and writes the answer with mode `0600`. Several processes of one program share the file and stay one client. When the service answers `CLIENT_KEY_UNKNOWN`, because its database is new, the program registers again. A revoked client does not.
   - A program that was given its key passes `key` instead of `keyPath` and `register`. No file is written, and an unknown key is refused. The owner's socket asks for no key, because the mode of its file guards it: pass `key: null`.
 - **Waiting.** While nobody listens on the socket, a call waits for up to `startTimeoutMs`, ten seconds by default. This covers a restart too. Only a call that was never sent is sent again; one that may have arrived fails, and [`sendCommand`](#send-it-from-a-program) repeats it safely.
@@ -235,6 +236,60 @@ implement(homeContract, {
   },
 });
 ```
+
+## Let other products use it
+
+A product that needs what this service can do installs its client and calls a function. It knows no socket path, no order of steps and no text of a command line. That client is a package of its own, `@<product>/sdk`, built from the contract the service already has.
+
+The template `local-service` has all of it. For a product named `StitchLights`:
+
+```ts
+import { createStitchLightsClient } from '@stitchlights/sdk';
+
+const lights = createStitchLightsClient({ name: 'Wall panel', policy: { control: true } });
+
+const { switches } = await lights.service.list();
+const sent = await lights.set({ name: 'desk', on: !switches.desk });
+if (sent.state === 'unknown') showUnknown(); // look at the lamp; do not send it again
+```
+
+- **`name` and `policy` are what the owner is asked to allow.** No product has a path past the owner.
+- **`service` has every operation with its types.** Beside it stand the ones that change something: they go through [`sendCommand`](#send-it-from-a-program), so a lost answer is `unknown` and never a second command.
+- **The product's own command line and MCP server use the same client,** so a mistake in it is found at home.
+- **The client reads no environment variable.** It runs inside another product, and a `STATE_DIR` there belongs to that product. A test or a second copy passes `stateDirectory`.
+- **The owner's operations are not in it.** A program that may ask must not be able to answer.
+
+### Pack it
+
+`bun run sdk:pack` writes the archive to `dist/sdk`. It is [`buildClientPackage`](native-io.md#a-typed-client-as-an-npm-package) with these answers:
+
+```ts
+await buildClientPackage({
+  name: '@stitchlights/sdk',
+  version: packageJson.version,
+  entries: { '.': 'src/sdk.ts', './contract': 'src/contract.ts' },
+  tsconfig: 'tsconfig.json',
+  peerDependencies: { stitchkit: `>=${stitchkit.version} <1.0.0`, zod: `^${zod.version}` },
+  forbiddenModules: ['@stitchlights/core', 'packages/core/', 'bun:sqlite', 'node:child_process'],
+  proof: { typecheck: ['scripts/sdk-consumer-probe.ts'] },
+  outDir: 'dist/sdk',
+});
+```
+
+The archive appears only after it was installed in an empty project, imported in Node and Bun, and `sdk-consumer-probe.ts` compiled against it. Write into that file the calls that others rely on: a change that breaks them stops the build. `forbiddenModules` keeps the service, its database and native code at home.
+
+### Take it into another product
+
+After a release the other product installs the version from the registry. Before one, give it the archive. With StitchDevKit:
+
+```bash
+# "@stitchlights/sdk": "^0.1.0" stands in the package.json of the package that calls it
+devkit preview add ../stitchlights/dist/sdk/stitchlights-sdk-0.1.0.tgz --confirm
+```
+
+Without it, `bun add ./vendor/stitchlights-sdk-0.1.0.tgz` does the same for one package. Do not import from a neighbour's checkout and do not copy its files: neither has a version, and both break when the neighbour moves a file.
+
+When the client lacks something, add it there. A way around it in the product that calls is knowledge about the mechanism in the wrong place.
 
 ## Ask the person first
 
@@ -410,6 +465,75 @@ In a test, `createTestMac` of `stitchkit/testing/macos` gives `app.runner`: no r
 
 The app's side is [`StitchOwnerAsks`](https://github.com/max-listov/stitchkit/tree/main/packages/macos#a-question-to-the-owner) of `stitchkit-macos`. → [ADR 0408](../decisions/0408-the-owner-answers-inside-the-call-that-asked.md)
 
+### Let a phone answer
+
+An owner who is not at the Mac can answer from an iPhone. The phone shows the question and signs it after Face ID. The app on the Mac checks the signature, and the service goes on.
+
+> **What it does not stop.** Whoever can sign with your developer certificate on this Mac can build an app that passes for yours and answers for the owner, by Touch ID and by phone alike. Say so next to the switch that turns the phone on.
+
+> **Not tried with a real iPhone yet.** The refusals are proven by tests and the list of phones by probes on a Mac. The whole way with Face ID is not. Keep the switch of your product off until you have tried it there.
+
+```ts
+const owner = createMacosOwnerAsks({
+  app: { bundlePath, bundleIdentifier: 'com.example.messages' },
+  teamIdentifier: 'A1B2C3D4E5',
+  phone: { programName: 'Messages', machine: { id: machineId, name: 'Desk' } },
+});
+
+const questionOf = (request: Request) => ({
+  key: request.id,
+  reason: `send a message to ${request.to.name}`,
+  details: [
+    { label: 'Account', value: request.account },
+    { label: 'Text', value: request.text },
+  ],
+  // What will be carried out. A digest stands for each attachment.
+  content: { to: request.to.id, text: request.text, files: request.digests },
+});
+
+implement(requestsContract, {
+  // The phone opened the question. Carry the answer to it as it is.
+  challenge: ({ input }) => owner.phone.challenge(questionOf(requests.get(input.id))),
+  async allow({ input, signal }) {
+    const request = requests.get(input.id);
+    const decision = await owner.phone.confirm(questionOf(request), input.proof, { signal });
+    if (decision === 'confirmed') await requests.send(request);
+    return { decision };
+  },
+});
+```
+
+The schemas for the contract are in `stitchkit/service-host/macos/contract`: `macosOwnerPhoneChallengeSchema` for the output of `challenge`, `macosOwnerProofSchema` for `input.proof` (`ask` of the challenge, `keyId`, `signature`), and `macosOwnerPhoneDecisionSchema` for `decision`. Only `confirmed` allows anything:
+
+| Decision | What happened |
+|---|---|
+| `confirmed` | A phone the owner allowed has signed this, for this one action |
+| `refused` | The signature was not accepted: no phone of the list has given it. After three of them the challenge is over |
+| `changed` | What would be carried out is not what the phone showed: give it a new challenge |
+| `expired` | Older than two minutes (`answerMs`), used already, or unknown after a restart |
+| `withdrawn` | Answered at the Mac or closed meanwhile, or the caller left |
+| `already-asked` | The same signature is being checked for another call |
+
+- **Ask for the challenge when the person opens the question,** not when the question arises. That call also opens a closed app, so `confirm` finds it ready.
+- **Whoever carries the bytes is not trusted.** They go to the phone as they are, and the phone reads what it shows out of them.
+- **`details` is all the owner sees.** Name the account, who gets it and every attachment.
+- **Tell `owner.phone.end(key)`** when the question was refused or closed without the app. An `ask` with the same `key` does it by itself, and a yes on the phone takes the question back from the Mac.
+- **An answer that did not arrive is unknown,** not a no. Let the phone read the state of the request and never send the yes again by itself.
+
+The list of phones is in the keychain, in a group that macOS opens only to apps of your team. The app needs a provisioning profile of Apple for its App ID, and three entitlements: `com.apple.application-identifier`, `com.apple.developer.team-identifier` and `keychain-access-groups`. A profile allows every group that starts with the identifier of your team, so the App ID needs no capability for it. Without the profile macOS does not start the app:
+
+```ts
+await buildMacosApp({
+  // …
+  signing: {
+    entitlementsPath: '/path/to/app.entitlements',
+    provisioningProfilePath: '/path/to/messages.provisionprofile',
+  },
+});
+```
+
+Several apps of one team can share the group, so the owner allows a phone once. Leave the group out of a development build. The parts for the app and for the iPhone are [`StitchPhones` and `StitchPhoneKey`](https://github.com/max-listov/stitchkit/tree/main/packages/macos#an-answer-from-the-phone) of `stitchkit-macos`. → [ADR 0423](../decisions/0423-the-owner-answers-from-a-phone.md)
+
 ## Run it on a Mac
 
 macOS gives access to the local network, the microphone or a folder to a signed identity. An unsigned program has none that survives an update, so both the service and the owner's app are signed. The functions are in `stitchkit/service-host/macos` and need Apple's command-line tools and a Developer ID certificate.
@@ -491,7 +615,17 @@ Write the path of the thread out where it starts, and the program carries it:
 const thread = new Worker(new URL('./detector.ts', import.meta.url));
 ```
 
-This works from any folder of the code, from a package and from another thread. A path that is put together at run time is not found: the program is built, and the thread fails when it starts. The build is refused when one of `plugins` makes the code that starts the thread.
+This works from any folder of the code, from a package and from another thread. The address may stand in a constant of the same module. One that comes from another module, or a path that is put together at run time, is not found: the program is built, and the thread fails when it starts. The build is refused when one of `plugins` makes the code that starts the thread.
+
+#### Stop a build
+
+```ts
+await buildBunProgram({ entry, outputPath, signal, timeoutMs: 120_000 });
+```
+
+`signal` ends the build with a `BunProgramError` of code `CANCELLED`, and `timeoutMs` with `TIMEOUT`. The compiler is killed, nothing of the build stays, and the previous program is as it was. A command that signs is let finish first. Without `timeoutMs` there is no limit: the first build for another system loads the runtime of that system.
+
+Your process stays in its directory meanwhile, and several builds may run at the same time.
 
 #### Make it start faster
 
@@ -515,7 +649,7 @@ A module that two parts share stands in the program once. It may run before the 
 
 `minify` makes the code smaller. An error then names functions `a` and `b` in its stack; `{ whitespace: true, syntax: true }` keeps their names.
 
-`plugins` takes plugins of Bun, for example one that makes a module during the build. An addon that such a plugin hands over itself, instead of leaving its file to Bun, is not signed, and macOS does not load it into a signed program.
+`plugins` takes plugins of Bun, for example one that makes a module during the build. They run in your process, while the compiler has one of its own. `onBeforeParse` is native code of the compiler, so a plugin with it is refused. An addon that such a plugin hands over itself, instead of leaving its file to Bun, is not signed, and macOS does not load it into a signed program.
 
 **Every native addon in the program is signed like the program.** Under the hardened runtime macOS loads only a library of the same developer. Bun writes an addon into the folder for temporary files and takes the one that is there already without looking into it, so any program of the account can replace it. The signature is what keeps the replacement out. For that reason do not give the program `com.apple.security.cs.disable-library-validation`: with it macOS loads whatever lies there.
 

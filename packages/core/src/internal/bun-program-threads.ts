@@ -9,15 +9,18 @@ import { dirname, extname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const CODE = /\.[cm]?[jt]sx?$/;
-const START =
-  /(\bnew\s+Worker\(\s*new\s+URL\(\s*)(['"`])(\.{1,2}\/[^'"`$]+)\2(?=\s*,\s*import\.meta\.url\s*\))/g;
+const STARTS = /\bnew\s+Worker\(/;
+/** The address of a file with code. In a module that starts a thread it is that of the thread. */
+const ADDRESS =
+  /(\bnew\s+URL\(\s*)(['"`])(\.{1,2}\/[^'"`$]+\.[cm]?[jt]sx?)\2(?=\s*,\s*import\.meta\.url\b)/g;
 
 const withoutExtension = (path: string) =>
   path.slice(0, path.length - extname(path).length);
 
 /** The files that `code` in `file` starts as threads. */
 function startedBy(file: string, code: string): string[] {
-  return [...code.matchAll(START)]
+  if (!STARTS.test(code)) return [];
+  return [...code.matchAll(ADDRESS)]
     .map(([, , , name = '']) => resolve(dirname(file), name))
     .filter((path) => existsSync(path))
     .map((path) => realpathSync(path));
@@ -50,8 +53,9 @@ export function correctedStarts(
   const corrected = new Map<string, string>();
   for (const file of files.filter((path) => CODE.test(path))) {
     const code = readFileSync(file, 'utf8');
+    if (!STARTS.test(code)) continue;
     const right = code.replace(
-      START,
+      ADDRESS,
       (all, before: string, quote: string, name: string) => {
         const path = resolve(dirname(file), name);
         if (!existsSync(path)) return all;

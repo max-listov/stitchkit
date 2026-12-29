@@ -32,8 +32,6 @@ export {
   DEVICE_RELAY_ORIGIN,
   type DeviceRelayBodyEncoding,
   DeviceRelayBodyEncodingSchema,
-  type DeviceRelayDeliveryState,
-  DeviceRelayDeliveryStateSchema,
   DeviceRelayError,
   type DeviceRelayErrorCode,
   DeviceRelayErrorCodeSchema,

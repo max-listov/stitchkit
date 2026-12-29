@@ -15,6 +15,7 @@
     "lint:fix": "bun x biome check --write .",
     "test": "bun test packages",
     "build": "mkdir -p dist && cd dist && bun build --compile ../packages/core/src/cli.ts --outfile service",
+    "sdk:pack": "bun packages/shared/scripts/package-sdk.ts",
     "mac": "bun macos/manage.ts"
   },
   "overrides": {

@@ -7,13 +7,13 @@ import {
 } from '../src/entrypoints/tools/connections';
 import { isRecord } from '../src/internal/typed';
 import { mountAgent } from '../src/tools/agent';
-import { zodObjectFromJsonSchema } from '../src/tools/connections/runtime';
 import { executeToolMethod } from '../src/tools/execute';
 import { parseToolCallArguments } from '../src/tools/execute-args';
 import { projectRuntimeTool } from '../src/tools/internal/surface-projector';
 import { buildMcpServer } from '../src/tools/mcp/mount';
 import { defineRuntimeTool, runtimeToolMountable } from '../src/tools/runtime-tool';
 import { localVerdict } from '../src/tools/schema/json-schema-origin';
+import { zodObjectFromJsonSchema } from './support/listed-schema';
 import { shaped } from './support/narrow';
 
 function failure(schema: z.ZodType, value: unknown): z.ZodError {

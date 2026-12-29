@@ -199,6 +199,7 @@
     "NotificationOutboxResource": ["notificationOutboxResource"],
     "OpenedKeyspace": ["openKeyspace"],
     "ProcessLifecycleLedger": ["createProcessLifecycleLedger"],
+    "RemoteCreditWindow": ["createRemoteCreditWindow"],
     "RevisionSignal": ["createRevisionSignal"],
     "SqliteMigration": ["defineSqliteMigrations", "planSqliteMigrations"],
     "WatchHub": ["createWatchHub"]
@@ -712,6 +713,10 @@
     "MovedProgramFolders": ["moveProgramFolders"],
     "ProgramFolders": ["programFolders"],
     "ProgramSettings": ["defineSettings"]
+  },
+  "stitchkit/spoken-commands": {
+    "SpokenCommand": ["spokenCommand"],
+    "SpokenCommands": ["createSpokenCommands"]
   },
   "stitchkit/voice": {
     "DoubleTalkDetector": ["createDoubleTalkDetector"],

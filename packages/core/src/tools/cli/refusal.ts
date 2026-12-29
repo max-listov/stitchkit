@@ -11,6 +11,8 @@ const USAGE_EXIT_CODE = 2;
 
 export interface CliLineRefusal {
   readonly message: string;
+  /** The message without the value it quotes, for the step; the message itself when it quotes none. */
+  readonly reason?: string;
   /** The next step. */
   readonly hint?: string;
   readonly details?: Readonly<Record<string, unknown>>;
@@ -54,8 +56,8 @@ export function argumentRefusal(
     readonly descriptor: CliCommandPresentation;
   },
 ): CliLineRefusal {
-  const { message, unknownOption } = error;
-  if (unknownOption === undefined) return { message };
+  const { message, reason, unknownOption } = error;
+  if (unknownOption === undefined) return { message, reason };
   // What `--help` shows, and nothing else the schema knows.
   const fields = jsonSchemaFields(descriptor.presentationSchema);
   // `--filtr.status` is a mistake in the first word: the rest of the path stays as it was typed.

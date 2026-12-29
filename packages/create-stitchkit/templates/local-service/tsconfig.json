@@ -9,7 +9,8 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "paths": { "@app/sdk": ["./packages/shared/src/sdk.ts"] }
   },
   "include": ["packages", "macos"]
 }

@@ -3,13 +3,14 @@ title: "ADR 0330: A contract operation declares its refusals, and the server hol
 description: "An endpoint lists the defineErrors factories it refuses with in `refuses`; the server turns an undeclared application code into INTERNAL_SERVER_ERROR on every transport, the typed client narrows a rejection with `refusal(error)`, and MethodDef, OpenAPI, the surface manifest and the fingerprint carry the declaration."
 type: decision
 status: accepted
+amendedBy: ["0425"]
 created: 2026-11-27
 updated: 2026-11-27
 ---
 
 # ADR 0330: A contract operation declares its refusals, and the server holds it to them
 
-**Relations:** Extends [ADR 0058](0058-zod-first-domain-error-definitions.md) (domain error definitions) and [ADR 0288](0288-an-unrouted-call-is-an-unknown-operation-and-a-contract-has-a-fingerprint.md) (the contract fingerprint); changes no earlier decision. Serves **I1**, **I2**, **I9** and **I13**.
+**Relations:** Extends [ADR 0058](0058-zod-first-domain-error-definitions.md) (domain error definitions) and [ADR 0288](0288-an-unrouted-call-is-an-unknown-operation-and-a-contract-has-a-fingerprint.md) (the contract fingerprint); changes no earlier decision. Amended by [ADR 0425](0425-a-contract-of-many-products-lets-their-refusals-through.md). Serves **I1**, **I2**, **I9** and **I13**.
 
 ## Context
 
@@ -38,6 +39,8 @@ that makes the name binding.
    surface, the CLI and a stream that fails mid-way all apply it. Hooks are outside it: a
    `beforeHandle` refusal is policy, not the operation's answer. A failure that is no `AppError`
    keeps its handling; an operation without `refuses` runs unchanged.
+   (amended by [ADR 0425](0425-a-contract-of-many-products-lets-their-refusals-through.md): so does one with
+   `refusesOthers: true`.)
 3. **The client reads it.** Every typed client method carries `refusal(error)`, typed
    `OperationRefusal<E> | undefined`: the declared codes with `details` typed by their schemas,
    plus the codes any call can end with — `STITCH_ERROR_STATUS` and the new `CLIENT_ERROR_CODES`
