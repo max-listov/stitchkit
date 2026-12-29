@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-29
+
 A new local service gives other products a typed client, packed as an archive and proven in an empty project.
 
 ### Added
