@@ -22,6 +22,7 @@ A new local service gives other products a typed client, packed as an archive an
 ### Changed
 
 - The command line and the MCP server of the local service template use that client. It takes the place of `connect({ program })`.
+- A new application starts on StitchKit 0.154.0, and a new terminal agent on `stitchkit-tui` 0.6.5. An existing project moves by the [migration guide](../../docs/guide/upgrading.md).
 
 ### Fixed
 
