@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.154.0] - 2026-12-29
+
 Swift clients call named services, a spoken assistant runs commands of products, settings live in a file you already have, and countries are found offline.
 
 ### ⚠️ Breaking changes

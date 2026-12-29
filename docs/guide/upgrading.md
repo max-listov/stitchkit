@@ -1,6 +1,6 @@
 # Upgrading stitchkit
 
-## Unreleased migration: one name for how far a call got, null in a Swift answer, a program compiled in a process of its own, a service connected by the first call, and a step that says why
+## Released migration: 0.154.0
 
 ### one-delivery-state
 

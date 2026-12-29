@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-29
+
 Part of the files now also builds for an iPhone, with system colours, text sizes, distances and icons under one name on both. Hints and hovers begin only when a hand moves the pointer.
 
 ### Added
