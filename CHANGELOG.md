@@ -15,6 +15,8 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+## [0.155.0] - 2026-12-31
+
 A changed config, a lost connection and a log are told of and no longer asked for, and a local service keeps the rights of its programs in one shape.
 
 ### ⚠️ Breaking changes

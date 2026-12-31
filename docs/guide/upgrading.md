@@ -1,6 +1,8 @@
 # Upgrading stitchkit
 
-## Unreleased migration: told-not-asked
+## Released migration: 0.155.0
+
+### told-not-asked
 
 **Who must act:** code that gives `reconcileIntervalMs` to `createWatchHub` or `changeSubscriptionResource`, code that
 calls `startConfigReloader`, code with an exhaustive `switch` or `Record` over `ConfigReloaderPhase`, code that

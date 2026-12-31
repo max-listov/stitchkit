@@ -1,6 +1,8 @@
 # Upgrading stitchkit-macos
 
-## Unreleased migration: a-phone-without-a-code
+## Released migration: 0.3.0
+
+### a-phone-without-a-code
 
 **Who must act:** apps that use `StitchPhones` on the Mac or `StitchPhoneKey` on an iPhone.
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 A phone is allowed to answer for the owner with a face and a finger, and nobody types a code. Popovers of an AppKit view stay on the screen, and a notice can have buttons.
 
 ### ⚠️ Breaking changes
