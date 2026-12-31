@@ -23,7 +23,7 @@ const LONGEST_WAIT_MS = 15 * 60_000;
 const waitAfter = (tries: number) => Math.min(1000 * 2 ** (tries - 1), LONGEST_WAIT_MS);
 
 /** The queue lives in memory: the table holds what is not sent, and a start reads it. */
-function memoryStore<State>(): StateStore<State> {
+function memoryStore<State>(): StateStore<State> & { watch(): () => void } {
   let state: State | null = null;
   let last: Promise<unknown> = Promise.resolve();
   return {
@@ -37,6 +37,8 @@ function memoryStore<State>(): StateStore<State> {
       last = next.catch(() => undefined);
       return next;
     },
+    // Only this process writes it, and the queue knows what it took itself.
+    watch: () => () => undefined,
   };
 }
 
@@ -51,7 +53,6 @@ export function openNotices(settings: {
   receiver: Receiver;
   record(result: NoticeResult): Promise<void>;
   waitAfter?: (tries: number) => number;
-  pollIntervalMs?: number;
 }): Notices {
   const { receiver, record } = settings;
   const outbox = createNotificationOutbox<Inquiry>({
@@ -72,7 +73,6 @@ export function openNotices(settings: {
     maxAttempts: 10_000,
     maxQueue: 10_000,
     maxStateBytes: 64 * 1024 * 1024,
-    pollIntervalMs: settings.pollIntervalMs ?? 1000,
     backoffMs: settings.waitAfter ?? waitAfter,
     onError: (error) => console.error('The queue of messages failed', error),
   });

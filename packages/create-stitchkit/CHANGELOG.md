@@ -16,6 +16,7 @@ A check of a new project never gets a port that a browser refuses to open.
 
 ### Fixed
 
+- The form of inquiries works with StitchKit 0.155.0, whose queue of messages needs a store that can tell of a change.
 - The ports that a project takes for its checks leave out 6679 too, which browsers and `fetch` refuse to open.
 
 ## [0.11.4] - 2026-12-29

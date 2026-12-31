@@ -30,7 +30,6 @@ test('a message is tried again until it arrives, and every try is on record', as
       if (result.error === null) finish?.();
     },
     waitAfter: () => 1,
-    pollIntervalMs: 10,
   });
   await notices.tell(inquiry);
   await arrived;
