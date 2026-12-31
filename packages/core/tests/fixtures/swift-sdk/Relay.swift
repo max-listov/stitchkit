@@ -133,7 +133,10 @@ struct Relay {
     }
 
     /// Follows the lamps and turns the next on as soon as the last is seen, `count` times.
-    private func follow(_ client: StitchClient, _ count: Int) async throws -> [Bool] {
+    /// `lost` is called when the state it was given is old.
+    private func follow(
+        _ client: StitchClient, _ count: Int, lost: () -> Void = {}
+    ) async throws -> [Bool] {
         let run = UUID().uuidString
         var (next, seen) = (0, [Bool]())
         func turnOn() async throws {
@@ -142,7 +145,10 @@ struct Relay {
         }
         for try await lamps in client.relay.followLamps(apply: { $0.on.append($1.lamp) }) {
             seen.append(lamps.isCurrent)
-            guard lamps.isCurrent else { continue }
+            guard lamps.isCurrent else {
+                lost()
+                continue
+            }
             if next == 0 {
                 try await turnOn()
             } else if lamps.state?.on.contains("\(run) \(next)") == true {
@@ -156,9 +162,11 @@ struct Relay {
     private func feeds() async throws {
         // Every connection ends after one change, and the reader never hears of it.
         check(try await follow(client, 6).allSatisfy { $0 }, "a feed opened again was called old")
-        let away = try await follow(StitchClient(transport: Unsteady(client.transport, .away)), 2)
+        let gone = Unsteady(client.transport, .away)
+        let away = try await follow(StitchClient(transport: gone), 2, lost: gone.heal)
         check(away.contains(false) && away.last == true, "a service that went away: \(away)")
-        let late = try await follow(StitchClient(transport: Unsteady(client.transport, .late)), 2)
+        let slow = Unsteady(client.transport, .late)
+        let late = try await follow(StitchClient(transport: slow), 2, lost: slow.heal)
         check(late.filter { !$0 }.count == 1, "a connection that takes long: \(late)")
         guard case .server(let refused) = await failure({
             for try await _ in relay.followLamps(input: .init(closed: true), apply: { _, _ in }) {}
@@ -167,7 +175,8 @@ struct Relay {
     }
 }
 
-/// The connection under test, except the second time it is asked for a stream.
+/// The connection under test, except that the second stream does not come until the reader has heard of it.
+/// Only the newest state waits for a slow reader, so a fault that ends by itself may pass unseen.
 private final class Unsteady: StitchTransport, @unchecked Sendable {
     enum Fault { case away, late }
 
@@ -175,20 +184,21 @@ private final class Unsteady: StitchTransport, @unchecked Sendable {
     private let fault: Fault
     private let lock = NSLock()
     private var streams = 0
+    private var isHealed = false
 
     init(_ inner: any StitchTransport, _ fault: Fault) { (self.inner, self.fault) = (inner, fault) }
 
+    /// The reader knows, so the connection may come back.
+    func heal() { lock.withLock { isHealed = true } }
+
+    private var isBroken: Bool { lock.withLock { streams > 1 && !isHealed } }
+
     func send(_ request: StitchRequest) async throws -> StitchResponse {
-        let streams = lock.withLock {
-            if request.streams { self.streams += 1 }
-            return self.streams
-        }
         if request.streams {
+            lock.withLock { streams += 1 }
             switch fault {
-            // The client asks three times before it calls a stream unreachable.
-            case .away where (2...4).contains(streams): throw StitchClientError.unreachable("away")
-            case .late where streams == 2: try await Task.sleep(nanoseconds: 1_500_000_000)
-            default: break
+            case .away: if isBroken { throw StitchClientError.unreachable("away") }
+            case .late: while isBroken { try await Task.sleep(nanoseconds: 20_000_000) }
             }
         }
         return try await inner.send(request)
