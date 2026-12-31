@@ -12,7 +12,7 @@
     "packages/*"
   ],
   "catalog": {
-    "stitchkit": "^0.154.0"
+    "stitchkit": "^0.155.0"
   },
   "overrides": {
     "@playwright/test": "1.66.0",

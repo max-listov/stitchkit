@@ -12,7 +12,11 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
-A check of a new project never gets a port that a browser refuses to open.
+New projects start on StitchKit 0.155.0, and their checks never get a port that a browser refuses to open.
+
+### Changed
+
+- Generated projects target `stitchkit@^0.155.0` ([upgrading](../../docs/guide/upgrading.md#released-migration-01550)).
 
 ### Fixed
 
