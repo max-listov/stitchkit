@@ -12,6 +12,8 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-31
+
 New projects start on StitchKit 0.155.0, and their checks never get a port that a browser refuses to open.
 
 ### Changed
