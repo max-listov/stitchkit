@@ -14,6 +14,7 @@ export {
   productCommand,
 } from '../products/description';
 export {
+  PROGRAM_CONTRACT,
   type ProgramRegistration,
   ProgramRegistrationSchema,
 } from '../products/registration';

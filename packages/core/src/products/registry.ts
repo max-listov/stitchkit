@@ -7,7 +7,11 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { writeFileAtomicSync } from '../internal/atomic-file';
 import { errnoOf } from '../internal/errno';
 import { safeJsonParse } from '../internal/safe-json';
-import { type ProgramRegistration, ProgramRegistrationSchema } from './registration';
+import {
+  PROGRAM_CONTRACT,
+  type ProgramRegistration,
+  ProgramRegistrationSchema,
+} from './registration';
 import { ProductIdSchema } from './release';
 
 /** Which file of the list belongs to a program. */
@@ -70,13 +74,18 @@ function answered<T>(
  * Puts the file of a program in the list, or renews it. It makes the folder when there is none: the
  * program that reads the list may be installed later, and finds the others then. It throws only for a
  * mistake in what it was given: a folder or a program without the whole path, an id that is none.
+ * A program with a `socket` gets the number of the contract beside it.
  */
 export function registerProgram(
   place: ProgramPlace,
   registration: ProgramRegistration,
 ): ProgramRegistered {
   const file = fileOf(place);
-  const text = `${JSON.stringify(ProgramRegistrationSchema.parse(registration), null, 2)}\n`;
+  const entry = ProgramRegistrationSchema.parse({
+    ...registration,
+    ...(registration.socket !== undefined && { contract: PROGRAM_CONTRACT }),
+  });
+  const text = `${JSON.stringify(entry, null, 2)}\n`;
   return answered(file, (): ProgramRegistered => {
     if (readText(file) === text) return { status: 'unchanged' };
     mkdirSync(place.directory, { recursive: true, mode: 0o700 });

@@ -38,6 +38,8 @@ test.skipIf(process.platform !== 'darwin')(
         join(import.meta.dir, '../Checks/WindowChecks.swift'),
         join(import.meta.dir, '../Checks/HandChecks.swift'),
         join(import.meta.dir, '../Checks/HintChecks.swift'),
+        join(import.meta.dir, '../Checks/PopoverChecks.swift'),
+        join(import.meta.dir, '../Checks/HiddenChecks.swift'),
         join(import.meta.dir, '../Checks/ViewerChecks.swift'),
         join(import.meta.dir, '../Checks/PartsChecks.swift'),
         join(import.meta.dir, '../Checks/DataChecks.swift'),

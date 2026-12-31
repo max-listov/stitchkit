@@ -1,3 +1,4 @@
+export { DecimalInputSchema, DecimalStringSchema } from '../internal/decimal';
 export {
   type AuditOmitPolicy,
   type AuditPolicy,
@@ -19,7 +20,6 @@ export {
   DeadlineResultSchema,
   defineDeadlinePolicy,
 } from './deadline';
-export { DecimalInputSchema, DecimalStringSchema } from './decimal';
 export {
   type DomainEventDeliveryClaim,
   DomainEventDeliveryClaimSchema,

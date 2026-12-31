@@ -32,6 +32,7 @@ import { probeWorkBoundary } from '../src/entrypoints/service-host/work';
 import { createTestMac } from '../src/entrypoints/testing/macos';
 import { createTestSystemd } from '../src/entrypoints/testing/systemd';
 import { instanceOf } from './support/narrow';
+import { trackTestService } from './support/test-services';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -529,6 +530,7 @@ describe.skipIf(realScope === undefined)('createProductPause on real systemd', (
     const root = mkdtempSync(join(tmpdir(), 'sk-real-pause-'));
     const at = (name: string) => join(root, name);
     const serviceName = `stitchkit-test-${process.pid}-pause`;
+    if (realScope) trackTestService(serviceName, realScope);
     writeFileSync(
       at('program'),
       '#!/bin/sh\necho "$WORD $$" > "$1"\nsleep 600 & wait\n',

@@ -176,18 +176,19 @@ try {
     size('sdk-inferred'),
   );
 
-  // Only the installed browser bundle follows zod past the peer boundary.
+  // Only the installed browser bundle follows zod past the peer boundary. The rule names a part of
+  // zod that zod alone imports: `zod/v4/core` is a public subpath the framework imports itself.
   await assert.rejects(
     buildClientPackage({
       ...options,
       proof: { browserEntries: ['.'] },
-      forbiddenModules: ['zod/v4/core'],
+      forbiddenModules: ['zod/v4/classic'],
     }),
     (error) =>
       error instanceof ForbiddenModuleError &&
       error.subpath === '.' &&
-      error.rule === 'zod/v4/core' &&
-      error.module.includes('/node_modules/zod/v4/core/') &&
+      error.rule === 'zod/v4/classic' &&
+      error.module.includes('/node_modules/zod/v4/classic/') &&
       error.importedBy?.includes('/node_modules/zod/'),
   );
   assert.equal(existsSync(built.tarball), false);

@@ -3,6 +3,7 @@ title: "ADR 0423 — The owner answers from a phone, and the app on the Mac chec
 description: "A phone signs the bytes it shows after Face ID, the app on the Mac checks them against a list in the keychain of the team, and the service burns the challenge before it acts."
 type: decision
 status: accepted
+amendedBy: ["0441"]
 created: 2026-12-28
 updated: 2026-12-28
 ---
@@ -23,7 +24,7 @@ An owner who is away from the Mac sees the question of a program on the phone an
 4. **The caller gives the question again with the signature.** The service sees by it that the words and the content are still the same, and answers `changed` otherwise.
 5. **The key of the phone is in its Secure Enclave,** with Face ID for every signature, without the passcode, and it ends when another face is added.
 6. **The list of phones is in the data protection keychain,** in an access group of the team. Apple opens such a group only to an app with a provisioning profile ([TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)), so `buildMacosApp` takes one, and refuses the entitlement without it.
-7. **A phone is made known by its key and a finger.** The app names the phone in the bytes it gives, and a phone signs only those that name it. The phone shows 80 bits of the digest of its key, the owner types them at the Mac, the app compares and asks for Touch ID. The list keeps the name and the device out of the signed bytes. Removing a phone asks nobody: it only takes a right away.
+7. **A phone is made known by its key and a finger.** The app names the phone in the bytes it gives, and a phone signs only those that name it. The phone shows 80 bits of the digest of its key, the owner types them at the Mac, the app compares and asks for Touch ID. (amended by [ADR 0441](0441-a-phone-is-allowed-with-a-face-and-a-finger.md): the key is known from the QR code, nobody types a code, and a face and a finger give the right.) The list keeps the name and the device out of the signed bytes. Removing a phone asks nobody: it only takes a right away.
 
 ## Consequences
 

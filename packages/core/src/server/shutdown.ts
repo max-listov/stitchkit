@@ -95,21 +95,6 @@ function rejectedResponse(retryAfterSeconds: number): Response {
   );
 }
 
-function waitForZero(read: () => number, signal: AbortSignal): Promise<void> {
-  if (read() === 0) return Promise.resolve();
-  return new Promise((resolve) => {
-    const check = () => {
-      if (read() === 0 || signal.aborted) {
-        clearInterval(timer);
-        signal.removeEventListener('abort', check);
-        resolve();
-      }
-    };
-    const timer = setInterval(check, 5);
-    signal.addEventListener('abort', check, { once: true });
-  });
-}
-
 function closeRealtimeWithin(
   adapter: ShutdownAdapter,
   timeoutMs: number,
@@ -167,7 +152,8 @@ export function createServerLifecycle(
   let state: ShutdownState = 'running';
   let acceptedRequests = 0;
   let completedRequests = 0;
-  let pendingApplicationRequests = 0;
+  /** Told when the last accepted request, its streams included, is over. */
+  let onIdle: (() => void) | undefined;
   let retryAfterSeconds = 5;
   let shutdownPromise: Promise<ShutdownResult> | undefined;
   const streams = createHttpStreamTracker();
@@ -189,14 +175,13 @@ export function createServerLifecycle(
     return async (request, server) => {
       if (state !== 'running') return rejectedResponse(retryAfterSeconds);
       acceptedRequests += 1;
-      pendingApplicationRequests += 1;
       const complete = streams.bind(request, () => {
         completedRequests += 1;
+        if (completedRequests === acceptedRequests) onIdle?.();
       });
       try {
         return await handler(request, server);
       } finally {
-        pendingApplicationRequests -= 1;
         complete();
       }
     };
@@ -234,10 +219,11 @@ export function createServerLifecycle(
 
       void (async () => {
         try {
-          await waitForZero(
-            () => pendingApplicationRequests + streams.pendingRequests,
-            phaseAbort.signal,
-          );
+          if (completedRequests !== acceptedRequests) {
+            const idle = Promise.withResolvers<void>();
+            onIdle = idle.resolve;
+            await untilAborted(idle.promise, phaseAbort.signal);
+          }
           streams.assertClean();
           if (!forcedReason) {
             state = 'closing-realtime';

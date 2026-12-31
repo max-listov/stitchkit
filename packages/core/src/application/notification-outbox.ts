@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { backoffDelay } from '../internal/backoff';
+import { backoffDelay } from '../internal/backoff-delay';
+import { createDueTask, type DueTask, takeableAt, untilFirst } from './due-task';
 import {
   deliverNotification,
   type NotificationDeliveryConfig,
@@ -18,7 +19,7 @@ import {
   resolveOutboxLimits,
 } from './notification-outbox-state';
 import { defineManagedResource, type ManagedResource } from './resource';
-import type { StateStore } from './state-store';
+import type { WatchedStateStore } from './state-store';
 
 export interface NotificationOutboxItem<TPayload> {
   readonly delivery?: NotificationDeliveryState;
@@ -93,7 +94,8 @@ export interface DroppedNotification<TPayload> {
 }
 
 export interface NotificationOutboxConfig<TPayload> {
-  readonly store: StateStore<NotificationOutboxState<TPayload>>;
+  /** Tells with `watch` of what another process puts into it. */
+  readonly store: WatchedStateStore<NotificationOutboxState<TPayload>>;
   readonly payloadSchema: z.ZodType<TPayload>;
   readonly send: (notification: NotificationSend<TPayload>) => unknown | Promise<unknown>;
   readonly delivery?: NotificationDeliveryConfig<TPayload>;
@@ -102,7 +104,6 @@ export interface NotificationOutboxConfig<TPayload> {
   ) => NotificationFailureClassification | Promise<NotificationFailureClassification>;
   readonly clock?: () => Date;
   readonly ownerId?: string;
-  readonly pollIntervalMs?: number;
   readonly leaseMs?: number;
   readonly maxAttempts?: number;
   readonly maxQueue?: number;
@@ -126,6 +127,7 @@ export interface NotificationOutbox<TPayload> {
   enqueue(input: EnqueueNotification<TPayload>): Promise<boolean>;
   /** Drain every notification due at the current clock reading. */
   flush(): Promise<number>;
+  /** Delivers what waits, and from now on whatever comes or falls due. */
   start(): void;
   stop(): Promise<void>;
   state(): Promise<NotificationOutboxState<TPayload>>;
@@ -136,6 +138,9 @@ const emptyOutboxState = <TPayload>(): NotificationOutboxState<TPayload> => ({
   queue: [],
   receipts: [],
 });
+
+/** How long a plan that nobody here knows waits for an executor that does. */
+const UNKNOWN_PLAN_WAIT_MS = 1_000;
 
 /** A reporting failure must not stop the durable delivery loop. */
 async function reportOutboxError<TPayload>(
@@ -159,7 +164,6 @@ function notificationRejection<TPayload>(
   ) => NotificationOutboxState<TPayload>,
   clock: () => Date,
   backoffMs: (attempt: number) => number,
-  pollIntervalMs: number,
 ) {
   const maxAttempts = config.maxAttempts ?? 100;
   return async (
@@ -192,9 +196,9 @@ function notificationRejection<TPayload>(
         };
       }
       // An unknown plan spends no attempt, so nothing else bounds its retries:
-      // it waits at least a poll interval, never within the same pass.
+      // it waits at least a second, never within the same pass.
       const backoff = RetryDelaySchema.parse(backoffMs(Math.max(1, attempts)));
-      const wait = unknownPlan ? Math.max(backoff, pollIntervalMs) : backoff;
+      const wait = unknownPlan ? Math.max(backoff, UNKNOWN_PLAN_WAIT_MS) : backoff;
       const retry: NotificationOutboxItem<TPayload> = {
         ...live,
         attempts,
@@ -212,19 +216,58 @@ function notificationRejection<TPayload>(
   };
 }
 
+/** A sent notification leaves the queue, and its receipt stays. */
+function notificationAcknowledgement<TPayload>(
+  store: WatchedStateStore<NotificationOutboxState<TPayload>>,
+  parse: (
+    state: NotificationOutboxState<TPayload> | null,
+  ) => NotificationOutboxState<TPayload>,
+  bounded: (
+    state: NotificationOutboxState<TPayload>,
+  ) => NotificationOutboxState<TPayload>,
+  clock: () => Date,
+  retainReceipts: number,
+) {
+  return async (claimed: NotificationOutboxItem<TPayload>): Promise<void> => {
+    await store.update((current) => {
+      const state = parse(current);
+      const live = state.queue.find(
+        (item) => item.key === claimed.key && item.leaseId === claimed.leaseId,
+      );
+      if (!live) return { state, result: undefined };
+      const receipts = [
+        {
+          key: claimed.key,
+          completedAt: clock().toISOString(),
+          ...(live.delivery && { delivery: live.delivery }),
+        },
+        ...state.receipts.filter((receipt) => receipt.key !== claimed.key),
+      ].slice(0, retainReceipts);
+      return {
+        state: bounded({
+          ...state,
+          queue: state.queue.filter((item) => item.key !== claimed.key),
+          receipts,
+        }),
+        result: undefined,
+      };
+    });
+  };
+}
+
 export function createNotificationOutbox<TPayload>(
   config: NotificationOutboxConfig<TPayload>,
 ): NotificationOutbox<TPayload> {
   const schema = createNotificationOutboxStateSchema(config.payloadSchema);
   const clock = config.clock ?? (() => new Date());
   const ownerId = config.ownerId ?? crypto.randomUUID();
-  const { pollIntervalMs, leaseMs, maxQueue, maxStateBytes, retainReceipts } =
+  const { leaseMs, maxQueue, maxStateBytes, retainReceipts } =
     resolveOutboxLimits(config);
   const backoffMs =
     config.backoffMs ??
     ((attempt: number) => backoffDelay(DEFAULT_OUTBOX_BACKOFF, attempt));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let running = false;
+  let task: DueTask | undefined;
+  let unwatch: (() => void) | undefined;
   // Set by `stop()`: the pass in flight finishes the send it is in and claims
   // nothing more. A `send` without its own deadline still holds `stop()` for
   // the length of that one call — the transport owns that timeout.
@@ -237,7 +280,7 @@ export function createNotificationOutbox<TPayload>(
   const parse = (state: NotificationOutboxState<TPayload> | null) =>
     schema.parse(state ?? emptyOutboxState<TPayload>());
 
-  const enqueue = async (input: EnqueueNotification<TPayload>): Promise<boolean> => {
+  const add = async (input: EnqueueNotification<TPayload>): Promise<boolean> => {
     const key = z.string().min(1).max(512).parse(input.key);
     const payload = config.payloadSchema.parse(input.payload);
     const supersedes = new Set(input.supersedes ?? []);
@@ -285,45 +328,21 @@ export function createNotificationOutbox<TPayload>(
     });
   };
 
-  const acknowledge = async (
-    claimed: NotificationOutboxItem<TPayload>,
-  ): Promise<void> => {
-    await config.store.update((current) => {
-      const state = parse(current);
-      const live = state.queue.find(
-        (item) => item.key === claimed.key && item.leaseId === claimed.leaseId,
-      );
-      if (!live) return { state, result: undefined };
-      const receipts = [
-        {
-          key: claimed.key,
-          completedAt: clock().toISOString(),
-          ...(live.delivery && { delivery: live.delivery }),
-        },
-        ...state.receipts.filter((receipt) => receipt.key !== claimed.key),
-      ].slice(0, retainReceipts);
-      return {
-        state: bounded({
-          ...state,
-          queue: state.queue.filter((item) => item.key !== claimed.key),
-          receipts,
-        }),
-        result: undefined,
-      };
-    });
-  };
-
-  const reject = notificationRejection(
-    config,
+  const acknowledge = notificationAcknowledgement(
+    config.store,
     parse,
     bounded,
     clock,
-    backoffMs,
-    pollIntervalMs,
+    retainReceipts,
   );
+
+  const reject = notificationRejection(config, parse, bounded, clock, backoffMs);
 
   const flushPass = async (): Promise<number> => {
     let delivered = 0;
+    // Nothing is written when nothing is due: the store would tell of it, and the pass begin again.
+    const { queue } = parse(await config.store.read());
+    if (!claimDue(queue, clock(), ownerId, leaseMs)) return delivered;
     while (!interrupted) {
       const claimed = await claimNext();
       if (!claimed) return delivered;
@@ -360,7 +379,7 @@ export function createNotificationOutbox<TPayload>(
     return delivered;
   };
 
-  const flush = (): Promise<number> => {
+  const drain = (): Promise<number> => {
     const result = flushTail.then(flushPass, flushPass);
     flushTail = result.then(
       () => undefined,
@@ -369,37 +388,42 @@ export function createNotificationOutbox<TPayload>(
     return result;
   };
 
-  const runScheduled = async (): Promise<void> => {
-    try {
-      await flush();
-    } catch (error) {
-      await reportOutboxError(config, error);
-    } finally {
-      schedule();
-    }
+  /** One pass of the running outbox, and how long the first of the waiting has to wait. */
+  const pass = async (): Promise<number | undefined> => {
+    await drain();
+    const { queue } = parse(await config.store.read());
+    return untilFirst(queue.map(takeableAt), clock());
   };
-
-  const schedule = (): void => {
-    if (!running) return;
-    timer = setTimeout(() => {
-      void runScheduled();
-    }, pollIntervalMs);
-  };
+  const report = (error: unknown): void => void reportOutboxError(config, error);
 
   return {
-    enqueue,
-    flush,
+    async enqueue(input) {
+      const isAdded = await add(input);
+      if (isAdded) task?.wake();
+      return isAdded;
+    },
+    async flush() {
+      try {
+        return await drain();
+      } finally {
+        // It may have left something that waits for a moment nobody has a timer for.
+        task?.wake();
+      }
+    },
     start() {
-      if (running) return;
-      running = true;
+      if (task) return;
       interrupted = false;
-      void runScheduled();
+      task = createDueTask({ run: pass, onError: report });
+      // Listens first and reads then, so nothing falls between the two.
+      unwatch = config.store.watch(task.wake, report);
+      task.wake();
     },
     async stop() {
-      running = false;
       interrupted = true;
-      if (timer) clearTimeout(timer);
-      timer = undefined;
+      unwatch?.();
+      task?.stop();
+      unwatch = undefined;
+      task = undefined;
       try {
         await flushTail;
       } finally {

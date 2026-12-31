@@ -408,6 +408,15 @@ describe('claude-sdk Remote Control', () => {
             content: [{ type: 'text', text: 'Reply to remote prompt.' }],
           },
         });
+        // What a live CLI writes beside the turn for the Claude apps, in it and after it.
+        const pushNotes = () => {
+          for (const subtype of ['post_turn_summary', 'task_summary', 'session_metadata'])
+            harness.push({ type: 'system', subtype, session_id: session.nativeThreadId });
+          for (const type of ['active_goal', 'autocompact_state']) harness.push({ type });
+        };
+        pushNotes();
+        // One with a meaning stays visible.
+        harness.push({ type: 'system', subtype: 'mirror_error' });
         harness.push({
           type: 'result',
           subtype: 'success',
@@ -415,6 +424,7 @@ describe('claude-sdk Remote Control', () => {
           num_turns: 1,
           result: 'Reply to remote prompt.',
         });
+        pushNotes();
 
         // Wait for remote turn to open and drain completely.
         const deadline = Date.now() + 2000;
@@ -432,6 +442,10 @@ describe('claude-sdk Remote Control', () => {
         expect(
           deltas.some((d) => d.type === 'turn-end' && d.outcome === 'completed'),
         ).toBe(true);
+        expect(deltas.filter((d) => d.type === 'error').map((d) => d.raw.type)).toEqual([
+          'system/mirror_error',
+        ]);
+        expect(startedTurns).toHaveLength(1);
 
         // Verify bridge_state event arrived and stripped every sensitive credential/URL field.
         expect(events).toHaveLength(1);

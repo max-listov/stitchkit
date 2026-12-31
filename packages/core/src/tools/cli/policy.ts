@@ -240,7 +240,9 @@ function resolvePositionals(
 }
 
 /** A line of values fills what the command cannot do without before anything it can. */
-function requiredFirst(descriptor: CommandSchemas): readonly string[] {
+export function requiredFirst(
+  descriptor: Pick<CommandSchemas, 'argumentSchema' | 'presentationSchema'>,
+): readonly string[] {
   const kinds = describeSchemaFields(descriptor.argumentSchema);
   const fields = jsonSchemaFields(descriptor.presentationSchema).filter(
     ({ name }) =>

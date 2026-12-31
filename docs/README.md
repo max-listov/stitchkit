@@ -38,6 +38,8 @@ The guide, in reading order:
 25. [Local services](./guide/local-service.md) — a service on the owner's machine that other programs call: clients and their policies, one execution for one command, a journal.
 26. [Folders and settings of a program](./guide/program.md) — where an installed program keeps its files on Linux and macOS, settings that a command changes and reads back, and the move out of older folders.
 27. [Spoken commands](./guide/spoken-commands.md) — what a product can be asked for by voice, declared next to the function that does it.
+28. [A program and its host](./guide/program-host.md) — what a program in which agents work tells the host that shows it, and how a person's answer comes back.
+29. [Fields and values](./guide/fields.md) — values with a type, the fields a person describes for them at the top of a file, and how one is read by the other.
 
 ### API reference — [`api/reference.md`](./api/reference.md)
 

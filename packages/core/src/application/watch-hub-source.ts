@@ -58,6 +58,8 @@ export interface Source {
   readonly task: CoalescedTask;
   state: WatchStateFrame;
   release?: ReturnType<typeof setTimeout>;
+  /** Everybody left while a read ran: the source goes when that read ends. */
+  leaves?: () => void;
   /** The read in flight, aborted when nobody waits for it any more. */
   reading?: AbortController;
 }

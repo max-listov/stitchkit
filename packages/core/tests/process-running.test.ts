@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { isProcessRunning } from '../src/entrypoints/process';
+import { probeLiveness, probeLivenessSync } from '../src/internal/process-identity';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -32,4 +33,27 @@ test('the first process of the machine runs, and what is no process number does 
   expect(isProcessRunning(1)).toBe(true);
   for (const number of [0, -1, 1.5, Number.NaN])
     expect(isProcessRunning(number)).toBe(false);
+});
+
+/** What `kill(pid, 0)` says at each call, the last answer from then on. */
+function answers(...codes: (string | undefined)[]) {
+  let calls = 0;
+  return () => {
+    const code = codes[Math.min(calls++, codes.length - 1)];
+    if (code !== undefined) throw Object.assign(new Error(code), { code });
+  };
+}
+// Larger than any process number, so its state cannot be read.
+const NOBODY = 2 ** 30;
+
+test('a process collected between the signal and the reading of its state is gone', async () => {
+  expect(probeLivenessSync(NOBODY, answers(undefined, 'ESRCH'))).toBe('gone');
+  expect(await probeLiveness(NOBODY, answers(undefined, 'ESRCH'))).toBe('gone');
+});
+
+test('a process whose state cannot be read stays alive', async () => {
+  for (const second of [undefined, 'EPERM']) {
+    expect(probeLivenessSync(NOBODY, answers(undefined, second))).toBe('alive');
+    expect(await probeLiveness(NOBODY, answers(undefined, second))).toBe('alive');
+  }
 });

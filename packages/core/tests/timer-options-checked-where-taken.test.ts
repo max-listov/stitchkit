@@ -30,7 +30,6 @@ import {
   createApplication,
   createCreditWindow,
   createManagedSchedule,
-  createNotificationOutbox,
   createWatchHub,
 } from '../src/entrypoints/application';
 import { defineContract } from '../src/entrypoints/contract';
@@ -379,20 +378,6 @@ describe('an option that reached a timer unchecked is refused where it is taken'
     );
     expect(() =>
       createWatchHub({ ...hub, backoff: { minDelayMs: 1, maxDelayMs: PAST, jitter: 0 } }),
-    ).toThrow(z.ZodError);
-  });
-
-  test('stitchkit/application: an outbox poll interval, by its schema', () => {
-    expect(() =>
-      createNotificationOutbox({
-        // @ts-expect-error not what the type asks for: the test hands over exactly this
-        store: {},
-        payloadSchema: z.object({}),
-        send: () => undefined,
-        // @ts-expect-error not what the type asks for: the test hands over exactly this
-        classify: () => 'retry',
-        pollIntervalMs: PAST,
-      }),
     ).toThrow(z.ZodError);
   });
 

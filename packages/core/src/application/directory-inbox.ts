@@ -1,6 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { watchEntries } from '../files/watch-file';
+import type { BackoffPolicy } from '../internal/backoff';
 import { MAX_TIMER_MS } from '../internal/timers';
 import { createInboxAccept } from './directory-inbox-accept';
 import {
@@ -16,18 +18,22 @@ import {
   createInboxFiles,
   InboxEntryError,
   type InboxFiles,
+  isInboxEntryName,
 } from './directory-inbox-files';
 import { cleanupInboxEntry, inboxStateAccess } from './directory-inbox-state';
+import {
+  createDueTask,
+  createOwnPause,
+  type DueTask,
+  takeableAt,
+  untilFirst,
+} from './due-task';
 import { createFileStateStore } from './file-state-store';
 import { defineManagedResource } from './resource';
 
 function resolveLimits<TEntry, TInput>(config: DirectoryInboxConfig<TEntry, TInput>) {
   const integer = z.int();
   return {
-    pollIntervalMs: integer
-      .min(10)
-      .max(MAX_TIMER_MS)
-      .parse(config.pollIntervalMs ?? 1_000),
     leaseMs: integer
       .min(100)
       .max(MAX_TIMER_MS)
@@ -60,19 +66,28 @@ function stateByteCap(limits: { retain: number; maxPendingEntries: number }): nu
   );
 }
 
+/** The file of one entry cannot be read or removed: tried again at this pace, beside the others. */
+const STUCK: BackoffPolicy = { minDelayMs: 1_000, maxDelayMs: 60_000, jitter: 0 };
+
+interface Pass {
+  readonly handled: number;
+  /** Until something falls due; `undefined` when nothing waits. */
+  readonly dueInMs?: number | undefined;
+}
+
 /** One file-backed intake engine for atomically dropped and programmatically accepted entries. */
 export function createDirectoryInbox<TEntry, TInput = TEntry>(
   config: DirectoryInboxConfig<TEntry, TInput>,
 ): DirectoryInboxResource<TInput> {
   const limits = resolveLimits(config);
   const clock = config.clock ?? (() => new Date());
-  const access = inboxStateAccess(
+  const store =
     config.store ??
-      createFileStateStore(join(config.directory, '.inbox-state.json'), {
-        schema: DirectoryInboxStateSchema,
-        maxBytes: stateByteCap(limits),
-      }),
-  );
+    createFileStateStore(join(config.directory, '.inbox-state.json'), {
+      schema: DirectoryInboxStateSchema,
+      maxBytes: stateByteCap(limits),
+    });
+  const access = inboxStateAccess(store);
   let files: InboxFiles | undefined;
   const filesFor = (): InboxFiles => {
     if (!files) throw new Error('Directory inbox has not started');
@@ -81,7 +96,9 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
   let running = false;
   let admitting = false;
   let accepting = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let task: DueTask | undefined;
+  let unwatch: (() => void) | undefined;
+  const stuckPause = createOwnPause(STUCK);
   let forced = new AbortController();
   let tail: Promise<unknown> = Promise.resolve();
   const pendingAccepts = new Set<Promise<unknown>>();
@@ -132,8 +149,8 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
     return false;
   };
 
-  const pass = async (): Promise<number> => {
-    if (!accepting || forced.signal.aborted) return 0;
+  const pass = async (): Promise<Pass> => {
+    if (!accepting || forced.signal.aborted) return { handled: 0 };
     const currentFiles = filesFor();
     const names = await currentFiles.names();
     await access.update((state) => ({
@@ -141,6 +158,7 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
       result: undefined,
     }));
     let handled = 0;
+    let isStuck = false;
     for (const key of names) {
       if (!accepting || forced.signal.aborted || (running && !admitting)) break;
       try {
@@ -149,30 +167,33 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
         // The file of one entry cannot stop the others. A failure of the state
         // store or the directory fails every entry alike and ends the pass.
         if (!(error instanceof InboxEntryError) || forced.signal.aborted) throw error;
+        isStuck = true;
         await report(error.cause);
       }
     }
-    return handled;
+    const { claims } = await access.read();
+    const present = new Set(names);
+    const dueInMs = untilFirst(
+      claims.filter(({ key }) => present.has(key)).map(takeableAt),
+      clock(),
+    );
+    const stuckInMs = stuckPause(isStuck);
+    if (stuckInMs === undefined) return { handled, dueInMs };
+    return { handled, dueInMs: Math.min(stuckInMs, dueInMs ?? stuckInMs) };
   };
 
-  const flush = (): Promise<number> => {
+  const passInTurn = (): Promise<Pass> => {
     const result = tail.then(pass, pass);
     tail = result.catch(() => undefined);
     return result;
   };
-  const poll = async (): Promise<void> => {
-    try {
-      await flush();
-    } catch (error) {
-      await report(error);
-    }
-    if (admitting) timer = setTimeout(() => void poll(), limits.pollIntervalMs);
-  };
   const stopAdmitting = (): void => {
     admitting = false;
     accepting = false;
-    if (timer) clearTimeout(timer);
-    timer = undefined;
+    unwatch?.();
+    task?.stop();
+    unwatch = undefined;
+    task = undefined;
   };
   const accept = createInboxAccept({
     access,
@@ -191,12 +212,22 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
       const result = accept(input);
       pendingAccepts.add(result);
       void result.then(
-        () => pendingAccepts.delete(result),
+        () => {
+          pendingAccepts.delete(result);
+          task?.wake();
+        },
         () => pendingAccepts.delete(result),
       );
       return result;
     },
-    flush,
+    async flush() {
+      try {
+        return (await passInTurn()).handled;
+      } finally {
+        // It may have left something that waits for a moment nobody has a timer for.
+        task?.wake();
+      }
+    },
     state: access.read,
   };
   return defineManagedResource({
@@ -213,7 +244,23 @@ export function createDirectoryInbox<TEntry, TInput = TEntry>(
     activate() {
       running = true;
       admitting = true;
-      void poll();
+      const onError = (error: unknown): void => void report(error);
+      task = createDueTask({
+        run: async () => (await passInTurn()).dueInMs,
+        onError,
+      });
+      const { wake } = task;
+      // Listens first and reads then, so nothing falls between the two.
+      const leaveStore = store.watch(wake, onError);
+      const leaveEntries = watchEntries(config.directory, isInboxEntryName, wake, {
+        settleMs: 1,
+        onError,
+      });
+      unwatch = () => {
+        leaveStore();
+        leaveEntries();
+      };
+      wake();
     },
     stopAdmission: stopAdmitting,
     drain: drained,

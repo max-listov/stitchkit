@@ -24,16 +24,16 @@
     "stitchkit/agent-runtime/react": 1,
     "stitchkit/agent-runtime/realtime": 3,
     "stitchkit/agent-runtime/testing": 21,
-    "stitchkit/application": 336,
+    "stitchkit/application": 337,
     "stitchkit/application/diagnostic-journal": 4,
     "stitchkit/application/directory-inbox": 1,
     "stitchkit/application/grammy": 13,
     "stitchkit/application/opentelemetry": 5,
-    "stitchkit/cli": 129,
+    "stitchkit/cli": 130,
     "stitchkit/cli/publish": 17,
     "stitchkit/contract": 134,
     "stitchkit/declaration": 31,
-    "stitchkit/files": 69,
+    "stitchkit/files": 80,
     "stitchkit/files/packaging": 21,
     "stitchkit/spend": 55,
     "stitchkit/spend/testing": 8,
@@ -43,7 +43,7 @@
     "stitchkit/xlsx": 8,
     "stitchkit/google": 11,
     "stitchkit/live": 63,
-    "stitchkit/node": 229,
+    "stitchkit/node": 233,
     "stitchkit/oauth": 12,
     "stitchkit/voice": 113,
     "stitchkit/voice/deepgram": 8,
@@ -55,7 +55,7 @@
     "stitchkit/react/keyboard/testing": 16,
     "stitchkit/release": 17,
     "stitchkit/remote": 2,
-    "stitchkit/server": 373,
+    "stitchkit/server": 375,
     "stitchkit/telegram": 216,
     "stitchkit/telegram/grammy": 13,
     "stitchkit/telegram/html": 26,
@@ -64,9 +64,9 @@
     "stitchkit/testing": 123,
     "stitchkit/testing/macos": 6,
     "stitchkit/testing/systemd": 3,
-    "stitchkit/tools": 197,
+    "stitchkit/tools": 198,
     "stitchkit/tools/connections": 38,
-    "stitchkit/tools/contract": 22,
+    "stitchkit/tools/contract": 23,
     "stitchkit/tools/invoker": 4,
     "stitchkit/tracking": 51,
     "stitchkit/tracking/server": 29,
@@ -87,19 +87,139 @@
     "stitchkit/postgres": 12,
     "stitchkit/env": 17,
     "stitchkit/env/file": 7,
-    "stitchkit/service-host": 154,
-    "stitchkit/service-host/macos": 209,
+    "stitchkit/service-host": 155,
+    "stitchkit/service-host/macos": 212,
     "stitchkit/service-host/macos/contract": 20,
     "stitchkit/service-host/work": 33,
     "stitchkit/apple": 14,
-    "stitchkit/products": 53,
+    "stitchkit/products": 54,
     "stitchkit/products/install": 25,
-    "stitchkit/local-service": 49,
-    "stitchkit/program": 25,
+    "stitchkit/local-service": 59,
+    "stitchkit/local-service/contract": 16,
+    "stitchkit/program": 30,
+    "stitchkit/unix-client": 7,
     "stitchkit/ai": 96,
-    "stitchkit/ai/openrouter": 2
+    "stitchkit/ai/openrouter": 2,
+    "stitchkit/files/atomic": 8,
+    "stitchkit/application/admission": 22,
+    "stitchkit/program/folders": 4,
+    "stitchkit/fields": 24,
+    "stitchkit/program-host": 82,
+    "stitchkit/streams": 11,
+    "stitchkit/primitives/errors": 4
   },
   "overlaps": [
+    {
+      "entrypoints": ["stitchkit/files", "stitchkit/files/atomic"],
+      "names": [
+        "AtomicFilePublicationError",
+        "SweepAtomicStagingOptions",
+        "WriteFileAtomicOptions",
+        "WriteFileAtomicOwner",
+        "isAtomicStagingName",
+        "sweepAtomicStaging",
+        "writeFileAtomic",
+        "writeFileAtomicSync"
+      ],
+      "reason": "A program that only replaces a file takes the one writer without the managed file boundary and Zod beside it (ADR 0434)."
+    },
+    {
+      "entrypoints": ["stitchkit/http", "stitchkit/streams"],
+      "names": [
+        "BoundedBodyOptions",
+        "StreamByteSource",
+        "StreamLineLimitError",
+        "StreamTruncatedLineError",
+        "readBoundedBody"
+      ],
+      "reason": "A small client reads bodies, lines and events without the contract client beside them (ADR 0437)."
+    },
+    {
+      "entrypoints": ["stitchkit", "stitchkit/streams"],
+      "names": [
+        "BoundedBodyOptions",
+        "NDJSONDecoder",
+        "ParseNDJSONOptions",
+        "ParseSSEOptions",
+        "StreamByteSource",
+        "StreamLineLimitError",
+        "StreamTruncatedLineError",
+        "createNDJSONDecoder",
+        "parseNDJSON",
+        "parseSSE",
+        "readBoundedBody"
+      ],
+      "reason": "A small client reads bodies, lines and events without the contract client beside them (ADR 0437)."
+    },
+    {
+      "entrypoints": ["stitchkit/primitives", "stitchkit/primitives/errors"],
+      "names": ["CausesOptions", "causesOf", "errnoOf", "findCause"],
+      "reason": "A small program reads why something failed without the declarations and Zod beside it (ADR 0437)."
+    },
+    {
+      "entrypoints": ["stitchkit/application", "stitchkit/application/admission"],
+      "names": [
+        "BoundedAdmission",
+        "BoundedAdmissionClock",
+        "BoundedAdmissionConfig",
+        "BoundedAdmissionDrainOptions",
+        "BoundedAdmissionDrainResult",
+        "BoundedAdmissionForceResult",
+        "BoundedAdmissionLeaseResult",
+        "BoundedAdmissionPerKeyLimitResolver",
+        "BoundedAdmissionPerKeyLimits",
+        "BoundedAdmissionPolicy",
+        "BoundedAdmissionRefusalError",
+        "BoundedAdmissionRefusalReason",
+        "BoundedAdmissionRefusedResult",
+        "BoundedAdmissionResult",
+        "BoundedAdmissionSnapshot",
+        "BoundedAdmissionState",
+        "BoundedOperationLease",
+        "BoundedOperationRunContext",
+        "BoundedOperationRunOptions",
+        "BoundedOperationWaitError",
+        "BoundedRateBudget",
+        "createBoundedAdmission"
+      ],
+      "reason": "A small program takes the one admission without the application kernel and Zod beside it (ADR 0437)."
+    },
+    {
+      "entrypoints": ["stitchkit/program", "stitchkit/program/folders"],
+      "names": [
+        "ProgramFolders",
+        "ProgramFoldersOptions",
+        "ProgramKind",
+        "programFolders"
+      ],
+      "reason": "A client asks where a program keeps its files without the settings and Zod beside it (ADR 0437)."
+    },
+    {
+      "entrypoints": ["stitchkit/server", "stitchkit/unix-client"],
+      "names": [
+        "UnixClientRequestOptions",
+        "UnixClientTransport",
+        "UnixClientTransportConfig",
+        "UnixClientTransportError",
+        "UnixClientTransportErrorCode",
+        "UnixResponseBodyMode",
+        "createUnixClientTransport"
+      ],
+      "reason": "A program that only calls a service takes the one transport without the server beside it (ADR 0433)."
+    },
+    {
+      "entrypoints": ["stitchkit/node", "stitchkit/unix-client"],
+      "names": [
+        "UnixClientRequestOptions",
+        "UnixClientTransport",
+        "UnixClientTransportConfig",
+        "UnixClientTransportError",
+        "UnixClientTransportErrorCode",
+        "UnixResponseBodyMode",
+        "createUnixClientTransport"
+      ],
+      "reason": "A program that only calls a service takes the one transport without the server and srvx beside it (ADR 0433)."
+    },
     {
       "entrypoints": ["stitchkit/http", "stitchkit/server"],
       "names": ["cacheHeaders", "parseCookieHeader", "weakETag"],
@@ -663,6 +783,8 @@
         "SocketIORequestPolicy",
         "SocketIOServerConfig",
         "SocketIOServerHandle",
+        "SocketIOUnsentConfig",
+        "SocketIOUnsentExceededEvent",
         "StitchLogger",
         "StreamScope",
         "TrustFence",
@@ -758,6 +880,7 @@
         "McpMediaContentSchema",
         "ToolCallResult",
         "ToolCallValue",
+        "ToolCallMade",
         "ToolCallView",
         "ToolDescriptions",
         "ToolDescriptionsSchema",
@@ -1499,6 +1622,11 @@
       "entrypoint": "stitchkit/tools",
       "names": ["SurfaceRuntimeToolDefinition"],
       "reason": "Peer-free non-executable runtime-tool descriptor type accepted by listToolNames, buildToolManifest and describeToolCatalog so static descriptors compose with executable tools."
+    },
+    {
+      "entrypoint": "stitchkit/service-host",
+      "names": ["ConfigReloaderUpdate", "DEFAULT_CONFIG_UPDATE_TIMEOUT_MS"],
+      "reason": "What the update hook of startConfigReloader is given and its default time belong to the owner of the reloader (ADR 0431)."
     },
     {
       "entrypoint": "stitchkit/service-host",

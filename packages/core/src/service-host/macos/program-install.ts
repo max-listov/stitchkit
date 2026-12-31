@@ -41,7 +41,8 @@ async function refuseStranger(
 /**
  * Installs or updates a signed program. The copy is checked before it takes the place, so a damaged or
  * foreign one changes nothing; a process that runs the previous build goes on with it. A file of
- * somebody else at `path` is not replaced: a command can have the same name.
+ * somebody else at `path` is not replaced: a command can have the same name. The guard that
+ * `buildBunProgram({ guard: true })` put beside `source` is checked and comes along.
  */
 export async function installMacosProgram(
   options: InstallMacosProgramOptions,
@@ -68,6 +69,12 @@ export async function installMacosProgram(
   };
   return placeProgram({
     ...{ source, path },
+    async assertGuard(targetPath) {
+      await verifyDeveloperIdArtifact({
+        ...{ targetPath, runner, requireHardenedRuntime: true, deep: false },
+        expectedTeamId: teamIdentifier,
+      });
+    },
     async isCurrent(copy) {
       const build = await buildAt(copy);
       // One of ours that does not pass is replaced, whatever is wrong with it.

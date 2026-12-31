@@ -123,6 +123,24 @@ function acceptedValue(
   }
 }
 
+/** Whether the program has more rights after the change than it had. */
+function opensMore(
+  name: string,
+  definition: SettingDefinition,
+  before: Stored,
+  next: Stored,
+): boolean {
+  if (definition.opens === undefined) return false;
+  let held: unknown;
+  try {
+    held = settingValue(name, definition, before);
+  } catch {
+    // Nobody knows what the program had, so the person is asked rather than not.
+    return true;
+  }
+  return definition.opens(held, settingValue(name, definition, next));
+}
+
 const entryOf = (value: unknown, key: string | undefined) =>
   key === undefined ? value : isRecord(value) ? value[key] : undefined;
 
@@ -141,6 +159,7 @@ async function planned(
   );
   const values = settingValues(definitions, next.stored);
   const warnings: string[] = [];
+  const opening = new Set<string>();
   const effective = changes.filter(
     ({ name }) =>
       Object.hasOwn(before, name) !== Object.hasOwn(next.stored, name) ||
@@ -149,6 +168,7 @@ async function planned(
   for (const name of new Set(effective.map((change) => change.name))) {
     const definition = definitionOf(definitions, name);
     const value = acceptedValue(name, definition, next.stored);
+    if (opensMore(name, definition, before, next.stored)) opening.add(name);
     const verdict = await definition.check?.(value, values);
     if (verdict === undefined) continue;
     if ('refuse' in verdict)
@@ -167,6 +187,7 @@ async function planned(
             to: entryOf(settingValue(name, definition, next.stored), key),
           }),
       ...(definition.restart && { restart: true }),
+      ...(opening.has(name) && { opens: true }),
     };
   });
   return { ...next, changed, warnings };
@@ -262,6 +283,12 @@ export async function applyChange(
     const before = bytesOf(path);
     const plan = await planned(place, storedIn(before, path), changes);
     if (plan.changed.length === 0) return outcomeOf(plan);
+    const opening = plan.changed.find((change) => change.opens);
+    if (note.mayOpen === false && opening !== undefined)
+      throw new SettingsError(
+        'OPENS_MORE',
+        `${opening.name} would give more rights than now: ask the person first`,
+      );
     const mode = modeOf(place);
     try {
       await writeFileAtomic(path, plan.bytes, { mode });

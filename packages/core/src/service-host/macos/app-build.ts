@@ -21,6 +21,7 @@ import { computeSha256Hex } from '../artifact-manifest';
 import { createDefaultLaunchdHostAdapter, lintLaunchdPlist } from '../launchd-plist';
 import type { PlistValue } from '../plist-xml';
 import { MacosAppError } from './app-error';
+import { addExtensions, assertExtensions, type MacosAppExtension } from './app-extension';
 import { assertKeychainGroup } from './app-profile';
 import { renderBundleInfoPlist } from './bundle-plist';
 import { signMultiComponentAppBundle } from './bundle-sign';
@@ -150,6 +151,11 @@ export interface BuildMacosAppOptions {
   /** Further programs by file name. */
   readonly helpers?: Readonly<Record<string, MacosAppHelper>>;
   /**
+   * Programs that macOS runs for the app, such as its widgets, by file name. Each gets into the app as
+   * `Contents/PlugIns/<name>.appex`, compiled like the app and signed before it.
+   */
+  readonly extensions?: Readonly<Record<string, MacosAppExtension>>;
+  /**
    * How the app shows itself: with a Dock icon (`window`), only in the menu bar (`menu-bar`), or
    * not at all (`background`, for a service).
    */
@@ -270,7 +276,7 @@ async function assemble(input: {
   work: string;
   appPath: string;
   runner: MacosCommandRunner;
-}): Promise<void> {
+}): Promise<readonly AppBundleSigningComponent[]> {
   const { options, executableName, work, appPath, runner } = input;
   const minimumSystem = options.minimumSystemVersion ?? DEFAULT_MINIMUM_SYSTEM;
   const contents = join(appPath, 'Contents');
@@ -361,13 +367,28 @@ async function assemble(input: {
   const infoPlistPath = join(contents, 'Info.plist');
   await writeFile(infoPlistPath, infoPlist);
   const adapter = createDefaultLaunchdHostAdapter();
-  await lintLaunchdPlist({
-    path: infoPlistPath,
-    adapter: {
-      ...adapter,
-      runCommand: (command, args, commandOptions) =>
-        runner.runCommand(command, args, commandOptions),
+  const lint = (path: string) =>
+    lintLaunchdPlist({
+      path,
+      adapter: {
+        ...adapter,
+        runCommand: (command, args, commandOptions) =>
+          runner.runCommand(command, args, commandOptions),
+      },
+    });
+  await lint(infoPlistPath);
+  return addExtensions({
+    extensions: options.extensions ?? {},
+    app: {
+      ...{ name: options.name, version: options.version, minimumSystem },
+      bundleIdentifier: options.bundleIdentifier,
     },
+    like:
+      program.kind === 'swift'
+        ? { architectures: program.architectures, configuration: program.configuration }
+        : { architectures: ['arm64', 'x86_64'] },
+    ...{ appPath, work, lint, runner: options.runner },
+    cache: compilerCacheIn(options.outputDirectory),
   });
 }
 
@@ -398,22 +419,30 @@ export async function buildMacosApp(
     provisioningProfilePath: signing.provisioningProfilePath,
     invalid,
   });
+  const { extensions = {}, bundleIdentifier } = options;
+  await assertExtensions({ extensions, bundleIdentifier }, executableName, invalid);
   await mkdir(options.outputDirectory, { recursive: true });
   const work = await mkdtemp(join(options.outputDirectory, '.build-'));
   try {
     const built = join(work, `${options.name}.app`);
-    await assemble({ options, executableName, work, appPath: built, runner });
+    const inside = await assemble({
+      ...{ options, executableName, work, runner },
+      appPath: built,
+    });
     const { signature } = await signMultiComponentAppBundle({
       bundlePath: built,
       expectedBundleId: options.bundleIdentifier,
-      components: Object.entries(options.helpers ?? {}).map(([name, helper]) => ({
-        relativePath: helperPlace(name, helper),
-        ...(helper.entitlementsPath !== undefined && {
-          entitlementsPath: helper.entitlementsPath,
-        }),
-        ...(helper.identifier !== undefined && { identifier: helper.identifier }),
-        ...(helper.smoke !== undefined && { smoke: helper.smoke }),
-      })),
+      components: [
+        ...Object.entries(options.helpers ?? {}).map(([name, helper]) => ({
+          relativePath: helperPlace(name, helper),
+          ...(helper.entitlementsPath !== undefined && {
+            entitlementsPath: helper.entitlementsPath,
+          }),
+          ...(helper.identifier !== undefined && { identifier: helper.identifier }),
+          ...(helper.smoke !== undefined && { smoke: helper.smoke }),
+        })),
+        ...inside,
+      ],
       timestamp: signing.timestamp ?? true,
       runner,
       ...(signing.identity !== undefined && { identity: signing.identity }),

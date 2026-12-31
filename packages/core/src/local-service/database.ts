@@ -13,7 +13,7 @@ import {
 import { rollbackSqliteFailure, type SqliteDatabase } from '../internal/sqlite';
 
 /**
- * The tables of clients, command receipts and the activity journal, as one run for
+ * The tables of clients, their access, command receipts and the activity journal, as one run for
  * `runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS)`. The list keeps its own ledger, so it stands
  * beside the application's migrations and neither numbers its versions by the other. A change to a
  * table is a new version here, never an edit of one that was given out.
@@ -86,6 +86,46 @@ export const LOCAL_SERVICE_MIGRATIONS: SqliteMigrationRun = {
         'CREATE INDEX stitchkit_activity_target ON stitchkit_activity (target, id)',
       ],
     },
+    {
+      version: 2,
+      name: 'access',
+      statements: [
+        `CREATE TABLE stitchkit_access_grants (
+          id TEXT PRIMARY KEY NOT NULL,
+          client_id TEXT NOT NULL,
+          place TEXT NOT NULL,
+          ability TEXT NOT NULL,
+          action TEXT NOT NULL,
+          once INTEGER NOT NULL,
+          until_at INTEGER,
+          reason TEXT,
+          confirmed_by TEXT,
+          created_at INTEGER NOT NULL,
+          ended_at INTEGER,
+          ended_by TEXT
+        )`,
+        `CREATE UNIQUE INDEX stitchkit_access_grants_live
+          ON stitchkit_access_grants (client_id, ability, action, place) WHERE ended_at IS NULL`,
+        `CREATE TABLE stitchkit_access_requests (
+          id TEXT PRIMARY KEY NOT NULL,
+          client_id TEXT NOT NULL,
+          digest TEXT NOT NULL,
+          wants TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          term TEXT,
+          state TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          decided_at INTEGER,
+          grant_ids TEXT NOT NULL
+        )`,
+        `CREATE INDEX stitchkit_access_requests_client
+          ON stitchkit_access_requests (client_id, state)`,
+        'ALTER TABLE stitchkit_activity ADD COLUMN grant_id TEXT',
+        `CREATE INDEX stitchkit_activity_grant
+          ON stitchkit_activity (grant_id, at) WHERE grant_id IS NOT NULL`,
+      ],
+    },
   ]),
 };
 
@@ -120,10 +160,11 @@ export function atomically<T>(db: SqliteDatabase, step: () => T): T {
 /** Refuses a database without the tables, naming the call that makes them. */
 export function assertLocalServiceTables(owner: string, db: SqliteDatabase): void {
   try {
-    db.prepare('SELECT id FROM stitchkit_local_clients LIMIT 0').all();
+    // The newest column: a database whose migrations were not run again is refused here too.
+    db.prepare('SELECT grant_id FROM stitchkit_activity LIMIT 0').all();
   } catch (cause) {
     throw new Error(
-      `[stitchkit] ${owner}: the database has no local-service tables. Run runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS) first.`,
+      `[stitchkit] ${owner}: the database has no local-service tables of this version. Run runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS) first.`,
       { cause },
     );
   }

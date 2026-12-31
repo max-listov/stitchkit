@@ -258,7 +258,11 @@ async function install(input: ClientPackageProofInput): Promise<ProvenPackage['f
   ranOrRefuse(
     await runClientTool(
       input.step,
-      input.tools.bun,
+      {
+        executable: input.tools.bun,
+        // Every build packs other archives, and the cache of the machine would keep them all.
+        env: { BUN_INSTALL_CACHE_DIR: join(consumer, '.bun-install-cache') },
+      },
       ['install', '--ignore-scripts'],
       consumer,
     ),

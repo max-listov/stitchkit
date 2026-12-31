@@ -13,6 +13,8 @@ enum ShellCheck: StitchChecks {
     static func main() {
         NSApplication.shared.setActivationPolicy(.accessory)
         if !isOnScreen { StitchApp.viewer = .nobody }
+        // The person at this Mac may press a button of the mouse at any moment, and no hint opens then.
+        StitchHand.shared.isPressed = { false }
         // A second run of the same program: how it was started cannot change while it runs.
         if StitchApp.startedBehind { group("behind", behind) } else { everything() }
         finish()
@@ -22,12 +24,22 @@ enum ShellCheck: StitchChecks {
         group("layout", layout)
         group("panel", panel)
         group("session", session)
+        group("hidden", hidden)
         group("quitting", quitting)
         group("ways out", waysOut)
         group("login item", loginItem)
         group("hover", hover)
         group("hand", hand)
         group("hand of hints", handOfHints)
+        group("press of hints", pressOfHints)
+        group("placement", placement)
+        group("popover at the edges", popoverAtEdges)
+        group("popover of a window that moves", popoverMoves)
+        group("popover on the screens", popoverOnScreens)
+        group("popover that grows", popoverGrows)
+        group("popover larger than the screen", popoverTooLarge)
+        group("popover and its ground", popoverGround)
+        group("popover and its place", popoverLosesPlace)
         windows()
         data()
         group("phones", phones)

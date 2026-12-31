@@ -14,6 +14,17 @@ nonisolated struct StitchNotice: Equatable, Sendable {
         case listed
     }
 
+    /// An answer that the person can give without opening the app.
+    struct Button: Equatable, Sendable {
+        /// Its name for the app, which `press` gets.
+        var id: String
+        var title: String
+        /// macOS shows it as something that cannot be taken back.
+        var isDangerous = false
+        /// The person unlocks the Mac first, for an answer that gives somebody a right.
+        var needsUnlock = false
+    }
+
     /// A second notice with the same name takes the place of the first.
     var id: String
     var title: String
@@ -22,6 +33,8 @@ nonisolated struct StitchNotice: Equatable, Sendable {
     /// What a click on it opens, in the words of the app. A number goes as its text.
     var place: [String: String] = [:]
     var manner = Manner.aloud
+    /// In the order they are shown. The app hears of them by `press` of the start.
+    var buttons: [Button] = []
 }
 
 /// Notices to the person, with a switch of the app's own beside that of macOS. What is worth a notice
@@ -30,6 +43,8 @@ nonisolated struct StitchNotice: Equatable, Sendable {
 ///     let notifications = StitchNotifications()
 ///     notifications.start { place in window.show(place["section"]) }
 ///     notifications.post(.init(id: "door", title: "The door is open", body: "Since 10 minutes"))
+///
+/// It is the only one that names categories to macOS, which keeps one list of them for the whole app.
 @MainActor @Observable
 final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// What it needs from macOS. A check hands over its own.
@@ -42,6 +57,8 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
         var remove: ([String]) -> Void
         var removeAll: () -> Void
         var follow: (any UNUserNotificationCenterDelegate) -> Void
+        /// The sets of buttons, all of them each time: the new list takes the place of the last.
+        var name: (Set<UNNotificationCategory>) -> Void = { _ in }
 
         /// Only an app in its bundle has a Notification Center.
         static func macOS() -> System {
@@ -60,7 +77,8 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
                     center.removeDeliveredNotifications(withIdentifiers: $0)
                 },
                 removeAll: { UNUserNotificationCenter.current().removeAllDeliveredNotifications() },
-                follow: { UNUserNotificationCenter.current().delegate = $0 })
+                follow: { UNUserNotificationCenter.current().delegate = $0 },
+                name: { UNUserNotificationCenter.current().setNotificationCategories($0) })
         }
     }
 
@@ -73,6 +91,9 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var system: System?
     @ObservationIgnored private var open: (([String: String]) -> Void)?
+    @ObservationIgnored private var press: ((String, [String: String]) -> Void)?
+    /// Every set of buttons that a notice has had, by its name for macOS.
+    @ObservationIgnored private var categories: [String: UNNotificationCategory] = [:]
     /// What waits before it is told, and what was told so and still holds.
     @ObservationIgnored private var late: [String: Task<Void, Never>] = [:]
 
@@ -84,9 +105,13 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Without it nothing is sent, so a build that only looks around stays silent. `open` gets the
-    /// `place` of a notice that was clicked.
-    func start(system: System = .macOS(), open: @escaping ([String: String]) -> Void) {
-        (self.system, self.open) = (system, open)
+    /// `place` of a notice that was clicked, and `press` the name of a button with the `place` of its
+    /// notice. A press does not bring the app to the front.
+    func start(
+        system: System = .macOS(), open: @escaping ([String: String]) -> Void,
+        press: ((_ button: String, _ place: [String: String]) -> Void)? = nil
+    ) {
+        (self.system, self.open, self.press) = (system, open, press)
         system.follow(self)
         if isOn { ask() }
     }
@@ -94,7 +119,7 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
     /// Nothing is sent any more, for a build that hands over to the next one. What was sent stays.
     func stop() {
         late.values.forEach { $0.cancel() }
-        (late, system, open) = ([:], nil, nil)
+        (late, system, open, press) = ([:], nil, nil, nil)
     }
 
     func set(_ on: Bool) {
@@ -117,6 +142,7 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func post(_ notice: StitchNotice) {
         guard isOn, let system else { return }
+        assert(notice.buttons.isEmpty || press != nil, "A notice has buttons and nobody hears them")
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.subtitle = notice.subtitle
@@ -124,6 +150,7 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.sound = notice.manner == .aloud ? .default : nil
         if notice.manner == .listed { content.interruptionLevel = .passive }
         content.userInfo = notice.place
+        if !notice.buttons.isEmpty { content.categoryIdentifier = category(of: notice.buttons, in: system) }
         system.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil))
     }
 
@@ -148,6 +175,32 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
     func withdraw(_ ids: [String]) {
         for id in ids { late.removeValue(forKey: id)?.cancel() }
         if !ids.isEmpty { system?.remove(ids) }
+    }
+
+    /// The name of this set of buttons for macOS, which has to know it before the notice comes.
+    private func category(of buttons: [StitchNotice.Button], in system: System) -> String {
+        let words = buttons.flatMap { [$0.id, $0.title, "\($0.isDangerous)", "\($0.needsUnlock)"] }
+        let name = (["stitch"] + words).joined(separator: "\u{1F}")
+        guard categories[name] == nil else { return name }
+        let actions = buttons.map { button in
+            var options: UNNotificationActionOptions = []
+            if button.isDangerous { options.insert(.destructive) }
+            if button.needsUnlock { options.insert(.authenticationRequired) }
+            return UNNotificationAction(identifier: button.id, title: button.title, options: options)
+        }
+        categories[name] = UNNotificationCategory(
+            identifier: name, actions: actions, intentIdentifiers: [])
+        system.name(Set(categories.values))
+        return name
+    }
+
+    /// What the person did with a notice: a click on it, or on one of its buttons.
+    func answer(_ action: String, _ place: [String: String]) {
+        switch action {
+        case UNNotificationDefaultActionIdentifier: open?(place)
+        case UNNotificationDismissActionIdentifier: break
+        default: press?(action, place)
+        }
     }
 
     private func ask() {
@@ -178,6 +231,7 @@ final class StitchNotifications: NSObject, UNUserNotificationCenterDelegate {
         let place = info.reduce(into: [String: String]()) { place, entry in
             if let key = entry.key as? String { place[key] = entry.value as? String }
         }
-        await MainActor.run { open?(place) }
+        let action = response.actionIdentifier
+        await answer(action, place)
     }
 }

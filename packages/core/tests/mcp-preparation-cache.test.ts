@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import type { McpServer } from '@modelcontextprotocol/server';
+import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { defineContract } from '../src/entrypoints/contract';
 import type { StitchLogger } from '../src/entrypoints/server';
@@ -122,6 +122,59 @@ describe('immutable MCP surface preparation', () => {
     expect(Object.isFrozen(prepared[0])).toBe(true);
     expect(Object.isFrozen(prepared[0]?.mountable)).toBe(true);
     expect(prepared[0]?.mountable.name).toBe('entity_get');
+  });
+
+  test('a later request registers the schemas of the first one and converts none again', async () => {
+    const handler = createMcpHandler({
+      access: { open: 'local-operator' },
+      serverInfo: { name: 'test', version: '1' },
+      auth: () => ({ id: 'one' }),
+      services: [serviceFor('entity_get')],
+      runtimeTools: [
+        defineRuntimeTool({
+          name: 'entity_find',
+          description: 'Find an entity',
+          identity: { serviceName: 'runtime', action: 'find', method: 'POST' },
+          input: z.object({ text: z.string() }),
+          output: z.object({ at: z.iso.datetime(), id: z.string().nullable() }),
+          handler: () => ({ at: '2026-01-01T00:00:00Z', id: null }),
+        }),
+      ],
+    });
+    const registerTool = spyOn(McpServer.prototype, 'registerTool');
+    const target = 'draft-2020-12';
+    try {
+      const lists: string[] = [];
+      for (let request = 0; request < 2; request += 1)
+        lists.push(await (await handler.fetch(rpcRequest('tools/list'))).text());
+      expect(lists[0]).toContain('"text"');
+      expect(lists[1]).toBe(lists[0] ?? '');
+
+      const configs = registerTool.mock.calls.map(([, config]) => config);
+      expect(configs).toHaveLength(4);
+      for (const [first, later] of [
+        [configs[0], configs[2]],
+        [configs[1], configs[3]],
+      ]) {
+        for (const [one, two] of [
+          [first?.inputSchema, later?.inputSchema],
+          [first?.outputSchema, later?.outputSchema],
+        ]) {
+          if (!one || !two || !('~standard' in one) || !('~standard' in two))
+            throw new Error('a tool was registered without a schema the SDK can convert');
+          expect(two).toBe(one);
+          const standard = one['~standard'];
+          if (!('jsonSchema' in standard)) throw new Error('the schema has no converter');
+          const { jsonSchema } = standard;
+          for (const convert of [jsonSchema.input, jsonSchema.output]) {
+            expect(convert({ target })).toBe(convert({ target }));
+            expect(Object.isFrozen(convert({ target }))).toBe(true);
+          }
+        }
+      }
+    } finally {
+      registerTool.mockRestore();
+    }
   });
 
   test('prepared and direct builds advertise and execute the same surface', async () => {

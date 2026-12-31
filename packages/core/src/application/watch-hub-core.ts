@@ -53,7 +53,6 @@ export class WatchHubCore {
   readonly customSame?: WatchHubConfig['same'];
   reads = 0;
   closed = false;
-  periodic?: ReturnType<typeof setInterval>;
 
   constructor(readonly config: WatchHubConfig) {
     this.maxWatches = config.maxWatchesPerSubscriber ?? 64;
@@ -65,18 +64,6 @@ export class WatchHubCore {
     // first release or the first failed read.
     assertTimerMs('Watch hub holdMs', config.holdMs, { min: 0 });
     if (config.backoff !== undefined) BackoffPolicySchema.parse(config.backoff);
-    if (config.reconcileIntervalMs !== undefined) {
-      if (
-        !Number.isInteger(config.reconcileIntervalMs) ||
-        config.reconcileIntervalMs < 10 ||
-        config.reconcileIntervalMs > 3_600_000
-      )
-        throw new RangeError('Invalid reconciliation interval');
-      this.periodic = setInterval(() => {
-        for (const source of this.sources.values()) source.task.trigger();
-      }, config.reconcileIntervalMs);
-      this.periodic.unref?.();
-    }
     this.holdMs = config.holdMs ?? 0;
     this.deltaMemoryBytes = config.deltaMemoryBytes ?? 262_144;
     this.customSame = config.same;
@@ -219,6 +206,7 @@ export class WatchHubCore {
     if (existing) {
       clearTimeout(existing.release);
       existing.release = undefined;
+      existing.leaves = undefined;
       return existing;
     }
     const source: Source = {
@@ -239,6 +227,11 @@ export class WatchHubCore {
         run: () => this.readSource(source),
         active: () => !this.closed && source.subscribers.size > 0,
         onError: (error) => this.readFailed(source, error),
+        onIdle: () => {
+          const leave = source.leaves;
+          source.leaves = undefined;
+          leave?.();
+        },
         backoff: this.config.backoff ?? DEFAULT_BACKOFF,
       }),
       state: { key, phase: 'opening' },
@@ -267,8 +260,7 @@ export class WatchHubCore {
       // result into nothing and let the next subscriber start a second read for
       // the same question. Wait for it to finish, then let go.
       if (source.task.running) {
-        source.release = setTimeout(drop, 10);
-        source.release.unref?.();
+        source.leaves = drop;
         return;
       }
       // A failed key keeps its source until the pause ends: dropped earlier, a
@@ -427,9 +419,13 @@ export class WatchHubCore {
     return attached;
   }
 
+  /** A source nobody watches now stays marked, and is read when somebody returns to it. */
+  reconcile(): void {
+    for (const source of this.sources.values()) source.task.trigger();
+  }
+
   close(): void {
     this.closed = true;
-    clearInterval(this.periodic);
     // The map is emptied BEFORE anybody is told.
     //
     // Announcing while iterating `sources.values()` invites the natural client
@@ -445,6 +441,7 @@ export class WatchHubCore {
     for (const source of teardown) {
       source.reading?.abort();
       source.task.close();
+      source.leaves = undefined;
       clearTimeout(source.release);
       // Told, not dropped.
       //

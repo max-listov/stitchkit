@@ -475,6 +475,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
       {"responsiblePid", NULL, responsible_pid, NULL, NULL, NULL, napi_default, NULL},
       {"processPath", NULL, process_path, NULL, NULL, NULL, napi_default, NULL},
       {"processTable", NULL, process_table, NULL, NULL, NULL, napi_default, NULL},
+      {"processState", NULL, process_state_of, NULL, NULL, NULL, napi_default, NULL},
   };
   napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
   return exports;

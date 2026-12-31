@@ -5,13 +5,8 @@
  */
 import type { IncomingMessage } from 'node:http';
 import type { Transform } from 'node:stream';
-import {
-  createBrotliDecompress,
-  createGunzip,
-  createInflate,
-  createInflateRaw,
-} from 'node:zlib';
 import { abortReason } from './abort-race';
+import { nodeZlib } from './node-builtins';
 import { SafeFetchError } from './safe-fetch-error';
 
 const ZLIB_CHUNK_SIZE = 16 * 1024;
@@ -36,17 +31,18 @@ function parseContentEncodings(headers: Headers): string[] {
 }
 
 function createDecompressor(encoding: string, firstChunk?: Uint8Array): Transform {
+  const zlib = nodeZlib();
   if (encoding === 'gzip' || encoding === 'x-gzip') {
-    return createGunzip({ chunkSize: ZLIB_CHUNK_SIZE });
+    return zlib.createGunzip({ chunkSize: ZLIB_CHUNK_SIZE });
   }
   if (encoding === 'br') {
-    return createBrotliDecompress({ chunkSize: ZLIB_CHUNK_SIZE });
+    return zlib.createBrotliDecompress({ chunkSize: ZLIB_CHUNK_SIZE });
   }
   // RFC 1950 zlib header starts with CM = 8 (low nibble 0x08); raw deflate omits it.
   if (firstChunk && firstChunk.byteLength > 0 && ((firstChunk[0] ?? 0) & 0x0f) !== 0x08) {
-    return createInflateRaw({ chunkSize: ZLIB_CHUNK_SIZE });
+    return zlib.createInflateRaw({ chunkSize: ZLIB_CHUNK_SIZE });
   }
-  return createInflate({ chunkSize: ZLIB_CHUNK_SIZE });
+  return zlib.createInflate({ chunkSize: ZLIB_CHUNK_SIZE });
 }
 
 /** Bridge two adjacent decompression transforms while bounding intermediate output bytes. */

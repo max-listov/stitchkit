@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   formatTscFailure,
   parseConsumerLaneArgs,
@@ -7,6 +10,7 @@ import {
   verifyContainedFilesFixture,
   verifyFixtureTypechecks,
 } from '../scripts/consumer-lane/fixture-checks.mjs';
+import { packCoreTarball } from '../scripts/consumer-lane/run.mjs';
 
 describe('consumer-lane formatTscFailure', () => {
   test('passes compiler diagnostics through on a numeric non-zero exit without signal', () => {
@@ -307,6 +311,26 @@ describe('consumer-lane resolveConsumerLaneConcurrency', () => {
     expect(resolveConsumerLaneConcurrency(4, ' 3 ')).toBe(3);
     for (const invalid of ['0', '-2', '1.5', 'abc', 'NaN', 'Infinity']) {
       expect(() => resolveConsumerLaneConcurrency(4, invalid)).toThrow(RangeError);
+    }
+  });
+});
+
+describe('consumer-lane packCoreTarball', () => {
+  test('a package that is not built is refused, and packed once it is', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sk-pack-unbuilt-'));
+    try {
+      const manifest = { name: 'unbuilt', version: '1.0.0', files: ['dist'] };
+      writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
+      const destination = join(root, 'out');
+      mkdirSync(destination);
+      const pack = () =>
+        packCoreTarball({ pkgRoot: root, destination, buildIfMissing: false });
+      expect(pack).toThrow('is not built');
+      mkdirSync(join(root, 'dist'));
+      writeFileSync(join(root, 'dist/index.js'), 'export {};\n');
+      expect(existsSync(pack().tarball)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

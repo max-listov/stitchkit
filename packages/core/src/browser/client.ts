@@ -49,7 +49,7 @@ export interface ClientConfig {
    * How many times a call that never got an answer — a network failure, not a
    * response — is sent again, when its endpoint allows it: `idempotent: true`,
    * or a `GET`/`HEAD` that says neither `idempotent: false` nor `effect: 'write'`.
-   * Default 2.
+   * Default 2. A `fetch` of your own says that it is no use with `retryable: false` on its error.
    */
   retry?: { limit?: number };
 }

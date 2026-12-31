@@ -87,7 +87,8 @@ function run(cmd, args, cwd) {
 /**
  * Pack `packages/core` into `destination` via `bun pm pack --ignore-scripts`.
  * Builds `dist/` first when `forceBuild` is set or `dist/entrypoints/index.js` is absent
- * (and `buildIfMissing` is true). Reused by both consumer-lane and local consumer replay tooling.
+ * (and `buildIfMissing` is true). A package without `dist/` is refused: `bun pm pack` leaves the
+ * missing folder out and says nothing. Reused by both consumer-lane and local consumer replay tooling.
  */
 export function packCoreTarball(options) {
   const targetPkgRoot = options.pkgRoot ?? pkgRoot;
@@ -98,6 +99,9 @@ export function packCoreTarball(options) {
     (buildIfMissing && !existsSync(join(targetPkgRoot, 'dist/entrypoints/index.js')))
   ) {
     measure('build', () => run('bun', ['run', 'build'], targetPkgRoot));
+  }
+  if (!existsSync(join(targetPkgRoot, 'dist'))) {
+    throw new Error(`[consumer-lane] ${targetPkgRoot} is not built: it has no dist/`);
   }
   const packOutput = measure('pack', () =>
     run(

@@ -68,7 +68,8 @@ export type SwiftShape =
   | { readonly kind: 'null' }
   | { readonly kind: 'json' }
   | { readonly kind: 'array'; readonly item: SwiftShape }
-  | { readonly kind: 'map'; readonly value: SwiftShape }
+  /** `keys` is the pattern every key matches, where the contract has one. */
+  | { readonly kind: 'map'; readonly value: SwiftShape; readonly keys?: string }
   | { readonly kind: 'nullable'; readonly inner: SwiftShape };
 
 const ANNOTATIONS = new Set([
@@ -269,7 +270,13 @@ class ShapeReader {
         throw new TypeError(
           `${location}: declared fields with a typed rest are not supported`,
         );
-      return { kind: 'map', value: this.read(rest, `${location}{}`) };
+      const names = schema.propertyNames;
+      const pattern = isRecord(names) ? names.pattern : undefined;
+      return {
+        kind: 'map',
+        value: this.read(rest, `${location}{}`),
+        ...(typeof pattern === 'string' && { keys: pattern }),
+      };
     }
     const required = Array.isArray(schema.required) ? schema.required : [];
     return {

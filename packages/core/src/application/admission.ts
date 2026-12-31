@@ -1,6 +1,6 @@
-import { z } from 'zod';
 import { untilAborted } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
+import { readAdmissionPolicy, readPerKeyLimits } from './admission-policy';
 import {
   type KeyRecord,
   pruneExpired,
@@ -9,141 +9,21 @@ import {
   retryAfter,
 } from './admission-rate';
 import { runAdmitted } from './admission-run';
+import type {
+  BoundedAdmissionPerKeyLimits,
+  BoundedAdmissionPolicy,
+  BoundedAdmissionRefusalReason,
+  BoundedAdmissionSnapshot,
+  BoundedAdmissionState,
+} from './admission-schema';
 import type { ApplicationAdmission, ApplicationOperationLease } from './kernel-contract';
 
-const PositiveSafeIntegerSchema = z.number().int().positive();
-
-export const BoundedRateBudgetSchema = z
-  .object({
-    limit: PositiveSafeIntegerSchema,
-    intervalMs: PositiveSafeIntegerSchema,
-  })
-  .strict()
-  .readonly();
-export type BoundedRateBudget = z.infer<typeof BoundedRateBudgetSchema>;
-
-export const BoundedAdmissionPerKeyLimitsSchema = z
-  .object({
-    maxConcurrent: PositiveSafeIntegerSchema,
-    rate: BoundedRateBudgetSchema.optional(),
-  })
-  .strict()
-  .readonly();
-export type BoundedAdmissionPerKeyLimits = z.infer<
-  typeof BoundedAdmissionPerKeyLimitsSchema
->;
-
-/**
- * A ceiling declared per key rather than once for all keys.
- *
- * Resolved on a key's first admission and cached with its record, so a resolver that reads
- * configuration is called once per live key rather than once per acquire. Eviction under
- * `maxKeys` drops the record and the cached ceiling together, which is also how a changed
- * configuration is adopted: evict the key, and the next admission resolves it again.
- */
-export type BoundedAdmissionPerKeyLimitResolver = (
-  key: string,
-) => BoundedAdmissionPerKeyLimits;
-
-const PerKeyLimitResolverSchema = z.custom<BoundedAdmissionPerKeyLimitResolver>(
-  (value) => typeof value === 'function',
-  { message: 'perKey.limits must be a function of the key' },
-);
-
-export const BoundedAdmissionPolicySchema = z
-  .object({
-    global: z
-      .object({
-        maxConcurrent: PositiveSafeIntegerSchema,
-        rate: BoundedRateBudgetSchema.optional(),
-      })
-      .strict(),
-    // One ceiling for every key, or one resolved from the key — never both.
-    //
-    // The `never` members are what make that exclusive to the COMPILER. Without them the union
-    // refuses a mixed shape only at construction, because an excess-property check against a
-    // union admits any property some member declares — so `{ maxKeys, maxConcurrent, limits }`
-    // typechecks and throws when the admission is built. A consuming session found the cost of
-    // that: their tests happened to construct an admission, so it surfaced; on a path exercised
-    // only in production it would have surfaced there. `limits?: never` on the flat branch and
-    // `maxConcurrent?: never` / `rate?: never` on the resolver branch move the refusal to `tsc`
-    // and change nothing at runtime, where both branches already refused it.
-    perKey: z
-      .union([
-        z
-          .object({
-            maxConcurrent: PositiveSafeIntegerSchema,
-            maxKeys: PositiveSafeIntegerSchema,
-            rate: BoundedRateBudgetSchema.optional(),
-            limits: z.never().optional(),
-          })
-          .strict(),
-        z
-          .object({
-            maxKeys: PositiveSafeIntegerSchema,
-            limits: PerKeyLimitResolverSchema,
-            maxConcurrent: z.never().optional(),
-            rate: z.never().optional(),
-          })
-          .strict(),
-      ])
-      .optional(),
-  })
-  .strict()
-  .readonly();
-export type BoundedAdmissionPolicy = z.infer<typeof BoundedAdmissionPolicySchema>;
-
-export const BoundedAdmissionStateSchema = z.enum(['accepting', 'draining', 'closed']);
-export type BoundedAdmissionState = z.infer<typeof BoundedAdmissionStateSchema>;
-
-export const BoundedAdmissionRefusalReasonSchema = z.enum([
-  'not-accepting',
-  'global-concurrency',
-  'key-required',
-  'key-capacity',
-  'key-concurrency',
-  'global-rate',
-  'key-rate',
-  'upstream',
-]);
-export type BoundedAdmissionRefusalReason = z.infer<
-  typeof BoundedAdmissionRefusalReasonSchema
->;
-
-const RefusalCountersSchema = z
-  .object({
-    'not-accepting': z.number().int().nonnegative(),
-    'global-concurrency': z.number().int().nonnegative(),
-    'key-required': z.number().int().nonnegative(),
-    'key-capacity': z.number().int().nonnegative(),
-    'key-concurrency': z.number().int().nonnegative(),
-    'global-rate': z.number().int().nonnegative(),
-    'key-rate': z.number().int().nonnegative(),
-    upstream: z.number().int().nonnegative(),
-  })
-  .strict()
-  .readonly();
-
-export const BoundedAdmissionSnapshotSchema = z
-  .object({
-    state: BoundedAdmissionStateSchema,
-    active: z.number().int().nonnegative(),
-    accepted: z.number().int().nonnegative(),
-    released: z.number().int().nonnegative(),
-    refused: z.number().int().nonnegative(),
-    keys: z.number().int().nonnegative(),
-    globalRateSamples: z.number().int().nonnegative(),
-    keyRateSamples: z.number().int().nonnegative(),
-    refusals: RefusalCountersSchema,
-  })
-  .strict()
-  .readonly();
-export type BoundedAdmissionSnapshot = z.infer<typeof BoundedAdmissionSnapshotSchema>;
-
+/** The clock of the rate windows. */
 export interface BoundedAdmissionClock {
   now(): number;
 }
 
+/** Options of {@link createBoundedAdmission}. */
 export interface BoundedAdmissionConfig {
   readonly policy: BoundedAdmissionPolicy;
   /** Compose with application readiness/lifecycle admission. */
@@ -152,15 +32,18 @@ export interface BoundedAdmissionConfig {
   readonly clock?: BoundedAdmissionClock;
 }
 
+/** One place that work has taken; the first `release()` gives it back, a later one does nothing. */
 export interface BoundedOperationLease extends ApplicationOperationLease {
   readonly key?: string;
 }
 
+/** The work may begin, under this lease. */
 export interface BoundedAdmissionLeaseResult {
   readonly outcome: 'leased';
   readonly lease: BoundedOperationLease;
 }
 
+/** The bound that refused the work. */
 export interface BoundedAdmissionRefusedResult {
   readonly outcome: 'refused';
   readonly reason: BoundedAdmissionRefusalReason;
@@ -168,35 +51,42 @@ export interface BoundedAdmissionRefusedResult {
   readonly retryAfterMs?: number;
 }
 
+/** What {@link BoundedAdmission.acquire} answers: a lease or a refusal, never a wait. */
 export type BoundedAdmissionResult =
   | BoundedAdmissionLeaseResult
   | BoundedAdmissionRefusedResult;
 
+/** What the work of {@link BoundedAdmission.run} is given. */
 export interface BoundedOperationRunContext {
   readonly signal: AbortSignal;
 }
 
+/** How long the caller of {@link BoundedAdmission.run} waits. */
 export interface BoundedOperationRunOptions {
   readonly signal?: AbortSignal;
   /** Caller wait budget. It never shortens the underlying lease lifetime. */
   readonly timeoutMs?: number;
 }
 
+/** How long {@link BoundedAdmission.drain} waits. */
 export interface BoundedAdmissionDrainOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
 }
 
+/** Whether all work ended, and how much still goes on. */
 export interface BoundedAdmissionDrainResult {
   readonly drained: boolean;
   readonly remaining: number;
 }
 
+/** What {@link BoundedAdmission.force} leaves running. */
 export interface BoundedAdmissionForceResult {
   /** Work still physically active. `force()` does not pretend to terminate it. */
   readonly remaining: number;
 }
 
+/** Counts the work of this process and refuses what goes over its bounds. */
 export interface BoundedAdmission {
   acquire(key?: string): BoundedAdmissionResult;
   run<T>(
@@ -210,6 +100,7 @@ export interface BoundedAdmission {
   getSnapshot(): BoundedAdmissionSnapshot;
 }
 
+/** {@link BoundedAdmission.run} was refused: `reason` names the bound. */
 export class BoundedAdmissionRefusalError extends Error {
   constructor(
     public readonly reason: BoundedAdmissionRefusalReason,
@@ -220,6 +111,7 @@ export class BoundedAdmissionRefusalError extends Error {
   }
 }
 
+/** The caller stopped waiting. The work keeps its lease until it ends. */
 export class BoundedOperationWaitError extends Error {
   constructor(public readonly reason: 'cancelled' | 'timed-out') {
     super(
@@ -274,15 +166,13 @@ function resolveStaticPerKeyLimits(
 ): BoundedAdmissionPerKeyLimits | undefined {
   const perKey = policy.perKey;
   if (!perKey || perKey.limits) return undefined;
-  return BoundedAdmissionPerKeyLimitsSchema.parse({
-    maxConcurrent: perKey.maxConcurrent,
-    ...(perKey.rate && { rate: perKey.rate }),
-  });
+  const { maxConcurrent, rate } = perKey;
+  return { maxConcurrent, ...(rate && { rate }) };
 }
 
 /** Process-local, no-queue admission with explicit finite concurrency/rate budgets. */
 export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedAdmission {
-  const policy = BoundedAdmissionPolicySchema.parse(config.policy);
+  const policy = readAdmissionPolicy(config.policy);
   const staticPerKeyLimits = resolveStaticPerKeyLimits(policy);
   const clock = config.clock ?? { now: () => performance.now() };
   const keys = new Map<string, KeyRecord>();
@@ -309,7 +199,7 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
   const resolveKeyLimits = (key: string): BoundedAdmissionPerKeyLimits | undefined => {
     const resolver = policy.perKey?.limits;
     return resolver
-      ? BoundedAdmissionPerKeyLimitsSchema.parse(resolver(key))
+      ? readPerKeyLimits(`perKey.limits(${JSON.stringify(key)})`, resolver(key))
       : staticPerKeyLimits;
   };
 
@@ -427,7 +317,7 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
     prune(at);
     let keyRateSamples = 0;
     for (const key of keysWithRate) keyRateSamples += keys.get(key)?.rate.length ?? 0;
-    return BoundedAdmissionSnapshotSchema.parse({
+    return Object.freeze({
       state,
       active,
       accepted,
@@ -436,7 +326,7 @@ export function createBoundedAdmission(config: BoundedAdmissionConfig): BoundedA
       keys: keys.size,
       globalRateSamples: globalRate.length,
       keyRateSamples,
-      refusals,
+      refusals: Object.freeze({ ...refusals }),
     });
   };
 

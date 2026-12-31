@@ -35,7 +35,7 @@ const input: CompletionInvocationInput = {
   trace,
   models: ['model'],
   prompt: 'private-prompt',
-  timeoutMs: 20,
+  timeoutMs: 30_000,
 };
 const usage = {
   inputTokens: { total: 8, noCache: 8, cacheRead: undefined, cacheWrite: undefined },
@@ -118,7 +118,8 @@ test('timeout and pre-abort end truthfully and do not try a fallback', async () 
   });
   const { ledger } = setup(model);
   expect(
-    (await ledger.complete({ ...input, models: ['model', 'model'] }, {})).outcome,
+    (await ledger.complete({ ...input, models: ['model', 'model'], timeoutMs: 20 }, {}))
+      .outcome,
   ).toBe('cancelled');
   expect(model.doStreamCalls).toHaveLength(1);
   const records = (await ledger.read({ conversationId: 'conv', limit: 100 }, {})).items;

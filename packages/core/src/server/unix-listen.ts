@@ -9,7 +9,6 @@ import { errnoOf } from '../internal/errno';
 import {
   assertPrivateUnixSocketDirectory,
   assertUnixSocketMode,
-  assertUnixSocketPathLength,
   bindUnixSocket,
   type OwnedUnixSocket,
   publishStagedUnixSocket,
@@ -17,6 +16,7 @@ import {
   unlinkUnixSocketIfOwned,
 } from '../internal/unix-socket';
 import { withUnixSocketLockSync } from '../internal/unix-socket-lock';
+import { assertUnixSocketPathLength } from '../internal/unix-socket-target';
 
 /**
  * Unix domain socket listener. The plain-string form binds the path under the

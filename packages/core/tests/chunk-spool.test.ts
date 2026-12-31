@@ -102,9 +102,33 @@ describe('open', () => {
       'UPLOAD_INVALID',
       400,
     ]);
-    expect(
-      await refusal(spool.open({ ...opening, totalBytes: 0, chunkCount: 0 })),
-    ).toEqual(['UPLOAD_INVALID', 400]);
+    for (const declared of [
+      { totalBytes: 0, chunkCount: 1 },
+      { totalBytes: -1, chunkCount: 0 },
+      { totalBytes: 0.5, chunkCount: 1 },
+    ])
+      expect(await refusal(spool.open({ ...opening, ...declared }))).toEqual([
+        'UPLOAD_INVALID',
+        400,
+      ]);
+  });
+
+  test('an empty file is opened, takes no part and comes back empty', async () => {
+    const { spool } = makeSpool();
+    const empty = { ...opening, totalBytes: 0, chunkCount: 0 };
+    expect(await spool.open(empty)).toBe('opened');
+    expect(await spool.open(empty)).toBe('reopened');
+    expect(await refusal(spool.put(part(0, '')))).toEqual([
+      'UPLOAD_CHUNK_OUT_OF_RANGE',
+      400,
+    ]);
+    const assembled = await spool.assemble(key);
+    expect(assembled).toMatchObject({
+      totalBytes: 0,
+      chunkPaths: [],
+      meta: opening.meta,
+    });
+    expect(await new Response(assembled.stream()).text()).toBe('');
   });
 
   test('the same upload id from another owner is another upload', async () => {

@@ -26,7 +26,9 @@ export function ownerWordsOf({
   details = [],
 }: {
   readonly reason: string;
-  readonly details?: readonly { readonly label: string; readonly value: string }[];
+  readonly details?:
+    | readonly { readonly label: string; readonly value: string }[]
+    | undefined;
 }): OwnerWords {
   const straight = (text: string) => text.replace(TURNS_TEXT, '');
   return OwnerWordsSchema.parse({

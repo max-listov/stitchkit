@@ -161,10 +161,34 @@ export interface MacosServiceOptions {
   readonly runner?: MacosCommandRunner;
 }
 
+/** When launchd starts a service that ends by itself. */
+export interface MacosServiceSchedule {
+  /**
+   * Seconds from one start to the next. launchd starts nothing while the run before still goes on, and one
+   * start for all that a sleeping Mac has missed.
+   */
+  readonly everySeconds: number;
+  /** Also at every login, and at once after `install` and `restart`. Default `false`. */
+  readonly atLoad?: boolean;
+}
+
+/**
+ * Options for `createMacosService` of a program that does its work and ends, for example every hour. It
+ * takes no memory in between. Nothing asks it whether it is `ready`: `install` ends when launchd has the
+ * job, and what a run did is in `lastExit` of `status` and in the log.
+ */
+export interface MacosScheduledServiceOptions
+  extends Omit<MacosServiceOptions, 'ready' | 'readyTimeoutMs'> {
+  readonly schedule: MacosServiceSchedule;
+}
+
+export type AnyMacosServiceOptions = MacosServiceOptions | MacosScheduledServiceOptions;
+
 /** What is known about the service without asking it. */
 export interface MacosServiceStatus {
   /** launchd starts it when the user logs in. */
   readonly installed: boolean;
+  /** Whether it has a process now. One with a `schedule` has none between two runs. */
   readonly running: boolean;
   /**
    * Installed, unloaded by the owner, and not left half-installed by a cut-off
@@ -243,7 +267,8 @@ export interface MacosService {
   owns(pid: number): Promise<boolean>;
   /**
    * Whether the service runs the build that is installed. `false` when something has replaced the app
-   * or the program and nobody has started the service since, and when it does not run.
+   * or the program and nobody has started the service since, and when it does not run. One with a
+   * `schedule` is current when launchd has it: the next run takes what stands there.
    */
   isCurrent(): Promise<boolean>;
   /** What macOS knows about the app of `bundle`, for a check of the installation. */

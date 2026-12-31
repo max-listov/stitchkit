@@ -4,7 +4,7 @@
  * are real, so a test says what stands on the disk. What only a real Mac can say — that Apple's
  * tools accept the result — is not claimed here.
  */
-import { cpSync, rmSync } from 'node:fs';
+import { renameSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { LaunchdHostAdapter } from '../../service-host/launchd-plist';
 import { createDefaultLaunchdHostAdapter } from '../../service-host/launchd-plist';
@@ -131,13 +131,11 @@ export function createTestMac({ team = DEFAULT_TEAM }: TestMacOptions = {}): Tes
     },
     swap: {
       async swapDirectories(from, to) {
+        // As on a Mac, the folders change their names and stay the same folders.
         const aside = `${to}.aside`;
-        cpSync(to, aside, { recursive: true });
-        rmSync(to, { recursive: true });
-        cpSync(from, to, { recursive: true });
-        rmSync(from, { recursive: true });
-        cpSync(aside, from, { recursive: true });
-        rmSync(aside, { recursive: true });
+        renameSync(to, aside);
+        renameSync(from, to);
+        renameSync(aside, from);
       },
     },
     get job() {

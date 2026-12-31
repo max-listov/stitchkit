@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ProgramRegistrationSchema } from '../src/entrypoints/products';
+import { PROGRAM_CONTRACT, ProgramRegistrationSchema } from '../src/entrypoints/products';
 import { registerProgram, unregisterProgram } from '../src/entrypoints/products/install';
 import { shaped } from './support/narrow';
 
@@ -97,4 +97,46 @@ test('a program without its whole path, and a name that leaves the folder, are r
   expect(() => registerProgram({ directory: 'programs', id: 'studio' }, entry)).toThrow(
     'whole path',
   );
+});
+
+test('a program with a socket gets the number of the contract, and its other words are kept', () => {
+  const words = {
+    app: 'com.example.studio',
+    brand: 'telegram',
+    project: 'studio',
+    tells: ['machines'],
+    service: '/run/studio/service.json',
+    capabilities: ['pictures', 'ask.grant'],
+  };
+  const read = () =>
+    shaped(
+      JSON.parse(readFileSync(join(place().directory, 'studio.json'), 'utf8')),
+      ProgramRegistrationSchema,
+    );
+  registerProgram(place(), { ...entry, ...words });
+  expect(read()).toEqual({ ...entry, ...words });
+  registerProgram(place(), { ...entry, ...words, socket: '/run/studio.sock' });
+  expect(read()).toEqual({
+    ...entry,
+    ...words,
+    socket: '/run/studio.sock',
+    contract: PROGRAM_CONTRACT,
+  });
+  expect(() => registerProgram(place(), { ...entry, app: 'studio' })).toThrow('bundle');
+  for (const brand of ['', 'Telegram', '-a', 'a b', 'a'.repeat(41)])
+    expect(() => registerProgram(place(), { ...entry, brand })).toThrow('lower case');
+});
+
+test('a file with a socket from before the contract still belongs to its program', () => {
+  registerProgram(place(), entry);
+  writeFileSync(
+    join(place().directory, 'studio.json'),
+    JSON.stringify({
+      ...entry,
+      command: ['/usr/bin/studio'],
+      socket: '/run/studio.sock',
+    }),
+  );
+  expect(unregisterProgram(place(), PROGRAM)).toEqual({ status: 'of-another' });
+  expect(unregisterProgram(place(), '/usr/bin/studio')).toEqual({ status: 'removed' });
 });

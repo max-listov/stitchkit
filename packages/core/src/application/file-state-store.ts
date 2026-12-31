@@ -1,13 +1,14 @@
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { z } from 'zod';
+import { watchFile } from '../files/watch-file';
 import { writeAtomicFileData } from '../internal/atomic-file';
 import { publishAtomicFile } from '../internal/atomic-publication';
 import { readBoundedFile } from '../internal/bounded-file-read';
 import { errnoOf } from '../internal/errno';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { withExclusiveLock } from '../internal/with-exclusive-lock';
-import type { StateStore, StateStoreUpdateContext } from './state-store';
+import type { StateStoreUpdateContext, WatchedStateStore } from './state-store';
 
 export interface FileStateStoreCorruption {
   readonly path: string;
@@ -54,7 +55,7 @@ const missing = (error: unknown): boolean => errnoOf(error) === 'ENOENT';
 export function createFileStateStore<TState>(
   path: string,
   options: FileStateStoreOptions<TState>,
-): StateStore<TState> {
+): WatchedStateStore<TState> {
   return createFileStateStoreOn(path, options, NATIVE_IO);
 }
 
@@ -63,7 +64,7 @@ export function createFileStateStoreOn<TState>(
   path: string,
   options: FileStateStoreOptions<TState>,
   io: FileStateStoreIO,
-): StateStore<TState> {
+): WatchedStateStore<TState> {
   if ('staleLockMs' in options || 'retryMs' in options)
     throw new TypeError('File state store lock age/retry options are unsupported');
   const lockTimeoutMs = options.lockTimeoutMs ?? 10_000;
@@ -91,6 +92,9 @@ export function createFileStateStoreOn<TState>(
 
   return {
     read: parseFile,
+    // The file is replaced in one step, so there is nothing to wait for.
+    watch: (changed, failed) =>
+      watchFile(path, changed, { settleMs: 1, onError: failed }),
     async update(transition) {
       await mkdir(dirname(path), { recursive: true });
       return io.lock(

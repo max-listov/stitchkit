@@ -461,3 +461,86 @@ await createCli({ name: 'feed', version: '1.0.0', services: [service], access: {
     }
   }, 30_000);
 });
+
+describe('a command of the application that prints until it is stopped', () => {
+  const watching = (state: { printed: number }) =>
+    defineCliCommand({
+      name: 'watch',
+      description: 'Print until nobody reads',
+      input: z.object({}),
+      handler: ({ stdoutWhileOpen }) => {
+        while (state.printed < 100 && stdoutWhileOpen('line\n')) state.printed += 1;
+      },
+    });
+
+  test('is told that its reader is gone', async () => {
+    const state = { printed: 0 };
+    let writes = 0;
+    const result = await run(['watch'], {
+      commands: [watching(state)],
+      stdout: () => {
+        writes += 1;
+        if (writes === 3)
+          throw Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+      },
+    });
+    expect(result.code).toBe(0);
+    expect(state.printed).toBe(2);
+    expect(writes).toBe(3);
+  });
+
+  test('has a reader as long as it is called inside the process', async () => {
+    const twice = defineCliCommand({
+      name: 'twice',
+      description: 'Print two lines',
+      input: z.object({}),
+      output: z.object({ isRead: z.boolean() }),
+      handler: ({ stdoutWhileOpen }) => ({
+        isRead: stdoutWhileOpen('one\n') && stdoutWhileOpen('two\n'),
+      }),
+    });
+    const invoker = await createCliInvoker({ name: 'app', commands: [twice] });
+    expect(await invoker.invoke('twice', {})).toMatchObject({
+      data: { isRead: true },
+      written: { stdout: 'one\ntwo\n' },
+    });
+  });
+
+  test('ends when a real pipe is closed', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'sk-cli-watch-'));
+    try {
+      const file = join(directory, 'watch.ts');
+      const root = join(import.meta.dir, '../src/entrypoints');
+      await writeFile(
+        file,
+        `import { z } from ${JSON.stringify(fileURLToPath(import.meta.resolve('zod')))};
+import { createCli, defineCliCommand } from '${root}/cli.ts';
+const watch = defineCliCommand({
+  name: 'watch', description: 'Endless', input: z.object({}),
+  handler: async ({ stdoutWhileOpen }) => {
+    for (let n = 1; stdoutWhileOpen(n + '\\n'); n += 1) await new Promise((r) => setTimeout(r, 5));
+  },
+});
+await createCli({ name: 'app', version: '1.0.0', commands: [watch] });
+`,
+      );
+      const shell = Bun.spawn(
+        [
+          'bash',
+          '-c',
+          `bun "${file}" watch | head -n 2; echo "producer=\${PIPESTATUS[0]}"`,
+        ],
+        { stdout: 'pipe', stderr: 'pipe' },
+      );
+      trackProcess(shell.pid);
+      const exited = await Promise.race([
+        shell.exited,
+        new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 15_000)),
+      ]);
+      expect(exited).toBe(0);
+      expect(await new Response(shell.stdout).text()).toBe('1\n2\nproducer=0\n');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

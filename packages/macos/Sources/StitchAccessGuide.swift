@@ -92,6 +92,8 @@ final class StitchAccessGuide {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
+        // It stands with System Settings, also when the app that asks is hidden, and leaves its windows there.
+        panel.canHide = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = bar

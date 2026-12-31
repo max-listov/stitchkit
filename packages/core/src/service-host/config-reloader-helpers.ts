@@ -1,10 +1,15 @@
+import {
+  type BackoffPolicy,
+  BackoffPolicySchema,
+  createBackoff,
+} from '../internal/backoff';
 import { assertTimerMs } from '../internal/deadline';
 import {
   type ConfigReloaderOptions,
   type ConfigReloaderShutdownOptions,
-  DEFAULT_CONFIG_POLL_INTERVAL_MS,
   DEFAULT_CONFIG_START_TIMEOUT_MS,
   DEFAULT_CONFIG_STOP_TIMEOUT_MS,
+  DEFAULT_CONFIG_UPDATE_TIMEOUT_MS,
 } from './config-reloader-contract';
 import {
   type ConfigReloaderClock,
@@ -14,11 +19,18 @@ import {
   validateConfigValue,
 } from './config-reloader-source';
 
+const DEFAULT_CONFIG_BACKOFF: BackoffPolicy = {
+  minDelayMs: 1_000,
+  maxDelayMs: 30_000,
+  jitter: 0.2,
+};
+
 /** Validated timing, rollback, and clock settings derived from {@link ConfigReloaderOptions}. */
 export interface ResolvedReloaderSettings {
-  readonly pollMs: number;
+  readonly backoff: BackoffPolicy;
   readonly startMs: number;
   readonly stopMs: number;
+  readonly updateMs: number;
   readonly rollback: boolean;
   readonly clock: ConfigReloaderClock;
 }
@@ -28,16 +40,60 @@ export function resolveReloaderSettings<TConfig, THandle>(
   options: ConfigReloaderOptions<TConfig, THandle>,
 ): ResolvedReloaderSettings {
   const settings: ResolvedReloaderSettings = {
-    pollMs: options.pollIntervalMs ?? DEFAULT_CONFIG_POLL_INTERVAL_MS,
+    backoff: BackoffPolicySchema.parse(options.backoff ?? DEFAULT_CONFIG_BACKOFF),
     startMs: options.startTimeoutMs ?? DEFAULT_CONFIG_START_TIMEOUT_MS,
     stopMs: options.stopTimeoutMs ?? DEFAULT_CONFIG_STOP_TIMEOUT_MS,
+    updateMs: options.updateTimeoutMs ?? DEFAULT_CONFIG_UPDATE_TIMEOUT_MS,
     rollback: options.rollbackOnStartFailure ?? true,
     clock: options.clock ?? DEFAULT_CONFIG_RELOADER_CLOCK,
   };
-  assertTimerMs('pollIntervalMs', settings.pollMs);
   assertTimerMs('startTimeoutMs', settings.startMs);
   assertTimerMs('stopTimeoutMs', settings.stopMs);
+  assertTimerMs('updateTimeoutMs', settings.updateMs);
   return settings;
+}
+
+/** Watches the source from before its first read, so that a change during the start is not lost. */
+export function watchConfigSource<TConfig, THandle>(
+  options: ConfigReloaderOptions<TConfig, THandle>,
+): { stop: () => void; follow(reload: () => void): void } {
+  let told: (() => void) | undefined;
+  let isChanged = false;
+  const stop = options.source.watch(
+    () => {
+      isChanged = true;
+      told?.();
+    },
+    (error) => safeCallObserver(() => options.onError?.({ phase: 'watch', error })),
+  );
+  return {
+    stop,
+    follow(reload) {
+      told = reload;
+      if (isChanged) reload();
+    },
+  };
+}
+
+/** The next attempt of what failed: one timer at most, and none while nothing has failed. */
+export function createReloadRetry(cfg: ResolvedReloaderSettings, attempt: () => void) {
+  const backoff = createBackoff(cfg.backoff);
+  let cancelTimer: (() => void) | null = null;
+  const cancel = () => {
+    cancelTimer?.();
+    cancelTimer = null;
+  };
+  return {
+    cancel,
+    settle(hasFailed: boolean) {
+      cancel();
+      if (!hasFailed) return backoff.reset();
+      cancelTimer = cfg.clock.schedule(() => {
+        cancelTimer = null;
+        attempt();
+      }, backoff.next());
+    },
+  };
 }
 
 /**
@@ -96,6 +152,52 @@ export function isPromiseLike<T>(value: T | PromiseLike<T>): value is PromiseLik
     'then' in value &&
     typeof value.then === 'function'
   );
+}
+
+/** A `start` and what became of it, which its deadline alone does not tell. */
+export interface TrackedStart<THandle> {
+  readonly run: (signal: AbortSignal) => THandle | Promise<THandle>;
+  /** The start itself, when it takes time. */
+  readonly task: Promise<THandle> | null;
+  readonly outcome: 'pending' | 'resolved' | 'rejected';
+}
+
+export function trackStart<THandle>(
+  start: (signal: AbortSignal) => THandle | Promise<THandle>,
+): TrackedStart<THandle> {
+  let task: Promise<THandle> | null = null;
+  let outcome: TrackedStart<THandle>['outcome'] = 'pending';
+  return {
+    get task() {
+      return task;
+    },
+    get outcome() {
+      return outcome;
+    },
+    run(signal) {
+      let result: THandle | Promise<THandle>;
+      try {
+        result = start(signal);
+      } catch (error) {
+        outcome = 'rejected';
+        throw error;
+      }
+      if (!isPromiseLike(result)) {
+        outcome = 'resolved';
+        return result;
+      }
+      task = Promise.resolve(result);
+      task.then(
+        () => {
+          outcome = 'resolved';
+        },
+        () => {
+          outcome = 'rejected';
+        },
+      );
+      return result;
+    },
+  };
 }
 
 /**

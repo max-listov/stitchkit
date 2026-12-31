@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { ephemeralPort } from '../packages/create-stitchkit/template/scripts/free-ports';
 import { stopProcessGroup } from './lane-processes';
 import { buildStarter } from './starter-build';
 import {
@@ -170,9 +171,7 @@ async function proveParts(input: {
       },
     });
   // A port that was free a moment ago: nobody answers there yet.
-  const reserved = listen(0);
-  const port = Number(reserved.port);
-  await reserved.stop(true);
+  const port = ephemeralPort();
   const env = {
     ...input.env,
     [name]: hash,

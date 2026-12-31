@@ -146,6 +146,11 @@
       "import": "./dist/entrypoints/primitives.js",
       "default": "./dist/entrypoints/primitives.js"
     },
+    "./primitives/errors": {
+      "types": "./dist/entrypoints/primitives/errors.d.ts",
+      "import": "./dist/entrypoints/primitives/errors.js",
+      "default": "./dist/entrypoints/primitives/errors.js"
+    },
     "./handler": {
       "types": "./dist/entrypoints/handler.d.ts",
       "import": "./dist/entrypoints/handler.js",
@@ -255,6 +260,11 @@
       "types": "./dist/entrypoints/application.d.ts",
       "import": "./dist/entrypoints/application.js",
       "default": "./dist/entrypoints/application.js"
+    },
+    "./application/admission": {
+      "types": "./dist/entrypoints/application/admission.d.ts",
+      "import": "./dist/entrypoints/application/admission.js",
+      "default": "./dist/entrypoints/application/admission.js"
     },
     "./application/grammy": {
       "types": "./dist/entrypoints/application/grammy.d.ts",
@@ -401,6 +411,16 @@
       "import": "./dist/entrypoints/spoken-commands.js",
       "default": "./dist/entrypoints/spoken-commands.js"
     },
+    "./fields": {
+      "types": "./dist/entrypoints/fields.d.ts",
+      "import": "./dist/entrypoints/fields.js",
+      "default": "./dist/entrypoints/fields.js"
+    },
+    "./program-host": {
+      "types": "./dist/entrypoints/program-host.d.ts",
+      "import": "./dist/entrypoints/program-host.js",
+      "default": "./dist/entrypoints/program-host.js"
+    },
     "./xlsx": {
       "types": "./dist/entrypoints/xlsx.d.ts",
       "import": "./dist/entrypoints/xlsx.js",
@@ -496,6 +516,11 @@
       "import": "./dist/entrypoints/process/bootstrap.js",
       "default": "./dist/entrypoints/process/bootstrap.js"
     },
+    "./files/atomic": {
+      "types": "./dist/entrypoints/files/atomic.d.ts",
+      "import": "./dist/entrypoints/files/atomic.js",
+      "default": "./dist/entrypoints/files/atomic.js"
+    },
     "./files/packaging": {
       "types": "./dist/entrypoints/files/packaging.d.ts",
       "import": "./dist/entrypoints/files/packaging.js",
@@ -505,6 +530,16 @@
       "types": "./dist/entrypoints/http.d.ts",
       "import": "./dist/entrypoints/http.js",
       "default": "./dist/entrypoints/http.js"
+    },
+    "./streams": {
+      "types": "./dist/entrypoints/streams.d.ts",
+      "import": "./dist/entrypoints/streams.js",
+      "default": "./dist/entrypoints/streams.js"
+    },
+    "./unix-client": {
+      "types": "./dist/entrypoints/unix-client.d.ts",
+      "import": "./dist/entrypoints/unix-client.js",
+      "default": "./dist/entrypoints/unix-client.js"
     },
     "./realtime": {
       "types": "./dist/entrypoints/realtime.d.ts",
@@ -531,10 +566,20 @@
       "import": "./dist/entrypoints/local-service.js",
       "default": "./dist/entrypoints/local-service.js"
     },
+    "./local-service/contract": {
+      "types": "./dist/entrypoints/local-service/contract.d.ts",
+      "import": "./dist/entrypoints/local-service/contract.js",
+      "default": "./dist/entrypoints/local-service/contract.js"
+    },
     "./program": {
       "types": "./dist/entrypoints/program.d.ts",
       "import": "./dist/entrypoints/program.js",
       "default": "./dist/entrypoints/program.js"
+    },
+    "./program/folders": {
+      "types": "./dist/entrypoints/program/folders.d.ts",
+      "import": "./dist/entrypoints/program/folders.js",
+      "default": "./dist/entrypoints/program/folders.js"
     },
     "./ai": {
       "types": "./dist/entrypoints/ai.d.ts",
@@ -561,7 +606,7 @@
     "dev": "bun run build:entrypoints -- --watch",
     "prepack": "bun scripts/generate-native-assets.ts --require-all && bun ../../scripts/sync-package-readme.ts && bun ../../scripts/gen-llms.ts && bun run build && bun scripts/generate-native-assets.ts --verify-manifest",
     "test": "bun ../../scripts/test-leak-gate.ts --tmpdir -- bun test",
-    "smoke:node": "node scripts/node-smoke.mjs && node scripts/node-smoke-local-service.mjs",
+    "smoke:node": "node scripts/node-smoke.mjs && node scripts/node-smoke-local-service.mjs && node scripts/node-smoke-upgrade.mjs && node scripts/node-smoke-unsent.mjs",
     "smoke:next-ssr": "node scripts/next-ssr-retry-smoke.mjs",
     "consumer-lane": "bun ../../scripts/test-leak-gate.ts -- bun scripts/consumer-lane/run.mjs",
     "bench:mcp-preparation": "bun scripts/benchmark-mcp-preparation.ts",

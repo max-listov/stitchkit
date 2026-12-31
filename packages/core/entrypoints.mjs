@@ -18,6 +18,11 @@
 export const ENTRYPOINTS = [
   { subpath: '.', source: 'src/entrypoints/index.ts', browser: true },
   { subpath: './http', source: 'src/entrypoints/http.ts', browser: true },
+  {
+    subpath: './unix-client',
+    source: 'src/entrypoints/unix-client.ts',
+    browser: false,
+  },
   { subpath: './realtime', source: 'src/entrypoints/realtime.ts', browser: true },
   { subpath: './device-relay', source: 'src/entrypoints/device-relay.ts', browser: true },
   { subpath: './live', source: 'src/entrypoints/live.ts', browser: true },
@@ -60,6 +65,12 @@ export const ENTRYPOINTS = [
   { subpath: './remote', source: 'src/entrypoints/remote.ts', browser: true },
   { subpath: './contract', source: 'src/entrypoints/contract.ts', browser: true },
   { subpath: './primitives', source: 'src/entrypoints/primitives.ts', browser: true },
+  {
+    subpath: './primitives/errors',
+    source: 'src/entrypoints/primitives/errors.ts',
+    browser: true,
+  },
+  { subpath: './streams', source: 'src/entrypoints/streams.ts', browser: true },
   { subpath: './handler', source: 'src/entrypoints/handler.ts', browser: true },
   { subpath: './server', source: 'src/entrypoints/server.ts', browser: false },
   {
@@ -179,6 +190,11 @@ export const ENTRYPOINTS = [
   },
   { subpath: './application', source: 'src/entrypoints/application.ts', browser: true },
   {
+    subpath: './application/admission',
+    source: 'src/entrypoints/application/admission.ts',
+    browser: true,
+  },
+  {
     subpath: './application/grammy',
     source: 'src/entrypoints/application/grammy.ts',
     browser: false,
@@ -220,6 +236,11 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/files/packaging.ts',
     browser: false,
   },
+  {
+    subpath: './files/atomic',
+    source: 'src/entrypoints/files/atomic.ts',
+    browser: false,
+  },
   { subpath: './files', source: 'src/entrypoints/files.ts', browser: false },
   { subpath: './spend', source: 'src/entrypoints/spend.ts', browser: false },
   {
@@ -238,7 +259,17 @@ export const ENTRYPOINTS = [
     source: 'src/entrypoints/local-service.ts',
     browser: false,
   },
+  {
+    subpath: './local-service/contract',
+    source: 'src/entrypoints/local-service/contract.ts',
+    browser: true,
+  },
   { subpath: './program', source: 'src/entrypoints/program.ts', browser: false },
+  {
+    subpath: './program/folders',
+    source: 'src/entrypoints/program/folders.ts',
+    browser: false,
+  },
   {
     subpath: './service-host',
     source: 'src/entrypoints/service-host.ts',
@@ -307,6 +338,12 @@ export const ENTRYPOINTS = [
   {
     subpath: './spoken-commands',
     source: 'src/entrypoints/spoken-commands.ts',
+    browser: true,
+  },
+  { subpath: './fields', source: 'src/entrypoints/fields.ts', browser: true },
+  {
+    subpath: './program-host',
+    source: 'src/entrypoints/program-host.ts',
     browser: true,
   },
   { subpath: './xlsx', source: 'src/entrypoints/xlsx.ts', browser: true },

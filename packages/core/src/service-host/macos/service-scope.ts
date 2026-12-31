@@ -11,7 +11,7 @@ import { accountHome, accountOf } from './account-home';
 import { MacosAppError } from './app-error';
 import { NO_HOME } from './launcher-job';
 import type { MacosCommandRunner } from './runner';
-import type { MacosServiceOptions } from './service-options';
+import type { AnyMacosServiceOptions } from './service-options';
 
 /** What a service of the machine finds there; a test has a machine of its own. */
 export interface ServiceMachine {
@@ -53,7 +53,7 @@ export interface ServiceScope {
 }
 
 export function scopeOf(
-  options: MacosServiceOptions,
+  options: AnyMacosServiceOptions,
   runner: MacosCommandRunner,
   machine: ServiceMachine,
 ): ServiceScope {

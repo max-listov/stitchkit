@@ -60,6 +60,18 @@ export {
   readRegularFile,
   readRegularFileSync,
 } from '../files/regular-file';
+export { type WatchFileOptions, watchFile } from '../files/watch-file';
+export {
+  createWatching,
+  type OnMissedOptions,
+  type OpenedWatch,
+  type OpenWatch,
+  type OpenWatchOptions,
+  type WatchedChange,
+  type Watching,
+  type WatchingOptions,
+  watching,
+} from '../files/watching';
 export {
   type WriteFileAtomicOptions,
   writeFileAtomic,

@@ -33,6 +33,7 @@ import { transportResult } from '../internal/typed';
 import type { BunServer } from './bun';
 import type { SocketIOHandshakeConfig, SocketIOServerConfig } from './socket-io-config';
 import { attachSocketReadmit } from './socket-io-readmit';
+import { createUnsentGuard } from './socket-io-unsent';
 import type { RawRoute } from './types';
 import { type ComposedLane, webSocketLane } from './websocket';
 
@@ -56,6 +57,8 @@ export type {
   SocketIOReadmitRevokedEvent,
   SocketIORequestPolicy,
   SocketIOServerConfig,
+  SocketIOUnsentConfig,
+  SocketIOUnsentExceededEvent,
 } from './socket-io-config';
 
 export interface SocketIOServerLifecycle {
@@ -65,7 +68,10 @@ export interface SocketIOServerLifecycle {
    * `upgrade` event via `serveNode({ socket })`, never by this field — so a Bun
    * consumer can pass it unconditionally without a runtime guard.
    */
-  websocket: ReturnType<BunEngine['handler']>['websocket'];
+  websocket: ReturnType<BunEngine['handler']>['websocket'] & {
+    /** `unsent.limitBytes`, so Bun drops nothing before the connection is closed. */
+    readonly backpressureLimit?: number;
+  };
   /**
    * `/socket.io/*socketPath` route for `createServer({ rawRoutes })`. Real on Bun; on Node
    * it is unused (sockets attach to the http.Server via `serveNode({ socket })`)
@@ -236,6 +242,7 @@ export async function createSocketIOServer<
   config: SocketIOServerConfig<TParsed, TData>,
 ): Promise<SocketIOServerHandle<TServerEvents, TClientEvents, TData>> {
   const path = config.path ?? '/socket.io/';
+  const unsent = createUnsentGuard(config.unsent);
   const onBun = 'Bun' in globalThis;
   const transports =
     config.transports ?? (onBun ? ['websocket', 'polling'] : ['websocket']);
@@ -370,9 +377,10 @@ export async function createSocketIOServer<
       engineOpts.upgradeTimeout = config.serverOptions.upgradeTimeout;
     }
     const engine = new Engine(engineOpts);
+    unsent.watch(engine, io);
     io.bind(engine);
     if (config.readmit) readmitHandle = attachSocketReadmit(io, config.readmit);
-    const { websocket } = engine.handler();
+    const websocket = { ...engine.handler().websocket, ...unsent.tuning };
 
     const route: RawRoute<BunServer> = {
       method: 'ALL',
@@ -401,6 +409,7 @@ export async function createSocketIOServer<
     io,
     attach: (server) => {
       io.attach(server);
+      unsent.watch(io.engine, io);
       attached = true;
     },
     // Inert on Node — never read (the `upgrade` event drives sockets). Present

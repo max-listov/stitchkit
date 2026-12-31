@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { lstat, readlink, realpath, unlink } from 'node:fs/promises';
+import { lstat, mkdir, readlink, realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { RegularFileError, readRegularFile } from '../files/regular-file';
 import { writeFileAtomic } from '../internal/atomic-file';
@@ -130,6 +130,7 @@ export interface BaseServiceHostAdapter {
     options?: { timeoutMs?: number; stdin?: Uint8Array },
   ): Promise<{ exitCode: number; stdout: string; stderr: string }>;
   readFile(path: string): Promise<Uint8Array | null>;
+  /** Also into a directory that is not there: a new user has none for the definitions of services. */
   writeFileAtomic(
     path: string,
     content: string | Uint8Array,
@@ -186,6 +187,7 @@ export function createBaseServiceHostAdapter(
       }
     },
     async writeFileAtomic(path, content, options) {
+      await mkdir(dirname(path), { recursive: true });
       await writeFileAtomic(path, content, {
         mode: options?.mode ?? adapterOptions.defaultFileMode,
       });

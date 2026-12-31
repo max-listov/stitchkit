@@ -22,7 +22,6 @@ test('managed subscription reconciles lost hints, coalesces a burst and retries 
   const resource = changeSubscriptionResource({
     id: 'subscription',
     keys: ['items'],
-    reconcileIntervalMs: 20,
     backoff: { minDelayMs: 2, maxDelayMs: 2, jitter: 0 },
     timeoutMs: 1000,
     async connect() {
@@ -66,14 +65,18 @@ test('managed subscription reconciles lost hints, coalesces a burst and retries 
     first.resolve();
     await until(() => published === 0);
     expect(maxActive).toBe(1);
+    // At rest nothing is read, and a hint that was lost is made up for by the next connection.
+    const readsAtRest = reads;
     value = 9;
-    await until(() => published === 9); // No hint, connection remains alive.
-    expect(connections).toBe(1);
+    await Bun.sleep(60);
+    expect([reads, published, connections]).toEqual([readsAtRest, 0, 1]);
     hint('unknown');
     expect(errors).toHaveLength(2);
     const previousDisconnect = disconnect;
     disconnect(new Error('transport lost'));
     await until(() => connections === 2);
+    await until(() => published === 9);
+    expect(reads).toBe(readsAtRest + 1);
     expect(closed).toBe(1);
     const errorCount = errors.length;
     previousDisconnect(new Error('late old connection error'));
@@ -106,7 +109,6 @@ test('close during connect or subscribe closes the late handle and never resurre
     const resource = changeSubscriptionResource({
       id: 'late',
       keys: ['x'],
-      reconcileIntervalMs: 1000,
       async connect() {
         if (stage === 'connect') {
           arrived.resolve();
@@ -136,7 +138,6 @@ test('managed subscription fences late publication and bounds keys and connectio
   const resource = changeSubscriptionResource({
     id: 'fence',
     keys: ['jobs'],
-    reconcileIntervalMs: 1000,
     async connect() {
       return {
         async subscribe() {
@@ -166,7 +167,6 @@ test('managed subscription fences late publication and bounds keys and connectio
     changeSubscriptionResource({
       id: 'bad',
       keys: ['a', 'a'],
-      reconcileIntervalMs: 100,
       connect: async () => {
         throw new Error('unused');
       },
@@ -180,7 +180,6 @@ test('managed subscription fences late publication and bounds keys and connectio
   const stalled = changeSubscriptionResource({
     id: 'timeout',
     keys: ['x'],
-    reconcileIntervalMs: 1000,
     timeoutMs: 5,
     connect: () => connect.promise,
     reconcile: async () => undefined,
@@ -212,7 +211,6 @@ test('a lost connection whose close fails is still replaced', async () => {
   const resource = changeSubscriptionResource({
     id: 'subscription',
     keys: ['items'],
-    reconcileIntervalMs: 1_000,
     backoff: { minDelayMs: 2, maxDelayMs: 2, jitter: 0 },
     timeoutMs: 1_000,
     async connect() {

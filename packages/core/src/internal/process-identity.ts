@@ -19,6 +19,7 @@ import {
   runWithBunSync,
   type SyncCommandRunner,
 } from './bun-command';
+import { loadDarwinBinding } from './darwin-binding';
 import { errnoOf } from './errno';
 import { isPositiveSafeInteger } from './positive-integer';
 
@@ -306,7 +307,15 @@ export async function probeLiveness(
   // so the probe that exists to prove absence reported the clearest possible absence as presence.
   // That needs no unusual deployment: a supervisor running as PID 1 in a container is a parent
   // that does not reap.
-  return (await isZombieProcess(pid)) ? 'gone' : 'alive';
+  return (await isZombieProcess(pid)) ? 'gone' : stillThere(pid, reach);
+}
+
+/**
+ * The signal once more. A zombie can be collected between the first signal and the reading of its state,
+ * and what is no longer there has no state to read: without this it would count as alive.
+ */
+function stillThere(pid: number, reach: (target: number) => unknown): 'alive' | 'gone' {
+  return reachability(pid, reach) === 'absent' ? 'gone' : 'alive';
 }
 
 /** {@link probeLiveness} for a caller that cannot wait. */
@@ -316,13 +325,13 @@ export function probeLivenessSync(
 ): 'alive' | 'gone' {
   const reached = reachability(pid, reach);
   if (reached !== 'reached') return reached === 'absent' ? 'gone' : 'alive';
-  return isZombieProcessSync(pid) ? 'gone' : 'alive';
+  return isZombieProcessSync(pid) ? 'gone' : stillThere(pid, reach);
 }
 
 /**
  * Whether a process with this number runs now, of any account. One that has exited and waits for its parent
- * does not run, although `kill(pid, 0)` succeeds for it. On a Mac the answer about a live process takes a
- * few milliseconds.
+ * does not run, although `kill(pid, 0)` succeeds for it. No program is started for the answer, except in a
+ * bundle for a Mac that was built without the native addon: there `ps` takes a few milliseconds.
  *
  * A number can pass to another process: `probeProcessOwner` tells whether it is still the recorded one.
  */
@@ -341,6 +350,33 @@ function procIsZombie(pid: number, procRoot: string): boolean | null {
   } catch {
     return null;
   }
+}
+
+/** The kernel of a Mac, asked through the addon; `null` in a bundle that was built without it. */
+function kernelIsZombie(
+  pid: number,
+  readState: ((pid: number) => string | null) | undefined,
+): boolean | null {
+  if (readState === undefined && platform() !== 'darwin') return null;
+  try {
+    const state = readState ? readState(pid) : loadDarwinBinding().processState?.(pid);
+    return state === undefined ? null : state === 'Z';
+  } catch {
+    return null;
+  }
+}
+
+interface ZombieSeam {
+  readonly procRoot?: string;
+  readonly psCommand?: string;
+  readonly readState?: (pid: number) => string | null;
+}
+
+/** What answers without starting a program: `/proc`, then the kernel of a Mac. A given `ps` is asked at once. */
+function zombieWithoutCommand(pid: number, seam: ZombieSeam): boolean | null {
+  const fromProc = procIsZombie(pid, seam.procRoot ?? '/proc');
+  if (fromProc !== null || seam.psCommand !== undefined) return fromProc;
+  return kernelIsZombie(pid, seam.readState);
 }
 
 const psStateArgs = (pid: number): string[] => ['-o', 'state=', '-p', String(pid)];
@@ -364,17 +400,17 @@ const PS_LIMITS = { timeout: 2_000, maxBuffer: 1 << 16 };
  * the state follows the LAST `)` — reading the third whitespace-separated field instead is wrong for
  * any process whose name has a space or a bracket in it.
  *
- * @internal `psCommand` is a seam for the tests: `/proc` is Linux-only, so the fallback branch is
- * unreachable here without one, and an untested branch in a liveness probe is how this defect got in.
+ * @internal `psCommand` and `readState` are seams for the tests: `/proc` is Linux-only, so the other branches
+ * are unreachable here without them, and an untested branch in a liveness probe is how this defect got in.
  */
 export async function isZombieProcess(
   pid: number,
-  seam: { procRoot?: string; psCommand?: string } & CommandSeam = {},
+  seam: ZombieSeam & CommandSeam = {},
 ): Promise<boolean> {
-  const { procRoot = '/proc', psCommand = psProgram() } = seam;
-  const fromProc = procIsZombie(pid, procRoot);
-  if (fromProc !== null) return fromProc;
-  // No `/proc` — ask `ps`, which answers on darwin and the BSDs.
+  const known = zombieWithoutCommand(pid, seam);
+  if (known !== null) return known;
+  const { psCommand = psProgram() } = seam;
+  // Neither answered: ask `ps`, which is there on darwin and the BSDs.
   try {
     const stdout = await run(psCommand, psStateArgs(pid), {
       timeout: seam.timeoutMs ?? PS_LIMITS.timeout,
@@ -390,13 +426,10 @@ export async function isZombieProcess(
 }
 
 /** {@link isZombieProcess} for a caller that cannot wait; the same fallback and the same refusal. */
-export function isZombieProcessSync(
-  pid: number,
-  seam: { procRoot?: string; psCommand?: string } = {},
-): boolean {
-  const { procRoot = '/proc', psCommand = psProgram() } = seam;
-  const fromProc = procIsZombie(pid, procRoot);
-  if (fromProc !== null) return fromProc;
+export function isZombieProcessSync(pid: number, seam: ZombieSeam = {}): boolean {
+  const known = zombieWithoutCommand(pid, seam);
+  if (known !== null) return known;
+  const { psCommand = psProgram() } = seam;
   try {
     return runSync(psCommand, psStateArgs(pid), PS_LIMITS).trim().startsWith('Z');
   } catch {

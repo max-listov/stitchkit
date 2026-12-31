@@ -34,6 +34,7 @@ import {
   writeCatalogTarget,
 } from './starter-manifest';
 import { partsRunOn, provePartsAdded } from './starter-parts';
+import { proveSecondDeveloper } from './starter-second-developer';
 import { runSiteLane } from './starter-site-browsers';
 
 function parseIdentityAllowlist(value: unknown): string[] {
@@ -462,33 +463,7 @@ try {
       }
       await run(['bun', 'run', 'lint'], generated, { env });
 
-      // Second-developer scenario: a fresh clone carries no `.env`. Both the
-      // plain `env:ensure` path and the tooling entry (`runtime:smoke` / `e2e`
-      // validate through loadToolingEnv) must self-heal it with the RENDERED
-      // application identity before validating anything.
-      await rm(join(generated, '.env'), { force: true });
-      await run(['bun', 'run', 'env:ensure'], generated);
-      const healed = await readFile(join(generated, '.env'), 'utf8');
-      if (healed.includes('stitchkit_starter')) {
-        throw new Error(
-          'env:ensure rendered the neutral identity instead of the application identity',
-        );
-      }
-      await rm(join(generated, '.env'), { force: true });
-      await run(
-        [
-          'bun',
-          '-e',
-          "import { loadToolingEnv } from './scripts/tooling-env.ts'; loadToolingEnv();",
-        ],
-        generated,
-      );
-      const healedByTooling = await readFile(join(generated, '.env'), 'utf8');
-      if (healedByTooling !== healed) {
-        throw new Error(
-          'the tooling entry healed a different environment than env:ensure',
-        );
-      }
+      await proveSecondDeveloper(generated, run);
       await writeFile(join(generated, '.env'), environmentFile);
 
       let api: ReturnType<typeof Bun.spawn> | undefined;

@@ -63,9 +63,11 @@ export type WebSocketComposeConfig = Omit<
  */
 export function webSocketLane<TData>(lane: WebSocketLane<TData>): ComposedLane {
   const { match, handlers } = lane;
+  const { backpressureLimit } = handlers;
   return {
     match,
     handlers: {
+      ...(backpressureLimit !== undefined && { backpressureLimit }),
       message(ws, message) {
         if (match(ws)) handlers.message?.(ws, message);
       },
@@ -89,10 +91,34 @@ export function webSocketLane<TData>(lane: WebSocketLane<TData>): ComposedLane {
 }
 
 /**
+ * Bun has one limit for all lanes and drops what is above it. A lane that closes its connections at a
+ * limit of its own, as Socket.IO does, never gets there when Bun drops first.
+ */
+function sharedBackpressureLimit(
+  lanes: readonly ComposedLane[],
+  given: number | undefined,
+): number | undefined {
+  const largest = lanes.reduce<number | undefined>((most, { handlers }) => {
+    const limit = handlers.backpressureLimit;
+    // `0` is no limit at all.
+    if (limit === undefined || most === 0) return most;
+    return limit === 0 ? 0 : Math.max(most ?? 0, limit);
+  }, undefined);
+  if (given === undefined || given === 0) return given ?? largest;
+  if (largest !== undefined && (largest === 0 || given < largest)) {
+    throw new RangeError(
+      `[stitchkit] composeWebSocketHandlers: backpressureLimit ${given} is less than the ${largest === 0 ? 'unlimited one' : largest} of a lane, so Bun would drop its messages without a word. Leave it out, or lower the limit of the lane (\`unsent.limitBytes\` of createSocketIOServer).`,
+    );
+  }
+  return given;
+}
+
+/**
  * Compose lanes into the single `websocket` handler for `createServer`. On each
  * callback the first lane whose `match` claims the socket handles it — so put
  * specific lanes (raw markers) first and the catch-all (Socket.IO,
- * `socketIoLane`) last. `config` carries the server-wide tuning.
+ * `socketIoLane`) last. `config` carries the server-wide tuning; without a `backpressureLimit` in it
+ * the largest one of the lanes holds.
  *
  * ```ts
  * const ws = composeWebSocketHandlers(
@@ -109,8 +135,11 @@ export function composeWebSocketHandlers(
   const pick = (ws: ServerWebSocket<unknown>): ComposedLane | undefined =>
     lanes.find((lane) => lane.match(ws));
 
+  const backpressureLimit = sharedBackpressureLimit(lanes, config?.backpressureLimit);
+
   return {
     ...config,
+    ...(backpressureLimit !== undefined && { backpressureLimit }),
     message(ws, message) {
       pick(ws)?.handlers.message?.(ws, message);
     },

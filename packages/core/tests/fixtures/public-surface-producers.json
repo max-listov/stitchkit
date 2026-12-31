@@ -204,6 +204,9 @@
     "SqliteMigration": ["defineSqliteMigrations", "planSqliteMigrations"],
     "WatchHub": ["createWatchHub"]
   },
+  "stitchkit/application/admission": {
+    "BoundedAdmission": ["createBoundedAdmission"]
+  },
   "stitchkit/application/grammy": {
     "GrammyBotResources": ["grammyBotResources"],
     "GrammyWebhookResource": ["createGrammyWebhookResource"]
@@ -255,7 +258,8 @@
   "stitchkit/files": {
     "ChunkSpool": ["createChunkSpool"],
     "JsonFileReading": ["readJsonOnce"],
-    "ManagedFileBoundary": ["createManagedFileBoundary"]
+    "ManagedFileBoundary": ["createManagedFileBoundary"],
+    "Watching": ["createWatching"]
   },
   "stitchkit/files/packaging": {
     "ClientArtifact": ["buildClientArtifact"],
@@ -304,9 +308,13 @@
   "stitchkit/local-service": {
     "ActivityJournal": ["createActivityJournal"],
     "CommandReceipts": ["createCommandReceipts"],
+    "LocalAccessStore": ["createLocalAccessStore"],
     "LocalClientStore": ["createLocalClientStore"],
     "LocalServiceConnection": ["connectLocalService"],
     "SentCommand": ["sendCommand"]
+  },
+  "stitchkit/local-service/contract": {
+    "AccessDeclaration": ["defineAccess"]
   },
   "stitchkit/node": {
     "CookieDef": ["defineCookie"],
@@ -470,7 +478,7 @@
     "ActivatedArtifactResult": ["activateVersionedArtifact"],
     "BuiltBunProgram": ["buildBunProgram"],
     "ConfigReloader": ["startConfigReloader"],
-    "ConfigSource": ["createPolledJsonConfigSource"],
+    "ConfigSource": ["createJsonConfigSource"],
     "InstalledProgram": ["installProgram"],
     "LaunchdDomain": ["resolveLaunchdDomain"],
     "LaunchdHostAdapter": ["createDefaultLaunchdHostAdapter"],
@@ -714,9 +722,15 @@
     "ProgramFolders": ["programFolders"],
     "ProgramSettings": ["defineSettings"]
   },
+  "stitchkit/program/folders": {
+    "ProgramFolders": ["programFolders"]
+  },
   "stitchkit/spoken-commands": {
     "SpokenCommand": ["spokenCommand"],
     "SpokenCommands": ["createSpokenCommands"]
+  },
+  "stitchkit/unix-client": {
+    "UnixClientTransport": ["createUnixClientTransport"]
   },
   "stitchkit/voice": {
     "DoubleTalkDetector": ["createDoubleTalkDetector"],
@@ -733,5 +747,14 @@
   "stitchkit/voice/elevenlabs": {
     "ElevenLabsScribeHttpResult": ["transcribeWithElevenLabsScribe"],
     "ParsedScribeFrame": ["parseScribeFrame"]
+  },
+  "stitchkit/streams": {
+    "NDJSONDecoder": ["createNDJSONDecoder"]
+  },
+  "stitchkit/fields": {
+    "FileLook": ["fileLook"]
+  },
+  "stitchkit/program-host": {
+    "ProgramHost": ["createProgramHost"]
   }
 }

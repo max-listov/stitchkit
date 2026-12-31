@@ -24,10 +24,10 @@
  * → ADR 0156.
  */
 export { type ToolDescriptions, ToolDescriptionsSchema } from '../../contract/tool-shown';
+export type { ToolCallMade } from '../../tools/call-made';
 export {
   describeToolCall,
   type ToolCallResult,
-  type ToolCallValue,
   type ToolCallView,
 } from '../../tools/call-view';
 export {
@@ -39,6 +39,7 @@ export {
   createAsyncOperationSnapshotSchema,
 } from '../../tools/operations/async-operation-contract';
 export { coerceJsonArgs } from '../../tools/schema/coerce';
+export type { ToolCallValue } from '../../tools/shown-fill';
 export {
   MCP_FILE_NAME_META_KEY,
   type McpAnnotations,

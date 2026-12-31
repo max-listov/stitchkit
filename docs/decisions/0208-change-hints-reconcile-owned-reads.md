@@ -2,6 +2,7 @@
 title: Change hints reconcile owned reads
 description: Managed subscriptions and watched reads share coalescing while session and admission scopes fence delivery.
 status: accepted
+amendedBy: ["0439"]
 created: 2026-09-28
 ---
 
@@ -11,7 +12,8 @@ created: 2026-09-28
 
 A notification is a volatile hint, not proof of delivery. `changeSubscriptionResource`
 connects and subscribes before reconciling a finite declared key set. Reconnect and
-an explicit periodic interval both trigger authoritative reads. It shares one
+an explicit periodic interval both trigger authoritative reads.
+(amended by [ADR 0439](0439-whoever-changes-something-tells-of-it.md): the interval is gone, and a reconnect is what reads every key.) It shares one
 internal coalesced-task implementation with `WatchHub`: one running read per key,
 one trailing dirty pass and bounded backoff on failure.
 

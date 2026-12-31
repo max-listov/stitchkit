@@ -467,7 +467,8 @@ describe('agent runtime mature-consumer parity', () => {
           parts: {
             async *[Symbol.asyncIterator]() {
               for (const chunk of chunks) {
-                await Bun.sleep(25);
+                // Six gaps are longer than the deadline, and one is far from it on a busy machine too.
+                await Bun.sleep(100);
                 yield chunk;
               }
             },
@@ -486,12 +487,12 @@ describe('agent runtime mature-consumer parity', () => {
         contextDecision: 'unavailable',
       }),
       tools: () => ({}),
-      loop: { idleTimeoutMs: 70 },
+      loop: { idleTimeoutMs: 400 },
     });
 
     const startedAt = performance.now();
     const terminal = await submit(runtime).result;
-    expect(performance.now() - startedAt).toBeGreaterThan(70);
+    expect(performance.now() - startedAt).toBeGreaterThan(400);
     expect(terminal.reason).toBe('success');
     expect(terminal.message.parts).toContainEqual({ type: 'text', text: 'onetwothree' });
     await runtime.close();

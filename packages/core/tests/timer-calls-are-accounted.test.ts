@@ -147,19 +147,14 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'application/admission-run.ts': { calls: 1, delays: `run timeoutMs: ${RULE}` },
   'application/admission.ts': { calls: 1, delays: `drain timeoutMs: ${RULE}` },
   'application/change-subscription.ts': {
-    calls: 7,
-    delays:
-      'timeoutMs and reconcileIntervalMs: a domain range of at most an hour; retry by BackoffPolicySchema',
+    calls: 6,
+    delays: 'timeoutMs a domain range of at most an hour; retry by BackoffPolicySchema',
   },
   'application/decisions.ts': { calls: 1, delays: `policyTimeoutMs: ${RULE}` },
   'application/diagnostic-journal-manager.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
   'application/directory-inbox-delivery.ts': {
     calls: 2,
     delays: 'a quarter of leaseMs, by schema with MAX_TIMER_MS',
-  },
-  'application/directory-inbox.ts': {
-    calls: 1,
-    delays: 'pollIntervalMs by schema with MAX_TIMER_MS',
   },
   'application/grammy.ts': { calls: 1, delays: 'a macrotask' },
   // kernel-restart, kernel-rollback and the force sweep wait for grace plus force through
@@ -168,13 +163,9 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 1,
     delays: 'the grace deadline, gracePeriodMs by schema with MAX_TIMER_MS',
   },
-  'application/notification-outbox.ts': {
-    calls: 1,
-    delays: 'pollIntervalMs by schema with MAX_TIMER_MS',
-  },
   'application/watch-hub-core.ts': {
-    calls: 4,
-    delays: `holdMs: ${RULE}; reconcileIntervalMs a domain range; retry by BackoffPolicySchema; constant`,
+    calls: 2,
+    delays: `holdMs: ${RULE}; retry by BackoffPolicySchema`,
   },
   'browser/cancellation.ts': {
     calls: 1,
@@ -211,9 +202,16 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     delays: 'a signature: a durable sleep, re-armed',
   },
   'durability/effect.ts': { calls: 1, delays: `reconcileTimeoutMs: ${RULE}` },
-  'durability/scheduler.ts': { calls: 1, delays: 'stepped by scheduleAt' },
-  'files/directory-appearance.ts': { calls: 2, delays: `settleMs: ${RULE}` },
+  'files/directory-appearance.ts': {
+    calls: 3,
+    delays: `settleMs: ${RULE}; constant REPEAT_LEFT_OUT_MS (10 ms)`,
+  },
   'files/file-io.ts': { calls: 1, delays: `inspectionTimeoutMs: ${RULE}` },
+  'files/watch-file.ts': {
+    calls: 1,
+    delays: `settleMs: ${RULE}; retry by a constant policy; constant`,
+  },
+  'files/watching.ts': { calls: 2, delays: `everyMs: ${RULE}; constants` },
   'geo/resolver.ts': { calls: 1, delays: `reload intervalMs: ${RULE}` },
   'geo/server-country.ts': { calls: 1, delays: `resolveTimeoutMs: ${RULE}` },
   'google/google.ts': { calls: 1, delays: `timeoutMs: ${RULE}` },
@@ -226,14 +224,15 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   'internal/process-identity.ts': { calls: 1, delays: 'constant; a test seam' },
   'internal/secure-fetch.ts': { calls: 3, delays: `timeoutMs, bodyTimeoutMs: ${RULE}` },
   'internal/timers.ts': {
-    calls: 3,
+    calls: 4,
     delays:
-      'MAX_TIMER_MS itself, which holds a waiting process; the abortable pause and the monotonic clock: steps of scheduleAt (the kernel, a managed schedule), a revision-signal wait of timeoutMs by schema with MAX_TIMER_MS, and the default sync session timer (deadlineMs: options refused by assertTimerMs where they are taken; retry by BackoffPolicySchema)',
+      'MAX_TIMER_MS itself, which holds a waiting process; the abortable pause, the monotonic clock and the wall clock: steps of scheduleAt (the kernel, the durability engine, the rights of a local service, a managed schedule), a revision-signal wait of timeoutMs by schema with MAX_TIMER_MS, and the default sync session timer (deadlineMs: options refused by assertTimerMs where they are taken; retry by BackoffPolicySchema)',
   },
   'internal/with-exclusive-lock.ts': { calls: 1, delays: 'a capped retry pause' },
   'live/watch-client.ts': { calls: 1, delays: `holdMs: ${RULE}` },
   'live/watch-fanout-open.ts': { calls: 1, delays: `openTimeoutMs: ${RULE}` },
   'live/feed-client.ts': { calls: 1, delays: 'retry by BackoffPolicySchema' },
+  'local-service/access-feed.ts': { calls: 1, delays: 'a constant' },
   'local-service/connect.ts': { calls: 1, delays: 'a constant retry policy' },
   'local-service/send-command.ts': { calls: 1, delays: 'a constant retry policy' },
   'local-service/service-log.ts': { calls: 1, delays: `checkEveryMs: ${RULE}` },
@@ -290,10 +289,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
     calls: 2,
     delays: `listenerTimeoutMs: ${RULE} at defineEvents`,
   },
-  'server/shutdown.ts': {
-    calls: 4,
-    delays: 'ShutdownOptionsSchema with MAX_TIMER_MS; constant',
-  },
+  'server/shutdown.ts': { calls: 3, delays: 'ShutdownOptionsSchema with MAX_TIMER_MS' },
   'server/socket-io-readmit.ts': { calls: 1, delays: `intervalMs: ${RULE}` },
   'server/streaming-pump.ts': { calls: 1, delays: 'a macrotask' },
   'server/streaming-route.ts': { calls: 1, delays: `heartbeatMs: ${RULE}` },
@@ -361,7 +357,7 @@ const timerCalls: Record<string, { calls: number; delays: string }> = {
   },
   'service-host/config-reloader-source.ts': {
     calls: 1,
-    delays: `pollIntervalMs: ${RULE}`,
+    delays: `start, stop and update timeouts: ${RULE}; retry by BackoffPolicySchema`,
   },
   'service-host/host-adapter.ts': {
     calls: 2,

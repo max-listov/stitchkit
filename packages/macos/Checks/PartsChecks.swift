@@ -6,6 +6,49 @@ import UserNotifications
 extension ShellCheck {
     // MARK: Notifications
 
+    /// Two kinds of notices with buttons of their own, and what a press on them does.
+    private static func answers(of door: StitchNotice, _ defaults: UserDefaults) {
+        var (sent, gone, named) = ([UNNotificationRequest](), [String](), [Set<UNNotificationCategory>]())
+        var (opened, pressed) = ([[String: String]](), [String]())
+        var system = StitchNotifications.System(
+            ask: {}, isBlocked: { false }, add: { sent.append($0) },
+            remove: { gone += $0 }, removeAll: {}, follow: { _ in })
+        system.name = { named.append($0) }
+        let notices = StitchNotifications(defaults: defaults)
+        notices.start(system: system, open: { opened.append($0) }) { button, place in
+            pressed.append("\(button) \(place["request"] ?? "")")
+        }
+        notices.post(door)
+        expect(named.isEmpty && sent[0].content.categoryIdentifier.isEmpty, "a notice without buttons")
+
+        var wish = StitchNotice(id: "wish", title: "TV", body: "wants to beep", place: ["request": "7"])
+        wish.buttons = [
+            .init(id: "allow", title: "Allow", needsUnlock: true),
+            .init(id: "deny", title: "Deny", isDangerous: true),
+        ]
+        var call = StitchNotice(id: "call", title: "Call", body: "", place: ["request": "8"])
+        call.buttons = [.init(id: "later", title: "Later")]
+        for notice in [wish, call, wish] { notices.post(notice) }
+        let kinds = sent.map(\.content.categoryIdentifier)
+        expect(kinds[1] == kinds[3] && kinds[1] != kinds[2], "one kind for one set of buttons")
+        expect(named.map(\.count) == [1, 2], "macOS is told once of each, and of all of them")
+        expect(Set(named[1].map(\.identifier)) == [kinds[1], kinds[2]], "so none takes the place of another")
+        let actions = named[1].first { $0.identifier == kinds[1] }?.actions ?? []
+        expect(actions.map(\.identifier) == ["allow", "deny"], "the buttons in their order")
+        expect(actions.map(\.title) == ["Allow", "Deny"], "with their words")
+        expect(actions.map(\.options) == [[.authenticationRequired], [.destructive]], "and what they are")
+
+        notices.answer("allow", wish.place)
+        notices.answer("later", call.place)
+        expect(pressed == ["allow 7", "later 8"] && opened.isEmpty, "a press opens nothing")
+        notices.answer(UNNotificationDefaultActionIdentifier, door.place)
+        notices.answer(UNNotificationDismissActionIdentifier, door.place)
+        expect(opened == [["section": "home"]] && pressed.count == 2, "a click on the notice opens its place")
+        notices.withdraw(["wish"])
+        expect(gone == ["wish"], "a notice with buttons is taken away as any other")
+        notices.stop()
+    }
+
     static func notifications() {
         let name = "com.stitchkit.check.notifications"
         let defaults = UserDefaults(suiteName: name)!
@@ -70,6 +113,8 @@ extension ShellCheck {
         late()
         settle()
         expect(sent.count == 3, "and again after it was over")
+
+        answers(of: door, defaults)
 
         notices.set(false)
         notices.post(door)

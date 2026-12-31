@@ -205,6 +205,26 @@ validation, dry-run, error envelopes and exit mapping, but deliberately have no
 fake service/action/scope/method identity, lifecycle or tool hooks and never
 appear in MCP/Agent manifests.
 
+A command that prints until it is stopped writes with `stdoutWhileOpen`. It answers `false` when nobody reads the
+output any more, because `head -1` closed the pipe or the program that started the command is gone:
+
+```ts
+const watch = defineCliCommand({
+  name: 'watch',
+  description: 'Print what happens until it is stopped',
+  input: z.object({}),
+  handler: async ({ stdoutWhileOpen }) => {
+    for await (const event of events()) {
+      if (!stdoutWhileOpen(`${JSON.stringify(event)}\n`)) return
+    }
+  },
+})
+```
+
+`stdout` says nothing of that, and the command would go on alone. Only a write finds out that the reader is gone, so a
+command that has nothing to print stays until its next line. A stream operation of a contract ends by itself in
+the same way.
+
 A native command with a declared output may also own its final terminal
 presentation and successful process status. Both callbacks receive the exact
 Zod output type and run only after output validation; help, dry-run and failed
@@ -482,6 +502,7 @@ commandSettings: Object.fromEntries(tools.map(({ name }) => [name, { positionals
 
 A command with `projectId?`, `siteId` and `command` is then `myapp run <siteId> <command> [projectId]`.
 Without a setting the fields keep the order of the schema, so the first word would go to `projectId`.
+An entry point that reads a line itself gives the same word to `parseCliArgs`: `{ positionals: 'required-first' }`.
 The order is read when the command is used, and mounting hundreds of them builds no schema.
 
 ### A trailing list
@@ -580,24 +601,25 @@ run, and the exit code is `2` for an option and `4` for a command:
 
 ```text
 $ myapp messages x --topic 5
-Unknown option "--topic". Did you mean "--topicId"? Run "myapp messages --help" for its options.
+Unknown option "--topic". Did you mean "--topicId"? The whole call is "myapp messages --channel <value>". Run "myapp messages --help" for its options.
 $ myapp messages --chat 1
-Unknown option "--chat". "messages" requires --channel. Run "myapp messages --help" for its options.
+Unknown option "--chat". The whole call is "myapp messages --channel <value>". Run "myapp messages --help" for its options.
 $ myapp mesages
 Unknown command "mesages". Did you mean "messages"? Run "myapp --help" for the command list.
 ```
 
 A name is offered only when it is really alike: one begins the other, or there is at
-most one typo in every three letters. Otherwise the refusal lists the options the
-command requires. A command discovered from a server answers the same way.
+most one typo in every three letters. The call that follows holds every option the
+command requires, and a command that requires none shows no call. An object is written
+`--filter:=<JSON>`. A command discovered from a server answers the same way.
 
-With `--json` the hint is a field of its own, and the names are a list:
+With `--json` the hint is a field of its own, and so are the names, the required options and the call:
 
 ```json
-{"error":"BAD_REQUEST","retryable":false,"details":{"message":"Unknown option \"--topic\"","didYouMean":["--topicId"]},"_hint":"Did you mean \"--topicId\"? Run \"myapp messages --help\" for its options."}
+{"error":"BAD_REQUEST","retryable":false,"details":{"message":"Unknown option \"--topic\"","didYouMean":["--topicId"],"required":["--channel"],"call":"myapp messages --channel <value>"},"_hint":"Did you mean \"--topicId\"? The whole call is \"myapp messages --channel <value>\". Run \"myapp messages --help\" for its options."}
 ```
 
-The value given to an unknown option is never repeated. `createCliInvoker` answers an
+No value that was typed is repeated, also not in the call. `createCliInvoker` answers an
 unknown command with the nearest one in `error.hint`.
 
 ### The schema of a command — `--schema`
@@ -1150,6 +1172,62 @@ too. One that does not fit the schemas costs the description and not the command
 In `tools/list` it stands in the `_meta` of the tool under `MCP_SHOWN_META_KEY`, from
 `stitchkit/tools/mcp`: a check that every command of a server is described reads it there.
 
+### Say what was made, and of what
+
+A program that makes something says with `made` what a reader keeps of each work: its name, how it stands and
+its values. Each value has a key of your own and one of the [seven types](./fields.md#the-types-of-a-value).
+
+```ts
+shown: {
+  name: 'Draw a picture',
+  made: {
+    ref: '{output.task.id}',
+    refScope: 'global',
+    state: { of: '{output.task.status}', words: { QUEUED: 'running', DONE: 'succeeded', ERROR: 'failed' } },
+    error: '{output.task.error}',
+    startedAt: '{output.task.from}',
+    endedAt: '{output.task.to}',
+    values: {
+      picture: { type: 'file', value: [{ each: '{output.files}', path: '{file.path}', sha256: '{file.sha256}' }] },
+      model: { type: 'text', name: { en: 'Model', de: 'Modell' }, value: '{output.task.model}', brand: '{output.task.vendor}' },
+      price: { type: 'money', name: 'Price', value: { amount: '{output.task.micros}', currency: 'USD', scale: '0.000001' } },
+      fit: { type: 'choice', of: '{output.task.fit}', words: { ok: { en: 'Fits', de: 'Passt' } }, tones: { ok: 'ready' } },
+      prompt: { type: 'text', from: true, value: '{input.prompt}' },
+      images: { type: 'file', from: true, value: [{ each: '{input.image}', path: '{file}' }] },
+    },
+  },
+}
+```
+
+The end of the step then has a list, one entry for each work:
+
+```json
+{"made":[{"ref":"task-1","refScope":"global","state":"succeeded","endedAt":"2026-12-31T16:14:47+04:00","values":{"picture":{"type":"file","value":[{"path":"/work/out/1.png","sha256":"…"}]},"model":{"type":"text","name":{"en":"Model","de":"Modell"},"value":"draw-3"},"price":{"type":"money","name":"Price","value":{"amount":"0.09","currency":"USD"}},"fit":{"type":"choice","value":"ok","text":{"en":"Fits","de":"Passt"},"tone":"ready"},"prompt":{"type":"text","from":true,"value":"a gecko"},"images":{"type":"file","from":true,"value":[{"path":"/work/in/a.png"}]}}}]}
+```
+
+About the work:
+
+- `ref` is the name of the work in your program. Give the same one in the command that starts it, waits for it and fetches it, so that the reader counts it once. An answer without it tells of no work. It must not repeat on this machine: add the time to a counter that starts again. `refScope: 'global'` says that it does not repeat anywhere.
+- `state` is `running`, `succeeded` or `failed`. Write `state: 'succeeded'` where the answer is the end of the work.
+- A command that makes several says `each: '{output.tasks}'`, and `{item.…}` is one of them.
+- With `--wait` the values of both answers are joined by their keys. What was asked comes from the command and the end from the operation that `wait.tool` names, so describe `made` in both.
+
+About the values:
+
+- A key stays the same, because the reader finds the value by it. `name` is for a person and may change. A key cannot be a number.
+- Put what matters most first. There is no size and no colour to choose.
+- `from: true` marks what the work was made of.
+- What is not known is absent, and `0` is a zero. A choice without its word, a price without its amount and a file without a place are not told.
+- `scale` multiplies exactly: `'0.000001'` for money kept in millionths. `unit` beside money is what the price is for each of, such as `min`.
+- `each` of a file leads to a list or to one file, and `{file.…}` is that file. An address in `path` is told as `url`, and a `data:` address is left out.
+- Name the files as they were given, before you make them smaller or send them. The step has their whole paths. `sha256` is told when your answer has it.
+- A moment can be a day, a time with its offset or milliseconds since 1970.
+- Only what `values` names is told, so do not name a key or a signed link.
+
+What is too long for the line is cut: a text has `cut: true` then, and `madeMore` says how many works are not in the list.
+
+Any text here takes a list too, `['{item.prompt}', '{input.prompt}']`, and the first that says something is taken.
+
 ### A command of several actions
 
 One command can do several things by an argument: `shots list` reads and `shots capture` changes.
@@ -1191,8 +1269,9 @@ all. When the schema lists the actions, a case for one that does not exist is an
   command with `exitCode` does, it is `failed` without a `code`, and `main` and `result` are there.
 - A `main` made of `{input.…}` alone is in the first line and stays with any end: a refused
   `start mux` still says `mux`. One with `{output.…}`, or without a hole, needs an answer.
-- A line has at most 8 KB and is written at once, so lines of parallel commands do not mix. A word
+- A line has at most 64 KB and is written at once, so lines of parallel commands do not mix. A word
   has at most 200 characters and a list 8 rows beside its `total`. An address is whole or absent.
+  What a program [made](#say-what-was-made-and-of-what) gives up the ends of its prompts first.
 - A command that ends the process itself is `succeeded` or `failed` by its exit code, without a
   code. One that was killed has a start and no end; `pid` tells whether it still runs.
 - `--wait` is one step for the whole wait. It has the name of the command, and it ends by the
@@ -1264,7 +1343,7 @@ A command that runs until it is stopped, such as a server, is not a step.
 
 A call through MCP writes no step: the environment sees it in the conversation itself, as a name,
 arguments and an answer. `describeToolCall` makes of them what the file has for a command, `name`,
-`reads`, `place`, `main` and `result`, by the same rules and within the same limits:
+`reads`, `place`, `main`, `result` and `made`, by the same rules and within the same limits:
 
 ```ts
 import { describeToolCall } from 'stitchkit/tools/contract'
@@ -2163,7 +2242,7 @@ command finishes:
 import { createHttpClient } from 'stitchkit'
 import { createCli } from 'stitchkit/cli'
 import { implementRemote } from 'stitchkit/remote'
-import { createUnixClientTransport } from 'stitchkit/server'
+import { createUnixClientTransport } from 'stitchkit/unix-client'
 import { z } from 'zod'
 
 let activeTransport: ReturnType<typeof createUnixClientTransport> | undefined

@@ -1,5 +1,5 @@
 import type { ManagedResourceContext } from '../src/application/resource';
-import type { StateStore } from '../src/application/state-store';
+import type { WatchedStateStore } from '../src/application/state-store';
 import { serialStateStore } from './application-file-state-store-fixture';
 
 export function deferred<T>() {
@@ -37,6 +37,6 @@ export function resourceContext(health: string[] = []): ManagedResourceContext {
     },
   };
 }
-export function memoryState<T>(): StateStore<T> {
+export function memoryState<T>(): WatchedStateStore<T> {
   return serialStateStore<T>();
 }

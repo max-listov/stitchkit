@@ -6,17 +6,17 @@ import Security
 
 /// The key with which an iPhone answers for its owner. It is made in the Secure Enclave and never leaves it.
 /// Every signature needs Face ID. There is no way around it with the passcode, and a new face in the phone
-/// ends the key: the owner then makes the phone known once more.
+/// ends the key: the phone then reads a QR code of the Mac once more.
 ///
 ///     let challenge = try StitchOwnerChallenge(bytes) // show its reason and details, whole
-///     let signature = try await StitchPhoneKey.current(or: true)!.sign(challenge)
+///     let signature = try await StitchPhoneKey.current()?.sign(challenge)
 struct StitchPhoneKey: Sendable {
     enum Trouble: Error, Equatable {
         case noSecureEnclave
         /// What the owner looked at is too old: ask for a new one.
         case over
-        /// The enrolment is for another phone.
-        case otherPhone
+        /// It is no question of a program. An enrolment goes to `enrol`, which looks who asks.
+        case notAQuestion
         case keychain(OSStatus)
     }
 
@@ -46,18 +46,26 @@ struct StitchPhoneKey: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Trouble.keychain(status) }
     }
 
-    /// Asks for Face ID and signs. `reason` stands in its window. A person who cancels is an `LAError`.
-    ///
-    /// `device` is what the product calls this phone, from the phone's own pairing. An enrolment for another
-    /// one is not signed.
-    func sign(
-        _ challenge: StitchOwnerChallenge, device: String? = nil, reason: String? = nil
-    ) async throws -> Data {
+    /// Allows what the challenge says. Asks for Face ID, with `reason` in its window. A person who cancels is an
+    /// `LAError`.
+    func sign(_ challenge: StitchOwnerChallenge, reason: String? = nil) async throws -> Data {
+        guard challenge.purpose == .allow else { throw Trouble.notAQuestion }
         guard !challenge.isOver else { throw Trouble.over }
-        guard challenge.isFor(device: device) else { throw Trouble.otherPhone }
-        let words =
-            reason ?? (challenge.purpose == .allow ? challenge.reason : "Confirm on \(challenge.machine.name)")
-        let (sealed, bytes) = (sealed, StitchOwnerChallenge.signed(challenge.bytes))
+        return try await sign(challenge.bytes, reason ?? challenge.reason)
+    }
+
+    /// Lets this phone answer for its owner on a Mac: Face ID here, and then a finger there. `mac` is from the
+    /// invitation of its QR code, `device` is what the product calls this phone, from the phone's own pairing.
+    /// Nothing is asked and signed when the Mac is another one or has another key: `StitchPhoneEnrolment.Trouble`.
+    func enrol(
+        _ enrolment: StitchPhoneEnrolment, mac: Data, device: String, reason: String? = nil
+    ) async throws -> Data {
+        let challenge = try enrolment.read(from: mac, device: device, key: identity)
+        return try await sign(challenge.bytes, reason ?? "Confirm on \(challenge.machine.name)")
+    }
+
+    private func sign(_ bytes: Data, _ words: String) async throws -> Data {
+        let (sealed, bytes) = (sealed, StitchOwnerChallenge.signed(bytes))
         // It holds its thread until the person has looked at the phone.
         return try await Task.detached {
             // One context for one signature, so one look at the phone never signs twice.

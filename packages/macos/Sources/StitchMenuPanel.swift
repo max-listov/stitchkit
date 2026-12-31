@@ -22,9 +22,9 @@ nonisolated struct StitchMenuPanelLayout {
 
     /// Centred under the item, inside the screen. The top edge stays while the content grows.
     func frame(contentHeight: CGFloat, anchor: CGRect, visibleFrame: CGRect) -> CGRect {
-        let minX = visibleFrame.minX + sideMargin
-        let maxX = max(minX, visibleFrame.maxX - sideMargin - width)
-        let x = min(max((anchor.midX - width / 2).rounded(), minX), maxX)
+        let x = StitchPlacement.slide(
+            (anchor.midX - width / 2).rounded(), length: width,
+            from: visibleFrame.minX + sideMargin, to: visibleFrame.maxX - sideMargin)
         let height = min(
             maxHeight(anchor: anchor, visibleFrame: visibleFrame), ceil(contentHeight))
         return CGRect(
@@ -132,6 +132,9 @@ final class StitchMenuPanelController {
         ]
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
+        // The app may be hidden. A window that can be hidden then does not come, or brings all the others
+        // back with it, and a click on the item asks for this one alone.
+        window.canHide = false
         window.animationBehavior = .none
         // The panel works while another app is active, where macOS keeps the tips of buttons back.
         window.allowsToolTipsWhenApplicationIsInactive = true

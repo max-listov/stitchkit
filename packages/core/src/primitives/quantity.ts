@@ -5,7 +5,7 @@ import {
   formatDecimal,
   multiplyDecimalRatio,
   parseDecimal,
-} from './decimal';
+} from '../internal/decimal';
 
 export interface Quantity<TUnit extends string = string> {
   readonly value: string;

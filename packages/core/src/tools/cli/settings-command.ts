@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AppError } from '../../contract/errors';
 import { safeJsonParse } from '../../internal/safe-json';
 import { isRecord } from '../../internal/typed';
+import { SettingKindSchema, SettingPartSchema } from '../../program/setting-kind';
 import {
   type AnyProgramSettings,
   type SettingAssignment,
@@ -28,6 +29,7 @@ const RecordSchema = z.object({
   to: z.unknown().optional(),
   secret: z.literal(true).optional(),
   restart: z.literal(true).optional(),
+  opens: z.literal(true).optional(),
 });
 
 /** What the command answers: the settings that were asked for, and what was changed or would be. */
@@ -47,6 +49,10 @@ export const SettingsCommandOutputSchema = z.object({
         by: z.string(),
         why: z.string(),
       }).optional(),
+      title: z.string().optional(),
+      place: z.object({ page: z.string(), section: z.string().optional() }).optional(),
+      kind: SettingKindSchema,
+      parts: z.array(SettingPartSchema).optional(),
     }),
   ),
   changed: z.array(RecordSchema).optional(),
@@ -183,7 +189,11 @@ function changeLine(change: SettingChanged): string {
   const what = change.secret
     ? 'a new secret value'
     : `${shown(change.from)} → ${shown(change.to)}`;
-  return `${name}: ${what}${change.restart ? '. Restart the program to use it' : ''}`;
+  return [
+    `${name}: ${what}`,
+    ...(change.opens ? ['It gives more rights than before'] : []),
+    ...(change.restart ? ['Restart the program to use it'] : []),
+  ].join('. ');
 }
 
 function textOf({ settings, changed, warnings = [], applied }: Answer): string {

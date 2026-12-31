@@ -6,9 +6,18 @@ export const LAUNCHER_EXIT_FOREIGN_PROGRAM = 77;
 /** How the names begin that a launcher keeps from its program. */
 const CODE_VARIABLES = ['BUN_', 'DYLD_', 'NODE_OPTIONS', 'NODE_PATH'];
 
+/**
+ * Whole names that begin like one of those and only set a number: how often an idle Bun looks for memory to free.
+ */
+export const HARMLESS_VARIABLES = ['BUN_GC_TIMER_INTERVAL'];
+
 /** Whether a launcher drops this variable instead of passing it on. */
 export const isDroppedByLauncher = (name: string) =>
+  !HARMLESS_VARIABLES.includes(name) &&
   CODE_VARIABLES.some((prefix) => name.startsWith(prefix));
+
+const cStrings = (names: readonly string[]) =>
+  names.map((name) => JSON.stringify(name)).join(', ');
 
 /** Takes away the variables that would run other code with the rights of the launcher. */
 export const DROP_SOURCE = `/*
@@ -17,12 +26,16 @@ export const DROP_SOURCE = `/*
  * for a package the program does not contain.
  */
 static void drop_code_variables(void) {
-  static const char *const prefixes[] = { ${CODE_VARIABLES.map((name) => JSON.stringify(name)).join(', ')} };
+  static const char *const prefixes[] = { ${cStrings(CODE_VARIABLES)} };
+  static const char *const harmless[] = { ${cStrings(HARMLESS_VARIABLES.map((name) => `${name}=`))} };
   char **kept = environ;
   for (char **entry = environ; *entry != NULL; entry++) {
     int drop = 0;
     for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
       if (strncmp(*entry, prefixes[i], strlen(prefixes[i])) == 0) drop = 1;
+    }
+    for (size_t i = 0; i < sizeof(harmless) / sizeof(harmless[0]); i++) {
+      if (strncmp(*entry, harmless[i], strlen(harmless[i])) == 0) drop = 0;
     }
     if (!drop) *kept++ = *entry;
   }

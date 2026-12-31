@@ -2,7 +2,7 @@
  * A service that systemd keeps running, for the machine or for one user: one call installs it, one
  * restarts it, one stops it, one reads it and one removes it. The same calls as `createMacosService`.
  */
-import { mkdir, rm } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { assertTimerMs } from '../internal/deadline';
@@ -199,8 +199,6 @@ export function createSystemdService(options: SystemdServiceOptions): SystemdSer
             ? isDescribed(found)
             : await runsAsDescribed(found);
           if (isUntouched && isRight) return 'unchanged';
-          // A user who never had a service has no directory for them.
-          await mkdir(dirname(unitPath), { recursive: true });
           await (staysStopped ? replaceStopped : replace)(content, found, kept);
           await (programs ? programs.removeOthers() : removeNames());
           return found.standing === undefined ? 'installed' : 'updated';

@@ -55,6 +55,14 @@ function separatingTag(left: ObjectShape, right: ObjectShape, order: readonly st
 const missingFrom = (shape: ObjectShape, other: ObjectShape) =>
   shape.fields.find((field) => field.required && !fieldOf(other, field.key))?.key;
 
+/** The key that one of the two always has and the other never: an object beside a map with keys of a pattern. */
+function keyOutsideMap(object: SwiftShape, map: SwiftShape): string | undefined {
+  if (object.kind !== 'object' || map.kind !== 'map' || map.keys === undefined)
+    return undefined;
+  const keys = new RegExp(map.keys);
+  return object.fields.find((field) => field.required && !keys.test(field.key))?.key;
+}
+
 function words(test: VariantTest): string {
   switch (test.kind) {
     case 'type':
@@ -120,6 +128,13 @@ export function separateVariants(
     shapes.forEach((other, at) => {
       if (at === index || types[at] !== type) return;
       if (shape.kind === 'literal' && other.kind === 'literal') return;
+      const own = keyOutsideMap(shape, other);
+      const foreign = keyOutsideMap(other, shape);
+      if (own !== undefined || foreign !== undefined) {
+        if (own !== undefined) add({ kind: 'field', key: own, present: true });
+        if (foreign !== undefined) add({ kind: 'field', key: foreign, present: false });
+        return;
+      }
       if (shape.kind !== 'object' || other.kind !== 'object')
         throw new TypeError(
           `${location}: variants ${index} and ${at} cannot be told apart in JSON`,

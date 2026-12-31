@@ -27,7 +27,8 @@ protocol StitchHinting: NSView {
 /// macOS come late and cannot be given another look, so this takes over the words a view has as its
 /// `toolTip`, the buttons of the toolbar among them, and gives them back when the pointer leaves.
 /// Each part of an `NSSegmentedControl` says its own. SwiftUI says its words with `stitchHint`. A control
-/// that came under a pointer that stands says nothing until a hand moves it (`StitchHand`).
+/// that came under a pointer that stands says nothing until a hand moves it (`StitchHand`). While a button of
+/// the mouse is down nothing is said, so no words come in the way of what is dragged.
 ///
 ///     StitchHints.shared.attach(to: window)
 ///
@@ -54,6 +55,9 @@ final class StitchHints: NSResponder {
     /// The part of `target` that they were taken from, when it is one control of several buttons.
     private var part: Int?
     private var coming: Task<Void, Never>?
+    /// The pointer came with a button down. This comes with the first move after the release, which is
+    /// measured from `from`.
+    private var held: (hint: StitchHint, from: NSPoint?)?
     private var monitor: Any?
     private var lastSeen = Date.distantPast
 
@@ -154,16 +158,41 @@ final class StitchHints: NSResponder {
         leaveAll()
         target = view
         monitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .scrollWheel, .keyDown]
+            matching: [
+                .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .mouseMoved,
+            ]
         ) { [weak self] event in
-            self?.hide()
+            self?.hear(event.type)
             return event
         }
+        if StitchHand.shared.isPressed() {
+            held = (hint, nil)
+        } else {
+            come(hint, at: view, after: isNext ? .milliseconds(40) : hint.delay)
+        }
+    }
+
+    /// What happens while the pointer is on a view that has something to say.
+    func hear(_ type: NSEvent.EventType) {
+        guard type == .mouseMoved else { return hide() }
+        guard let held, let target else { return }
+        let hand = StitchHand.shared
+        guard !hand.isPressed() else { return self.held = (held.hint, nil) }
+        let here = hand.pointer()
+        guard let from = held.from else { return self.held = (held.hint, here) }
+        guard StitchHand.distance(here, from) > StitchHand.slack else { return }
+        self.held = nil
+        come(held.hint, at: target, after: held.hint.delay)
+    }
+
+    private func come(_ hint: StitchHint, at view: NSView, after delay: Duration) {
         coming = Task { [weak self, weak view] in
-            try? await Task.sleep(for: isNext ? .milliseconds(40) : hint.delay)
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             let own = await hint.content?()
             guard !Task.isCancelled, let self, let view else { return }
+            // A press over another app or in a loop of its own is not heard here.
+            guard !StitchHand.shared.isPressed() else { return hide() }
             guard let content = hint.content == nil ? bubble(hint.words) : own else { return }
             show(content, of: hint, at: view)
             guard let stays = hint.stays else { return }
@@ -193,6 +222,7 @@ final class StitchHints: NSResponder {
     private func hide() {
         coming?.cancel()
         coming = nil
+        held = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         guard let panel else { return }
@@ -238,13 +268,12 @@ final class StitchHints: NSResponder {
         startsWithIt: Bool = false
     ) -> CGRect {
         let room = visibleFrame.insetBy(dx: 6, dy: 6)
-        let over = around.maxY + 5
-        let under = around.minY - size.height - 5
-        var y = isAbove ? over : under
-        if isAbove, over + size.height > room.maxY { y = under }
-        if !isAbove, under < room.minY { y = over }
-        let wanted = startsWithIt ? around.minX : around.midX - size.width / 2
-        let x = min(max(wanted, room.minX), max(room.minX, room.maxX - size.width))
+        let edge = StitchPlacement.edge(
+            for: size, around: around, in: room, wanted: isAbove ? .maxYEdge : .minYEdge, gap: 5)
+        let y = edge == .maxYEdge ? around.maxY + 5 : around.minY - size.height - 5
+        let x = StitchPlacement.slide(
+            startsWithIt ? around.minX : around.midX - size.width / 2, length: size.width,
+            from: room.minX, to: room.maxX)
         return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 }

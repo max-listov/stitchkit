@@ -44,6 +44,8 @@ export interface DarwinBinding {
   responsiblePid?(pid: number): number;
   processPath?(pid: number): string;
   processTable?(): DarwinProcess[];
+  /** The state letter of one process, `Z` for a zombie; `null` when there is none. */
+  processState?(pid: number): string | null;
 }
 
 export type DarwinServiceHostMethodName =

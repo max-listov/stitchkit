@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -13,8 +13,7 @@ import {
   type ConfigReloaderError,
   type ConfigSource,
   type ConfigSourceReading,
-  createPolledJsonConfigSource,
-  DEFAULT_CONFIG_POLL_INTERVAL_MS,
+  createJsonConfigSource,
   DEFAULT_CONFIG_START_TIMEOUT_MS,
   DEFAULT_CONFIG_STOP_TIMEOUT_MS,
   startConfigReloader,
@@ -106,12 +105,22 @@ function createFakeSignalSource(): {
   };
 }
 
+/** A source that nobody tells of; the test says when to read it. */
+const untold = () => () => undefined;
+
+/** What a source does when its config changed. */
+async function told(reloader: { triggerReload(): Promise<void> }): Promise<void> {
+  void reloader.triggerReload();
+  for (let at = 0; at < 4; at += 1) await flushMicrotasks();
+}
+
 function createScriptedSource<T>(
   readings: ConfigSourceReading<T>[],
 ): ConfigSource<T> & { calls: number } {
   let index = 0;
   const source: ConfigSource<T> & { calls: number } = {
     calls: 0,
+    watch: untold,
     read() {
       source.calls += 1;
       const item = readings[index];
@@ -133,8 +142,7 @@ afterEach(() => {
 });
 
 describe('service-host config-reloader', () => {
-  test('createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds', async () => {
-    expect(DEFAULT_CONFIG_POLL_INTERVAL_MS).toBe(2_000);
+  test('createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds', async () => {
     expect(DEFAULT_CONFIG_START_TIMEOUT_MS).toBe(30_000);
     expect(DEFAULT_CONFIG_STOP_TIMEOUT_MS).toBe(10_000);
 
@@ -145,7 +153,7 @@ describe('service-host config-reloader', () => {
     const file = join(root, 'daemon.json');
     writeFileSync(file, '{"version":1,"host":"a"}');
 
-    const source = createPolledJsonConfigSource({
+    const source = createJsonConfigSource({
       path: file,
       schema: Schema,
       maxBytes: 1024,
@@ -181,7 +189,7 @@ describe('service-host config-reloader', () => {
     }
 
     // Custom digest function is honored
-    const custom = createPolledJsonConfigSource({
+    const custom = createJsonConfigSource({
       path: file,
       schema: Schema,
       digest: (cfg) => `v:${cfg.version}`,
@@ -204,8 +212,7 @@ describe('service-host config-reloader', () => {
     let handleSeq = 0;
 
     const reloader = await startConfigReloader({
-      source: createPolledJsonConfigSource({ path: file, schema: Schema }),
-      pollIntervalMs: 500,
+      source: createJsonConfigSource({ path: file, schema: Schema }),
       clock,
       validate(cfg) {
         if (cfg.port === 1) throw new Error('port 1 is reserved');
@@ -235,32 +242,32 @@ describe('service-host config-reloader', () => {
 
     // Write semantically invalid config (fails validate) -> must NOT stop h1, logs once per key
     writeFileSync(file, '{"port":1}');
-    await clock.advance(500);
+    await told(reloader);
     expect(events).toEqual(['start:h1:8080']);
     expect(invalidLog).toHaveLength(1);
     expect(errors.map((e) => e.phase)).toEqual(['validate']);
 
-    // Second poll with same invalid file stays silent on onInvalidConfig
-    await clock.advance(500);
+    // Second read with same invalid file stays silent on onInvalidConfig
+    await told(reloader);
     expect(invalidLog).toHaveLength(1);
 
     // Syntax error has a different failureKey -> fires onInvalidConfig once
     writeFileSync(file, '{bad-json');
-    await clock.advance(500);
+    await told(reloader);
     expect(invalidLog).toHaveLength(2);
-    await clock.advance(500);
+    await told(reloader);
     expect(invalidLog).toHaveLength(2);
 
     // Restore original v1 (port 8080) -> activeDigest matches, NO restart!
     writeFileSync(file, '{"port":8080}');
-    await clock.advance(500);
+    await told(reloader);
     expect(events).toEqual(['start:h1:8080']);
     expect(reloads).toEqual([]);
     expect(reloader.status().lastInvalidKey).toBeNull();
 
     // Now write valid v2 (port 9090) -> stops h1, starts h2, fires onReload
     writeFileSync(file, '{"port":9090}');
-    await clock.advance(500);
+    await told(reloader);
     expect(events).toEqual(['start:h1:8080', 'stop:h1:8080', 'start:h2:9090']);
     expect(reloads).toHaveLength(1);
     expect(reloader.status().reloads).toBe(1);
@@ -281,6 +288,7 @@ describe('service-host config-reloader', () => {
     let reads = 0;
 
     const source: ConfigSource<{ v: number }> = {
+      watch: untold,
       read() {
         reads += 1;
         return {
@@ -295,7 +303,6 @@ describe('service-host config-reloader', () => {
     const reloader = await startConfigReloader({
       source,
       clock,
-      pollIntervalMs: 5_000,
       async start(cfg) {
         started.push(cfg.v);
         if (cfg.v === 2) {
@@ -337,6 +344,7 @@ describe('service-host config-reloader', () => {
 
     const reloaderA = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => ({
           state: 'valid',
           config: { v: activeVersion },
@@ -344,7 +352,6 @@ describe('service-host config-reloader', () => {
         }),
       },
       clock: clockA,
-      pollIntervalMs: 200,
       start(cfg) {
         startsA.push(cfg.v);
         if (cfg.v === 2) throw new Error('v2 boot failed');
@@ -355,7 +362,7 @@ describe('service-host config-reloader', () => {
     });
 
     activeVersion = 2;
-    await clockA.advance(200);
+    await told(reloaderA);
     // Started v1, tried v2 (failed), rolled back to v1!
     expect(startsA).toEqual([1, 2, 1]);
     expect(reloaderA.status()).toMatchObject({
@@ -367,13 +374,13 @@ describe('service-host config-reloader', () => {
     });
     expect(errorsA.map((e) => e.phase)).toEqual(['start']);
 
-    // Next 3 poll ticks with same broken v2 MUST NOT retry v2 (no hot loop)
-    await clockA.advance(600);
+    // Three more reads of same broken v2 MUST NOT retry v2 (no hot loop)
+    for (let at = 0; at < 3; at += 1) await told(reloaderA);
     expect(startsA).toEqual([1, 2, 1]);
 
     // Switching to v3 clears lastFailedStartDigest and succeeds
     activeVersion = 3;
-    await clockA.advance(200);
+    await told(reloaderA);
     expect(startsA).toEqual([1, 2, 1, 3]);
     expect(reloaderA.status().activeDigest).toBe('d3');
     expect(reloaderA.status().lastFailedStartDigest).toBeNull();
@@ -385,10 +392,10 @@ describe('service-host config-reloader', () => {
     const startsB: number[] = [];
     const reloaderB = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => ({ state: 'valid', config: { v: verB }, digest: `d${verB}` }),
       },
       clock: clockB,
-      pollIntervalMs: 200,
       rollbackOnStartFailure: false,
       start(cfg) {
         startsB.push(cfg.v);
@@ -399,15 +406,15 @@ describe('service-host config-reloader', () => {
     });
 
     verB = 2;
-    await clockB.advance(200);
+    await told(reloaderB);
     expect(startsB).toEqual([1, 2]);
     expect(reloaderB.status()).toMatchObject({
       state: 'degraded',
       hasActiveHandle: false,
       lastFailedStartDigest: 'd2',
     });
-    // With nothing running there is no handle to protect: the next poll tries v2 again.
-    await clockB.advance(200);
+    // With nothing running there is no handle to protect: the next read tries v2 again.
+    await told(reloaderB);
     expect(startsB).toEqual([1, 2, 2]);
     await reloaderB.shutdown();
   });
@@ -421,10 +428,10 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => ({ state: 'valid', config: { v: version }, digest: `d${version}` }),
       },
       clock,
-      pollIntervalMs: 500,
       stopTimeoutMs: 300,
       start(cfg) {
         starts.push(cfg.v);
@@ -437,15 +444,15 @@ describe('service-host config-reloader', () => {
     });
 
     version = 2;
-    await clock.advance(500);
+    await told(reloader);
     await clock.advance(300);
     // The stop of handle 1 timed out and is still running: nothing new was started.
     expect(reloader.status()).toMatchObject({ state: 'degraded', hasActiveHandle: true });
     expect(stops).toEqual([1]);
     expect(starts).toEqual([1]);
 
-    // A poll that arrives meanwhile neither stops handle 1 again nor starts beside it.
-    await clock.advance(500);
+    // A change told meanwhile neither stops handle 1 again nor starts beside it.
+    await told(reloader);
     expect(stops).toEqual([1]);
     expect(starts).toEqual([1]);
 
@@ -467,10 +474,10 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => ({ state: 'valid', config: { v: version }, digest: `d${version}` }),
       },
       clock,
-      pollIntervalMs: 500,
       stopTimeoutMs: 300,
       start(cfg) {
         starts.push(cfg.v);
@@ -483,7 +490,7 @@ describe('service-host config-reloader', () => {
     });
 
     version = 2;
-    await clock.advance(500);
+    await told(reloader);
     await clock.advance(300);
     expect(starts).toEqual([1]);
 
@@ -500,7 +507,7 @@ describe('service-host config-reloader', () => {
     expect(stops).toEqual([1, 2]);
   });
 
-  test('a start that failed with nothing running is tried again on the next poll', async () => {
+  test('a start that failed with nothing running is tried again after a pause', async () => {
     // The port is still held by the previous process: the first start fails, the second
     // finds it free. The file never changes, so only the reloader can bring this back.
     const clock = new FakeClock();
@@ -515,7 +522,7 @@ describe('service-host config-reloader', () => {
     const reloader = await startConfigReloader({
       source,
       clock,
-      pollIntervalMs: 500,
+      backoff: { minDelayMs: 500, maxDelayMs: 500, jitter: 0 },
       rollbackOnStartFailure: false,
       start(cfg) {
         if (cfg.v === 2 && !portFree) {
@@ -528,7 +535,7 @@ describe('service-host config-reloader', () => {
       stop: () => undefined,
     });
 
-    await clock.advance(500);
+    await told(reloader);
     expect(reloader.status()).toMatchObject({
       state: 'degraded',
       hasActiveHandle: false,
@@ -563,7 +570,6 @@ describe('service-host config-reloader', () => {
     const reloader = await startConfigReloader({
       source,
       clock,
-      pollIntervalMs: 500,
       stopTimeoutMs: 300,
       start(cfg) {
         starts.push(cfg.v);
@@ -624,7 +630,6 @@ describe('service-host config-reloader', () => {
     const reloader = await startConfigReloader({
       source,
       clock,
-      pollIntervalMs: 1_000,
       start(cfg) {
         if (cfg.v === 1) return 'handle-1';
         return new Promise<string>((resolve) => {
@@ -883,10 +888,8 @@ describe('service-host config-reloader', () => {
 
     // The timer rule: 2 ** 31 is past the ceiling, where a timer fires at once.
     for (const [option, value] of [
-      ['pollIntervalMs', 0],
       ['startTimeoutMs', -5],
       ['stopTimeoutMs', 1.5],
-      ['pollIntervalMs', 2 ** 31],
       ['startTimeoutMs', 2 ** 31],
       ['stopTimeoutMs', 2 ** 31],
     ] as const) {
@@ -912,6 +915,7 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read() {
           if (mode === 'read-throws') throw new Error('disk io failed');
           if (mode === 'bad-validate')
@@ -923,7 +927,6 @@ describe('service-host config-reloader', () => {
         },
       },
       clock,
-      pollIntervalMs: 100,
       validate(cfg) {
         if (cfg.v < 0) throw new Error('negative v');
       },
@@ -948,26 +951,26 @@ describe('service-host config-reloader', () => {
 
     // Repeated non-cached invalid reads -> only 1 validate error + 1 invalidKey
     mode = 'bad-validate';
-    await clock.advance(100);
-    await clock.advance(100);
+    await told(reloader);
+    await told(reloader);
     expect(invalidKeys).toHaveLength(1);
     expect(phases).toEqual(['validate']);
 
     // Source read error -> phase: 'read'
     mode = 'read-throws';
-    await clock.advance(100);
+    await told(reloader);
     expect(phases).toEqual(['validate', 'read']);
 
     // Failed start + failed rollback -> phases: 'start', 'rollback', state: 'degraded'
     failRollback = true;
     mode = 'v2-fail-rollback';
-    await clock.advance(100);
+    await told(reloader);
     expect(phases).toEqual(['validate', 'read', 'start', 'rollback']);
     expect(reloader.status().state).toBe('degraded');
 
     // Recover with valid v3 even when onReload rejects asynchronously
     mode = 'v3-ok';
-    await clock.advance(100);
+    await told(reloader);
     expect(reloader.status()).toMatchObject({
       state: 'running',
       activeDigest: 'd3',
@@ -991,13 +994,13 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read() {
           if (stopInFlightActive) readsWhileStopInFlight += 1;
           return queue.shift() ?? { state: 'unchanged' };
         },
       },
       clock,
-      pollIntervalMs: 50,
       stopTimeoutMs: 100,
       start(cfg) {
         started.push(cfg.v);
@@ -1046,6 +1049,7 @@ describe('service-host config-reloader', () => {
     const started2: number[] = [];
     const reloader2 = await startConfigReloader({
       source: {
+        watch: untold,
         read():
           | ConfigSourceReading<{ v: number }>
           | Promise<ConfigSourceReading<{ v: number }>> {
@@ -1057,7 +1061,6 @@ describe('service-host config-reloader', () => {
         },
       },
       clock: clock2,
-      pollIntervalMs: 100,
       validate() {
         validateCalls += 1;
       },
@@ -1079,7 +1082,7 @@ describe('service-host config-reloader', () => {
     expect(started2).toEqual([1]);
   });
 
-  test('missing config clears pending retry so subsequent unchanged polls do not restart the failed config (missing-reading retry reset)', async () => {
+  test('missing config clears pending retry so subsequent unchanged reads do not restart the failed config (missing-reading retry reset)', async () => {
     const clock = new FakeClock();
     const queue: ConfigSourceReading<{ v: number }>[] = [
       { state: 'valid', config: { v: 1 }, digest: 'd1' },
@@ -1092,10 +1095,10 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => queue.shift() ?? { state: 'unchanged' },
       },
       clock,
-      pollIntervalMs: 100,
       rollbackOnStartFailure: false,
       start(cfg) {
         started.push(cfg.v);
@@ -1121,7 +1124,7 @@ describe('service-host config-reloader', () => {
     await reloader.shutdown();
   });
 
-  test('invalid source reading clears pending retry so subsequent unchanged polls do not restart the failed config (invalid-reading retry reset)', async () => {
+  test('invalid source reading clears pending retry so subsequent unchanged reads do not restart the failed config (invalid-reading retry reset)', async () => {
     const clock = new FakeClock();
     const queue: ConfigSourceReading<{ v: number }>[] = [
       { state: 'valid', config: { v: 1 }, digest: 'd1' },
@@ -1134,10 +1137,10 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => queue.shift() ?? { state: 'unchanged' },
       },
       clock,
-      pollIntervalMs: 100,
       rollbackOnStartFailure: false,
       start(cfg) {
         started.push(cfg.v);
@@ -1162,7 +1165,7 @@ describe('service-host config-reloader', () => {
     await reloader.shutdown();
   });
 
-  test('failed validate() clears pending retry so subsequent unchanged polls do not restart the failed config (validation-failure retry reset)', async () => {
+  test('failed validate() clears pending retry so subsequent unchanged reads do not restart the failed config (validation-failure retry reset)', async () => {
     const clock = new FakeClock();
     const queue: ConfigSourceReading<{ v: number }>[] = [
       { state: 'valid', config: { v: 1 }, digest: 'd1' },
@@ -1175,10 +1178,10 @@ describe('service-host config-reloader', () => {
 
     const reloader = await startConfigReloader({
       source: {
+        watch: untold,
         read: () => queue.shift() ?? { state: 'unchanged' },
       },
       clock,
-      pollIntervalMs: 100,
       rollbackOnStartFailure: false,
       validate(cfg) {
         if (cfg.v < 0) throw new Error('v must be non-negative');
@@ -1536,5 +1539,186 @@ describe('service-host config-reloader', () => {
     expect(stoppedC).toEqual(['h1', 'h2-on-abort']);
     await reloadC;
     expect(clockC.pendingCount()).toBe(0);
+  });
+
+  test('a change of the file reaches the service without a timer, and nothing is read at rest', async () => {
+    const file = join(root, 'service.json');
+    const put = (n: number) => {
+      writeFileSync(`${file}.new`, `{"n":${n}}`);
+      renameSync(`${file}.new`, file);
+    };
+    put(1);
+    const clock = new FakeClock();
+    const source = createJsonConfigSource({
+      path: file,
+      schema: z.object({ n: z.number() }),
+    });
+    let reads = 0;
+    const started: number[] = [];
+    let heard = Promise.withResolvers<void>();
+    const reloader = await startConfigReloader({
+      source: {
+        watch: source.watch,
+        read() {
+          reads += 1;
+          return source.read();
+        },
+      },
+      clock,
+      start(config) {
+        started.push(config.n);
+        heard.resolve();
+        return config.n;
+      },
+      stop: () => undefined,
+    });
+    for (const n of [2, 3]) {
+      heard = Promise.withResolvers<void>();
+      put(n);
+      await heard.promise;
+    }
+    await Bun.sleep(330);
+    const atRest = reads;
+    await Bun.sleep(330);
+    expect(started).toEqual([1, 2, 3]);
+    expect(reads).toBe(atRest);
+    expect(clock.pendingCount()).toBe(0);
+    await reloader.shutdown();
+    put(4);
+    await Bun.sleep(330);
+    expect(reads).toBe(atRest);
+  });
+
+  test('a change told while the service starts is read once it runs, and a failed start stops the watch', async () => {
+    const clock = new FakeClock();
+    let version = 1;
+    let watching = 0;
+    let changed: () => void = () => undefined;
+    const source: ConfigSource<number> = {
+      watch(tell) {
+        changed = tell;
+        watching += 1;
+        return () => {
+          watching -= 1;
+        };
+      },
+      read: () => ({ state: 'valid', config: version, digest: `d${version}` }),
+    };
+    const started: number[] = [];
+    const options = { source, clock, stop: () => undefined };
+    const reloader = await startConfigReloader({
+      ...options,
+      start(config: number) {
+        started.push(config);
+        if (config === 1) {
+          version = 2;
+          changed();
+        }
+        return config;
+      },
+    });
+    for (let at = 0; at < 4; at += 1) await flushMicrotasks();
+    expect(started).toEqual([1, 2]);
+    await reloader.shutdown();
+    expect(watching).toBe(0);
+    await expect(
+      startConfigReloader({
+        ...options,
+        start(): number {
+          throw new Error('no port');
+        },
+      }),
+    ).rejects.toThrow('no port');
+    expect(watching).toBe(0);
+  });
+
+  test('a source that could not be read is asked again after a growing pause, and a watch that failed is told', async () => {
+    const clock = new FakeClock();
+    const phases: string[] = [];
+    let mode: 'fine' | 'throws' | 'unreadable' = 'fine';
+    let reads = 0;
+    let fail: (error: unknown) => void = () => undefined;
+    const reloader = await startConfigReloader<number, number>({
+      source: {
+        watch(_changed, failed) {
+          fail = failed;
+          return () => undefined;
+        },
+        read() {
+          reads += 1;
+          if (mode === 'throws') throw new Error('disk');
+          if (mode === 'unreadable')
+            return {
+              state: 'invalid',
+              detail: 'EIO',
+              failureKey: 'EIO',
+              retryable: true,
+            };
+          return { state: 'valid', config: reads, digest: 'same' };
+        },
+      },
+      clock,
+      backoff: { minDelayMs: 100, maxDelayMs: 200, jitter: 0 },
+      start: (config) => config,
+      stop: () => undefined,
+      onError: ({ phase }) => phases.push(phase),
+    });
+    for (const broken of ['throws', 'unreadable'] as const) {
+      mode = broken;
+      reads = 0;
+      await told(reloader);
+      expect(clock.pendingCount()).toBe(1);
+      await clock.advance(100);
+      expect(reads).toBe(2);
+      await clock.advance(199);
+      expect(reads).toBe(2);
+      mode = 'fine';
+      await clock.advance(1);
+      expect(reads).toBe(3);
+      expect(clock.pendingCount()).toBe(0);
+    }
+    fail(new Error('no watchers left'));
+    expect(phases).toEqual(['read', 'read', 'watch']);
+    await reloader.shutdown();
+    await expect(
+      startConfigReloader({
+        source: createScriptedSource([{ state: 'valid', config: 1, digest: 'd1' }]),
+        backoff: { minDelayMs: 0, maxDelayMs: 1, jitter: 0 },
+        start: () => 1,
+        stop: () => undefined,
+      }),
+    ).rejects.toThrow('minDelayMs');
+  });
+
+  test('a change told while a late stop runs is read when that stop fails', async () => {
+    const clock = new FakeClock();
+    const release = Promise.withResolvers<void>();
+    let version = 1;
+    const started: number[] = [];
+    const reloader = await startConfigReloader({
+      source: {
+        watch: untold,
+        read: () => ({ state: 'valid', config: version, digest: `d${version}` }),
+      },
+      clock,
+      stopTimeoutMs: 100,
+      start(config: number) {
+        started.push(config);
+        return config;
+      },
+      stop: (handle) =>
+        handle === 1 && started.length === 1 ? release.promise : undefined,
+    });
+    version = 2;
+    await told(reloader);
+    await clock.advance(100);
+    version = 3;
+    await told(reloader);
+    expect(started).toEqual([1]);
+    started.push(0);
+    release.reject(new Error('stop failed'));
+    for (let at = 0; at < 6; at += 1) await flushMicrotasks();
+    expect(started).toEqual([1, 0, 3]);
+    await reloader.shutdown();
   });
 });

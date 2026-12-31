@@ -9,12 +9,13 @@ import { signingIdentifierOf } from './codesign-verify';
 import { readLauncherManifest, refusalOf } from './launcher-job';
 import { isDroppedByLauncher } from './launcher-source';
 import { type MacosCommandRunner, macosPathExists } from './runner';
-import type { MacosServiceOptions } from './service-options';
+import type { AnyMacosServiceOptions } from './service-options';
 import { launcherOf, serviceAppPath } from './service-place';
 import { launcherName, macosServicePrograms } from './service-programs';
+import { modeOf } from './service-schedule';
 
 const RESTART_PAUSE_SECONDS = 2;
-/** Where the definition keeps {@link MacosServiceOptions.installation}. */
+/** Where the definition keeps `installation` of the options. */
 export const INSTALLATION_VARIABLE = 'STITCHKIT_SERVICE_INSTALLATION';
 
 export interface ServiceProgram {
@@ -45,7 +46,7 @@ async function assertRuns(file: string): Promise<void> {
 }
 
 export function programOf(
-  options: MacosServiceOptions,
+  options: AnyMacosServiceOptions,
   home: string,
   runner: MacosCommandRunner,
   root?: string,
@@ -174,11 +175,12 @@ export function programOf(
 
 /** What launchd is told about the service. */
 export function definitionOf(
-  options: MacosServiceOptions,
+  options: AnyMacosServiceOptions,
   program: ServiceProgram,
   { home, exitTimeoutSeconds }: { home: string; exitTimeoutSeconds: number },
 ): string {
   const { label, logPath } = options;
+  const { schedule } = modeOf(options);
   const associatedApp = options.associatedApp ?? options.bundle?.identifier;
   return renderLaunchdPlist({
     label,
@@ -192,8 +194,12 @@ export function definitionOf(
         [INSTALLATION_VARIABLE]: options.installation,
       }),
     },
-    keepAlive: true,
-    runAtLoad: true,
+    ...(schedule
+      ? {
+          ...{ keepAlive: false, runAtLoad: schedule.atLoad ?? false },
+          startInterval: schedule.everySeconds,
+        }
+      : { keepAlive: true, runAtLoad: true }),
     standardOutPath: logPath,
     standardErrorPath: logPath,
     throttleInterval: RESTART_PAUSE_SECONDS,

@@ -1,23 +1,37 @@
 import { PolledJsonFile } from '../files/polled-json';
 import type { JsonValueSchema } from '../files/regular-file';
+import { watchFile } from '../files/watch-file';
 import { abortReason } from '../internal/abort-race';
 import { messageOf } from '../internal/error-message';
 import { canonicalDigest } from '../internal/stable-digest';
 
-/** Outcome of one poll of a {@link ConfigSource}. */
+/** Outcome of one read of a {@link ConfigSource}. */
 export type ConfigSourceReading<TConfig> =
   | { readonly state: 'unchanged' }
   | { readonly state: 'missing' }
-  | { readonly state: 'invalid'; readonly detail: string; readonly failureKey: string }
+  | {
+      readonly state: 'invalid';
+      readonly detail: string;
+      readonly failureKey: string;
+      /** The source could not be read, so there may be a config nobody will tell of: ask again. */
+      readonly retryable?: boolean;
+    }
   | { readonly state: 'valid'; readonly config: TConfig; readonly digest: string };
 
-/** Polled source of validated configuration snapshots with stable digests. */
+/** Source of validated configuration snapshots with stable digests, which tells when one changed. */
 export interface ConfigSource<TConfig> {
   read(): ConfigSourceReading<TConfig> | Promise<ConfigSourceReading<TConfig>>;
+  /**
+   * Call `changed` after every change, and once after a time in which changes could be missed, such
+   * as a lost connection. It is called before the first `read`, and nothing is read without `changed`
+   * after that. Returns the way to stop. A source that cannot tell returns an empty function, and its
+   * owner calls `triggerReload`.
+   */
+  watch(changed: () => void, failed: (error: unknown) => void): () => void;
 }
 
-/** Options for {@link createPolledJsonConfigSource}. */
-export interface PolledJsonConfigSourceOptions<TConfig> {
+/** Options for {@link createJsonConfigSource}. */
+export interface JsonConfigSourceOptions<TConfig> {
   readonly path: string;
   readonly schema: JsonValueSchema<TConfig>;
   readonly maxBytes?: number;
@@ -26,7 +40,7 @@ export interface PolledJsonConfigSourceOptions<TConfig> {
   readonly digest?: (config: TConfig, text: string) => string;
 }
 
-/** Clock abstraction for deterministic polling and timeout tests. */
+/** Clock abstraction for deterministic retry and timeout tests. */
 export interface ConfigReloaderClock {
   now(): number;
   schedule(callback: () => void, delayMs: number): () => void;
@@ -115,22 +129,31 @@ export async function validateConfigValue<TConfig>(
   }
 }
 
-/** Create a {@link ConfigSource} backed by {@link PolledJsonFile} and {@link canonicalDigest}. */
-export function createPolledJsonConfigSource<TConfig>(
-  options: PolledJsonConfigSourceOptions<TConfig>,
+/**
+ * Create a {@link ConfigSource} over a JSON file: read with {@link PolledJsonFile}, told of by
+ * {@link watchFile}.
+ */
+export function createJsonConfigSource<TConfig>(
+  options: JsonConfigSourceOptions<TConfig>,
 ): ConfigSource<TConfig> {
   const polled = new PolledJsonFile(options.path, options.schema, {
     limit: options.maxBytes,
     maxCacheBytes: options.maxCacheBytes,
   });
+  let unread: ConfigSourceReading<TConfig> | undefined;
   return {
+    watch: (changed, failed) => watchFile(options.path, changed, { onError: failed }),
     read(): ConfigSourceReading<TConfig> {
       const changed = polled.readChanged();
-      if (changed === null) return { state: 'unchanged' };
+      if (changed === null) return unread ?? { state: 'unchanged' };
+      unread = undefined;
       if (changed.state === 'missing') return { state: 'missing' };
       if (changed.state === 'unreadable' || changed.state === 'invalid') {
         const failureKey = `${changed.state}:${canonicalDigest(changed.detail)}`;
-        return { state: 'invalid', detail: changed.detail, failureKey };
+        const reading = { state: 'invalid', detail: changed.detail, failureKey } as const;
+        if (changed.state === 'invalid') return reading;
+        unread = { ...reading, retryable: true };
+        return unread;
       }
       const digest = options.digest
         ? options.digest(changed.value, changed.text)

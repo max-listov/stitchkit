@@ -10,10 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import {
-  BoundedAdmissionPerKeyLimitsSchema,
-  createBoundedAdmission,
-} from '../src/application/admission';
+import { createBoundedAdmission } from '../src/application/admission';
 import { defineContract } from '../src/entrypoints/contract';
 import { defineRealtimeContract } from '../src/entrypoints/realtime';
 import {
@@ -1680,96 +1677,92 @@ describe('hot-path regressions (streaming, bounded-lines, admission, realtime)',
 
   test('createBoundedAdmission pre-parses static perKey limits and prunes dynamic resolver rate keys accurately', () => {
     let time = 1_000;
-    let parseCalls = 0;
-    const origParse = BoundedAdmissionPerKeyLimitsSchema.parse.bind(
-      BoundedAdmissionPerKeyLimitsSchema,
-    );
-    Object.defineProperty(BoundedAdmissionPerKeyLimitsSchema, 'parse', {
-      configurable: true,
-      value: (input: unknown) => {
-        parseCalls += 1;
-        return origParse(input);
+    let reads = 0;
+    /** One key's ceiling that counts how often it is read. */
+    const counted = () => ({
+      get maxConcurrent() {
+        reads += 1;
+        return 1;
       },
     });
-    try {
-      const staticAdmission = createBoundedAdmission({
-        clock: { now: () => time },
-        policy: {
-          global: { maxConcurrent: 10 },
-          perKey: { maxConcurrent: 1, maxKeys: 10 },
-        },
-      });
-      // Static perKey limits parsed once at construction, never again on repeated acquire/release.
-      expect(parseCalls).toBe(1);
-      for (let i = 0; i < 20; i += 1) {
-        const res = staticAdmission.acquire(`k${i}`);
-        expect(res.outcome).toBe('leased');
-        if (res.outcome === 'leased') {
-          expect(staticAdmission.acquire(`k${i}`)).toMatchObject({
-            outcome: 'refused',
-            reason: 'key-concurrency',
-          });
-          res.lease.release();
-        }
+    const staticAdmission = createBoundedAdmission({
+      clock: { now: () => time },
+      policy: {
+        global: { maxConcurrent: 10 },
+        perKey: Object.defineProperties(
+          { maxConcurrent: 1, maxKeys: 10 },
+          Object.getOwnPropertyDescriptors(counted()),
+        ),
+      },
+    });
+    // Static perKey limits read once at construction, never again on repeated acquire/release.
+    expect(reads).toBe(1);
+    for (let i = 0; i < 20; i += 1) {
+      const res = staticAdmission.acquire(`k${i}`);
+      expect(res.outcome).toBe('leased');
+      if (res.outcome === 'leased') {
+        expect(staticAdmission.acquire(`k${i}`)).toMatchObject({
+          outcome: 'refused',
+          reason: 'key-concurrency',
+        });
+        res.lease.release();
       }
-      expect(parseCalls).toBe(1);
-      expect(staticAdmission.getSnapshot()).toMatchObject({
-        active: 0,
-        keys: 0,
-        keyRateSamples: 0,
-      });
-
-      // Resolver mixing a rate-limited key and a non-rate-limited key (negative control: resolver still parses).
-      let upstreamAllow = true;
-      const dynamic = createBoundedAdmission({
-        clock: { now: () => time },
-        policy: {
-          global: { maxConcurrent: 10 },
-          perKey: {
-            maxKeys: 4,
-            limits: (key) =>
-              key === 'rated'
-                ? { maxConcurrent: 2, rate: { limit: 1, intervalMs: 500 } }
-                : { maxConcurrent: 2 },
-          },
-        },
-        upstream: {
-          acquire: () =>
-            upstreamAllow ? { released: false, release: () => undefined } : null,
-          run: async () => {
-            throw new Error('unused');
-          },
-        },
-      });
-      const fast = dynamic.acquire('fast');
-      expect(fast.outcome).toBe('leased');
-      if (fast.outcome === 'leased') fast.lease.release();
-      expect(parseCalls).toBe(2);
-      expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
-
-      // Upstream refusal rolls back keysWithRate cleanly.
-      upstreamAllow = false;
-      expect(dynamic.acquire('rated')).toEqual({
-        outcome: 'refused',
-        reason: 'upstream',
-      });
-      expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
-      upstreamAllow = true;
-
-      const rated = dynamic.acquire('rated');
-      expect(rated.outcome).toBe('leased');
-      if (rated.outcome === 'leased') rated.lease.release();
-      expect(dynamic.getSnapshot()).toMatchObject({ keys: 1, keyRateSamples: 1 });
-      expect(dynamic.acquire('rated')).toMatchObject({
-        outcome: 'refused',
-        reason: 'key-rate',
-      });
-      time += 500;
-      expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
-      expect(dynamic.acquire('rated').outcome).toBe('leased');
-    } finally {
-      Reflect.deleteProperty(BoundedAdmissionPerKeyLimitsSchema, 'parse');
     }
+    expect(reads).toBe(1);
+    expect(staticAdmission.getSnapshot()).toMatchObject({
+      active: 0,
+      keys: 0,
+      keyRateSamples: 0,
+    });
+
+    // Resolver mixing a rate-limited key and a non-rate-limited key (negative control: a resolver is still read).
+    let upstreamAllow = true;
+    const dynamic = createBoundedAdmission({
+      clock: { now: () => time },
+      policy: {
+        global: { maxConcurrent: 10 },
+        perKey: {
+          maxKeys: 4,
+          limits: (key) =>
+            key === 'rated'
+              ? { maxConcurrent: 2, rate: { limit: 1, intervalMs: 500 } }
+              : counted(),
+        },
+      },
+      upstream: {
+        acquire: () =>
+          upstreamAllow ? { released: false, release: () => undefined } : null,
+        run: async () => {
+          throw new Error('unused');
+        },
+      },
+    });
+    const fast = dynamic.acquire('fast');
+    expect(fast.outcome).toBe('leased');
+    if (fast.outcome === 'leased') fast.lease.release();
+    expect(reads).toBe(2);
+    expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
+
+    // Upstream refusal rolls back keysWithRate cleanly.
+    upstreamAllow = false;
+    expect(dynamic.acquire('rated')).toEqual({
+      outcome: 'refused',
+      reason: 'upstream',
+    });
+    expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
+    upstreamAllow = true;
+
+    const rated = dynamic.acquire('rated');
+    expect(rated.outcome).toBe('leased');
+    if (rated.outcome === 'leased') rated.lease.release();
+    expect(dynamic.getSnapshot()).toMatchObject({ keys: 1, keyRateSamples: 1 });
+    expect(dynamic.acquire('rated')).toMatchObject({
+      outcome: 'refused',
+      reason: 'key-rate',
+    });
+    time += 500;
+    expect(dynamic.getSnapshot()).toMatchObject({ keys: 0, keyRateSamples: 0 });
+    expect(dynamic.acquire('rated').outcome).toBe('leased');
   });
 
   test('bindRealtimeServer room emitters validate payloads, preserve acks/onRejected, and work detached', () => {

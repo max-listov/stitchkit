@@ -1,7 +1,6 @@
 import { type ZodType, z } from 'zod';
-import { dereferenced } from './json-schema-ref';
+import { inputFields } from './input-fields';
 import { isUnsafeKey } from './safe-json';
-import { isRecord } from './typed';
 
 const PARAM_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -109,20 +108,15 @@ export function resolveRouteParamsSchema(
     return z.object(shape);
   }
 
-  // Coverage is read off the input JSON Schema with unrepresentable members
-  // allowed through — a `z.coerce.date()` field is a fine path param and has
-  // no JSON Schema form; only the property *names* matter here.
-  const jsonSchema = dereferenced(
-    z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }),
-  );
-  const properties = jsonSchema.properties;
-  if (!isRecord(properties)) {
+  // Only the names matter here: what a field takes may have no JSON Schema form, as `z.coerce.date()`.
+  const fields = inputFields(schema);
+  if (!fields) {
     throw new Error(
       `Route params schema for path "${path}" must be an object schema with a property per path field`,
     );
   }
   for (const parameter of parameters) {
-    if (!(parameter.name in properties)) {
+    if (!fields.names.has(parameter.name)) {
       const kind = parameter.kind === 'wildcard' ? 'wildcard' : 'path';
       throw new Error(
         `Route params schema for path "${path}" is missing ${kind} field "${parameter.name}"`,
@@ -132,9 +126,8 @@ export function resolveRouteParamsSchema(
   // A required field the path never supplies would fail every request at
   // validation; an optional one is harmless and left alone.
   const names = new Set(parameters.map((parameter) => parameter.name));
-  const required = Array.isArray(jsonSchema.required) ? jsonSchema.required : [];
-  for (const field of required) {
-    if (typeof field === 'string' && !names.has(field)) {
+  for (const field of fields.required) {
+    if (!names.has(field)) {
       throw new Error(
         `Route params schema for path "${path}" requires field "${field}" that the path does not carry`,
       );

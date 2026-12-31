@@ -133,13 +133,30 @@ export function withDeclaredRefusals<THandler extends OperationHandler>(
     refused.cause = error;
     return refused;
   };
-  async function* streamed(source: AsyncIterable<unknown>): AsyncGenerator<unknown> {
-    try {
-      yield* source;
-    } catch (error) {
-      throw held(error);
-    }
-  }
+  // Not a generator: its `return` waits for a `next` that is still open, so a source would not hear
+  // that its reader has left until it has something to say again.
+  const streamed = (source: AsyncIterable<unknown>): AsyncIterable<unknown> => ({
+    [Symbol.asyncIterator]() {
+      const items = source[Symbol.asyncIterator]();
+      return {
+        async next() {
+          try {
+            return await items.next();
+          } catch (error) {
+            throw held(error);
+          }
+        },
+        async return() {
+          try {
+            await items.return?.();
+          } catch (error) {
+            throw held(error);
+          }
+          return { done: true, value: undefined };
+        },
+      };
+    },
+  });
   return async (ctx: RuntimeContext) => {
     let result: unknown;
     try {

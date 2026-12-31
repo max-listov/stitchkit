@@ -284,6 +284,18 @@ async function waitForStableLaunchdJob(
 export async function reloadLaunchdJob(
   options: ReloadLaunchdJobOptions,
 ): Promise<LaunchdReloadResult> {
+  const { settled, domain } = await replaceLaunchdJob(options, waitForStableLaunchdJob);
+  return {
+    ...{ label: options.label, domain, digest: computeSha256Hex(options.content) },
+    ...settled,
+  };
+}
+
+/** The same for a job of any kind: `settle` says when it is as it should be, and throws when it is not. */
+export async function replaceLaunchdJob<Settled>(
+  options: ReloadLaunchdJobOptions,
+  settle: (...args: Parameters<typeof waitForStableLaunchdJob>) => Promise<Settled>,
+): Promise<{ readonly settled: Settled; readonly domain: LaunchdDomain }> {
   assertValidLaunchdLabel(options.label);
   assertValidLaunchdDomainOptions(options.uid, options.domain);
   assertAbsolutePlistPath(options.plistPath);
@@ -386,7 +398,7 @@ export async function reloadLaunchdJob(
       );
     }
 
-    const settled = await waitForStableLaunchdJob(
+    const settled = await settle(
       options.label,
       domain,
       options.expectedProgram,
@@ -396,14 +408,7 @@ export async function reloadLaunchdJob(
       adapter,
     );
 
-    return {
-      label: options.label,
-      domain,
-      digest: computeSha256Hex(options.content),
-      pid: settled.pid,
-      program: settled.program,
-      stableForMs: settled.stableForMs,
-    };
+    return { settled, domain };
   } catch (cause) {
     let rolledBack = false;
     let rollbackError: unknown;

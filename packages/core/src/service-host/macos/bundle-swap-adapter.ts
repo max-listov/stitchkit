@@ -17,15 +17,23 @@ export interface MacosBundleSwapAdapter {
   forgetRegistration(appPath: string): Promise<void>;
 }
 
+const swapAt = () => requireDarwinServiceHostMethod(loadDarwinBinding(), 'renameSwapAt');
+
+/**
+ * Loads what the swap needs. macOS checks a native module when it is loaded for the first time, which held
+ * up an installation for a quarter of a second with the old app already gone. It is also the time to learn
+ * that the module is not there.
+ */
+export function prepareSwapDarwin(): void {
+  swapAt();
+}
+
 /** Atomically exchange two directories using pinned `dirfd`s and `renameatx_np(..., RENAME_SWAP)`. */
 export async function swapDirectoriesDarwin(
   fromDirPath: string,
   toDirPath: string,
 ): Promise<void> {
-  const renameSwapAt = requireDarwinServiceHostMethod(
-    loadDarwinBinding(),
-    'renameSwapAt',
-  );
+  const renameSwapAt = swapAt();
   const flags = fsConstants.O_RDONLY | fsConstants.O_DIRECTORY;
   const fromParent = await open(dirname(fromDirPath), flags);
   try {

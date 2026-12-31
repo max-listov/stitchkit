@@ -6,7 +6,7 @@ import type {
   BoundedAdmissionPerKeyLimits,
   BoundedAdmissionPolicy,
   BoundedRateBudget,
-} from './admission';
+} from './admission-schema';
 
 export interface RateSample {
   readonly at: number;

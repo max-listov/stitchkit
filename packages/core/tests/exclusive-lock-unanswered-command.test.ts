@@ -129,6 +129,10 @@ describe('a zombie probe whose command end is never reported', () => {
     expect(
       await isZombieProcess(4242, {
         procRoot: absent,
+        // A Mac answers by itself; here nothing but the command may.
+        readState: () => {
+          throw new Error('no addon');
+        },
         launch: command.launch,
         timeoutMs: 100,
       }),

@@ -12,6 +12,12 @@ step is overwritten by the next release.
 
 ## [Unreleased]
 
+A check of a new project never gets a port that a browser refuses to open.
+
+### Fixed
+
+- The ports that a project takes for its checks leave out 6679 too, which browsers and `fetch` refuse to open.
+
 ## [0.11.4] - 2026-12-29
 
 A new local service gives other products a typed client, packed as an archive and proven in an empty project.

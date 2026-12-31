@@ -23,6 +23,9 @@ const { exitCode, stdout } = await runNativeCommand({
 console.log(exitCode, new TextDecoder().decode(stdout))
 ```
 
+A program that only writes files takes `writeFileAtomic` from `stitchkit/files/atomic`. It is the same function, and
+neither Zod nor the managed files load with it: about 3 300 objects of memory and not 21 700.
+
 When the answer is text, `runTextCommand` is shorter: [a command that answers in text](#a-command-that-answers-in-text).
 
 The examples use public imports and run the same in Bun >= 1.4 and Node >= 22.3.
@@ -200,6 +203,58 @@ descriptor-relative containment against a hostile concurrent ancestor replacemen
 switch to treat ancestors as safe: the portable owner has no such capability. Metadata stability does
 not prove an immutable snapshot against an arbitrary hostile writer; use an application lock or
 immutable publication.
+
+## Hear of a changed file
+
+```ts
+import { readFileSync } from 'node:fs'
+import { watchFile } from 'stitchkit/files'
+
+const read = () => use(readFileSync('/srv/app/words.txt', 'utf8'))
+const stop = watchFile('/srv/app/words.txt', read, { onError: (error) => console.error(error) })
+read()
+```
+
+`watchFile` calls back after the file was written, replaced, removed or made, and has no timer while
+nothing happens. It follows links and directories that are not there yet. Start it before the first
+read, so that nothing falls between the two. It may also call when nothing changed, so compare what you
+read. A file written in several steps is told once, 50 ms after the first of them (`settleMs`).
+
+`onError` hears once that the system refuses to watch, for example at its limit of watchers; it is
+tried again after a growing pause. With `keepAlive: false` the watch does not keep the process alive.
+
+The directory that holds the file may be replaced as a whole, by two renames: that is told, and so is what is
+written in the new one. A directory above that one is not followed this way, nor one that lies in the root of
+the disk.
+
+So it listens to the directory of the file and to the one above. Other entries that are written there all the
+time wake the process too, without a call. On a Mac that goes for everything below those directories. Give
+such a file a directory of its own, in a place that is quiet.
+
+The system tells only of changes made on this machine. A file on a network disk that another machine
+writes is not told of.
+
+### Watches of your own on a Mac
+
+On a Mac one `fs.watch` is not independent of another. When any of them is opened or closed, the system
+tells nobody of what is written in that moment, not even later. So open every watch of a process at one
+place, and look yourself when something may have been missed:
+
+```ts
+import { watching } from 'stitchkit/files'
+
+const watch = watching.open('/srv/app/inbox', () => readInbox())
+const forget = watching.onMissed(() => readInbox())
+```
+
+`onMissed` calls once for many openings and closings, after they are over, with the time at which the first
+of them began. Where they follow each other without a pause it calls every five seconds meanwhile
+(`everyMs`), and never more often. `heard()` resolves when what is written from
+now on is heard. On other systems `onMissed` is never called. A watch that is kept open disturbs nobody,
+so do not open it anew after each event. `watchFile` and the rest of this package follow the same rules.
+
+For a config of a running service take [`startConfigReloader`](../api/reference.md#in-process-config-reloader)
+with `createJsonConfigSource`, which uses it.
 
 ## Commands
 
@@ -403,7 +458,7 @@ application does not read a flag or filename. The built file is self-contained; 
 
 #### The guard of a built entry
 
-On Linux keep the package installed where you can, in a `node_modules` above the built file, as a server of
+Keep the package installed where you can, in a `node_modules` above the built file, as a server of
 a workspace has it anyway. The guard is then the small native program of the package. Without it, each command
 with `ownerLoss: 'terminate'` starts the whole built file a second time, which costs a large one seconds of a
 slow processor and its memory. The host says so once, as a process warning with the code
@@ -414,8 +469,11 @@ command:
 STITCHKIT_OWNER_LOSS_GUARD=/opt/stitchkit/native-guard/bin/owner-loss-guard-linux-x64
 ```
 
-The package has no such program for a Mac: compile it with `clang` from `nativeOwnerLossGuardSourcePath()`
-and name it the same way. There is no warning there.
+A Mac has its own two, `owner-loss-guard-darwin-arm64` and `owner-loss-guard-darwin-x64`, and the same warning.
+
+A program compiled into one file has no package beside it and is its own guard: every such command starts the
+whole program once more, with the memory of a Bun. `buildBunProgram({ guard: true })` puts the small guard beside
+it, as `<program>-guard`, and it is used from there ([guide](local-service.md#give-it-a-small-guard)).
 
 #### Verifying a built entry
 
@@ -912,7 +970,7 @@ that must carry the Darwin addon uses the packaging plugin of the next section; 
 a static loader enters a bundle.
 
 Only these calls load the addon, and only on macOS: process identity (`observeProcessInstance`
-and `probeProcessOwner`), every exclusive lock (`withExclusiveLock` and what is built on it, such
+and `probeProcessOwner`), `isProcessRunning`, which asks `ps` when there is no addon, every exclusive lock (`withExclusiveLock` and what is built on it, such
 as the file state store and the diagnostic journal, and the startup lock of `createServer({ unix })`), the contained file operations of the Agent
 coding tools and `--output-dir` downloads of `stitchkit/cli`. Without the addon a download refuses, and a lock still works, but it cannot record or check its owner's
 identity, so a lock held by a crashed owner is not reclaimed. The managed file boundary

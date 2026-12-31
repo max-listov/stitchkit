@@ -186,6 +186,8 @@ describe.skipIf(!Bun.which('cc'))('a launchd job of somebody else', () => {
       NODE_COMPILE_CACHE: path('cache'),
       LD_PRELOAD_NAME: 'x',
       BUN_OPTIONS: `--preload ${foreign}`,
+      BUN_GC_TIMER_INTERVAL: '10000',
+      BUN_GC_TIMER_INTERVAL_2: '1',
       __STITCHKIT_OWN_RIGHTS: '1',
     };
     expect(start([program, 'tool'], { PATH: job.PATH }).out).toBe(FOREIGN);
@@ -205,6 +207,7 @@ describe.skipIf(!Bun.which('cc'))('a launchd job of somebody else', () => {
       LOGNAME: account.username,
       LC_ALL: 'C',
       HOME_PORT: '1',
+      BUN_GC_TIMER_INTERVAL: '10000',
     });
 
     const own = launcher({
@@ -219,11 +222,18 @@ describe.skipIf(!Bun.which('cc'))('a launchd job of somebody else', () => {
     const file = launcher({ commands: 'any' });
     expect(start([file, 'check', foreign]).out).toBe(FOREIGN);
     const { cwd, env } = JSON.parse(
-      start([file, 'x'], { ANY: '1', BUN_OPTIONS: '--smol' }, path('bin')).out,
+      start(
+        [file, 'x'],
+        {
+          ...{ ANY: '1', BUN_OPTIONS: '--smol', BUN_BE_BUN: '1', NODE_PATH: root },
+          ...{ BUN_GC_TIMER_INTERVAL: '10000', BUN_GC_TIMER_INTERVAL_2: '1' },
+        },
+        path('bin'),
+      ).out,
     );
     expect({ cwd, env }).toEqual({
       cwd: path('bin'),
-      env: { PATH: '/usr/bin:/bin', ANY: '1' },
+      env: { PATH: '/usr/bin:/bin', ANY: '1', BUN_GC_TIMER_INTERVAL: '10000' },
     });
   }, 30_000);
 

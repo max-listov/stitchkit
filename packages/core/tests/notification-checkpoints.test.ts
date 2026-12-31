@@ -299,7 +299,7 @@ test('a store failure while recording a receipt is not mistaken for a receipt to
   let writes = 0;
   let sends = 0;
   const store: typeof inner = {
-    read: () => inner.read(),
+    ...inner,
     update: (change) => {
       writes++;
       if (failNext) {

@@ -24,7 +24,9 @@ export interface MacosOwnerQuestion {
   /** What macOS shows after the name of the app: “Home wants to <reason>”. Up to 300 characters. */
   readonly reason: string;
   /** What an app with a window of its own shows besides. */
-  readonly details?: readonly { readonly label: string; readonly value: string }[];
+  readonly details?:
+    | readonly { readonly label: string; readonly value: string }[]
+    | undefined;
   /**
    * What the question is about, for example the ID of a request. While it stands, the same key is
    * not asked again, and `isAsking` knows it.

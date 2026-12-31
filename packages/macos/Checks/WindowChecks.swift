@@ -18,6 +18,7 @@ extension ShellCheck {
         group("live place", livePlace)
         group("sides", sides)
         group("toolbar", toolbar)
+        group("stands", stands)
         group("show", show)
         group("program", program)
         group("service", service)
@@ -415,6 +416,37 @@ extension ShellCheck {
         }
     }
 
+    /// Another app may open or close a window of its own meanwhile, so only those that are in both count.
+    private static func keptOrder(_ before: [Int], _ after: [Int]) -> Bool {
+        before.filter(after.contains) == after.filter(before.contains)
+    }
+
+    /// Only what covers a window stands before it, and not what the system lists before it.
+    static func stands() {
+        func at(_ number: Int, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat)
+            -> StitchStands.Shown
+        { .init(number: number, frame: .init(x: x, y: y, width: width, height: height)) }
+        let main = at(1, 0, 33, 1728, 1084)
+        let (hidden, beside) = (at(2, 2158, 1591, 1000, 1052), at(3, 1728, 33, 400, 1084))
+        let corner = at(4, 1700, 1100, 300, 300)
+        func told(_ windows: [StitchStands.Shown], parts: Set<Int> = []) -> StitchStands {
+            .among(windows, number: 1, parts: parts)
+        }
+        expect(told([main]) == .front, "alone")
+        expect(told([hidden, main]) == .front, "a window on another screen covers nothing")
+        expect(told([beside, main]) == .front, "nor does one that only touches it")
+        expect(told([main, corner]) == .front, "nor one below it")
+        expect(told([hidden, corner, main]) == .behind, "one that covers a corner does")
+        expect(told([corner, main], parts: [4]) == .front, "but not its own sheet")
+        expect(told([corner, hidden, main], parts: [2]) == .behind, "whatever else belongs to it")
+        expect(told([hidden]) == .behind, "a window that is not on a screen stands before nothing")
+
+        let shown = NSWindow.stitchShown
+        let others = others()
+        expect(shown.map(\.number).filter(others.contains) == others, "the system tells every place")
+        expect(shown.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 }, "and every size")
+    }
+
     private static func show() {
         var place = "home"
         let main = StitchWindow(.init(size: .init(width: 400, height: 300))) { label("page") }
@@ -432,14 +464,21 @@ extension ShellCheck {
             let around = others()
             let opened = await show.answer("devices", front: false)
             expect(opened.place == "devices" && opened.stands != .closed, "the place is open")
-            expect(around.isEmpty || opened.stands == .behind, "behind the other apps: \(opened.stands)")
-            expect(others() == around, "whose windows keep their order")
+            let number = main.window?.windowNumber
+            let frame = NSWindow.stitchShown.first { $0.number == number }?.frame ?? .null
+            let isCovered = NSWindow.stitchShown.contains {
+                around.contains($0.number) && $0.frame.intersects(frame)
+            }
+            expect(
+                opened.stands == (isOnScreen && !isCovered ? .front : .behind),
+                "behind the apps that cover it: \(opened.stands)")
+            expect(keptOrder(around, others()), "whose windows keep their order")
             let front = await show.answer(nil, front: true)
             expect(front.place == "devices", "the place stays")
             // No place among the others can be told of a window that nobody sees.
             expect(!isOnScreen || front.stands == .front, "it stands before the others")
             expect(!isInFront, "and the keyboard is left alone")
-            expect(others() == around, "the others keep their order below it")
+            expect(keptOrder(around, others()), "the others keep their order below it")
             guard let window = main.window else { return expect(false, "the window") }
             let sheet = NSPanel(
                 contentRect: .init(x: 0, y: 0, width: 100, height: 60), styleMask: [.titled],
@@ -448,6 +487,7 @@ extension ShellCheck {
             window.beginSheet(sheet, completionHandler: nil)
             let busy = await show.answer("energy", front: false)
             expect(busy.isBusy && busy.place == "devices", "nobody loses what is being filled in")
+            expect(!isOnScreen || busy.stands == .front, "its own sheet does not cover it: \(busy.stands)")
             window.endSheet(sheet)
         }
         main.close()

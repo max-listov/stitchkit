@@ -510,6 +510,10 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'a cache expiry instant',
   "local-service/receipts.ts: assertPositiveSafeInteger('createCommandReceipts retentionMs', config.retentionMs);":
     'an age',
+  "local-service/access.ts: assertPositiveSafeInteger('createLocalAccessStore requestTtlMs', config.requestTtlMs);":
+    'an expiry instant',
+  "local-service/access.ts: assertPositiveSafeInteger('createLocalAccessStore deniedForMs', config.deniedForMs);":
+    'an age',
   "local-service/clients.ts: assertPositiveSafeInteger('createLocalClientStore requestTtlMs', config.requestTtlMs);":
     'an expiry instant',
   // Waits measured against a clock in short polls, or handed to the database as text.
@@ -537,8 +541,6 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
   "agent-runtime/stores/schedule-records.ts: assertPositiveSafeInteger('Schedule delay', delay);":
     'a durable schedule, stepped by scheduleAt in agent-runtime/stores/schedules.ts',
   // A domain range inside the timer range, answered with the owner's own error.
-  'application/watch-hub-core.ts: if (!Number.isInteger(config.reconcileIntervalMs) ||':
-    'a domain range of 10 to 3 600 000 ms',
   ...Object.fromEntries(
     [
       "browser/session-refresh-policy.ts: assertOptionInRange('refreshTimeoutMs', timeout, 1, 3_600_000);",
@@ -562,6 +564,9 @@ const durationsThatAreNotTimerOptions: Record<string, string> = {
     'the age of the last look',
   "products/updates.ts: assertPositiveSafeInteger('retryMs', retryMs);":
     'the age of the last attempt',
+  // The width of a rate window, compared with the ages of its samples.
+  'application/admission-policy.ts: assertLimit(`${name}.intervalMs`, intervalMs);':
+    'the width of a rate window',
   // Manual time: a fake clock that never reaches a platform timer.
   "testing/manual-clock.ts: if (!Number.isFinite(startMs)) throw new RangeError('startMs must be a finite number');":
     'manual time',

@@ -6,7 +6,12 @@ import { ownAccountHome } from '../internal/account-home';
 import { compileWithBun } from '../internal/bun-compile';
 import { assertTimerMs, withSignalDeadline } from '../internal/deadline';
 import { BunProgramError } from './bun-program-error';
-import { nativePlugins, signedAddons, stageFiles } from './bun-program-parts';
+import {
+  nativePlugins,
+  type PartSigning,
+  signedAddons,
+  stageFiles,
+} from './bun-program-parts';
 import { resolveSigningIdentity, signBundle } from './macos/codesign';
 import {
   type VerifiedCodeObjectSignature,
@@ -14,6 +19,7 @@ import {
 } from './macos/codesign-verify';
 import { removeSignatureOfBun } from './macos/intel-program';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from './macos/runner';
+import { guardFor, guardPathOf, placeGuard } from './program-guard';
 
 /**
  * The entitlements of a program compiled by Bun: it makes machine code from JavaScript while it runs,
@@ -94,6 +100,13 @@ export interface BuildBunProgramOptions {
    */
   readonly splitting?: boolean;
   /**
+   * Puts the guard of `runNativeCommand({ ownerLoss: 'terminate' })` beside the program, as `<outputPath>-guard`.
+   * It is a native file of some 70 KB; without it every such command starts the whole program once more.
+   * Release both files. `installProgram`, `installMacosProgram` and `processes` of a service take it along.
+   * Default `false`: the program stays the only file.
+   */
+  readonly guard?: boolean;
+  /**
    * Plugins of the program, for example one that makes a module during the build. Those of StitchKit
    * go first, so an addon that is a file is signed whoever asks for it. They run in this process, and
    * the compiler in another one: `onBeforeParse`, whose code is native, is refused.
@@ -145,6 +158,8 @@ export interface BuiltBunProgram {
   readonly inputs: readonly string[];
   /** Who signed it; `null` without `signing`. */
   readonly signature: { readonly teamIdentifier: string; readonly cdHash: string } | null;
+  /** Absolute path of the guard beside it; `null` without `guard`. */
+  readonly guard: string | null;
 }
 
 type Signing = NonNullable<BuildBunProgramOptions['signing']>;
@@ -223,6 +238,7 @@ async function buildUntil(
     minify = false,
     bytecode = false,
     splitting = false,
+    guard = false,
     signing,
     runner = createDefaultMacosCommandRunner(),
   } = options;
@@ -247,6 +263,8 @@ async function buildUntil(
       `buildBunProgram: signing is for a Mac, and the program is for ${target}`,
     );
   const architecture = target?.split('-')[2] ?? process.arch;
+  const system = target?.split('-')[1] ?? process.platform;
+  const shippedGuard = guard ? guardFor(system, architecture) : undefined;
   const native = isForMac
     ? nativePlugins(architecture)
     : { addons: new Map(), plugins: [] };
@@ -263,16 +281,14 @@ async function buildUntil(
       directory: join(work, 'files'),
       program: basename(outputPath),
     });
+    const parts: PartSigning | undefined = signing &&
+      signer && {
+        ...{ ...signing, ...signer, work },
+        kept: join(cachesDir, 'stitchkit', 'signed-addons'),
+      };
     // The first plugin that answers for a file wins, so the signed addon goes before the plain one.
     const plugins = [
-      ...(signing && signer
-        ? [
-            signedAddons({
-              ...{ ...signing, ...signer, addons: native.addons, work },
-              kept: join(cachesDir, 'stitchkit', 'signed-addons'),
-            }),
-          ]
-        : []),
+      ...(parts ? [signedAddons({ ...parts, addons: native.addons })] : []),
       ...native.plugins,
       ...(options.plugins ?? []),
     ];
@@ -295,13 +311,16 @@ async function buildUntil(
     if (isForMac && architecture === 'x64') await removeSignatureOfBun(outfile);
     const signed = signing && signer && (await sign(outfile, work, signing, signer));
     signal?.throwIfAborted();
+    if (shippedGuard) await placeGuard(shippedGuard, outfile, parts);
     await rename(outfile, outputPath);
+    if (shippedGuard) await rename(guardPathOf(outfile), guardPathOf(outputPath));
     return {
       path: outputPath,
       inputs: [...new Set([...inputs, ...sources])].sort(),
       signature: signed
         ? { teamIdentifier: signed.teamIdentifier, cdHash: signed.cdHash }
         : null,
+      guard: shippedGuard ? guardPathOf(outputPath) : null,
     };
   } finally {
     await rm(work, { recursive: true, force: true });

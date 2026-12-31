@@ -50,6 +50,10 @@ export async function writeFilesChanged(
   return paths;
 }
 
+/** Where the compiler writes what it knows of the types it was asked about, for each source. */
+export const constantsOf = (directory: string, source: string) =>
+  join(directory, 'objects', `${basename(source)}.constants.json`);
+
 /**
  * Tells the compiler where it keeps what it made of each file. A program is linked from the files of
  * this list only, so one that was removed or renamed leaves nothing behind.
@@ -67,6 +71,8 @@ export async function keepObjects(
     map[path] = {
       object: join(objects, `${basename(path)}.o`),
       'swift-dependencies': join(objects, `${basename(path)}.swiftdeps`),
+      // Written only when the compiler is asked for it.
+      'const-values': constantsOf(directory, path),
     };
   const mapPath = join(directory, 'files.json');
   await writeChanged(mapPath, JSON.stringify(map));

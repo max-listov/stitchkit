@@ -20,6 +20,7 @@ import {
 import {
   createDefaultMacosBundleSwapAdapter,
   type MacosBundleSwapAdapter,
+  prepareSwapDarwin,
   safeForget,
   safeRegister,
 } from './bundle-swap-adapter';
@@ -44,6 +45,16 @@ export interface ReplaceAppBundleOptions<TVerified = void> {
     appPath: string,
     phase: ReplaceAppBundlePhase,
   ) => Promise<TVerified> | TVerified;
+  /**
+   * Called when the candidate is copied and verified, right before it takes the place: for what has to
+   * be short, such as asking the running app to quit. Throwing leaves everything as it was.
+   */
+  beforeSwap?: () => Promise<void> | void;
+  /**
+   * Called when the new bundle is in its place, verified and registered, before the leftovers are
+   * tidied up: for starting it. Throwing does not take the new bundle away.
+   */
+  afterSwap?: () => Promise<void> | void;
   /** Maintain LaunchServices registrations across the swap lifecycle (default: `true`). */
   registerWithLaunchServices?: boolean;
   /** Override staging root discovery options (`watchedDirs`, `cachesDir`, `deviceId`, `realpathFn`). */
@@ -389,10 +400,22 @@ export async function replaceAppBundle<TVerified = void>(
       }
     }
 
+    if (actualName !== null && !isCaseRename && !options.adapter?.swapDirectories)
+      try {
+        prepareSwapDarwin();
+      } catch (cause) {
+        throw new MacosBundleInstallError(
+          'SWAP_FAILED',
+          `Failed to install staged bundle into ${bundlePath}: ${messageOf(cause)}`,
+          { cause, rolledBack: false },
+        );
+      }
+    await options.beforeSwap?.();
     const verified =
       isCaseRename && existingPath !== null && backupPath !== null
         ? await executeCaseRenameReplace(run, existingPath, backupPath)
         : await executeStandardReplace(run, actualName !== null);
+    await options.afterSwap?.();
     // The bundle is in its place, so what cannot be tidied up is no failure.
     await removeAbandonedCandidates({
       stagingRoot,

@@ -4,9 +4,8 @@
  * Node/Bun server-only (`node:dns/promises`, `node:net`) — never import from a
  * browser-safe entrypoint.
  */
-import { lookup as dnsLookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { abortReason, raceAbort } from './abort-race';
+import { nodeDns, nodeNet } from './node-builtins';
 import { isIpv4MappedIpv6 as isMappedV6, isPublicIp } from './request';
 import { SafeFetchError } from './safe-fetch-error';
 
@@ -54,7 +53,7 @@ export type ParsedPrivateHostAllowlist =
 
 /** Default Node DNS resolver returning all A/AAAA records without ambient IPv4-mapping. */
 const defaultSafeFetchLookup: SafeFetchLookup = async (hostname) => {
-  const records = await dnsLookup(hostname, { all: true });
+  const records = await nodeDns().lookup(hostname, { all: true });
   const list = Array.isArray(records) ? records : [records];
   return list.map((record) => record.address);
 };
@@ -78,7 +77,7 @@ export function isIpv4MappedIpv6(address: string): boolean {
 function normalizeHostname(raw: string): string | null {
   const lower = stripIpv6Brackets(raw).toLowerCase();
   if (!lower) return null;
-  if (isIP(lower) !== 0) return lower;
+  if (nodeNet().isIP(lower) !== 0) return lower;
   const trimmed = lower.endsWith('.') ? lower.slice(0, -1) : lower;
   if (
     !trimmed ||
@@ -120,7 +119,7 @@ export function parseAllowPrivateHosts(
     ) {
       throw new TypeError(`Invalid allowPrivateHosts entry ${JSON.stringify(raw)}`);
     }
-    const candidate = isIP(raw) === 6 ? `http://[${raw}]/` : `http://${raw}/`;
+    const candidate = nodeNet().isIP(raw) === 6 ? `http://[${raw}]/` : `http://${raw}/`;
     let parsed: URL;
     try {
       parsed = new URL(candidate);
@@ -148,7 +147,7 @@ export function parseAllowPrivateHosts(
         ? bracketedPort.startsWith(':')
           ? bracketedPort.slice(1)
           : undefined
-        : isIP(raw) === 6
+        : nodeNet().isIP(raw) === 6
           ? undefined
           : raw.includes(':')
             ? raw.slice(raw.lastIndexOf(':') + 1)
@@ -224,7 +223,7 @@ function validateLookupAddress(raw: unknown): ResolvedPinnedAddress {
   ) {
     throw new SafeFetchError('dns-invalid', 'DNS lookup returned an invalid IP address');
   }
-  const family = isIP(raw);
+  const family = nodeNet().isIP(raw);
   if (family !== 4 && family !== 6) {
     throw new SafeFetchError('dns-invalid', 'DNS lookup returned a non-IP address');
   }
@@ -274,7 +273,7 @@ export async function resolveHopAddress(input: {
 
   if (signal?.aborted) throw abortReason(signal);
 
-  const ipFamily = isIP(bareHost);
+  const ipFamily = nodeNet().isIP(bareHost);
   if (ipFamily === 4 || ipFamily === 6) {
     if (!allowPrivateThisHop && (isIpv4MappedIpv6(bareHost) || !isPublicIp(bareHost))) {
       throw new SafeFetchError('private-address', 'refusing to fetch a private address');

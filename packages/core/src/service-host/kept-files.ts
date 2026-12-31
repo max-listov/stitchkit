@@ -5,7 +5,9 @@
  */
 import { link, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { isNativeOwnerLossGuardBinary } from '../process/native-guard';
 import { statOf } from './file-stat';
+import { guardPathOf } from './program-guard';
 import type { ServicePrograms } from './service-programs';
 
 export interface KeptFiles {
@@ -27,7 +29,9 @@ export async function keepFiles(
   const names = (await programs?.standing()) ?? [];
   // Another name is a change of the file itself, and whoever reads the program then would see it.
   const replaceable =
-    files.length === 0 && (await areNamed()) ? [] : [...names, ...files];
+    files.length === 0 && (await areNamed())
+      ? []
+      : [...names, ...files, ...files.map(guardPathOf)];
   const kept: { readonly path: string; readonly aside: string }[] = [];
   const isReplaced = async ({ path, aside }: (typeof kept)[number]) =>
     (await statOf(path))?.ino !== (await statOf(aside))?.ino;
@@ -50,6 +54,8 @@ export async function keepFiles(
     throw error;
   }
   const paths = new Set([...names, ...kept.map(({ path }) => path)]);
+  // An installation may bring the first guard, and the program before it had none.
+  const guardless = files.map(guardPathOf).filter((guard) => !paths.has(guard));
 
   return {
     holds: (program) => paths.has(program),
@@ -66,6 +72,8 @@ export async function keepFiles(
       for (const each of kept.splice(0))
         if (await isReplaced(each)) await rename(each.aside, each.path);
         else await rm(each.aside);
+      for (const guard of guardless)
+        if (isNativeOwnerLossGuardBinary(guard)) await rm(guard);
       await programs?.removeOthers(names);
     },
 

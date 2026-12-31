@@ -113,7 +113,6 @@ export interface WatchReadRequest {
 }
 
 export interface WatchHubConfig {
-  readonly reconcileIntervalMs?: number;
   readonly maxSources?: number;
   readonly maxSubscribers?: number;
   /**
@@ -146,7 +145,13 @@ export interface WatchHubConfig {
    * The read is still paid.
    */
   invalidatedBy(operation: WatchOperation, args: unknown): readonly string[];
-  /** Subscribe to a topic; returns the unsubscribe. Normally an event bus's `on`. */
+  /**
+   * Subscribe to a topic; returns the unsubscribe. Normally an event bus's `on`.
+   *
+   * The hub reads when it is told to and never looks by itself. A source that can lose an
+   * announcement, such as a connection to another process, calls {@link WatchHub.reconcile} when it
+   * is connected again.
+   */
   subscribe(topic: string, listener: () => void): () => void;
   /** The most keys one subscriber may watch at once. Default 64. */
   maxWatchesPerSubscriber?: number;
@@ -182,6 +187,11 @@ export interface WatchHubConfig {
 export interface WatchHub {
   attach(subscriber: WatchSubscriber, scope?: WatchAdmissionScope): AttachedWatcher;
   /**
+   * Read every watched answer once more, because announcements may have been missed: the source of
+   * them was connected again, or the machine woke. What did not change is not sent.
+   */
+  reconcile(): void;
+  /**
    * How many reads have actually been performed.
    *
    * Exposed because "two browsers, one read" is only a claim until something
@@ -213,6 +223,7 @@ export function createWatchHub(config: WatchHubConfig): WatchHub {
   const hub = new WatchHubCore(config);
   return {
     attach: (subscriber, scope) => hub.attach(subscriber, scope),
+    reconcile: () => hub.reconcile(),
     readCount: () => hub.reads,
     size: () => hub.sources.size,
     close: () => hub.close(),

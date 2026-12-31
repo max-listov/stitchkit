@@ -4,16 +4,6 @@ import {
   ParkAbortedError,
   type StepDurabilityLedger,
 } from './contract';
-/** The wall clock and an unreferenced timer; a wait past the timer ceiling steps through `scheduleAt`. */
-export const systemClock: DurabilityClock = {
-  now: () => Date.now(),
-  schedule(callback, delayMs) {
-    const timer = setTimeout(callback, delayMs);
-    timer.unref();
-    return { cancel: () => clearTimeout(timer) };
-  },
-};
-
 /**
  * In-flight steps of one process, keyed by the full durable key and removed as
  * soon as they settle.

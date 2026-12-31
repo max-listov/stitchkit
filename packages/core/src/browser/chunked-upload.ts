@@ -4,13 +4,16 @@
  * of its contract. The driver owns only the protocol's rules:
  *
  * - the client mints the upload id, so a repeated `init` is the same upload;
- * - parts go in order, each repeated on a failure that may pass (the network,
- *   a timeout, `429`, `5xx`) with a doubling pause — a part is idempotent,
+ * - parts are asked of the file in order and go one after another, or several side by
+ *   side with `concurrentParts`, each repeated on a failure that may pass (the network,
+ *   a timeout, `429`, `5xx`, or what `isRetryable` names) with a doubling
+ *   pause — a part is idempotent,
  *   its server keeps a receipt per index;
  * - `finalize` is never repeated: after it the server owns the file, and a
  *   second call would meet an upload that no longer exists;
- * - cancellation is checked between parts, so a cancelled upload never
- *   reaches `finalize`;
+ * - an empty file is `init` and `finalize`, without a part;
+ * - `finalize` waits for every part. A cancellation, checked between parts, or a part that
+ *   fails for good stops the other parts, and `finalize` is not reached;
  * - progress counts file bytes, inside a part too, through the part call's
  *   `onUploadProgress`.
  *
@@ -18,20 +21,26 @@
  */
 
 import type { ClientRequestOptions, UploadProgress } from '../contract/client-types';
+import { linkAbortSignals } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
+import { assertPositiveSafeInteger } from '../internal/positive-integer';
 import { randomHex } from '../internal/random-hex';
 import { MAX_TIMER_MS, sleep } from '../internal/timers';
 import { ApiError } from './api-error';
 
 /** How far a chunked upload is, in bytes of the file. */
 export interface ChunkedUploadProgress {
-  /** File bytes out so far; a repeated part counts again from its start. */
+  /**
+   * File bytes out so far. A repeated part counts again from its start; with several
+   * `concurrentParts` the number waits there instead and never goes back.
+   */
   readonly sentBytes: number;
+  /** `0` for an empty file. */
   readonly totalBytes: number;
-  /** The part in flight, from `0`; `chunkCount` once every part is in. */
+  /** The first part that is not in yet, from `0`; `chunkCount` once every part is in. */
   readonly index: number;
   readonly chunkCount: number;
-  /** Attempt of the part in flight, from `1`. */
+  /** Attempt of that part, from `1`. */
   readonly attempt: number;
 }
 
@@ -70,10 +79,23 @@ export interface ChunkedUploadConfig<TResult, TPart = Blob> {
    */
   readonly uploadId?: string;
   readonly signal?: AbortSignal;
+  /**
+   * Parts sent side by side. Default 1: the next part waits for the answer to the last one. More
+   * of them fill a line whose round trip is long, and hold that many parts in memory; the server
+   * has to take parts in any order, as `createChunkSpool` does.
+   */
+  readonly concurrentParts?: number;
   /** Repeats of one part (and of `init`) on a failure that may pass. Default 3. */
   readonly retries?: number;
   /** Pause before the first repeat, doubled after each. Default 1000. */
   readonly retryDelayMs?: number;
+  /**
+   * Whether a failure of `init` or `chunk` may pass, for calls whose errors are not those of the
+   * StitchKit client. It replaces the default: no answer from the network, a timeout, `429`,
+   * `5xx`, or an `ApiError` whose server marked it `retryable`. It is not asked once `signal`
+   * aborted, and never about `finalize`.
+   */
+  readonly isRetryable?: (error: unknown) => boolean;
   readonly onProgress?: (progress: ChunkedUploadProgress) => void;
   /**
    * Open the upload. Resolve with `{ finished }` when the server already holds
@@ -97,11 +119,13 @@ export interface ChunkedUploadConfig<TResult, TPart = Blob> {
 
 /**
  * Whether repeating the same idempotent call may succeed: no answer reached
- * the client (network, timeout), or the server said "later" (`429`, `5xx`).
- * A caller's abort, a refusal and a conflict are final.
+ * the client (network, timeout), or the server said "later" (`429`, `5xx`,
+ * `retryable`). A caller's abort, a refusal, a conflict and `retryable: false` are final.
  */
-export function isRetryableUploadFailure(error: unknown): boolean {
+function isRetryableUploadFailure(error: unknown): boolean {
   if (ApiError.is(error)) {
+    if (error.retryable === false) return false;
+    if (error.retryable === true) return error.code !== 'REQUEST_ABORTED';
     if (error.status === 0)
       return error.code === 'UNKNOWN_ERROR' || error.code === 'REQUEST_TIMEOUT';
     return error.status === 429 || error.status >= 500;
@@ -121,13 +145,18 @@ export async function uploadInChunks<TResult, TPart = Blob>(
   if (!Number.isSafeInteger(file.size) || file.size < 0) {
     throw new TypeError('uploadInChunks: the file size must be a whole number of bytes');
   }
-  if (file.size === 0) throw new TypeError('uploadInChunks: the file is empty');
+  const concurrentParts = config.concurrentParts ?? 1;
+  assertPositiveSafeInteger('uploadInChunks concurrentParts', concurrentParts);
   const totalBytes = file.size;
   const chunkCount = Math.ceil(totalBytes / chunkBytes);
   // Not `crypto.randomUUID`: React Native and pages on plain HTTP do not have it.
   const uploadId = config.uploadId ?? randomHex(16);
-  const retries = config.retries ?? 3;
-  const retryDelayMs = config.retryDelayMs ?? 1_000;
+  const repeats = {
+    retries: config.retries ?? 3,
+    retryDelayMs: config.retryDelayMs ?? 1_000,
+    isRetryable: config.isRetryable ?? isRetryableUploadFailure,
+    signal,
+  };
   const report = (sentBytes: number, index: number, attempt: number): void => {
     if (!config.onProgress) return;
     try {
@@ -140,7 +169,7 @@ export async function uploadInChunks<TResult, TPart = Blob>(
   throwIfAborted(signal);
   const opened = await repeating(
     () => config.init({ uploadId, totalBytes, chunkBytes, chunkCount }, { signal }),
-    { retries, retryDelayMs, signal },
+    repeats,
   );
   if (opened) {
     report(totalBytes, chunkCount, 1);
@@ -148,29 +177,86 @@ export async function uploadInChunks<TResult, TPart = Blob>(
   }
 
   report(0, 0, 1);
-  for (let index = 0; index < chunkCount; index += 1) {
-    throwIfAborted(signal);
-    const start = index * chunkBytes;
-    const end = Math.min(totalBytes, start + chunkBytes);
-    const partBytes = end - start;
-    const bytes = file.slice(start, end);
-    await repeating(
-      (attempt) =>
-        config.chunk(
-          { uploadId, index, bytes },
-          {
-            ...(signal && { signal }),
-            onUploadProgress: (progress: UploadProgress) =>
-              report(start + fileShare(progress, partBytes), index, attempt),
-          },
-        ),
-      { retries, retryDelayMs, signal },
-    );
-    report(end, index + 1, 1);
-  }
+  const progress = partProgress({ keepHighest: concurrentParts > 1, report });
+  // The parts beside one that fails for good are stopped; a single one has nobody to stop.
+  const failed = concurrentParts > 1 ? new AbortController() : undefined;
+  const link = failed && linkAbortSignals(signal, failed.signal);
+  const partSignal = link ? link.signal : signal;
+  let failure: { readonly error: unknown } | undefined;
+  let next = 0;
+
+  const sendParts = async (): Promise<void> => {
+    while (next < chunkCount && !failure) {
+      throwIfAborted(signal);
+      const index = next;
+      next += 1;
+      const start = index * chunkBytes;
+      const partBytes = Math.min(totalBytes, start + chunkBytes) - start;
+      const bytes = file.slice(start, start + partBytes);
+      await repeating(
+        (attempt) =>
+          config.chunk(
+            { uploadId, index, bytes },
+            {
+              ...(partSignal && { signal: partSignal }),
+              onUploadProgress: (sent: UploadProgress) =>
+                progress.sending(index, fileShare(sent, partBytes), attempt),
+            },
+          ),
+        { ...repeats, signal: partSignal },
+      );
+      progress.done(index, partBytes);
+    }
+  };
+  // Settles when no part is on its way any more, so a caller that hears of a failure may clean up.
+  await Promise.all(
+    Array.from({ length: Math.min(concurrentParts, chunkCount) }, () =>
+      sendParts().catch((error: unknown) => {
+        failure ??= { error };
+        failed?.abort();
+      }),
+    ),
+  );
+  link?.release();
+  if (failure) throw failure.error;
 
   throwIfAborted(signal);
   return config.finalize({ uploadId }, { signal });
+}
+
+/** Adds the parts on their way to those that are in; both may be several, in any order. */
+function partProgress({
+  keepHighest,
+  report,
+}: {
+  readonly keepHighest: boolean;
+  readonly report: (sentBytes: number, index: number, attempt: number) => void;
+}) {
+  const sending = new Map<number, { sentBytes: number; attempt: number }>();
+  const done = new Set<number>();
+  let doneBytes = 0;
+  let first = 0;
+  const tell = (): void => {
+    let sentBytes = doneBytes;
+    for (const part of sending.values()) sentBytes += part.sentBytes;
+    report(sentBytes, first, sending.get(first)?.attempt ?? 1);
+  };
+  return {
+    sending(index: number, bytes: number, attempt: number): void {
+      // The word of an attempt that was given up may come after the part is in.
+      if (index < first || done.has(index)) return;
+      const before = keepHighest ? (sending.get(index)?.sentBytes ?? 0) : 0;
+      sending.set(index, { sentBytes: Math.max(before, bytes), attempt });
+      tell();
+    },
+    done(index: number, partBytes: number): void {
+      sending.delete(index);
+      done.add(index);
+      doneBytes += partBytes;
+      while (done.delete(first)) first += 1;
+      tell();
+    },
+  };
 }
 
 /** The file bytes a part's body progress stands for; the body carries framing too. */
@@ -184,15 +270,20 @@ async function repeating<T>(
   {
     retries,
     retryDelayMs,
+    isRetryable,
     signal,
-  }: { retries: number; retryDelayMs: number; signal?: AbortSignal },
+  }: {
+    retries: number;
+    retryDelayMs: number;
+    isRetryable: (error: unknown) => boolean;
+    signal: AbortSignal | undefined;
+  },
 ): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await call(attempt);
     } catch (error) {
-      if (signal?.aborted || attempt > retries || !isRetryableUploadFailure(error))
-        throw error;
+      if (signal?.aborted || attempt > retries || !isRetryable(error)) throw error;
       try {
         // The pause doubles per repeat, up to the longest a timer holds; past it a timer fires at once.
         await sleep(Math.min(retryDelayMs * 2 ** (attempt - 1), MAX_TIMER_MS), signal);

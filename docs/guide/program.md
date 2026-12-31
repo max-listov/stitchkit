@@ -33,6 +33,8 @@ folders.socket('agent.sock') // ~/.local/state/notes/agent.sock
 
 Nothing is made until something is written.
 
+A program that asks only for folders, such as a client that looks for the socket of a service, imports `programFolders` from `stitchkit/program/folders`. It is the same function, without the settings and Zod.
+
 ## Settings
 
 Describe each setting once: its schema, its default, and what it changes in plain words.
@@ -84,6 +86,93 @@ The files of a user program are open to its account only. The settings of a mach
 by everybody and changed by the account that owns `/etc/<name>`. A file that is there already and closed to
 others stays closed.
 
+### In a window
+
+A window draws the settings from the same declaration. `title` and `place` say what it is called and where it
+stands, and `opens` says whether a change gives more rights:
+
+```ts
+const settings = defineSettings({
+  folders,
+  settings: {
+    places: {
+      schema: z.int().min(1).max(16),
+      default: 2,
+      changes: 'How many exports go at once',
+      title: 'Exports at once',
+      place: { page: 'exports', section: 'Limits' },
+    },
+    sharing: {
+      schema: z.enum(['nobody', 'family', 'everybody']),
+      default: 'nobody',
+      changes: 'Who may read the notebooks',
+      title: 'Sharing',
+      place: { page: 'access' },
+      opens: (before, after) => before === 'nobody' || after === 'everybody',
+    },
+  },
+})
+```
+
+`list()` repeats `title` and `place` and adds the `kind` of the value, read from the schema:
+
+| `kind.type` | The field | What else it says |
+|---|---|---|
+| `toggle` | a switch | |
+| `choice` | one of `options` | |
+| `number` | a number | `whole`, `min`, `max`, `above`, `below`, `step` |
+| `text` | a line of text | `minLength`, `maxLength`, `format` such as `uri` or `duration` |
+| `list`, `entries`, `object` | what is in `parts` | `minItems` and `maxItems`; `keys`, when only some names are allowed |
+| `either` | one of the kinds in `parts` | |
+| `unknown` | none: show the value and do not offer to type it | |
+
+`optional` and `nullable` say that the value may be left out or be `null`. `title` and `description` of a field
+come from `.meta({ title })` and `.describe()` of its schema. It is the value as it is given: one that a schema
+turns from a text into a number is a `text`.
+
+`parts` is one flat list. Each part has its own `kind` and names in `holder` what it lies in: 0 is the setting, N is
+the Nth part. The part of an object has its `field`. For `z.array(z.object({ from: z.int() }))` it is:
+
+```ts
+[
+  { holder: 0, kind: { type: 'object' } },
+  { holder: 1, field: 'from', kind: { type: 'number', whole: true } },
+]
+```
+
+**A change that gives more rights** has `opens: true` in the answer of `plan` and `change` and in the journal, also
+when it is a secret. All changes of one setting are judged by what they lead to together. When the value before
+cannot be read, the change counts as one that opens. Ask the person where the program can, and refuse where it has not:
+
+```ts
+try {
+  await settings.change(changes, { why, mayOpen: false })
+} catch (error) {
+  if (!(error instanceof SettingsError) || error.code !== 'OPENS_MORE') throw error
+  await askThePerson(changes)
+  await settings.change(changes, { why })
+}
+```
+
+`mayOpen: false` decides while nobody else can write. After a `plan` the value could have changed.
+
+A program that wants a place for every setting demands it with a function of its own, and then the compiler finds
+the one that has none:
+
+```ts
+import type { SettingDefinition, SettingSchemas } from 'stitchkit/program'
+
+type Place = { page: 'exports' | 'access'; section?: string }
+
+export function appSettings<const T extends SettingSchemas>(settings: {
+  readonly [N in keyof T]: SettingDefinition<T[N]> & { title: string; place: Place }
+}) {
+  return settings
+}
+
+defineSettings({ folders, settings: appSettings({ places, sharing }) })
+```
+
 ### In a file the program already has
 
 A program that keeps a JSON file in its `config` folder names it, and the settings are members of that file. There
@@ -119,7 +208,8 @@ notes settings token --why "a new key"             # asks for it without showing
 ```
 
 `--json` answers with `SettingsCommandOutputSchema`. A window of the program calls `settings.list()` and
-`settings.change()`, the same code as the command.
+`settings.change()`, the same code as the command. The command says when a change gives more rights, and makes it:
+whoever types it is the person.
 
 ## Moving from other folders
 

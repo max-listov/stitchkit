@@ -1,5 +1,5 @@
 /*
- * Every process of the machine in one read of the kernel, included by contained_files_darwin.c.
+ * Every process of the machine in one read of the kernel, or the state of one, included by contained_files_darwin.c.
  * A command is stopped by this list, so reading it starts no other program: on a busy Mac one `ps`
  * may take longer than the whole stop is allowed to.
  */
@@ -97,4 +97,24 @@ static napi_value process_table(napi_env env, napi_callback_info info) {
   }
   free(table);
   return rows;
+}
+
+/* The state of one process, a zombie and one of another account too, or null when there is none. */
+static napi_value process_state_of(napi_env env, napi_callback_info info) {
+  napi_value values[1], state;
+  size_t count = 1;
+  int pid;
+  if (napi_get_cb_info(env, info, &count, values, NULL, NULL) != napi_ok || count != 1 ||
+      !integer_argument(env, values[0], &pid) || pid <= 0) {
+    napi_throw_type_error(env, NULL, "Expected a positive process ID");
+    return NULL;
+  }
+  int name[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
+  struct kinfo_proc entry = {0};
+  size_t size = sizeof(entry);
+  if (sysctl(name, 4, &entry, &size, NULL, 0) < 0) return fail(env, "sysctl");
+  if (size < sizeof(entry) || entry.kp_proc.p_pid != pid) napi_get_null(env, &state);
+  else
+    napi_create_string_utf8(env, process_state(&entry.kp_proc, true), NAPI_AUTO_LENGTH, &state);
+  return state;
 }

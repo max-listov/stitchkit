@@ -1,3 +1,14 @@
+/** The whole body of a response made here. A `Response` shows its body as a stream only. */
+const wholeBodies = new WeakMap<Response, string>();
+
+/**
+ * The body of a response of {@link jsonResponse}, for a server that would otherwise send a short answer in
+ * pieces. `undefined` for any other response and for one that somebody has read.
+ */
+export function wholeBodyOf(response: Response): string | undefined {
+  return response.bodyUsed ? undefined : wholeBodies.get(response);
+}
+
 /**
  * Portable JSON response builder.
  *
@@ -18,5 +29,7 @@ export function jsonResponse(body: unknown, init?: ResponseInit): Response {
   if (!headers.has('content-type')) {
     headers.set('content-type', 'application/json');
   }
-  return new Response(json, { ...init, headers });
+  const response = new Response(json, { ...init, headers });
+  wholeBodies.set(response, json);
+  return response;
 }

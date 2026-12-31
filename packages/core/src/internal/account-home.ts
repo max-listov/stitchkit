@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute } from 'node:path';
+import { nodeChildProcess } from './node-builtins';
 
 /** The home in the line the system keeps for an account: `name:…:home:shell`. */
 export const homeInAccountLine = (line: string): string | undefined => {
@@ -10,7 +10,7 @@ export const homeInAccountLine = (line: string): string | undefined => {
 };
 
 function answerOf(command: string, args: readonly string[]): string {
-  const { status, stdout } = spawnSync(command, args, {
+  const { status, stdout } = nodeChildProcess().spawnSync(command, args, {
     encoding: 'utf8',
     timeout: 5_000,
     stdio: ['ignore', 'pipe', 'ignore'],

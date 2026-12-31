@@ -10,6 +10,12 @@ export {
   moveProgramFolders,
   type ProgramFolderMove,
 } from '../program/move';
+export {
+  type SettingKind,
+  SettingKindSchema,
+  type SettingPart,
+  SettingPartSchema,
+} from '../program/setting-kind';
 export { defineSettings } from '../program/settings';
 export {
   type AnyProgramSettings,
@@ -20,6 +26,7 @@ export {
   type SettingChanged,
   type SettingDefinition,
   type SettingNote,
+  type SettingPlace,
   type SettingRecord,
   type SettingSchemas,
   type SettingState,

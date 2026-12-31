@@ -75,6 +75,22 @@ describe('keepServiceLogShort', () => {
     expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
+  test('is not woken by the logs beside its own, and has no timer while the service is silent', async () => {
+    const directory = scratch();
+    const path = join(directory, 'home.log');
+    const child = Bun.spawn(
+      [process.execPath, join(import.meta.dir, 'fixtures/service-log-silent.ts'), path],
+      { stdout: Bun.file(path) },
+    );
+    for (let at = 0; at < 20; at += 1) {
+      await Bun.sleep(20);
+      writeFileSync(join(directory, 'other.log'), `${at}`);
+    }
+    expect(await child.exited).toBe(0);
+    // One look after its own first line, and none after that.
+    expect(readFileSync(path, 'utf8')).toBe('started\ntimers: 1\n');
+  });
+
   test('a file that is not its output stays as it is', async () => {
     const directory = scratch();
     const [output, other] = [

@@ -409,6 +409,8 @@ export type {
   SocketIOServerConfig,
   SocketIOServerHandle,
   SocketIOServerLifecycle,
+  SocketIOUnsentConfig,
+  SocketIOUnsentExceededEvent,
 } from '../server/socket-io';
 export { createSocketIOServer, socketIoLane } from '../server/socket-io';
 export { streamSSE } from '../server/stream';

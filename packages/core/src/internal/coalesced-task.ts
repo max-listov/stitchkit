@@ -27,6 +27,10 @@ export function createCoalescedTask(config: {
   run(): Promise<unknown>;
   active(): boolean;
   onError(error: unknown): void;
+  /** The work ended and none follows at once. */
+  onIdle?(): void;
+  /** Whether the pause after a failure keeps the process alive. Default `false`. */
+  keepAlive?: boolean;
   backoff: BackoffPolicy;
 }): CoalescedTask {
   const backoff = createBackoff(config.backoff);
@@ -45,7 +49,7 @@ export function createCoalescedTask(config: {
       retry = undefined;
       void pump();
     }, delayMs);
-    retry.unref?.();
+    if (!config.keepAlive) retry.unref?.();
   };
   const pump = async () => {
     if (running || closed || !config.active() || retry) return;
@@ -77,6 +81,7 @@ export function createCoalescedTask(config: {
       }
     } finally {
       running = false;
+      config.onIdle?.();
     }
   };
   return {

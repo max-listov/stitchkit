@@ -3,6 +3,7 @@ title: "ADR 0312: Idempotent atomic create, config reloader, windowed event-loop
 description: "Extends stitchkit/files, stitchkit/service-host, stitchkit/observability, stitchkit and stitchkit/application with opt-in idempotent atomic creation, trusted host systemd drop-ins and reload-safe socket ownership re-snapshots, an in-process config reloader, a windowed EventLoopDelayMonitor, browser-safe repeatLimited, and an exhaustive lock-diagnosis formatter."
 type: decision
 status: accepted
+amendedBy: ["0431", "0439"]
 created: 2026-11-23
 updated: 2026-11-23
 ---
@@ -32,7 +33,7 @@ Extend each existing owning entrypoint without introducing parallel abstractions
 - **`stitchkit/service-host`:**
   - Harden `checkSystemdUnit` with trusted `<dir>/service.d/*.conf` (for `.service` units), template drop-in recognition, `LoadState=masked` handling, and `expectedDigest`.
   - Harden `verifySupervisedProcess` with `probeProcessOwner` on `exe`/`argv` mismatch and a second `/proc/net/unix` + `probeProcessOwner` pass after `fdRefresh`.
-  - Export `startConfigReloader` and `createPolledJsonConfigSource` implementing `ShutdownTarget` (`gracePeriodMs: 0` permitted) with 1-slot coalescing, own `activeDigest` tracking, unconditional late-handle cleanup without parent shutdown abort, optional `rollbackOnStartFailure`, a retry of the last config on every poll while no handle is running, and one `stop` per handle: a `stop` that outlives `stopTimeoutMs` is awaited by later reloads and by `shutdown()` instead of being called again.
+  - Export `startConfigReloader` and `createPolledJsonConfigSource` implementing `ShutdownTarget` (`gracePeriodMs: 0` permitted) with 1-slot coalescing, own `activeDigest` tracking, unconditional late-handle cleanup without parent shutdown abort, optional `rollbackOnStartFailure`, a retry of the last config on every poll while no handle is running, and one `stop` per handle: a `stop` that outlives `stopTimeoutMs` is awaited by later reloads and by `shutdown()` instead of being called again. (amended by [ADR 0431](0431-a-running-service-may-take-its-new-config-in-place.md): a running handle may take a changed config without a stop.) (amended by [ADR 0439](0439-whoever-changes-something-tells-of-it.md): the source tells of a change and is not polled, `createPolledJsonConfigSource` is `createJsonConfigSource`, and the retry has a pause that grows.)
 - **`stitchkit/observability` & `stitchkit`:** export `createEventLoopDelayMonitor` in `stitchkit/observability` using lazy `process.getBuiltinModule('perf_hooks')`, an O(1) ring buffer (`MAX_EVENT_LOOP_DELAY_BUCKETS = 3600`), empty-histogram and `p99 <= max` guards, and an `unref()`'d bucket timer; re-export browser-safe `repeatLimited` from `stitchkit`.
 - **`stitchkit/application`:** export browser-clean `formatDiagnosticJournalLockDiagnosis` with compile-time exhaustiveness across all `DiagnosticJournalLockDiagnosis` branches.
 

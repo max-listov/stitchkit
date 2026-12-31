@@ -25,28 +25,30 @@ export {
   type BoundedAdmissionDrainResult,
   type BoundedAdmissionForceResult,
   type BoundedAdmissionLeaseResult,
+  BoundedAdmissionRefusalError,
+  type BoundedAdmissionRefusedResult,
+  type BoundedAdmissionResult,
+  type BoundedOperationLease,
+  type BoundedOperationRunContext,
+  type BoundedOperationRunOptions,
+  BoundedOperationWaitError,
+  createBoundedAdmission,
+} from '../application/admission';
+export {
   type BoundedAdmissionPerKeyLimitResolver,
   type BoundedAdmissionPerKeyLimits,
   BoundedAdmissionPerKeyLimitsSchema,
   type BoundedAdmissionPolicy,
   BoundedAdmissionPolicySchema,
-  BoundedAdmissionRefusalError,
   type BoundedAdmissionRefusalReason,
   BoundedAdmissionRefusalReasonSchema,
-  type BoundedAdmissionRefusedResult,
-  type BoundedAdmissionResult,
   type BoundedAdmissionSnapshot,
   BoundedAdmissionSnapshotSchema,
   type BoundedAdmissionState,
   BoundedAdmissionStateSchema,
-  type BoundedOperationLease,
-  type BoundedOperationRunContext,
-  type BoundedOperationRunOptions,
-  BoundedOperationWaitError,
   type BoundedRateBudget,
   BoundedRateBudgetSchema,
-  createBoundedAdmission,
-} from '../application/admission';
+} from '../application/admission-schema';
 export {
   type ChangeConnection,
   type ChangeReconciliation,
@@ -341,6 +343,7 @@ export type {
   StateStore,
   StateStoreUpdate,
   StateStoreUpdateContext,
+  WatchedStateStore,
 } from '../application/state-store';
 export {
   type AttachedWatcher,

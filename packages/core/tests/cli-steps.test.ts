@@ -485,28 +485,31 @@ describe('two lines of one command', () => {
       main: cut,
       result: { title: cut, url: address },
     });
-    await run({ commands: [command(shown(`${address}${'b'.repeat(9000)}`), answer)] }, [
+    await run({ commands: [command(shown(`${address}${'b'.repeat(70_000)}`), answer)] }, [
       'bots',
     ]);
     expect(told().at(-1)).toMatchObject({ state: 'succeeded', main: cut });
     expect(told().at(-1)?.result).toBeUndefined();
   });
 
-  test('no line is longer than 8 KB, and a list gives up rows for it', async () => {
+  test('no line is longer than 64 KB, and a list gives up rows for it', async () => {
     // Quotes and astral characters: what one character weighs in the file is the worst here.
     const heavy = bots(8, '"👩‍🚀"'.repeat(60));
+    const words = Object.fromEntries(
+      ['en', 'de', 'fr', 'es', 'it', 'nl'].map((language) => [language, '{item.name}']),
+    );
     const shown: ToolShown = {
       result: {
         kind: 'list',
         items: '{output.bots}',
-        item: { title: '{item.name}', note: '{item.name}', value: '{item.name}' },
+        item: { title: words, note: words, value: words },
       },
     };
     await run({ commands: [command(shown, heavy)] }, ['bots']);
     const lines = readFileSync(file, 'utf8').trimEnd().split('\n');
     expect(
       Math.max(...lines.map((line) => Buffer.byteLength(line) + 1)),
-    ).toBeLessThanOrEqual(8192);
+    ).toBeLessThanOrEqual(64 * 1024);
     const result = shaped(
       told().at(-1)?.result,
       z.object({ total: z.number(), items: z.array(z.unknown()) }),

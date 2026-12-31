@@ -11,10 +11,15 @@ import { createServiceChange } from '../service-change';
 import { createServiceReadiness } from '../service-readiness';
 import { MacosAppError } from './app-error';
 import { definitionOf, INSTALLATION_VARIABLE, programOf } from './service-definition';
-import type { MacosServiceOptions, MacosServiceStatus } from './service-options';
+import type {
+  AnyMacosServiceOptions,
+  MacosServiceOptions,
+  MacosServiceStatus,
+} from './service-options';
 import { childrenOf, createServicePlaces, type EarlierPlace } from './service-place';
+import { isScheduled, loadScheduled, modeOf } from './service-schedule';
 import { type ServiceMachine, scopeOf, thisMachine } from './service-scope';
-import { createWayBack } from './service-way-back';
+import { createWayBack, IN_ITS_PLACE } from './service-way-back';
 import { ownTeamIdentifier } from './signature';
 
 const DEFAULT_READY_TIMEOUT_MS = 90_000;
@@ -45,38 +50,69 @@ function parseMovedFrom(
   return earlierPrograms;
 }
 
+/** The places the app of the service stands in now and stood in before; none without an app. */
+function placesOf(
+  { bundle, movedFrom = [] }: AnyMacosServiceOptions,
+  {
+    app,
+    ...at
+  }: Pick<Parameters<typeof createServicePlaces>[0], 'home' | 'plistPath' | 'runner'> & {
+    readonly app: string | undefined;
+  },
+) {
+  const earlierPrograms = parseMovedFrom(movedFrom, bundle !== undefined);
+  if (!bundle || !app) return undefined;
+  return createServicePlaces({
+    ...{ ...at, app, identifier: bundle.identifier, movedFrom: earlierPrograms },
+    teamIdentifier: async () =>
+      typeof bundle.teamIdentifier === 'function'
+        ? bundle.teamIdentifier()
+        : (bundle.teamIdentifier ?? ownTeamIdentifier(at.runner)),
+  });
+}
+
+/** Asks the service whether it is ready. One with a schedule has nobody to ask: it is as it should be once launchd has it. */
+function readinessOf(
+  mode: ReturnType<typeof modeOf>,
+  service: Pick<Parameters<typeof createServiceReadiness>[0], 'inspect' | 'owns'> &
+    Pick<MacosServiceOptions, 'label' | 'logPath'>,
+): ReturnType<typeof createServiceReadiness> {
+  if (mode.schedule)
+    return {
+      backAgain: async () => IN_ITS_PLACE,
+      isHealthy: async () => true,
+      waitUntilReady: async () => undefined,
+    };
+  const { label, logPath, ...asked } = service;
+  const { ready, readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS } = mode;
+  assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
+  return createServiceReadiness({
+    ...{ ...asked, ready, readyTimeoutMs },
+    notReady: (why, cause) =>
+      new MacosAppError(
+        'NOT_READY',
+        `The service ${label} started but is not ready: ${why}. Its log: ${logPath}`,
+        { cause },
+      ),
+  });
+}
+
 /** The job of one service. Nothing happens until one of its calls. */
 export function createServiceJob(
-  options: MacosServiceOptions,
+  options: AnyMacosServiceOptions,
   machine: ServiceMachine = thisMachine(),
 ) {
-  const { label, bundle, logPath, movedFrom = [] } = options;
+  const { label, logPath } = options;
   const adapter = options.adapter ?? createDefaultLaunchdHostAdapter();
   const runner = options.runner ?? adapter;
   const scope = scopeOf(options, runner, machine);
   const { home, plistPath, isForeignHome } = scope;
   const source = programOf(options, home, runner, machine.root);
   const { path: program, app } = source;
-  const earlierPrograms = parseMovedFrom(movedFrom, bundle !== undefined);
-  const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
-  assertTimerMs('createMacosService readyTimeoutMs', readyTimeoutMs);
+  const mode = modeOf(options);
   const exitTimeoutSeconds = options.exitTimeoutSeconds ?? DEFAULT_EXIT_TIMEOUT_SECONDS;
   const content = definitionOf(options, source, { home, exitTimeoutSeconds });
-  const places =
-    bundle && app
-      ? createServicePlaces({
-          app,
-          identifier: bundle.identifier,
-          teamIdentifier: async () =>
-            typeof bundle.teamIdentifier === 'function'
-              ? bundle.teamIdentifier()
-              : (bundle.teamIdentifier ?? ownTeamIdentifier(runner)),
-          movedFrom: earlierPrograms,
-          home,
-          plistPath,
-          runner,
-        })
-      : undefined;
+  const places = placesOf(options, { app, home, plistPath, runner });
   const unloadTimeoutMs = exitTimeoutSeconds * 1_000 + UNLOAD_MARGIN_MS;
   assertTimerMs('createMacosService exitTimeoutSeconds in milliseconds', unloadTimeoutMs);
 
@@ -160,7 +196,7 @@ export function createServiceJob(
       plistPath,
       logPath,
       movePending,
-      unfinished: loaded.pid === null && cutOff,
+      unfinished: cutOff && !(await isUp(loaded)),
     };
   }
 
@@ -170,28 +206,31 @@ export function createServiceJob(
     return (await childrenOf(started, runner)).includes(pid);
   }
 
-  const { backAgain, isHealthy, waitUntilReady } = createServiceReadiness({
-    ...{ owns, readyTimeoutMs, ready: options.ready },
+  const { backAgain, isHealthy, waitUntilReady } = readinessOf(mode, {
+    ...{ label, logPath, owns },
     inspect: () => inspectLaunchdJob(job()),
-    notReady: (why, cause) =>
-      new MacosAppError(
-        'NOT_READY',
-        `The service ${label} started but is not ready: ${why}. Its log: ${logPath}`,
-        { cause },
-      ),
   });
 
-  const load = (definition: string, expectedProgram: string, mode = scope.plistMode) =>
-    reloadLaunchdJob({
-      ...job(),
-      plistPath,
-      content: definition,
-      expectedProgram,
-      mode,
+  /** launchd has what it should have: a process, or a job that waits for its time. */
+  const isUp = async ({ loaded, pid }: LaunchdJobInspection): Promise<boolean> => {
+    if (pid !== null || !loaded) return loaded;
+    const definition = await adapter.readFile(plistPath);
+    return definition !== null && isScheduled(new TextDecoder().decode(definition));
+  };
+
+  /** By what the definition says, which may be the one of the service from before. */
+  const load = async (
+    content: string,
+    expectedProgram: string,
+    mode = scope.plistMode,
+  ): Promise<void> => {
+    const start = isScheduled(content) ? loadScheduled : reloadLaunchdJob;
+    await start({
+      ...{ ...job(), plistPath, content, expectedProgram, mode },
       bootoutSettleTimeoutMs: unloadTimeoutMs,
-      startupTimeoutMs: START_TIMEOUT_MS,
-      stabilityMs: STABLE_MS,
+      ...{ startupTimeoutMs: START_TIMEOUT_MS, stabilityMs: STABLE_MS },
     });
+  };
   const unload = () => bootoutLaunchdJob({ ...job(), settleTimeoutMs: unloadTimeoutMs });
 
   async function start(
@@ -224,12 +263,13 @@ export function createServiceJob(
     ...{ absent, anyJob, hasNothingHere, isHealthy, ownJob, owns },
     ...{ statusFrom, unload, former: wayBack.former, settled: change.forget },
     isCutOff: change.isCutOff,
+    isScheduled: mode.schedule !== undefined,
     isStopped,
     /** Starts it as `definition` says, from an earlier place or this one. */
     start: (definition: string, earlier: EarlierPlace) =>
       change.during(
         () => start(definition, earlier),
-        async () => (await inspectLaunchdJob(job())).pid !== null,
+        async () => isUp(await inspectLaunchdJob(job())),
       ),
     /** The same, and the service from before when that fails. */
     replace: (...[definition, before, kept]: Parameters<typeof wayBack.replace>) =>
@@ -238,7 +278,7 @@ export function createServiceJob(
         async (wasCutOff) => {
           const now = await inspectLaunchdJob(job());
           const wasStopped = before?.job.loaded === false && !wasCutOff;
-          return now.pid !== null || (wasStopped && !now.loaded);
+          return (await isUp(now)) || (wasStopped && !now.loaded);
         },
       ),
     /** What launchd says now, when whose job it is has been asked. */

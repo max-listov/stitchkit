@@ -2,7 +2,8 @@
 
 A local service is one process on the owner's machine that holds something other programs want to use: the devices of a home, a signed-in account, a browser. `stitchkit/local-service` is what such a service keeps about those programs:
 
-- **clients** — who may call and what each one may do;
+- **clients** — who may call;
+- **rights** — what each one may do, where and for how long, and what waits for the owner;
 - **command receipts** — a command that is repeated runs once;
 - **a journal** — who asked for what, and how it ended.
 
@@ -10,7 +11,7 @@ The rest of this page is what surrounds them: how a program connects, how the se
 
 To start from a project that has all of it, run `bun create stitchkit my-service --template local-service`.
 
-All three stand in the application's own SQLite database. The application writes the contract, the words and the screens.
+All of it stands in the application's own SQLite database. The application writes the contract, the words and the screens.
 
 ```ts
 import { Database } from 'bun:sqlite';
@@ -89,6 +90,162 @@ A request ends in one of five ways: `accepted`, `denied`, `expired` after `reque
 ### When the policy changes shape
 
 Policies are stored as JSON and read with `policySchema`. The schema has to read what it wrote before. A stored policy it refuses stops `createLocalClientStore` with the client's ID in the message, so the problem is found at start and not in a client's call. Migrate the stored JSON together with the schema.
+
+## Rights
+
+A right says who may do what: which program, where, which ability, which action and for how long. `createLocalAccessStore` keeps such rights, asks the owner for them and answers before every action. What is not in it is closed.
+
+The policy of a client stays for what is said of the client as a whole, such as the machine it works on. Whatever the owner allows a program belongs here.
+
+### Say what can be allowed
+
+Declare the places and the abilities in the package your service and its clients share:
+
+```ts
+import { defineAccess } from 'stitchkit/local-service/contract';
+import { z } from 'zod';
+
+export const homeAccess = defineAccess({
+  where: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('device'), deviceId: z.string() }),
+    z.strictObject({ kind: z.literal('devices') }), // all of them
+  ]),
+  abilities: {
+    camera: { title: 'Camera', actions: { watch: { words: 'watch small live pictures' } } },
+    buzzer: { title: 'Buzzer', actions: { beep: { words: 'beep' } } },
+    state: { title: 'State', actions: { see: { words: 'see the state', uncounted: true } } },
+  },
+});
+```
+
+A new ability is one more line. It needs no table, no operation and no request of its own. An ability that belongs to some places only is refused elsewhere by `fits: (want) => …`.
+
+### Keep the rights
+
+```ts
+import { createLocalAccessStore } from 'stitchkit/local-service';
+
+const access = createLocalAccessStore({
+  db,
+  access: homeAccess,
+  journal,
+  clients: {
+    find: (id) => {
+      const client = clients.list().find((one) => one.id === id);
+      return client && { machineId: client.policy.machineId };
+    },
+    onChange: clients.onChange,
+  },
+  covers: (given, wanted) =>
+    given.where.kind === 'devices' || isSamePlace(given.where, wanted.where),
+});
+```
+
+`find` answers `undefined` for a program the owner has stopped. Everything it had ends then.
+
+`machineId` is the client that stands for the machine the program works on, and `null` on the machine of the service. A program on another machine needs the right, and so does its machine. A right of the machine alone gives its programs nothing.
+
+Without `covers` a right holds in its own place alone. It is asked for the same ability and action only.
+
+### Ask before an action
+
+```ts
+const use = access.use(client.id, {
+  where: { kind: 'device', deviceId },
+  ability: 'buzzer',
+  action: 'beep',
+});
+const id = journal.begin({ operation: 'buzzer.beep', kind: 'change', client, grantId: use.grant.id });
+await use.run(() => buzzer.beep());
+journal.finish(id, { outcome: 'succeeded' });
+```
+
+`use` throws when nothing allows it. End every use in one of three ways:
+
+| End | For | A right for one use is spent |
+|---|---|---|
+| `run(work)` | a command | when it succeeds, not when it throws |
+| `follow(source)` | a stream | when the reader leaves or the source ends, not when it fails |
+| `end({ spent })` | anything else | as you say |
+
+When the right ends, `use.signal` aborts and `follow` breaks the stream off without waiting for its next item. The program gets the reason:
+
+| Code | What happened |
+|---|---|
+| `ACCESS_REQUIRED` | nothing allows it |
+| `ACCESS_OVER_MACHINE` | the program has the right, its machine does not |
+| `ACCESS_IN_USE` | the right is for one use, and that use goes on |
+| `ACCESS_REVOKED`, `ACCESS_EXPIRED` | the right ended while it was used |
+
+`find` of the store answers the same question without using anything. Use it to leave out what a program may not see.
+
+Call `access.close()` before the server closes. Streams then break off with `SERVICE_INTERRUPTED`, and a right for one use is still there after the restart. A service that was killed has spent nothing either.
+
+### Give a right to a project or a whole machine
+
+A program can come under several names: a session, the project it works in, the machine it runs on. Name them all, the program itself first, and one that has the right is enough:
+
+```ts
+const holders = [`session:${session}`, `project:${machine}/${project}`, `machine:${machine}`] as const;
+
+const use = access.use(holders, want); // use.grant.clientId says which of them had it
+const request = access.ask(holders, { wants: [want], reason }); // asked by the session
+access.accept(request.id, { clientId: holders[1], once: false, until: null }); // for the project
+```
+
+These names need no client of their own. `clients.find` decides about each of them, so a service that verifies its callers another way answers `{ machineId: null }` for the names it accepts. Take the names from what you have verified, never from what the caller says of itself.
+
+The first name stays the limit: its machine must have the right too, and when the owner stops it the other names open nothing for it. `find`, `state` and `watch` take the same list.
+
+### Ask the owner
+
+A program asks for all it needs with one reason. The same question again is the same request:
+
+```ts
+const request = access.ask(client.id, {
+  wants: [{ where: { kind: 'device', deviceId: 'board' }, ability: 'buzzer', action: 'beep' }],
+  reason: 'To say that the TV is on',
+}); // null: it has all of it already
+```
+
+The owner answers with what they give, which may be less, another place or a shorter time:
+
+```ts
+const given = { wants: request.wants, once: false, until: null };
+const more = access.adds(request.clientId, given);
+requireConfirmation(
+  ctx.req,
+  more.map((want) => `${name} can ${homeAccess.action(want.ability, want.action)?.words}`),
+);
+access.accept(request.id, given);
+```
+
+`adds` names what the program would get more than it has, also a longer time. When it is empty there is nothing to confirm. One use is less than any right that holds for a while. `accept` only adds: a right that already gives more stays as it is, and the answer names it. `allow` gives a right without a request, and the same right again changes its time, also to a shorter one. `revoke` takes one back and needs no confirmation.
+
+`accept` and `allow` take `confirmedBy`, a word of yours for how the owner said yes, such as `touch-id` or `window`. The right shows it. It is the word of the last yes, and `null` when you gave none.
+
+A request that was denied is answered with the same refusal for `deniedForMs`, ten minutes by default. One that nobody answered expires after `requestTtlMs`, seven days by default. A program may have 20 questions waiting.
+
+### Show who may do what
+
+`overview()` has every right and every request, and `state(clientId)` those of one program. Both have the same shape, `homeAccess.schemas.state`, and both can be watched:
+
+```ts
+const feed = liveFeedStream({
+  state: homeAccess.schemas.state,
+  change: homeAccess.schemas.state,
+  maxFrameBytes: 1024 * 1024,
+});
+// in the handlers
+watchAccess: () => access.watchOverview(), // the owner's window
+watchMine: (ctx) => access.watch(authenticated(ctx).id), // the program itself
+```
+
+`used` is how often a right was used in the last 24 hours and when last, counted from the journal entries that name it. `journal.list({ grantId })` shows those entries. It is `null` for an action marked `uncounted`. `open` is `false` while the machine of the program lacks the right.
+
+### What it does not protect from
+
+A program of the same user can write into the database file and read the key files of other programs. The rows are not signed, because a signature would not notice an older row that was put back. Give the service [an account of its own](#keep-a-secret-from-the-programs-of-the-person) when the programs of the person are not to be trusted.
 
 ## Commands that must not run twice
 
@@ -340,6 +497,35 @@ const server = await serveNode({
 
 It is `undefined` for a request that did not come over the socket, and always on Node, which cannot ask the kernel. Treat `undefined` as a caller nobody knows, and refuse.
 
+**A connection that leaves HTTP** goes to `onUpgrade`: a program asks for `Connection: Upgrade` and speaks its own protocol from there on, for example the plain bytes of an SSH `ProxyCommand`.
+
+```ts
+import { connect } from 'node:net';
+
+const server = await serveNode({
+  unix: { path: '/path/to/state/owner.sock', mode: 0o600 },
+  services,
+  onUpgrade: ({ request, socket, peer }) => {
+    if (request.url !== '/tunnel' || !peer || !mayTunnel(peer)) {
+      const refusal = 'HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n';
+      socket.end(refusal, () => socket.destroy()); // `end` alone waits for the caller to close too
+      return;
+    }
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: raw\r\n\r\n');
+    const far = connect({ host: 'far-machine', port: 22, allowHalfOpen: true });
+    far.on('error', () => socket.destroy());
+    socket.on('close', () => far.destroy());
+    socket.pipe(far).pipe(socket);
+  },
+});
+```
+
+- `peer` is what `unixPeerOf` says of a request, and `undefined` where nobody could tell. `allowedUids` holds here too.
+- No route, hook or `wrapFetch` runs before it, so check the path and the caller yourself.
+- Either side may end first and still read what the other sends. The first bytes of the caller are already in `socket`.
+- `shutdown()` waits `realtimeCloseTimeoutMs` for these connections, one second by default, and then cuts them.
+- Without `onUpgrade` such a request goes to your routes like any other. Beside `socket` it is refused, because a realtime server answers every upgrade.
+
 **A service of its own user** keeps its secrets from every program of the person. Its callers then belong to somebody else, and the socket has to let them in: put it into a directory they may enter, and name who may connect:
 
 ```ts
@@ -532,7 +718,7 @@ await buildMacosApp({
 });
 ```
 
-Several apps of one team can share the group, so the owner allows a phone once. Leave the group out of a development build. The parts for the app and for the iPhone are [`StitchPhones` and `StitchPhoneKey`](https://github.com/max-listov/stitchkit/tree/main/packages/macos#an-answer-from-the-phone) of `stitchkit-macos`. → [ADR 0423](../decisions/0423-the-owner-answers-from-a-phone.md)
+Several apps of one team can share the group, so the owner allows a phone once, with the QR code that connects it, a face and a finger. Leave the group out of a development build. The parts for the app and for the iPhone are [`StitchPhones` and `StitchPhoneKey`](https://github.com/max-listov/stitchkit/tree/main/packages/macos#an-answer-from-the-phone) of `stitchkit-macos`. → [ADR 0423](../decisions/0423-the-owner-answers-from-a-phone.md), [ADR 0441](../decisions/0441-a-phone-is-allowed-with-a-face-and-a-finger.md)
 
 ## Run it on a Mac
 
@@ -617,6 +803,17 @@ const thread = new Worker(new URL('./detector.ts', import.meta.url));
 
 This works from any folder of the code, from a package and from another thread. The address may stand in a constant of the same module. One that comes from another module, or a path that is put together at run time, is not found: the program is built, and the thread fails when it starts. The build is refused when one of `plugins` makes the code that starts the thread.
 
+#### Give it a small guard
+
+```ts
+const { path, guard } = await buildBunProgram({ entry, outputPath, signing, guard: true });
+// dist/home and dist/home-guard
+```
+
+A command started with `ownerLoss: 'terminate'` has a guard above it, which ends it when the program is gone. A compiled program is its own guard: it starts itself once more, and that is a whole Bun for each command that runs. With `guard: true` the build puts a native file of some 70 KB beside the program, signed like it as `<identifier>.guard`, and the program uses that.
+
+Release both files, side by side. `installMacosProgram` and `installProgram` take the guard along, refuse one of another developer and remove it when the next version has none. `home-guard` of [`processes`](#name-its-processes) is then this file and not the program. Only a guard that stands beside the program as `<program>-guard` is found, so rename both together.
+
 #### Stop a build
 
 ```ts
@@ -657,7 +854,7 @@ A module that two parts share stands in the program once. It may run before the 
 
 **The same code is the same program.** A signature has its time in it, so an addon signed again would make another program. The signed ones stay in `~/.cache/stitchkit/signed-addons`, or in another place that `signing.cachesDir` names, so the directory of the program holds nothing else and may be emptied. `installMacosProgram` answers `current` when nothing changed: a build that is installed after every edit starts the service again only when it has to.
 
-**The launcher keeps the rights of the service from other code.** `BUN_BE_BUN=1` turns every program compiled by Bun into Bun itself, `BUN_OPTIONS` loads a file into it and `NODE_PATH` gives it packages. When such a program is the main one of an app, whoever starts it with a variable has everything macOS allows the service. Here the app is the launcher: it drops `BUN_*`, `DYLD_*`, `NODE_OPTIONS` and `NODE_PATH`, and starts only the program of this service.
+**The launcher keeps the rights of the service from other code.** `BUN_BE_BUN=1` turns every program compiled by Bun into Bun itself, `BUN_OPTIONS` loads a file into it and `NODE_PATH` gives it packages. When such a program is the main one of an app, whoever starts it with a variable has everything macOS allows the service. Here the app is the launcher: it drops `BUN_*`, `DYLD_*`, `NODE_OPTIONS` and `NODE_PATH`, and starts only the program of this service. One name of Bun passes, because it only sets a number: `BUN_GC_TIMER_INTERVAL`, the milliseconds between two looks for memory to free. A service that idles all day wakes the processor less often with `environment: { BUN_GC_TIMER_INTERVAL: '10000' }`.
 
 **The launcher starts no other program.** Each product of a developer has a launcher and programs with the same certificate, and the program of one would have the rights of another. So `programIdentifiers` names what the program is signed as, the `signing.identifier` of `buildBunProgram`. Any other program ends with code 77 before any of it runs, also the launcher of another product. Its links, such as `home-guard`, are the same file and have the same signature.
 
@@ -706,6 +903,25 @@ Do not let the program find out from a variable whether it runs as the service: 
 A program compiled by Bun runs JavaScript, so under the hardened runtime it needs the entitlements `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`. `signing` of `buildBunProgram` gives it both; `entitlementsPath` replaces them. A program of `kind: 'file'` needs them in `signing.entitlementsPath` of `buildMacosApp`.
 
 `helpers` puts further programs beside the main one, in `Contents/MacOS`. A command with the name of the app, `home` in `Home.app`, is the same file there for a Mac: put it into a directory of its own with `helpers: { home: { path, directory: 'Helpers' } }`.
+
+`extensions` builds what macOS itself starts for the app, such as its widgets:
+
+```ts
+extensions: {
+  HomeWidgets: {
+    point: 'com.apple.widgetkit-extension',
+    program: { kind: 'swift', sources: ['/path/to/project/macos/Widgets/HomeWidgets.swift'] },
+    displayName: 'Home',
+    entitlementsPath: '/path/to/project/macos/Widgets.entitlements',
+  },
+},
+```
+
+Each gets into the app as `Contents/PlugIns/HomeWidgets.appex`, compiled for the same processors and signed before the app. Its identifier is `com.example.home.HomeWidgets`; another one has to begin with the identifier of the app too. macOS starts an extension only in the sandbox and says nothing when it does not start one, so entitlements without `com.apple.security.app-sandbox` are refused. Without `entitlementsPath` it gets the sandbox and nothing else.
+
+A button of a widget does what an App Intent says, and macOS performs it by a description that the Swift compiler does not write. Without it the button is drawn, takes the press and does nothing. So when a source of the extension has `import AppIntents`, `buildMacosApp` writes `Metadata.appintents` into it. The tool for that comes with Xcode only: the command line tools alone build widgets without intents, and one with intents is refused there with `COMMAND_FAILED`. The compiler may still be the one of the command line tools. Intents of the app itself are not described.
+
+The app and its widgets share files through a group: `com.apple.security.application-groups` in the entitlements of both. A group whose name begins with your Team ID, as `ABCDE12345.com.example.home`, needs no provisioning profile, only a Developer ID signature. An app signed ad hoc is refused the folder.
 
 `program.configuration` says what the build is for:
 
@@ -784,7 +1000,7 @@ await keepMacosAppLive({
 The installed app becomes a small program that holds a library with all of the app in it. An edit is compiled into another library, only what changed, and loaded beside the one that runs. The new build reads its data first, waits until no word is being typed and no sheet is open, and then takes the window. Any edit arrives this way, also a new file or a new property.
 
 - **A build that fails changes nothing.** So does one macOS refuses: the hardened runtime stays on, so the app loads only libraries with the signature of its developer, and `verifyPeerApp` accepts it as before.
-- **The first time starts the app once**, behind the app the person works in when `behindArgs` is given, also when it did not run before. So does another icon, `Info.plist` or helper. An app the person has closed is not opened.
+- **The first time starts the app once**, behind the app the person works in when `behindArgs` is given, also when it did not run before. So does another icon, `Info.plist` or helper, and every edit of an extension: macOS starts a widget from its file. An app the person has closed is not opened.
 - **The checkout may go away.** The last build it was installed with is inside the app. An ordinary `installMacosApp` puts the ordinary app back.
 - **Edits do not wait in the queue** for heavy runs. The first build compiles everything and does.
 
@@ -920,7 +1136,7 @@ await installMacosApp({
 // { state: 'installed' | 'updated' | 'current', … }
 ```
 
-The signature is checked before the running app is asked to quit, so a damaged or foreign build changes nothing. An app of another product at that place is refused with `FOREIGN_OWNER`. `inspectMacosApp` reads what is installed; `uninstallMacosApp` quits and removes it.
+The new app is copied and its signature is checked before the running app is asked to quit, so a damaged or foreign build changes nothing and the screen is empty for the shortest time. With `open`, the previous app starts again when the new one could not take its place. An app of another product at that place is refused with `FOREIGN_OWNER`. `inspectMacosApp` reads what is installed; `uninstallMacosApp` quits and removes it.
 
 A release has to carry the licenses of what is in its programs. `inputs` of the answer names every file the program is made of, with those of its packages.
 
@@ -1010,6 +1226,31 @@ await home.app(); // { path, installed, registered, copies }, for a check of the
 
 Several services can share one app: give each its own `label` and `program` and the same `bundle`. `uninstall({ app: 'remove' })` leaves the app while another one runs from it.
 
+#### Start it from time to time
+
+A program that does its work and ends, for example every hour, needs no process in between:
+
+```ts
+const cleanup = createMacosService({
+  label: 'com.example.home.cleanup',
+  bundle, // the same app as the service above
+  processes: { product: 'home', role: 'cleanup' },
+  program: { args: ['cleanup'], install },
+  logPath: '/Users/example-user/Library/Logs/home-cleanup.log',
+  schedule: { everySeconds: 3600 },
+});
+await cleanup.install();
+```
+
+`schedule` stands in the place of `ready`: `install` ends when launchd has the job, and nothing waits for a run. Every call works as before. `status()` says `running: false` between two runs, and `lastExit` how the last one ended. `cleanup` has to be one of the `commands` of the launcher.
+
+- **The first run comes after `everySeconds`.** `atLoad: true` runs it at once and at every login too.
+- **launchd starts nothing while a run goes on**, and one run for all that a sleeping Mac has missed.
+- **An update ends a run that goes on**, as `restart` and `stop` do. Work that must not stop half way needs a way to go on.
+- **A service that ran all the time gets a schedule by `install`**, under the same label, and the other way round. The earlier one comes back when the new one cannot be installed.
+
+On Linux `installSystemdTimerPair` does this.
+
 ### Name its processes
 
 macOS calls a process by the name of its file, so a service with helpers is a row of equal names, or of `bun`. With `processes` each has its own:
@@ -1019,7 +1260,7 @@ macOS calls a process by the name of its file, so a service with helpers is a ro
 | `home-launcher` | the app of the service: launchd starts it and macOS gives it the rights |
 | `home-service` | the service |
 | `home-watcher` | a helper it starts |
-| `home-guard` | ends the helper when the service is killed; `runNativeCommand` starts it with `ownerLoss: 'terminate'` |
+| `home-guard` | ends the helper when the service is killed; `runNativeCommand` starts it with `ownerLoss: 'terminate'`. A small file of its own when the program was [built with one](#give-it-a-small-guard) |
 
 The service starts a helper as itself with other arguments:
 
@@ -1284,7 +1525,7 @@ keepServiceLogShort({ path: '/Users/example-user/Library/Logs/home.log' });
 onWake(() => home.readEverythingAgain());
 ```
 
-launchd never cuts the log. `keepServiceLogShort` runs in the service itself and leaves the newest megabyte of a file that passed five; started from a terminal it does nothing. A log that cannot be cut, on a full disk for example, does not end the service; `onError` hears of it once. `onWake` tells the service that the computer slept: a connection that was open and a command that waited mean nothing then.
+launchd never cuts the log. `keepServiceLogShort` runs in the service itself and leaves the newest megabyte of a file that passed five; started from a terminal it does nothing. It looks at the log at most once a minute, and only after something was written. A log that cannot be cut, on a full disk for example, does not end the service; `onError` hears of it once. `onWake` tells the service that the computer slept: a connection that was open and a command that waited mean nothing then.
 
 A computer also falls asleep in the middle of the work of a service. `keepAwake` prevents that until the function it returns is called:
 

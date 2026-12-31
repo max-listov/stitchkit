@@ -9,21 +9,26 @@
  */
 
 import { closeSync, constants, fstatSync, openSync, writeSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { isStitchErrorCode, STITCH_ERROR_STATUS } from '../../contract/errors';
 import type { OperationEffect } from '../../contract/operation-effect';
+import type { ToolShownWords } from '../../contract/shown-value';
 import {
   assertToolShown,
   type ToolShown,
   type ToolShownView,
-  type ToolShownWords,
 } from '../../contract/tool-shown';
+import {
+  joinedMade,
+  mapMadeValues,
+  type ToolCallMade,
+  withShorterTexts,
+} from '../call-made';
 import {
   answerView,
   callView,
-  cutWord,
   shownActionOf,
   shownCall,
   type ToolCallResult,
@@ -36,11 +41,12 @@ import {
   toolErrorFromResult,
   toolErrorMessageFromResult,
 } from '../execute-result';
+import { cutWord } from '../shown-fill';
 import { stepReason } from './step-reason';
 import { CLI_STEPS_ENV } from './steps-env';
 
 /** One line is one `write` of at most this many bytes, so lines of parallel commands never mix. */
-const LINE_BYTES = 8 * 1024;
+const LINE_BYTES = 64 * 1024;
 
 type StepState = 'running' | 'succeeded' | 'refused' | 'failed';
 
@@ -49,14 +55,21 @@ export interface WaitedCall {
   readonly shown: ToolShown;
   readonly input: object;
   /** What it answered last; a wait that ran out of time has seen the work under way. */
-  readonly answer?: { readonly output: unknown };
+  readonly answer?: { readonly output: unknown } | undefined;
+}
+
+/** What `--wait` did after the command had answered. */
+export interface CommandWait {
+  /** The first answer, before anything was waited for. */
+  readonly began?: { readonly output: unknown } | undefined;
+  readonly last?: WaitedCall | undefined;
 }
 
 /** One command of `createCli` being told about. */
 export interface CommandStep {
   start(input: Record<string, unknown>): void;
   /** After the answer is printed: a command that answers and exits with a code did not do it. */
-  end(result: ToolResult, exitCode: number, waited?: WaitedCall): void;
+  end(result: ToolResult, exitCode: number, wait?: CommandWait): void;
   /** The command line was refused before anything ran; the reason quotes no value of it. */
   refuse(reason: string): void;
 }
@@ -81,7 +94,7 @@ interface StepEnd {
   readonly code: string | null;
   readonly reason?: ToolShownWords | undefined;
   readonly answer?: { readonly output: unknown } | undefined;
-  readonly waited?: WaitedCall | undefined;
+  readonly wait?: CommandWait | undefined;
 }
 
 const NOT_TOLD: StepLines = { start: () => undefined, finish: () => undefined };
@@ -103,22 +116,54 @@ function failureState(result: ToolFailure): StepState {
     : 'failed';
 }
 
-/** One line, within its size: a list gives up its last rows first, then the result goes. */
+/** What a line can say less of when it is too long. */
+interface StepRest {
+  readonly result?: ToolCallResult | undefined;
+  readonly made?: readonly ToolCallMade[] | undefined;
+}
+
+/**
+ * One line, within its size. A list gives up its last rows first, then the long texts their ends, then the
+ * result goes, and the last works at the end: `madeMore` says how many are not here.
+ */
 function lineOf(
   record: Record<string, unknown>,
-  result?: ToolCallResult,
+  rest: StepRest = {},
 ): Buffer | undefined {
+  const { result, made } = rest;
   const line = Buffer.from(
-    `${JSON.stringify({ ...record, ...(result && { result }) })}\n`,
+    `${JSON.stringify({ ...record, ...(result && { result }), ...(made && { made }) })}\n`,
   );
   if (line.length <= LINE_BYTES) return line;
-  if (result === undefined) return undefined;
-  if (result.kind === 'list' && result.items.length > 1)
-    return lineOf(record, {
-      ...result,
-      items: result.items.slice(0, Math.floor(result.items.length / 2)),
-    });
-  return lineOf(record);
+  if (result?.kind === 'list' && result.items.length > 1) {
+    const items = result.items.slice(0, Math.floor(result.items.length / 2));
+    return lineOf(record, { made, result: { ...result, items } });
+  }
+  const shorter = made && withShorterTexts(made);
+  if (shorter) return lineOf(record, { result, made: shorter });
+  if (result) return lineOf(record, { made });
+  if (made === undefined) return undefined;
+  const kept = made.slice(0, Math.floor(made.length / 2));
+  const { madeMore } = record;
+  const more = (typeof madeMore === 'number' ? madeMore : 0) + made.length - kept.length;
+  return lineOf({ ...record, madeMore: more }, kept.length === 0 ? {} : { made: kept });
+}
+
+/** The files by their whole paths: the reader does not know where the command ran. */
+function placed(made: readonly ToolCallMade[], directory: string): ToolCallMade[] {
+  return mapMadeValues(made, (value) =>
+    value.type !== 'file'
+      ? value
+      : {
+          ...value,
+          value: value.value.map((file) =>
+            // `~` is left to whoever wrote it: a shell has put the home in its place already.
+            file.path === undefined || file.path.startsWith('~')
+              ? file
+              : { ...file, path: resolve(directory, file.path) },
+          ),
+        },
+  );
 }
 
 /** Adds one line to a regular file, never through a link and never waiting for a reader. */
@@ -155,6 +200,7 @@ function stepLines(
   let shown: ToolShownView | undefined;
   let startedAt: number | undefined;
   let ended = false;
+  let directory = '/';
   const tell = (write: () => Buffer | undefined): void => {
     try {
       const line = write();
@@ -168,6 +214,7 @@ function stepLines(
     startedAt = performance.now();
     process.once('exit', leave);
     tell(() => {
+      directory = process.cwd();
       shown = shownCall(declared, input);
       return lineOf({
         id,
@@ -182,25 +229,32 @@ function stepLines(
       });
     });
   };
-  const finish: StepLines['finish'] = ({ state, code, reason, answer, waited }) => {
+  const finish: StepLines['finish'] = ({ state, code, reason, answer, wait }) => {
     if (ended) return;
     ended = true;
     if (startedAt === undefined) start(input);
     const durationMs = Math.round(performance.now() - (startedAt ?? 0));
     process.removeListener('exit', leave);
     tell(() => {
-      const { result, ...said } = waited
-        ? answerView(shownCall(waited.shown, waited.input), waited.input, waited.answer)
+      const last = wait?.last;
+      const view = last
+        ? answerView(shownCall(last.shown, last.input), last.input, last.answer)
         : answerView(shown, input, answer);
-      const why = stepReason(reason, waited ? [input, waited.input] : [input], [
+      // What was asked is in the first answer, and the end of the work in the last one.
+      const began = wait?.began && answerView(shown, input, wait.began).made;
+      const { result, made: ending, ...said } = view;
+      const made = joinedMade(began, ending);
+      const why = stepReason(reason, last ? [input, last.input] : [input], [
         said,
+        made,
         shownActionOf(declared, input),
-        waited && shownActionOf(waited.shown, waited.input),
+        last && shownActionOf(last.shown, last.input),
       ]);
       const line = { id, at: new Date().toISOString(), state, code, durationMs, ...said };
+      const rest = { result, made: made && placed(made, directory) };
       return (
-        (why !== undefined && lineOf({ ...line, reason: why }, result)) ||
-        lineOf(line, result)
+        (why !== undefined && lineOf({ ...line, reason: why }, rest)) ||
+        lineOf(line, rest)
       );
     });
   };
@@ -234,19 +288,19 @@ export function openCliStep(
   const { start, finish } = command.isAct ? stepLines(program, command) : NOT_TOLD;
   return {
     start,
-    end: (result, exitCode, waited) =>
+    end: (result, exitCode, wait) =>
       result.ok
         ? finish({
             state: exitCode === 0 ? 'succeeded' : 'failed',
             code: null,
             answer: { output: result.data },
-            waited,
+            wait,
           })
         : finish({
             state: failureState(result),
             code: result.code,
             reason: printedReason(result, program.errors),
-            waited,
+            wait,
           }),
     refuse: (reason) => finish({ state: 'refused', code: 'BAD_REQUEST', reason }),
   };

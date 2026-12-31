@@ -203,6 +203,8 @@ test('discovery.timeoutMs admits a slow catalog while a slow call keeps its call
 });
 
 test('shared bounds remain the baseline and individual override fields inherit independently', async () => {
+  // Far above the 50 ms of the answer: a busy machine must not decide this test.
+  const WIDE_MS = 2_000;
   const fixture = mcpFixture({
     reply: (message) =>
       message.method === 'tools/call'
@@ -214,7 +216,7 @@ test('shared bounds remain the baseline and individual override fields inherit i
     allowedHosts: new Set([fixture.url.host]),
     timeoutMs: 30,
     maxResponseBytes: 200,
-    limits: { discovery: { timeoutMs: 100 }, call: { timeoutMs: 100 } },
+    limits: { discovery: { timeoutMs: WIDE_MS }, call: { timeoutMs: WIDE_MS } },
   });
   try {
     await bounded.initialize(undefined);
@@ -228,7 +230,7 @@ test('shared bounds remain the baseline and individual override fields inherit i
   const allowed = new McpHttpClient('shared', 'fixture', {
     transport: { url: fixture.url.href },
     allowedHosts: new Set([fixture.url.host]),
-    timeoutMs: 100,
+    timeoutMs: WIDE_MS,
     maxResponseBytes: 200,
     limits: { call: { maxResponseBytes: 500 } },
   });

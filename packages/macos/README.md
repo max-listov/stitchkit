@@ -84,7 +84,7 @@ beside them. iOS 17 or later.
 | `StitchMarks` | Pictures by a word; `Image(stitch: mark)` shows one on both |
 | `StitchFeed` | Follows the service, and again at once when the app comes back to the screen |
 | `StitchRecords`, `StitchWork`, `StitchWatch`, `StitchState` | As on a Mac |
-| `StitchOwnerChallenge`, `StitchPhoneKey` | [An answer of the owner](#an-answer-from-the-phone), signed with Face ID |
+| `StitchOwnerChallenge`, `StitchPhoneInvitation`, `StitchPhoneKey` | [An answer of the owner](#an-answer-from-the-phone), signed with Face ID |
 
 A view that both show is written once:
 
@@ -106,6 +106,7 @@ chose. Names for what is particular to an app, such as the colour of a state, be
 - The panel stands under its item and stays inside the screen. Content that is too tall gets a limit, so a `ScrollView` in it scrolls.
 - The content exists only while the panel is open. What has to survive belongs in a model.
 - The panel takes the keyboard without bringing the app to the front, and its buttons show their tool tips there.
+- The panel opens while the app is hidden, and the windows that the person hid stay hidden.
 
 `item.button` is the system's button: set its image, title and font there. Set the tool tip through
 `item.toolTip`, which stays away from an open panel. `StitchMenuPanelLayout` holds the width, the
@@ -174,7 +175,8 @@ tell the moves with `hear(.mouseMoved)`.
 
 The tool tips of macOS come late and in one look. `StitchHints` says the same words under a control soon
 after the pointer comes to rest, and at once at the next control beside it. A click, a key and scrolling
-put them away.
+put them away. While a button of the mouse is down nothing is said, so no words lie in the way of what is
+dragged. After the release they come with the next move.
 
 ```swift
 Button("Send") { send() }.stitchHint("Send (⌘⏎)") // SwiftUI; the keys stand quieter
@@ -195,6 +197,34 @@ is the place in the view, and the hint starts at its left edge:
 StitchHints.shared.enter(text, StitchHint(words: "A number", isAbove: true, room: word))
 StitchHints.shared.leave(text) // the pointer is between the words
 ```
+
+## A popover
+
+Open a popover from an `NSView` with `StitchPopover`, and from a view of SwiftUI with `.popover`. Never call
+`NSPopover.show` with a view of SwiftUI yourself: AppKit finds the place for the size it knows at that moment,
+the view tells its size later, and the popover grows over the edge of the screen.
+
+```swift
+let card = StitchPopover { LampCard(lamp: lamp) }
+card.onClose = { selected = nil }
+card.show(at: table.rect(ofRow: row), of: table, edge: .bottom)
+```
+
+- `edge` is the side as it is seen, also in a flipped view. Where it has no room, another side is taken.
+- All of it stays beside the Dock and the menu bar, also after its content has grown or the screen has changed.
+- Content larger than the room gets what there is: a list scrolls and a text wraps. What cannot be smaller scrolls in the popover.
+- It closes when its place is gone: the view left the window or was hidden, the place was scrolled away, or the window was closed.
+- It stays alive while it is open, so the app keeps it only to close it or to give it other content with `update`.
+
+A colour behind the content goes into `ground`, which reaches into the arrow too; a background of the content ends
+at its edge. It is read again when an observed theme changes.
+
+```swift
+let card = StitchPopover(ground: theme.card) { LampCard(lamp: lamp) }
+```
+
+`behavior` and `animates` are those of `NSPopover`. `animates = false` also counts for one that is open: set it before
+`close()` when another popover opens at once.
 
 ## The window
 
@@ -363,6 +393,29 @@ as a lost connection, and tells it once until `withdraw`. `manner` is `.aloud` u
 Notification Center, for what the person was told before, such as after a restart. What is worth a notice is for the app to know.
 Before `start` nothing is sent, so a picture or a check of the app stays silent.
 
+### An answer in the notice
+
+A notice can have buttons, and the app stays where it is when one of them is pressed:
+
+```swift
+notifications.start(open: { place in window.open(section: place["section"]) }) { button, place in
+    access.answer(place["request"], allow: button == "allow")
+}
+var notice = StitchNotice(id: "request-7", title: "TV", body: "wants to beep", place: ["request": "7"])
+notice.buttons = [
+    .init(id: "allow", title: "Allow", needsUnlock: true),
+    .init(id: "deny", title: "Deny", isDangerous: true),
+]
+notifications.post(notice)
+```
+
+A notice can stay in Notification Center for days, so read the request again before you answer it: it may be
+answered in the window already, or over. A press says that somebody sat at the Mac and no more. Where that is not enough, let the button
+open [a question to the owner](#a-question-to-the-owner).
+
+Every set of buttons has a category of macOS, which the kit names. Do not call `setNotificationCategories`
+yourself: macOS keeps only the last list, and the buttons of all other notices would be gone.
+
 ## Access to the Mac
 
 Some things macOS gives an app only when the person allows them: to move the windows of other apps, to see
@@ -475,12 +528,43 @@ phones.receive(
 The person at the Mac sees nothing of a check. The list is read for every signature, so a phone that was removed
 is refused from that moment.
 
-To allow a phone, the owner opens it in the settings of the app. `begin(for:)` gives bytes that name the phone, the
-phone signs them, and `take` receives its key. The phone shows a code of 16 characters. The owner types it, and `allow(typed:)`
-compares it and asks for Touch ID. A wrong code ends the attempt. A Mac without Touch ID cannot allow a phone.
-How the bytes travel is up to the app: `begin(for:)` to the phone, and back an `Offer` with `publicKey` (65 bytes) and
-`signature` (64 bytes). Give `begin(for:)` the identifier and the name of the device in the row the owner pressed. The
-phone gives its own to `sign(_:device:)` and signs for no other. A new key of a device takes the place of its old one.
+A phone becomes known with the QR code that connects it, and may answer after a face and a finger. Nobody types a code.
+
+```swift
+// On the Mac, while the window with the QR code is open. `link` is the one your service made.
+let shown = try phones.invite().added(to: link) // and `phones.endInvitation()` when it closes
+// The phone has connected, and the service carries its key and its seal.
+try phones.pin(.init(id: device.id, name: device.name), publicKey: publicKey, seal: seal)
+// At once, or later with one button.
+let enrolment = try phones.begin(for: device.id) // `challenge` and `signature` go to the phone
+try phones.take(signature)                       // what the phone signed
+let phone = try await phones.allow()             // Touch ID; nil when the owner said no
+```
+
+```swift
+// On the iPhone. Give only `link` on, and keep `invitation.mac` with the pairing.
+let (link, invitation) = StitchPhoneInvitation.taken(from: scanned)
+guard let invitation, let key = try StitchPhoneKey.current(or: true) else { return }
+let publicKey = key.identity.publicKey
+let seal = invitation.seal(publicKey, device: myDeviceId)
+// The Mac asks for the right.
+let signature = try await key.enrol(enrolment, mac: mac, device: myDeviceId) // Face ID
+```
+
+- **What is added to the link is a secret of the screen.** It stands in the fragment and is good for one phone. Do not
+  copy that link, log it or read it aloud, and give the service only the link without it.
+- **`pin` allows nothing.** `allowed` of a phone in `list()` says since when it may answer. A device that connects anew
+  is asked for a face and a finger anew.
+- **`stop` takes the right away and keeps the key,** so the button gives it back without a QR code. `remove` forgets the
+  phone: call it when the product disconnects the device.
+- **The phone signs for one Mac, one device and one key.** `enrol` throws `StitchPhoneEnrolment.Trouble` before it asks
+  for the face. `.otherKey` means that another phone has answered the QR code in its place: say so, and have the owner
+  disconnect it at the Mac.
+- **A Mac without Touch ID cannot allow a phone.** `.notPinned` of `begin` means that the phone has to read a QR code:
+  a phone that connected before, or one with a new key after its face was changed.
+
+The question of Touch ID says that the iPhone has just asked for the face. Say the same in your window. A finger without
+that look allows a phone that is not the owner's.
 
 Show who may confirm from `list()`, and never from a list of the service: that one can be changed by any program of
 the user. A key whose device the product no longer knows stays there until it is removed, so show it too.
@@ -488,9 +572,8 @@ the user. A key whose device the product no longer knows stays there until it is
 ```swift
 // On the iPhone. `StitchOwnerChallenge` reads what is shown out of the bytes that are signed.
 let challenge = try StitchOwnerChallenge(bytes)
-guard let key = try StitchPhoneKey.current(or: true) else { return }
-let signature = try await key.sign(challenge, device: myDeviceId) // Face ID, every time
-show(key.identity.code) // while the phone is being allowed
+guard let key = try StitchPhoneKey.current() else { return }
+let signature = try await key.sign(challenge) // Face ID, every time
 ```
 
 Show `reason` and every one of `details` whole. When the bytes cannot be read, or the text does not fit, do not sign and
@@ -499,6 +582,10 @@ send the person to the Mac.
 The list is in the keychain, in a group that macOS opens only to apps of your team: the app needs
 `keychain-access-groups` and a provisioning profile. Whoever can sign with your developer certificate can open it too.
 Say so next to the switch.
+
+There is a second limit while a phone is being connected. A program that records the screen can read the QR code before
+the phone does. It gets its own key allowed only if it also stands in for the service and the owner lays the finger down
+although the iPhone asked for no face. → [ADR 0441](../../docs/decisions/0441-a-phone-is-allowed-with-a-face-and-a-finger.md)
 
 ## The program of the app
 

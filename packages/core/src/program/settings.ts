@@ -1,6 +1,7 @@
 import { isMarkedSecret } from '../env/secret';
 import { messageOf } from '../internal/error-message';
 import { valuesAsDeclared } from '../internal/typed';
+import { settingShape } from './setting-kind';
 import {
   applyChange,
   applyOthers,
@@ -42,6 +43,9 @@ function stateOf(
     set: Object.hasOwn(stored, name),
     ...(!secret && definition.default !== undefined && { default: definition.default }),
     ...(last !== undefined && { last }),
+    ...(definition.title !== undefined && { title: definition.title }),
+    ...(definition.place !== undefined && { place: definition.place }),
+    ...settingShape(definition.schema),
   };
   try {
     const value = settingValue(name, definition, stored);

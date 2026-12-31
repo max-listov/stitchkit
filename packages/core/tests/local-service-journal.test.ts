@@ -34,6 +34,7 @@ describe('activity journal', () => {
         code: null,
         client: { id: 'c1', name: 'Panel' },
         origin: { via: 'voice', agent: 'Claude Code', session: null, project: 'home' },
+        grantId: null,
         details: { brightness: 40 },
       },
     ]);

@@ -9,7 +9,7 @@ import {
   createNotificationOutbox,
   NotificationDeliveryStateSchema,
   type NotificationOutboxState,
-  type StateStore,
+  type WatchedStateStore,
 } from 'stitchkit/application';
 import { createWatchClient, WatchKeySchema } from 'stitchkit/live';
 import { createCacheBridge, type WatchCacheBinding } from 'stitchkit/react';
@@ -97,7 +97,9 @@ try {
 }
 let state: NotificationOutboxState<string> | null = null;
 let stateTail: Promise<unknown> = Promise.resolve();
-const store: StateStore<NotificationOutboxState<string>> = {
+const store: WatchedStateStore<NotificationOutboxState<string>> = {
+  // Only this process writes it.
+  watch: () => () => undefined,
   read: async () => state,
   update(transition) {
     const pending = stateTail.then(async () => {

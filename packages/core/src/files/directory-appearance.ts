@@ -1,8 +1,9 @@
-import { lstatSync, statSync, watch } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { abortReason } from '../internal/abort-race';
 import { assertTimerMs } from '../internal/deadline';
 import { errnoOf } from '../internal/errno';
+import { directoryIdentity, REPEAT_LEFT_OUT_MS, watching } from './watching';
 
 /** Default delay of the one deferred rescan after each watch start (milliseconds). */
 const DEFAULT_DIRECTORY_SETTLE_MS = 250;
@@ -49,6 +50,10 @@ export interface DirectoryAppearanceIo {
     onEvent: () => void,
     options: { persistent: boolean },
   ): DirectoryWatcher;
+  /** Which directory stands at the path now. Without it every event opens the watch anew. */
+  identity?(path: string): string;
+  /** Calls `look` when an event may have been lost; returns the way to stop. */
+  onMissed?(look: () => void): () => void;
 }
 
 const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
@@ -72,8 +77,29 @@ const nodeIo: DirectoryAppearanceIo = {
     }
   },
   watch(path, onEvent, { persistent }) {
-    return watch(path, { persistent }, () => onEvent());
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const watch = watching.open(
+      path,
+      () => {
+        clearTimeout(again);
+        if (REPEAT_LEFT_OUT_MS > 0) {
+          again = setTimeout(onEvent, REPEAT_LEFT_OUT_MS);
+          again.unref();
+        }
+        onEvent();
+      },
+      { persistent },
+    );
+    return {
+      close() {
+        clearTimeout(again);
+        watch.close();
+      },
+      on: (event, listener) => watch.on(event, listener),
+    };
   },
+  identity: directoryIdentity,
+  onMissed: (look) => watching.onMissed(look),
 };
 
 function nearestDirectory(target: string, io: DirectoryAppearanceIo): string {
@@ -92,8 +118,8 @@ function nearestDirectory(target: string, io: DirectoryAppearanceIo): string {
  * FIFO — exists at `path`), without a polling timer. The nearest existing ancestor is watched;
  * when a component appears the watch moves down to it, and when the watched directory goes away
  * it moves back up. Each watch start is followed by one immediate rescan and one deferred rescan
- * after `settleMs`, so an entry created between the check and the watch is still seen. Each
- * event re-arms the watch, so a path removed and made again at once is followed too. Under
+ * after `settleMs`, so an entry created between the check and the watch is still seen. A
+ * directory removed and made again at once is another one, and the watch moves to it. Under
  * `match: 'directory'`, a symbolic link at the path counts once it resolves to a directory; the
  * appearance of its target elsewhere is not watched.
  */
@@ -138,9 +164,19 @@ export function waitForDirectoryWith(
     }
     let watcher: DirectoryWatcher | undefined;
     let watched: string | undefined;
+    let identity: string | undefined;
+    let forget: (() => void) | undefined;
     let settle: ReturnType<typeof setTimeout> | undefined;
     let done = false;
 
+    const identityOf = (directory: string): string | undefined => {
+      try {
+        return io.identity?.(directory);
+      } catch (error) {
+        if (ABSENT.has(errnoOf(error) ?? '')) return undefined;
+        throw error;
+      }
+    };
     const stopWatching = (): void => {
       watcher?.close();
       watcher = undefined;
@@ -152,6 +188,7 @@ export function waitForDirectoryWith(
       if (done) return;
       done = true;
       stopWatching();
+      forget?.();
       signal?.removeEventListener('abort', onAbort);
       if (failed) rejectWait(error);
       else resolveWait();
@@ -176,13 +213,16 @@ export function waitForDirectoryWith(
       stopWatching();
       let current: DirectoryWatcher;
       try {
-        // Every event re-arms the watch: a watcher follows an inode, and a directory
-        // removed and made again at the same path is a new one it never reports on.
+        // A watcher follows an inode: a directory removed and made again at the same path is a
+        // new one it never reports on. The same one keeps its watch, because on a Mac to open
+        // one disturbs all others.
+        identity = identityOf(present);
         current = io.watch(
           present,
           () => {
             if (done || watcher !== current) return;
-            stopWatching();
+            if (identity === undefined || identityOf(present) !== identity)
+              stopWatching();
             rescan();
           },
           { persistent: keepAlive },
@@ -235,6 +275,7 @@ export function waitForDirectoryWith(
     };
 
     signal?.addEventListener('abort', onAbort, { once: true });
+    forget = io.onMissed?.(rescan);
     rescan();
   });
 }

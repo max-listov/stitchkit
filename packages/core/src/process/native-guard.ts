@@ -102,7 +102,8 @@ export function tellOfGuardFallback(entry: string): void {
   if (toldOfFallback) return;
   const explicit = process.env[OWNER_LOSS_GUARD_ENV]?.trim();
   const shipped =
-    process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64');
+    (process.platform === 'linux' || process.platform === 'darwin') &&
+    (process.arch === 'x64' || process.arch === 'arm64');
   const isBundle = shipped && !isBunVirtualEntry(entry) && !runsFromPackage(GUARD_SOURCE);
   if (!explicit && !isBundle) return;
   toldOfFallback = true;

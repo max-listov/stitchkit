@@ -3,8 +3,8 @@ import {
   isCallToolResult,
   type McpServer,
   type RegisteredTool,
+  type StandardSchemaWithJSON,
 } from '@modelcontextprotocol/server';
-import { z } from 'zod';
 import type { ErrorCodeMapping } from '../../contract/error-mapping';
 import { AppError } from '../../contract/errors';
 import type {
@@ -13,7 +13,6 @@ import type {
 } from '../../contract/tool-options';
 import { MCP_SHOWN_META_KEY } from '../../contract/tool-shown';
 import { isRecord } from '../../internal/typed';
-import { toJsonSchemaReadonly } from '../../json-schema/json-schema';
 import { inspectOnlyError } from '../access';
 import type { ToolExecutionOptions } from '../execute';
 import type { ToolCallContext, ToolCallHooks, ToolLifecycle } from '../execute-hooks';
@@ -25,10 +24,9 @@ import {
 import { observed } from '../internal/observe-hook';
 import type { MountableTool } from '../mount';
 import { publishedToolAnnotations } from '../read-operation';
-import { localVerdict } from '../schema/json-schema-origin';
-import { presentationMetadata } from '../schema/presentation';
 import { stampToolRegistration, stampToolResult } from './catalog';
 import type { McpCatalogStamp } from './catalog-stamp';
+import { mcpInputSchema, mcpOutputSchema } from './listed-schema';
 import type { PreparedMcpTool } from './prepare';
 import { type McpRoundRuntime, resolveMcpRound } from './round';
 import { transportContext } from './round-context';
@@ -67,29 +65,6 @@ export interface McpToolRegistrationConfig {
 }
 
 /**
- * Wrap a tool's `outputSchema` for the MCP SDK: advertise the canonical JSON
- * Schema (preserving served format names via `toJsonSchema`) while deferring
- * remote-owned format/union verdicts through `localVerdict` so `McpServer`'s
- * `validateToolOutput` never rejects valid remote outputs such as `uri-reference`.
- */
-function mcpOutputSchema(schema: z.ZodType): z.ZodType {
-  const presented = presentationMetadata(toJsonSchemaReadonly(schema, 'output'));
-  return z
-    .unknown()
-    .superRefine((value, ctx) => {
-      const parsed = schema.safeParse(value);
-      if (parsed.success) return;
-      const refused = localVerdict(schema, parsed.error);
-      if (!refused) return;
-      for (const issue of refused.issues) {
-        const raw: Record<string, unknown> = {};
-        ctx.addIssue(Object.assign(raw, issue));
-      }
-    })
-    .meta(presented);
-}
-
-/**
  * Register one prepared tool on one MCP server — the only place a tool's
  * listing, `_meta`, catalog stamp, request context and elicitation rounds are
  * assembled. Contract endpoints and runtime tools differ in where their
@@ -107,13 +82,13 @@ export function registerMcpTool(
   const { mountable } = descriptor;
   const toolConfig: {
     description: string;
-    inputSchema: z.ZodType;
-    outputSchema?: z.ZodType;
+    inputSchema: StandardSchemaWithJSON;
+    outputSchema?: StandardSchemaWithJSON;
     annotations?: EndpointToolAnnotations;
     _meta?: Record<string, unknown>;
   } = {
     description: presentation.description,
-    inputSchema: z.looseObject({}).meta(presentationMetadata(descriptor.inputSchema)),
+    inputSchema: mcpInputSchema(descriptor.inputSchema),
   };
   if (descriptor.outputSchema)
     toolConfig.outputSchema = mcpOutputSchema(descriptor.outputSchema);

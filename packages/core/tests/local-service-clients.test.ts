@@ -248,7 +248,10 @@ describe('the application’s database', () => {
         version,
         checksum,
       ]),
-    ).toEqual([[1, '595e9b38']]);
+    ).toEqual([
+      [1, '595e9b38'],
+      [2, '17350408'],
+    ]);
   });
 
   test('the tables stand beside the application’s migrations, each with its own versions', () => {
@@ -257,7 +260,7 @@ describe('the application’s database', () => {
       { version: 1, name: 'devices', statements: ['CREATE TABLE devices (id TEXT)'] },
     ]);
     expect(runSqliteMigrations(db, { scope: 'home', migrations: own })).toEqual([1]);
-    expect(runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS)).toEqual([1]);
+    expect(runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS)).toEqual([1, 2]);
     expect(runSqliteMigrations(db, LOCAL_SERVICE_MIGRATIONS)).toEqual([]);
     expect(runSqliteMigrations(db, { scope: 'home', migrations: own })).toEqual([]);
   });

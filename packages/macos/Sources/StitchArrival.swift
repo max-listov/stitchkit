@@ -35,6 +35,26 @@ nonisolated enum StitchStands: String, Codable, Sendable {
     /// It is on another desktop.
     case elsewhere
     case closed
+
+    /// A window as the list of the system has it: its number, and its place counted from the top of the
+    /// main screen.
+    struct Shown: Equatable, Sendable {
+        var number: Int
+        var frame: CGRect
+    }
+
+    /// Where `number` is among the windows on the screens, the one before all others first. A window beside
+    /// it or on another screen may come first in that list and takes nothing of it away. `parts` are the
+    /// windows that belong to it, such as its sheet.
+    static func among(_ windows: [Shown], number: Int, parts: Set<Int> = []) -> StitchStands {
+        guard let place = windows.firstIndex(where: { $0.number == number }) else { return .behind }
+        let frame = windows[place].frame
+        let isCovered = windows[..<place].contains { other in
+            let shared = other.frame.intersection(frame)
+            return !parts.contains(other.number) && shared.width > 0 && shared.height > 0
+        }
+        return isCovered ? .behind : .front
+    }
 }
 
 extension NSWindow {
@@ -80,18 +100,26 @@ extension NSWindow {
         if isMiniaturized { return .minimized }
         guard isVisible else { return .closed }
         guard isOnActiveSpace else { return .elsewhere }
-        return Self.first == windowNumber ? .front : .behind
+        // Nobody sees it, so it stands before nothing.
+        guard alphaValue > 0, screen != nil else { return .behind }
+        let parts = (sheets + (childWindows ?? [])).map(\.windowNumber)
+        return .among(Self.stitchShown, number: windowNumber, parts: Set(parts))
     }
 
-    /// The usual window that stands before all others, whoever has it. Menus, panels and the Dock are on
-    /// other levels.
-    private static var first: Int? {
+    /// The usual windows on all screens, whoever has them, the one before all others first. Menus, panels
+    /// and the Dock are on other levels.
+    static var stitchShown: [StitchStands.Shown] {
         let all =
             CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[CFString: Any]] ?? []
-        return all.first {
-            $0[kCGWindowLayer] as? Int == 0 && ($0[kCGWindowAlpha] as? Double ?? 1) > 0
-        }?[kCGWindowNumber] as? Int
+        return all.compactMap { window in
+            guard window[kCGWindowLayer] as? Int == 0, (window[kCGWindowAlpha] as? Double ?? 1) > 0,
+                let number = window[kCGWindowNumber] as? Int,
+                let bounds = window[kCGWindowBounds] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bounds)
+            else { return nil }
+            return .init(number: number, frame: frame)
+        }
     }
 
     /// Opens where it was left, and keeps the place under this name from now on.

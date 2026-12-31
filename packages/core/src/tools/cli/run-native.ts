@@ -23,7 +23,7 @@ export async function runNativeCommand<
   native: CliCommandDefinition,
 ): Promise<void> {
   const { config, applicationOptions, nativeHelp } = session;
-  const { stdout, stderr, exit, readStdin } = session.io;
+  const { stdout, stdoutWhileOpen, stderr, exit, readStdin } = session.io;
   const { commandTokens, separatedBefore, framework, helpRequested, globals } = route;
   const descriptor = nativeHelp.get(command);
   if (!descriptor) throw new Error('[stitchkit] native CLI descriptor invariant failed');
@@ -91,7 +91,7 @@ export async function runNativeCommand<
     await executeNativeCommand(native, toolArgs, config.coerceJsonArgs ?? true, globals, {
       mode: 'terminal',
       options,
-      writers: { stdout, stderr },
+      writers: { stdout, stdoutWhileOpen, stderr },
       emit: {
         ...emitOptionsFor(config, options.json, command),
         repeatable: native.effect === 'read',

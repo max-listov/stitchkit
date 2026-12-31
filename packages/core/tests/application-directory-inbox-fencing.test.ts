@@ -8,7 +8,7 @@ import {
   DirectoryInboxStateSchema,
 } from '../src/application/directory-inbox-contract';
 import { createFileStateStore } from '../src/application/file-state-store';
-import type { StateStore } from '../src/application/state-store';
+import type { WatchedStateStore } from '../src/application/state-store';
 import {
   clock,
   deferred,
@@ -172,8 +172,8 @@ test('failed receipt commit never deletes the pending entry before a successor c
     schema: DirectoryInboxStateSchema,
   });
   let fail = true;
-  const store: StateStore<DirectoryInboxState> = {
-    read: () => base.read(),
+  const store: WatchedStateStore<DirectoryInboxState> = {
+    ...base,
     update: (transition) =>
       base.update(async (current, context) => {
         const next = await transition(current, context);
@@ -218,8 +218,8 @@ test('delayed cleanup cannot delete a newly accepted file after receipt eviction
   const cleanupRelease = deferred();
   let pauseNext = false;
   let paused = false;
-  const store: StateStore<DirectoryInboxState> = {
-    read: () => base.read(),
+  const store: WatchedStateStore<DirectoryInboxState> = {
+    ...base,
     async update(transition) {
       if (pauseNext && !paused) {
         paused = true;

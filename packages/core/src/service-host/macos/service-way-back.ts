@@ -9,6 +9,12 @@ import { MacosAppError } from './app-error';
 import { macosPathExists } from './runner';
 import type { MacosServiceStatus } from './service-options';
 import type { EarlierPlace } from './service-place';
+import { isScheduled } from './service-schedule';
+
+/** What to say of the service from before when launchd has it again. */
+export const IN_ITS_PLACE = 'The earlier service is in its place again.';
+
+const asText = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 /** How the way back ended, for the error that made it necessary. */
 const outcomeOf = (wayBack: Promise<string>) =>
@@ -79,7 +85,7 @@ export function createWayBack({
       mode: place.kind === 'file' ? place.mode : plistMode,
       lost: !(await macosPathExists(from))
         ? `The earlier program ${from} was gone already`
-        : loaded.loaded && loaded.pid === null
+        : loaded.loaded && loaded.pid === null && !isScheduled(asText(definition))
           ? 'The earlier service did not run either'
           : undefined,
     };
@@ -130,9 +136,9 @@ export function createWayBack({
     if (isBack) return backAgain();
     const { definition, mode } = before;
     await adapter.writeFileAtomic(plistPath, definition, { mode });
-    if (!before.job.loaded) return 'The earlier service is in its place again.';
-    await load(new TextDecoder().decode(definition), before.program, mode);
-    return backAgain();
+    if (!before.job.loaded) return IN_ITS_PLACE;
+    await load(asText(definition), before.program, mode);
+    return isScheduled(asText(definition)) ? IN_ITS_PLACE : backAgain();
   }
 
   return { former, replace };

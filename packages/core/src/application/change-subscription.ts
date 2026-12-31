@@ -8,7 +8,13 @@ import { defineManagedResource, type ManagedResourceContext } from './resource';
 export interface ChangeConnection {
   subscribe(input: {
     signal: AbortSignal;
+    /** The value behind this key may have changed. */
     hint(key: string): void;
+    /**
+     * Hints may have been lost. The connection is closed and opened again, and every key is read
+     * then; nothing else reads a key without a hint. A connection that can die in silence needs a
+     * heartbeat of its own that ends here.
+     */
     disconnected(error: unknown): void;
   }): Promise<void>;
   close(): void | Promise<void>;
@@ -23,7 +29,6 @@ export interface ChangeSubscriptionConfig {
   readonly keys: readonly string[];
   readonly connect: (signal: AbortSignal) => Promise<ChangeConnection>;
   readonly reconcile: (key: string, context: ChangeReconciliation) => Promise<void>;
-  readonly reconcileIntervalMs: number;
   readonly timeoutMs?: number;
   readonly backoff?: BackoffPolicy;
   readonly onError: (error: unknown) => void;
@@ -32,7 +37,6 @@ export interface ChangeSubscriptionConfig {
 /** Volatile hints wake durable reads; one subscription generation owns publication. */
 class ChangeSubscription {
   readonly keys;
-  readonly interval;
   readonly timeout;
   readonly backoff;
   readonly tasks;
@@ -43,7 +47,6 @@ class ChangeSubscription {
   opening?: Promise<void>;
   closing?: Promise<void>;
   retry?: ReturnType<typeof setTimeout>;
-  periodic?: ReturnType<typeof setInterval>;
   context?: ManagedResourceContext;
   removeAbort?: () => void;
 
@@ -51,12 +54,6 @@ class ChangeSubscription {
     this.keys = z.array(z.string().min(1).max(256)).min(1).max(128).parse(config.keys);
     if (new Set(this.keys).size !== this.keys.length)
       throw new Error('Subscription keys must be unique');
-    this.interval = z
-      .number()
-      .int()
-      .min(10)
-      .max(3_600_000)
-      .parse(config.reconcileIntervalMs);
     this.timeout = z
       .number()
       .int()
@@ -262,8 +259,6 @@ class ChangeSubscription {
       void this.close();
       return {};
     }
-    this.periodic = setInterval(() => this.reconcile(), this.interval);
-    this.periodic.unref?.();
     // The kernel's startup budget bounds readiness as well as this adapter's own deadline.
     const ready = (async () => {
       const outcome = await withDeadline(this.open(), this.timeout);
@@ -281,8 +276,6 @@ class ChangeSubscription {
     this.removeAbort?.();
     clearTimeout(this.retry);
     this.retry = undefined;
-    clearInterval(this.periodic);
-    this.periodic = undefined;
     for (const task of this.tasks.values()) task.pauseRetry();
     const handle = this.connection;
     this.connection = undefined;

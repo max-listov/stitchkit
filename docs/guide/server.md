@@ -37,12 +37,19 @@ if (process.argv.includes('--check')) {
 } else {
   const files = generateSwiftSDK(selection)
   for (const name of present) if (!files[name]) await rm(`${directory}/${name}`)
-  for (const [name, source] of Object.entries(files)) await Bun.write(`${directory}/${name}`, source)
+  for (const [name, source] of Object.entries(files)) {
+    const path = `${directory}/${name}`
+    // The compiler takes up again what was written, so a file that stays the same is left alone.
+    if (!present.includes(name) || (await Bun.file(path).text()) !== source) await Bun.write(path, source)
+  }
 }
 ```
 
 The directory belongs to the generator: the script deletes what is no longer
 generated, and the check names every file that is missing, differs or is left over.
+List the directory in the project and not its files: a group of types with more than
+2000 lines is written to several files, such as `API+SharedTypes010.swift`. A type
+stays in its file while the contract grows, and a file that is full splits alone.
 
 | Option | What it does |
 |---|---|
@@ -303,6 +310,11 @@ Build time follows the number of operations: select the ones the application
 uses. A release build of 104 operations took 50 seconds as `internal` and 103 as
 `public` on one Linux machine, because the compiler drops what is not used, and
 37 without `Hashable`.
+
+A debug build works on several files at once and repeats those that changed. For
+33 000 lines of types on eight cores it took 8 seconds, and 5 after one more type;
+as one large file they took 34 and 33. A release build reads the whole module and
+gains nothing from it: 43 seconds both ways.
 
 [One test](../../packages/core/tests/swift-client.test.ts) compiles it and runs
 it against a real server over TCP, a Unix socket and WebSocket. It needs

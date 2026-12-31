@@ -46,6 +46,8 @@ export function contractStreamResponse(
   let lifetime: ReturnType<typeof setTimeout> | undefined;
   let lifetimeExpired = false;
   let closing = false;
+  /** The failure of the source that the stream has already told, so its cleanup does not repeat it. */
+  let told: { readonly error: unknown } | undefined;
   const closeSource = (cancelled = operationAbort.signal.aborted) => {
     if (closing) return;
     closing = true;
@@ -55,6 +57,7 @@ export function contractStreamResponse(
     // ignoring its deadline must not keep the response open or appear cleaned up.
     void settleStreamCleanup([
       Promise.resolve(pendingNext).catch((error: unknown) => {
+        if (told?.error === error) return;
         if (cancelled && !isStreamCancellation(error, operationAbort.signal)) throw error;
       }),
       Promise.resolve().then(() => iterator.return?.(undefined)),
@@ -110,6 +113,7 @@ export function contractStreamResponse(
         };
         return;
       }
+      told = { error };
       if (descriptor.framing === 'item') {
         console.error(
           '[stitchkit] item-framed contract stream failed:',

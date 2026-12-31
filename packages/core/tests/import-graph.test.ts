@@ -72,7 +72,9 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'process',
     'realtime',
   ],
-  contract: ['internal'],
+  // A value that a program made has one of the types of `stitchkit/fields`.
+  contract: ['fields', 'internal'],
+  fields: ['internal'],
   'json-schema': ['internal'],
   durability: ['internal'],
   // The one timer rule (`internal/deadline`) is the only thing either takes from another part.
@@ -88,9 +90,19 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   process: ['application', 'contract', 'internal'],
   'service-host': ['contract', 'files', 'internal', 'live', 'process'],
   products: ['files', 'internal', 'process'],
-  'local-service': ['application', 'browser', 'contract', 'files', 'internal', 'server'],
-  // A setting is secret by the mark of `env`, and canonical JSON tells whether a value is the same.
-  program: ['env', 'files', 'internal', 'primitives'],
+  // The rights of the programs are watched as a live feed.
+  'local-service': [
+    'application',
+    'browser',
+    'contract',
+    'files',
+    'internal',
+    'live',
+    'server',
+  ],
+  // A setting is secret by the mark of `env`, canonical JSON tells whether a value is the same, and a
+  // window learns the kind of its field from the one conversion to JSON Schema.
+  program: ['env', 'files', 'internal', 'json-schema', 'primitives'],
   voice: ['internal'],
   'voice-providers': ['internal', 'spend', 'voice'],
   sync: ['internal'],
@@ -101,9 +113,29 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   live: ['browser', 'contract', 'internal', 'realtime'],
   react: ['browser', 'contract', 'internal', 'live', 'realtime'],
   // grammY's signal bridge (`telegram/grammy-signal`) has one owner, which the grammY resources use.
-  application: ['contract', 'internal', 'live', 'observability', 'server', 'telegram'],
+  // The inbox and a state in a file hear of a change through a watch.
+  application: [
+    'contract',
+    'files',
+    'internal',
+    'live',
+    'observability',
+    'server',
+    'telegram',
+  ],
   geo: ['application', 'internal'],
-  xlsx: ['contract', 'primitives'],
+  xlsx: ['contract', 'internal', 'primitives'],
+  // Its feeds are live feeds, a caller is known by the peer of its socket, the owner answers in the words
+  // of the Mac host, and the file of a program is that of its registration.
+  'program-host': [
+    'contract',
+    'fields',
+    'internal',
+    'live',
+    'products',
+    'server',
+    'service-host',
+  ],
   // Its watch is a live feed.
   'spoken-commands': ['contract', 'internal', 'live'],
   tracking: ['browser', 'contract', 'internal'],
@@ -122,6 +154,7 @@ export const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     'browser',
     'contract',
     'durability',
+    'fields',
     'files',
     'internal',
     'json-schema',

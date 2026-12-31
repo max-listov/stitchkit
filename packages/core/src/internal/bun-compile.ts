@@ -3,7 +3,7 @@
  * file: a Node project without the types of Bun would not typecheck.
  */
 
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -59,19 +59,15 @@ function isSameOrInside(parent: string, child: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
-function findNearestNodeModules(startDir: string, stopAt: string): string | undefined {
+/** Every `node_modules` from here upwards, the nearest first. */
+function* nodeModulesAbove(startDir: string, stopAt: string): Generator<string> {
   let current = startDir;
   while (true) {
     const parent = dirname(current);
-    if (parent === current || current === stopAt) return undefined;
+    if (parent === current || current === stopAt) return;
     const candidate = join(current, 'node_modules');
-    if (existsSync(candidate)) {
-      try {
-        if (statSync(candidate).isDirectory()) return candidate;
-      } catch {
-        // Ignore racing or unreadable directories and keep walking upward.
-      }
-    }
+    // One that is a link leads out of the project, and the program would name the way back.
+    if (lstatSync(candidate, { throwIfNoEntry: false })?.isDirectory()) yield candidate;
     current = parent;
   }
 }
@@ -81,6 +77,10 @@ function findNearestNodeModules(startDir: string, stopAt: string): string | unde
  * file out of the caller's repository root while staying inside the project tree so relative
  * module paths recorded by `Bun.build({ compile })` never climb above the project and embed the
  * operator's home directory into the compiled binary.
+ *
+ * `.cache` belongs to whoever built first, and that may be another user. The folder of the source is
+ * the last place in the project: whoever reads the tree during a build would find a folder there
+ * that is gone a moment later.
  */
 async function createBuildScratchDir(entry: string, callerCwd: string): Promise<string> {
   const entryDir = safeRealpath(dirname(resolve(entry)));
@@ -88,15 +88,22 @@ async function createBuildScratchDir(entry: string, callerCwd: string): Promise<
   const homeDir = safeRealpath(homedir());
   const tempDir = safeRealpath(tmpdir());
 
-  const nodeModules =
-    findNearestNodeModules(entryDir, homeDir) ?? findNearestNodeModules(cwdDir, homeDir);
-  if (nodeModules !== undefined) {
+  const packages = new Set([
+    ...nodeModulesAbove(entryDir, homeDir),
+    ...nodeModulesAbove(cwdDir, homeDir),
+  ]);
+  for (const nodeModules of packages) {
     const cacheDir = join(nodeModules, '.cache');
     try {
       await mkdir(cacheDir, { recursive: true });
       return await mkdtemp(join(cacheDir, 'stitchkit-bun-build-'));
     } catch {
-      // Fall through when `node_modules` is read-only.
+      // `.cache` is not ours to write in, but the folder around it may be.
+    }
+    try {
+      return await mkdtemp(join(nodeModules, '.stitchkit-bun-build-'));
+    } catch {
+      // The next one up may be writable.
     }
   }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { backoffDelay } from './backoff-delay';
 import { MAX_TIMER_MS } from './timers';
 
 /** A retry pause is a timer delay: past `MAX_TIMER_MS` a timer fires at once. */
@@ -17,24 +18,6 @@ export const BackoffPolicySchema = z
     message: 'maxDelayMs must be at least minDelayMs',
   });
 export type BackoffPolicy = z.infer<typeof BackoffPolicySchema>;
-
-/**
- * The delay before retry number `attempt` (1-based) under `policy`: doubling
- * from `minDelayMs`, capped at `maxDelayMs`, with `jitter` subtracted. The one
- * formula behind `createBackoff` and every attempt-numbered retry schedule.
- */
-export function backoffDelay(
-  policy: BackoffPolicy,
-  attempt: number,
-  random: () => number = Math.random,
-): number {
-  const exponential = Math.min(
-    policy.maxDelayMs,
-    policy.minDelayMs * 2 ** Math.max(0, attempt - 1),
-  );
-  const spread = exponential * policy.jitter * random();
-  return Math.max(1, Math.round(exponential - spread));
-}
 
 export interface Backoff {
   /** The next delay in milliseconds, doubling from `minDelayMs` and jittered. */

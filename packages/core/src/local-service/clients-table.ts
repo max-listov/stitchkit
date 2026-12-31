@@ -2,12 +2,12 @@
 import { z } from 'zod';
 import { AppError } from '../contract/errors';
 import type { SqliteDatabase } from '../internal/sqlite';
-import {
-  type LocalClient,
-  type LocalClientErrorCode,
-  type LocalClientRequest,
-  type LocalClientRequestState,
-  LocalClientRequestStateSchema,
+import { LocalClientRequestStateSchema } from './client-request-state';
+import type {
+  LocalClient,
+  LocalClientErrorCode,
+  LocalClientRequest,
+  LocalClientRequestState,
 } from './clients-contract';
 import { integerColumn, totalOf } from './database';
 

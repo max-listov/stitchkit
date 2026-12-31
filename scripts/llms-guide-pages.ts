@@ -137,6 +137,16 @@ export const GUIDE: Array<[file: string, title: string, desc: string]> = [
     'stitchkit/spoken-commands — what a product can be asked for by voice: commands with live names beside the function that runs them, one contract for every product, refusals with a code',
   ],
   [
+    'program-host.md',
+    'A program and its host',
+    'stitchkit/program-host — a program in which agents work answers its host: actions, questions with Touch ID or a phone, lasting permissions, brought messages and cards; the schemas of both sides, strict and lenient',
+  ],
+  [
+    'fields.md',
+    'Fields and values',
+    'stitchkit/fields — seven types of a value, the fields a person describes for them at the top of a file with every mistake told by its place, a value read by its field without a loss',
+  ],
+  [
     'sync.md',
     'Sync',
     'stitchkit/sync and stitchkit/sync/postgres — the outbox decision, pending edits over remote rows, tombstones, the cursor session, an open outcome vocabulary; versions that commit in order, a change ledger and a feed inside your transaction; SQLite migrations',

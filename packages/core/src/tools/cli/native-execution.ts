@@ -11,6 +11,7 @@ import type { CliRunOptions } from './args';
 import { CliArgumentError } from './argument-error';
 import {
   type CliCommandDefinition,
+  type CliCommandWriters,
   type CliResultPolicy,
   cliCommandResultPolicy,
   cliCommandReturnsResult,
@@ -18,12 +19,7 @@ import {
   emitCliViewOrResult,
   executeCliCommand,
 } from './command';
-import {
-  type CliWriters,
-  cliExitCode,
-  type EmitOptions,
-  type ExitCodeMap,
-} from './format';
+import { cliExitCode, type EmitOptions, type ExitCodeMap } from './format';
 import { refuseCommandLine } from './refusal';
 import type { CommandStep } from './steps';
 import { assertViewColumns } from './view-columns';
@@ -40,7 +36,7 @@ const IN_PROCESS_RUN_OPTIONS: Readonly<CliRunOptions> = Object.freeze({
 export interface NativeTerminalExecution {
   mode: 'terminal';
   options: CliRunOptions;
-  writers: CliWriters;
+  writers: CliCommandWriters;
   emit: EmitOptions & { repeatable: boolean };
   step: CommandStep;
 }
@@ -190,6 +186,10 @@ export async function executeNativeCommand(
     {
       stdout: (text) => {
         out += text;
+      },
+      stdoutWhileOpen: (text) => {
+        out += text;
+        return true;
       },
       stderr: (text) => {
         err += text;

@@ -17,6 +17,7 @@ import {
   installMacosApp,
   installMacosProgram,
   type MacosServiceOptions,
+  type MacosServiceSchedule,
   macosServiceAppPath,
 } from '../../src/entrypoints/service-host/macos';
 import { createTestMac } from '../../src/entrypoints/testing/macos';
@@ -67,34 +68,40 @@ export async function namedService() {
   let source = (await build()).appPath;
   const placedAt = macosServiceAppPath({ name: 'Home', homeDirectory: home });
   const answer = { ready: true };
+  const description = {
+    label: LABEL,
+    bundle: {
+      name: 'Home',
+      identifier: ID,
+      teamIdentifier: TEAM,
+      install: (bundlePath: string) =>
+        installMacosApp({
+          source,
+          bundlePath,
+          bundleIdentifier: ID,
+          teamIdentifier: TEAM,
+          running: 'leave',
+          runner: mac.runner,
+          adapter: mac.swap,
+        }),
+    },
+    processes: { product: 'home', helpers: ['watcher'] },
+    program: {
+      args: ['serve'],
+      install: (path: string) =>
+        installMacosProgram({
+          ...{ source: written, path, identifier: `${ID}.program` },
+          ...{ teamIdentifier: TEAM, runner: mac.runner },
+        }),
+    },
+    logPath: join(home, 'home.log'),
+    homeDirectory: home,
+    adapter: mac.launchd,
+    runner: mac.runner,
+  };
   const service = (options: Partial<MacosServiceOptions> = {}) =>
     createMacosService({
-      label: LABEL,
-      bundle: {
-        name: 'Home',
-        identifier: ID,
-        teamIdentifier: TEAM,
-        install: (bundlePath) =>
-          installMacosApp({
-            source,
-            bundlePath,
-            bundleIdentifier: ID,
-            teamIdentifier: TEAM,
-            running: 'leave',
-            runner: mac.runner,
-            adapter: mac.swap,
-          }),
-      },
-      processes: { product: 'home', helpers: ['watcher'] },
-      program: {
-        args: ['serve'],
-        install: (path) =>
-          installMacosProgram({
-            ...{ source: written, path, identifier: `${ID}.program` },
-            ...{ teamIdentifier: TEAM, runner: mac.runner },
-          }),
-      },
-      logPath: join(home, 'home.log'),
+      ...description,
       // Without an answer the next build is silent, and the one from before answers as what it is.
       ready: () => {
         if (answer.ready) return Promise.resolve('current');
@@ -104,11 +111,11 @@ export async function namedService() {
           : Promise.resolve('outdated');
       },
       readyTimeoutMs: 30,
-      homeDirectory: home,
-      adapter: mac.launchd,
-      runner: mac.runner,
       ...options,
     });
+  /** The same program, which does its work and ends. */
+  const scheduled = (schedule: MacosServiceSchedule) =>
+    createMacosService({ ...description, schedule });
   const plistPath = join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`);
   const programs = join(home, '.local', 'libexec', `${LABEL}.programs`);
   const inApp = (name: string) => join(placedAt, 'Contents', 'MacOS', name);
@@ -141,6 +148,7 @@ export async function namedService() {
       placedAt,
       answer,
       service,
+      scheduled,
     },
     ...{ plistPath, programs, inApp, names, started },
   };

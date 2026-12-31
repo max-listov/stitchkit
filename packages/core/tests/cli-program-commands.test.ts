@@ -177,6 +177,7 @@ describe('the commands of an installed program', () => {
           ...one,
           socket: '/run/studio.sock',
           icon: '/opt/studio.png',
+          ...words,
         }),
         defineUninstallCommand({
           ...one,
@@ -194,6 +195,15 @@ describe('the commands of an installed program', () => {
     return { text: out.join(''), code };
   }
 
+  const words = {
+    app: 'com.example.studio',
+    brand: 'telegram',
+    project: 'studio',
+    tells: ['machines'],
+    service: '/run/studio/service.json',
+    capabilities: ['pictures'],
+  };
+
   test('register puts the entry, uninstall takes it and the file away', async () => {
     mkdirSync(join(home, 'bin'));
     writeFileSync(installed(), 'program');
@@ -209,6 +219,8 @@ describe('the commands of an installed program', () => {
       command: [installed()],
       socket: '/run/studio.sock',
       icon: '/opt/studio.png',
+      ...words,
+      contract: 1,
     });
     expect(JSON.parse((await run('uninstall', installed())).text)).toEqual({
       removed: [installed()],

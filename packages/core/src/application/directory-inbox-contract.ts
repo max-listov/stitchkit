@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ManagedResource, ManagedResourceDependency } from './resource';
-import type { StateStore } from './state-store';
+import type { WatchedStateStore } from './state-store';
 
 /**
  * What the inbox remembers about the entries of its directory. The entries
@@ -132,10 +132,8 @@ export interface DirectoryInboxConfig<TEntry, TInput = TEntry> {
   readonly handle: (delivery: DirectoryInboxDelivery<TEntry>) => void | Promise<void>;
   readonly dependsOn?: readonly ManagedResourceDependency[];
   /** Default: `<directory>/.inbox-state.json`, locked across processes. */
-  readonly store?: StateStore<DirectoryInboxState>;
+  readonly store?: WatchedStateStore<DirectoryInboxState>;
   readonly clock?: () => Date;
-  /** How often the directory is read while the application runs. Default 1 s. */
-  readonly pollIntervalMs?: number;
   /** How long a taken entry is someone's before it may be taken again. Default 5 min. */
   readonly leaseMs?: number;
   /** Deliveries of one entry before it is set aside. Default 20. */
@@ -154,7 +152,7 @@ export interface DirectoryInboxConfig<TEntry, TInput = TEntry> {
   readonly onRejected?: (rejection: DirectoryInboxRejection) => void | Promise<void>;
   /**
    * A delivery failed (the entry is retried after a backoff) or a whole pass
-   * did (storage, the directory; the next poll tries again).
+   * did (storage, the directory; tried again after a pause that grows to 30 s).
    */
   readonly onError?: (error: unknown) => void | Promise<void>;
 }

@@ -27,6 +27,7 @@ const UNIX_CLIENT_TRANSPORT_ERROR_BRAND = Symbol.for(
   'stitchkit.UnixClientTransportError',
 );
 
+/** A failed call over a Unix socket: its `code`, and in `delivery` whether the service may have received it. */
 export class UnixClientTransportError extends Error {
   public readonly socketPath?: string;
 

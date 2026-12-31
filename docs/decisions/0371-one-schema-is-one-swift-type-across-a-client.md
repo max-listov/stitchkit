@@ -4,7 +4,7 @@ description: "generateSwiftSDK takes several contracts, writes the files of one 
 type: decision
 status: accepted
 amends: ["0358"]
-amendedBy: ["0415", "0418"]
+amendedBy: ["0415", "0418", "0432"]
 created: 2026-12-22
 updated: 2026-12-22
 ---
@@ -30,7 +30,7 @@ The first Swift generator took one contract and refused whatever it could not ma
 9. **An operation is a value.** Its id, method, timeout and repeatability are a `StitchOperation`, and the method calls through it. A stub answers by the same value, so previews and tests have no second client.
 10. **What is repeated is what the TypeScript client repeats**, by the same rule, only when no answer began, and within one deadline.
 11. **Silence ends a stream.** The limit is three heartbeats and at least 30 seconds. It stays in an installed application while the server may change its heartbeat, so it is far from one interval.
-12. **The output is a set of files, `internal` by default.** One file per service and per family of operations keeps a diff readable and lets the compiler work in parallel. `internal` lets it drop what is not used, which halved a release build of the largest known client.
+12. **The output is a set of files, `internal` by default.** One file per service and per family of operations keeps a diff readable and lets the compiler work in parallel. (amended by [ADR 0432](0432-a-large-group-of-swift-types-is-split-by-name.md): a large family of types is several files.) `internal` lets it drop what is not used, which halved a release build of the largest known client.
 
 13. **Absent and `null` differ where something is sent.** A field that may be either is a double optional in an input and in a type that inputs share. In a type that only answers use it is one optional: readers did not need the difference, and chains of double optionals made SwiftUI expressions too slow to type-check.
 

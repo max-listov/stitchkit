@@ -39,62 +39,69 @@ export const BridgeFailureCodeSchema = z.enum([
 /** Transport-level bridge failure code inferred from `BridgeFailureCodeSchema`. */
 export type BridgeFailureCode = z.infer<typeof BridgeFailureCodeSchema>;
 
+// One schema for every field of a kind: each is some hundred objects, and every HTTP client loads these.
+const Version = z.literal(1);
+const Name = z.string().min(1);
+const OptionalName = Name.optional();
+const OptionalText = z.string().optional();
+const HeaderList = z.array(BridgeHeaderEntrySchema);
+
 /** Window → Host: execute one Fetch request against the handler. */
 export const BridgeRequestFrameSchema = z.strictObject({
-  v: z.literal(1),
+  v: Version,
   kind: z.literal('request'),
-  id: z.string().min(1),
-  method: z.string().min(1),
-  path: z.string().min(1),
-  headers: z.array(BridgeHeaderEntrySchema),
-  body: z.string().optional(),
-  secret: z.string().optional(),
+  id: Name,
+  method: Name,
+  path: Name,
+  headers: HeaderList,
+  body: OptionalText,
+  secret: OptionalText,
 });
 /** Serialized window-to-host request frame inferred from `BridgeRequestFrameSchema`. */
 export type BridgeRequestFrame = z.infer<typeof BridgeRequestFrameSchema>;
 
 /** Window → Host: cancel an in-flight request by id. */
 export const BridgeAbortFrameSchema = z.strictObject({
-  v: z.literal(1),
+  v: Version,
   kind: z.literal('abort'),
-  id: z.string().min(1),
-  reason: z.string().optional(),
-  secret: z.string().optional(),
+  id: Name,
+  reason: OptionalText,
+  secret: OptionalText,
 });
 /** Window-to-host abort frame inferred from `BridgeAbortFrameSchema`. */
 export type BridgeAbortFrame = z.infer<typeof BridgeAbortFrameSchema>;
 
 /** Host → Window: the HTTP response produced by the handler (including 4xx/5xx envelopes). */
 export const BridgeResponseFrameSchema = z.strictObject({
-  v: z.literal(1),
+  v: Version,
   kind: z.literal('response'),
-  id: z.string().min(1),
+  id: Name,
   status: z.number().int().min(200).max(599),
   statusText: z.string(),
-  headers: z.array(BridgeHeaderEntrySchema),
-  body: z.string().optional(),
-  hostInstance: z.string().min(1).optional(),
+  headers: HeaderList,
+  body: OptionalText,
+  hostInstance: OptionalName,
 });
 /** Host-to-window HTTP response frame inferred from `BridgeResponseFrameSchema`. */
 export type BridgeResponseFrame = z.infer<typeof BridgeResponseFrameSchema>;
 
 /** Host → Window: transport-level refusal when no HTTP response exists. */
 export const BridgeFailureFrameSchema = z.strictObject({
-  v: z.literal(1),
+  v: Version,
   kind: z.literal('failure'),
-  id: z.string().min(1),
+  id: Name,
   code: BridgeFailureCodeSchema,
-  message: z.string().optional(),
-  hostInstance: z.string().min(1).optional(),
+  message: OptionalText,
+  hostInstance: OptionalName,
 });
 /** Host-to-window transport failure frame inferred from `BridgeFailureFrameSchema`. */
 export type BridgeFailureFrame = z.infer<typeof BridgeFailureFrameSchema>;
 
 /** Host → Window: host lifecycle announcement; a new `hostInstance` invalidates prior in-flight calls. */
 export const BridgeHelloFrameSchema = z.strictObject({
-  v: z.literal(1),
+  v: Version,
   kind: z.literal('hello'),
-  hostInstance: z.string().min(1),
+  hostInstance: Name,
 });
 /** Host-to-window lifecycle hello frame inferred from `BridgeHelloFrameSchema`. */
 export type BridgeHelloFrame = z.infer<typeof BridgeHelloFrameSchema>;

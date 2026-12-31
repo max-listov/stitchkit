@@ -1,6 +1,7 @@
 /** The other commands of a Mac that building, installing and running an app needs. */
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { z } from 'zod';
 import type { MacosCommandResult } from '../../service-host/macos/runner';
 import { parsePlist } from './plist';
 import { answer, developerId, plistValue, type TestMacSignature } from './signatures';
@@ -31,6 +32,8 @@ function xcrun(args: readonly string[]): MacosCommandResult {
   if (args[0] === 'notarytool')
     return answer(JSON.stringify({ id: 'submission', status: 'Accepted' }));
   if (args[0] === 'stapler') return answer();
+  const asked = xcode(args);
+  if (asked) return asked;
   const output = args[args.lastIndexOf(args[0] === 'lipo' ? '-output' : '-o') + 1] ?? '';
   const inputs = args.filter(
     (arg) => arg.startsWith('/') && arg !== output && !arg.endsWith('.json'),
@@ -39,7 +42,50 @@ function xcrun(args: readonly string[]): MacosCommandResult {
   if (text.includes('SYNTAX ERROR')) return answer('', 'error: expected expression', 1);
   const target = args.find((arg) => arg.includes('apple-macosx')) ?? 'fat';
   writeFileSync(output, `${target}:${text}`, { mode: 0o755 });
+  if (args.includes('-emit-const-values')) tellOfTypes(args, inputs);
   return answer();
+}
+
+const OutputFilesSchema = z.record(z.string(), z.record(z.string(), z.string()));
+const DEVELOPER = '/Applications/Xcode.app/Contents/Developer';
+
+/** What is asked of Xcode itself, and its tool that describes App Intents. */
+function xcode(args: readonly string[]): MacosCommandResult | undefined {
+  const [first, second] = args;
+  if (first === '--find')
+    return answer(`${DEVELOPER}/Toolchains/XcodeDefault.xctoolchain/usr/bin/${second}\n`);
+  if (first === '--sdk') return answer(`${DEVELOPER}/${second}.sdk\n`);
+  if (first === 'xcodebuild') return answer('Xcode 27.2\nBuild version 27C47\n');
+  if (first !== 'appintentsmetadataprocessor') return undefined;
+  const after = (flag: string) => args[args.indexOf(flag) + 1] ?? '';
+  const told = readFileSync(after('--swift-const-vals-list'), 'utf8').trim().split('\n');
+  const directory = join(after('--output'), 'Metadata.appintents');
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    join(directory, 'extract.actionsdata'),
+    told.map((path) => readFileSync(path, 'utf8')).join('\n'),
+  );
+  return answer();
+}
+
+/** What the compiler knows of the types that are App Intents, as a list for each file or one for all. */
+function tellOfTypes(args: readonly string[], sources: readonly string[]): void {
+  const intents = (path: string) =>
+    [...readFileSync(path, 'utf8').matchAll(/struct (\w+): AppIntent\b/g)].map(
+      ([, typeName]) => ({ typeName }),
+    );
+  const at = args.indexOf('-emit-const-values-path');
+  if (at >= 0) {
+    writeFileSync(args[at + 1] ?? '', JSON.stringify(sources.flatMap(intents)));
+    return;
+  }
+  const map = OutputFilesSchema.parse(
+    JSON.parse(readFileSync(args[args.indexOf('-output-file-map') + 1] ?? '', 'utf8')),
+  );
+  for (const path of sources) {
+    const told = map[path]?.['const-values'];
+    if (told !== undefined) writeFileSync(told, JSON.stringify(intents(path)));
+  }
 }
 
 function clang(args: readonly string[]): MacosCommandResult {

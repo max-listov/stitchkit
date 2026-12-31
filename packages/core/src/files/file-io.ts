@@ -1,5 +1,10 @@
 import { type ManagedFileRef, ManagedFileRefSchema } from '../contract/file-ref';
-import { abortReason, linkAbortSignals, raceAbort } from '../internal/abort-race';
+import {
+  abortReason,
+  linkAbortSignals,
+  raceAbort,
+  untilAborted,
+} from '../internal/abort-race';
 import { type StagedFile, writeAllBytes } from '../internal/atomic-file';
 import {
   ManagedFileError,
@@ -98,15 +103,19 @@ export async function writeSource(
     const reader = source.getReader();
     try {
       while (true) {
-        const result = await reader.read();
+        const pending = reader.read();
+        const result = await (signal ? raceAbort(pending, signal) : pending);
         if (result.done) break;
         await consume(result.value);
       }
     } catch (error) {
-      await reader.cancel(error).catch(() => undefined);
+      // A source that sends nothing may never finish its `cancel` either: an abort waits for neither.
+      const cancelled = reader.cancel(error).catch(() => undefined);
+      await (signal ? untilAborted(cancelled, signal) : cancelled);
       throw error;
     } finally {
-      reader.releaseLock();
+      // Releasing the lock under a pending read throws on some runtimes.
+      if (!signal?.aborted) reader.releaseLock();
     }
   }
 

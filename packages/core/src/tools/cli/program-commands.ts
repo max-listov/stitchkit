@@ -23,6 +23,18 @@ export interface ProgramCommandsOptions extends ProgramPlace {
   /** The Unix socket of its service. */
   readonly socket?: string;
   readonly icon?: string;
+  /** The bundle identifier of its app on a Mac. */
+  readonly app?: string;
+  /** The service it works with, by a short name such as `telegram`: a host may know its colour and mark. */
+  readonly brand?: string;
+  /** The project it belongs to. */
+  readonly project?: string;
+  /** What it can be asked besides, as words its host knows. */
+  readonly tells?: readonly string[];
+  /** The descriptor of a service of its own that tells such things. */
+  readonly service?: string;
+  /** What its socket can do, as words its host knows. */
+  readonly capabilities?: readonly string[];
 }
 
 const NoInput = z.object({});
@@ -51,6 +63,12 @@ export function defineRegisterCommand({
   program,
   socket,
   icon,
+  app,
+  brand,
+  project,
+  tells,
+  service,
+  capabilities,
 }: ProgramCommandsOptions): CliCommandDefinitionWithOutput<
   typeof NoInput,
   typeof RegisteredSchema
@@ -70,6 +88,12 @@ export function defineRegisterCommand({
               command: [program],
               ...(socket && { socket }),
               ...(icon && { icon }),
+              ...(app && { app }),
+              ...(brand && { brand }),
+              ...(project && { project }),
+              ...(tells && { tells }),
+              ...(service && { service }),
+              ...(capabilities && { capabilities }),
             },
           ),
     // The installer tells a person when the program could not do it.

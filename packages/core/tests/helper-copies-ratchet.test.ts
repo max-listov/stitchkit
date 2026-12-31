@@ -102,7 +102,7 @@ test('secrets are compared by secretsEqual alone', () => {
 const CANCELLABLE_TIMER =
   /return\s*(?:\{\s*cancel:\s*)?\(\)\s*=>\s*\{?\s*clearTimeout\(/g;
 
-test('a clock that arms a timer is monotonicTimerClock, apart from the two unreferenced ones', () => {
+test('a clock that arms a timer is one of internal/timers.ts, apart from the log-repeat flush', () => {
   for (const shape of [
     'return { cancel: () => clearTimeout(timer) };',
     'return () => clearTimeout(timer);',
@@ -113,10 +113,9 @@ test('a clock that arms a timer is monotonicTimerClock, apart from the two unref
   expect(
     "outgoing.once('response', () => clearTimeout(timer));".match(CANCELLABLE_TIMER),
   ).toBeNull();
-  // Other clocks, not copies: the durability clock keeps wall time (`Date.now`), and both it and
-  // the log-repeat flush arm a timer that does not keep the process alive (`unref`).
+  // `internal/timers.ts` holds the monotonic clock and the wall clock. The log-repeat flush is no
+  // copy of either: it arms a timer of its own that does not keep the process alive (`unref`).
   expect(Object.keys(countsOf(CANCELLABLE_TIMER)).sort()).toEqual([
-    'durability/scheduler.ts',
     'internal/timers.ts',
     'observability/log-repeat.ts',
   ]);

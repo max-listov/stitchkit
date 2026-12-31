@@ -226,7 +226,6 @@ describe('notification outbox', () => {
     const outbox = createNotificationOutbox({
       store: serialStateStore<NotificationOutboxState<Payload>>(),
       payloadSchema: PayloadSchema,
-      pollIntervalMs: 10,
       send: async ({ key }) => {
         sent.push(key);
         started.resolve();

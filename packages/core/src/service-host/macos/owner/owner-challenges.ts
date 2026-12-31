@@ -19,7 +19,9 @@ export interface MacosOwnerPhoneQuestion {
   readonly key: string;
   readonly reason: string;
   /** Everything a person has to know: the account, who gets it, every attachment. */
-  readonly details?: readonly { readonly label: string; readonly value: string }[];
+  readonly details?:
+    | readonly { readonly label: string; readonly value: string }[]
+    | undefined;
   /**
    * What will be carried out, as JSON, with a digest for every attachment. When it is another one by
    * the time the signature comes, the signature allows nothing.

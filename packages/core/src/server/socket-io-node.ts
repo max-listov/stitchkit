@@ -13,6 +13,8 @@ export type {
   SocketIOReadmitRevokedEvent,
   SocketIORequestPolicy,
   SocketIOServerConfig,
+  SocketIOUnsentConfig,
+  SocketIOUnsentExceededEvent,
 } from './socket-io-config';
 
 /** The runtime-neutral part of a Socket.IO handle used by `serveNode`. */

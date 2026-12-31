@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { ephemeralPort } from '../packages/create-stitchkit/template/scripts/free-ports';
 import { stopProcessGroup } from './lane-processes';
 import { ask, type Environment, launch } from './starter-stand';
 
@@ -75,7 +76,8 @@ async function proveDevelopment(site: string, env: Environment): Promise<void> {
 function fileHosting(folder: string) {
   return Bun.serve({
     hostname: '127.0.0.1',
-    port: 0,
+    // Not 0: a browser refuses some of the ports that the system gives out.
+    port: ephemeralPort(),
     async fetch(request) {
       const { pathname } = new URL(request.url);
       const file = Bun.file(
@@ -105,13 +107,7 @@ async function proveForm(
   env: Environment,
   visitors?: SiteVisitors,
 ): Promise<void> {
-  const reserved = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: () => new Response(),
-  });
-  const port = String(reserved.port);
-  await reserved.stop(true);
+  const port = String(ephemeralPort());
   const started = launch('start', site, { ...env, PORT: port });
   const hosting = fileHosting(join(site, 'dist'));
   try {

@@ -86,6 +86,7 @@ export function concatChunks(
   return bytes;
 }
 
+/** The limit, the cancellation and the errors of `readBoundedBody`. */
 export interface BoundedBodyOptions {
   /** The most bytes the body may hold; a body of exactly `maxBytes` is read, one byte more is not. */
   maxBytes: number;

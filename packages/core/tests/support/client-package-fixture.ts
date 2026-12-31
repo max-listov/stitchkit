@@ -99,12 +99,14 @@ export async function runTool(
   executable: string,
   args: string[],
   cwd: string,
+  env: Record<string, string> = {},
 ): Promise<{ exitCode: number | null; output: string }> {
   const result = await runNativeCommand({
     executable,
     args,
     cwd,
     envPolicy: 'ambient',
+    env,
     capture: true,
     maxOutputBytes: 4 * 1024 * 1024,
     timeoutMs: 120_000,
@@ -136,12 +138,13 @@ export async function installConsumer(
       overrides,
     }),
   );
-  // Copied, not hard-linked from the installer's cache: a test that edits an installed file to
-  // build a control must not edit the cached package every later install is made from.
+  // A cache of its own: the archives of a test have no place in the cache of the machine. Copied,
+  // not hard-linked from it: a test may edit an installed file to build a control.
   const installed = await runTool(
     'bun',
     ['install', '--ignore-scripts', '--backend=copyfile'],
     consumer,
+    { BUN_INSTALL_CACHE_DIR: join(consumer, '.bun-install-cache') },
   );
   if (installed.exitCode !== 0) {
     await rm(consumer, { recursive: true, force: true });

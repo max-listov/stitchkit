@@ -4,7 +4,9 @@
  *
  * - Linux targets (`linux-x64`, `linux-arm64`) compile statically against musl via `zig cc`
  *   so the binary runs across glibc versions with zero dynamic library dependencies.
- * - macOS targets (`darwin-arm64`, `darwin-x64`) compile with system `clang`.
+ * - macOS targets (`darwin-arm64`, `darwin-x64`) compile with the same `zig cc`, which carries the headers
+ *   of the system, so any machine builds them. The one for Apple silicon gets the signature without
+ *   a developer that macOS asks of every program; `buildBunProgram` signs it like the program.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
@@ -21,6 +23,13 @@ const ALL_DARWIN_TARGETS: readonly OwnerLossGuardTarget[] = [
   'darwin-arm64',
   'darwin-x64',
 ];
+
+const ZIG_TARGETS: Readonly<Record<OwnerLossGuardTarget, string>> = {
+  'linux-x64': 'x86_64-linux-musl',
+  'linux-arm64': 'aarch64-linux-musl',
+  'darwin-arm64': 'aarch64-macos.13.0',
+  'darwin-x64': 'x86_64-macos.13.0',
+};
 
 const PACKAGE_ROOT = resolve(import.meta.dir, '..');
 const SOURCE_PATH = join(PACKAGE_ROOT, 'native-guard/owner_loss_guard.c');
@@ -41,36 +50,23 @@ function compileCommand(
   target: OwnerLossGuardTarget,
   outputPath: string,
 ): { readonly executable: string; readonly args: string[] } {
-  const commonFlags = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror'];
-  if (target === 'linux-x64' || target === 'linux-arm64') {
-    const zigTarget = target === 'linux-x64' ? 'x86_64-linux-musl' : 'aarch64-linux-musl';
-    const zig = findZig();
-    if (!zig) {
-      throw new Error(
-        `Cannot compile ${target}: neither "zig" nor "uvx" was found on PATH (set STITCHKIT_ZIG_PATH)`,
-      );
-    }
-    const ccArgs = [
-      'cc',
-      '-target',
-      zigTarget,
-      ...commonFlags,
-      '-static',
-      '-s',
-      '-o',
-      outputPath,
-      SOURCE_PATH,
-    ];
-    if (zig === 'uvx') {
-      return { executable: 'uvx', args: ['--from', 'ziglang', 'zig', ...ccArgs] };
-    }
-    return { executable: zig, args: ccArgs };
+  const zig = findZig();
+  if (!zig) {
+    throw new Error(
+      `Cannot compile ${target}: neither "zig" nor "uvx" was found on PATH (set STITCHKIT_ZIG_PATH)`,
+    );
   }
-  const arch = target === 'darwin-arm64' ? 'arm64' : 'x86_64';
-  return {
-    executable: 'clang',
-    args: ['-arch', arch, ...commonFlags, '-o', outputPath, SOURCE_PATH],
-  };
+  const ccArgs = [
+    ...['cc', '-target', ZIG_TARGETS[target]],
+    ...['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-s'],
+    // A program for a Mac needs room for the signature of whoever ships it.
+    ...(target.startsWith('linux-') ? ['-static'] : ['-Wl,-headerpad,0x400']),
+    ...['-o', outputPath, SOURCE_PATH],
+  ];
+  // The package calls its command `python-zig`.
+  return zig === 'uvx'
+    ? { executable: 'uvx', args: ['--from', 'ziglang', 'python-zig', ...ccArgs] }
+    : { executable: zig, args: ccArgs };
 }
 
 export function buildOwnerLossGuardTarget(
@@ -121,8 +117,7 @@ function parseTargets(argv: readonly string[]): {
     }
   }
   if (targets.length === 0) {
-    if (process.platform === 'darwin') targets.push(...ALL_DARWIN_TARGETS);
-    else targets.push(...ALL_LINUX_TARGETS);
+    targets.push(...ALL_LINUX_TARGETS, ...ALL_DARWIN_TARGETS);
   }
   if (output !== undefined && targets.length !== 1) {
     throw new Error('--output requires exactly one --target');

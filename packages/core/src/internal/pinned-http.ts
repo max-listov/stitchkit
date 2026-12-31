@@ -9,10 +9,8 @@
  * enforces synchronous wire, intermediate-layer, and decoded byte caps.
  */
 import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http';
-import { request as httpRequest } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { isIP } from 'node:net';
 import { abortReason, linkAbortSignals } from './abort-race';
+import { nodeHttp, nodeHttps, nodeNet } from './node-builtins';
 import { pinnedResponse } from './pinned-http-response';
 import {
   buildPinnedHeaders,
@@ -56,7 +54,7 @@ function normalizeOptions(input: PinnedRequestOptions | undefined): {
 function tlsServerName(url: URL): string | undefined {
   if (url.protocol !== 'https:') return undefined;
   const bare = stripIpv6Brackets(url.hostname);
-  if (!bare || isIP(bare) !== 0) return undefined;
+  if (!bare || nodeNet().isIP(bare) !== 0) return undefined;
   const trimmed = bare.endsWith('.') ? bare.slice(0, -1) : bare;
   return trimmed.length > 0 ? trimmed : undefined;
 }
@@ -142,7 +140,7 @@ export async function requestPinned(
     ...(bodyBytes !== undefined && { bodyLength: bodyBytes.byteLength }),
     decompress: opts.decompress,
   });
-  const transport = url.protocol === 'https:' ? httpsRequest : httpRequest;
+  const transport = url.protocol === 'https:' ? nodeHttps().request : nodeHttp().request;
   const servername = tlsServerName(url);
 
   let stopPump: () => Promise<void> = () => Promise.resolve();

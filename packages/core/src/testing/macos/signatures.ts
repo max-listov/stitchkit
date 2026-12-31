@@ -26,12 +26,14 @@ export const answer = (stdout = '', stderr = '', exitCode = 0): MacosCommandResu
 export const developerId = (team: string) =>
   `Developer ID Application: Example (${team})`;
 
-const isApp = (path: string) => path.endsWith('.app') && statSync(path).isDirectory();
+/** An app, or an extension inside one: both are folders that are signed as a whole. */
+const isApp = (path: string) =>
+  /\.(app|appex)$/.test(path) && statSync(path).isDirectory();
 const sealOf = (app: string) => join(app, 'Contents', '_CodeSignature');
 
 /** A value of the `Info.plist` of an app, or of any property list by its path. */
 export function plistValue(path: string, key: string): string | undefined {
-  const file = path.endsWith('.app') ? join(path, 'Contents', 'Info.plist') : path;
+  const file = /\.(app|appex)$/.test(path) ? join(path, 'Contents', 'Info.plist') : path;
   const record = z
     .record(z.string(), z.unknown())
     .parse(parsePlist(readFileSync(file, 'utf8')));
@@ -39,7 +41,7 @@ export function plistValue(path: string, key: string): string | undefined {
   return value === undefined ? undefined : String(value);
 }
 
-/** What a signature covers here: a file by its bytes, an app by its description and programs. */
+/** What a signature covers here: a file by its bytes, an app by its description, programs and extensions. */
 function contentHash(path: string): string {
   const hash = createHash('sha256');
   if (!isApp(path)) return hash.update(readFileSync(path)).digest('hex');
@@ -49,6 +51,10 @@ function contentHash(path: string): string {
   if (existsSync(programs))
     for (const name of readdirSync(programs).sort())
       hash.update(name).update(readFileSync(join(programs, name)));
+  const extensions = join(path, 'Contents', 'PlugIns');
+  if (existsSync(extensions))
+    for (const name of readdirSync(extensions).sort())
+      hash.update(name).update(contentHash(join(extensions, name)));
   return hash.digest('hex');
 }
 

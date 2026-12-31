@@ -5,7 +5,7 @@ import {
   assertExpectedOwnerUid,
   assertUnixSocketPathLength,
   unixSocketDirectoryViolation,
-} from '../../internal/unix-socket';
+} from '../../internal/unix-socket-target';
 
 const MAX_SYMLINK_HOPS = 40;
 

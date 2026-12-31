@@ -62,7 +62,6 @@ const REEXPORTS: Readonly<
   'server/socket-io.ts': { statements: 1, reason: SPLIT },
   'server/types.ts': { statements: 1, reason: INTERNAL_TYPE },
   'server/unix-client.ts': { statements: 1, reason: INTERNAL_TYPE },
-  'service-host/config-reloader.ts': { statements: 2, reason: SPLIT },
   'sync/session.ts': { statements: 1, reason: OTHER_AREA },
   'telegram/broadcast.ts': { statements: 1, reason: SPLIT },
   'telegram/transport.ts': { statements: 1, reason: SPLIT },
@@ -110,5 +109,5 @@ test('re-exports outside the entrypoints only shrink, and each module that keeps
   );
   expect(counted).toEqual(expected);
   const total = Object.values(counted).reduce((sum, statements) => sum + statements, 0);
-  expect(total).toBe(80);
+  expect(total).toBe(78);
 });

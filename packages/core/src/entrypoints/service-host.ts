@@ -58,9 +58,9 @@ export {
   buildBunProgram,
 } from '../service-host/bun-program';
 export { BunProgramError } from '../service-host/bun-program-error';
+export { startConfigReloader } from '../service-host/config-reloader';
 export {
   type ConfigReloader,
-  type ConfigReloaderClock,
   type ConfigReloaderError,
   type ConfigReloaderOptions,
   type ConfigReloaderPhase,
@@ -68,15 +68,18 @@ export {
   type ConfigReloaderShutdownResult,
   type ConfigReloaderState,
   type ConfigReloaderStatus,
-  type ConfigSource,
-  type ConfigSourceReading,
-  createPolledJsonConfigSource,
-  DEFAULT_CONFIG_POLL_INTERVAL_MS,
+  type ConfigReloaderUpdate,
   DEFAULT_CONFIG_START_TIMEOUT_MS,
   DEFAULT_CONFIG_STOP_TIMEOUT_MS,
-  type PolledJsonConfigSourceOptions,
-  startConfigReloader,
-} from '../service-host/config-reloader';
+  DEFAULT_CONFIG_UPDATE_TIMEOUT_MS,
+} from '../service-host/config-reloader-contract';
+export {
+  type ConfigReloaderClock,
+  type ConfigSource,
+  type ConfigSourceReading,
+  createJsonConfigSource,
+  type JsonConfigSourceOptions,
+} from '../service-host/config-reloader-source';
 export type { ServiceHostPathState } from '../service-host/host-adapter';
 export {
   explainHostRefusal,

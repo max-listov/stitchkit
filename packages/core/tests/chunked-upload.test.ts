@@ -133,8 +133,10 @@ const FILE_SHA = createHash('sha256')
 function upload(
   api: ReturnType<typeof createClient<typeof contract.endpoints>>,
   extra: {
+    file?: Blob;
     uploadId?: string;
     signal?: AbortSignal;
+    concurrentParts?: number;
     onProgress?: (p: ChunkedUploadProgress) => void;
   } = {},
 ) {
@@ -323,6 +325,101 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
     expect(performance.now() - started).toBeGreaterThanOrEqual(55);
   });
 
+  test('isRetryable names the failures of another transport that may pass', async () => {
+    class LinkLost extends Error {}
+    class Refused extends Error {}
+    const send = async (failure: Error, signal?: AbortSignal) => {
+      const attempts: number[] = [];
+      const upload = uploadInChunks({
+        file: new Blob(['abcd']),
+        chunkBytes: 2,
+        retryDelayMs: 0,
+        ...(signal && { signal }),
+        isRetryable: (error) => error instanceof LinkLost,
+        init: async () => undefined,
+        chunk: async ({ index }) => {
+          attempts.push(index);
+          if (attempts.length === 1) throw failure;
+        },
+        finalize: async () => 'done',
+      });
+      return { attempts, answer: await upload.catch((error: unknown) => error) };
+    };
+    expect(await send(new LinkLost())).toEqual({ attempts: [0, 0, 1], answer: 'done' });
+    const refused = new Refused();
+    expect(await send(refused)).toEqual({ attempts: [0], answer: refused });
+    // It replaces the default: this one would pass without it.
+    const network = new TypeError('fetch failed');
+    expect(await send(network)).toEqual({ attempts: [0], answer: network });
+  });
+
+  test('a cancelled caller is not repeated, whatever isRetryable says', async () => {
+    const stop = new AbortController();
+    let attempts = 0;
+    const upload = uploadInChunks({
+      file: new Blob(['abcd']),
+      chunkBytes: 2,
+      retryDelayMs: 0,
+      signal: stop.signal,
+      isRetryable: () => true,
+      init: async () => undefined,
+      chunk: async () => {
+        attempts += 1;
+        stop.abort();
+        throw new Error('the link went with the caller');
+      },
+      finalize: async () => 'done',
+    });
+    await expect(upload).rejects.toThrow('the link went with the caller');
+    expect(attempts).toBe(1);
+  });
+
+  test('a failure the server marked retryable is repeated without isRetryable', async () => {
+    const attemptsOf = async (failure: ApiError): Promise<number> => {
+      let attempts = 0;
+      await uploadInChunks({
+        file: new Blob(['ab']),
+        chunkBytes: 2,
+        retryDelayMs: 0,
+        init: async () => undefined,
+        chunk: async () => {
+          attempts += 1;
+          if (attempts === 1) throw failure;
+        },
+        finalize: async () => 'done',
+      }).catch(() => undefined);
+      return attempts;
+    };
+    expect(await attemptsOf(new ApiError('BUSY', { status: 409, retryable: true }))).toBe(
+      2,
+    );
+    expect(await attemptsOf(new ApiError('LINK_LOST', { retryable: true }))).toBe(2);
+    // What it says itself counts for more than its status, or than that nothing was answered.
+    expect(
+      await attemptsOf(new ApiError('BUSY', { status: 503, retryable: false })),
+    ).toBe(1);
+    expect(await attemptsOf(new ApiError('UNKNOWN_ERROR', { retryable: false }))).toBe(1);
+    expect(await attemptsOf(new ApiError('LINK_LOST'))).toBe(1);
+    expect(await attemptsOf(new ApiError('FORBIDDEN', { status: 403 }))).toBe(1);
+    expect(await attemptsOf(new ApiError('REQUEST_ABORTED', { retryable: true }))).toBe(
+      1,
+    );
+  });
+
+  test('an empty file is opened and finished without a part', async () => {
+    const progress: ChunkedUploadProgress[] = [];
+    const accepted = await upload(createClient(contract, { baseUrl }), {
+      file: new Blob([]),
+      onProgress: (seen) => progress.push(seen),
+    });
+    expect(calls).toEqual(['init', 'finalize']);
+    expect(accepted).toEqual({
+      sha256: createHash('sha256').digest('hex'),
+      bytes: 0,
+    });
+    expect(progress.at(-1)).toMatchObject({ sentBytes: 0, totalBytes: 0, chunkCount: 0 });
+  });
+
   test('finalize is never repeated, even on a failure that would repeat a part', async () => {
     const api = createClient(contract, { baseUrl });
     let finalizes = 0;
@@ -368,6 +465,208 @@ describe('uploadInChunks over a stitchkit server with createChunkSpool', () => {
     }).catch((error: unknown) => error);
     expect(ApiError.is(failure) && failure.code).toBe('REQUEST_ABORTED');
     expect(sent).toEqual([0, 1]);
+  });
+
+  describe('concurrentParts', () => {
+    /** A file of `parts` parts of two bytes that remembers what was asked of it. */
+    const sourceOf = (parts: number) => {
+      const asked: number[] = [];
+      return {
+        asked,
+        size: parts * 2,
+        slice: (start: number, end: number) => {
+          asked.push(start / 2);
+          return end - start;
+        },
+      };
+    };
+
+    test('sends parts side by side and the server assembles the same file', async () => {
+      const api = createClient(contract, { baseUrl });
+      let flying = 0;
+      let most = 0;
+      const result = await uploadInChunks({
+        file: FILE,
+        chunkBytes: CHUNK_BYTES / 8,
+        concurrentParts: 4,
+        init: async () => undefined,
+        chunk: async () => {
+          flying += 1;
+          most = Math.max(most, flying);
+          await Bun.sleep(5);
+          flying -= 1;
+        },
+        finalize: async () => flying,
+      });
+      expect(most).toBe(4);
+      expect(result).toBe(0);
+
+      const uploaded = await upload(api, { concurrentParts: 3 });
+      expect(uploaded).toEqual({ sha256: FILE_SHA, bytes: FILE.size });
+      expect(calls.toSorted()).toEqual([
+        'chunk 0',
+        'chunk 1',
+        'chunk 2',
+        'chunk 3',
+        'finalize',
+        'init',
+      ]);
+      expect(calls.at(-1)).toBe('finalize');
+    });
+
+    test('without it one part is on its way at a time', async () => {
+      const file = sourceOf(4);
+      let flying = 0;
+      await uploadInChunks({
+        file,
+        chunkBytes: 2,
+        init: async () => undefined,
+        chunk: async ({ index }, options) => {
+          expect(options.signal).toBeUndefined();
+          expect(file.asked).toHaveLength(index + 1);
+          flying += 1;
+          expect(flying).toBe(1);
+          await Bun.sleep(1);
+          flying -= 1;
+        },
+        finalize: async () => 'done',
+      });
+      expect(file.asked).toEqual([0, 1, 2, 3]);
+    });
+
+    test('a part that is repeated holds no other one, and the file is read in order', async () => {
+      const file = sourceOf(6);
+      const sent: number[] = [];
+      const others = Promise.withResolvers<void>();
+      let finalizes = 0;
+      const answer = await uploadInChunks({
+        file,
+        chunkBytes: 2,
+        concurrentParts: 2,
+        retryDelayMs: 0,
+        init: async () => undefined,
+        chunk: async ({ index }) => {
+          sent.push(index);
+          if (index === 5) others.resolve();
+          if (index !== 0) return;
+          if (sent.filter((part) => part === 0).length === 1)
+            throw new TypeError('the line dropped');
+          // The repeat answers only when every other part has been sent.
+          await others.promise;
+        },
+        finalize: async () => {
+          finalizes += 1;
+          return 'done';
+        },
+      });
+      expect(answer).toBe('done');
+      expect(finalizes).toBe(1);
+      expect(file.asked).toEqual([0, 1, 2, 3, 4, 5]);
+      expect(sent.toSorted()).toEqual([0, 0, 1, 2, 3, 4, 5]);
+    });
+
+    test('a part that fails for good stops the others, and finalize is not called', async () => {
+      const file = sourceOf(9);
+      const refused = new ApiError('FORBIDDEN', { status: 403 });
+      const sent: number[] = [];
+      const stopped: number[] = [];
+      let finalizes = 0;
+      const failure = await uploadInChunks({
+        file,
+        chunkBytes: 2,
+        concurrentParts: 3,
+        retryDelayMs: 0,
+        init: async () => undefined,
+        chunk: async ({ index }, { signal }) => {
+          sent.push(index);
+          if (index === 1) {
+            await Bun.sleep(5);
+            throw refused;
+          }
+          const over = Promise.withResolvers<void>();
+          signal?.addEventListener('abort', () => over.resolve(), { once: true });
+          await over.promise;
+          await Bun.sleep(5);
+          stopped.push(index);
+          // One is still taken by the server and calls for no next part; the other answers what a
+          // network answers, which would be repeated if the upload went on.
+          if (index === 0) throw new TypeError('fetch failed');
+        },
+        finalize: async () => {
+          finalizes += 1;
+        },
+      }).catch((error: unknown) => error);
+      expect(failure).toBe(refused);
+      // Nothing is on its way any more when the caller hears of it.
+      expect(stopped).toEqual([0, 2]);
+      expect(sent).toEqual([0, 1, 2]);
+      expect(finalizes).toBe(0);
+    });
+
+    test('a cancelled caller stops every part', async () => {
+      const file = sourceOf(9);
+      const stop = new AbortController();
+      const reasons: unknown[] = [];
+      const failure = await uploadInChunks({
+        file,
+        chunkBytes: 2,
+        concurrentParts: 3,
+        signal: stop.signal,
+        init: async () => undefined,
+        chunk: async ({ index }, { signal }) => {
+          if (index === 2) stop.abort('closed');
+          if (signal?.aborted) reasons.push(signal.reason);
+        },
+        finalize: async () => 'done',
+      }).catch((error: unknown) => error);
+      expect(ApiError.is(failure) && failure.code).toBe('REQUEST_ABORTED');
+      expect(reasons).toEqual(['closed']);
+      expect(file.asked).toEqual([0, 1, 2]);
+    });
+
+    test('progress never goes back and counts a repeated part once', async () => {
+      const events: ChunkedUploadProgress[] = [];
+      const failed = new Set<number>();
+      await uploadInChunks({
+        file: new Blob(['x'.repeat(1_000)]),
+        chunkBytes: 100,
+        concurrentParts: 4,
+        retryDelayMs: 0,
+        onProgress: (progress) => events.push(progress),
+        init: async () => undefined,
+        chunk: async ({ index }, { onUploadProgress }) => {
+          onUploadProgress?.({ sentBytes: 60, totalBytes: 100, attempt: 1 });
+          await Bun.sleep((index * 7) % 5);
+          if (index % 3 === 0 && !failed.has(index)) {
+            failed.add(index);
+            onUploadProgress?.({ sentBytes: 90, totalBytes: 100, attempt: 1 });
+            throw new TypeError('the line dropped');
+          }
+          onUploadProgress?.({ sentBytes: 100, totalBytes: 100, attempt: 1 });
+        },
+        finalize: async () => 'done',
+      });
+      expect(failed.size).toBe(4);
+      expect(events.some(({ attempt }) => attempt === 2)).toBe(true);
+      for (const [at, event] of events.entries()) {
+        expect(event.sentBytes).toBeGreaterThanOrEqual(events[at - 1]?.sentBytes ?? 0);
+        expect(event.index).toBeGreaterThanOrEqual(events[at - 1]?.index ?? 0);
+        expect(event.sentBytes).toBeLessThanOrEqual(1_000);
+      }
+      expect(events.at(-1)).toMatchObject({ sentBytes: 1_000, index: 10 });
+    });
+
+    test('it has to be a whole number of parts', async () => {
+      for (const concurrentParts of [0, -1, 1.5, Number.NaN]) {
+        const failure = await upload(createClient(contract, { baseUrl }), {
+          concurrentParts,
+        }).catch((error: unknown) => error);
+        expect(String(failure)).toContain(
+          'concurrentParts must be a positive safe integer',
+        );
+      }
+      expect(calls).toEqual([]);
+    });
   });
 
   test('a file that is not a Blob goes through its own size and slice', async () => {

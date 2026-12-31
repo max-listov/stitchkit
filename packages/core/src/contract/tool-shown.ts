@@ -8,46 +8,21 @@
  */
 import { z } from 'zod';
 import { OperationEffectSchema } from './operation-effect';
+import { follow, listedValues, type ShownLead, shownElements } from './shown-schema';
+import {
+  shownChoices,
+  shownParts,
+  TextSchema,
+  type ToolShownOneValue,
+  type ToolShownValue,
+  textsOf,
+  ValueSchema,
+  WordsSchema,
+} from './shown-value';
+import { madeIssue, ToolShownMadeSchema } from './tool-shown-made';
 
 /** The `_meta` key under which an MCP server lists the declaration beside its tool. */
 export const MCP_SHOWN_META_KEY = 'stitchkit/shown';
-
-/** A text with holes: `{input.…}`, `{output.…}` and, inside a list, `{item.…}`. */
-const TextSchema = z.string().min(1);
-
-const PerLanguageSchema = z.record(
-  z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'expected a language code'),
-  TextSchema,
-);
-
-/** One wording, or one per language (`{ en: 'Bot statistics', de: '…' }`). */
-const WordsSchema = z.union([z.string().min(1), PerLanguageSchema]);
-
-const AmountSchema = z.strictObject({
-  /** A number. */
-  value: TextSchema,
-  /** What it is counted in: a currency, `KB`, `%`. */
-  unit: TextSchema,
-  /** What the number is multiplied by: `0.000001` for money kept in millionths. */
-  scale: z.number().positive().optional(),
-});
-
-const StateSchema = z.strictObject({
-  /** A hole that leads to a state. */
-  of: TextSchema,
-  /** What each state is called. One that is not here is shown as it is, `true` and `false` are not. */
-  words: z.record(z.string(), WordsSchema),
-});
-
-const OneValueSchema = z.union([
-  TextSchema,
-  AmountSchema,
-  StateSchema,
-  PerLanguageSchema,
-]);
-
-/** A value, or several of which the first that says something is taken. */
-const ValueSchema = z.union([OneValueSchema, z.array(OneValueSchema).min(1).readonly()]);
 
 const BRAND = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -114,6 +89,8 @@ const VIEW = {
   /** The one number or word that answers the call. */
   main: ValueSchema.optional(),
   result: ShownResultSchema.optional(),
+  /** What a program made: each work with its name, how it stands and the values the program has of it. */
+  made: ToolShownMadeSchema.optional(),
   /**
    * Whether it reads for a person, when the operation says otherwise: a read that keeps a mark of
    * itself is a `write` of the operation. It is told and gives no permission.
@@ -138,13 +115,6 @@ export const ToolShownSchema = z.strictObject({
 export type ToolShown = z.input<typeof ToolShownSchema>;
 /** The description of one call, with its action chosen. */
 export type ToolShownView = Omit<ToolShown, 'action'>;
-/** One wording, or one per language. */
-export type ToolShownWords = z.input<typeof WordsSchema>;
-/** A text, a text per language, a number with its unit, or a state with its names. */
-export type ToolShownOneValue = z.input<typeof OneValueSchema>;
-/** One of them, or several of which the first that says something is taken. */
-export type ToolShownValue = z.input<typeof ValueSchema>;
-
 /** What a file is: one of the three, or what the answer calls it with their names. */
 export type ToolShownMediaType = string | z.input<typeof MediaStateSchema>;
 
@@ -154,163 +124,11 @@ export function isShownMediaType(
   return MediaTypeSchema.safeParse(value).success;
 }
 
-/** The values to try, in order. */
-export function shownChoices<T extends string | object>(
-  value: T | readonly T[],
-): readonly T[] {
-  return isChoice(value) ? value : [value];
-}
-
-function isChoice<T>(value: T | readonly T[]): value is readonly T[] {
-  return Array.isArray(value);
-}
-
-export function isShownAmount(
-  value: ToolShownOneValue,
-): value is z.input<typeof AmountSchema> {
-  return typeof value === 'object' && 'unit' in value;
-}
-
-export function isShownState(
-  value: ToolShownOneValue,
-): value is z.input<typeof StateSchema> {
-  return typeof value === 'object' && 'words' in value;
-}
-
-/** Every text of a value that can have holes. */
-function textsOf(value: ToolShownOneValue): readonly string[] {
-  if (typeof value === 'string') return [value];
-  if (isShownAmount(value)) return [value.value, value.unit];
-  if (isShownState(value)) return [value.of];
-  return Object.values(value);
-}
-
-/** Splits a text into what is written and the holes in it. */
-export function shownParts(
-  text: string,
-): readonly (string | { readonly path: readonly string[] })[] {
-  return text
-    .split(/(\{[^{}]*\})/)
-    .filter((part) => part !== '')
-    .map((part) =>
-      part.startsWith('{') && part.endsWith('}')
-        ? { path: part.slice(1, -1).split('.') }
-        : part,
-    );
-}
-
-/**
- * Whether a value is made of what was asked and of nothing the answer has. Such a value is known
- * before the answer and stays true without one; a text without a hole may name what was reached.
- */
-export function isShownFromInput(value: ToolShownValue): boolean {
-  const roots = shownChoices<ToolShownOneValue>(value)
-    .flatMap(textsOf)
-    .flatMap(shownParts)
-    .flatMap((part) => (typeof part === 'string' ? [] : [part.path[0]]));
-  return roots.length > 0 && roots.every((root) => root === 'input');
-}
-
 /** The schemas the holes of a declaration are checked against. */
 export interface ToolShownSchemas {
   /** The path parameters and the arguments: a hole may lead into any of them. */
   readonly input: readonly (z.core.$ZodType | undefined)[];
   readonly output: z.core.$ZodType | undefined;
-}
-
-type Side = 'input' | 'output';
-
-/** What a value of this schema can be, without the wrappers around it. */
-function meanings(
-  schema: z.core.$ZodType,
-  side: Side,
-  seen = new Set<z.core.$ZodType>(),
-): z.core.$ZodType[] {
-  if (seen.has(schema)) return [];
-  seen.add(schema);
-  const inside = (inner: z.core.$ZodType) => meanings(inner, side, seen);
-  if (
-    schema instanceof z.ZodOptional ||
-    schema instanceof z.ZodExactOptional ||
-    schema instanceof z.ZodNullable ||
-    schema instanceof z.ZodNonOptional ||
-    schema instanceof z.ZodDefault ||
-    schema instanceof z.ZodPrefault ||
-    schema instanceof z.ZodCatch ||
-    schema instanceof z.ZodReadonly
-  )
-    return inside(schema.def.innerType);
-  if (schema instanceof z.ZodLazy) return inside(schema._zod.innerType);
-  if (schema instanceof z.ZodUnion) return schema.def.options.flatMap(inside);
-  if (schema instanceof z.ZodIntersection)
-    return [...inside(schema.def.left), ...inside(schema.def.right)];
-  // The arguments are shown as they were given, the answer as it was returned.
-  if (schema instanceof z.ZodPipe)
-    return inside(side === 'input' ? schema.def.in : schema.def.out);
-  return [schema];
-}
-
-/** Kinds of value that have nothing inside; any other schema nobody here can look into. */
-function isScalar(schema: z.core.$ZodType): boolean {
-  return (
-    schema instanceof z.ZodString ||
-    schema instanceof z.ZodStringFormat ||
-    schema instanceof z.ZodNumber ||
-    schema instanceof z.ZodBoolean ||
-    schema instanceof z.ZodBigInt ||
-    schema instanceof z.ZodEnum ||
-    schema instanceof z.ZodLiteral ||
-    schema instanceof z.ZodDate ||
-    schema instanceof z.ZodNull ||
-    schema instanceof z.ZodUndefined ||
-    schema instanceof z.ZodVoid ||
-    schema instanceof z.ZodNever
-  );
-}
-
-function children(schema: z.core.$ZodType, key: string): z.core.$ZodType[] {
-  if (schema instanceof z.ZodObject) {
-    const field = Object.hasOwn(schema.def.shape, key)
-      ? schema.def.shape[key]
-      : schema.def.catchall;
-    return field === undefined || field instanceof z.ZodNever ? [] : [field];
-  }
-  if (schema instanceof z.ZodArray) {
-    if (key === 'length') return [z.number()];
-    return /^\d+$/.test(key) ? [schema.def.element] : [];
-  }
-  if (schema instanceof z.ZodRecord) return [schema.def.valueType];
-  return isScalar(schema) ? [] : [z.unknown()];
-}
-
-/** Every schema a path can end at; none when it leads nowhere. */
-function follow(
-  from: readonly z.core.$ZodType[],
-  path: readonly string[],
-  side: Side,
-): z.core.$ZodType[] {
-  return path.reduce<z.core.$ZodType[]>(
-    (at, key) =>
-      at
-        .flatMap((schema) => children(schema, key))
-        .flatMap((next) => meanings(next, side)),
-    from.flatMap((schema) => meanings(schema, side)),
-  );
-}
-
-/** The values an argument can have, when its schemas list them all. */
-function listedValues(
-  schemas: readonly z.core.$ZodType[],
-): ReadonlySet<string> | undefined {
-  const values = new Set<string>();
-  for (const schema of schemas) {
-    if (schema instanceof z.ZodEnum)
-      for (const value of schema.options) values.add(String(value));
-    else if (schema instanceof z.ZodLiteral)
-      for (const value of schema.def.values) values.add(String(value));
-    else return undefined;
-  }
-  return values;
 }
 
 function actionIssue(
@@ -350,7 +168,7 @@ export function toolShownIssue(
 /** A kind of file that no reader could lay out, when the text or the schema says it. */
 function mediaTypeIssue(
   type: ToolShownMediaType,
-  lead: (path: readonly string[]) => readonly z.core.$ZodType[],
+  lead: ShownLead,
   where: string,
 ): string | undefined {
   const text = typeof type === 'string' ? type : type.of;
@@ -383,13 +201,12 @@ function viewIssue(
 ): string | undefined {
   const input = schemas.input.filter((schema) => schema !== undefined);
   const output = schemas.output === undefined ? [] : [schemas.output];
-  let item: readonly z.core.$ZodType[] | undefined;
-  const lead = (path: readonly string[]): readonly z.core.$ZodType[] => {
-    const [root, ...rest] = path;
+  /** What `{item.…}` and `{file.…}` are inside a list. */
+  const inside = new Map<string, readonly z.core.$ZodType[]>();
+  const lead: ShownLead = ([root = '', ...rest]) => {
     if (root === 'input') return follow(input, rest, 'input');
     if (root === 'output') return follow(output, rest, 'output');
-    if (root === 'item' && item) return follow(item, rest, 'output');
-    return [];
+    return follow(inside.get(root) ?? [], rest, 'output');
   };
   const check = (
     where: string,
@@ -406,8 +223,11 @@ function viewIssue(
     }
     return undefined;
   };
-  const { place, main, result } = shown;
-  const outer = check('place', place) ?? check('main', main);
+  const { place, main, result, made } = shown;
+  const outer =
+    check('place', place) ??
+    check('main', main) ??
+    (made && madeIssue(made, { at, check, lead, inside }));
   if (outer !== undefined || result === undefined) return outer;
   switch (result.kind) {
     case 'numbers':
@@ -420,14 +240,10 @@ function viewIssue(
       if (issue !== undefined) return issue;
       const [only, ...more] = shownParts(result.items);
       const found = only === undefined || typeof only === 'string' ? [] : lead(only.path);
-      const lists = found.filter(
-        (schema) => !isScalar(schema) && !(schema instanceof z.ZodObject),
-      );
-      if (more.length > 0 || lists.length === 0)
+      const item = shownElements(found);
+      if (more.length > 0 || item.length === 0)
         return `${at}.result.items: "${result.items}" must be one hole that leads to an array`;
-      item = lists.map((schema) =>
-        schema instanceof z.ZodArray ? schema.def.element : z.unknown(),
-      );
+      inside.set('item', item);
       return (
         check('result.item.title', result.item.title) ??
         check('result.item.note', result.item.note) ??

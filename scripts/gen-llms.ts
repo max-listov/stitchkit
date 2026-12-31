@@ -130,14 +130,14 @@ export const GUIDE_SLICES: GuideMap = {
   'geo.md': { primary: './geo', also: ['./geo/contract'] },
   'xlsx.md': { primary: './xlsx' },
   'spoken-commands.md': { primary: './spoken-commands' },
+  'program-host.md': { primary: './program-host' },
+  'fields.md': { primary: './fields' },
   'voice.md': { primary: './voice', also: ['./voice/deepgram', './voice/elevenlabs'] },
   'sync.md': { primary: './sync', also: ['./sync/postgres', './application'] },
   'telegram.md': {
     primary: './telegram',
     also: [
-      './telegram/grammy',
-      './telegram/html',
-      './telegram/voice',
+      ...['grammy', 'html', 'voice'].map((sub) => `./telegram/${sub}`),
       './application/grammy',
       './observability',
     ],

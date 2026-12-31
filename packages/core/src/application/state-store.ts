@@ -30,3 +30,15 @@ export interface StateStore<TState> {
     ) => StateStoreUpdate<TState, TResult> | Promise<StateStoreUpdate<TState, TResult>>,
   ): Promise<TResult>;
 }
+
+/** A store that tells when its state was changed, also by another process. */
+export interface WatchedStateStore<TState> extends StateStore<TState> {
+  /**
+   * Calls `changed` after every change, and once after a time in which it could miss some, such as
+   * a lost connection. It may call without a change. `failed` gets why it cannot tell now. Returns
+   * the way to stop.
+   *
+   * A store that only this process writes returns an empty function: `watch: () => () => undefined`.
+   */
+  watch(changed: () => void, failed: (error: unknown) => void): () => void;
+}

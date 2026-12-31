@@ -293,5 +293,6 @@ unregisterProgram(place, installedPath) // { status: 'removed' }
 
 - A list that cannot be read or written is the answer `{ status: 'failed', reason }`, so an installation does not stop in the middle because of it. Print the reason and go on. Only a mistake in the arguments throws: a path that is not whole, or an id that is none.
 - `command` is the program by its whole path. Whoever reads the list adds `status --brief --json` or `shown` to it. The version and the servers are not in the file: they change, and the program knows them.
-- `socket` and `icon` are for a program that has them. The file is replaced whole, so give them every time.
+- `socket` and `icon` are for a program that has them. With a `socket` the number of the [contract with its host](./program-host.md) is written too.
+- `app` is the bundle identifier of its Mac app, `brand` the service it works with by a short name such as `telegram`, `project` the project it belongs to, `tells` and `capabilities` are words its host knows, and `service` is the descriptor of a service of its own. The file is replaced whole, so give them every time.
 - A second call renews the file and never makes another. `unregisterProgram` leaves a file that names another program.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { DecimalInputSchema, formatDecimal, parseDecimal } from '../internal/decimal';
 import { assertPositiveSafeInteger } from '../internal/positive-integer';
-import { DecimalInputSchema, formatDecimal, parseDecimal } from './decimal';
 import {
   hasWholeSteps,
   multiplyAndRound,

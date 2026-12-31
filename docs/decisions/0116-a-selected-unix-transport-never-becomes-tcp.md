@@ -3,7 +3,7 @@ title: "ADR 0116: A selected Unix transport never becomes TCP"
 description: "Unix client routing is an explicit owned Fetch transport on Bun and Node; redirects, failures and unsupported legacy configuration cannot fall back to TCP."
 type: decision
 status: accepted
-amendedBy: ["0318"]
+amendedBy: ["0318", "0433"]
 created: 2026-08-28
 updated: 2026-11-24
 ---
@@ -24,7 +24,7 @@ outside the abstraction.
 ## Decision
 
 `createUnixClientTransport({ socketPath })` is the explicit Fetch-compatible
-adapter exported by `stitchkit/server` and `stitchkit/node`. The typed client uses
+adapter exported by `stitchkit/server` and `stitchkit/node` (amended by [ADR 0433](0433-a-unix-client-loads-without-the-server.md): and by `stitchkit/unix-client`, without the server). The typed client uses
 it through the existing `HttpClientConfig.fetch` seam:
 
 ```ts

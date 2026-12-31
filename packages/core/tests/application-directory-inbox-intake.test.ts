@@ -9,7 +9,7 @@ import {
   DirectoryInboxStateSchema,
 } from '../src/application/directory-inbox-contract';
 import { createFileStateStore } from '../src/application/file-state-store';
-import type { StateStore } from '../src/application/state-store';
+import type { WatchedStateStore } from '../src/application/state-store';
 import {
   clock,
   deferred,
@@ -166,12 +166,8 @@ test('producer can buffer before activation and rejects acceptance after stopAdm
 test('activation starts delivery of an entry buffered before it', async () => {
   const dir = await inboxDirectory();
   const delivered = deferred<string>();
-  const { inbox, resource } = await openInbox(
-    dir,
-    ({ entry }) => delivered.resolve(entry.text),
-    {
-      pollIntervalMs: 10,
-    },
+  const { inbox, resource } = await openInbox(dir, ({ entry }) =>
+    delivered.resolve(entry.text),
   );
   await inbox.accept({ ...identity, entry: { text: 'buffered' } });
   await resource.activate?.(resourceContext());
@@ -230,8 +226,8 @@ test('lost acceptance acknowledgement is recovered as duplicate without replacin
     schema: DirectoryInboxStateSchema,
   });
   let fail = true;
-  const store: StateStore<DirectoryInboxState> = {
-    read: () => base.read(),
+  const store: WatchedStateStore<DirectoryInboxState> = {
+    ...base,
     update: (transition) =>
       base.update(async (current, context) => {
         const next = await transition(current, context);
@@ -270,8 +266,8 @@ test('close waits for already accepted storage work and rejects later producers'
   });
   const entered = deferred();
   const release = deferred();
-  const store: StateStore<DirectoryInboxState> = {
-    read: () => base.read(),
+  const store: WatchedStateStore<DirectoryInboxState> = {
+    ...base,
     update: (transition) =>
       base.update(async (current, context) => {
         const next = await transition(current, context);
@@ -299,7 +295,6 @@ test('close waits for already accepted storage work and rejects later producers'
 
 test('inbox limits refuse nonfinite, fractional, zero and oversized configurations at construction', () => {
   const invalid: Partial<DirectoryInboxConfig<{ text: string }>>[] = [
-    ...[0, 9, 2_147_483_648, NaN].map((pollIntervalMs) => ({ pollIntervalMs })),
     ...[0, 99, 2_147_483_648, Infinity].map((leaseMs) => ({ leaseMs })),
     ...[0, 10_001, 1.5].map((maxAttempts) => ({ maxAttempts })),
     ...[0, Infinity, Number.MAX_SAFE_INTEGER + 1].map((maxEntryBytes) => ({

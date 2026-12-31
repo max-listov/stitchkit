@@ -1,6 +1,7 @@
 /** What `buildBunProgram` makes of the code: bytecode, parts that load later and modules of a plugin. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   watch,
   writeFileSync,
 } from 'node:fs';
@@ -367,6 +369,88 @@ describe('the code of a program compiled by Bun', () => {
       process.chdir(previousCwd);
     }
   }, 60_000);
+
+  /** Builds a program of an app below `alice` and says where a folder for the build appeared. */
+  async function whereItBuilds(name: string, prepare: (packages: string[]) => void) {
+    const appRoot = path('fake-home', 'alice', name);
+    const srcDir = join(appRoot, 'packages', 'one', 'src');
+    const packages = [
+      join(appRoot, 'packages', 'one', 'node_modules'),
+      join(appRoot, 'node_modules'),
+    ];
+    for (const directory of [srcDir, ...packages])
+      mkdirSync(directory, { recursive: true });
+    prepare(packages);
+    const entry = join(srcDir, 'index.ts');
+    writeFileSync(entry, 'console.log("ok");\n');
+    const outputPath = path('out', name);
+    const seen = new Set<string>();
+    const watchers = [srcDir, ...packages].map((directory) =>
+      watch(directory, (_, filename) => {
+        if (filename?.includes('stitchkit-bun-build-') || filename === '.cache')
+          seen.add(directory);
+      }),
+    );
+    const previousCwd = process.cwd();
+    try {
+      process.chdir(appRoot);
+      await buildBunProgram({ entry, outputPath });
+    } finally {
+      process.chdir(previousCwd);
+      for (const watcher of watchers) watcher.close();
+    }
+    const bytes = readFileSync(outputPath);
+    expect(bytes.includes(Buffer.from('fake-home/alice'))).toBe(false);
+    expect(bytes.includes(Buffer.from('fake-home/alice', 'utf16le'))).toBe(false);
+    for (const directory of [srcDir, ...packages])
+      expect(readdirSync(directory).filter((file) => file.includes('bun-build'))).toEqual(
+        [],
+      );
+    return { seen: [...seen], packages };
+  }
+
+  test('builds in node_modules, not beside the source, when .cache cannot be written', async () => {
+    // A file in its place refuses everybody, root as well.
+    const { seen, packages } = await whereItBuilds('cache-of-another', ([nearest = '']) =>
+      writeFileSync(join(nearest, '.cache'), ''),
+    );
+    expect(seen).toEqual(packages.slice(0, 1));
+  }, 60_000);
+
+  test('names no path of the machine when node_modules is a link out of the project', async () => {
+    const { seen, packages } = await whereItBuilds(
+      'packages-elsewhere',
+      ([nearest = '']) => {
+        const elsewhere = path('elsewhere', 'node_modules');
+        mkdirSync(elsewhere, { recursive: true });
+        rmSync(nearest, { recursive: true });
+        symlinkSync(elsewhere, nearest);
+      },
+    );
+    expect(seen).toEqual(packages.slice(1));
+  }, 60_000);
+
+  // Root writes in a folder that nobody may write in.
+  test.skipIf(process.getuid?.() === 0)(
+    'builds in the node_modules above when the nearest cannot be written',
+    async () => {
+      let closed = '';
+      try {
+        const { seen, packages } = await whereItBuilds(
+          'packages-of-another',
+          ([nearest = '', above = '']) => {
+            writeFileSync(join(above, '.cache'), '');
+            closed = nearest;
+            chmodSync(nearest, 0o555);
+          },
+        );
+        expect(seen).toEqual(packages.slice(1));
+      } finally {
+        chmodSync(closed, 0o755);
+      }
+    },
+    60_000,
+  );
 
   test('never leaks ancestor paths into a compiled binary even without node_modules', async () => {
     const appRoot = path('fake-home', 'alice', 'projects', 'plain-app');

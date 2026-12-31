@@ -39,27 +39,8 @@ export function nativePlugins(architecture: string): {
 /** The first bytes of a program or a library of macOS: for one processor, and for several. */
 const MACH_O = ['cffaedfe', 'cafebabe', 'cafebabf'];
 
-/**
- * Signs every addon like the program that holds it. The hardened runtime loads only what the same
- * developer signed, and Bun loads an addon from the folder for temporary files, so this is also what
- * keeps a replaced one out. An addon for another system is left as it is.
- *
- * A signature has its time in it and the program holds the signed bytes, so an addon that is signed
- * again makes another program of the same code, and an installation would start the service again for
- * nothing. The signed one is kept apart from the program, whose directory is what somebody releases, and
- * taken while it is in order.
- */
-export function signedAddons({
-  addons,
-  identifier,
-  identity,
-  kept,
-  runner,
-  timestamp,
-  work,
-}: {
-  /** Bytes that were checked already, by path; any other addon is read. */
-  readonly addons: ReadonlyMap<string, Uint8Array>;
+/** With what a part of a program is signed, and where the signed one stays. */
+export interface PartSigning {
   readonly identifier: string;
   readonly identity: string;
   /** Absolute path of the directory the signed ones stay in. */
@@ -67,8 +48,59 @@ export function signedAddons({
   readonly runner: MacosCommandRunner;
   readonly timestamp?: boolean | undefined;
   readonly work: string;
+}
+
+/**
+ * A part signed like the program, under the identifier of the program with a name of its own.
+ *
+ * A signature has its time in it, so a part that is signed again makes another program of the same code,
+ * and an installation would start the service again for nothing. The signed one is kept apart from the
+ * program, whose directory is what somebody releases, and taken while it is in order.
+ */
+export async function signedPart(
+  part: { readonly bytes: Uint8Array; readonly name: string; readonly suffix: string },
+  { identifier, identity, kept, runner, timestamp, work }: PartSigning,
+): Promise<Buffer> {
+  const { bytes, name, suffix } = part;
+  const as = `${identifier}.${name}`;
+  const digest = computeSha256Hex(
+    [as, identity, timestamp !== false, computeSha256Hex(bytes)].join('\0'),
+  );
+  const signedOnce = join(kept, `${digest}${suffix}`);
+  const isInOrder = await verifyDeveloperIdArtifact({
+    ...{ targetPath: signedOnce, expectedIdentifier: as, runner },
+    ...{ requireHardenedRuntime: true, deep: false },
+  }).then(
+    () => true,
+    () => false,
+  );
+  if (!isInOrder) {
+    // Two files of one name in different folders have the same `as`, and never the same digest.
+    const file = join(work, `${digest}-${name}${suffix}`);
+    await writeFile(file, bytes);
+    await signBundle({
+      ...{ bundlePath: file, identifier: as, identity, runner },
+      ...(timestamp !== undefined && { timestamp }),
+    });
+    // The directory may be on another volume, where a file cannot be renamed to.
+    await mkdir(kept, { recursive: true, mode: 0o700 });
+    await writeFileAtomic(signedOnce, await readFile(file), { mode: 0o600 });
+  }
+  return readFile(signedOnce);
+}
+
+/**
+ * Signs every addon like the program that holds it. The hardened runtime loads only what the same
+ * developer signed, and Bun loads an addon from the folder for temporary files, so this is also what
+ * keeps a replaced one out. An addon for another system is left as it is.
+ */
+export function signedAddons({
+  addons,
+  ...signing
+}: PartSigning & {
+  /** Bytes that were checked already, by path; any other addon is read. */
+  readonly addons: ReadonlyMap<string, Uint8Array>;
 }): ProgramParts['plugins'][number] {
-  let count = 0;
   return {
     name: 'stitchkit-signed-addons',
     setup(build) {
@@ -77,30 +109,8 @@ export function signedAddons({
         const start = Buffer.from(bytes.subarray(0, 4)).toString('hex');
         if (!MACH_O.includes(start)) return undefined;
         const name = basename(path, '.node').replaceAll(/[^A-Za-z0-9._-]/g, '-');
-        const as = `${identifier}.${name}`;
-        const signedOnce = join(
-          kept,
-          `${computeSha256Hex([as, identity, timestamp !== false, computeSha256Hex(bytes)].join('\0'))}.node`,
-        );
-        const isInOrder = await verifyDeveloperIdArtifact({
-          ...{ targetPath: signedOnce, expectedIdentifier: as, runner },
-          ...{ requireHardenedRuntime: true, deep: false },
-        }).then(
-          () => true,
-          () => false,
-        );
-        if (!isInOrder) {
-          const file = join(work, `${count++}-${name}.node`);
-          await writeFile(file, bytes);
-          await signBundle({
-            ...{ bundlePath: file, identifier: as, identity, runner },
-            ...(timestamp !== undefined && { timestamp }),
-          });
-          // The directory may be on another volume, where a file cannot be renamed to.
-          await mkdir(kept, { recursive: true, mode: 0o700 });
-          await writeFileAtomic(signedOnce, await readFile(file), { mode: 0o600 });
-        }
-        return { contents: await readFile(signedOnce), loader: 'napi' };
+        const part = { bytes, name, suffix: '.node' };
+        return { contents: await signedPart(part, signing), loader: 'napi' };
       });
     },
   };

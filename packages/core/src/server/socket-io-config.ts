@@ -124,6 +124,31 @@ export interface SocketIOReadmitConfig<TData = any> {
   readonly onRevoked?: (event: SocketIOReadmitRevokedEvent<TData>) => void;
 }
 
+/** Event passed to {@link SocketIOUnsentConfig.onExceeded} right before the connection is closed. */
+export interface SocketIOUnsentExceededEvent<TData = any> {
+  /** The socket of this connection; `undefined` before it has joined a namespace. */
+  readonly socketId: string | undefined;
+  /** Authenticated identity stored on `socket.data`. */
+  readonly identity: TData | undefined;
+  /** `'websocket'` or `'polling'`. */
+  readonly transport: string;
+  /** What was sent to this connection and has not left the server. */
+  readonly unsentBytes: number;
+  readonly limitBytes: number;
+}
+
+/** How much may wait for a client that reads slowly. */
+export interface SocketIOUnsentConfig<TData = any> {
+  /**
+   * A connection with this many unsent bytes is cut off at the next message, and what is unsent is
+   * forgotten; the client sees the code 1006. A message is never dropped from a connection that
+   * stays open. Every connection may take this much memory and one message more. Default 16 MiB.
+   */
+  readonly limitBytes?: number;
+  /** Called right before such a connection is closed. Default: a line of `console.warn`, without the identity. */
+  readonly onExceeded?: (event: SocketIOUnsentExceededEvent<TData>) => void;
+}
+
 export interface SocketIOServerConfig<TParsed = any, TData = TParsed> {
   /**
    * CORS — the browser origin(s) allowed to open a socket.
@@ -159,6 +184,8 @@ export interface SocketIOServerConfig<TParsed = any, TData = TParsed> {
    * the transport level (`disconnect(true)`). Stopped automatically on shutdown.
    */
   readmit?: SocketIOReadmitConfig<TData>;
+  /** The limit of what a slow client has not received yet, and what tells of it. */
+  unsent?: SocketIOUnsentConfig<TData>;
   /** Typed Socket.IO options not owned by this wrapper. */
   serverOptions?: Omit<Partial<ServerOptions>, 'allowRequest'>;
   /**

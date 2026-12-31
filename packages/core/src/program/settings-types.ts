@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { ProgramFolders } from './folders';
+import type { SettingKind, SettingPart } from './setting-kind';
 
 /** Why settings could not be read or changed. */
 export type SettingsErrorCode =
@@ -10,6 +11,8 @@ export type SettingsErrorCode =
   | 'UNKNOWN_SETTING'
   /** A new value was refused before it was written. */
   | 'REFUSED'
+  /** The change gives more rights than there were, and its {@link SettingNote} does not allow that. */
+  | 'OPENS_MORE'
   /** A new value was not there after the write; the values before it are back. */
   | 'NOT_WRITTEN';
 
@@ -31,6 +34,12 @@ export type SettingVerdict =
   | { readonly refuse: string }
   | undefined;
 
+/** Where a window shows a setting. The names are the program's own. */
+export interface SettingPlace {
+  readonly page: string;
+  readonly section?: string;
+}
+
 /** One setting, described once for the program, its command and its window. */
 export interface SettingDefinition<T extends z.ZodType = z.ZodType> {
   /** Around `secret()` of `stitchkit/env` the value is never shown, logged or written to the journal. */
@@ -41,6 +50,10 @@ export interface SettingDefinition<T extends z.ZodType = z.ZodType> {
   readonly changes: string;
   /** The program takes the value only when it starts again. */
   readonly restart?: boolean;
+  /** The short name of the setting in a window and its search. */
+  readonly title?: string;
+  /** Where a window shows it. */
+  readonly place?: SettingPlace;
   /**
    * Looks at a value the schema accepted, before it is written: whether the machine has the memory,
    * whether the service exists. `settings` holds all values as they will be after the change.
@@ -49,6 +62,12 @@ export interface SettingDefinition<T extends z.ZodType = z.ZodType> {
     value: z.output<T>,
     settings: Readonly<Record<string, unknown>>,
   ): SettingVerdict | Promise<SettingVerdict>;
+  /**
+   * Whether the change gives more rights than there were, so that whoever makes it asks the person
+   * first. A value nobody set is the default. When the value before cannot be read, the change counts
+   * as one that does, and this is not called.
+   */
+  opens?(before: z.output<T>, after: z.output<T>): boolean;
 }
 
 /** The schemas of the settings by their names. */
@@ -88,6 +107,11 @@ export interface SettingNote {
   readonly why: string;
   /** Who changes it. Default: the account, and the one that called `sudo`. */
   readonly by?: string;
+  /**
+   * `false` refuses a change that gives more rights with `OPENS_MORE`, while nobody else can write. For
+   * a caller that has not asked the person: between `plan` and `change` the value may have changed.
+   */
+  readonly mayOpen?: boolean;
 }
 
 /** One change as it was made. A secret has neither `from` nor `to`. */
@@ -99,6 +123,8 @@ export interface SettingChanged {
   readonly secret?: true;
   /** The program takes the value only when it starts again. */
   readonly restart?: true;
+  /** The setting gives more rights than before, all changes of it together. */
+  readonly opens?: true;
 }
 
 /** What a change did, or would do. */
@@ -129,6 +155,12 @@ export interface SettingState {
   /** Why the value cannot be read. */
   readonly problem?: string;
   readonly last?: SettingRecord;
+  readonly title?: string;
+  readonly place?: SettingPlace;
+  /** Which field a window draws for it, read from the schema. */
+  readonly kind: SettingKind;
+  /** What a list, a record, an object or a choice of kinds holds. */
+  readonly parts?: SettingPart[];
 }
 
 /** Settings whose names are known only when the program runs, as a command and a window take them. */

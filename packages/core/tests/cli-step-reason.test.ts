@@ -300,7 +300,7 @@ describe('the reason of a program that reads its command line itself', () => {
 
   test('one that makes the line too long is left out, and the line is there', () => {
     const reason = Object.fromEntries(
-      Array.from({ length: 30 }, (_, index) => [`l${index}`, '\u{1f512}'.repeat(200)]),
+      Array.from({ length: 100 }, (_, index) => [`l${index}`, '\u{1f512}'.repeat(200)]),
     );
     const told = end({ code: 'X', reason });
     expect(told).toMatchObject({ state: 'failed', code: 'X' });

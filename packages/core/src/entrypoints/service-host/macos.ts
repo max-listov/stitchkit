@@ -20,6 +20,7 @@ export {
   MacosAppError,
   type MacosAppErrorCode,
 } from '../../service-host/macos/app-error';
+export type { MacosAppExtension } from '../../service-host/macos/app-extension';
 export {
   type InstalledMacosApp,
   type InstallMacosAppOptions,
@@ -249,9 +250,11 @@ export {
 export { createMacosService } from '../../service-host/macos/service';
 export type {
   MacosEarlierProgram,
+  MacosScheduledServiceOptions,
   MacosService,
   MacosServiceApp,
   MacosServiceOptions,
+  MacosServiceSchedule,
   MacosServiceStatus,
 } from '../../service-host/macos/service-options';
 export { macosServiceAppPath } from '../../service-host/macos/service-place';

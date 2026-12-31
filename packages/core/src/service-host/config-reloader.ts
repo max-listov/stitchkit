@@ -11,10 +11,12 @@ import type {
 } from './config-reloader-contract';
 import {
   armShutdownDeadline,
-  isPromiseLike,
+  createReloadRetry,
   type ResolvedReloaderSettings,
   resolveReloaderSettings,
   startInitialReloaderHandle,
+  trackStart,
+  watchConfigSource,
 } from './config-reloader-helpers';
 import {
   type ConfigSourceReading,
@@ -23,39 +25,20 @@ import {
   validateConfigValue,
 } from './config-reloader-source';
 
-export {
-  type ConfigReloader,
-  type ConfigReloaderError,
-  type ConfigReloaderOptions,
-  type ConfigReloaderPhase,
-  type ConfigReloaderShutdownOptions,
-  type ConfigReloaderShutdownResult,
-  type ConfigReloaderState,
-  type ConfigReloaderStatus,
-  DEFAULT_CONFIG_POLL_INTERVAL_MS,
-  DEFAULT_CONFIG_START_TIMEOUT_MS,
-  DEFAULT_CONFIG_STOP_TIMEOUT_MS,
-} from './config-reloader-contract';
-export {
-  type ConfigReloaderClock,
-  type ConfigSource,
-  type ConfigSourceReading,
-  createPolledJsonConfigSource,
-  type PolledJsonConfigSourceOptions,
-} from './config-reloader-source';
-
 class ReloaderController<TConfig, THandle> implements ConfigReloader {
   private state: ConfigReloaderState = 'running';
   private lastInvalidKey: string | null = null;
   private lastFailedStartDigest: string | null = null;
   private reloads = 0;
   private failedReloads = 0;
-  private pollCancel: (() => void) | null = null;
+  /** The source could not be read, so what it holds now is not known. */
+  private isUnread = false;
+  private readonly attempts: ReturnType<typeof createReloadRetry>;
   private inFlight: Promise<void> | null = null;
   private pending: { promise: Promise<void>; resolve: () => void } | null = null;
   private shutdownPromise: Promise<ConfigReloaderShutdownResult> | null = null;
   private readonly shutdownAbort = new AbortController();
-  /** The config to start again on the next poll while nothing is running. */
+  /** The config to start again while nothing is running. */
   private retry: { config: TConfig; digest: string } | null = null;
   /** A stop that outlived its timeout: the handle is neither running nor stopped until it settles. */
   private stopInFlight: {
@@ -67,8 +50,9 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     private readonly options: ConfigReloaderOptions<TConfig, THandle>,
     private readonly cfg: ResolvedReloaderSettings,
     private active: { handle: THandle | null; config: TConfig; digest: string | null },
+    private readonly unwatch: () => void,
   ) {
-    this.schedulePoll();
+    this.attempts = createReloadRetry(cfg, () => void this.triggerReload());
   }
 
   private stopping = (): boolean => this.state === 'closing' || this.state === 'closed';
@@ -85,8 +69,7 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
 
   triggerReload(): Promise<void> {
     if (this.stopping()) return Promise.resolve();
-    this.pollCancel?.();
-    this.pollCancel = null;
+    this.attempts.cancel();
     if (this.inFlight === null) {
       this.inFlight = this.drainLoop();
       return this.inFlight;
@@ -106,8 +89,8 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     }
     const startedAt = this.cfg.clock.now();
     this.state = 'closing';
-    this.pollCancel?.();
-    this.pollCancel = null;
+    this.attempts.cancel();
+    this.unwatch();
     this.pending?.resolve();
     this.pending = null;
 
@@ -168,14 +151,6 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     return this.shutdownPromise;
   }
 
-  private schedulePoll(): void {
-    if (this.stopping() || this.pollCancel !== null) return;
-    this.pollCancel = this.cfg.clock.schedule(() => {
-      this.pollCancel = null;
-      if (!this.stopping()) void this.triggerReload();
-    }, this.cfg.pollMs);
-  }
-
   private emitError(phase: ConfigReloaderPhase, error: unknown, digest?: string): void {
     safeCallObserver(() =>
       this.options.onError?.({ phase, error, ...(digest !== undefined && { digest }) }),
@@ -229,10 +204,7 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
   ): Promise<
     { ok: true; handle: THandle } | { ok: false; closed: boolean; error?: unknown }
   > {
-    const startState: {
-      task: Promise<THandle> | null;
-      outcome: 'pending' | 'resolved' | 'rejected';
-    } = { task: null, outcome: 'pending' };
+    const start = trackStart((signal) => this.options.start(config, signal));
     let lateCleanup: Promise<void> | null = null;
     const cleanupLate = (late: THandle): Promise<void> => {
       if (lateCleanup !== null) return lateCleanup;
@@ -245,30 +217,7 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     try {
       const handle = await runBoundedOperation(
         'start',
-        (sig) => {
-          let result: THandle | Promise<THandle>;
-          try {
-            result = this.options.start(config, sig);
-          } catch (syncError) {
-            startState.outcome = 'rejected';
-            throw syncError;
-          }
-          if (isPromiseLike(result)) {
-            const task = Promise.resolve(result);
-            startState.task = task;
-            task.then(
-              () => {
-                startState.outcome = 'resolved';
-              },
-              () => {
-                startState.outcome = 'rejected';
-              },
-            );
-          } else {
-            startState.outcome = 'resolved';
-          }
-          return result;
-        },
+        start.run,
         this.cfg.startMs,
         this.cfg.clock,
         this.shutdownAbort.signal,
@@ -286,11 +235,11 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
       // Symmetric with applyValidated: when startTimeoutMs < gracePeriodMs, do not let
       // shutdown() resolve 'clean' while start() or stopping its late handle is still running.
       if (
-        startState.outcome !== 'rejected' &&
-        startState.task !== null &&
+        start.outcome !== 'rejected' &&
+        start.task !== null &&
         !this.shutdownAbort.signal.aborted
       ) {
-        const settledStart = startState.task.then(cleanupLate, () => undefined);
+        const settledStart = start.task.then(cleanupLate, () => undefined);
         await untilAborted(settledStart, this.shutdownAbort.signal);
       }
       return { ok: false, closed: true };
@@ -313,7 +262,10 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
       this.inFlight = null;
       this.pending?.resolve();
       this.pending = null;
-      if (!this.stopping()) this.schedulePoll();
+      if (!this.stopping())
+        this.attempts.settle(
+          this.isUnread || (this.active.handle === null && this.retry !== null),
+        );
     }
   }
 
@@ -323,8 +275,10 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     try {
       reading = await this.options.source.read();
     } catch (error) {
+      this.isUnread = true;
       return this.emitError('read', error);
     }
+    this.isUnread = reading.state === 'invalid' && reading.retryable === true;
     // Only a shutdown can start while the source is read: a late stop is set by
     // `applyValidated`, which runs in this same drain after the read.
     if (this.stopping()) return;
@@ -352,7 +306,7 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
       return;
     }
     // A config that failed while the previous one kept running is not restarted in a loop.
-    // With nothing running there is no previous one to protect, and the poll is the retry.
+    // With nothing running there is no previous one to protect, and it is tried again.
     if (reading.digest === this.lastFailedStartDigest && this.active.handle !== null)
       return;
     const valid = await validateConfigValue(
@@ -371,9 +325,49 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     if (!this.stopping()) await this.applyValidated(reading.config, reading.digest);
   }
 
+  private commit(handle: THandle, config: TConfig, digest: string): void {
+    this.active = { handle, config, digest };
+    this.retry = null;
+    this.lastFailedStartDigest = null;
+    this.reloads += 1;
+    this.state = 'running';
+    safeCallObserver(() => this.options.onReload?.(digest));
+  }
+
+  /**
+   * Offer the config to the running handle. `true` means nothing is left to do: it took the
+   * config, or a shutdown came meanwhile and stops the handle, which stays the active one.
+   */
+  private async updateInPlace(config: TConfig, digest: string): Promise<boolean> {
+    const { update } = this.options;
+    const { handle, config: previous } = this.active;
+    // Without a digest nobody knows what the handle runs with: an update of it failed before.
+    if (!update || handle === null || this.active.digest === null) return false;
+    try {
+      const answer = await runBoundedOperation(
+        'update',
+        (signal) => update(handle, { next: config, previous, signal }),
+        this.cfg.updateMs,
+        this.cfg.clock,
+        this.shutdownAbort.signal,
+      );
+      if (this.stopping()) return true;
+      if (answer !== 'applied') return false;
+      this.commit(handle, config, digest);
+      return true;
+    } catch (error) {
+      if (!this.shutdownAbort.signal.aborted) this.emitError('update', error, digest);
+      if (this.stopping()) return true;
+      // The handle may hold half of the change, so it no longer runs with the previous config.
+      this.active.digest = null;
+      return false;
+    }
+  }
+
   private async applyValidated(config: TConfig, digest: string): Promise<void> {
     this.state = 'reloading';
     const prev = { ...this.active };
+    if (await this.updateInPlace(config, digest)) return;
     if (prev.handle !== null) {
       const oldHandle = prev.handle;
       // Cleared before stop runs, so a shutdown() arriving meanwhile finds no handle to stop.
@@ -417,14 +411,7 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     if (this.stopping()) return;
 
     const started = await this.startCandidate(config, digest);
-    if (started.ok) {
-      this.active = { handle: started.handle, config, digest };
-      this.retry = null;
-      this.lastFailedStartDigest = null;
-      this.reloads += 1;
-      this.state = 'running';
-      return safeCallObserver(() => this.options.onReload?.(digest));
-    }
+    if (started.ok) return this.commit(started.handle, config, digest);
     if (started.closed) return;
 
     this.failedReloads += 1;
@@ -466,12 +453,14 @@ class ReloaderController<TConfig, THandle> implements ConfigReloader {
     void settled.then((outcome) => {
       if (this.stopInFlight?.handle !== handle) return;
       this.stopInFlight = null;
-      if (outcome !== 'stopped' || this.active.handle !== handle) return;
+      // Nothing was read while the stop ran: a change told meanwhile is read now.
+      if (outcome !== 'stopped' || this.active.handle !== handle)
+        return void this.triggerReload();
       this.active.handle = null;
       this.active.digest = null;
       this.lastFailedStartDigest = null;
       this.retry = { config, digest };
-      if (!this.stopping()) void this.triggerReload();
+      void this.triggerReload();
     });
   }
 }
@@ -481,6 +470,14 @@ export async function startConfigReloader<TConfig, THandle>(
   options: ConfigReloaderOptions<TConfig, THandle>,
 ): Promise<ConfigReloader> {
   const cfg = resolveReloaderSettings(options);
-  const initial = await startInitialReloaderHandle(options, cfg);
-  return new ReloaderController(options, cfg, initial);
+  const watched = watchConfigSource(options);
+  try {
+    const initial = await startInitialReloaderHandle(options, cfg);
+    const controller = new ReloaderController(options, cfg, initial, watched.stop);
+    watched.follow(() => void controller.triggerReload());
+    return controller;
+  } catch (error) {
+    watched.stop();
+    throw error;
+  }
 }

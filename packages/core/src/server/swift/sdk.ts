@@ -25,6 +25,7 @@ import { runtimeUnixSocket } from './runtime-unix';
 import { runtimeValues } from './runtime-values';
 import { type SwiftShape, swiftShape } from './schema';
 import { swiftFile } from './source';
+import { type NamedSource, splitSources } from './split';
 import { SwiftTypes, type TypeRoot } from './types';
 
 /** One contract of the client and what is taken from it. */
@@ -380,22 +381,22 @@ export function generateSwiftSDK(options: SwiftSDKOptions): SwiftSDKFiles {
   );
   for (const service of services)
     add(`${namespace}+${service.type}.swift`, serviceSource(types, namespace, service));
-  const groups = new Map<string, string[]>();
+  const groups = new Map<string, NamedSource[]>();
+  const put = (group: string, member: NamedSource) =>
+    groups.set(group, [...(groups.get(group) ?? []), member]);
   for (const type of declared.types)
-    groups.set(type.group ?? 'Shared', [
-      ...(groups.get(type.group ?? 'Shared') ?? []),
-      declaration(types, type, hashable),
-    ]);
+    put(type.group ?? 'Shared', {
+      name: type.name ?? '',
+      source: declaration(types, type, hashable),
+    });
   for (const { name, group, type } of declared.aliases)
-    groups.set(group, [
-      ...(groups.get(group) ?? []),
-      `public typealias ${name} = ${type}`,
-    ]);
-  for (const [group, sources] of groups)
-    add(
-      `${namespace}+${group}Types.swift`,
-      `extension ${namespace} {\n\n${sources.join('\n\n')}\n\n}`,
-    );
+    put(group, { name, source: `public typealias ${name} = ${type}` });
+  for (const [group, members] of groups)
+    for (const { suffix, sources } of splitSources(members))
+      add(
+        `${namespace}+${group}Types${suffix}.swift`,
+        `extension ${namespace} {\n\n${sources.join('\n\n')}\n\n}`,
+      );
   const files = Object.fromEntries(
     [...bodies]
       .sort(([a], [b]) => (a < b ? -1 : 1))

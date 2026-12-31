@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { linkAbortSignals, raceAbort } from '../internal/abort-race';
+import { wallTimerClock } from '../internal/timers';
 import {
   DURABILITY_EVENT_EVENT_KIND,
   DURABILITY_STEP_EVENT_KIND,
@@ -24,7 +25,7 @@ import {
   waitParkKey,
 } from './ledger';
 import { executeSleep, executeWait, type ParkContext } from './parks';
-import { notifyWaiters, stores, systemClock } from './scheduler';
+import { notifyWaiters, stores } from './scheduler';
 
 export type {
   EffectHandlers,
@@ -88,7 +89,7 @@ export function createLocalStepDurability(
     parks: inFlightParks,
     waiters: parkWaiters,
   } = inFlight;
-  const clock: DurabilityClock = options.clock ?? systemClock;
+  const clock: DurabilityClock = options.clock ?? wallTimerClock;
   const view: DurabilityLedgerView = {
     steps: new Map(),
     effects: new Map(),

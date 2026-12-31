@@ -15,6 +15,180 @@ additive**; the first breaking change landed in 0.10.0. Grep the file for
 
 ## [Unreleased]
 
+A changed config, a lost connection and a log are told of and no longer asked for, and a local service keeps the rights of its programs in one shape.
+
+### ⚠️ Breaking changes
+
+**Who must act:** code that gives `reconcileIntervalMs` to `createWatchHub` or `changeSubscriptionResource`, code that calls `startConfigReloader`, code that gives `pollIntervalMs` or a store of its own to `createNotificationOutbox` or `createDirectoryInbox`, and a Socket.IO server that may have more than 16 MiB on the way to one client.
+
+- `stitchkit/service-host`: `startConfigReloader` hears of a changed config from its source and no longer reads it every two seconds.
+  A changed file reached the service after a second on average, and an idle one was woken 30 times a minute. A source of your own needs `watch`, and `pollIntervalMs` is gone. See the [migration](docs/guide/upgrading.md) and [ADR 0439](docs/decisions/0439-whoever-changes-something-tells-of-it.md).
+
+  ```ts
+  // Before
+  startConfigReloader({ source: createPolledJsonConfigSource({ path, schema }), pollIntervalMs: 2_000, start, stop });
+  // After
+  startConfigReloader({ source: createJsonConfigSource({ path, schema }), start, stop });
+  ```
+
+  **Affects:** `stitchkit/service-host` startConfigReloader(pollIntervalMs), createPolledJsonConfigSource, createJsonConfigSource, PolledJsonConfigSourceOptions, ConfigSource, ConfigReloaderOptions(pollIntervalMs), ConfigReloaderPhase, DEFAULT_CONFIG_POLL_INTERVAL_MS
+
+- `stitchkit/application`: `createWatchHub` and `changeSubscriptionResource` have no `reconcileIntervalMs`, and read only what they are told of.
+  The interval hid that a source loses notifications. A hub whose source was away gets one call of the new `hub.reconcile()`, and a subscription reads every key after each connect, as before. See the [migration](docs/guide/upgrading.md) and [ADR 0439](docs/decisions/0439-whoever-changes-something-tells-of-it.md).
+
+  ```ts
+  // Before
+  const hub = createWatchHub({ ...config, reconcileIntervalMs: 60_000 });
+  // After
+  const hub = createWatchHub(config);
+  changes.on('connected', () => hub.reconcile());
+  ```
+
+  **Affects:** `stitchkit/application` createWatchHub(reconcileIntervalMs), WatchHubConfig(reconcileIntervalMs), WatchHub, changeSubscriptionResource(reconcileIntervalMs), ChangeSubscriptionConfig(reconcileIntervalMs)
+
+- `stitchkit/application`, `stitchkit/application/directory-inbox`: the notification outbox and the directory inbox are told of a new entry and no longer look every second.
+  An entry of another process waited half a second on average, and an idle process was woken every second. `pollIntervalMs` is gone, and a `store` of your own needs `watch`; the one of `createFileStateStore` has it. See the [migration](docs/guide/upgrading.md) and [ADR 0439](docs/decisions/0439-whoever-changes-something-tells-of-it.md).
+
+  ```ts
+  // Before
+  createNotificationOutbox({ ...config, store: { read, update }, pollIntervalMs: 1_000 });
+  // After, for a store that only this process writes
+  createNotificationOutbox({ ...config, store: { read, update, watch: () => () => undefined } });
+  ```
+
+  **Affects:** `stitchkit/application` createNotificationOutbox(pollIntervalMs, store), NotificationOutboxConfig(pollIntervalMs, store), DirectoryInboxConfig(pollIntervalMs, store), WatchedStateStore; `stitchkit/application/directory-inbox` createDirectoryInbox(pollIntervalMs, store)
+
+- `stitchkit/server`, `stitchkit/node`: `createSocketIOServer` closes a client that has 16 MiB unsent, and no longer loses its messages in silence.
+  On Bun a message above that was dropped and the connection went on without it; on Node the queue grew without a limit. The connection is cut off at once and the client sees the code 1006, because a reason would wait behind all that is unsent. Set the limit with `unsent.limitBytes`, and hear of it with `unsent.onExceeded`. `composeWebSocketHandlers` takes the largest `backpressureLimit` of its lanes and refuses a smaller one. See the [migration](docs/guide/upgrading.md) and [ADR 0440](docs/decisions/0440-a-connection-is-closed-before-it-loses-a-message.md).
+
+  ```ts
+  // Before
+  await createSocketIOServer({ cors });
+  // After, where a client may be further behind
+  await createSocketIOServer({ cors, unsent: { limitBytes: 64 * 1024 * 1024, onExceeded: report } });
+  ```
+
+  **Affects:** `stitchkit/server` createSocketIOServer(behaviour), composeWebSocketHandlers(backpressureLimit); `stitchkit/node` createSocketIOServer(behaviour)
+
+### Added
+
+- `createLocalAccessStore` of `stitchkit/local-service` keeps what each program may do as rights of one shape: who, where, which ability, which action and for how long.
+  One request asks the owner, `use` answers before an action, `revoke` breaks off a stream that goes on, and the uses are counted by the journal. A program on another machine never does more than the machine. A right can also belong to a project or a whole machine, and it keeps how the owner confirmed it. ([guide](docs/guide/local-service.md#rights), [ADR 0428](docs/decisions/0428-a-right-is-data-of-one-shape.md))
+- `stitchkit/local-service/contract` is new and loads in a browser: `defineAccess` declares the places and the abilities of a service with their words and gives the schemas for its contract, and `accessErrors` are the refusals.
+- `stitchkit/unix-client` is new: `createUnixClientTransport` for a program that only calls a service over a Unix socket.
+  The server is not loaded with it. On Bun it adds about 2 500 objects of memory beside `stitchkit/http`, where `stitchkit/server` added 26 000. On Node it needs no `srvx`. `stitchkit/server` and `stitchkit/node` still export the same transport. ([guide](docs/guide/client.md#unix-domain-sockets), [ADR 0433](docs/decisions/0433-a-unix-client-loads-without-the-server.md))
+- `createMacosService` takes `schedule: { everySeconds }` in the place of `ready`, for a program that does its work and ends.
+  It has no process between two runs, where a service that waits for its hour held two and about 30 MB. `install`, `restart`, `stop`, `status`, `isCurrent` and `uninstall` work as before, and an update that fails brings the earlier service back. ([guide](docs/guide/local-service.md#start-it-from-time-to-time), [ADR 0435](docs/decisions/0435-a-mac-service-may-run-from-time-to-time.md))
+- `buildMacosApp` takes `extensions` and builds the widgets of an app into it, from Swift sources and signed before the app.
+  `keepMacosAppLive` takes them too, so the widgets on the desktop stay, and an edit of one is a new build of the app. An extension that macOS would leave out in silence is refused. The buttons of a widget work: its App Intents are described for macOS, for which Xcode has to be on the Mac. ([guide](docs/guide/local-service.md#build-an-app), [ADR 0436](docs/decisions/0436-the-extensions-of-an-app-are-built-with-it.md))
+- A command of `defineCliCommand` gets `stdoutWhileOpen` and learns that nobody reads its output any more.
+  A command that prints until it is stopped went on alone after its reader had closed, for `stdout` says nothing of it. A test that calls a handler itself has to give the new field. ([guide](docs/guide/cli.md#native-binary-commands))
+- `createTestMac` gives a job with a `StartInterval` no process until `launchctl kickstart` starts it, unless it has `RunAtLoad`.
+- `buildBunProgram` takes `guard: true` and puts a small native guard beside the program, as `<program>-guard`.
+  A command with `ownerLoss: 'terminate'` then no longer starts the whole program once more, which was a Bun of 18 MB or more for each. On a Mac the guard is signed like the program. `installProgram`, `installMacosProgram` and `processes` take it along. ([guide](docs/guide/local-service.md#give-it-a-small-guard), [ADR 0434](docs/decisions/0434-a-program-for-a-mac-has-a-small-guard-of-its-own.md))
+- The package has the native owner-loss guard for a Mac, so a program that runs from `node_modules` there uses it without a change.
+  A host built into one file without the package beside it now says so on a Mac too, with `STITCHKIT_OWNER_LOSS_GUARD_MISSING`.
+- `stitchkit/files/atomic` is new: `writeFileAtomic` and the sweep of what an interrupted write left, without the rest of `stitchkit/files`.
+  It brings about 3 300 objects of memory and 7 MB, where `stitchkit/files` brings 21 700 and 21 MB. ([guide](docs/guide/native-io.md))
+- `stitchkit/application/admission` is new: `createBoundedAdmission` without the rest of `stitchkit/application`.
+  It adds about 180 objects of memory to a program, where `stitchkit/application` adds 37 800. ([guide](docs/guide/application-kernel.md#bounded-operation-admission), [ADR 0437](docs/decisions/0437-a-small-client-takes-only-the-parts-it-uses.md))
+- `stitchkit/program/folders` is new: `programFolders` without the settings of `stitchkit/program`.
+  It adds about 2 600 objects of memory to a program, where `stitchkit/program` adds 24 000. ([guide](docs/guide/program.md#folders))
+- `stitchkit/streams` and `stitchkit/primitives/errors` are new: the readers of bodies, NDJSON and server-sent events, and `causesOf`, `findCause` and `errnoOf`, each without Zod.
+  They add about 220 and 70 objects of memory to a program. ([guide](docs/guide/client.md#any-byte-source), [ADR 0437](docs/decisions/0437-a-small-client-takes-only-the-parts-it-uses.md))
+- `watchFile` of `stitchkit/files` tells when a file was written, replaced, removed or made, also when its directory was replaced as a whole, and has no timer while nothing happens.
+  It follows links and directories that are not there yet. ([guide](docs/guide/native-io.md#hear-of-a-changed-file), [ADR 0439](docs/decisions/0439-whoever-changes-something-tells-of-it.md))
+- `watching` of `stitchkit/files` opens every watch of a process and says with `onMissed` when an event may have been lost.
+  On a Mac the system tells nobody of what is written while any watch is opened or closed. `watchFile`, `waitForDirectory` and the live build of an app use it and keep a watch that still holds. A directory that was replaced is heard by everybody who listens to it; Bun leaves a second listener deaf. Bun also leaves out a change within 3 ms of an equal one: `watchFile` and `waitForDirectory` look once more then. ([guide](docs/guide/native-io.md#watches-of-your-own-on-a-mac), [ADR 0439](docs/decisions/0439-whoever-changes-something-tells-of-it.md))
+- `stitchkit/program-host` is new: what a program in which agents work and the host that shows it say to each other.
+  It has the schemas of both sides, the operations, and `createProgramHost`, which gives handlers for the server a program already has. A yes of a person counts only once the owner has confirmed it, with Touch ID or from a phone. The host also shows what an agent may do without asking again, and takes it back. An action and the list can be extended with fields of your own. ([guide](docs/guide/program-host.md), [ADR 0438](docs/decisions/0438-a-program-answers-its-host-by-one-contract.md))
+  A voice it brings may have its `waveform`, and the host plays it with `sound`.
+- `shown` of a command takes `made`: what a program made, each work with its name, how it stands and values with a type.
+  The keys and names of the values are yours, so a material and a price are told in the same way. It stands in the step of `STITCHKIT_STEPS` and in `describeToolCall`, as a list with one entry for each work. After `--wait` it has what was asked and how it ended. A line of a step may have 64 KB now. Update the reader of the steps before the programs: an older one refuses a description with `made`. ([guide](docs/guide/cli.md#say-what-was-made-and-of-what), [ADR 0442](docs/decisions/0442-a-step-says-what-was-made-and-of-what.md))
+- `stitchkit/fields` is new: seven types of a value, and the fields a person describes for them at the top of a file.
+  `readFields` tells every mistake at once with its place and the word that was meant, `readAs` reads a value by its field without a loss, `readValue` takes what another program told, and `addDecimal` adds exactly. It loads in a browser. ([guide](docs/guide/fields.md), [ADR 0442](docs/decisions/0442-a-step-says-what-was-made-and-of-what.md))
+- `generateSwiftSDK` takes a union of an object and a record whose keys have a pattern the object does not match, such as an amount with its unit or words by language.
+- `registerProgram` and `defineRegisterCommand` take `app`, `brand`, `project`, `tells`, `service` and `capabilities`, and write the number of the contract beside a `socket`. ([guide](docs/guide/products.md))
+- `createActivityJournal` takes the `grantId` of the right that allowed a call, finds entries by it and counts them with `uses`.
+- A `fetch` you give to `createClient` or `createHttpClient` can say that a repeat is no use: an error with `retryable: false` ends the call at once.
+  The `ApiError` carries the same word, and your error is in its `cause`. An error without the field is repeated as before. ([guide](docs/guide/client.md#calls-that-never-got-an-answer))
+- `uploadInChunks` takes `isRetryable`, so an application that sends the parts over a transport of its own says which of its errors may pass.
+  Without it an `ApiError` that its server marked `retryable` is now repeated too. ([guide](docs/guide/client.md#chunked-uploads))
+- `defineSettings` tells a window what to draw: a setting may have a `title` and a `place`, and `list` adds the kind of its value from the schema.
+  The kinds are a switch, a choice, a number with its bounds, a text, a list, entries, an object, one of several, or `unknown`. A generated Swift client reads them too. ([guide](docs/guide/program.md#in-a-window), [ADR 0430](docs/decisions/0430-a-window-learns-a-setting-from-its-declaration.md))
+- A setting may say with `opens` that a change gives more rights. `plan`, `change`, the journal and the command name such a change, and `change` with `mayOpen: false` refuses it.
+- `uploadInChunks` takes `concurrentParts` and sends that many parts side by side, which fills a line with a long round trip.
+  Each part is repeated on its own, `finalize` waits for all of them, and one that fails for good stops the others. The default stays one part at a time. ([guide](docs/guide/client.md#chunked-uploads))
+- `startConfigReloader` takes `update`, which gives a changed config to the running service, so its connections stay open.
+  It answers `applied` or `restart`. One that throws or passes `updateTimeoutMs` is reported with the new phase `update`, and the service is restarted with the new config. Without `update` nothing changes. ([reference](docs/api/reference.md#in-process-config-reloader), [ADR 0431](docs/decisions/0431-a-running-service-may-take-its-new-config-in-place.md))
+- `serveNode` takes `onUpgrade` for a connection that leaves HTTP, such as plain bytes both ways over a Unix socket.
+  The handler gets the process that calls, and `shutdown()` waits for these connections and then cuts them. ([guide](docs/guide/local-service.md#know-the-program-that-calls), [ADR 0429](docs/decisions/0429-the-service-takes-a-connection-that-leaves-http.md))
+- `uploadInChunks` and `createChunkSpool` carry an empty file: `init` and `finalize` without a part. Both refused it before, so refuse it in `init` if your product has no use for one.
+- `parseCliArgs` takes `positionals: 'required-first'`, the word `commandSettings` already takes, and gives the same fields as `createCli`. ([guide](docs/guide/cli.md))
+- `replaceAppBundle` calls `beforeSwap` when the new bundle is copied and verified, and `afterSwap` when it is in its place, before the leftovers are removed. ([ADR 0427](docs/decisions/0427-an-app-is-closed-when-the-new-one-is-ready.md))
+
+### Changed
+
+- `keepServiceLogShort` looks at the log after something was written, at most once in `checkEveryMs`, and not at all while the service is silent.
+- `shutdown()` of a server goes on as soon as the last request is over. It looked every five milliseconds before.
+- An unknown option of a `stitchkit/cli` command is answered with the whole call the command requires, such as `myapp messages --channel <value>`.
+  It follows the nearest name when there is one. With `--json` it is `details.call`, beside `details.required`. No value that was typed is repeated. ([guide](docs/guide/cli.md#a-name-the-cli-does-not-know))
+- `createBoundedAdmission` refuses a wrong policy with a `TypeError` that names the field, where it was a `ZodError`. What it takes is the same.
+- `generateSwiftSDK` writes a group of types with more than 2000 lines to several files, so a debug build of a large client uses every core.
+  33 000 lines took 8 seconds and not 34, and 5 after one more type. The types and their names stay. A project that lists the generated files by name lists the directory instead, and removes the old `…Types.swift` that is no longer generated. ([guide](docs/guide/server.md#swift-clients), [ADR 0432](docs/decisions/0432-a-large-group-of-swift-types-is-split-by-name.md))
+- `installMacosApp` copies and verifies the new app before it closes the running one, and starts the new one before it removes its work folder, so the screen is empty for a shorter time.
+  What the exchange needs is loaded before that too. When it cannot be loaded, the running app is not asked to quit.
+  The checked folder is only renamed into its place, so its signature is not read a second time; another folder found there still is.
+  A copy that does not verify leaves the running app open. When the new app cannot take the place after that, the previous one is started again if `open` was asked for.
+- `createMcpHandler` describes its tools once and not for every request when `services` is a list or `surfaces` is given.
+  On a surface of 300 tools an `initialize` or a call took about 10 ms of preparation and takes under 1 ms, and `tools/list` took 23 ms and takes about 3 ms. The answers are the same bytes.
+- `isProcessRunning` and `probeProcessOwner` of `stitchkit/process` ask the kernel of a Mac whether a process has ended and start no `ps` for it.
+  `ps` is still asked in a bundle that was built without the native addon. The answers are the same.
+- The launcher of a Mac service passes `BUN_GC_TIMER_INTERVAL` on, which only says how often an idle Bun looks for memory to free. Every other `BUN_*` is dropped as before. ([guide](docs/guide/local-service.md))
+- `stitchkit/server` loads the HTTP client, the resolver and the decompression of Node at the first outgoing request of `createSafeFetch`, and not at the start.
+  An import on Bun brings about 35 900 objects of memory and not 42 200, and 2 to 3 MB less.
+- `serveNode` sends a JSON answer with its `content-length` and in one piece, as `createServer` does. Before, it was `chunked`.
+  A small call over a Unix socket on Bun takes about 0.10 ms and took 0.14. A stream and a response that a layer of yours makes are sent as before.
+- `swap` of `createTestMac` renames the two folders, as a Mac does. Before, it copied them.
+- `defineContract` no longer brings the JSON Schema converter of Zod into a page. It reads the fields of route params from the schema itself and refuses the same schemas as before.
+  Zod still links every schema to its own converter. A build that cuts those links now ships about 20 KB less.
+
+### Fixed
+
+- `stitchkit/service-host`: `reloadLaunchdJob`, `reloadSystemdUnit`, `installAndStartSystemdUnit` and `installSystemdTimerPair` make the directory of the definition when a new user has none.
+  A new Mac has no `~/Library/LaunchAgents`, and the first job there ended with `ENOENT`. `createMacosService` and `createSystemdService` made it before too.
+  **Affects:** `stitchkit/service-host` reloadLaunchdJob(behaviour), reloadSystemdUnit(behaviour), installAndStartSystemdUnit(behaviour), installSystemdTimerPair(behaviour), createDefaultLaunchdHostAdapter(behaviour), createDefaultSystemdHostAdapter(behaviour)
+- `stitchkit/service-host`: `buildBunProgram` keeps its build folder out of the source when `node_modules/.cache` belongs to another user.
+  It takes `node_modules` itself then, or the one above, and the folder of the entry only when none can be written. A `node_modules` that is a link out of the project is left alone, because the program would carry the path of the home directory.
+
+  **Affects:** `stitchkit/service-host` buildBunProgram(behaviour)
+
+- `stitchkit/http`, `stitchkit`: `uploadInChunks` does not repeat a part whose `ApiError` says `retryable: false`. A `5xx` with that word was sent again.
+
+  **Affects:** `stitchkit/http` uploadInChunks; `stitchkit` uploadInChunks
+- `stitchkit/files`: an abort ends `write` of a managed file at once, also while its source sends nothing. It waited for the next bytes of the source, and the temporary file stayed.
+
+  **Affects:** `stitchkit/files` createManagedFileBoundary
+- `stitchkit/server`, `stitchkit/node`: the source of a stream hears at once that its reader has left, also when the operation declares `refuses`. It heard it only with its next item, so a quiet feed kept its readers for good.
+  An app that answers for the owner of a Mac was still counted as listening after it was closed, and `createMacosOwnerAsks` did not start it for the next question.
+
+  **Affects:** `stitchkit/server` behaviour; `stitchkit/node` behaviour; `stitchkit/service-host/macos` createMacosOwnerAsks
+
+- `stitchkit/files/packaging`: `buildClientPackage` proves a package with an install cache of its own. Every build left its archive and the archives of its peers in the cache of the machine.
+
+  **Affects:** `stitchkit/files/packaging` buildClientPackage
+- `stitchkit/server`, `stitchkit/node`: a contract stream that ends with a refusal no longer logs `HTTP stream cleanup failed` when the client closes it right after reading that refusal.
+  A managed shutdown at that moment does not fail for it either. What a source throws while it closes, or after the client has left, is still reported.
+
+  **Affects:** `stitchkit/server` behaviour; `stitchkit/node` behaviour
+- `stitchkit/process`: `isProcessRunning` answers `false` for an exited process that its parent collects while the question is asked. The locks that ask the same question do too.
+
+  **Affects:** `stitchkit/process` isProcessRunning
+- `stitchkit/agent-executor/claude`, `stitchkit/agent-executor/claude-sdk`: a good turn no longer carries an `unhandled` error for a note the CLI writes beside it, as it does under Remote Control.
+  These are `post_turn_summary`, `task_summary`, `session_metadata`, `active_goal`, `autocompact_state`, `commands_changed`, `hook_progress` and `session_state_changed`.
+
+  **Affects:** `stitchkit/agent-executor/claude` behaviour; `stitchkit/agent-executor/claude-sdk` behaviour
+
 ## [0.154.0] - 2026-12-29
 
 Swift clients call named services, a spoken assistant runs commands of products, settings live in a file you already have, and countries are found offline.

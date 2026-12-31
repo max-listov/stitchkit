@@ -20,11 +20,11 @@ import { recordOwner } from '../src/internal/exclusive-lock-owner';
 import { machineIdentitySync } from '../src/internal/process-identity';
 import { readProcessInstanceSync } from '../src/internal/process-instance';
 import {
-  assertUnixSocketPathLength,
   chooseStagingSocketName,
   publishStagedUnixSocket,
 } from '../src/internal/unix-socket';
 import { withUnixSocketLockSync } from '../src/internal/unix-socket-lock';
+import { assertUnixSocketPathLength } from '../src/internal/unix-socket-target';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();

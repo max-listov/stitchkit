@@ -19,6 +19,10 @@ import {
   createUnixClientTransport,
   implement,
 } from '../src/entrypoints/server';
+import {
+  type MacosOwnerAskState,
+  macosOwnerEndpoints,
+} from '../src/entrypoints/service-host/macos/contract';
 import { until } from './support/until';
 
 const HomeSchema = z.object({ lamps: z.record(z.string(), z.boolean()) });
@@ -520,4 +524,33 @@ describe('the feed', () => {
     expect(await waited).toBeUndefined();
     expect(await pull(one).next()).toBeUndefined();
   });
+});
+
+test('an app that is closed no longer counts as one that hears the questions to its owner', async () => {
+  const owner = defineContract({ prefix: 'owner' }, macosOwnerEndpoints);
+  const nothing = { ask: null, phone: null };
+  const feed = createLiveFeed<MacosOwnerAskState, MacosOwnerAskState>({
+    state: () => nothing,
+  });
+  closing.push(() => feed.close());
+  const path = socketPath();
+  const server = createServer({
+    unix: path,
+    services: [
+      implement(owner, {
+        asks: () => feed.open(),
+        answer: () => ({ ok: true as const }),
+      }),
+    ],
+  });
+  closing.push(() => server.shutdown());
+  const transport = createUnixClientTransport({ socketPath: path });
+  closing.push(() => transport.close());
+  const app = createClient(owner, { baseUrl: 'http://service', fetch: transport.fetch });
+  for await (const item of await app.asks()) {
+    expect(item).toMatchObject({ kind: 'snapshot', state: nothing });
+    expect(feed.readers).toBe(1);
+    break;
+  }
+  await until(() => feed.readers === 0, 'the app to be gone');
 });

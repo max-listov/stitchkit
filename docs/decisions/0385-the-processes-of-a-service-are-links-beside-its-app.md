@@ -3,8 +3,9 @@ title: "ADR 0385 — The processes of a service are links beside its app"
 description: "A service is one program with a hard link for each process, started by a launcher that alone holds the rights of the app."
 type: decision
 status: accepted
+amendedBy: ["0434"]
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # ADR 0385 — The processes of a service are links beside its app
@@ -24,7 +25,7 @@ An identifier of its own does not help a program inside the app. A consuming pro
 1. The app of a service holds a launcher and nothing else that runs. The launcher stays: it is the process macOS holds responsible, and it drops the variables that run other code, whether the program is written into it or given by launchd. What else it takes from launchd is [ADR 0386](0386-a-launcher-does-not-believe-the-job-that-starts-it.md).
 2. The program stands outside every app, signed with an identifier of its own. `createMacosService` refuses one inside an app when the service has names. A file has one identity under all its names, so a link outside to a program inside is refused too.
 3. The program stands once, in `<label>.programs` beside the app or at a path its product chose. `install` makes a hard link for each process there. In an archive a link would become a second copy.
-4. The names are `<product>-<role>`, and the caller gives the two parts. `launcher`, `service` and `guard` mean the same in every product.
+4. The names are `<product>-<role>`, and the caller gives the two parts. `launcher`, `service` and `guard` mean the same in every product. (amended by [ADR 0434](0434-a-program-for-a-mac-has-a-small-guard-of-its-own.md): `guard` is a link to the native guard when one stands beside the program.)
 5. A program finds its other names by a variable that `createMacosService` sets, and uses one only when it is the same file as itself. A command that inherits the variable is another program.
 6. A service without a named directory starts in `/` when it has names. A compiled program looks for packages it does not contain in `node_modules` from its working directory upwards, so the directory is part of what the launcher decides.
 7. Every installation keeps the build from before until the new one answers: a copy of the app, and one more link to each program. When it does not answer, all of it and the definition are put back. The app is copied and not linked, because macOS may name a file by any of its links and the rights belong to the app at its path. When the earlier program was gone before, or did not run, there is no way back and the new build stays.

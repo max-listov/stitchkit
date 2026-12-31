@@ -31,7 +31,7 @@ import {
 import { ownTeamIdentifier, requireEmbeddedFile } from './signature';
 
 const DEFAULT_QUIT_TIMEOUT_MS = 10_000;
-const QUIT_POLL_MS = 100;
+const QUIT_POLL_MS = 10;
 
 /** An installed app: where it is and whose it has to be. */
 export interface MacosAppPlace {
@@ -54,8 +54,8 @@ export interface InstallMacosAppOptions extends MacosAppPlace {
    */
   readonly teamIdentifier?: string;
   /**
-   * What to do with the app that runs now. `quit` ends it before the replacement; `leave` does not
-   * touch it, which a service needs, because launchd starts it again. Default `quit`.
+   * What to do with the app that runs now. `quit` ends it when the new one is copied and checked, right
+   * before it takes the place, and starts it again if that fails; `leave` does not touch it, which a service needs, because launchd starts it again. Default `quit`.
    */
   readonly running?: 'quit' | 'leave';
   /** How long the running app may take to quit. Default ten seconds. */
@@ -152,20 +152,26 @@ async function requireOwnApp(
   return true;
 }
 
-/** The processes that run the app's main program; helpers inside the app are not counted. */
-async function pidsOf(app: string, runner: MacosCommandRunner): Promise<number[]> {
-  const executable = join(
-    app,
-    'Contents',
-    'MacOS',
-    await plistText(runner, app, 'CFBundleExecutable'),
-  );
+async function mainProgramOf(app: string, runner: MacosCommandRunner): Promise<string> {
+  const name = await plistText(runner, app, 'CFBundleExecutable');
+  return join(app, 'Contents', 'MacOS', name);
+}
+
+/** The processes that run this file. */
+async function pidsRunning(
+  executable: string,
+  runner: MacosCommandRunner,
+): Promise<number[]> {
   const table = await runOrRefuse(runner, PS_PATH, ['-axo', 'pid=,comm=']);
   return table.split('\n').flatMap((line) => {
     const [, pid, command] = /^\s*(\d+)\s+(.+)$/.exec(line) ?? [];
     return command === executable ? [Number(pid)] : [];
   });
 }
+
+/** The processes that run the app's main program; helpers inside the app are not counted. */
+const pidsOf = async (app: string, runner: MacosCommandRunner): Promise<number[]> =>
+  pidsRunning(await mainProgramOf(app, runner), runner);
 
 /**
  * How the person has the app: only in the menu bar, with a Dock icon behind another app, or in front.
@@ -193,20 +199,38 @@ async function presenceOf(
   return Number.isNaN(pid) || pids.includes(pid) ? 'front' : 'behind';
 }
 
+/** Sends a signal, or with `0` only asks; `false` when there is no such process. */
+function reached(pid: number, signal: 'SIGTERM' | 0): boolean {
+  try {
+    process.kill(pid, signal);
+    return true;
+  } catch (error) {
+    if (errnoOf(error) === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+/** Ends the app; answers whether it ran. */
 async function quit(
   app: string,
   timeoutMs: number,
   runner: MacosCommandRunner,
-): Promise<void> {
-  for (const pid of await pidsOf(app, runner)) {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch (error) {
-      if (errnoOf(error) !== 'ESRCH') throw error;
-    }
-  }
+): Promise<boolean> {
+  const executable = await mainProgramOf(app, runner);
+  const asked = await pidsRunning(executable, runner);
+  if (asked.length === 0) return false;
+  for (const pid of asked) reached(pid, 'SIGTERM');
   const deadline = performance.now() + timeoutMs;
-  while ((await pidsOf(app, runner)).length > 0) {
+  const waited = new Set(asked);
+  // One that started since is waited for too. Reading the table of all processes is slow, and from the
+  // end of the app on the person sees nothing: an app that ends sooner was looked for a moment ago.
+  void pidsRunning(executable, runner).then(
+    (pids) => {
+      for (const pid of pids) waited.add(pid);
+    },
+    () => undefined,
+  );
+  while ([...waited].some((pid) => reached(pid, 0))) {
     if (performance.now() >= deadline)
       throw new MacosAppError(
         'STILL_RUNNING',
@@ -214,6 +238,7 @@ async function quit(
       );
     await sleep(QUIT_POLL_MS);
   }
+  return true;
 }
 
 /** Whether all of the app belongs to root, and everybody may read it and nobody else change it. */
@@ -227,6 +252,12 @@ async function isGivenToRoot(path: string): Promise<boolean> {
   for (const name of isDirectory ? await readdir(path) : [])
     if (!(await isGivenToRoot(join(path, name)))) return false;
   return true;
+}
+
+/** Which folder this is, whatever it is called now. */
+async function folderIdentity(path: string): Promise<string> {
+  const { dev, ino } = await lstat(path, { bigint: true });
+  return `${dev}:${ino}`;
 }
 
 /** The app itself: where it stands, or unpacked into `work`. */
@@ -256,9 +287,10 @@ async function appOf(
 }
 
 /**
- * Installs or updates an app. The signature of the new one is checked before the running one is
- * asked to quit, so a damaged or foreign build changes nothing; it is checked again in place, and
- * the previous app comes back when that fails.
+ * Installs or updates an app. The new one is copied next to the place and its signature is checked
+ * there before the running one is asked to quit, so a damaged or foreign build changes nothing and
+ * the person sees the shortest gap. What stands in place after the exchange has to be the folder that
+ * was checked; when it is not and does not verify, the previous app comes back and starts again.
  */
 export async function installMacosApp(
   options: InstallMacosAppOptions,
@@ -327,9 +359,10 @@ export async function installMacosApp(
         return { state: 'current', bundlePath: options.bundlePath, signature: standing };
       }
     }
-    if (present && options.running !== 'leave')
-      await quit(options.bundlePath, quitTimeoutMs, runner);
     await mkdir(dirname(options.bundlePath), { recursive: true });
+    let hasQuit = false;
+    let isInPlace = false;
+    let checked: { folder: string; signature: VerifiedBundleSignature } | undefined;
     const { verified } = await replaceAppBundle<VerifiedBundleSignature>({
       bundlePath: options.bundlePath,
       bundleIdentifier: options.bundleIdentifier,
@@ -348,9 +381,27 @@ export async function installMacosApp(
           await runOrRefuse(runner, CHMOD_PATH, ['-R', 'go+rX,go-w', target]);
         }
       },
-      verify,
+      verify: async (path, phase) => {
+        const folder = await folderIdentity(path);
+        // The exchange renames the folder. Reading every byte of it again keeps the person waiting.
+        if (phase === 'post-swap' && checked?.folder === folder) return checked.signature;
+        const signature = await verify(path);
+        checked = { folder, signature };
+        return signature;
+      },
+      beforeSwap: async () => {
+        if (present && options.running !== 'leave')
+          hasQuit = await quit(options.bundlePath, quitTimeoutMs, runner);
+      },
+      afterSwap: async () => {
+        isInPlace = true;
+        if (needsStart || (background && options.running !== 'leave')) await start();
+      },
+    }).catch(async (error: unknown) => {
+      // The person had the app open, so the previous one is given back open. The reason is `error`.
+      if (hasQuit && !isInPlace && open !== false) await start().catch(() => undefined);
+      throw error;
     });
-    if (needsStart || (background && options.running !== 'leave')) await start();
     return {
       state: present ? 'updated' : 'installed',
       bundlePath: options.bundlePath,

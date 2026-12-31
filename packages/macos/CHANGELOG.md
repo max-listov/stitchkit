@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+A phone is allowed to answer for the owner with a face and a finger, and nobody types a code. Popovers of an AppKit view stay on the screen, and a notice can have buttons.
+
+### ⚠️ Breaking changes
+
+**Who must act:** apps that use `StitchPhones` or `StitchPhoneKey` ([migration](UPGRADING.md#unreleased-migration-a-phone-without-a-code)).
+
+- `stitchkit-macos`: a phone becomes known by the QR code that connects it, and may answer after Face ID on the phone and Touch ID on the Mac ([migration](UPGRADING.md#unreleased-migration-a-phone-without-a-code), [ADR 0441](../../docs/decisions/0441-a-phone-is-allowed-with-a-face-and-a-finger.md)). The owner had to type 16 characters from the phone.
+  - Before: `begin(for: named)`, `take(offer)`, `allow(typed: code)`. After: `invite()`, `pin(…)`, and then `begin(for: device)`, `take(signature)`, `allow()`.
+  - `stop` takes the right away and keeps the key, so one button gives it back.
+  - Phones that were allowed before have to read a QR code once.
+  - **Affects:** `stitchkit-macos` `StitchPhones`, `StitchPhoneKey`, `StitchPhoneIdentity`, `StitchOwnerChallenge`
+
+### Added
+
+- `stitchkit-macos`: `StitchPopover` opens a popover with a view of SwiftUI beside a place in an `NSView` and keeps all of it on the screen. See [a popover](README.md#a-popover).
+  It knows the size of the content before it opens, takes another side where the wanted one has no room, finds its place again when the content grows, and closes when the place is gone.
+  `ground` is a colour behind the content that reaches into the arrow.
+- `stitchkit-macos`: a `StitchNotice` can have `buttons`, and `StitchNotifications.start` takes `press`, which gets the name of the button and the `place` of the notice. See [an answer in the notice](README.md#an-answer-in-the-notice).
+  An app that names notification categories to macOS itself stops doing so: the kit names them all, and macOS keeps only the last list.
+
+### Fixed
+
+- `stitchkit-macos`: a window counts as `behind` only when another one covers a part of it. A window on another screen, or beside it, no longer makes `show --front` answer that the window is behind.
+  Its own sheet does not count either. A window that nobody sees, because it is transparent or on no screen, is still `behind`.
+- `stitchkit-macos`: a hint no longer opens while a button of the mouse is down, as when something is dragged over a control. It comes with the first move after the release.
+  A check that gives `StitchHand.shared.pointer` a place of its own may give `isPressed` too.
+- `stitchkit-macos`: what a hand came to lights up also when the app was busy for more than half a second right after the move. It stayed dark until the next move.
+- `stitchkit-macos`: a click on the item in the menu bar opens the panel also when the app is hidden, for example after a start with `open -gj`, and the other windows of the app stay hidden.
+  The panel did not come at all, or it brought all the windows back. When the app was hidden while the panel was open, the content of the panel was kept and went on working after it closed.
+  The bar that `StitchAccess` puts over System Settings comes in a hidden app too.
+
 ## [0.2.3] - 2026-12-29
 
 Part of the files now also builds for an iPhone, with system colours, text sizes, distances and icons under one name on both. Hints and hovers begin only when a hand moves the pointer.

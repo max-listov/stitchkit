@@ -201,6 +201,8 @@ first link it knows. What was thrown may be anything: a circle of causes, a chai
 object that throws when it is read ends the list instead of failing your error path. At most 16 links
 are read; `maxDepth` changes that. The errors inside an `AggregateError` are not causes and are not read.
 
+`stitchkit/primitives/errors` holds these three alone, for a small program that loads no schema.
+
 ## May it be sent again
 
 A call that failed carries `delivery`, a `DeliveryState`: a `UnixClientTransportError` and a

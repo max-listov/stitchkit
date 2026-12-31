@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { StitchErrorCode } from '../contract/errors';
 import type { StitchLogger } from '../internal/logger';
 import type { SqliteDatabase } from '../internal/sqlite';
+import type { LocalClientRequestStateSchema } from './client-request-state';
 
 /** The name a program gives itself: what the owner reads, never what identifies it. */
 export const LocalClientNameSchema = z.string().trim().min(1).max(120);
@@ -32,19 +33,6 @@ export interface LocalClient<TPolicy> {
   readonly lastUsedAt: number | null;
   readonly revokedAt: number | null;
 }
-
-/**
- * Where a request stands. `replaced`: the client asked for something else before the owner
- * answered; `revoked`: the client was revoked while it waited.
- */
-export const LocalClientRequestStateSchema = z.enum([
-  'waiting',
-  'accepted',
-  'denied',
-  'expired',
-  'replaced',
-  'revoked',
-]);
 
 /** Where a request for a wider policy stands. */
 export type LocalClientRequestState = z.infer<typeof LocalClientRequestStateSchema>;

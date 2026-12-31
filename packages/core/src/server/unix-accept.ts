@@ -10,29 +10,21 @@ import { createServer, type Server } from 'node:net';
 import type { ServerRequest } from 'srvx';
 import type { UnixPeer } from '../internal/local-peer';
 import { unixPeerReader } from '../internal/unix-peer';
-import { defineRequestIngress, type RequestIngressSource } from './request-ingress';
 import {
   createUnixSocketCleanup,
   listenOnUnixSocket,
   type UnixListenTarget,
 } from './unix-listen';
+import { unixPeers } from './unix-peer-ingress';
 
 const MAX_UID = 0xffff_ffff;
-const peers = defineRequestIngress<UnixPeer>('unix-peer');
-
-/**
- * The process that sent this request over the Unix socket of `serveNode({ unix })`, as the kernel
- * names it. `undefined` for a request that came another way, and on Node, which cannot ask the
- * kernel: treat it as a caller nobody knows.
- */
-export function unixPeerOf(ctx: RequestIngressSource): UnixPeer | undefined {
-  return peers.from(ctx);
-}
 
 /** The peers of one listener, by connection. */
 export interface UnixAcceptor {
   /** Puts the peer of the request's connection on the request, before anything handles it. */
   identify(request: ServerRequest): void;
+  /** The peer of an accepted connection, for one that left HTTP. */
+  peerOf(connection: object): UnixPeer | undefined;
   /** Starts accepting for `http`. */
   listen(http: HttpServer): void;
   /** Accepts no more, removes the socket file, and resolves when the last connection has ended. */
@@ -62,8 +54,9 @@ export function createUnixAcceptor(
     identify(request) {
       const connection = request.runtime?.node?.req.socket;
       const peer = connection && known.get(connection);
-      if (peer) peers.attach(request, peer);
+      if (peer) unixPeers.attach(request, peer);
     },
+    peerOf: (connection) => known.get(connection),
     listen(http) {
       const readPeer = unixPeerReader();
       const { server, owned } = listenOnUnixSocket<Server>({

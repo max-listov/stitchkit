@@ -531,6 +531,9 @@ underlying Promise actually settles. `drain()` therefore reports real work;
 `force()` closes admission and reports remaining work without claiming to have
 terminated it. → ADR 0118.
 
+A small program that needs only this takes it from `stitchkit/application/admission`. It is
+the same function, without the kernel and Zod. → ADR 0437.
+
 ### Bounded revision wake-up
 
 Use `createRevisionSignal` when several operations need to wait for the same
@@ -1125,6 +1128,11 @@ deadline holds `stop()` — and so the resource's `force()` — for that one cal
 so give the transport a timeout. Superseding a key that is being sent right now
 does not recall it: the send completes, and only its receipt is not written.
 
+A started outbox has no timer while nothing waits. It delivers when `enqueue` was called, when its store tells
+of a change, and at the first moment at which an entry may be taken: after its pause, or after the lease of a
+process that died. A pass that fails as a whole, because the store cannot be read, is tried again after a second
+and then after a pause that doubles up to 30 s.
+
 `createDirectoryInbox` receives entries from another program on the same host,
 or directly from a transport adapter. Import the resource from
 `stitchkit/application/directory-inbox`; its contracts live in
@@ -1196,7 +1204,14 @@ A throwing handler retries after a backoff from one second to five minutes.
 Schema failures, oversize files and `maxAttempts` exhaustion (default 20) are
 recorded before their files move to `rejected/`, with `onRejected` reporting the
 reason. The state defaults to `<directory>/.inbox-state.json`, or uses the supplied
-`store`. Manual file producers are responsible for atomic publication and capacity.
+`store`. The directory and the state are listened to, so an entry is taken as soon as it is there, and nothing
+is read while none comes. An entry whose file cannot be read or moved is tried again after one second, then
+after a pause that doubles up to a minute, and does not hold up the others. A directory on a network disk that
+another machine fills tells of nothing: call `flush()` yourself. Manual file producers are responsible for atomic publication and capacity.
+
+The outbox and the inbox need to hear when another process has changed their state, so their `store` is a
+`WatchedStateStore`: a `StateStore` with `watch(changed, failed)`, which returns the way to stop. The one of
+`createFileStateStore` has it. A store that only this process writes says so with `watch: () => () => undefined`.
 
 These primitives share the structural `StateStore`. `update` owns one atomic
 read/modify/write transaction and passes a `StateStoreUpdateContext` as the
@@ -1225,8 +1240,9 @@ rather than discard pending delivery.
 
 `changeSubscriptionResource` is an optional resource over a consumer-owned driver.
 It uses a finite declared key set, subscribes before reading, reconciles after
-reconnect and periodically repairs lost hints. `reconcileIntervalMs` is explicit;
-notifications alone cannot prove freshness. Within a key, hints coalesce into one
+reconnect, and reads nothing else without a hint: at rest it has no timer. A driver that may have
+lost hints calls `disconnected`, and every key is read when the connection is open again. A
+connection that can die in silence needs a heartbeat of its own that ends there. Within a key, hints coalesce into one
 trailing read and a failed read retries with backoff. Use the supplied
 `context.commit(() => publish(value))` after awaits to reject an obsolete connection.
 
@@ -1238,8 +1254,8 @@ owns reconnect, deadlines and shutdown. Drivers must honor abort. If one ignores
 its slot remains occupied until settlement; deadlines cannot safely manufacture
 successful cleanup or permit an overlapping connection.
 
-For watched reads, set `reconcileIntervalMs` on the existing `createWatchHub` rather
-than building a second read loop. Its per-key machinery is shared with managed
+A `createWatchHub` reads on the topics it is told of. When their source was away, or the machine
+slept, call `hub.reconcile()` once: every watched answer is read again, and only what changed is sent. Its per-key machinery is shared with managed
 subscriptions. Limits default to 1024 sources and 1024 subscribers per hub; set
 explicit finite values for larger workloads. Supply a server-verified admission
 scope to `attach` and abort it on logout, permission revocation or session replacement.

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { packReleaseTrain } from './pack-release-train';
 
@@ -18,6 +19,10 @@ const VALID_NATIVE_MANIFEST = {
     },
   },
 };
+
+/** A module that is signed as a release asks; what it does is no matter here. */
+const signed = async () =>
+  readFileSync(join(import.meta.dir, '../packages/core/native/darwin-arm64.node'));
 
 describe('packReleaseTrain', () => {
   test('packs core first regardless of manifest order, skips redundant core build for tui, and runs tui + create-stitchkit in parallel', async () => {
@@ -48,6 +53,7 @@ describe('packReleaseTrain', () => {
         ],
       },
       exists: async () => true,
+      readBytes: signed,
       resetDestination: async (dir) => {
         events.push(`reset:${dir}`);
       },
@@ -146,6 +152,7 @@ describe('packReleaseTrain', () => {
           ],
         },
         exists: async (path) => !path.endsWith('darwin-x64.node'),
+        readBytes: signed,
         resetDestination: async () => {
           ran.push('reset');
         },
@@ -183,6 +190,7 @@ describe('packReleaseTrain', () => {
         ],
       },
       exists: async () => true,
+      readBytes: signed,
       resetDestination: async () => undefined,
       readJson: async (path) => {
         if (path.endsWith('packages/tui/package.json')) return { version: '0.2.0' };
@@ -213,4 +221,21 @@ describe('packReleaseTrain', () => {
     expect(starterSettled).toBe(true);
     expect(caught).toBe(tuiFailure);
   });
+});
+
+test('packReleaseTrain refuses a core release whose guard for a Mac has no signature of a developer', async () => {
+  const packed: string[] = [];
+  const release = packReleaseTrain({
+    root: '/virtual/repo',
+    train: { schemaVersion: 1, releases: [{ target: 'core', version: '0.139.0' }] },
+    exists: async () => true,
+    readJson: async () => ({ version: '0.139.0' }),
+    readBytes: async () => new Uint8Array(64),
+    resetDestination: async (directory) => void packed.push(directory),
+    run: async (command) => void packed.push(command.join(' ')),
+  });
+  await expect(release).rejects.toThrow(
+    /owner-loss-guard-darwin-arm64 lacks a signature\. Sign it on a Mac/,
+  );
+  expect(packed).toEqual([]);
 });

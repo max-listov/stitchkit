@@ -28,6 +28,8 @@ final class StitchPhones {
         var device: String
         var publicKey: Data
         var added: Date
+        /// Since when it may answer for the owner; nil: its key is known, and it may not.
+        var allowed: Date?
     }
     /// A signature the service wants to have checked. The bytes are base64, as they came.
     struct Check: Equatable, Sendable {
@@ -36,19 +38,17 @@ final class StitchPhones {
         var keyId: String
         var signature: String
     }
-    /// What a phone answers to the bytes of `begin`. Its name and its device are in those bytes: beside them
-    /// nothing would protect either.
-    struct Offer: Equatable, Sendable {
-        var publicKey: Data
-        var signature: Data
-    }
     enum Trouble: Error, Equatable {
+        /// No QR code is open here, or a phone has used it.
+        case notInvited
+        /// Whoever sent this key has not read the QR code that is open now.
+        case otherSecret
+        /// The key of this device is not known here: it has to read a QR code.
+        case notPinned
         /// Nobody opened the enrolment here, it is over, or it was used.
         case notOpen
-        /// The key and the signature do not belong together.
+        /// It is not the signature of the phone whose key is known.
         case unsigned
-        /// The code is not the one of the phone that answered. The enrolment is over.
-        case otherCode
         case keychain(OSStatus)
     }
 
@@ -58,13 +58,15 @@ final class StitchPhones {
         var read: @MainActor (String) throws -> Data?
         var write: @MainActor (String, Data) throws -> Void
         var remove: @MainActor (String) throws -> Void
+        /// The key with which the Mac signs an enrolment, 32 bytes. It is made the first time and then stays.
+        var machineKey: @MainActor () throws -> Data
     }
 
     private struct Enrolment {
-        var phone: StitchOwnerChallenge.Named
+        var phone: Phone
         var bytes: Data
         var until: ContinuousClock.Instant
-        var offer: Offer?
+        var isSigned = false
     }
 
     private let program: String
@@ -72,7 +74,10 @@ final class StitchPhones {
     private let store: Store
     private let pass: @MainActor (String) async throws -> Bool
     private let tell: @MainActor (Check, StitchOwnerAsks.Answer) async throws -> Void
+    private var invitation: StitchPhoneInvitation?
     private var enrolment: Enrolment?
+    /// Counts what was done to the list, for a finger that is asked for meanwhile.
+    private var changes = 0
     private var current: String?
 
     /// `pass` asks for the finger. It is there for a check.
@@ -107,7 +112,7 @@ final class StitchPhones {
             let signature = Data(base64Encoded: check.signature),
             let challenge = try? StitchOwnerChallenge(bytes), challenge.purpose == .allow,
             challenge.program?.id == program, challenge.machine.id == machine.id, !challenge.isOver,
-            let phone = try phone(check.keyId)
+            let phone = try phone(check.keyId), phone.allowed != nil
         else { return false }
         return StitchPhoneIdentity(publicKey: phone.publicKey).hasSigned(bytes, signature: signature)
     }
@@ -116,55 +121,117 @@ final class StitchPhones {
 
     func list() throws -> [Phone] { try store.ids().compactMap(phone).sorted { $0.added < $1.added } }
 
-    /// Takes the right away at once. It asks nobody: a lost phone cannot wait for a finger.
-    func remove(_ id: Phone.ID) throws { try store.remove(id) }
+    /// Takes the right away at once and keeps the key, so a face and a finger give it back. It asks nobody: a
+    /// phone that is lost cannot wait for a finger.
+    func stop(_ id: Phone.ID) throws {
+        changed()
+        guard var phone = try phone(id) else { return }
+        phone.allowed = nil
+        try write(phone)
+    }
 
-    /// Opens an enrolment of this phone for two minutes and gives the bytes the phone signs. Only the owner
-    /// starts one, in the settings of the app. A new one ends the one before.
+    /// Forgets the phone, when the product removes it. It has to read a QR code to come back.
+    func remove(_ id: Phone.ID) throws {
+        changed()
+        try store.remove(id)
+    }
+
+    // MARK: Its key, with the QR code
+
+    /// What belongs into the QR code that the app shows now. It is good for one phone, and until
+    /// `endInvitation`; a new one ends the one before. The link with it is a secret: draw it, and neither copy it,
+    /// write it to a log nor give it to VoiceOver as the words of the picture.
+    func invite() throws -> StitchPhoneInvitation {
+        let secret = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
+        let mac = try machineKey().publicKey.compressedRepresentation
+        guard let made = StitchPhoneInvitation(secret: secret, mac: mac)
+        else { throw Trouble.keychain(errSecInvalidKeyRef) }
+        invitation = made
+        return made
+    }
+
+    /// The QR code is not shown any more.
+    func endInvitation() { invitation = nil }
+
+    /// Keeps the key of a phone that has read the QR code. This allows nothing yet, also when the device was
+    /// allowed before. `seal` is `StitchPhoneInvitation.seal` of the phone.
+    @discardableResult
+    func pin(_ named: StitchOwnerChallenge.Named, publicKey: Data, seal: Data) throws -> Phone {
+        guard let invitation else { throw Trouble.notInvited }
+        guard invitation.hasSealed(publicKey, device: named.id, seal: seal),
+            (try? P256.Signing.PublicKey(x963Representation: publicKey)) != nil
+        else { throw Trouble.otherSecret }
+        self.invitation = nil
+        changed()
+        let phone = Phone(
+            id: StitchPhoneIdentity(publicKey: publicKey).id, name: named.name, device: named.id,
+            publicKey: publicKey, added: .now)
+        try write(phone)
+        for older in try list() where older.device == phone.device && older.id != phone.id {
+            try store.remove(older.id)
+        }
+        return phone
+    }
+
+    // MARK: Its right, with a face and a finger
+
+    /// Opens an enrolment of this device for two minutes and gives what the phone signs. Only the owner starts
+    /// one, in the app. A new one ends the one before.
     ///
-    /// The phone compares `phone.id` with what it calls itself and signs for no other, so a list that somebody
-    /// changed cannot put a key under the name of another device.
-    func begin(for phone: StitchOwnerChallenge.Named) throws -> Data {
+    /// It names the device and the key this Mac has for it, and is signed here. A phone signs it only when both
+    /// are its own, so an owner whose iPhone asks for no face sees that another one is in its place.
+    func begin(for device: String) throws -> StitchPhoneEnrolment {
+        guard let phone = try list().first(where: { $0.device == device }) else { throw Trouble.notPinned }
         let nonce = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
         let bytes = try JSONSerialization.data(
             withJSONObject: [
                 "v": 1, "purpose": StitchOwnerChallenge.Purpose.enroll.rawValue,
                 "machine": ["id": machine.id, "name": machine.name],
-                "phone": ["id": phone.id, "name": phone.name], "ask": UUID().uuidString.lowercased(),
-                "nonce": nonce.base64EncodedString(),
+                "phone": ["id": phone.device, "name": phone.name], "key": phone.id,
+                "ask": UUID().uuidString.lowercased(), "nonce": nonce.base64EncodedString(),
                 "expiresAt": Date.ISO8601FormatStyle(includingFractionalSeconds: true)
                     .format(.now.addingTimeInterval(120)),
             ] as [String: Any])
+        let signature = try machineKey().signature(for: StitchPhoneEnrolment.signed(bytes)).rawRepresentation
         enrolment = Enrolment(phone: phone, bytes: bytes, until: .now + .seconds(120))
-        return bytes
+        return StitchPhoneEnrolment(challenge: bytes, signature: signature)
     }
 
     /// Ends the enrolment, for a window that closes.
     func cancel() { enrolment = nil }
 
-    /// What came from the phone. The first answer counts, and nothing is allowed by it yet.
-    func take(_ offer: Offer) throws {
-        guard let open = enrolment, .now < open.until, open.offer == nil else { throw Trouble.notOpen }
-        guard StitchPhoneIdentity(publicKey: offer.publicKey).hasSigned(open.bytes, signature: offer.signature)
+    /// What the phone signed after Face ID, 64 bytes. Nothing is allowed by it yet.
+    func take(_ signature: Data) throws {
+        guard let open = enrolment, .now < open.until, !open.isSigned else { throw Trouble.notOpen }
+        guard StitchPhoneIdentity(publicKey: open.phone.publicKey).hasSigned(open.bytes, signature: signature)
         else { throw Trouble.unsigned }
-        enrolment?.offer = offer
+        enrolment?.isSigned = true
     }
 
-    /// The owner typed the code the phone shows, and lays a finger on the Mac. One try: a wrong code ends the
-    /// enrolment. Returns nil when the owner said no. A key the same device had before is gone then.
-    func allow(typed code: String) async throws -> Phone? {
-        guard let open = enrolment, .now < open.until, let offer = open.offer else { throw Trouble.notOpen }
+    /// The owner lays a finger on the Mac, and the phone may answer from then on. Returns nil when the owner
+    /// said no.
+    func allow() async throws -> Phone? {
+        guard let open = enrolment, .now < open.until, open.isSigned else { throw Trouble.notOpen }
         enrolment = nil
-        let identity = StitchPhoneIdentity(publicKey: offer.publicKey)
-        guard identity.isNamed(by: code) else { throw Trouble.otherCode }
-        // The words are like those of no other question: a program can click its way here, and only the finger
-        // of the owner stops it.
-        guard try await pass("let the iPhone “\(Self.plain(open.phone.name))” confirm in your place") else { return nil }
-        let phone = Phone(
-            id: identity.id, name: open.phone.name, device: open.phone.id, publicKey: offer.publicKey, added: .now)
-        for older in try list() where older.device == phone.device { try store.remove(older.id) }
-        try store.write(phone.id, JSONEncoder().encode(phone))
+        let before = changes
+        // A program can click its way here and may have read the QR code from the screen. The finger of the owner
+        // stops it, and the owner knows by these words what has to have happened before.
+        let words = "let the iPhone “\(Self.plain(open.phone.name))”, which just asked for your face, confirm in your place"
+        guard try await pass(words) else { return nil }
+        // Stopped, removed or connected anew while the finger was asked for.
+        guard before == changes, var phone = try phone(open.phone.id) else { throw Trouble.notOpen }
+        phone.allowed = .now
+        try write(phone)
         return phone
+    }
+
+    private func changed() {
+        changes += 1
+        enrolment = nil
+    }
+    private func write(_ phone: Phone) throws { try store.write(phone.id, JSONEncoder().encode(phone)) }
+    private func machineKey() throws -> P256.Signing.PrivateKey {
+        try P256.Signing.PrivateKey(rawRepresentation: store.machineKey())
     }
 
     /// Touch ID and nothing else: the password of the Mac may be known to a program.
@@ -225,6 +292,25 @@ extension StitchPhones.Store {
                 ]
                 _ = try passed(SecItemAdd(query(kept), nil))
             },
-            remove: { id in _ = try passed(SecItemDelete(query([kSecAttrAccount: id]))) })
+            remove: { id in _ = try passed(SecItemDelete(query([kSecAttrAccount: id]))) },
+            machineKey: {
+                // A service of its own: it is no phone of the list.
+                let own: [CFString: Any] = [kSecAttrService: "stitchkit.owner-phones.mac", kSecAttrAccount: "v1"]
+                @MainActor func kept() throws -> Data? {
+                    var found: CFTypeRef?
+                    let one = query(own.merging([kSecReturnData: true]) { $1 })
+                    return try passed(SecItemCopyMatching(one, &found)) ? found as? Data : nil
+                }
+                if let key = try kept() { return key }
+                let made = P256.Signing.PrivateKey().rawRepresentation
+                let new = own.merging([
+                    kSecValueData: made, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                ]) { $1 }
+                let status = SecItemAdd(query(new), nil)
+                // Another app of the group was faster, and its key is the one.
+                if status == errSecDuplicateItem, let key = try kept() { return key }
+                _ = try passed(status)
+                return made
+            })
     }
 }

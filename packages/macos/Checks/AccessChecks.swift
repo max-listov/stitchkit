@@ -59,6 +59,7 @@ extension ShellCheck {
         expect(access.isAsking && mac.told == ["enlist accessibility", "open Privacy_Accessibility"], "\(mac.told)")
         expect(said() == [StitchAccess.words.drag, "It moves windows."], "what to do and why: \(said())")
         expect(bar?.canBecomeKey == false && NSApp.isActive == wasActive, "the keyboard stays with System Settings")
+        expect(bar?.canHide == false, "a hidden app shows it too")
         let first = bar?.frame
         let isOver = first?.minX == 500 && first?.minY == 214 && first?.width == 530
         expect(isOver, "over the list: \(String(describing: first))")

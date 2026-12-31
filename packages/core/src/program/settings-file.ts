@@ -78,6 +78,7 @@ const RecordSchema: z.ZodType<SettingRecord> = z.looseObject({
   key: z.string().optional(),
   secret: z.literal(true).optional(),
   restart: z.literal(true).optional(),
+  opens: z.literal(true).optional(),
 });
 
 /** The journal, oldest first. It explains and decides nothing, so a broken one is an empty one. */

@@ -126,6 +126,7 @@ export {
   type NodeSocketLifecycle,
   serveNode,
 } from '../server/node';
+export type { NodeUpgrade, NodeUpgradeHandler } from '../server/node-upgrade';
 export {
   bindProcessSignals,
   type ProcessSignalName,
@@ -259,6 +260,8 @@ export {
   type SocketIOReadmitRevokedEvent,
   type SocketIORequestPolicy,
   type SocketIOServerConfig,
+  type SocketIOUnsentConfig,
+  type SocketIOUnsentExceededEvent,
 } from '../server/socket-io-node';
 export type {
   EffectiveScope,
@@ -274,7 +277,6 @@ export type {
   ServiceDef,
   StitchLogger,
 } from '../server/types';
-export { unixPeerOf } from '../server/unix-accept';
 export {
   createUnixClientTransport,
   type UnixClientRequestOptions,
@@ -285,6 +287,7 @@ export {
   type UnixResponseBodyMode,
 } from '../server/unix-client';
 export type { NodeUnixListenConfig, UnixListenConfig } from '../server/unix-listen';
+export { unixPeerOf } from '../server/unix-peer-ingress';
 export {
   AppError,
   badRequest,

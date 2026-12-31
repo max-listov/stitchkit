@@ -18,6 +18,7 @@
  * call does (ADR 0014 parity).
  */
 import type { z } from 'zod';
+import { buildToolPresentationSchema } from '../schema/presentation';
 import { assignedValues, coerceCliFieldValue } from './args-assignment';
 import {
   coerceField,
@@ -36,6 +37,7 @@ import { type CliTokens, readCliTokens } from './args-tokens';
 import { type CliResultView, resolveCliView } from './args-view';
 
 import { CliArgumentError } from './argument-error';
+import { type CliCommandSettings, requiredFirst } from './policy';
 
 type FieldResolver = (name: string) => FieldInfo | undefined;
 
@@ -224,7 +226,8 @@ export function parseCliArgs(
     allowUnknown?: boolean;
     knownFields?: readonly string[];
     aliases?: ReadonlyMap<string, string>;
-    positionals?: readonly string[];
+    /** The fields bare words fill, in order, or `'required-first'` as in `commandSettings`. */
+    positionals?: CliCommandSettings['positionals'];
     separatedBefore?: ReadonlySet<number>;
   } = {},
 ): ParsedCliArgs {
@@ -239,6 +242,17 @@ export function parseCliArgs(
     if (!answersBeforeArguments(scan)) throw error;
     return { toolArgs: {}, options: cliRunOptions(scan.framework) };
   }
+}
+
+function requiredFirstOf(schema: z.ZodType | undefined): readonly string[] {
+  if (schema === undefined) return [];
+  return requiredFirst({
+    argumentSchema: schema,
+    presentationSchema: buildToolPresentationSchema({
+      inputSchema: schema,
+      unrepresentable: 'any',
+    }),
+  });
 }
 
 function parseCommandArgv(
@@ -257,12 +271,16 @@ function parseCommandArgv(
   const { options } = tokens;
   const view = resolveCliView(tokens.viewFlags, tokens.ascending);
   if (view) options.view = view;
+  const positionals =
+    config.positionals === 'required-first'
+      ? requiredFirstOf(schema)
+      : config.positionals;
   return {
     toolArgs: buildToolArgs(
       tokens,
       fields,
       fieldFor,
-      config.positionals,
+      positionals,
       config.allowUnknown === true,
     ),
     options,

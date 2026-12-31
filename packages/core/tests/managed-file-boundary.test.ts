@@ -286,6 +286,43 @@ describe('managed file boundary', () => {
     }
   });
 
+  test('an abort ends a write whose source sends nothing and never finishes its cancel', async () => {
+    const fixture = await sandbox();
+    try {
+      const files = await createManagedFileBoundary({ root: fixture.root });
+      const controller = new AbortController();
+      const reason = new Error('stop');
+      const cancelled: unknown[] = [];
+      const reading = Promise.withResolvers<void>();
+      const write = files.write(
+        'silent.bin',
+        new ReadableStream<Uint8Array>({
+          pull() {
+            reading.resolve();
+            return new Promise(() => undefined);
+          },
+          cancel(why) {
+            cancelled.push(why);
+            return new Promise(() => undefined);
+          },
+        }),
+        { signal: controller.signal },
+      );
+      await reading.promise;
+      controller.abort(reason);
+      // Raced, not `rejects`: a write that never settles would hold the whole run.
+      const answer = await Promise.race([
+        write.catch((error: unknown) => error),
+        Bun.sleep(2_000).then(() => 'still waiting'),
+      ]);
+      expect(answer).toBe(reason);
+      expect(cancelled).toEqual([reason]);
+      expect(await readdir(fixture.root)).toEqual([]);
+    } finally {
+      await fixture.dispose();
+    }
+  });
+
   test('an already-aborted write performs no filesystem mutation', async () => {
     const fixture = await sandbox();
     try {

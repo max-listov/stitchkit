@@ -582,6 +582,102 @@ describe('service-host/macos replaceAppBundle', () => {
     }
   });
 
+  test.skipIf(process.platform === 'darwin')(
+    'without its native module it refuses while the app still runs',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-swap-module-'));
+      try {
+        const bundlePath = join(dir, 'Applications', 'Example.app');
+        const told: string[] = [];
+        const put = () =>
+          replaceAppBundle({
+            bundlePath,
+            bundleIdentifier: 'com.example.app',
+            staging: { watchedDirs: [], cachesDir: join(dir, 'Caches') },
+            stage: async (stagedApp) => {
+              await mkdir(stagedApp, { recursive: true });
+            },
+            beforeSwap: () => {
+              told.push('quit');
+            },
+            adapter: {
+              forgetRegistration: async (path) => {
+                if (path === bundlePath) told.push('forget');
+              },
+              registerBundle: async () => undefined,
+            },
+          });
+        // Nothing changes places here, so nothing has to be loaded.
+        await put();
+        expect(told).toEqual(['quit']);
+        await expect(put()).rejects.toMatchObject({
+          code: 'SWAP_FAILED',
+          rolledBack: false,
+        });
+        expect(told).toEqual(['quit']);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('beforeSwap comes after the check and can refuse, afterSwap before the tidying and takes nothing back', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-swap-hooks-'));
+    try {
+      const bundlePath = join(dir, 'Applications', 'Example.app');
+      const trace: string[] = [];
+      const put = (version: string, hooks: { before?: Error; after?: Error } = {}) =>
+        replaceAppBundle({
+          bundlePath,
+          bundleIdentifier: 'com.example.app',
+          staging: { watchedDirs: [], cachesDir: join(dir, 'Caches') },
+          async stage(stagedApp) {
+            await mkdir(join(stagedApp, 'Contents'), { recursive: true });
+            await writeFile(join(stagedApp, 'Contents', 'v.txt'), version, 'utf8');
+          },
+          verify: (_, phase) => {
+            trace.push(phase);
+          },
+          beforeSwap: () => {
+            trace.push('before');
+            if (hooks.before) throw hooks.before;
+          },
+          afterSwap: () => {
+            trace.push('after');
+            if (hooks.after) throw hooks.after;
+          },
+          adapter: {
+            swapDirectories: swapTwoDirs,
+            async forgetRegistration() {
+              trace.push('forget');
+            },
+            async registerBundle() {
+              trace.push('register');
+            },
+          },
+        });
+      const version = () => readFile(join(bundlePath, 'Contents', 'v.txt'), 'utf8');
+      await put('v1');
+      trace.length = 0;
+      await put('v2');
+      expect(trace).toEqual([
+        ...['pre-swap', 'before', 'forget', 'post-swap', 'forget', 'register'],
+        ...['after', 'forget'],
+      ]);
+      const before = new Error('the app did not quit');
+      trace.length = 0;
+      await expect(put('v3', { before })).rejects.toBe(before);
+      expect(await version()).toBe('v2');
+      expect(trace).not.toContain('register');
+      const after = new Error('the app did not start');
+      await expect(put('v4', { after })).rejects.toBe(after);
+      expect(await version()).toBe('v4');
+      expect(await exists(join(dir, 'Caches', 'com.example.app'))).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('removes what a killed installation left, and nothing of one that still runs or was marked', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'stitchkit-macos-killed-'));
     try {

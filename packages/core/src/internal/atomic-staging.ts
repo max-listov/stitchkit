@@ -15,11 +15,11 @@
  * `stitchkit/files`.
  */
 
-import { randomBytes } from 'node:crypto';
 import { lstat, readdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { errnoOf } from './errno';
 import { assertPositiveSafeInteger } from './positive-integer';
+import { randomHex } from './random-hex';
 
 const PREFIX = '.stitchkit-';
 const SUFFIX = '.tmp';
@@ -31,7 +31,7 @@ const NAME = new RegExp(
 
 /** A fresh staging file name; fixed length, so a long target name cannot push it past NAME_MAX. */
 export function stagingName(): string {
-  return `${PREFIX}${randomBytes(RANDOM_BYTES).toString('hex')}${SUFFIX}`;
+  return `${PREFIX}${randomHex(RANDOM_BYTES)}${SUFFIX}`;
 }
 
 /** A fresh staging path beside `target`: the rename onto it must not cross a filesystem. */

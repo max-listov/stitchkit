@@ -1,9 +1,11 @@
 import type { Server as HttpServer, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import type { ServerRequest, Server as SrvxServer } from 'srvx';
-import { serve } from 'srvx/node';
+import { FastResponse, serve } from 'srvx/node';
 import { isFetchBlockedPort } from '../internal/fetch-port';
+import { wholeBodyOf } from '../internal/json-response';
 import { createHandler } from './create';
+import { createNodeUpgrades, type NodeUpgradeHandler } from './node-upgrade';
 import {
   createServerLifecycle,
   type ManagedServerHandle,
@@ -31,6 +33,14 @@ export interface NodeServerConfig extends HandlerConfig, FetchComposition {
   unix?: NodeUnixListenConfig;
   /** A full Socket.IO lifecycle from `createSocketIOServer`. */
   socket?: NodeSocketLifecycle;
+  /**
+   * Takes a connection whose caller asks for another protocol (`Connection: Upgrade`), such as
+   * plain bytes both ways. No route, hook or `wrapFetch` runs before it, so it decides itself who
+   * may come in. `shutdown()` waits `realtimeCloseTimeoutMs` for these connections and then cuts
+   * them. Without it such a request goes to the routes like any other. Mutually exclusive with
+   * `socket`, which answers every upgrade.
+   */
+  onUpgrade?: NodeUpgradeHandler;
 }
 
 // Type via the root `srvx` entrypoint instead of `ReturnType<typeof serve>` from `srvx/node`:
@@ -40,15 +50,32 @@ export interface NodeServerConfig extends HandlerConfig, FetchComposition {
 export type NodeRuntimeServer = SrvxServer; // alias: a public name.
 export type NodeServerHandle = ManagedServerHandle<NodeRuntimeServer>;
 
+/**
+ * A JSON answer in one piece and with its length. srvx reads every `Response` as a stream, and on a Unix
+ * socket under Bun each part of the chunked form is a write of its own: five for one small answer.
+ */
+async function inOnePiece(answer: Promise<Response>): Promise<Response> {
+  const response = await answer;
+  const body = wholeBodyOf(response);
+  if (body === undefined) return response;
+  const { status, statusText, headers } = response;
+  return new FastResponse(body, { status, statusText, headers });
+}
+
 export async function serveNode(config: NodeServerConfig): Promise<NodeServerHandle> {
   const {
     port = 3000,
     hostname,
     socket,
+    onUpgrade,
     unix: listenOn,
     wrapFetch,
     ...handlerConfig
   } = config;
+  if (socket && onUpgrade)
+    throw new Error(
+      '[stitchkit] serveNode: `onUpgrade` cannot stand beside `socket`, which answers every upgrade',
+    );
   const unix = listenOn === undefined ? undefined : unixListenTarget('serveNode', config);
   const allowedUids = typeof listenOn === 'object' ? listenOn.allowedUids : undefined;
   const acceptor = unix && createUnixAcceptor(unix, allowedUids);
@@ -57,17 +84,20 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   let runtime: NodeRuntimeServer | undefined;
   let nodeServer: HttpServer | undefined;
   const sockets = new Set<Socket>();
-  const upgradedSockets = new Set<Socket>();
+  const upgrades = createNodeUpgrades({
+    onUpgrade,
+    peerOf: (connection) => acceptor?.peerOf(connection),
+  });
   const responses = new Set<ServerResponse>();
   let isStopping = false;
   /**
    * Connections without an answer on its way, also those that have asked nothing: they carry no work
-   * a graceful stop waits for. An upgraded one is closed by its realtime server.
+   * a graceful stop waits for. An upgraded one ends in the realtime phase before.
    */
   const closeIdleSockets = () => {
     const busy = new Set([...responses].map((response) => response.req.socket));
     for (const activeSocket of sockets)
-      if (!busy.has(activeSocket) && !upgradedSockets.has(activeSocket))
+      if (!busy.has(activeSocket) && !upgrades.open.has(activeSocket))
         activeSocket.destroy();
   };
   const socketDrainWaiters = new Set<() => void>();
@@ -80,18 +110,6 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
     if (sockets.size === 0) return Promise.resolve();
     return new Promise<void>((resolve) => socketDrainWaiters.add(resolve));
   };
-  const waitForUpgradedSocketDrain = () => {
-    if (upgradedSockets.size === 0) return Promise.resolve();
-    return Promise.all(
-      [...upgradedSockets].map(
-        (activeSocket) =>
-          new Promise<void>((resolve) => {
-            if (activeSocket.closed) resolve();
-            else activeSocket.once('close', () => resolve());
-          }),
-      ),
-    ).then(() => undefined);
-  };
   const requireRuntime = (): NodeRuntimeServer => {
     if (!runtime)
       throw new Error('[stitchkit] Node server lifecycle started before srvx');
@@ -103,20 +121,17 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   };
 
   const adapter: ShutdownAdapter = {
-    beginShutdown: () => socket?.beginShutdown(),
+    beginShutdown() {
+      upgrades.beginShutdown();
+      socket?.beginShutdown();
+    },
     pendingRequests: () => responses.size,
     // Engine.IO drops clientsCount when it initiates close, before the upgraded
     // TCP socket has necessarily emitted `close`. The physical set is the
     // lifecycle truth on Node.
-    pendingWebSockets: () => upgradedSockets.size,
-    closeRealtime: () => socket?.close() ?? Promise.resolve(),
-    async terminateRealtime() {
-      const count = upgradedSockets.size;
-      const physicalClose = waitForUpgradedSocketDrain();
-      for (const activeSocket of [...upgradedSockets]) activeSocket.destroy();
-      await physicalClose;
-      return count;
-    },
+    pendingWebSockets: () => upgrades.open.size,
+    closeRealtime: () => socket?.close() ?? upgrades.closed(),
+    terminateRealtime: upgrades.terminate,
     async stopGracefully() {
       isStopping = true;
       // Socket.IO owns http.Server.close() when attached.
@@ -157,9 +172,9 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
   const fetch = acceptor
     ? (request: ServerRequest) => {
         acceptor.identify(request);
-        return admittedFetch(request);
+        return inOnePiece(admittedFetch(request));
       }
-    : admittedFetch;
+    : (request: ServerRequest) => inOnePiece(admittedFetch(request));
 
   // The kernel may assign a WHATWG Fetch-blocked port (4045 is one real
   // example) even though it is a perfectly valid free TCP port. Reject only
@@ -200,11 +215,10 @@ export async function serveNode(config: NodeServerConfig): Promise<NodeServerHan
     sockets.add(activeSocket);
     activeSocket.once('close', () => {
       sockets.delete(activeSocket);
-      upgradedSockets.delete(activeSocket);
       resolveSocketDrain();
     });
   });
-  nodeServer.on('upgrade', (request) => upgradedSockets.add(request.socket));
+  upgrades.attach(nodeServer);
   nodeServer.prependListener('request', (_request, response) => {
     responses.add(response);
     const complete = () => {

@@ -30,6 +30,7 @@ import {
 } from '../app-build';
 import { PLUTIL_PATH } from '../app-command';
 import { MacosAppError } from '../app-error';
+import { filesOfExtensions } from '../app-extension';
 import { inspectMacosApp, installMacosApp } from '../app-install';
 import type { MacosBundleSwapAdapter } from '../bundle-swap-adapter';
 import { resolveSigningIdentity } from '../codesign';
@@ -170,6 +171,7 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
       ...live.host,
       ...Object.values(helpers ?? {}).map(({ path }) => path),
       ...(app.signing?.entitlementsPath ? [app.signing.entitlementsPath] : []),
+      ...filesOfExtensions(app.extensions),
     ];
     const contents = await Promise.all(
       files.map(async (path) => computeSha256Hex(await readFile(path))),
@@ -184,15 +186,15 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
     );
   }
 
-  async function isLive(host: string): Promise<boolean> {
+  /** Why the app in place has to be replaced; `undefined` when it is this host. */
+  async function whyReplace(host: string): Promise<string | undefined> {
     const plist = join(bundlePath, 'Contents', 'Info.plist');
     const args = ['-extract', FOLDER_KEY, 'raw', '-o', '-', plist];
     const { exitCode, stdout } = await runner.runCommand(PLUTIL_PATH, args);
-    return (
-      exitCode === 0 &&
-      stdout.trim() === folder &&
-      (await textOf(join(workDirectory, 'host'))) === host
-    );
+    if (exitCode !== 0 || stdout.trim() !== folder) return 'it takes edits from now on';
+    return (await textOf(join(workDirectory, 'host'))) === host
+      ? undefined
+      : 'a part that needs a new start changed';
   }
 
   /** Puts the host into the place of the installed app, with this build inside. */
@@ -261,8 +263,8 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
     const isRunning = await runs(app);
     await put('next', library);
     const host = await describeHost(app);
-    if (hasEnded || !(await isLive(host))) {
-      const reason = hasEnded ? 'it had ended' : 'it takes edits from now on';
+    const reason = hasEnded ? 'it had ended' : await whyReplace(host);
+    if (reason !== undefined) {
       await install(app, library, host);
       hasEnded = false;
       return { kind: 'started', reason, ms: since() };
@@ -283,7 +285,11 @@ export async function keepMacosAppLive(options: KeepMacosAppLiveOptions): Promis
       wanted = Promise.withResolvers<void>();
       try {
         const app = await options.app();
-        if (!options.once) watch.add([...app.program.sources, ...live.app, ...live.host]);
+        if (!options.once)
+          watch.add([
+            ...[...app.program.sources, ...live.app, ...live.host],
+            ...filesOfExtensions(app.extensions),
+          ]);
         onEvent(await bring(app));
       } catch (error) {
         if (options.once) throw error;

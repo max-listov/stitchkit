@@ -1,5 +1,103 @@
 # Upgrading stitchkit
 
+## Unreleased migration: told-not-asked
+
+**Who must act:** code that gives `reconcileIntervalMs` to `createWatchHub` or `changeSubscriptionResource`, code that
+calls `startConfigReloader`, code with an exhaustive `switch` or `Record` over `ConfigReloaderPhase`, code that
+gives `pollIntervalMs` or a store of its own to `createNotificationOutbox` or `createDirectoryInbox`, and a Socket.IO server that may have more than 16 MiB on the way to one client.
+
+Nothing asks by a timer any more whether something is new. The source tells, and what could be missed is
+read once when the source is back.
+
+1. Rename the source of a JSON config and remove the interval:
+
+   ```ts
+   // Before
+   startConfigReloader({ source: createPolledJsonConfigSource({ path, schema }), pollIntervalMs: 2_000, start, stop })
+   // After
+   startConfigReloader({ source: createJsonConfigSource({ path, schema }), start, stop })
+   ```
+
+   `PolledJsonConfigSourceOptions` is `JsonConfigSourceOptions`. `DEFAULT_CONFIG_POLL_INTERVAL_MS` is gone.
+   A config on a network disk that another machine writes is not told of: call `triggerReload()` yourself.
+
+2. A source of your own gets `watch`. It calls `changed` after every change, and once after a time in
+   which it could miss some:
+
+   ```ts
+   const source: ConfigSource<Config> = {
+     read: () => readFromDatabase(),
+     watch(changed, failed) {
+       const listener = database.listen('config', { onChange: changed, onReconnect: changed, onError: failed })
+       return () => listener.close()
+     },
+   }
+   ```
+
+   A source that cannot tell has `watch: () => () => undefined`, and you call `triggerReload()`.
+
+3. A config that did not start is tried again after one second, then after a pause that doubles up to 30 s.
+   Give `backoff: { minDelayMs: 2_000, maxDelayMs: 2_000, jitter: 0 }` for the old rhythm.
+
+4. Remove `reconcileIntervalMs` from `createWatchHub`. If the source of its topics can lose some, for example
+   because it is a connection to another process, call `hub.reconcile()` when it is connected again:
+
+   ```ts
+   // Before
+   const hub = createWatchHub({ ...config, reconcileIntervalMs: 60_000 })
+   // After
+   const hub = createWatchHub(config)
+   changes.on('connected', () => hub.reconcile())
+   ```
+
+   When every topic is announced in the same process, there is nothing to add.
+
+5. Remove `reconcileIntervalMs` from `changeSubscriptionResource`. Every key is still read after each connect.
+   Look at the driver: it has to call `disconnected` whenever hints may have been lost, also when the library
+   under it connects again by itself, and a connection that can die in silence needs a heartbeat.
+
+6. Add `watch` to a `switch` over the phase of a `ConfigReloaderError`. It says that the source cannot tell of
+   changes now; `watchFile` tries again by itself.
+
+7. `createSocketIOServer` closes a client that has 16 MiB unsent. On Bun such a client lost messages before, on
+   Node the queue grew. Does your server send large answers side by side, or many at once? Then set the limit
+   to what one client may take of the memory:
+
+   ```ts
+   await createSocketIOServer({
+     cors,
+     unsent: { limitBytes: 64 * 1024 * 1024, onExceeded: ({ socketId, unsentBytes }) => report(socketId, unsentBytes) },
+   })
+   ```
+
+   Remove a `backpressureLimit` you put on `socket.websocket` or into `composeWebSocketHandlers` for this. One
+   that is smaller than `unsent.limitBytes` is now refused there.
+
+8. Remove `pollIntervalMs` from `createNotificationOutbox` and `createDirectoryInbox`. They are told of a new
+   entry, and have one timer to the moment at which something falls due. A store of `createFileStateStore`
+   needs nothing. A store of your own is a `WatchedStateStore` now and needs `watch`:
+
+   ```ts
+   // Only this process writes it: `enqueue` and `accept` wake the delivery themselves.
+   const store = { read, update, watch: () => () => undefined }
+
+   // Another process writes it too: call `changed` after every change, and once after a time in which some
+   // could be missed.
+   const shared: WatchedStateStore<State> = {
+     read,
+     update,
+     watch(changed, failed) {
+       const listener = database.listen('outbox', { onChange: changed, onReconnect: changed, onError: failed })
+       return () => listener.close()
+     },
+   }
+   ```
+
+   With an empty `watch` on a store that another process fills, its entries wait until this process has a
+   reason of its own to look. If the database cannot tell, call `outbox.flush()` when you learn of an entry.
+
+   Search pattern: `pollIntervalMs|reconcileIntervalMs|PolledJsonConfigSource|DEFAULT_CONFIG_POLL_INTERVAL_MS|ConfigSource<|createSocketIOServer|backpressureLimit`.
+
 ## Released migration: 0.154.0
 
 ### one-delivery-state

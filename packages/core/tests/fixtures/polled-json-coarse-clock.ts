@@ -70,7 +70,7 @@ mock.module('node:fs/promises', () => ({
 const { PolledJsonFile, PolledJsonFiles } = await loadOnDemand(
   () => import('../../src/entrypoints/files'),
 );
-const { createPolledJsonConfigSource } = await loadOnDemand(
+const { createJsonConfigSource } = await loadOnDemand(
   () => import('../../src/entrypoints/service-host'),
 );
 
@@ -121,7 +121,7 @@ const result: Record<string, unknown> = {};
   const path = join(root, 'config.json');
   write(path, 1);
   frozenNs = nowNs();
-  const source = createPolledJsonConfigSource({ path, schema });
+  const source = createJsonConfigSource({ path, schema });
   const first = await source.read();
   write(path, 2);
   const second = await source.read();

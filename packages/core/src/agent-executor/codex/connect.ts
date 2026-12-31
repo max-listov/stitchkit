@@ -1,6 +1,6 @@
 import { abortReason, raceAbort } from '../../internal/abort-race';
 import { assertTimerMs, withSignalDeadline } from '../../internal/deadline';
-import { assertExpectedOwnerUid } from '../../internal/unix-socket';
+import { assertExpectedOwnerUid } from '../../internal/unix-socket-target';
 import {
   type EngineProcess,
   type EngineProcessWrapCommand,

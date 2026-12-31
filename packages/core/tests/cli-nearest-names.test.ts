@@ -35,6 +35,7 @@ const Refusal = z.strictObject({
     operation: z.string().optional(),
     didYouMean: z.array(z.string()).optional(),
     required: z.array(z.string()).optional(),
+    call: z.string().optional(),
   }),
   _hint: z.string().optional(),
 });
@@ -138,7 +139,8 @@ describe('an unknown option', () => {
       const surface = mounted.byOrigin.get(origin);
       if (!surface) throw new Error(`missing mounted origin ${origin}`);
       const command = surface.commandName('served');
-      const next = `Run "ops ${command} --help" for its options.`;
+      const call = `ops ${command} --channel <value>`;
+      const next = `The whole call is "${call}". Run "ops ${command} --help" for its options.`;
 
       const near = await runCliSurface(surface, [command, 'x', '--topic', '5']);
       expect(near).toEqual({
@@ -149,7 +151,7 @@ describe('an unknown option', () => {
       const far = await runCliSurface(surface, [command, '--chat', '1']);
       expect(far).toEqual({
         out: '',
-        err: `Unknown option "--chat". "${command}" requires --channel. ${next}\n`,
+        err: `Unknown option "--chat". ${next}\n`,
         code: 2,
       });
 
@@ -164,7 +166,12 @@ describe('an unknown option', () => {
       expect(refusalOf(record.err)).toEqual({
         error: 'BAD_REQUEST',
         retryable: false,
-        details: { message: 'Unknown option "--topic"', didYouMean: ['--topicId'] },
+        details: {
+          message: 'Unknown option "--topic"',
+          didYouMean: ['--topicId'],
+          required: ['--channel'],
+          call,
+        },
         _hint: `Did you mean "--topicId"? ${next}`,
       });
       expect(calls).toBe(0);
@@ -177,6 +184,7 @@ describe('an unknown option', () => {
     expect(refusalOf(err).details).toEqual({
       message: 'Unknown option "--chat"',
       required: ['--channel'],
+      call: 'ops local --channel <value>',
     });
     expect(calls).toBe(0);
   });
@@ -207,6 +215,46 @@ describe('an unknown option', () => {
     expect(answer.err).toContain('Did you mean "--filter.status"?');
   });
 
+  test('the call it shows is read by the parser once its places are filled', async () => {
+    const places = z.object({
+      channel: z.string(),
+      force: z.boolean(),
+      tags: z.array(z.string()),
+      filter: z.object({ status: z.string() }),
+      steps: z.array(z.object({ name: z.string() })),
+      limit: z.number().optional(),
+    });
+    const command = defineCliCommand({
+      name: 'places',
+      description: 'Requires a value of every shape',
+      input: places,
+      handler: () => {
+        calls++;
+      },
+    });
+    const { err } = await run(['places', '--chat', '1', '--json'], {
+      commands: [command],
+    });
+    const { call = '' } = refusalOf(err).details;
+    expect(call).toBe(
+      'ops places --channel <value> --force <true|false> --tags <value> --filter:=<JSON> --steps:=<JSON>',
+    );
+    const filled = call
+      .replace('--filter:=<JSON>', '--filter:={"status":"open"}')
+      .replace('--steps:=<JSON>', '--steps:=[{"name":"a"}]')
+      .replaceAll('<value>', 'text')
+      .replace('<true|false>', 'false');
+    expect(
+      places.parse(parseCliArgs(filled.split(' ').slice(2), places).toolArgs),
+    ).toEqual({
+      channel: 'text',
+      force: false,
+      tags: ['text'],
+      filter: { status: 'open' },
+      steps: [{ name: 'a' }],
+    });
+  });
+
   test('a command that requires nothing only shows its help', async () => {
     const free = defineCliCommand({
       name: 'free',
@@ -228,6 +276,7 @@ describe('an unknown option', () => {
     [['-z=s3cret']],
     [['-zs3cret']],
     [['--chat=s3cret']],
+    [['--channel', 's3cret', '--chat', '1']],
   ])('the value of %p is never repeated', async (option) => {
     for (const json of [[], ['--json']]) {
       const { out, err, code } = await run(['local', ...option, ...json]);

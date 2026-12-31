@@ -25,8 +25,10 @@ struct StitchOwnerChallenge: Equatable, Sendable {
     /// Who asks. An enrolment has none: a phone is made known for every program of the group.
     let program: Named?
     let machine: Named
-    /// Which phone is made known, as the product names its device. Only an enrolment has one.
+    /// Which phone may answer from now on, as the product names its device. Only an enrolment has one.
     let phone: Named?
+    /// The key the Mac has for that phone, as `StitchPhoneIdentity.id`. Only an enrolment has one.
+    let key: String?
     let ask: String
     let reason: String
     let details: [Detail]
@@ -35,10 +37,6 @@ struct StitchOwnerChallenge: Equatable, Sendable {
     let bytes: Data
 
     var isOver: Bool { expiresAt <= .now }
-
-    /// Whether this phone may sign it. An enrolment names one phone, and another one that signs it would be
-    /// known under a foreign name.
-    func isFor(device: String?) -> Bool { phone == nil || phone?.id == device }
 
     /// The signature covers this word first, so one given for something else is never an answer of the owner.
     static func signed(_ bytes: Data) -> Data { Data("stitchkit/owner-ask/v1".utf8) + [0] + bytes }
@@ -51,7 +49,7 @@ struct StitchOwnerChallenge: Equatable, Sendable {
         guard let purpose = (said["purpose"] as? String).flatMap(Purpose.init)
         else { throw Unreadable(what: "purpose") }
         let always: Set = ["v", "purpose", "machine", "ask", "nonce", "expiresAt"]
-        let known = always.union(purpose == .allow ? ["program", "reason", "details", "content"] : ["phone"])
+        let known = always.union(purpose == .allow ? ["program", "reason", "details", "content"] : ["phone", "key"])
         guard Set(said.keys) == known else {
             throw Unreadable(what: known.symmetricDifference(said.keys).sorted().joined(separator: ", "))
         }
@@ -75,11 +73,11 @@ struct StitchOwnerChallenge: Equatable, Sendable {
         (self.purpose, self.expiresAt, self.bytes) = (purpose, expiresAt, bytes)
         (machine, ask) = try (named("machine"), text("ask"))
         guard purpose == .allow else {
-            (program, phone, reason, details) = try (nil, named("phone"), "", [])
+            (program, phone, key, reason, details) = try (nil, named("phone"), text("key"), "", [])
             return
         }
         _ = try text("content")
-        (program, phone, reason) = try (named("program"), nil, text("reason"))
+        (program, phone, key, reason) = try (named("program"), nil, nil, text("reason"))
         guard let details = said["details"] as? [Any] else { throw Unreadable(what: "details") }
         self.details = try details.map {
             let (label, value) = try pair($0, "label", "value", in: "details")
@@ -94,30 +92,7 @@ struct StitchPhoneIdentity: Equatable, Sendable {
     let publicKey: Data
 
     /// SHA-256 of the key.
-    var id: String { digest.map { String(format: "%02x", $0) }.joined() }
-
-    /// What the phone shows and the owner types at the Mac: 80 bits of the digest, in four groups. Whoever
-    /// puts another key on the way would have to find one with the same 80 bits.
-    var code: String {
-        let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
-        var (code, bits, held) = ("", 0, 0)
-        for byte in digest.prefix(10) {
-            (bits, held) = (bits << 8 | Int(byte), held + 8)
-            while held >= 5 {
-                held -= 5
-                code.append(letters[bits >> held & 31])
-            }
-            bits &= (1 << held) - 1
-        }
-        return stride(from: 0, to: 16, by: 4)
-            .map { String(Array(code)[$0..<$0 + 4]) }.joined(separator: " ")
-    }
-
-    /// Whether a person typed this code: small letters, spaces and dashes are no mistakes.
-    func isNamed(by typed: String) -> Bool {
-        let plain = { (text: String) in text.uppercased().filter { $0.isLetter || $0.isNumber } }
-        return plain(typed) == plain(code)
-    }
+    var id: String { SHA256.hash(data: publicKey).map { String(format: "%02x", $0) }.joined() }
 
     /// `signature` is the 64 bytes `r` and `s`.
     func hasSigned(_ bytes: Data, signature: Data) -> Bool {
@@ -126,6 +101,4 @@ struct StitchPhoneIdentity: Equatable, Sendable {
         else { return false }
         return key.isValidSignature(signature, for: StitchOwnerChallenge.signed(bytes))
     }
-
-    private var digest: SHA256.Digest { SHA256.hash(data: publicKey) }
 }

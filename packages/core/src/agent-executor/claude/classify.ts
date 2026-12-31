@@ -92,11 +92,21 @@ interface UnhandledClaudeVerdict {
 
 /** System subtypes that carry nothing for the turn. */
 const QUIET_SYSTEM = new Set([
-  'hook_started',
+  'commands_changed',
+  'hook_progress',
   'hook_response',
+  'hook_started',
+  'session_state_changed',
   'status',
   'thinking_tokens',
+  // What the CLI writes for the list of sessions in the Claude apps, above all under Remote Control.
+  // The SDK passes these on without a type.
+  'post_turn_summary',
+  'session_metadata',
+  'task_summary',
 ]);
+/** Record types of the same kind that have no subtype. */
+const QUIET_TYPES = new Set(['active_goal', 'autocompact_state']);
 /** Stream events whose content arrives in a delta or the final message. */
 const QUIET_STREAM = new Set([
   'message_start',
@@ -177,7 +187,10 @@ export function classifyClaudeRecord(
   const parsed = ClaudeRecordSchema.safeParse(value);
   if (!parsed.success) {
     const shape = ClaudeUnknownRecordSchema.safeParse(value);
-    return unhandled(state, shape.success ? shape.data.type : 'invalid');
+    const type = shape.success ? shape.data.type : 'invalid';
+    return QUIET_TYPES.has(type)
+      ? { kind: 'ignore', reason: type }
+      : unhandled(state, type);
   }
   const record = parsed.data;
   switch (record.type) {

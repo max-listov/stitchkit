@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DecimalInputSchema } from '../primitives/decimal';
+import { DecimalInputSchema } from '../internal/decimal';
 import { type Money, moneyToDecimal } from '../primitives/money';
 import type { XlsxColumn } from './schema';
 

@@ -39,6 +39,9 @@ final class StitchHand {
     /// Where the pointer is. A check gives a place of its own and leaves the pointer of the person alone.
     var pointer: () -> NSPoint = { NSEvent.mouseLocation }
 
+    /// Whether a button of the mouse is down, whichever it is and whatever app it was pressed over.
+    var isPressed: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+
     /// Where the pointer was seen last, and where the way that is measured began.
     private var place = NSEvent.mouseLocation
     private var start = NSEvent.mouseLocation
@@ -46,6 +49,8 @@ final class StitchHand {
     private var travelledAt = -TimeInterval.infinity
     /// The main thread is not done yet with the last move.
     private var isTaken = false
+    /// And that move went beyond the slack, so the way counts from the same moment as the step.
+    private var hasTravelled = false
     private var scrolledAt = -TimeInterval.infinity
     private var pressed = (at: -TimeInterval.infinity, place: NSPoint.zero)
     private let waiting = NSHashTable<StitchHandHover>.weakObjects()
@@ -79,6 +84,7 @@ final class StitchHand {
         switch type {
         case .scrollWheel:
             (scrolledAt, travelledAt, steppedAt) = (Self.now, -.infinity, -.infinity)
+            hasTravelled = false
             rest()
         case .leftMouseDown, .leftMouseUp: pressed = (Self.now, pointer())
         default: step(to: pointer())
@@ -119,7 +125,7 @@ final class StitchHand {
         (place, steppedAt) = (here, now)
         take()
         guard Self.distance(here, start) > Self.slack else { return }
-        (start, travelledAt) = (here, now)
+        (start, travelledAt, hasTravelled) = (here, now, true)
         let begun = waiting.allObjects
         waiting.removeAllObjects()
         stopListening()
@@ -135,14 +141,15 @@ final class StitchHand {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.steppedAt = Self.now
-                self.isTaken = false
+                if self.hasTravelled { self.travelledAt = self.steppedAt }
+                (self.isTaken, self.hasTravelled) = (false, false)
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     private static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
-    private static func distance(_ one: NSPoint, _ other: NSPoint) -> CGFloat {
+    static func distance(_ one: NSPoint, _ other: NSPoint) -> CGFloat {
         hypot(one.x - other.x, one.y - other.y)
     }
 }

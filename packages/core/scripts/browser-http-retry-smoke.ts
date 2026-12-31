@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { ephemeralPort } from '../../create-stitchkit/template/scripts/free-ports';
 import {
   type BrowserChoice,
   type BrowserTarget,
@@ -313,7 +314,8 @@ async function main(): Promise<void> {
     const bundleJs = await buildBrowserBundle(options, workDir);
     server = Bun.serve({
       hostname: '127.0.0.1',
-      port: 0,
+      // Not 0: a browser refuses some of the ports that the system gives out.
+      port: ephemeralPort(),
       async fetch(request) {
         const url = new URL(request.url);
         if (url.pathname === '/') {

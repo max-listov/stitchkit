@@ -70,10 +70,6 @@
       "maxLines": 205,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
-    "application/notification-outbox.ts#createNotificationOutbox": {
-      "maxLines": 201,
-      "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
-    },
     "application/schedule.ts#createManagedSchedule": {
       "maxLines": 201,
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
@@ -137,7 +133,7 @@
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
     "scripts/starter-lane.ts": {
-      "maxLines": 655,
+      "maxLines": 628,
       "reason": "The starter lane runner: scaffold, install, check, build and serve in one script; it should split by phase."
     }
   },
@@ -151,7 +147,7 @@
       "reason": "Crossed the limit when the formatter moved from 95 to 90 columns, not because the code grew (ADR 0379); split it with its next change."
     },
     "scripts/starter-lane.ts#runVariant": {
-      "maxLines": 323,
+      "maxLines": 297,
       "reason": "One variant of the starter lane, scaffold to browser run, in order; it splits by phase with the file, proven by the starter lane itself."
     },
     "scripts/surface-cadence.test.ts#describe(breaking metadata and observed cadence — ADR 0204)": {

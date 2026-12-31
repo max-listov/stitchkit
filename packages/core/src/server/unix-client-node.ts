@@ -1,6 +1,7 @@
-import { Agent, request as httpRequest, type IncomingMessage } from 'node:http';
+import type { Agent, IncomingMessage } from 'node:http';
 import type { DeliveryState } from '../internal/delivery-state';
 import { errnoOf } from '../internal/errno';
+import { nodeHttp } from '../internal/node-builtins';
 import {
   UnixClientTransportError,
   unixTransportError,
@@ -26,15 +27,14 @@ interface NodeUnixRequestInput {
 /**
  * Create a keep-alive Node `Agent` that runs `verifyTarget()` right before dialing a new socket.
  *
- * Subclassed lazily inside the factory rather than at module top level so browser bundlers that
- * replace `node:http` with an empty shim can load `stitchkit/server` without evaluating
- * `extends undefined`, and Bun never allocates a Node `Agent` at all.
+ * Subclassed inside the factory and not at module top level: there is nothing to extend before the
+ * first request.
  */
 function createVerifiedNodeAgent(
   maxConnections: number,
   verifyTarget: () => void,
 ): Agent {
-  class VerifiedUnixAgent extends Agent {
+  class VerifiedUnixAgent extends nodeHttp().Agent {
     override createConnection(
       options: Parameters<Agent['createConnection']>[0],
       callback?: Parameters<Agent['createConnection']>[1],
@@ -73,7 +73,7 @@ function nodeUnixRequest(input: NodeUnixRequestInput): Promise<IncomingMessage> 
       settled = true;
       reject(error);
     };
-    const outgoing = httpRequest(
+    const outgoing = nodeHttp().request(
       {
         socketPath,
         path: `${url.pathname}${url.search}`,

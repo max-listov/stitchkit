@@ -33,6 +33,7 @@ import {
   normalizeClientRetryConfig,
   requestFailure,
   resolveCallRetry,
+  transportRefusesRepeat,
 } from './http-helpers';
 import { resolveClientFetch } from './native-fetch';
 import { responseTraceId } from './request-id';
@@ -96,6 +97,7 @@ export function classifyUnixTransportRetry(error: unknown): boolean | undefined 
 
 /** @internal Narrow adapter for Bun fetch, bridge and Unix transport errors Ky does not classify. */
 export function shouldRetryBunNetworkError(error: unknown): boolean | undefined {
+  if (transportRefusesRepeat(error)) return false;
   const bridgeRetry = classifyBridgeTransportRetry(error);
   if (bridgeRetry !== undefined) return bridgeRetry;
   if (
@@ -147,7 +149,8 @@ export interface HttpClientConfig {
    * default `2` permits at most three total attempts. Defaults: GET only and
    * network errors only (`statusCodes: []`). Retrying a server that responded
    * belongs in the data layer unless `methods` / `statusCodes` explicitly
-   * expand this transport policy.
+   * expand this transport policy. A `fetch` of your own says that a repeat is no
+   * use with `retryable: false` on its error.
    */
   retry?: { limit?: number; methods?: string[]; statusCodes?: number[] };
   parseError?: (body: unknown) => ErrorEnvelope['error'] | null;

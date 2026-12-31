@@ -39,7 +39,7 @@ test('a same-length rewrite whose size, mtime and ctime stay the same is seen by
   // readChanged, then read: each rewrite inside the tick of the read before it.
   expect(run.sync).toEqual([1, 2, 3]);
   expect(run.async).toEqual([[1], [2]]);
-  // createPolledJsonConfigSource is what startConfigReloader polls.
+  // createJsonConfigSource is what startConfigReloader reads.
   expect(run.config).toEqual([1, 2]);
   expect(run.reads).toEqual({
     // A file last changed long before its read: five more polls read no byte.

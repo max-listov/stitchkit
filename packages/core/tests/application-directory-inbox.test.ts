@@ -241,11 +241,10 @@ describe('createDirectoryInbox', () => {
     expect(await readdir(dir)).not.toContain('.inbox-state.json');
   });
 
-  test('delivers only after activation, polls at pollIntervalMs and stops at stopAdmission', async () => {
+  test('delivers only after activation, hears of a new entry and stops at stopAdmission', async () => {
     const dir = await directory();
     const seen: string[] = [];
     const { resource } = await open(dir, ({ key }) => void seen.push(key), {
-      pollIntervalMs: 10,
       dependsOn: ['telegram'],
     });
     expect(resource.dependsOn).toEqual(['telegram']);
@@ -256,15 +255,15 @@ describe('createDirectoryInbox', () => {
     await resource.activate?.(context);
     await until(() => seen.length > 0);
     expect(seen).toEqual(['early.json']);
-    await drop(dir, 'polled.json', { from: '2', to: '3' });
+    await drop(dir, 'dropped.json', { from: '2', to: '3' });
     await until(() => seen.length > 1);
-    expect(seen).toEqual(['early.json', 'polled.json']);
+    expect(seen).toEqual(['early.json', 'dropped.json']);
 
     await resource.stopAdmission?.(context);
     await resource.drain?.(context);
     await drop(dir, 'late.json', { from: '3', to: '4' });
     await Bun.sleep(40);
-    expect(seen).toEqual(['early.json', 'polled.json']);
+    expect(seen).toEqual(['early.json', 'dropped.json']);
     await resource.close?.(context);
   });
 
@@ -282,12 +281,11 @@ describe('createDirectoryInbox', () => {
             reject(new Error('aborted'));
           });
         }),
-      { pollIntervalMs: 10 },
     );
     await drop(dir, 'slow.json', { from: '1', to: '2' });
     await resource.activate?.(context);
     // Force a delivery that is in flight, which is what this is about — not a
-    // race with the first poll.
+    // race with the first pass.
     await until(() => started);
     await resource.force?.(context);
     expect(aborted).toBe(true);

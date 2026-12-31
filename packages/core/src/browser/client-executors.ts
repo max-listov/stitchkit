@@ -11,7 +11,8 @@ import type { EndpointDef } from '../contract/define';
 import { isReadOnlyOperation } from '../contract/operation-read';
 import type { EndpointToolAnnotations } from '../contract/tool-options';
 import { linkAbortSignals } from '../internal/abort-race';
-import { type BackoffPolicy, backoffDelay } from '../internal/backoff';
+import type { BackoffPolicy } from '../internal/backoff';
+import { backoffDelay } from '../internal/backoff-delay';
 import { assertTimerMs } from '../internal/deadline';
 import {
   applyOutboundDeadlineHeader,
@@ -29,6 +30,7 @@ import type { ClientConfig, ContractClientConfig } from './client';
 import { buildMultipartForm } from './client-multipart';
 import { joinClientBaseUrl, planClientRequest } from './client-url';
 import { parseContractStream } from './contract-stream';
+import { refusesRepeat } from './final-answer';
 import {
   classifyUnixTransportRetry,
   type HttpClient,
@@ -132,7 +134,8 @@ const REPLAY_BACKOFF: BackoffPolicy = { minDelayMs: 100, maxDelayMs: 2_000, jitt
 /**
  * Send `init` through `deliver`, again after a network failure when the
  * endpoint allows it, at most `limit` more times. A response — any status — is
- * an answer and is never repeated; a cancellation is never repeated either.
+ * an answer and is never repeated; a cancellation is never repeated either, nor
+ * a failure that says `retryable: false`.
  */
 async function deliverWithReplay(
   deliver: ClientFetch,
@@ -150,6 +153,7 @@ async function deliverWithReplay(
         attempt >= limit ||
         isAbortLikeError(error) ||
         init.signal?.aborted ||
+        refusesRepeat(error) ||
         classifyUnixTransportRetry(error) === false ||
         classifyBridgeTransportRetry(error) === false
       )
@@ -427,6 +431,7 @@ export function createFetchExecutor<K extends string>(
         details: message ? { message } : undefined,
         message,
         cause: error,
+        ...(refusesRepeat(error) && { retryable: false }),
       });
     }
   };

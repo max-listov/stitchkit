@@ -142,6 +142,8 @@ both. Read it there; the four that come up most:
 | visitor tracking: the outbox, the visit lease, the page-leave beacon, visible time, clicks, attribution, and the server-side decisions | Visitor tracking | `llms/tracking.txt` |
 | the page reloads onto the release it was built for: build marker, `X-Build-Id`, socket event, reload policy | Release | `llms/release.txt` |
 | what a product can be asked for by voice: commands with live names, one contract an assistant reads | Spoken commands | `llms/spoken-commands.txt` |
+| a program in which agents work, shown by its host: actions, questions to the person, brought messages and cards | A program and its host | `llms/program-host.txt` |
+| values with a type and the fields a person describes for them in a file | Fields and values | `llms/fields.txt` |
 | live streaming voice replies (`SentenceCutter`, `speakableText`, `SpeechQueue`) | Voice | `llms/voice.txt` |
 | a Telegram bot: journal, operator chat, broadcasts, a webhook only this process may set, updates recorded before Telegram is answered, GFM Markdown → Telegram HTML with fence-aware splitting, HTML cleaned and cut to the limit | Telegram bots | `llms/telegram.txt`, `llms/telegram-html.txt` |
 | a Telegram bot's menus: screens, buttons, actions, input, message editing, a test chat | Telegram screens | `llms/telegram-screens.txt` |
@@ -154,7 +156,8 @@ Some of those surfaces are declared **evolving** — including `stitchkit/handle
 `stitchkit/products/install`, `stitchkit/local-service`, `stitchkit/program`, `stitchkit/spend`,
 `stitchkit/sync`, `stitchkit/agent-runtime` (and `/postgres`, `/sandbox`),
 `stitchkit/agent-executor`, `stitchkit/application`, `stitchkit/declaration`,
-`stitchkit/tracking`, `stitchkit/release`, `stitchkit/spoken-commands` and `stitchkit/live` — and may be redefined in
+`stitchkit/tracking`, `stitchkit/release`, `stitchkit/spoken-commands`,
+`stitchkit/program-host`, `stitchkit/fields` and `stitchkit/live` — and may be redefined in
 any minor, always with a marked breaking change and a migration section. The Entrypoints
 table in the getting-started guide is the authoritative list of which is which; read
 `Upgrading` before crossing a minor on an evolving one.

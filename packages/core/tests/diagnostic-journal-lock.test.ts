@@ -11,6 +11,7 @@ import {
 } from '../src/application/diagnostic-journal-contract';
 import {
   isZombieProcess,
+  isZombieProcessSync,
   parsePlatformUuid,
   readDarwinPlatformUuid,
 } from '../src/internal/process-identity';
@@ -435,6 +436,27 @@ describe('a zombie owner', () => {
       }
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test('without /proc the kernel of a Mac answers, and no program is started', async () => {
+    const seam = (state: string | null) => ({
+      procRoot: '/no-such-proc',
+      readState: () => state,
+      launch: () => {
+        throw new Error('a program was started');
+      },
+    });
+    for (const [state, expected] of [
+      ['Z', true],
+      ['S', false],
+      // It is ending, but has not ended.
+      ['E', false],
+      // No such process: whether it is there was asked by a signal, not here.
+      [null, false],
+    ] as const) {
+      expect(await isZombieProcess(4242, seam(state))).toBe(expected);
+      expect(isZombieProcessSync(4242, seam(state))).toBe(expected);
     }
   });
 

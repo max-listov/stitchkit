@@ -32,6 +32,16 @@ export const monotonicTimerClock: SteppedTimerClock = {
   },
 };
 
+/** The wall clock and a timer that does not keep the process alive: a moment written down somewhere. */
+export const wallTimerClock: SteppedTimerClock = {
+  now: () => Date.now(),
+  schedule(callback, delayMs) {
+    const timer = setTimeout(callback, delayMs);
+    timer.unref();
+    return { cancel: () => clearTimeout(timer) };
+  },
+};
+
 /**
  * Call `onDue` at `dueAt` on `clock.now()`'s scale: the one way a wait is taken that may outlast
  * the timer ceiling — a long period, or a deadline that is the sum of two budgets. It is taken in

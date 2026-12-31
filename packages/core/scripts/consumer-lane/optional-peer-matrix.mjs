@@ -10,6 +10,7 @@ import { agentRuntimePeerCases } from './optional-peer-matrix-agent-runtime.mjs'
 import { aiPeerCases } from './optional-peer-matrix-ai.mjs';
 import { productsPeerCases } from './optional-peer-matrix-products.mjs';
 import { serviceHostPeerCases } from './optional-peer-matrix-service-host.mjs';
+import { smallPeerCases } from './optional-peer-matrix-small.mjs';
 import { trackingPeerCases } from './optional-peer-matrix-tracking.mjs';
 import { voicePeerCases } from './optional-peer-matrix-voice.mjs';
 
@@ -392,6 +393,7 @@ console.log('tools-toolkit: ok');
     execute: false,
   },
   ...productsPeerCases({ minimalPeers: FIXTURE_PEERS.minimal }),
+  ...smallPeerCases({ minimalPeers: FIXTURE_PEERS.minimal }),
   ...trackingPeerCases({
     featureSource,
     minimalPeers: FIXTURE_PEERS.minimal,

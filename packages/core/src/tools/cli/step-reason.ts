@@ -5,10 +5,10 @@
  * description of the operation shows that argument. An error text that quotes any other one is left
  * out as a whole: the code says what is known, and a text with a gap in it would say something else.
  */
-import type { ToolShownWords } from '../../contract/tool-shown';
+import type { ToolShownWords } from '../../contract/shown-value';
 import { safeJsonParse } from '../../internal/safe-json';
 import { isRecord } from '../../internal/typed';
-import { shownWords } from '../call-view';
+import { shownWords } from '../shown-fill';
 
 /** The texts of an argument, however deep; one that is JSON is looked into as well. */
 function textsOf(value: unknown): string[] {

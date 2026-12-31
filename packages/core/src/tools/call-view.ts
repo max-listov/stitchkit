@@ -5,32 +5,34 @@
  * a conversation asks {@link describeToolCall} about a call that went through MCP.
  */
 import {
-  isShownAmount,
   isShownFromInput,
-  isShownMediaType,
-  isShownState,
-  shownBrand,
   shownChoices,
   shownParts,
+  type ToolShownWords,
+} from '../contract/shown-value';
+import {
+  isShownMediaType,
+  shownBrand,
   type ToolShown,
   type ToolShownMediaType,
-  type ToolShownOneValue,
   ToolShownSchema,
-  type ToolShownValue,
   type ToolShownView,
-  type ToolShownWords,
 } from '../contract/tool-shown';
 import { isRecord } from '../internal/typed';
+import { madeOf, type ToolCallMade } from './call-made';
 import { unwrapMcpResult } from './connections/mcp-envelope';
+import {
+  type CallData,
+  cutWord,
+  fill,
+  first,
+  read,
+  shownValue,
+  shownWords,
+  type ToolCallValue,
+} from './shown-fill';
 
-const WORD_LENGTH = 200;
 const LIST_ROWS = 8;
-
-/** What a call gives to its description: `input`, `output` and, inside a list, `item`. */
-type CallData = Readonly<Record<string, unknown>>;
-
-/** A word, a word per language, a number, or a number with what it is counted in. */
-export type ToolCallValue = ToolShownWords | number | { value: number; unit: string };
 
 /** What a call gave, ready to be laid out. */
 export type ToolCallResult =
@@ -49,103 +51,6 @@ export type ToolCallResult =
   | { kind: 'change'; before: ToolCallValue; after: ToolCallValue }
   | { kind: 'link'; title: ToolCallValue; url: string }
   | { kind: 'media'; type: string; path?: string; url?: string };
-
-export function cutWord(text: string): string {
-  const characters = [...text];
-  return characters.length <= WORD_LENGTH
-    ? text
-    : `${characters.slice(0, WORD_LENGTH - 1).join('')}…`;
-}
-
-export function shownWords(words: ToolShownWords): ToolShownWords {
-  return typeof words === 'string'
-    ? cutWord(words)
-    : Object.fromEntries(
-        Object.entries(words).map(([language, text]) => [language, cutWord(text)]),
-      );
-}
-
-/** A value of the call as a person reads it: a number stays one, a structure is no word. */
-function readable(value: unknown): string | number | undefined {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-  if (typeof value === 'string') return value === '' ? undefined : value;
-  if (typeof value === 'boolean' || typeof value === 'bigint') return String(value);
-  return value instanceof Date ? value.toISOString() : undefined;
-}
-
-function read(data: CallData, path: readonly string[]): unknown {
-  return path.reduce<unknown>((at, key) => {
-    if (Array.isArray(at)) return key === 'length' ? at.length : at[Number(key)];
-    return isRecord(at) && Object.hasOwn(at, key) ? at[key] : undefined;
-  }, data);
-}
-
-/** Fills the holes. One hole alone is the value itself; a text with an empty hole says nothing. */
-function fill(text: string | undefined, data: CallData): string | number | undefined {
-  if (text === undefined) return undefined;
-  const parts = shownParts(text).map((part) =>
-    typeof part === 'string' ? part : readable(read(data, part.path)),
-  );
-  if (parts.length === 1) return parts[0];
-  return parts.includes(undefined) ? undefined : parts.join('');
-}
-
-/** What the first of several says; `undefined` when none says anything. */
-function first<T, R>(of: readonly T[], say: (one: T) => R | undefined): R | undefined {
-  for (const one of of) {
-    const said = say(one);
-    if (said !== undefined) return said;
-  }
-  return undefined;
-}
-
-function shownValue(
-  value: ToolShownValue | undefined,
-  data: CallData,
-): ToolCallValue | undefined {
-  return value === undefined
-    ? undefined
-    : first(shownChoices<ToolShownOneValue>(value), (one) => oneValue(one, data));
-}
-
-/** The amount in its unit; the digits a multiplication of doubles adds at the end are left out. */
-function scaled(
-  amount: string | number | undefined,
-  scale: number | undefined,
-): string | number | undefined {
-  if (amount === undefined || scale === undefined) return amount;
-  const number = Number(amount) * scale;
-  return Number.isFinite(number) ? Number(number.toPrecision(15)) : undefined;
-}
-
-function oneValue(value: ToolShownOneValue, data: CallData): ToolCallValue | undefined {
-  if (typeof value === 'string') {
-    const filled = fill(value, data);
-    return typeof filled === 'string' ? cutWord(filled) : filled;
-  }
-  if (isShownAmount(value)) {
-    const amount = scaled(fill(value.value, data), value.scale);
-    const unit = fill(value.unit, data);
-    if (amount === undefined || unit === undefined) return amount;
-    // An amount that came as a text (`"12.50"`) keeps every digit it was given.
-    return typeof amount === 'number'
-      ? { value: amount, unit: cutWord(String(unit)) }
-      : cutWord(`${amount} ${unit}`);
-  }
-  if (isShownState(value)) {
-    const state = fill(value.of, data);
-    if (state === undefined) return undefined;
-    const named = Object.hasOwn(value.words, state) ? value.words[state] : undefined;
-    // `false` is a word of a program: what has no name for it has nothing to say about it.
-    if (named === undefined && (state === 'true' || state === 'false')) return undefined;
-    return shownWords(named ?? String(state));
-  }
-  const texts = Object.entries(value).flatMap(([language, text]): [string, string][] => {
-    const filled = fill(text, data);
-    return filled === undefined ? [] : [[language, String(filled)]];
-  });
-  return texts.length === 0 ? undefined : shownWords(Object.fromEntries(texts));
-}
 
 /** The action of this call, when the description names it: a word of the description, not of the caller. */
 export function shownActionOf(
@@ -268,6 +173,8 @@ export interface ToolCallView {
   place?: string;
   main?: ToolCallValue;
   result?: ToolCallResult;
+  /** What the program made, with what it was made of; one of them for each work it started. */
+  made?: ToolCallMade[];
 }
 
 /** The main value, when it can be told: one that names the answer waits for it. */
@@ -307,15 +214,17 @@ export function answerView(
   shown: ToolShownView | undefined,
   input: object,
   answer: { readonly output: unknown } | undefined,
-): Pick<ToolCallView, 'place' | 'main' | 'result'> {
+): Pick<ToolCallView, 'place' | 'main' | 'result' | 'made'> {
   const data = { input, output: answer?.output };
   const place = shownPlace(shown, data);
   const main = mainOf(shown, input, answer);
   const result = answer && shownResult(shown?.result, data);
+  const made = answer && madeOf(shown?.made, data);
   return {
     ...(place !== undefined && { place }),
     ...(main !== undefined && { main }),
     ...(result !== undefined && { result }),
+    ...(made !== undefined && { made }),
   };
 }
 

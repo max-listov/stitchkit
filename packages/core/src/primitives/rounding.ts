@@ -5,7 +5,7 @@ import {
   DecimalStringSchema,
   formatDecimal,
   parseDecimal,
-} from './decimal';
+} from '../internal/decimal';
 
 /**
  * How a value between two steps lands. `half-up` takes a tie away from zero and

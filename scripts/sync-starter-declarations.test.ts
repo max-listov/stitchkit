@@ -140,3 +140,12 @@ rmSync(${JSON.stringify(join(scaffolder, 'examples/repository'))}, { recursive: 
     await rm(scratch, { recursive: true, force: true });
   }
 }, 15_000);
+
+test('the build writes the declarations after the core they are read with', async () => {
+  const { build } = (await Bun.file(join(import.meta.dir, '../package.json')).json())
+    .scripts;
+  const at = (step: string) => String(build).indexOf(`--step '${step}::`);
+  expect(at('stitchkit build')).toBeGreaterThan(-1);
+  expect(at('gen:starter-declarations')).toBeGreaterThan(at('stitchkit build'));
+  expect(at('create-stitchkit build')).toBeGreaterThan(at('gen:starter-declarations'));
+});

@@ -20,7 +20,7 @@ import { argumentRefusal, type CliLineRefusal, refuseCommandLine } from './refus
 import { runStreamCommand } from './run-stream';
 import { createCliToolRunner } from './runner';
 import { type CliRoute, type CliSession, renderCommandSchema } from './session';
-import { openCliStep, type WaitedCall } from './steps';
+import { type CommandWait, openCliStep, type WaitedCall } from './steps';
 import { unavailableCommand, unknownCliCommand } from './unavailable';
 import { assertViewColumns } from './view-columns';
 import { pollUntilDone } from './wait';
@@ -240,7 +240,7 @@ async function runManagedCommand<
     }
   }
   step.start(toolArgs);
-  const { result, waited } = await executeManagedTool(
+  const { result, wait } = await executeManagedTool(
     session,
     route,
     command,
@@ -258,7 +258,7 @@ async function runManagedCommand<
     options,
     isRepeatableRead(tool.method),
   );
-  step.end(result, exitCode, waited);
+  step.end(result, exitCode, wait);
   return exit(exitCode);
 }
 
@@ -274,7 +274,7 @@ async function executeManagedTool<
   managed: ResolvedManagedSurface<TAuth>,
   tool: MountableTool,
   { toolArgs, options }: { toolArgs: Record<string, unknown>; options: CliRunOptions },
-): Promise<{ result: ToolResult; waited?: WaitedCall }> {
+): Promise<{ result: ToolResult; wait?: CommandWait }> {
   const { config } = session;
   const { stderr } = session.io;
   const runTool = createCliToolRunner(
@@ -290,7 +290,8 @@ async function executeManagedTool<
     result = toolResultFromError(err);
   }
 
-  let waited: WaitedCall | undefined;
+  let last: WaitedCall | undefined;
+  const began = result.ok ? { output: result.data } : undefined;
   const waitConfig = cliWaitConfig(config, command);
   if (options.wait && waitConfig) {
     result = await pollUntilDone({
@@ -313,10 +314,10 @@ async function executeManagedTool<
         const polled = await runTool(pollTool, args);
         const { shown } = pollTool.method;
         if (shown)
-          waited = {
+          last = {
             shown,
             input: args,
-            answer: polled.ok ? { output: polled.data } : waited?.answer,
+            answer: polled.ok ? { output: polled.data } : last?.answer,
           };
         return polled;
       },
@@ -327,7 +328,7 @@ async function executeManagedTool<
       signal: config.signal,
     });
   }
-  return { result, ...(waited && { waited }) };
+  return { result, wait: { began, last } };
 }
 
 /** Saved media, the optional view, then the result; answers with the exit code. */

@@ -152,7 +152,7 @@ test('verified watch scopes isolate identical arguments and revocation fences pe
   }
 });
 
-test('hub periodic reconciliation repairs a lost hint without reconnect and enforces source capacity', async () => {
+test('hub.reconcile repairs a lost hint, sends nothing that did not change, and capacity is enforced', async () => {
   let state = 1;
   const values: unknown[] = [];
   const hub = createWatchHub({
@@ -160,7 +160,6 @@ test('hub periodic reconciliation repairs a lost hint without reconnect and enfo
     watchable: () => true,
     invalidatedBy: () => [],
     subscribe: () => () => undefined,
-    reconcileIntervalMs: 10,
     maxSources: 1,
   });
   try {
@@ -175,7 +174,14 @@ test('hub periodic reconciliation repairs a lost hint without reconnect and enfo
     watcher.open(watchKey({ service: 'items', action: 'list' }, {}), {});
     await until(() => values.includes(1));
     state = 2;
+    await Bun.sleep(40);
+    // Nobody told, so nobody read.
+    expect([hub.readCount(), values]).toEqual([1, [1]]);
+    hub.reconcile();
     await until(() => values.includes(2));
+    hub.reconcile();
+    await until(() => hub.readCount() === 3);
+    expect(values).toEqual([1, 2]);
     expect(
       watcher.open(watchKey({ service: 'items', action: 'list' }, { other: 1 }), {
         other: 1,

@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -25,6 +26,7 @@ import {
   type InstallMacosAppOptions,
   inspectMacosApp,
   installMacosApp,
+  type MacosCommandRunner,
   type MacosServiceOptions,
   macosServiceAppPath,
   readMacosSignature,
@@ -534,7 +536,129 @@ describe('installMacosApp', () => {
     await build();
     await install(appPath, { open: true });
     expect(child.signalCode).toBe('SIGTERM');
-    expect(mac.calls.at(-1)).toEqual(['/usr/bin/open', bundlePath]);
+    expect(mac.calls).toContainEqual(['/usr/bin/open', bundlePath]);
+  });
+
+  test('the running app is closed when the new one is copied and checked, and opened before the tidying', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    await install(appPath);
+    const child = Bun.spawn(['/bin/sleep', '60']);
+    mac.processes.set(child.pid, { command: join(bundlePath, 'Contents/MacOS/Home') });
+    void child.exited.then(() => {
+      mac.processes.delete(child.pid);
+      mac.calls.push(['closed']);
+    });
+    writeFileSync(source, 'print("two")');
+    await build();
+    mac.calls.length = 0;
+    await install(appPath, { open: true });
+    const steps = mac.calls.map(([command = '', ...args]) =>
+      [command.split('/').at(-1), args.includes('-u') ? 'forget' : ''].join(' ').trim(),
+    );
+    const closed = steps.indexOf('closed');
+    const opened = steps.indexOf('open');
+    expect(steps.lastIndexOf('ditto')).toBeLessThan(closed);
+    // The folder that was checked is the one in place, so nothing is read again while the screen is empty.
+    expect(steps.slice(0, closed)).toContain('codesign');
+    expect(steps.slice(closed)).not.toContain('codesign');
+    expect(steps.slice(closed)).not.toContain('plutil');
+    expect(steps.slice(closed)).not.toContain('ps');
+    expect(opened).toBeGreaterThan(closed);
+    expect(steps.slice(opened)).toContain('lsregister forget');
+  });
+
+  test('when the new app cannot take the place, the previous one is there and open again', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    await install(appPath);
+    const child = Bun.spawn(['/bin/sleep', '60']);
+    mac.processes.set(child.pid, { command: join(bundlePath, 'Contents/MacOS/Home') });
+    void child.exited.then(() => mac.processes.delete(child.pid));
+    writeFileSync(source, 'print("two")');
+    await build();
+    mac.calls.length = 0;
+    const adapter = {
+      swapDirectories: () => Promise.reject(new Error('the disk is full')),
+    };
+    await expect(install(appPath, { open: true, adapter })).rejects.toMatchObject({
+      code: 'SWAP_FAILED',
+    });
+    expect(child.signalCode).toBe('SIGTERM');
+    expect(mac.calls).toContainEqual(['/usr/bin/open', bundlePath]);
+    expect(readFileSync(join(bundlePath, 'Contents', 'MacOS', 'Home'), 'utf8')).toContain(
+      'one',
+    );
+  });
+
+  test('another folder in place is checked again, and the previous app comes back open', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    await install(appPath);
+    const child = Bun.spawn(['/bin/sleep', '60']);
+    mac.processes.set(child.pid, { command: join(bundlePath, 'Contents/MacOS/Home') });
+    void child.exited.then(() => mac.processes.delete(child.pid));
+    writeFileSync(source, 'print("two")');
+    await build();
+    mac.calls.length = 0;
+    let isOther = false;
+    const adapter = {
+      async swapDirectories(from: string, to: string) {
+        await mac.swap.swapDirectories(from, to);
+        isOther = !isOther;
+        if (!isOther) return;
+        const other = `${to}.other`;
+        cpSync(to, other, { recursive: true });
+        rmSync(to, { recursive: true });
+        renameSync(other, to);
+      },
+    };
+    const runner: MacosCommandRunner = {
+      ...mac.runner,
+      runCommand: (command, args, options) =>
+        isOther && command.endsWith('/codesign') && args.includes(bundlePath)
+          ? Promise.resolve({
+              exitCode: 1,
+              stdout: '',
+              stderr: 'a sealed resource is missing',
+            })
+          : mac.runner.runCommand(command, args, options),
+    };
+    await expect(install(appPath, { open: true, runner, adapter })).rejects.toMatchObject(
+      { code: 'VERIFICATION_FAILED', rolledBack: true },
+    );
+    expect(child.signalCode).toBe('SIGTERM');
+    expect(mac.calls).toContainEqual(['/usr/bin/open', bundlePath]);
+    expect(readFileSync(join(bundlePath, 'Contents', 'MacOS', 'Home'), 'utf8')).toContain(
+      'one',
+    );
+  });
+
+  test('a copy that does not verify leaves the running app alone', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    await install(appPath);
+    const child = Bun.spawn(['/bin/sleep', '60']);
+    mac.processes.set(child.pid, { command: join(bundlePath, 'Contents/MacOS/Home') });
+    writeFileSync(source, 'print("two")');
+    await build();
+    const runner: MacosCommandRunner = {
+      ...mac.runner,
+      runCommand: (command, args, options) =>
+        command.endsWith('/codesign') && args.some((arg) => arg.includes('candidate-'))
+          ? Promise.resolve({
+              exitCode: 1,
+              stdout: '',
+              stderr: 'a sealed resource is missing',
+            })
+          : mac.runner.runCommand(command, args, options),
+    };
+    await expect(install(appPath, { open: true, runner })).rejects.toThrow(
+      'sealed resource',
+    );
+    expect(child.exitCode).toBeNull();
+    child.kill();
+    await child.exited;
   });
 
   test('an update leaves an app without a window where it stood, when it is told how', async () => {
@@ -613,18 +737,67 @@ describe('installMacosApp', () => {
     const { build, install, bundlePath, mac, source } = setup();
     const { appPath } = await build();
     await install(appPath);
-    // A process that ended for the system and stays in the table of this Mac.
-    const child = Bun.spawn(['/bin/true']);
-    await child.exited;
-    mac.processes.set(child.pid, { command: join(bundlePath, 'Contents/MacOS/Home') });
+    const command = join(bundlePath, 'Contents/MacOS/Home');
+    const stays = () =>
+      Bun.spawn(['/bin/sh', '-c', 'trap "" TERM; echo up; while :; do sleep 1; done'], {
+        stdout: 'pipe',
+      });
+    const child = stays();
+    await child.stdout.getReader().read();
+    mac.processes.set(child.pid, { command });
     writeFileSync(source, 'print("two")');
     await build();
-    await expect(install(appPath, { quitTimeoutMs: 20 })).rejects.toMatchObject({
-      code: 'STILL_RUNNING',
-    });
-    expect(readFileSync(join(bundlePath, 'Contents', 'MacOS', 'Home'), 'utf8')).toContain(
-      'one',
+    const one = () => readFileSync(join(bundlePath, 'Contents', 'MacOS', 'Home'), 'utf8');
+    try {
+      await expect(install(appPath, { quitTimeoutMs: 50 })).rejects.toMatchObject({
+        code: 'STILL_RUNNING',
+      });
+      expect(one()).toContain('one');
+    } finally {
+      child.kill('SIGKILL');
+      await child.exited;
+    }
+  });
+
+  test('a copy of the app that starts while it quits is waited for', async () => {
+    const { build, install, bundlePath, mac, source } = setup();
+    const { appPath } = await build();
+    await install(appPath);
+    const command = join(bundlePath, 'Contents/MacOS/Home');
+    const second = Bun.spawn(['/bin/sleep', '60']);
+    // It takes a moment to end, and the other one has started by then.
+    const first = Bun.spawn(
+      [
+        '/bin/sh',
+        '-c',
+        'trap "sleep 0.3; exit" TERM; echo up; while :; do sleep 0.05; done',
+      ],
+      { stdout: 'pipe' },
     );
+    await first.stdout.getReader().read();
+    mac.processes.set(first.pid, { command });
+    let looks = 0;
+    const runner: MacosCommandRunner = {
+      ...mac.runner,
+      runCommand: (program, args, options) => {
+        if (program === '/bin/ps' && ++looks === 2)
+          mac.processes.set(second.pid, { command });
+        return mac.runner.runCommand(program, args, options);
+      },
+    };
+    writeFileSync(source, 'print("two")');
+    await build();
+    try {
+      await expect(
+        install(appPath, { quitTimeoutMs: 900, runner }),
+      ).rejects.toMatchObject({
+        code: 'STILL_RUNNING',
+      });
+      expect(first.exitCode).toBe(0);
+    } finally {
+      second.kill();
+      await Promise.all([first.exited, second.exited]);
+    }
   });
 
   test('status and removal', async () => {

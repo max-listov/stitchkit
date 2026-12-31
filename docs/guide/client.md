@@ -65,7 +65,7 @@ owned Bun/Node transport ([server side](server.md#local-daemon-over-a-unix-socke
 
 ```ts
 import { createHttpClient } from 'stitchkit'
-import { createUnixClientTransport } from 'stitchkit/server' // or stitchkit/node
+import { createUnixClientTransport } from 'stitchkit/unix-client'
 
 const transport = createUnixClientTransport({
   socketPath: '/run/my-daemon.sock',
@@ -82,6 +82,9 @@ const daemon = createClient(daemonContract, http)
 // At application shutdown:
 await transport.close()
 ```
+
+`stitchkit/unix-client` works on Bun and Node and loads no server, so a small program or a command stays
+small. `stitchkit/server` and `stitchkit/node` export the same transport for a program that serves too.
 
 `baseUrl` stays required because it supplies the URL and `Host` header. The
 adapter structurally owns dispatch: relative and absolute redirects use the same
@@ -675,7 +678,7 @@ const accepted = await uploadInChunks({
   file,
   chunkBytes: CHUNK_BYTES,
   signal,
-  onProgress: ({ sentBytes, totalBytes }) => draw(sentBytes / totalBytes),
+  onProgress: ({ sentBytes, totalBytes }) => draw(totalBytes ? sentBytes / totalBytes : 1),
   init: async (start, options) => {
     const opened = await api.uploads.init.withOptions({ ...start, name: file.name }, options)
     return opened.finished ? { finished: opened.finished } : undefined
@@ -699,13 +702,24 @@ The rules the two halves share:
 - **A part is idempotent.** The spool keeps a size+sha256 receipt per index:
   the same bytes again answer `'repeated'`, other bytes `UPLOAD_CONFLICT`
   (409). So the driver repeats `init` and a part on a failure that may pass — no
-  answer (network, timeout), `429`, `5xx` — up to `retries` times (default 3)
-  with a doubling pause from `retryDelayMs` (default 1 s). A refusal is final.
+  answer (network, timeout), `429`, `5xx`, an error its server marked `retryable` —
+  up to `retries` times (default 3) with a doubling pause from `retryDelayMs`
+  (default 1 s). A refusal is final. When the three calls go over a transport of your
+  own, say which of its errors may pass: `isRetryable: (error) => error instanceof LinkLost`.
+  It replaces this rule, and a cancelled upload is not repeated whatever it says.
+- **An empty file is `init` and `finalize` without a part**: `chunkCount` is `0`,
+  and the assembled stream ends at once. Refuse it in `init` if your product
+  has no use for one.
 - **`finalize` is never repeated.** After it the application owns the file and
   the parts are gone; a lost answer is recovered by `init` returning
   `{ finished }`, which the driver hands back without sending a byte.
 - **Cancellation is checked between parts**, so a cancelled upload never
   reaches `finalize`.
+- **`concurrentParts` sends several parts side by side**, one by default. Each
+  part is repeated on its own, and `finalize` waits for all of them. A part that
+  fails for good stops the others, so pass `options.signal` on to your call. The
+  file is still read in order, for example to hash it on the way. The spool
+  takes parts in any order; a server of your own has to do so too.
 - **Every part but the last is exactly `chunkBytes`** and `chunkCount` must add
   up; the spool refuses anything else with a 4xx `AppError`
   (`ChunkSpoolErrorCode`), which a handler can let through as the client's
@@ -715,14 +729,16 @@ The rules the two halves share:
 - **Progress counts file bytes**, inside a part too — the driver passes
   `onUploadProgress` into the part call, so the [upload
   progress](#upload-progress) route of the client applies. A repeated part
-  counts again from its start.
+  counts again from its start; with several `concurrentParts` the number waits
+  there instead and never goes back.
 - The first writer of a part wins across processes: its data file is named by
   its hash and its receipt is published by an exclusive link. `sweep()` removes
   uploads untouched for `staleAfterMs` (default 24 h); run it on a schedule.
 
 Part size is a latency decision: every part costs a round trip, so on a
 200 ms link a smaller part buys smoother progress at the price of a slower
-upload.
+upload. `concurrentParts` takes most of that price back, and holds as many parts
+in memory at once.
 
 ## Calls that never got an answer
 
@@ -751,6 +767,18 @@ while leaving ordinary unflagged `GET`/`HEAD` and non-`GET`/`HEAD` endpoints to 
 repeated fails with the network error, and its outcome is unknown: the server may have run it.
 Declare `idempotent: true` on a write that is safe twice — a `PUT` of a whole value, a delete, a
 write keyed by an idempotency key — and it survives a restart of the server it talks to.
+
+A `fetch` of your own may know that the same call would fail again, because it was refused before it left.
+It says so with a field of its own on the error it throws, `retryable: false`:
+
+```ts
+throw Object.assign(new Error('This machine may not be called'), { retryable: false })
+```
+
+Such a call is sent once, on both clients. The `ApiError` you get has `retryable: false` too and your error
+in its `cause`, so `apiErrorRetry`, a live feed and a chunked upload do not repeat it either. Leave the field
+out for what may pass by itself, such as a machine that is away: a live feed then goes on trying. Only `false`
+is read. A write is never repeated because of it.
 
 ## Static JSON POST SDKs
 
@@ -927,7 +955,8 @@ browser code can read it through StitchKit's default CORS expose list; a custom
 The error model is shared with the server — see [Auth & errors](./auth-and-errors.md).
 
 `retryable` preserves an explicit boolean in the server error envelope; an absent declaration
-remains absent. This metadata does not change the HTTP transport retry policy. The existing
+remains absent. What a server says there does not change the HTTP transport retry policy; what
+[a `fetch` of your own](#calls-that-never-got-an-answer) says does. The existing
 seventh constructor argument remains `ErrorOptions`, including `cause`; the optional
 retryability argument is eighth. Closed error/frame schemas must accept the new optional
 field before their producer declares it.
@@ -1342,6 +1371,9 @@ fragment as a value — the right policy for a socket or a child process, where 
 means the writer died. Both errors extend the `RangeError` / `SyntaxError` they replace, and
 both are exported from `stitchkit` and `stitchkit/http`, so a React Native client checks a contract
 stream's failure without importing the root entry.
+
+A program that only reads takes `parseNDJSON`, `createNDJSONDecoder`, `parseSSE`, `readBoundedBody` and
+these errors from `stitchkit/streams`. They are the same functions, without the client and Zod.
 
 ## Reading a body up to a byte limit
 

@@ -303,6 +303,53 @@ describe('cancellation is not a failure', () => {
     hub.close();
   });
 
+  test('a source everybody left goes when its read ends, and stays for one who returned before', async () => {
+    const source = reads();
+    const left: string[] = [];
+    const hub = hubWith(
+      source.read,
+      {
+        ...topics(),
+        subscribe: (topic) => () => left.push(topic) > 0,
+      },
+      {},
+    );
+    const leaver = hub.attach(recorder());
+    leaver.open(key, args);
+    await settle();
+    leaver.detach();
+    expect([hub.size(), left.length]).toEqual([1, 0]);
+
+    const returner = recorder();
+    const back = hub.attach(returner);
+    back.open(key, args);
+    source.call(0).resolve({ n: 1 });
+    await settle();
+    source.call(1).resolve({ n: 2 });
+    await settle();
+    expect(returner.values).toEqual([{ n: 2 }]);
+    expect([hub.size(), left.length]).toEqual([1, 0]);
+
+    hub.reconcile();
+    await settle();
+    back.detach();
+    expect(hub.size()).toBe(1);
+    source.call(2).resolve({ n: 3 });
+    await settle();
+    expect(source.calls).toHaveLength(3);
+    expect([hub.size(), left.length]).toEqual([0, 1]);
+
+    // A hub that closes meanwhile has let go of it already.
+    const last = hub.attach(recorder());
+    last.open(key, args);
+    await settle();
+    last.detach();
+    hub.close();
+    source.call(3).resolve({ n: 4 });
+    await settle();
+    expect(left).toHaveLength(2);
+  });
+
   test('a subscriber returning inside the hold window gets the known value and one fresh read', async () => {
     const source = reads({ cooperative: true });
     const bus = topics();

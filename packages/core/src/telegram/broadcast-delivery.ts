@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { raceAbort } from '../internal/abort-race';
-import { backoffDelay } from '../internal/backoff';
+import { backoffDelay } from '../internal/backoff-delay';
 import { MAX_TIMER_MS, sleep } from '../internal/timers';
 import type { TelegramBroadcastConfig } from './broadcast';
 import {

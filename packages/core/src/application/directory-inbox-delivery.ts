@@ -1,5 +1,5 @@
 import { linkAbortSignals, raceAbort } from '../internal/abort-race';
-import { backoffDelay } from '../internal/backoff';
+import { backoffDelay } from '../internal/backoff-delay';
 import {
   completeEntry,
   type DirectoryInboxClaim,

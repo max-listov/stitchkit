@@ -1,14 +1,14 @@
 {
   "formatVersion": 1,
-  "sourceDigest": "770cbb245ccc16ccc6a72f0fdca7239c38b34fdcb6b8d0ce96dc34248b7a6ec9",
+  "sourceDigest": "9e259def37ccc3865685c11d190fdeebc54345215ae7966508bfcdbf5fc502a5",
   "assets": {
     "arm64": {
-      "size": 71632,
-      "sha256": "963e1f9c702db782e9028b33815ae3b86ae2555c8f1330c71b7540a2971f2bb1"
+      "size": 71712,
+      "sha256": "5cb0303ec93aba0b1a4084d3b18b88d115b1ade525e647fd834c810aec71437c"
     },
     "x64": {
-      "size": 43072,
-      "sha256": "3c69f37743bd54da5a2ba9eab440fe610067cd4d55bf9b68c6c663cd39e64043"
+      "size": 47296,
+      "sha256": "a2cb00f751eabbad6be30e5d3872ec064b06704165ef8ef68e613b697f1ac376"
     }
   }
 }

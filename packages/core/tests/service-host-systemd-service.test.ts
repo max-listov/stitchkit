@@ -2,7 +2,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,10 +11,9 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, tmpdir, userInfo } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { probeProcessOwner } from '../src/entrypoints/process';
 import {
   buildBunProgram,
   createDefaultSystemdHostAdapter,
@@ -28,6 +26,7 @@ import { probeWorkBoundary } from '../src/entrypoints/service-host/work';
 import { sessionEnv } from '../src/service-host/host-adapter';
 import { createFakeSystemdAdapter } from './support/fake-systemd-host';
 import { refusalOf } from './support/refusal';
+import { removeLeftTestServices, trackTestService } from './support/test-services';
 import { until } from './support/until';
 
 const managers = await Promise.all(
@@ -48,25 +47,12 @@ const adapter: SystemdHostAdapter = {
       : real.runCommand(executable, args, options),
 };
 
-/** A run that was killed leaves its services, and systemd starts them again for ever. */
-async function removeLeftServices() {
-  const left = /^stitchkit-test-(\d+)-[\w-]+$/;
-  const units =
-    scope === 'system' ? '/etc/systemd/system' : join(homedir(), '.config/systemd/user');
-  const files = existsSync(units) ? readdirSync(units) : [];
-  for (const name of files.map((file) => file.replace(/\.service$/, ''))) {
-    const pid = Number(left.exec(name)?.[1]);
-    if (!pid || (await probeProcessOwner(pid, undefined)).liveness !== 'gone') continue;
-    const unit = readFileSync(join(units, `${name}.service`), 'utf8');
-    const path = /^ExecStart="?([^"\s]+)/m.exec(unit)?.[1];
-    if (path?.startsWith(tmpdir()) !== true) continue;
-    await createSystemdService({
-      ...{ name, scope, adapter, program: { path } },
-      unit: { description: 'StitchKit test' },
-      ready: async () => 'current',
-    }).uninstall();
-  }
-}
+/**
+ * A question starts `systemctl`, which takes most of a second on a busy machine. Only what never answers
+ * is waited for to the end.
+ */
+const answerWithin = (word: string) =>
+  word === 'mute' || word === 'ends' ? 4_000 : 20_000;
 
 test('another home directory has no service, and none is installed there', async () => {
   const home = mkdtempSync(join(tmpdir(), 'sk-home-'));
@@ -98,7 +84,7 @@ test('another home directory has no service, and none is installed there', async
 });
 
 describe.skipIf(scope === undefined)('a service on this machine', () => {
-  beforeAll(removeLeftServices, 30_000);
+  beforeAll(() => scope && removeLeftTestServices(scope, adapter), 30_000);
   const removals: (() => Promise<unknown>)[] = [];
   afterAll(() => Promise.all(removals.map((remove) => remove())));
 
@@ -108,6 +94,7 @@ describe.skipIf(scope === undefined)('a service on this machine', () => {
     const root = mkdtempSync(join(tmpdir(), 'sk-$HOME-systemd-'));
     const at = (file: string) => join(root, file);
     const name = `stitchkit-test-${process.pid}-${of}`;
+    if (scope) trackTestService(name, scope);
     // Says which unit started it, and stays.
     writeFileSync(
       at('program'),
@@ -116,7 +103,8 @@ describe.skipIf(scope === undefined)('a service on this machine', () => {
     );
     const service = (word: string, options: Partial<SystemdServiceOptions> = {}) =>
       createSystemdService({
-        ...{ name, scope, adapter, readyTimeoutMs: 1_000 },
+        ...{ name, scope, adapter },
+        readyTimeoutMs: answerWithin(word),
         unit: { description: 'StitchKit test', environment: { WORD: word } },
         program: { path: at('program'), args: [at('said')] },
         async ready(_signal, { owns }) {
@@ -135,6 +123,29 @@ describe.skipIf(scope === undefined)('a service on this machine', () => {
     const said = () => readFileSync(at('said'), 'utf8').trim();
     return { service, said, at };
   }
+
+  test.concurrent('that a killed run left is removed by the next one', async () => {
+    // Each run has its own temporary directory, so this is one that `tmpdir()` does not name.
+    const root = mkdtempSync('/tmp/sk-killed-run-');
+    const { pid } = Bun.spawnSync(['true']);
+    const name = `stitchkit-test-${pid}-left`;
+    const path = join(root, 'program');
+    writeFileSync(path, '#!/bin/sh\nsleep 600 & wait\n', { mode: 0o755 });
+    const left = createSystemdService({
+      ...{ name, scope, adapter, program: { path } },
+      unit: { description: 'StitchKit test' },
+      ready: async () => 'current',
+    });
+    try {
+      expect(await left.install()).toMatchObject({ running: true });
+      rmSync(root, { recursive: true });
+      if (scope) await removeLeftTestServices(scope, adapter);
+      expect(await left.status()).toMatchObject({ installed: false, running: false });
+    } finally {
+      await left.uninstall();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
 
   test.concurrent('is installed, updated only when something changed, stopped, started and removed', async () => {
     const { service } = describeService('whole');
@@ -327,6 +338,7 @@ describe.skipIf(scope === undefined)('a service that is one compiled file', () =
 
   beforeAll(async () => {
     root = mkdtempSync(join(tmpdir(), 'sk-compiled-'));
+    if (scope) trackTestService(name, scope);
     writeFileSync(
       at('entry.ts'),
       `import { writeFileSync, readFileSync } from 'node:fs';
@@ -366,7 +378,7 @@ else if (role === 'watch') {
     installs = true,
   ) =>
     createSystemdService({
-      ...{ name, scope, adapter, readyTimeoutMs: 3_000 },
+      ...{ name, scope, adapter, readyTimeoutMs: answerWithin(version) },
       unit: { description: 'StitchKit test' },
       program: {
         path: at('bin/home'),

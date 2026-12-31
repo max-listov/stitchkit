@@ -14,7 +14,7 @@ import {
   assertExpectedOwnerUid,
   assertUnixSocketClientTarget,
   assertUnixSocketPathLength,
-} from '../internal/unix-socket';
+} from '../internal/unix-socket-target';
 import { cloneRequestBodyBuffer, readBoundedRequestBody } from './unix-client-body';
 import { bunUnixRequest, hasBunUnixRuntime } from './unix-client-bun';
 import { createBunUnixPool } from './unix-client-bun-pool';
@@ -80,6 +80,7 @@ export type UnixClientRequestOptions = {
     }
 );
 
+/** A `fetch` over one Unix socket, with the connections it owns until `close()`. */
 export interface UnixClientTransport {
   readonly fetch: ClientFetch;
   /** Return a `ClientFetch` sharing this transport's connection pool and lifecycle with overridden per-request limits. */

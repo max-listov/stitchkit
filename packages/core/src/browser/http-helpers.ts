@@ -1,7 +1,8 @@
-import { isHTTPError, type Options } from 'ky';
+import { isHTTPError, isNetworkError, type Options } from 'ky';
 import { assertNonNegativeSafeInteger } from '../internal/positive-integer';
 import { ApiError } from './api-error';
 import { RequestCancellationError } from './cancellation';
+import { refusesRepeat } from './final-answer';
 import type { ApiEvent, HttpClientConfig } from './http';
 import { responseTraceId } from './request-id';
 
@@ -90,6 +91,10 @@ export function assertTransportChoice(config: HttpClientConfig): void {
   }
 }
 
+/** Ky wraps what looks like a failed `fetch`; the word of the transport is on the error inside. */
+export const transportRefusesRepeat = (error: unknown): boolean =>
+  refusesRepeat(isNetworkError(error) ? error.cause : error);
+
 /**
  * The `ApiError` a failed request becomes. A cancellation is the caller's own
  * and emits nothing; anything else that is not already an `ApiError` is a
@@ -120,6 +125,7 @@ export function requestFailure(
     message: msg,
     traceId: responseTraceId(response),
     cause: error,
+    ...(transportRefusesRepeat(error) && { retryable: false }),
   });
 }
 

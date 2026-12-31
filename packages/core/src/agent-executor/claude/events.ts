@@ -134,6 +134,9 @@ export const ClaudeRuntimeEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('bridge_state'),
+    /**
+     * The word of the CLI. A working bridge says `ready` and then `connected`, so neither is a break.
+     */
     state: z.string().min(1),
     bridgeSessionId: z.string().min(1).optional(),
     bridgeEpoch: z.int().nonnegative().optional(),

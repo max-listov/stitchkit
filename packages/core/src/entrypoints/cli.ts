@@ -52,6 +52,7 @@ export {
   type CliCommandDefinitionBase,
   type CliCommandDefinitionWithOutput,
   type CliCommandDefinitionWithoutOutput,
+  type CliCommandWriters,
   type CliResultPolicy,
   defineCliCommand,
   defineCliResult,

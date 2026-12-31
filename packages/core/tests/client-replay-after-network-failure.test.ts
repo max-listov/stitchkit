@@ -23,13 +23,14 @@ import { createClient } from '../src/browser/client';
 import { createHttpClient, shouldRetryBunNetworkError } from '../src/browser/http';
 import type { ClientFetch } from '../src/browser/transport';
 import { defineContract } from '../src/entrypoints/contract';
-import type { DeliveryState } from '../src/entrypoints/primitives';
+import { causesOf, type DeliveryState } from '../src/entrypoints/primitives';
 import { typedEntries } from '../src/internal/typed';
 import {
   createUnixClientTransport,
   UnixClientTransportError,
   type UnixClientTransportErrorCode,
 } from '../src/server/unix-client';
+import { instanceOf } from './support/narrow';
 import { reapAfterEachTest, trackProcess } from './support/process-reaper';
 
 reapAfterEachTest();
@@ -191,6 +192,66 @@ test('a call is sent again at most retry.limit times', async () => {
     always.stop(true);
   }
 });
+
+describe.each(['fetch', 'ky'] as const)(
+  'a fetch of its own under the %s client',
+  (path) => {
+    /** Fails with `error` each time, and says how often it was asked. */
+    function failing(error: unknown) {
+      let sent = 0;
+      const fetch: ClientFetch = async () => {
+        sent += 1;
+        throw error;
+      };
+      const client =
+        path === 'fetch'
+          ? createClient(host, { baseUrl, fetch })
+          : createClient(host, createHttpClient({ baseUrl, fetch }));
+      return { client, sent: () => sent };
+    }
+    const refused = (error: Error, more: object) => Object.assign(error, more);
+
+    test('is asked once when its error says that a repeat is no use', async () => {
+      // The class is not looked at: the error may come from another copy of a package.
+      class Denied extends Error {
+        readonly retryable = false;
+      }
+      for (const error of [
+        new Denied('denied'),
+        refused(new TypeError('fetch failed'), { retryable: false }),
+        refused(new Error('refused'), { code: 'ECONNREFUSED', retryable: false }),
+        new ApiError('DENIED', { status: 0, retryable: false }),
+      ]) {
+        const { client, sent } = failing(error);
+        const thrown = await client.read().catch((reason: unknown) => reason);
+        expect(sent()).toBe(1);
+        const failure = instanceOf(thrown, ApiError);
+        // Whoever repeats above the client reads the same word.
+        expect(failure.retryable).toBe(false);
+        if (failure !== error) expect(causesOf(failure)).toContain(error);
+      }
+    });
+
+    test('is asked again when its error says nothing, or that a repeat may help', async () => {
+      for (const more of [{}, { retryable: true }]) {
+        const error = refused(new Error('refused'), { code: 'ECONNREFUSED', ...more });
+        const { client, sent } = failing(error);
+        const thrown = await client.read().catch((reason: unknown) => reason);
+        expect(sent()).toBe(3);
+        expect(instanceOf(thrown, ApiError).retryable).toBeUndefined();
+      }
+    });
+
+    test('is asked once for a write, whatever its error says', async () => {
+      for (const more of [{}, { retryable: true }, { retryable: false }]) {
+        const error = refused(new Error('refused'), { code: 'ECONNREFUSED', ...more });
+        const { client, sent } = failing(error);
+        await expect(client.append({ value: 'x' })).rejects.toThrow();
+        expect(sent()).toBe(1);
+      }
+    });
+  },
+);
 
 test('a retry limit that is not a non-negative integer is refused when the client is made', () => {
   for (const limit of [Number.NaN, -1, 1.5, Number.POSITIVE_INFINITY])

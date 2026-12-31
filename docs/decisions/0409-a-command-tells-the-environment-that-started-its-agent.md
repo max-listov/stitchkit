@@ -27,7 +27,7 @@ The program knows exactly what it did. It has the name of the operation, the arg
 5. The holes are checked against the schemas where a server is built and where a program starts. `defineContract` does not check them, because a browser imports the contract and tells no steps.
 6. A description from a server that does not fit its schemas is dropped, and the command stays. It is advice about a tool that works without it, as an annotation is.
 7. The commands of the program itself tell their steps as the operations of a contract do. They do not go through `hooks`, so the steps are not built on `hooks`.
-8. One line is one write of at most 8 KB to a file opened for appending, so parallel commands need no lock.
+8. One line is one write of at most 8 KB to a file opened for appending, so parallel commands need no lock. (amended by ADR 0442: at most 64 KB.)
 9. A step ends after the answer is printed, because only then the exit code is known, and a command that exits with another code than 0 is not told as a success. A program can answer "Rejected" and exit with 1: the answer is told with the failure.
    A main value made of the arguments alone is told from the start and stays with any end, because it says what was asked. One that names the answer, or has no hole and so may name what was reached, waits for the answer.
    After `--wait` the answer is of the operation that was asked again, so its description tells the end. The name stays that of the command.

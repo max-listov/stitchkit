@@ -6,7 +6,7 @@
 import { open } from 'node:fs/promises';
 import { z } from 'zod';
 import { ENVIRONMENT_VARIABLE_NAME } from '../../internal/environment-variable-name';
-import { LAUNCHER_EXIT_FOREIGN_PROGRAM } from './launcher-source';
+import { HARMLESS_VARIABLES, LAUNCHER_EXIT_FOREIGN_PROGRAM } from './launcher-source';
 
 const MAX_COMMANDS = 32;
 const MAX_WORDS = 64;
@@ -21,6 +21,7 @@ const KNOWN_VARIABLES = [
   ...['HOME', 'LANG', 'TZ', 'SSH_AUTH_SOCK'],
   ...['XPC_SERVICE_NAME', 'XPC_FLAGS', '__CF_USER_TEXT_ENCODING'],
   ...['STITCHKIT_SERVICE_PROGRAMS', 'STITCHKIT_SERVICE_INSTALLATION'],
+  ...HARMLESS_VARIABLES,
 ];
 const KNOWN_PREFIX = 'LC_';
 /** The launcher asks the system for these: they say where a program finds commands and its files. */

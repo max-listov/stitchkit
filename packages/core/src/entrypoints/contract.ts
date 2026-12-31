@@ -125,6 +125,7 @@ export type {
   McpRoundOutcome,
   RuntimeContext,
 } from '../contract/runtime-context';
+export type { ToolShownWords } from '../contract/shown-value';
 export {
   type ContractStreamFrame,
   ContractStreamFrameSchema,
@@ -146,7 +147,7 @@ export type {
   McpInputRequiredResolver,
   OperationToolOption,
 } from '../contract/tool-options';
-export type { ToolShown, ToolShownWords } from '../contract/tool-shown';
+export type { ToolShown } from '../contract/tool-shown';
 export {
   type DeclaredToolView,
   type DefaultsOnlyToolView,

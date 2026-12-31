@@ -152,6 +152,9 @@ function memoryStore<T>(): StateStore<T> {
 }
 ```
 
+For `createNotificationOutbox` and `createDirectoryInbox` add `watch: () => () => undefined`, and the type is
+`WatchedStateStore<T>`: nobody but this process writes it, so there is nobody to tell of.
+
 This recipe is process-local and has no restart durability. A database store must
 guard its real transaction/generation and commit atomically; an escaped or lost
 guard must refuse. Filesystem mutations made inside inbox transactions call

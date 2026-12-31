@@ -4,11 +4,8 @@
  * generation it started in afterwards, so a `stop` or a disconnect during a
  * cursor read or a page apply neither sends another page nor schedules a retry.
  */
-import {
-  type BackoffPolicy,
-  BackoffPolicySchema,
-  backoffDelay,
-} from '../internal/backoff';
+import { type BackoffPolicy, BackoffPolicySchema } from '../internal/backoff';
+import { backoffDelay } from '../internal/backoff-delay';
 import { assertTimerMs } from '../internal/deadline';
 import { assertNonNegativeSafeInteger } from '../internal/positive-integer';
 import { SYNC_STALE_CURSOR, type SyncPageHeader } from './protocol';

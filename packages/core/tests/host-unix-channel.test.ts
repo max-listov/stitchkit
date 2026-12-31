@@ -34,7 +34,7 @@ import {
   UnixClientTransportError,
   type UnixClientTransportErrorCode,
 } from '../src/entrypoints/server';
-import { MAX_UNIX_SOCKET_PATH_BYTES } from '../src/internal/unix-socket';
+import { MAX_UNIX_SOCKET_PATH_BYTES } from '../src/internal/unix-socket-target';
 import type { AuthorizationContext, MethodDef } from '../src/server/types';
 import { UNPRIVILEGED_ID } from './support/unprivileged';
 

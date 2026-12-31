@@ -20,6 +20,7 @@ import {
 import type { StateStoreUpdateContext } from './state-store';
 
 const ENTRY_NAME = /^[^.].*\.json$/;
+export const isInboxEntryName = (name: string): boolean => ENTRY_NAME.test(name);
 const ACCEPTED_NAME = /^intake-[0-9a-f]{64}\.json$/;
 const EnvelopeSchema = z
   .object({
@@ -180,7 +181,7 @@ export async function createInboxFiles(directory: string, maxBytes: number) {
     async names(limit?: number): Promise<string[]> {
       const names: string[] = [];
       for await (const entry of await opendir(directory)) {
-        if (!entry.isFile() || !ENTRY_NAME.test(entry.name)) continue;
+        if (!entry.isFile() || !isInboxEntryName(entry.name)) continue;
         names.push(entry.name);
         if (limit !== undefined && names.length >= limit) break;
       }

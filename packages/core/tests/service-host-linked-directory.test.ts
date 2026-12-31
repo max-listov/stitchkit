@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -94,6 +101,21 @@ describe('service-host: a path through a linked directory is the place the manag
         adapter: launchdPrinting(join(root, 'other', `${label}.plist`)),
       }),
     ).rejects.toMatchObject({ code: 'FOREIGN_FRAGMENT', rolledBack: false });
+  });
+
+  test('the first job and the first unit of a new user find no directory, and make it', async () => {
+    const agents = join(real, 'Library', 'LaunchAgents');
+    const plistPath = join(agents, `${label}.plist`);
+    const job = await reloadLaunchdJob({
+      ...{ label, uid: 501, plistPath, content, validatePlist: 'none', stabilityMs: 0 },
+      adapter: launchdPrinting(plistPath),
+    });
+    expect(job.pid).toBe(77);
+    expect(readFileSync(plistPath, 'utf8')).toBe(content);
+
+    const unitPath = join(real, '.config', 'systemd', 'user', 'example.service');
+    await createDefaultSystemdHostAdapter().writeFileAtomic(unitPath, '[Unit]\n');
+    expect(readFileSync(unitPath, 'utf8')).toBe('[Unit]\n');
   });
 
   test('a systemd unit whose FragmentPath is the resolved spelling of unitPath is ours', async () => {

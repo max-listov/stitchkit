@@ -308,3 +308,35 @@ describe('the declaration', () => {
     }
   });
 });
+
+test('a source that waits hears at once that its reader has left', async () => {
+  const left = Promise.withResolvers<string>();
+  let items = 0;
+  const quiet = implement(declared, {
+    ...handlers(),
+    watch: () => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () =>
+          items++ === 0
+            ? Promise.resolve({ done: false, value: { n: 1 } })
+            : new Promise<IteratorResult<{ n: number }>>(() => undefined),
+        return() {
+          left.resolve('left');
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      }),
+    }),
+  });
+  const client = createHandlerTestClient({
+    contract: declared,
+    handler: createHandler({ groups: [{ pathPrefix: 'api', services: [quiet] }] }),
+    pathPrefix: 'api',
+  });
+  for await (const item of await client.watch()) {
+    expect(item).toEqual({ n: 1 });
+    // The server asks for the next one while the reader looks at this.
+    await Bun.sleep(5);
+    break;
+  }
+  expect(await Promise.race([left.promise, Bun.sleep(1000)])).toBe('left');
+});

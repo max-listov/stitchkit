@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { MAX_TIMER_MS } from '../internal/timers';
 import { measureSize } from '../observability/sanitize';
 import type {
   DroppedNotification,
@@ -22,12 +21,6 @@ export const DEFAULT_OUTBOX_BACKOFF = {
 export function resolveOutboxLimits<TPayload>(
   config: NotificationOutboxConfig<TPayload>,
 ) {
-  const pollIntervalMs = z
-    .number()
-    .int()
-    .min(10)
-    .max(MAX_TIMER_MS)
-    .parse(config.pollIntervalMs ?? 1_000);
   const leaseMs = z
     .number()
     .int()
@@ -60,7 +53,6 @@ export function resolveOutboxLimits<TPayload>(
     .max(100_000)
     .parse(config.retainReceipts ?? 1_000);
   return {
-    pollIntervalMs,
     leaseMs,
     maxAttempts,
     maxQueue,

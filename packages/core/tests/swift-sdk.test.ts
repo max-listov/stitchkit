@@ -361,6 +361,16 @@ test('a recursive schema that is not any JSON value is refused at the field it s
     );
 });
 
+test('an object is told from words by language by the key no language has', () => {
+  const words = z.record(z.string().regex(/^[a-z]{2}$/), z.string());
+  const amount = z.object({ value: z.number(), unit: z.string() });
+  for (const either of [z.union([amount, words]), z.union([words, amount])]) {
+    const swift = client(z.object({ either }));
+    expect(swift).toContain('if value.has("value")');
+    expect(swift).toContain('if !value.has("value")');
+  }
+});
+
 test('a schema Swift cannot hold is refused with the path of the field', () => {
   type Tree = { children: Tree[] };
   const tree: z.ZodType<Tree> = z.lazy(() => z.object({ children: z.array(tree) }));
@@ -373,6 +383,11 @@ test('a schema Swift cannot hold is refused with the path of the field', () => {
       'cannot be told apart',
     ],
     [z.union([z.string(), z.unknown()]), 'cannot be told apart'],
+    // Any word may be a key here, `value` too.
+    [
+      z.union([z.object({ value: z.number() }), z.record(z.string(), z.string())]),
+      'cannot be told apart',
+    ],
     [z.object({ a: z.string() }).catchall(z.number()), 'typed rest'],
     [z.literal(['a', 1]), 'mixes'],
   ];

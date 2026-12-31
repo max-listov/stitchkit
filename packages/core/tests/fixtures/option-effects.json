@@ -213,6 +213,12 @@
     },
     "finalize": {
       "test": "parts go in order and the server assembles the same file"
+    },
+    "isRetryable": {
+      "test": "isRetryable names the failures of another transport that may pass"
+    },
+    "concurrentParts": {
+      "test": "sends parts side by side and the server assembles the same file"
     }
   },
   "ChunkSpoolConfig": {
@@ -349,6 +355,9 @@
     },
     "readmit": {
       "test": "disconnects revoked sockets on readmit tick, notifies onRevoked, and cleans up timer on close"
+    },
+    "unsent": {
+      "test": "a higher limit brings everything"
     }
   },
   "RouteGroup": {
@@ -652,11 +661,8 @@
     "deltaMemoryBytes": {
       "test": "a hub told to keep no history sends values, never differences"
     },
-    "reconcileIntervalMs": {
-      "test": "hub periodic reconciliation repairs a lost hint without reconnect and enforces source capacity"
-    },
     "maxSources": {
-      "test": "hub periodic reconciliation repairs a lost hint without reconnect and enforces source capacity"
+      "test": "hub.reconcile repairs a lost hint, sends nothing that did not change, and capacity is enforced"
     },
     "maxSubscribers": {
       "test": "verified watch scopes isolate identical arguments and revocation fences pending read delivery"
@@ -864,16 +870,13 @@
       "test": "a handler that throws leaves the entry, reports it and takes it again after a backoff"
     },
     "dependsOn": {
-      "test": "delivers only after activation, polls at pollIntervalMs and stops at stopAdmission"
+      "test": "delivers only after activation, hears of a new entry and stops at stopAdmission"
     },
     "store": {
       "test": "a supplied store holds the state instead of the directory file"
     },
     "clock": {
       "test": "an entry taken by a process that died is taken again once its lease runs out"
-    },
-    "pollIntervalMs": {
-      "test": "delivers only after activation, polls at pollIntervalMs and stops at stopAdmission"
     },
     "leaseMs": {
       "test": "an entry taken by a process that died is taken again once its lease runs out"
@@ -1173,9 +1176,6 @@
       "test": "managed subscription reconciles lost hints, coalesces a burst and retries without another event"
     },
     "reconcile": {
-      "test": "managed subscription reconciles lost hints, coalesces a burst and retries without another event"
-    },
-    "reconcileIntervalMs": {
       "test": "managed subscription reconciles lost hints, coalesces a burst and retries without another event"
     },
     "backoff": {
@@ -3693,9 +3693,6 @@
     "onReload": {
       "test": "validates BEFORE stop, deduplicates onInvalidConfig per failureKey, and avoids restart on v1 -> broken -> v1"
     },
-    "pollIntervalMs": {
-      "test": "validates BEFORE stop, deduplicates onInvalidConfig per failureKey, and avoids restart on v1 -> broken -> v1"
-    },
     "rollbackOnStartFailure": {
       "test": "prevents hot-loop via lastFailedStartDigest and honors rollbackOnStartFailure (true vs false)"
     },
@@ -3714,25 +3711,34 @@
     "stopTimeoutMs": {
       "test": "refuses to call start(next) when stop(oldHandle) fails or exceeds stopTimeoutMs, and enforces startTimeoutMs"
     },
+    "update": {
+      "test": "a config that was applied in place keeps the handle and becomes the active one"
+    },
+    "updateTimeoutMs": {
+      "test": "an update that throws or passes updateTimeoutMs restarts the service with the new config"
+    },
     "validate": {
       "test": "validates BEFORE stop, deduplicates onInvalidConfig per failureKey, and avoids restart on v1 -> broken -> v1"
+    },
+    "backoff": {
+      "test": "a source that could not be read is asked again after a growing pause, and a watch that failed is told"
     }
   },
-  "PolledJsonConfigSourceOptions": {
+  "JsonConfigSourceOptions": {
     "digest": {
-      "test": "createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
+      "test": "createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
     },
     "maxBytes": {
-      "test": "createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
+      "test": "createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
     },
     "maxCacheBytes": {
-      "test": "createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
+      "test": "createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
     },
     "path": {
-      "test": "createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
+      "test": "createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
     },
     "schema": {
-      "test": "createPolledJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
+      "test": "createJsonConfigSource wraps PolledJsonFile + canonicalDigest, supports custom digest and size bounds"
     }
   },
   "ConfigReloaderShutdownOptions": {
@@ -3926,6 +3932,12 @@
   "ReplaceAppBundleOptions": {
     "adapter": {
       "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
+    },
+    "afterSwap": {
+      "test": "beforeSwap comes after the check and can refuse, afterSwap before the tidying and takes nothing back"
+    },
+    "beforeSwap": {
+      "test": "beforeSwap comes after the check and can refuse, afterSwap before the tidying and takes nothing back"
     },
     "bundleIdentifier": {
       "test": "stages outside watched Applications, enforces canonical LaunchServices order, and cleans empty staging roots without touching sibling candidates"
@@ -8042,6 +8054,9 @@
     },
     "target": {
       "test": "a target finds what was done with one thing, also when its name was cut"
+    },
+    "grantId": {
+      "test": "uses of the last day are those of the journal, and an uncounted action has none"
     }
   },
   "LoopbackConnection": {
@@ -8114,6 +8129,9 @@
     },
     "runner": {
       "test": "compiles sources and generated files into a signed app"
+    },
+    "extensions": {
+      "test": "compiles it as an extension, describes it and signs it before the app"
     }
   },
   "MacosSwiftProgram": {
@@ -8215,6 +8233,73 @@
     },
     "runner": {
       "test": "asks about the running process and accepts the app"
+    }
+  },
+  "MacosServiceSchedule": {
+    "everySeconds": {
+      "test": "is in launchd without a process, and an hour is what launchd is told"
+    },
+    "atLoad": {
+      "test": "also runs at once when it is told to"
+    }
+  },
+  "MacosScheduledServiceOptions": {
+    "schedule": {
+      "test": "is in launchd without a process, and an hour is what launchd is told"
+    },
+    "label": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "bundle": {
+      "test": "is told apart from a program in an app when it is described"
+    },
+    "movedFrom": {
+      "test": "that is the app of the person is named, and the app stays"
+    },
+    "program": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "environment": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "workingDirectory": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "logPath": {
+      "test": "a service that does not answer fails with the place of its log"
+    },
+    "exitTimeoutSeconds": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "homeDirectory": {
+      "test": "the label of another installation is refused, loaded or waiting for the login"
+    },
+    "adapter": {
+      "test": "one call installs, one restarts, one removes"
+    },
+    "runner": {
+      "test": "another home directory never reaches the launchd of the account"
+    },
+    "processType": {
+      "test": "the process type is in the definition only when it is given, and a new one restarts"
+    },
+    "earlierInstallations": {
+      "test": "is taken over only when the mark is named, and loses it"
+    },
+    "installation": {
+      "test": "two checkouts with one app path are told apart by the installation they name"
+    },
+    "associatedApp": {
+      "test": "names an app that is not on this Mac, and an app of its own when it has one"
+    },
+    "umask": {
+      "test": "the definition holds the arguments, the environment, the directory and the stop time"
+    },
+    "runAs": {
+      "test": "starts with the Mac under its account, from a definition only root writes"
+    },
+    "processes": {
+      "test": "are links to the one program, started by the launcher"
     }
   },
   "MacosServiceOptions": {
@@ -8513,6 +8598,9 @@
     "splitting": {
       "test": "reads a part when it gets there"
     },
+    "guard": {
+      "test": "starts its commands by it, also from where it is installed"
+    },
     "plugins": {
       "test": "a plugin that fails leaves the previous program"
     },
@@ -8794,6 +8882,15 @@
     },
     "check": {
       "test": "a check sees every value as it will be, warns or refuses"
+    },
+    "title": {
+      "test": "title and place are listed as they were declared, and only where they were"
+    },
+    "place": {
+      "test": "title and place are listed as they were declared, and only where they were"
+    },
+    "opens": {
+      "test": "plan names it, and is silent about one that takes rights away"
     }
   },
   "SettingsCommandOptions": {
@@ -8880,6 +8977,24 @@
     },
     "icon": {
       "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "app": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "brand": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "project": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "tells": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "service": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "capabilities": {
+      "test": "register puts the entry, uninstall takes it and the file away"
     }
   },
   "UninstallCommandOptions": {
@@ -8908,6 +9023,24 @@
       "test": "register puts the entry, uninstall takes it and the file away"
     },
     "icon": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "app": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "brand": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "project": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "tells": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "service": {
+      "test": "register puts the entry, uninstall takes it and the file away"
+    },
+    "capabilities": {
       "test": "register puts the entry, uninstall takes it and the file away"
     }
   },
@@ -9657,6 +9790,112 @@
     },
     "zoneTab": {
       "test": "places a NAT laptop via system timezone and zone.tab without loading the IP database"
+    }
+  },
+  "LocalAccessStoreConfig": {
+    "db": {
+      "test": "a restart of the service does not spend it, whether it was stopped or killed"
+    },
+    "access": {
+      "test": "a new ability is one more line of the declaration, over the same database"
+    },
+    "clients": {
+      "test": "a program on another machine never does more than the machine"
+    },
+    "journal": {
+      "test": "a new ability is one more line of the declaration, over the same database"
+    },
+    "covers": {
+      "test": "covers decides whether a wider place holds in a narrower one"
+    },
+    "requestTtlMs": {
+      "test": "requestTtlMs ends a question nobody answered"
+    },
+    "deniedForMs": {
+      "test": "the same question is one request, and what is there already asks nobody"
+    },
+    "logger": {
+      "test": "a right the declaration no longer knows opens nothing and is told at the start"
+    },
+    "now": {
+      "test": "a right whose time is over opens nothing, and the longest one is taken first"
+    }
+  },
+  "AccessConfig": {
+    "where": {
+      "test": "fits and the declaration refuse what does not exist"
+    },
+    "abilities": {
+      "test": "a new ability is one more line of the declaration, over the same database"
+    },
+    "fits": {
+      "test": "fits and the declaration refuse what does not exist"
+    }
+  },
+  "ProgramHostConfig": {
+    "entries": {
+      "test": "a conversation is told whole, first and after each change"
+    },
+    "list": {
+      "test": "a list takes the fields of the program and a page of fifty"
+    },
+    "asks": {
+      "test": "a conversation is told whole, first and after each change"
+    },
+    "picture": {
+      "test": "a picture, a place and a question are found, or said to be gone"
+    },
+    "sound": {
+      "test": "a sound is given whole up to 8 MiB, and not beyond"
+    },
+    "show": {
+      "test": "a picture, a place and a question are found, or said to be gone"
+    },
+    "open": {
+      "test": "a picture, a place and a question are found, or said to be gone"
+    },
+    "permissions": {
+      "test": "what is allowed already is told with the conversation, and taken back by its name"
+    }
+  },
+  "WatchFileOptions": {
+    "settleMs": {
+      "test": "a burst is read once, and one that does not end is read too"
+    },
+    "onError": {
+      "test": "says once that it cannot watch, and nothing after it was stopped"
+    },
+    "keepAlive": {
+      "test": "keepAlive: false lets the process end"
+    }
+  },
+  "OpenWatchOptions": {
+    "recursive": {
+      "test": "where watches do not disturb each other nobody is told and nobody waits"
+    },
+    "persistent": {
+      "test": "persistent: false lets the process end"
+    }
+  },
+  "OnMissedOptions": {
+    "everyMs": {
+      "test": "onMissed is told once for many, with the first moment, and at most every everyMs"
+    }
+  },
+  "WatchingOptions": {
+    "openWatch": {
+      "test": "a file that changes all the time leaves the watches beside it alone"
+    },
+    "isOneStream": {
+      "test": "where watches do not disturb each other nobody is told and nobody waits"
+    }
+  },
+  "SocketIOUnsentConfig": {
+    "limitBytes": {
+      "test": "a client that has reached the limit is cut off and misses nothing before the end"
+    },
+    "onExceeded": {
+      "test": "a client that has reached the limit is cut off and misses nothing before the end"
     }
   }
 }

@@ -1,10 +1,8 @@
 /**
- * A service that launchd keeps running for one user or for the machine, with its program inside a signed app, outside
+ * A service that launchd keeps running, or starts from time to time, for one user or for the machine, with its program inside a signed app, outside
  * it, or alone: one call installs it, one restarts it, one stops it, one reads it and one removes
  * it.
  */
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { computeSha256Hex } from '../artifact-manifest';
 import type { KeptFiles } from '../kept-files';
 import type { LaunchdJobInspection } from '../launchd-inspect';
@@ -13,7 +11,12 @@ import { registerBundle } from './launch-services';
 import { macosPathExists } from './runner';
 import { createServiceJob } from './service-job';
 import { forgetKeptApp, keepBuild } from './service-kept';
-import type { MacosService, MacosServiceOptions } from './service-options';
+import type {
+  AnyMacosServiceOptions,
+  MacosScheduledServiceOptions,
+  MacosService,
+  MacosServiceOptions,
+} from './service-options';
 import {
   childrenOf,
   type EarlierPlace,
@@ -39,14 +42,16 @@ async function runsWhatStands(
 }
 
 /** Describes a service; nothing happens until one of its calls. */
-export function createMacosService(options: MacosServiceOptions): MacosService {
+export function createMacosService(
+  options: MacosServiceOptions | MacosScheduledServiceOptions,
+): MacosService {
   return createServiceOn(thisMachine(), options);
 }
 
 /** The same on another machine, for its test. */
 export function createServiceOn(
   machine: ServiceMachine,
-  options: MacosServiceOptions,
+  options: AnyMacosServiceOptions,
 ): MacosService {
   const { label, bundle } = options;
   const job = createServiceJob(options, machine);
@@ -104,15 +109,18 @@ export function createServiceOn(
       await removeFormer();
       return { action: isRight ? 'unchanged' : 'updated', ...(await job.current()) };
     }
-    const untouched =
-      !force && !earlier && placed.state === 'current' && same && loaded.pid !== null;
-    const isRight = untouched && (await runsWhatStands(loaded.pid ?? 0, job));
+    const untouched = !force && !earlier && placed.state === 'current' && same;
+    // The next run of a schedule takes what stands there.
+    const isRight =
+      untouched &&
+      (job.isScheduled
+        ? loaded.loaded
+        : loaded.pid !== null && (await runsWhatStands(loaded.pid, job)));
     if (isRight && (await job.isHealthy())) {
       await places?.removeEarlierApps(undefined);
       await job.settled();
       return { action: 'unchanged', ...(await job.current()) };
     }
-    await mkdir(dirname(plistPath), { recursive: true });
     await scope.prepare();
     const started = await job.replace(content, former, kept);
     await removeFormer();
@@ -191,10 +199,11 @@ export function createServiceOn(
     async isCurrent() {
       if (await hasNothingHere()) return false;
       const { loaded, earlier } = await job.ownJob();
-      if (loaded.pid === null || earlier) return false;
+      if (earlier || !(job.isScheduled ? loaded.loaded : loaded.pid !== null))
+        return false;
       // The running program stays under its names when something replaces the one they were made of.
       if (source.isNamed && !(await source.isNamed())) return false;
-      return runsWhatStands(loaded.pid, job);
+      return job.isScheduled || runsWhatStands(loaded.pid ?? 0, job);
     },
 
     async app() {

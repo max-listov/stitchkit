@@ -111,6 +111,23 @@ async function typecheck(consumer: string, resolution: 'bundler' | 'NodeNext') {
 }
 
 describe('a typed client built into an npm package', () => {
+  test('a build leaves nothing in the install cache of the machine', async () => {
+    const shared = await mkdtemp(join(tmpdir(), 'sk-client-cache-'));
+    temporary.push(shared);
+    const saved = process.env.BUN_INSTALL_CACHE_DIR;
+    process.env.BUN_INSTALL_CACHE_DIR = shared;
+    try {
+      await buildClientPackage({
+        ...clientPackageOptions(project),
+        outDir: join(project, 'dist-cache'),
+      });
+    } finally {
+      if (saved === undefined) delete process.env.BUN_INSTALL_CACHE_DIR;
+      else process.env.BUN_INSTALL_CACHE_DIR = saved;
+    }
+    expect(await readdir(shared)).toEqual([]);
+  });
+
   test('two entries share one module graph in Node and Bun', async () => {
     const built = await buildClientPackage(clientPackageOptions(project));
     expect(built.tarball).toBe(join(project, 'dist/example-control-client-1.4.0.tgz'));

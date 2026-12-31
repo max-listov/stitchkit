@@ -21,7 +21,20 @@ import {
 import { projectCliNativeFailure } from './unix-outcome';
 import { renderCliView, stringifyGroups } from './view';
 
-export interface CliCommandContext<TInput extends ZodObject> extends CliWriters {
+/** What a command of the application writes with. */
+export interface CliCommandWriters extends CliWriters {
+  /** Writes to stdout. It does not say when the reader is gone: what it is given then is lost. */
+  stdout: (text: string) => void;
+  /**
+   * Writes to stdout and says whether its reader is still there. A command that prints until it is
+   * stopped ends when this answers `false`: `head -1` has closed the pipe, or the program that
+   * started the command is gone. Only a write finds that out, so a quiet command goes on until its
+   * next line.
+   */
+  stdoutWhileOpen: (text: string) => boolean;
+}
+
+export interface CliCommandContext<TInput extends ZodObject> extends CliCommandWriters {
   input: z.output<TInput>;
   options: Readonly<CliRunOptions>;
   /**
@@ -263,7 +276,7 @@ export async function executeCliCommand(
   definition: CliCommandDefinition,
   rawArgs: Record<string, unknown>,
   options: CliRunOptions,
-  writers: CliWriters,
+  writers: CliCommandWriters,
   coerceJson: boolean,
   globals: Readonly<Record<string, unknown>> = {},
 ): Promise<ToolResult> {

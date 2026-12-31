@@ -4,7 +4,7 @@ description: "serveNode({ unix }) accepts connections itself, reads the peer's p
 type: decision
 status: accepted
 amends: ["0347"]
-amendedBy: ["0382"]
+amendedBy: ["0382", "0429"]
 created: 2026-12-23
 updated: 2026-12-23
 ---
@@ -24,7 +24,7 @@ Measured on Bun 1.4.5: an HTTP server of `node:http` takes a connection somebody
 ## Decision
 
 1. `serveNode` gets `unix`. A `node:net` server accepts, StitchKit reads the peer, and the runtime's own HTTP server gets the connection. There is no second socket, no secret and no HTTP parser of ours, which was the reason of ADR 0347 to refuse.
-2. The peer is read once per connection, when it is accepted, and reaches the handler as a request attribute (`unixPeerOf(ctx)`) and not as a header. There is nothing for a caller to forge.
+2. The peer is read once per connection, when it is accepted, and reaches the handler as a request attribute (`unixPeerOf(ctx)`) and not as a header. (amended by ADR 0429: a connection that leaves HTTP has no handler with a request, so `onUpgrade` gets the peer itself.) There is nothing for a caller to forge.
 3. It is read with `getsockopt` through `bun:ffi`: `LOCAL_PEERPID` on macOS, `SO_PEERCRED` on Linux. (amended by ADR 0382: macOS is asked for the audit token, which also names the user and the version of the process.) Both are one integer or three, checked against the return value. On Node there is no way to call them, and the answer is `undefined`, never a guess.
 4. `createServer({ unix })` stays on `Bun.serve` and still knows no peer. It is the faster server and most sockets need only the rights of their file. Both bind through one owner, `server/unix-listen.ts`.
 5. Knowing the process is not trusting it. `verifyPeerApp` checks the signature of the running process with `codesign`, against a requirement anchored in Apple's root, the developer's Team ID and the bundle identifier. It checks the process and not its file, because an update replaces the file while the old program runs.

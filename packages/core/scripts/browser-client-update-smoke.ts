@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
+import { ephemeralPort } from '../../create-stitchkit/template/scripts/free-ports';
 import { createRoomStore, openRoom } from '../examples/realtime/room-server';
 import { until } from '../examples/realtime/room-stage';
 import {
@@ -135,7 +136,8 @@ async function run(target: BrowserTarget, bundles: Map<string, string>): Promise
   const loads = { host: 0, guest: 0 };
   const web = Bun.serve({
     hostname: '127.0.0.1',
-    port: 0,
+    // Not 0: a browser refuses some of the ports that the system gives out.
+    port: ephemeralPort(),
     fetch(request) {
       const { pathname, searchParams } = new URL(request.url);
       if (pathname === '/build') {

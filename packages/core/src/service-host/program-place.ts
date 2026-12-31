@@ -5,6 +5,7 @@ import { chmod, constants, copyFile, mkdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { statOf } from './file-stat';
+import { carryGuard } from './program-guard';
 
 /** What an installation of a program did. */
 export interface InstalledProgram {
@@ -15,12 +16,15 @@ export interface InstalledProgram {
 
 /** Copies `source` beside `path`, and gives the copy that place unless it already stands there. */
 export async function placeProgram({
+  assertGuard,
   isCurrent,
   path,
   source,
 }: {
   /** Looks at the copy; what it throws leaves everything as it was. */
   readonly isCurrent: (copy: string) => Promise<boolean>;
+  /** Looks at the guard beside `source` before it is taken along; throws for one of somebody else. */
+  readonly assertGuard?: (guard: string) => Promise<void>;
   readonly path: string;
   readonly source: string;
 }): Promise<InstalledProgram> {
@@ -31,7 +35,10 @@ export async function placeProgram({
     await rm(fresh, { force: true });
     // A clone where the file system can make one: the program does not take its room twice.
     await copyFile(source, fresh, constants.COPYFILE_FICLONE);
-    if (await isCurrent(fresh)) return { state: 'current', path };
+    const isSame = await isCurrent(fresh);
+    // Before the program: a new one never starts a command by the guard of the one before.
+    const hasNewGuard = await carryGuard(source, path, assertGuard);
+    if (isSame) return { state: hasNewGuard ? 'updated' : 'current', path };
     await chmod(fresh, 0o755);
     await rename(fresh, path);
     return { state: hadProgram ? 'updated' : 'installed', path };

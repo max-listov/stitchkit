@@ -1,6 +1,7 @@
 /** How the CLI refuses a command line: what is wrong with it, and what to type instead. */
 import { type JsonSchemaField, jsonSchemaFields } from '../../json-schema/json-schema';
 import { RESERVED_CLI_OPTIONS } from './args-classify';
+import { describeSchemaFields, type FieldInfo } from './args-fields';
 import type { CliArgumentError } from './argument-error';
 import { type CliWriters, type EmitOptions, emitOptionsFor, emitResult } from './format';
 import { didYouMean, nearestNames } from './nearest-name';
@@ -41,7 +42,20 @@ export function refuseCommandLine(
   return USAGE_EXIT_CODE;
 }
 
-/** The refusal of a command's arguments. An unknown option names the nearest, or those the command requires. */
+/** An option the command requires, written so that the parser reads its value as the schema declares it. */
+function requiredOption(
+  name: string,
+  { kind, elementKind }: Partial<FieldInfo> = {},
+): string {
+  if (kind === 'boolean') return `--${name} <true|false>`;
+  if (kind === 'object' || elementKind === 'object') return `--${name}:=<JSON>`;
+  return `--${name} <value>`;
+}
+
+/**
+ * The refusal of a command's arguments. An unknown option names the nearest, and the call with everything
+ * the command requires follows. It is written from the schema alone: what was typed may be a secret.
+ */
 export function argumentRefusal(
   error: CliArgumentError,
   {
@@ -80,20 +94,24 @@ export function argumentRefusal(
           ...RESERVED_CLI_OPTIONS,
         ])
   ).map(flag);
-  const required = fields
-    .filter((field) => field.required)
-    .map(({ name }) => `--${name}`);
-  const next = `Run "${app} ${command} --help" for its options.`;
-  if (nearest.length > 0)
-    return {
-      message,
-      hint: `${didYouMean(nearest)} ${next}`,
-      details: { didYouMean: nearest },
-    };
-  if (required.length === 0) return { message, hint: next };
-  return {
-    message,
-    hint: `"${command}" requires ${required.join(', ')}. ${next}`,
-    details: { required },
+  const required = fields.filter((field) => field.required).map(({ name }) => name);
+  const kinds = describeSchemaFields(descriptor.argumentSchema);
+  const call =
+    required.length > 0
+      ? [
+          app,
+          command,
+          ...required.map((name) => requiredOption(name, kinds.get(name))),
+        ].join(' ')
+      : undefined;
+  const hint = [
+    ...(nearest.length > 0 ? [didYouMean(nearest)] : []),
+    ...(call !== undefined ? [`The whole call is "${call}".`] : []),
+    `Run "${app} ${command} --help" for its options.`,
+  ].join(' ');
+  const details = {
+    ...(nearest.length > 0 && { didYouMean: nearest }),
+    ...(call !== undefined && { required: required.map((name) => `--${name}`), call }),
   };
+  return { message, hint, ...(Object.keys(details).length > 0 && { details }) };
 }

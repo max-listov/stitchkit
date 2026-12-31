@@ -13,7 +13,7 @@
  *   first writer wins across processes: a part's data file is named by its hash
  *   and its receipt is published by an exclusive link, so a loser can neither
  *   replace the receipt nor the bytes it names.
- * - Every part but the last is exactly `chunkBytes` long.
+ * - Every part but the last is exactly `chunkBytes` long; an empty file has no parts.
  * - `sweep` removes an upload nothing has touched for `staleAfterMs`.
  *
  * Refusals are `AppError`s with a 4xx status, so a handler that does not catch
@@ -124,8 +124,8 @@ const Receipt = z.object({
   sha256: z.string().length(64),
 });
 const Declaration = z.object({
-  totalBytes: z.number().int().positive(),
-  chunkCount: z.number().int().positive(),
+  totalBytes: z.number().int().nonnegative(),
+  chunkCount: z.number().int().nonnegative(),
   meta: z.unknown(),
 });
 const READ_BYTES = 64 * 1024;
@@ -276,8 +276,11 @@ export function createChunkSpoolWith<TMeta>(
     async open(upload) {
       const dir = uploadDir(upload);
       const { totalBytes, chunkCount } = upload;
-      if (!Number.isSafeInteger(totalBytes) || totalBytes <= 0) {
-        throw refuse('UPLOAD_INVALID', 'An upload declares a positive totalBytes');
+      if (!Number.isSafeInteger(totalBytes) || totalBytes < 0) {
+        throw refuse(
+          'UPLOAD_INVALID',
+          'An upload declares totalBytes, a whole number of bytes',
+        );
       }
       if (totalBytes > maxFileBytes) {
         throw refuse('UPLOAD_TOO_LARGE', `A file is at most ${maxFileBytes} bytes`, {
@@ -324,7 +327,9 @@ export function createChunkSpoolWith<TMeta>(
       ) {
         throw refuse(
           'UPLOAD_CHUNK_OUT_OF_RANGE',
-          `Part ${part.index} is outside 0…${chunkCount - 1}`,
+          chunkCount === 0
+            ? 'An empty file has no parts'
+            : `Part ${part.index} is outside 0…${chunkCount - 1}`,
           {
             index: part.index,
             chunkCount,

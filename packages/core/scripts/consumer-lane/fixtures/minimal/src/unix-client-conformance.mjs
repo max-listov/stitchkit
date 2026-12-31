@@ -5,7 +5,7 @@ import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createClient, createHttpClient, defineContract } from 'stitchkit';
-import { createUnixClientTransport } from 'stitchkit/server';
+import { createUnixClientTransport } from 'stitchkit/unix-client';
 import { z } from 'zod';
 
 const root = await mkdtemp(join(tmpdir(), 'stitchkit-packed-bun-unix-'));

@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { missingInDarwinSignature } from '../packages/core/scripts/darwin-signature';
 import { NativeAssetManifestSchema } from '../packages/core/src/files/native-packaging-layout';
 import {
   packageDirectory,
@@ -15,6 +16,7 @@ export interface PackReleaseTrainDependencies {
   readonly run?: (command: readonly string[], cwd: string) => Promise<void>;
   readonly exists?: (path: string) => Promise<boolean>;
   readonly readJson?: (path: string) => Promise<unknown>;
+  readonly readBytes?: (path: string) => Promise<Uint8Array>;
   readonly resetDestination?: (destination: string) => Promise<void>;
 }
 
@@ -60,6 +62,7 @@ export async function packReleaseTrain(
   const run = options.run ?? defaultRun;
   const exists = options.exists ?? ((path: string) => Bun.file(path).exists());
   const readJson = options.readJson ?? defaultReadJson;
+  const readBytes = options.readBytes ?? ((path: string) => readFile(path));
   const resetDestination = options.resetDestination ?? defaultResetDestination;
   const train = options.train ?? (await readReleaseTrain(root));
 
@@ -80,6 +83,17 @@ export async function packReleaseTrain(
         ) {
           throw new Error(
             `core release is missing validated Darwin ${architecture} binary`,
+          );
+        }
+        // Apple refuses an image that has an unsigned program anywhere inside, also in this package.
+        const guard = `native-guard/bin/owner-loss-guard-darwin-${architecture}`;
+        const missing = missingInDarwinSignature(
+          await readBytes(join(root, 'packages/core', guard)),
+        );
+        if (missing.length > 0) {
+          throw new Error(
+            `core release: ${guard} lacks ${missing.join(', ')}. Sign it on a Mac: ` +
+              'bun --filter stitchkit sign:native-contained-files --identity "Developer ID Application: …"',
           );
         }
       }

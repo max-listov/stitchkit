@@ -1,11 +1,22 @@
 /**
  * A service on the owner's machine and the programs that call it. The service keeps in its own
- * SQLite database the clients and what each may do, one execution for one command, and a journal of
+ * SQLite database the clients, the rights of each, one execution for one command, and a journal of
  * calls; a program connects and sends commands. Bun or Node; the application opens the database and
  * owns the words, the policy and the screens.
  */
 
 export { CONFIRMATION_HEADER, requireConfirmation } from '../contract/confirmation';
+export { createLocalAccessStore } from '../local-service/access';
+export type {
+  AccessAnswer,
+  AccessAsk,
+  AccessClients,
+  AccessGiven,
+  AccessHolders,
+  AccessUse,
+  LocalAccessStore,
+  LocalAccessStoreConfig,
+} from '../local-service/access-contract';
 export {
   type ActivityEntry,
   type ActivityJournal,
@@ -18,8 +29,10 @@ export {
   type ActivityPage,
   type ActivityQuery,
   type ActivityStart,
+  type ActivityUse,
   createActivityJournal,
 } from '../local-service/activity-journal';
+export { LocalClientRequestStateSchema } from '../local-service/client-request-state';
 export { createLocalClientStore } from '../local-service/clients';
 export {
   type LocalClient,
@@ -28,7 +41,6 @@ export {
   LocalClientNameSchema,
   type LocalClientRequest,
   type LocalClientRequestState,
-  LocalClientRequestStateSchema,
   type LocalClientStore,
   type LocalClientStoreConfig,
 } from '../local-service/clients-contract';

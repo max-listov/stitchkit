@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { ensurePrivateDirectorySync } from '../files/owner-only';
 import { programHome } from '../internal/account-home';
-import { assertUnixSocketPathLength } from '../internal/unix-socket';
+import { assertUnixSocketPathLength } from '../internal/unix-socket-target';
 
 const PROGRAM_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 

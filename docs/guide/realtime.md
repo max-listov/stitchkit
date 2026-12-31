@@ -227,6 +227,35 @@ precedence over the same keys in `serverOptions`. On Bun the engine-level option
 `@socket.io/bun-engine` too — so a configured `maxHttpBufferSize` actually applies
 instead of silently truncating at 1 MB.
 
+### A client that reads slowly
+
+What a client has not received yet waits in the memory of the server. `unsent.limitBytes` says how much of it
+one connection may have, 16 MiB by default, on Bun and on Node:
+
+```ts
+await createSocketIOServer({
+  cors: { origin: 'https://app.example.com' },
+  unsent: {
+    limitBytes: 64 * 1024 * 1024,
+    onExceeded: ({ socketId, identity, unsentBytes }) => report(socketId, identity, unsentBytes),
+  },
+})
+```
+
+A connection that has reached the limit is cut off at the next message, and what waits in the server is
+forgotten. A message is never left out of a connection that stays open. The client gets the first of the waiting
+messages without a gap, then `disconnect`, and connects again by itself; a pending request ends with
+`RealtimeRequestDisconnectedError`. Without `onExceeded` the server writes one line of `console.warn`.
+
+- The limit is compared before a message is added, so one message larger than the limit still arrives. A
+  connection can take the limit and one message more, so count with that for all clients together.
+- The client sees the code `1006`, as when a line breaks. A code and a reason would have to wait behind all that is
+  unsent, two minutes for 64 MiB at 500 KB/s. Only the server knows why, so report it from `onExceeded`.
+- The client still reads what the system had taken from the server before, a few megabytes at most, and hears of the
+  end after that.
+- Many large answers at once are the usual reason. Send them in parts, or wait for an acknowledgement.
+- On Bun volatile events count too: its engine never says that it cannot write.
+
 ## Client — `createRealtimeClient`
 
 ```ts
@@ -1076,6 +1105,9 @@ Notes:
 - The upgrade path must not collide with `/socket.io/*socketPath`.
 - The tuning (`maxPayloadLength`, `idleTimeout`, `backpressureLimit`, …) is
   global — keep `idleTimeout` ≥ Socket.IO needs (> 2 × `pingInterval`).
+- Without a `backpressureLimit` in the tuning the largest one of the lanes holds, and the Socket.IO lane brings
+  its [`unsent.limitBytes`](#a-client-that-reads-slowly). A smaller one is refused, because Bun would drop
+  messages of Socket.IO without a word.
 - For high throughput, handle backpressure in the raw lane: `ws.send()` returns
   `-1` under pressure; resume on the `drain` callback.
 
@@ -1236,8 +1268,15 @@ refusals stand until it reconnects.
 
 A read that fails sends its subscribers `unavailable` / `source-error` with the
 `code` and `message` of an `AppError`, which is written for its caller. Any other
-error reaches only the hub's `logger`; the browser reads `The watched read failed`. Set larger finite limits for larger workloads, and
-`reconcileIntervalMs` when a lost invalidation must recover without a reconnect.
+error reaches only the hub's `logger`; the browser reads `The watched read failed`. Set larger finite limits for larger workloads.
+
+The hub reads when a topic is announced and has no timer of its own. A source of topics that was away,
+such as a connection to a database or to another process, may have missed some. Call `hub.reconcile()`
+when it is back: every watched answer is read once more, and what did not change is not sent.
+
+```ts
+changes.on('connected', () => hub.reconcile())
+```
 
 `createCacheBridge` can bind watched handles directly:
 

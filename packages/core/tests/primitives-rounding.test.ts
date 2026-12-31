@@ -173,11 +173,8 @@ describe('money across decimals', () => {
   });
 
   test('no float arithmetic lives in these modules', async () => {
-    for (const name of ['rounding.ts', 'decimal.ts']) {
-      const source = await readFile(
-        join(import.meta.dir, '../src/primitives', name),
-        'utf8',
-      );
+    for (const file of ['primitives/rounding.ts', 'internal/decimal.ts']) {
+      const source = await readFile(join(import.meta.dir, '../src', file), 'utf8');
       expect(source).not.toMatch(/parseFloat|toFixed|Math\.round|Number\(/);
     }
   });

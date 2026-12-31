@@ -7,6 +7,7 @@ import { runInBuildQueue } from './build-queue';
 import { createDefaultMacosCommandRunner, type MacosCommandRunner } from './runner';
 import {
   compilerJobs,
+  constantsOf,
   describeBuild,
   isSmallBuild,
   keepObjects,
@@ -14,6 +15,7 @@ import {
   queuedCompilerJobs,
   SMALL_JOBS,
   withCompilerCache,
+  writeChanged,
   writeFilesChanged,
 } from './swift-cache';
 
@@ -107,20 +109,33 @@ interface CompileSwiftInput {
   readonly output: string;
   /** The caller's own. Without one the compiler waits for its turn where there is a queue. */
   readonly runner: MacosCommandRunner | undefined;
+  /** Types of which the compiler has to say what it knows, for {@link CompiledSwift}. */
+  readonly described?: readonly string[];
   /** Somebody waits for the result: a small build then takes all processors that are free. */
   readonly isWatched?: boolean;
   /** Called before a build of many files, which may wait for its turn for minutes. */
   readonly onLargeBuild?: () => void;
 }
 
+/** What was compiled for the first of the processors; the types are the same for each. */
+export interface CompiledSwift {
+  readonly target: string;
+  /** As the compiler was given them, those made on the way too. */
+  readonly sources: readonly string[];
+  /** What it said of the types in `described`. Empty when it was not asked. */
+  readonly constants: readonly string[];
+}
+
 /** Compiles the sources for each architecture and joins the results into one file. */
-export async function compileSwift(input: CompileSwiftInput): Promise<void> {
+export async function compileSwift(input: CompileSwiftInput): Promise<CompiledSwift> {
   const { program, work, output } = input;
   const runner = input.runner ?? createDefaultMacosCommandRunner();
   const slices: string[] = [];
+  let compiled: CompiledSwift | undefined;
   for (const architecture of new Set(program.architectures ?? [hostArchitecture()])) {
     const slice = join(work, `program-${architecture}`);
-    await compileSlice(input, architecture, slice);
+    const made = await compileSlice(input, architecture, slice);
+    compiled ??= made;
     slices.push(slice);
   }
   const [only, ...others] = slices;
@@ -129,44 +144,76 @@ export async function compileSwift(input: CompileSwiftInput): Promise<void> {
     await runOrRefuse(runner, XCRUN_PATH, [
       ...['lipo', '-create', ...slices, '-output', output],
     ]);
+  return compiled ?? { target: '', sources: [], constants: [] };
+}
+
+/** Asks the compiler for what it knows of these types. The place of the list is a setting of the build. */
+async function askOfTypes(
+  directory: string,
+  types: readonly string[] | undefined,
+): Promise<string[]> {
+  if (types === undefined) return [];
+  const path = join(directory, 'described.json');
+  await writeChanged(path, JSON.stringify(types));
+  return [
+    ...['-emit-const-values', '-Xfrontend', '-const-gather-protocols-file'],
+    ...['-Xfrontend', path],
+  ];
 }
 
 async function compileSlice(
   input: CompileSwiftInput,
   architecture: MacosArchitecture,
   slice: string,
-): Promise<void> {
-  const { program, moduleName, minimumSystem, work } = input;
+): Promise<CompiledSwift> {
+  const { program, moduleName, minimumSystem, work, described } = input;
   const { configuration = 'release', flags = [], generated = {} } = program;
   // Swift starts a program in `main.swift`, and otherwise at `@main`, for which one file needs the flag.
   const isScript = [...program.sources, ...Object.keys(generated)].some(
     (file) => basename(file) === 'main.swift',
   );
+  const target = `${architecture}-apple-macosx${minimumSystem}`;
   const common = [
     ...['swiftc', '-swift-version', '6', ...(isScript ? [] : ['-parse-as-library'])],
-    ...['-target', `${architecture}-apple-macosx${minimumSystem}`],
-    ...['-module-name', moduleName, ...OPTIMISATION[configuration], ...flags],
+    ...['-target', target, '-module-name', moduleName],
+    ...[...OPTIMISATION[configuration], ...flags],
   ];
   const own = join(work, architecture);
   if (configuration === 'release') {
     const made = await writeFilesChanged(join(own, 'generated'), generated);
-    const args = [...common, ...program.sources, ...made, '-o', slice];
+    const sources = [...program.sources, ...made];
+    const constants = described === undefined ? [] : [join(own, 'constants.json')];
+    const told = constants.flatMap((path) => ['-emit-const-values-path', path]);
+    const asked = await askOfTypes(own, described);
+    const args = [...common, ...asked, ...told, ...sources, '-o', slice];
     await runSwiftCompiler(input, args, { byFile: false });
-    return;
+    return { target, sources, constants };
   }
-  const directory = join(input.cache, `${moduleName}-${configuration}-${architecture}`);
-  await withCompilerCache({ directory, instead: own }, async (kept) => {
+  // What was compiled without being asked says nothing of its types, so it is kept apart.
+  const kind = described === undefined ? configuration : `${configuration}-described`;
+  const directory = join(input.cache, `${moduleName}-${kind}-${architecture}`);
+  return withCompilerCache({ directory, instead: own }, async (kept) => {
     const made = await writeFilesChanged(join(kept, 'generated'), generated);
     const sources = [...program.sources, ...made];
     const objects = await keepObjects(kept, sources);
     // Another output is another build to the compiler, so it is always the same one.
     const linked = join(kept, 'program');
-    const build = await describeBuild(common, sources);
+    const settings = [...common, ...(await askOfTypes(kept, described))];
+    const build = await describeBuild(settings, sources);
     const isSmall = await isSmallBuild(kept, build);
-    const args = [...common, ...objects, ...sources, '-o', linked];
+    const args = [...settings, ...objects, ...sources, '-o', linked];
     await runSwiftCompiler(input, args, { byFile: true, isSmall });
     await noteBuild(kept, build);
     await copyFile(linked, slice);
+    if (described === undefined) return { target, sources, constants: [] };
+    // Another build may write there as soon as this one is through.
+    const constants: string[] = [];
+    for (const [index, source] of sources.entries()) {
+      const path = join(work, `${architecture}-${index}.constants.json`);
+      await copyFile(constantsOf(kept, source), path);
+      constants.push(path);
+    }
+    return { target, sources, constants };
   });
 }
 
