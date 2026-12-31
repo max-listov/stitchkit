@@ -14,9 +14,11 @@ extension ShellCheck {
             backing: .buffered, defer: false)
         usual.isReleasedWhenClosed = false
         usual.stitchFollowViewer()
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        // The screen that is there: beside no screen there is no hint and no popover.
+        guard let screen = NSScreen.screens.first?.visibleFrame else { return expect(false, "a screen") }
         func open() {
-            panel.show(anchor: .init(x: 600, y: 944, width: 30, height: 24), visibleFrame: screen)
+            panel.show(
+                anchor: .init(x: screen.midX, y: screen.maxY, width: 30, height: 24), visibleFrame: screen)
             settle()
         }
 
@@ -30,6 +32,7 @@ extension ShellCheck {
         // Without this the rest would say nothing.
         expect(!usual.isVisible, "macOS takes the other windows away")
         expect(panel.isShown && isThere, "the panel stays")
+        expect(panel.window.screen != nil, "it is on the screen")
 
         if let view = panel.window.contentView {
             Pointer.held { pointer in

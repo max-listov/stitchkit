@@ -230,7 +230,7 @@ historical record and is not edited; this page and `AGENTS.md` are the live answ
 ## Candidate structural preflight
 
 `bun scripts/verify.ts --candidate` runs lockfile, lint, the build, types and `test:release-metadata` — the
-few seconds of tests that read the changelog, migrations, maturity table and manifests a
+few seconds of tests that read the changelog, migrations, the links to them, maturity table and manifests a
 metadata-only release commit changes (ADR 0247; the list is that root script). Only release
 commit tips pushed to the remote `release/**` namespace receive this profile;
 an ordinary commit, unrelated topic branch or mixed ordinary push keeps fast

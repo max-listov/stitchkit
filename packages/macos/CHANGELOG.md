@@ -8,9 +8,9 @@ A phone is allowed to answer for the owner with a face and a finger, and nobody 
 
 ### ⚠️ Breaking changes
 
-**Who must act:** apps that use `StitchPhones` or `StitchPhoneKey` ([migration](UPGRADING.md#unreleased-migration-a-phone-without-a-code)).
+**Who must act:** apps that use `StitchPhones` or `StitchPhoneKey` ([migration](UPGRADING.md#a-phone-without-a-code)).
 
-- `stitchkit-macos`: a phone becomes known by the QR code that connects it, and may answer after Face ID on the phone and Touch ID on the Mac ([migration](UPGRADING.md#unreleased-migration-a-phone-without-a-code), [ADR 0441](../../docs/decisions/0441-a-phone-is-allowed-with-a-face-and-a-finger.md)). The owner had to type 16 characters from the phone.
+- `stitchkit-macos`: a phone becomes known by the QR code that connects it, and may answer after Face ID on the phone and Touch ID on the Mac ([migration](UPGRADING.md#a-phone-without-a-code), [ADR 0441](../../docs/decisions/0441-a-phone-is-allowed-with-a-face-and-a-finger.md)). The owner had to type 16 characters from the phone.
   - Before: `begin(for: named)`, `take(offer)`, `allow(typed: code)`. After: `invite()`, `pin(…)`, and then `begin(for: device)`, `take(signature)`, `allow()`.
   - `stop` takes the right away and keeps the key, so one button gives it back.
   - Phones that were allowed before have to read a QR code once.
